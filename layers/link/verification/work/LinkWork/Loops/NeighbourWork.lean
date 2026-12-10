@@ -1,5 +1,6 @@
 import LinkWork.Loops.TimerWork
 import LinkWork.SearchCalls
+import LinkWork.ReportQuery
 
 /-! # Work of configured neighbour maintenance -/
 
@@ -12,23 +13,7 @@ namespace fictionet_layer_link.Counted
 theorem nd.Nd.assigned_source_configured_work (self : ArrayNd) :
     Bounded (nd.Nd.assigned_source Mem self) (1 + (nd.Nd.owned.cost + 4)) := by
   apply nd.Nd.assigned_source.work (N := 4)
-  intro rows run
-  by_cases hlen : self.own_len.val ≤ 4
-  · obtain ⟨sl, read, _, len⟩ := LinkLayerNdCore.owned_spec self hlen
-    rw [read] at run
-    have e := Library.ok_inj run
-    subst rows
-    simpa only [Slice.len_val, len] using hlen
-  · unfold fictionet_layer_link.nd.Nd.owned at run
-    rw [mem_own_ref, bind_ok] at run
-    change core.slice.index.SliceIndexRangeToUsizeSlice.index
-      { «end» := self.own_len } self.own.to_slice = ok rows at run
-    unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at run
-    have outside : ¬ self.own_len.val ≤ self.own.to_slice.length := by
-      simp only [Slice.length, Array.val_to_slice, self.own.property]
-      scalar_tac
-    rw [ite_eq_right outside] at run
-    cases run
+  exact owned_success_len_le self
 
 theorem discovery.Link.neighbour_timer_work (self : ArrayLink) (now : U64)
     (entry : nd.Neighbour6) (A : Nat)

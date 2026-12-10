@@ -10,8 +10,28 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-theorem address_report_work (link : ArrayLink) (address : U128)
-    (hlen : link.nd.own_len.val ≤ 4) :
+theorem owned_success_len_le (self : ArrayNd) :
+    ∀ rows, fictionet_layer_link.nd.Nd.owned Mem self = ok rows →
+      (Slice.len rows).val ≤ 4 := by
+  intro rows run
+  by_cases hlen : self.own_len.val ≤ 4
+  · obtain ⟨sl, read, _, len⟩ := LinkLayerNdCore.owned_spec self hlen
+    rw [read] at run
+    have e := Library.ok_inj run
+    subst rows
+    simpa only [Slice.len_val, len] using hlen
+  · unfold fictionet_layer_link.nd.Nd.owned at run
+    rw [mem_own_ref, bind_ok] at run
+    change core.slice.index.SliceIndexRangeToUsizeSlice.index
+      { «end» := self.own_len } self.own.to_slice = ok rows at run
+    unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at run
+    have outside : ¬ self.own_len.val ≤ self.own.to_slice.length := by
+      simp only [Slice.length, Array.val_to_slice, self.own.property]
+      scalar_tac
+    rw [ite_eq_right outside] at run
+    cases run
+
+theorem address_report_work (link : ArrayLink) (address : U128) :
     Bounded (discovery.Link.report Mem link address) 10 := by
   have ownedCost : Bounded (nd.Nd.owned Mem link.nd) 2 := by
     unfold nd.Nd.owned
@@ -21,16 +41,12 @@ theorem address_report_work (link : ArrayLink) (address : U128)
     apply (Bounded.bind_tick (K := 7))
     apply (Bounded.bind_dep (K₂ := 5) ownedCost)
     intro s c run
-    obtain ⟨sl, slRun, _, slLen⟩ := LinkLayerNdCore.owned_spec link.nd hlen
     have native := (Counted.okThen_iff _ _).mp
       ((Counted.down_iff_okThen _ _).mp (nd.Nd.owned.down Mem link.nd)) (s, c) run
-    rw [slRun] at native
-    have eq := Result.ok_injective native
-    change sl = s at eq
-    subst s
+    have hlen := owned_success_len_le link.nd s native
     unfold nd.own_place_in
     apply (Bounded.bind_tick (K := 4))
-    apply (nd.own_place_in_loop_rounds_le sl address 0#usize).mono
+    apply (nd.own_place_in_loop_rounds_le s address 0#usize).mono
     scalar_tac
   unfold discovery.Link.report
   bound_done
