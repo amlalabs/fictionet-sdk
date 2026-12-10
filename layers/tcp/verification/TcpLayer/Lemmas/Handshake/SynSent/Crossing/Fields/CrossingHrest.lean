@@ -224,7 +224,7 @@ crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
 `retrans_sync` named, and with timestamps agreed our SYN-SENT offer and the
 crossing `<SYN>`'s TSopt (`hstamps`, for `crossing_offers`). -/
-theorem crossing_hrest {cookie : Bool}{Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat}
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynSent)

@@ -92,7 +92,7 @@ def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
 
 /-- Append the donor's report after the recipient SYN while the donor's own
 record still ends in its handoff close. -/
-theorem hostReads_handoff_normal_report {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {paired : Nat → List (Inc Msg)}
     {donor listener : Nat} {pre : List (Inc Msg)} {previous : Inc Msg}

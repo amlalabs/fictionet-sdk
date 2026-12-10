@@ -518,7 +518,7 @@ theorem hostReads_append_tick_reopens {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 /-- A successful first handoff records its retry origin in the actual selected
 host incarnation. The endpoint projection stays unchanged. -/
-theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
+theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
     {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs cookies)
     (named : nm ∈ names L) (last : cs nm = pre ++ [c])
