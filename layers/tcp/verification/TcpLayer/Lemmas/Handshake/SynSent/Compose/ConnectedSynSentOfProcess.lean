@@ -804,7 +804,7 @@ theorem arrive_synSent_crossing_taken [noCookie : NoCookieKey cookieKey]
 RST, and nonzero effective send MSS (`v ≠ 0#u64`), covering BOTH bare `<SYN,ACK>`
 (`Textual sg = false`) and textual `<SYN,ACK>` (`Textual sg = true`): leaves slot
 `slot` in `.Established` or `.CloseWait` at the same `generation`. -/
-private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
+private theorem synAck_native_after_est
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -845,8 +845,6 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
       SlotSome mem afterHost slot afterRow ∧
       (afterRow.state = .Established ∨ afterRow.state = .CloseWait) ∧
       afterRow.generation = row.generation := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   obtain ⟨segment, received, header, _⟩ :=
@@ -895,8 +893,8 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
   have una := (rows.syn_una_iss_sync slot row selected' tuple).1 (Or.inl state)
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -927,8 +925,8 @@ private theorem synAck_native_after_est [noCookie : NoCookieKey cookieKey]
     rw [roomAt] at hw
     obtain rfl := ok_inj hw
     exact pos
-  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
-    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
+  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
     rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
   obtain ⟨good, echoOff⟩ := Bool.or_eq_false_iff.mp
@@ -1071,7 +1069,7 @@ theorem arrive_synSent_synAck_bare_taken [noCookie : NoCookieKey cookieKey]
 
 /-- Zero-duplication `TakenArriveObl` wrapper for `SynAckTextArriveOk`
 (textual `<SYN,ACK>` with URG, text, or FIN). -/
-theorem arrive_synSent_synAck_text_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_synAck_text_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1098,14 +1096,12 @@ theorem arrive_synSent_synAck_text_taken [noCookie : NoCookieKey cookieKey]
     (facts : (SynSentFactsOk cookieKey))
     (text : (SynAckTextArriveOk cookieKey)) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
+  have hobl : ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
     refine text H target state sent quiet ?_
     intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
     have hdgEq : dg' = dg := by cases hb; rfl
