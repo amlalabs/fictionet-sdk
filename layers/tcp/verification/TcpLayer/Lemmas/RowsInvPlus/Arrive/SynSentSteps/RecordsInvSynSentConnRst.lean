@@ -678,14 +678,15 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RecordsInv laws s' cs' := by
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun old => ?_)
   have hid : slotRecordId at_ ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) =
       slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
-    (fun hr => rowRecords_synSent_connRst eff ow hr hss hpeer hle hact hq howed hag hlog)
+    (fun hr => rowRecords_synSent_connRst (flag := flag) eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
     (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id hag
       (by rw [hlog, List.append_assoc]; simp)
