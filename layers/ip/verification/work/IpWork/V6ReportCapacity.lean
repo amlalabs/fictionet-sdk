@@ -32,7 +32,7 @@ theorem v6.report_capacity_work
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted
