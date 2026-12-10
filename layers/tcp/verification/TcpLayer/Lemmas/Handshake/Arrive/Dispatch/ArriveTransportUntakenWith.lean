@@ -1119,8 +1119,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes :=
-      by exact TcpLayerCookieCongr.overflowUntaken_of_none
-        (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)) :
+      by exact TcpLayerCookieCongr.overflowUntaken_of_none (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
