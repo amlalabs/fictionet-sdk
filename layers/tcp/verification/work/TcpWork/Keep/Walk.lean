@@ -1,0 +1,120 @@
+import CoreProofs.Lemmas.CountedBound
+
+/-! # Taking a counted run apart for what it keeps
+
+`keep_walk` takes apart every run hypothesis `t.run = ok (r, c)` of the
+goal: a bind into the runs of its two parts, an `if` or a `match` into its
+branches, a `pure` into the equation of what it answers, a lifted action or a
+callback into the equation of its result, a step into nothing. What is left
+are runs of other twins. `keep_saturate` adds, for each such run of a twin
+`f` with a lemma `f.keep`, what `f.keep` says of it: a twin's `keep` lemma
+takes the run as its one explicit argument. -/
+
+open Lean Meta Elab Tactic
+
+namespace Counted
+
+/-- The twin `t` of a hypothesis `t.run = ok _`. -/
+def keepRunOf? (ty : Expr) : MetaM (Option Expr) := do
+  let ty := (← instantiateMVars ty).cleanupAnnotations
+  let some (_, lhs, _) := ty.eq? | return none
+  unless lhs.isAppOfArity ``Counted.C.run 2 do return none
+  return some (lhs.getArg! 1).headBeta
+
+/-- How `keep_walk` takes a run of `t` apart, if it does: `0` a legacy bind,
+`1` an explicit bind, `2` a split, `3` a `pure`, `4` a lifted action, `5` a
+callback, `6` a step. -/
+def keepStepOf (t : Expr) : MetaM (Option Nat) := do
+  if t.isAppOfArity ``Bind.bind 6 then return some 0
+  if t.isAppOfArity ``Counted.C.bind 4 then return some 1
+  if t.isAppOfArity ``ite 5 || t.isAppOfArity ``dite 5 then return some 2
+  if t.isAppOfArity ``Pure.pure 4 || t.isAppOfArity ``Counted.C.pure 2 then return some 3
+  if t.isAppOfArity ``Counted.lift 2 || t.isAppOfArity ``MonadLift.monadLift 5 ||
+      t.isAppOfArity ``MonadLiftT.monadLift 5 || t.isAppOfArity ``liftM 5 then return some 4
+  if t.isAppOfArity ``Counted.storage 2 then return some 5
+  if t.isConstOf ``Counted.tick || t.isAppOfArity ``Counted.tick 0 then return some 6
+  if (← isMatcherApp t) then return some 2
+  return none
+
+/-- One step of the walk on the main goal: take apart the first run
+hypothesis that can be, answering whether there was one. -/
+def keepWalkOne (fresh : Name) : TacticM Bool := withMainContext do
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let some t ← keepRunOf? d.type | continue
+    let some k ← keepStepOf t | continue
+    let g ← getMainGoal
+    let g ← g.rename d.fvarId fresh
+    replaceMainGoal [g]
+    let h := mkIdent fresh
+    match k with
+    | 0 => evalTactic (← `(tactic| obtain ⟨_, _, _, $h:ident, $h:ident, -⟩ :=
+        Counted.run_bind_inv $h:ident))
+    | 1 => evalTactic (← `(tactic| obtain ⟨_, _, _, $h:ident, $h:ident, -⟩ :=
+        Counted.run_bind_inv_explicit $h:ident))
+    | 2 => evalTactic (← `(tactic| split at $h:ident))
+    | 3 => evalTactic (← `(tactic| first
+        | obtain ⟨$h:ident, -⟩ := Counted.run_pure_value_ok $h:ident
+        | obtain ⟨$h:ident, -⟩ := Counted.run_pure_ok $h:ident))
+    | 4 => evalTactic (← `(tactic| replace $h:ident := Counted.run_lift_ok $h:ident))
+    | 5 => evalTactic (← `(tactic| replace $h:ident := Counted.run_storage_ok $h:ident))
+    | _ => evalTactic (← `(tactic| clear $h:ident))
+    -- A continuation applied to what its first part answered.
+    for g' in (← getGoals) do
+      setGoals [g']
+      try evalTactic (← `(tactic| beta_reduce at $h:ident)) catch _ => pure ()
+    return true
+  return false
+
+/-- Take apart every run hypothesis of every goal, down to the runs of other
+twins. -/
+elab "keep_walk" : tactic => do
+  let mut fuel := 4000
+  let mut todo ← getGoals
+  let mut done : List MVarId := []
+  let mut n := 0
+  while fuel > 0 do
+    fuel := fuel - 1
+    match todo with
+    | [] => break
+    | g :: rest =>
+      setGoals [g]
+      n := n + 1
+      let progressed ← keepWalkOne (Name.mkSimple s!"keep_h{n}")
+      if progressed then
+        todo := (← getGoals) ++ rest
+      else
+        done := done ++ [g]
+        todo := rest
+  setGoals (done ++ todo)
+
+/-- For each run of a twin `f` with a lemma `f.keep`, add what `f.keep` says
+of it. -/
+elab "keep_saturate" : tactic => do
+  let gs ← getGoals
+  let mut out := []
+  for g0 in gs do
+    let g1 ← g0.withContext do
+      let mut g := g0
+      for d in (← getLCtx) do
+        if d.isImplementationDetail then continue
+        let some t ← keepRunOf? d.type | continue
+        let .const c _ := t.getAppFn | continue
+        let n := c ++ `keep
+        unless (← getEnv).contains n do continue
+        let lem ← mkConstWithFreshMVarLevels n
+        let (args, _, body) ← forallMetaTelescopeReducing (← inferType lem)
+        let some last := args.back? | continue
+        unless ← isDefEq (← inferType last) d.type do continue
+        last.mvarId!.assign (mkFVar d.fvarId)
+        let pf ← instantiateMVars (mkAppN lem args)
+        if pf.hasExprMVar then continue
+        let body ← instantiateMVars body
+        let g' ← g.assert `kept body pf
+        let (_, g'') ← g'.intro1P
+        g := g''
+      return g
+    out := out ++ [g1]
+  setGoals out
+
+end Counted
