@@ -1355,8 +1355,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             · exact from_looked (fast_none _ rfl)
             · rw [hsClk_rows, hrm_eq] at hmut'
               obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut')
-              rw [hrm_back, hsClk_eta]
-              exact from_looked (fast_none _ rfl)
+              exact from_looked (fast_none sClk (by rw [hrm_back, hsClk_eta]))
           | some a => sorry
         have hst_est : row.incarnation.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
