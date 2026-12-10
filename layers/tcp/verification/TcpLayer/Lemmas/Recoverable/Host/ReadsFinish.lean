@@ -148,7 +148,7 @@ theorem hostReads_snoc_reclaimed {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
   · rw [hent_eq]; exact hstep.2.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry c.own _).symm
 
 /-- Helper: `HostReads` preserved when appending `.sent (abortTx ...) (abortMore ...)` to record `nm`'s last live incarnation (right after `.reclaimed t`). -/
-theorem hostReads_snoc_abortRst {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_abortRst {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
@@ -157,7 +157,7 @@ theorem hostReads_snoc_abortRst {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hne : ended c.proto = false) (hnrst : awaitingRstClose c.proto = false)
     (hnpa : pendingAbort c.agreed c.proto = false) (hab : abortMayRst c.agreed c.proto = true)
-    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := cookie))
     (j_recl : Nat) (hrecl_lt : j_recl < (entries c.log).length)
     (hrecl_at : (entries c.log)[j_recl]? = some (.reclaimed t))
     (hno_icmp_after : ∀ i t0 ie, j_recl < i → (entries c.log)[i]? ≠ some (.icmp t0 ie))
@@ -167,7 +167,7 @@ theorem hostReads_snoc_abortRst {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (sentTag c.pair tx m)])
       (csSnoc cs nm pre c (.entry (.sent tx m))) cookies ∧
     NoPendingEndpointObligations cfg c.agreed
-      (entries (extendLast c (.entry (.sent tx m))).log) c.start.isReopened := by
+      (entries (extendLast c (.entry (.sent tx m))).log) c.start.isReopened (cookie := cookie) := by
   set tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
   set m := abortMore cfg (entries c.log) c.pair
   have hRec := hR.1 nm hnm

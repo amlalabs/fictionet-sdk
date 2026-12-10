@@ -382,7 +382,7 @@ theorem finish_one_live_record {cookie : Bool} {cookies : Option TcpProtoSpec.Co
             (fun _ => by rw [hproto2]; exact abortTx_pendingAbort net c.pair c.agreed c.proto _ t hno_rst)
         have hstep3 := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort cfgOf secret net tolPpm cfg
           c2.agreed (entries c2.log) c2.start.isReopened t (.wire (.closed t .abort)) (Or.inr rfl)
-          htr2 hno2 ht_tr2 (by rw [proj_snoc_closed]; exact hval3)
+          htr2 (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno2 _) ht_tr2 (by rw [proj_snoc_closed]; exact hval3)
           (fun _ => ⟨(entries c.log).length, by rw [hent2]; simp, by rw [hent2]; simp,
             fun i t0 ie hgt hi => by
               rw [hent2] at hi
