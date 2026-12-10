@@ -36,7 +36,6 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime -/
 

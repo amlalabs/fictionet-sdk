@@ -31,7 +31,6 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrameLog`): one slot changed, one record's log grown
 

@@ -51,7 +51,6 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

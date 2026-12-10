@@ -28,7 +28,6 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

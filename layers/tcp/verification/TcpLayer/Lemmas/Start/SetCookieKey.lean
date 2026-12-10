@@ -1,6 +1,5 @@
 import TcpLayer.Lemmas.Start.TcpNewInv
 import TcpLayer.Effect.Tcp.SetCookieKey
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # The start with a cookie key installed
 

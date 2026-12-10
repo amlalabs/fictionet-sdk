@@ -47,7 +47,6 @@ import TcpLayer.Effect.Conn.SetHopLimit
 import TcpLayer.Effect.Conn.SetReports
 import TcpLayer.Effect.Conn.SetTos
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

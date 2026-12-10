@@ -56,7 +56,6 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 4: a matched ICMP error with reports on -/
 

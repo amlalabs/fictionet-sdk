@@ -304,7 +304,7 @@ theorem tcpRowsEquiv_symm {mem : memory.Memory M Bf Rn Rw Ow}
     h.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.1.symm, h.2.2.2.2.2.2.2.2.2.2.2.1.symm,
     h.2.2.2.2.2.2.2.2.2.2.2.2.1.symm, fun j => (h.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm, h.generation.symm,
-    h.cookies.symm, h.cookieSentAt.symm⟩
+    h.cookies.symm, h.cookieSentAt.symm, h.cookie_ack_mtu.symm⟩
 
 theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {a b : Tcp M Bf Rn Rw Ow} {rA rB : Rw} (h : TcpRowsEquiv mem a b)
@@ -315,7 +315,7 @@ theorem tcpRowsEquiv_with_rows {mem : memory.Memory M Bf Rn Rw Ow}
     TcpRowsEquiv mem { a with rows := rA } { b with rows := rB } :=
   ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
     h.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.1, h.2.2.2.2.2.2.2.2.2.2.1,
-    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt⟩
+    h.2.2.2.2.2.2.2.2.2.2.2.1, hcnt, hrow, h.generation, h.cookies, h.cookieSentAt, h.cookie_ack_mtu⟩
 
 theorem row_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}

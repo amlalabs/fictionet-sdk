@@ -24,7 +24,6 @@ import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Inv.TopInv.RowsInvKeepUnreopened
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickFrame`): one row slot changed, the same log
 

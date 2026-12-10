@@ -84,7 +84,6 @@ import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Armed
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
