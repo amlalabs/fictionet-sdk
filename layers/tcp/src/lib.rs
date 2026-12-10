@@ -1289,7 +1289,6 @@ impl<M: Memory> Tcp<M> {
         ) & ((data_offset == 5) | (data_offset == 8))
             & (bytes.len() == header_len)
             & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
-            & (bytes.len() <= row.incarnation.tx_max_len)
             & (seq_wire == wire(row.incarnation.recv.next))
             & (row.early.len == 0)
             & matches!(row.incarnation.idle, Idle::Off)
@@ -1332,7 +1331,12 @@ impl<M: Memory> Tcp<M> {
         if !((row.incarnation.send.una < ack) & (ack <= row.incarnation.send.max)) {
             return None;
         }
-        let hdr_total = row.incarnation.tx_base_sum
+        // The pseudo-header from the row's own ends, which are the
+        // segment's: the sum the general path's decode checks.
+        let ends = &row.incarnation.ends;
+        let hdr_total = segment::pseudo_const(&ends.network)
+            + u64::from(ends.local_port)
+            + u64::from(ends.remote_port)
             + (bytes.len() as u64)
             + u64::from(seq_wire)
             + u64::from(ack_wire)
