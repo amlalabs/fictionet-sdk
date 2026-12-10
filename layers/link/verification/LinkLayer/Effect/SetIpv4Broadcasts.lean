@@ -284,6 +284,7 @@ theorem set_ipv4_broadcasts_loop1_neighbours_used_eq
     final.neighbours_used = cur.neighbours_used := by
   change _ = ok (packLink final) at run
   have trace := loop1_to_run_aux mem (Usize.max - at_.val) cur final at_ (by omega) run
+  clear run
   induction trace with
   | done _ => rfl
   | clear _ _ _ _ hforget _ _ _ _ ih =>
