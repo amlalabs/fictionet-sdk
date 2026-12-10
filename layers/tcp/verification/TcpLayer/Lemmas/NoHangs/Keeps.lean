@@ -55,7 +55,7 @@ theorem rowCount_congr {s s' : Tcp M Bf Rn Rw Ow}
     rw [rowCount_of_eq mem (hc.trans hn), rowCount_of_eq mem hn]
   · have h' : ¬ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         ok n := by rw [hc]; exact h
-    unfold rowCount; rw [dif_neg h, dif_neg h']
+    unfold rowCount; simp only [h, h', ↓reduceDIte]
 
 theorem owedPlaces_congr {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed = s.owed) :
     owedPlaces mem s' = owedPlaces mem s := by
@@ -182,13 +182,13 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
         cases o with
         | none =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           rw [ok.injEq, Prod.mk.injEq] at ht
           rw [← ht.1]; exact count_back laws hmut none rfl
         | some c =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           obtain ⟨⟨b, _⟩, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           split at ht
           · obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
             obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
@@ -198,7 +198,6 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
             rw [← ht.1]; exact count_back laws hmut _ rfl
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      try simp only [Aeneas.Std.uncurry_apply_pair] at e'
       split at e' <;>
         (rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'; exact p1.of_frame hc rfl)
   unsent := by
@@ -223,11 +222,11 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
         cases o with
         | none =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           rw [ok.injEq] at ht
           rw [← ht]; exact count_back laws hmut none rfl
         | some c =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
@@ -235,7 +234,6 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
           rw [← ht]; exact count_back laws hmut _ rfl
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      try simp only [Aeneas.Std.uncurry_apply_pair] at e'
       split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc rfl)
   deferred := by
     intro s s' now _ p e
@@ -256,11 +254,11 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
         cases o with
         | none =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           rw [ok.injEq, Prod.mk.injEq] at ht
           rw [← ht.1]; exact count_back laws hmut none rfl
         | some c =>
-          try simp only [Aeneas.Std.uncurry_apply_pair] at ht
+          try dsimp only at ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           rw [ok.injEq, Prod.mk.injEq] at ht
@@ -268,7 +266,6 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      try simp only [Aeneas.Std.uncurry_apply_pair] at e'
       split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc rfl)
   unblocked := by
     intro s s' ⟨l, h, rel⟩ p e
