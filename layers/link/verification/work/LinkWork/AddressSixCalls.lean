@@ -59,6 +59,8 @@ theorem discovery.Link.withdraw_own_configured_work (self : ArrayLink) (address 
     rcases pair with ⟨rows, back⟩
     apply Bounded.bind_lift
     intro out _
+    apply Bounded.bind_lift
+    intro generation _
     apply Bounded.bind (K₂ := 0) (discovery.Link.next_due_configured_work _)
     intro due
     exact Bounded.pure _
@@ -67,7 +69,7 @@ theorem discovery.Link.drop_owed_na_configured_work (self : ArrayLink) (address 
     (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (discovery.Link.drop_owed_na Mem self address) (2 + N * (9 + 3 * N)) := by
   unfold discovery.Link.drop_owed_na
-  change Bounded _ (1 + (1 + N * (9 + 3 * N)))
+  rw [show 2 + N * (9 + 3 * N) = 1 + (1 + N * (9 + 3 * N)) by omega]
   apply Bounded.bind_tick
   apply Bounded.bind_storage
   intro rows _
