@@ -53,9 +53,9 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         ok (some at_)) ∧
       (∃ route, conn.device_mss network mtu = ok route ∧ 4#u64 ≤ route) ∧
       (TcpProtoSpec.Cookie.bucket
-        (match network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
+        (match (generalizing := false) network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
         (core.option.Option.unwrap_or decoded.options.mss
-          (match network with
+          (match (generalizing := false) network with
            | .V4 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V4
            | .V6 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V6)).val).isSome = true ∧
       ∃ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed = ok (places, back) ∧
@@ -66,9 +66,9 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         ok (some at_)) ∧
       (∃ route, conn.device_mss network mtu = ok route ∧ 4#u64 ≤ route) ∧
       (TcpProtoSpec.Cookie.bucket
-        (match network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
+        (match (generalizing := false) network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
         (core.option.Option.unwrap_or decoded.options.mss
-          (match network with
+          (match (generalizing := false) network with
            | .V4 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V4
            | .V6 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V6)).val).isSome = true ∧
       ∃ places back, mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed = ok (places, back) ∧
@@ -90,9 +90,9 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       ends_of network decoded.fields.source_port decoded.fields.destination_port = ok ends →
       (bucketOf (tableOf ends.network) (peerMssOf network decoded)).isSome =
         (TcpProtoSpec.Cookie.bucket
-          (match network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
+          (match (generalizing := false) network with | .V4 _ _ => TcpProtoSpec.IpVersion.v4 | .V6 _ _ => .v6)
           (core.option.Option.unwrap_or decoded.options.mss
-            (match network with
+            (match (generalizing := false) network with
              | .V4 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V4
              | .V6 _ _ => UScalar.cast .U16 conn.DEFAULT_MSS_V6)).val).isSome := by
     intro ends h
@@ -125,18 +125,15 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     intro r r' h h'
     rw [h] at h'
     exact Library.ok_inj h'
-  generalize hr : (a, s') = r at run
-  cases (cookie_overflow_effect mem s network decoded seg now mtu r).mp run with
+  cases (cookie_overflow_effect mem s network decoded seg now mtu (a, s')).mp run with
   | noKey noCodec =>
     rw [keyed] at noCodec; cases noCodec
   | unbound _ slot =>
-    cases hr
     refine ⟨⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
       ⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
       ⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩, fun _ => rfl⟩
   | @held codec' at_ ends mss keyed' slot endsOf notSyn cookie =>
     rw [keyed] at keyed'; cases keyed'
-    cases hr
     obtain ⟨sentAt, sent, fresh, flags, m, validate⟩ :=
       (cookie_of_isSome mem keyed cookie).mp rfl
     refine ⟨⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
@@ -145,7 +142,6 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         endsOf, validate⟩, fun _ => rfl⟩, fun h => by cases h⟩
   | @stray codec' at_ ends keyed' slot endsOf notSyn cookie =>
     rw [keyed] at keyed'; cases keyed'
-    cases hr
     refine ⟨⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
       ⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
       ⟨fun h => by cases h, fun ⟨_, _, sentAt, sent, fresh, flags, ends', m, endsOf', validate⟩ => ?_⟩,
@@ -155,7 +151,6 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       ⟨sentAt, sent, (freshEq sentAt).mpr fresh, flags, m, validate⟩
     cases some_
   | @noRoute codec' at_ ends route keyed' slot endsOf syn deviceMss small =>
-    cases hr
     refine ⟨⟨fun h => by cases h, fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
       ⟨fun h => by cases h, fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
       ⟨fun h => by cases h, fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun _ => rfl⟩
@@ -165,7 +160,6 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       exact absurd small (by scalar_tac)
   | @noBucket codec' at_ ends route keyed' slot endsOf syn deviceMss room synAck =>
     rw [keyed] at keyed'; cases keyed'
-    cases hr
     have none_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at none_
     refine ⟨⟨fun h => by cases h, fun ⟨_, _, _, bucket, _⟩ => ?_⟩,
@@ -175,7 +169,6 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [bucket] at none_; cases none_
   | @queued codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue =>
     rw [keyed] at keyed'; cases keyed'
-    cases hr
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_
     cases (queue_owed_effect mem s _ _).mp queue with
@@ -188,7 +181,6 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       exact absurd full (by scalar_tac)
   | @full codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue =>
     rw [keyed] at keyed'; cases keyed'
-    cases hr
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_
     cases (queue_owed_effect mem s _ _).mp queue with
