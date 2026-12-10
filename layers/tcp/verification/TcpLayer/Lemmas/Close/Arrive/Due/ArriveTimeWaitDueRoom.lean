@@ -165,7 +165,7 @@ theorem arrive_time_wait_due_room
       clockAfter clockBefore kept atTime onTime take)
 
 /-- Expose the actual listener writeback after TIME-WAIT expiry to its caller. -/
-theorem finish_time_wait_due_listener_ignored_cases [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {P : Prop} {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -211,11 +211,6 @@ theorem finish_time_wait_due_listener_ignored_cases [noCookie : NoCookieKey cook
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || after.reports_owed }) →
       P) : P := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have noKey : starting.cookies = none :=
-    ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :)
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
