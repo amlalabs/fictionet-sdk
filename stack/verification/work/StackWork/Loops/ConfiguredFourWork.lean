@@ -1,6 +1,7 @@
 import StackWork.Loops.ConfigureFour
 import IpWork.BuildAddrs
 import Library
+import LinkWork.AddressCalls
 
 /-! # Cost composition of IPv4 configuration -/
 
@@ -36,5 +37,21 @@ theorem Stack.configure_loop1_configured_work
         (1 + 43 + fictionet_layer_ip.Counted.mask4.cost + requestWork)) :=
   Stack.configure_loop1_work addrs limit host link broadcasts broadcastCount at_ 43 requestWork
     configured_add4_work requestCost
+
+theorem Stack.configure_loop1_fixed_work
+    (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
+    (host : AddressHost) (link : ArrayLink) (broadcasts : Array U32 4#usize)
+    (broadcastCount at_ : Usize) :
+    Bounded (Stack.configure_loop1 addrs limit host link broadcasts broadcastCount at_)
+      ((limit.val - at_.val) *
+        (1 + 43 + fictionet_layer_ip.Counted.mask4.cost +
+          (8 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
+            8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
+              fictionet_layer_link.Counted.Link.ready_at.cost)))))) :=
+  Stack.configure_loop1_configured_work addrs limit host link broadcasts broadcastCount at_
+    (8 + (1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
+      8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
+        fictionet_layer_link.Counted.Link.ready_at.cost))))
+    fictionet_layer_link.Counted.Link.install4_configured_work
 
 end fictionet_stack.Counted
