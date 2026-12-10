@@ -5,6 +5,8 @@ import TcpWork.Calls.TcpHostCallWithMtu
 
 One step and `Tcp.host_call_with_mtu` with no MTU. -/
 
+open Aeneas Aeneas.Std Result
+
 counted_work fictionet_layer_tcp.Counted.Tcp.host_call {n : Std.Usize} {O : Nat}
   (hc : ∀ now1 self1 c, (fictionet_layer_tcp.Counted.Tcp.step_clock memoryMemoryInst self now).run = ok ((now1, self1), c) →
     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self1.rows = ok n)
