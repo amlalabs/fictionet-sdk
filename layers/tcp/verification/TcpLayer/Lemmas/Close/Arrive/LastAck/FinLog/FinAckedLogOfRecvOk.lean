@@ -1499,7 +1499,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (net : fictionet_proto_tcp.segment.Network) (dst : fictionet_core.addresses.Address)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hst : c.state = .LastAck)

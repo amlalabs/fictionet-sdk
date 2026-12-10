@@ -310,7 +310,7 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
           simp [hla, hra] at hnet <;> (subst hnet; rfl)
       rw [show entries inc'.toConn.log = entries inc.log ++ [.received x m] from hent_inc']
       exact endpointTraceUntimed_snoc_nonProcess
-        (htr0.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm) hmatch0.no_pending_obl
+        (htr0.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm) (by exact_flag hmatch0.no_pending_obl)
         hmatch0.not_ended hntw_p hchallenge htime_tr hvalid' hloc_net hretRoute hmatch0.no_abort_call hne
         (fun _ _ hr => by rcases hact with h | h <;> rw [h] at hr <;> cases hr) hflt_at
   have hreop_nm' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) :=
