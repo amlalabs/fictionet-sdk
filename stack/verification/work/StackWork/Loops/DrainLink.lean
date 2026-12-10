@@ -5,7 +5,8 @@ import CoreProofs.Lemmas.CountedBound
 
 /-! # Work composition for draining link notices
 
-The caller supplies a rank lowered by a successful upward pull. -/
+The caller supplies a state predicate preserved by an upward pull and a
+rank lowered by it. -/
 
 open Aeneas Aeneas.Std Result Counted
 open LinkLayerState
@@ -18,11 +19,12 @@ private abbrev pullLink :=
 
 theorem Stack.drain_link_up_loop_work
     (l : ArrayLink) (ip : StackDriven.IpState) (b : Bool) (now : U64) (done : Bool)
-    (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
-    (pullCost : ∀ l, Bounded (pullLink l now) pullWork)
+    (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
+    (pullCost : ∀ l, valid l → Bounded (pullLink l now) pullWork)
     (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
-    (decreases : ∀ l record l' c, (pullLink l now).run = ok ((.Up record, l'), c) →
-      rank l' < rank l) :
+    (decreases : ∀ l record l' c, valid l →
+      (pullLink l now).run = ok ((.Up record, l'), c) →
+      valid l' ∧ rank l' < rank l) (holds : valid l) :
     Bounded (Stack.drain_link_up_loop l ip b now done)
       ((rank l + 1) * (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork)) := by
   generalize hk : rank l = k
@@ -41,16 +43,16 @@ theorem Stack.drain_link_up_loop_work
       change Bounded _ ((rank l + 1) * R)
       rw [eq]
       apply Bounded.bind_tick
-      apply Bounded.bind_dep (pullCost l)
+      apply Bounded.bind_dep (pullCost l holds)
       intro pair c run
       rcases pair with ⟨pulled, next⟩
       cases pulled with
       | Up record =>
-        have dec := decreases l record next c run
+        obtain ⟨holdsNext, dec⟩ := decreases l record next c holds run
         have IH : ∀ ip b done, Bounded (Stack.drain_link_up_loop next ip b now done)
             (rank l * R) := by
           intro ip b done
-          apply (ih _ dec next ip b done rfl).mono
+          apply (ih _ dec next ip b done holdsNext rfl).mono
           exact Nat.mul_le_mul_right _ (by omega)
         clear ih
         have deliver := deliveryCost ip record
