@@ -14,7 +14,17 @@ theorem Link.decide_bare_work (self : ArrayLink) (request : fictionet_interface_
       (1 + (Link.supports_family.cost + Link.fits_mtu.cost)) := by
   unfold Link.decide
   rw [bare]
-  bound_done
+  simp only [Counted.c_pure_bind_value, Counted.c_pure_bind_explicit, ↓reduceIte]
+  apply (Bounded.bind_tick (K := Link.supports_family.cost + Link.fits_mtu.cost))
+  apply Bounded.bind (K₂ := Link.fits_mtu.cost) (Link.supports_family.bounded Mem self request.next_hop)
+  intro b
+  cases b with
+  | false => exact Bounded.pure_le _ _
+  | true =>
+    rw [← Nat.add_zero Link.fits_mtu.cost]
+    apply Bounded.bind (K₂ := 0) (Link.fits_mtu.bounded Mem self request)
+    intro b
+    cases b <;> exact Bounded.pure _
 
 theorem Link.header_bare_work (self : ArrayLink) (request : fictionet_interface_packets.Frame U32)
     (bare : self.medium = Medium.Ip) :
@@ -28,6 +38,8 @@ theorem Link.wrap_bare_work (self : ArrayLink) (now : U64)
     Bounded (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap Mem self now request out) 1 := by
   unfold Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
   rw [bare]
-  bound_done
+  simp only [Counted.c_pure_bind_value, Counted.c_pure_bind_explicit, ↓reduceIte]
+  apply (Bounded.bind_tick (K := 0))
+  exact Bounded.pure _
 
 end fictionet_layer_link.Counted
