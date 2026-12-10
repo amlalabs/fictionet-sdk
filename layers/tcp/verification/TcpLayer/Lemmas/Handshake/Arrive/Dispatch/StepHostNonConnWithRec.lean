@@ -73,7 +73,7 @@ private theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
@@ -91,7 +91,8 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
     (hevok : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l →
-      EvOk cs (toHostLog l) he true)
+      EvOk cs (toHostLog l) he true
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes).mmsR⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
@@ -118,9 +119,7 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := fun a ha ta hta =>
     Nat.le_trans (hRel.clock_inv.host_time_le a ha ta hta)
@@ -138,7 +137,7 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
     show max (r.latest l) (callTime now) = max (callTime now) (r.latest l); exact Nat.max_comm _ _
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime_he hhost_le
       (hevok cs hreads hrows) hnot_ref
@@ -154,7 +153,7 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
     | none => rfl
     | some prs => simp [pendingReportsFrom, hrep_ev]
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [ev]) (tcpCookieTags none) := by
+      (l ++ [ev]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
     intro e member ti err equal
     rw [List.mem_singleton] at member
@@ -193,7 +192,7 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
       ActiveRowOwns mem laws s' (l ++ [ev]) nm inc := by
     rintro nm inc ⟨i, row, h1, h2, h3, h4⟩
     exact ⟨i, row, (hslot_iff i row).mpr h1, h2, h3, hrow_match_mp _ _ _ h4⟩
-  have assembled : RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
+  have assembled : RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
@@ -225,7 +224,7 @@ theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
           (fun _ h => List.mem_append_left _ h) hdue
           (fun i r inc ha => Or.inr (hact_mp i r inc ha))
           (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
-  have hRel' : TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ xs) := by
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := by
