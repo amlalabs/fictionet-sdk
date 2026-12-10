@@ -20,6 +20,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Flow.FindFor
+import TcpLayer.Lemmas.Queue.WriteOwed
+import TcpProtoSpec.Cookie
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,92 +86,15 @@ local notation "rowsRecords " rs:max =>
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- `Tcp.write_reset` on a twenty-octet buffer always completes when the owed
-arena is lawful and non-empty, and encodes the front reset `o` cleanly
-(`TcpProtoSpec.Encodes`). -/
-theorem write_reset_encodes {mem : memory.Memory M Bf Rn Rw Ow}
-    (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
-      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
-    (hq : TcpLayerQueue.HostOk lw s) (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
-    (hts : ((lw.view s.owed).val[s.owed_start.val]'hq.1).ts_present = false)
-    (reset : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss = 0#u16) :
-    ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
-      Tcp.write_reset mem s out = ok (s', out') ∧
-      out'.length = 20 ∧
-      TcpLayerQueue.HostOk lw s' ∧
-      let o := (lw.view s.owed).val[s.owed_start.val]'hq.1
-      TcpProtoSpec.Encodes net⟦o.ends.network⟧ r ⟪out'.val⟫ ∧
-      r.header.srcPort = UInt16.ofNat o.ends.local_port.val ∧
-      r.header.dstPort = UInt16.ofNat o.ends.remote_port.val ∧
-      r.header.seq = UInt32.ofNat o.seq.val ∧
-      r.header.ack = UInt32.ofNat o.ack.val ∧
-      r.header.flags = TcpProtoSpec.Flags.ofNat o.flags.val ∧
-      r.data = [] := by
-  obtain ⟨o, s1, htake, ho, hq1⟩ := take_owed_spec lw s hq hpos
-  obtain ⟨ab, hab⟩ : ∃ ab, fictionet_proto_tcp.segment.Summary.absent = ok ab := ⟨_, rfl⟩
-  have hab_fields : ab.mss = none ∧ ab.window_scale = none ∧ ab.timestamps = none ∧
-      ab.sack_permitted = .No ∧ ab.sack_len.val = 0 := by
-    unfold fictionet_proto_tcp.segment.Summary.absent at hab
-    obtain rfl := ok_inj hab
-    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
-  let outgoing : fictionet_proto_tcp.segment.Outgoing :=
-    { source_port := o.ends.local_port,
-      destination_port := o.ends.remote_port,
-      sequence := o.seq,
-      acknowledgment := o.ack,
-      flags := o.flags,
-      window := 0#u16,
-      urgent := 0#u16,
-      options := ab }
-  have hemp : ⟪((Std.Array.empty U8).to_slice).val⟫ = TcpProtoSpec.WireRoundTrip.optionBytes [] := by
-    simp [Std.Array.empty, TcpProtoSpec.WireRoundTrip.optionBytes]
-  obtain ⟨⟨b, out'⟩, hw, hm⟩ := TcpSegmentRfc.write_rfc o.ends.network outgoing
-    (Std.Array.empty U8).to_slice 20#usize out [] hemp
-    (fun _ hx => by simp at hx)
-  have hfix : (fictionet_proto_tcp.segment.FIXED_LEN : Usize).val = 20 := by
-    simp [fictionet_proto_tcp.segment.FIXED_LEN]
-  have h20v : (20#usize).val = 20 := rfl
-  have hdrop : out.val.drop 20 = [] := by
-    rw [List.drop_eq_nil_iff]
-    exact Nat.le_of_eq hout
-  cases b with
-  | false =>
-    exfalso
-    simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-      hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, List.length_nil,
-      Nat.lt_irrefl, ↓reduceIte] at hm
-    apply hm.2
-    refine ⟨by omega, by omega, ?_, ?_, ?_⟩
-    · simp only [TcpProtoSpec.WireRoundTrip.OptionsEncodable]
-      exact ⟨fun _ hx => by simp at hx, by decide⟩
-    · decide
-    · cases o.ends.network <;>
-        simp [TcpProtoSpec.fixedHeaderLen, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-          TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.maxSegmentLen]
-  | true =>
-    simp only [outgoing, hab_fields.1, hab_fields.2.1, hab_fields.2.2.1, hab_fields.2.2.2.1,
-      hab_fields.2.2.2.2, hfix, h20v, hdrop, List.nil_append, List.map_nil, Nat.lt_irrefl,
-      ↓reduceIte] at hm
-    obtain ⟨-, henc_eq, henc⟩ := hm
-    have hts' : o.ts_present = false := by rw [ho]; exact hts
-    have hmss : o.syn_mss = 0#u16 := by rw [ho]; exact reset
-    have hwr : Tcp.write_reset mem s out = ok (s1, out') := by
-      unfold Tcp.write_reset
-      simp [htake, hab, hts', lift, hw, outgoing, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, hmss]
-    have hlen' : out'.length = 20 := by
-      have h1 : ⟪out'.val⟫.length = out'.length := by simp [Slice.length]
-      rw [← h1, henc_eq]
-      simp [TcpProtoSpec.WireRoundTrip.encode, TcpProtoSpec.WireRoundTrip.frame,
-        TcpProtoSpec.WireRoundTrip.headerBytes, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-        TcpProtoSpec.WireRoundTrip.optionBytes, hdrop]
-    rw [← ho]
-    exact ⟨s1, out', _, hwr, hlen', hq1, henc, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- RFC 9293 section 3.5.2 (`RstFormOk`): when `Tcp.write_reset` writes the
-reset that `arrive.reset_for` built for a non-RST segment `s_in`, the twenty
-octets it writes encode (`TcpProtoSpec.Encodes`) a segment `r` meeting
-`TcpProtoSpec.RstFormOk s_in r`. -/
+/-- RFC 9293 section 3.5.2 (`RstFormOk`) and RFC 4987 section 3.6: `Tcp.write_reset`
+on a buffer of the first owed item's length (20 octets for a reset, 24 for a
+cookie <SYN,ACK> with its MSS option) writes octets that encode
+(`TcpProtoSpec.Encodes`) a segment `r`. When the item is the reset that
+`arrive.reset_for` built for the non-RST segment `s_in`, `r` meets
+`TcpProtoSpec.RstFormOk s_in r`. When the item is a cookie <SYN,ACK> for the
+<SYN> `s_in` (flags SYN and ACK, acknowledging SEG.SEQ+1, an MSS), `r` is that
+<SYN,ACK>: from the port `s_in` came to, `<SEQ=the item's><ACK=SEG.SEQ+1>
+<CTL=SYN,ACK>`, window 0, the item's MSS as its only option, no text. -/
 theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -177,7 +102,9 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
-    (hpos : 0 < s.owed_len.val) (hout : out.length = 20)
+    (hpos : 0 < s.owed_len.val)
+    (hout : out.length =
+      if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24)
     (hts : ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
@@ -188,50 +115,84 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (hports :
       let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       UInt16.ofNat o.ends.local_port.val = s_in.header.dstPort ∧
-      UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort)
-    (howed :
-      let o := (lw.view s.owed).val[s.owed_start.val]'hstart
-      match rep with
-      | .None => False
-      | .Advise => False
-      | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
-      | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
+      UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort) :
     ∃ (s' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
       Tcp.write_reset mem s out = ok (s', out') ∧
       TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
         ⟪out'.val⟫ ∧
-      TcpProtoSpec.RstFormOk s_in r := by
+      let o := (lw.view s.owed).val[s.owed_start.val]'hstart
+      ((match (generalizing := false) rep with
+        | .None => False
+        | .Advise => False
+        | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
+        | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
+        TcpProtoSpec.RstFormOk s_in r) ∧
+      (o.flags = (arrive.SYN ||| arrive.ACK) → o.ack = core.num.U32.wrapping_add sg.seq 1#u32 →
+        o.syn_mss ≠ 0#u16 →
+        r.header.srcPort = s_in.header.dstPort ∧ r.header.dstPort = s_in.header.srcPort ∧
+        r.header.seq = UInt32.ofNat o.seq.val ∧ r.header.ack = s_in.header.seq + 1 ∧
+        r.header.flags = TcpProtoSpec.Cookie.synAckOnly ∧ r.header.window = 0 ∧
+        r.options = [TcpProtoSpec.TcpOption.mss (UInt16.ofNat o.syn_mss.val)] ∧
+        0 < (UInt16.ofNat o.syn_mss.val).toNat ∧ r.data = []) := by
   have hq : TcpLayerQueue.HostOk lw s := ⟨hstart, hlen⟩
-  obtain ⟨rep', hrep', _, hrf_ack, hrf_noack⟩ := reset_for_spec sg s_in hseq hf ht hlt
-  rw [hrep] at hrep'
-  obtain rfl := ok_inj hrep'
-  obtain ⟨s', out', r, hwr, -, -, henc, hsp, hdp, hsq, hak, hfl, -⟩ :=
-    write_reset_encodes lw s out hq hpos hout hts
-      -- P2 (cookie SYN,ACK written): `write_reset_rfc` is restated there for a cookie item.
-      sorry
-  refine ⟨s', out', r, hwr, henc, ?_⟩
-  unfold TcpProtoSpec.RstFormOk
-  cases ha : s_in.header.flags.ack with
-  | true =>
-    have e := hrf_ack hrst ha
-    subst e
-    obtain ⟨h1, -, h3⟩ := howed
-    have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 4 := by
-      rw [hfl, h3]; simp [arrive.RST_eq]
-    refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
-      by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
-    simp only [↓reduceIte]
-    exact ⟨by rw [hfl']; rfl, by rw [hsq, h1, hack]⟩
-  | false =>
-    obtain ⟨a, e, ha_eq⟩ := hrf_noack hrst ha
-    subst e
-    obtain ⟨h1, h2, h3⟩ := howed
-    have hfl' : r.header.flags = TcpProtoSpec.Flags.ofNat 20 := by
-      rw [hfl, h3]; simp [arrive.RST_eq, arrive.ACK_eq, UScalar.val_or]
-    refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
-      by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨by rw [hfl']; rfl, by rw [hsq, h1]; rfl, by rw [hak, h2, ha_eq]⟩
+  obtain ⟨o, s1, htake, ho, -⟩ := take_owed_spec lw s hq hpos
+  subst ho
+  have hwl : out.length = (TcpEffect.wireLen ((lw.view s.owed).val[s.owed_start.val]'hq.1)).val := by
+    rw [hout, TcpEffect.wireLen_val, hts]
+    by_cases m : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss = 0#u16 <;> simp [m]
+  obtain ⟨out', r, hwr, -, -, henc, hsp, hdp, hsq, hak, hfl, hwn, -, hop, hdt⟩ :=
+    TcpLayerTopInv.write_reset_of_take_owed out htake hwl
+  set R := TcpProtoSpec.WireRoundTrip.sent
+    (TcpSegmentRfc.netOf ((lw.view s.owed).val[s.owed_start.val]'hq.1).ends.network) r
+  replace hsp : R.header.srcPort = _ := hsp
+  replace hdp : R.header.dstPort = _ := hdp
+  replace hsq : R.header.seq = _ := hsq
+  replace hak : R.header.ack = _ := hak
+  replace hfl : R.header.flags = _ := hfl
+  replace hwn : R.header.window = _ := hwn
+  replace hop : R.options = _ := hop
+  replace hdt : R.data = _ := hdt
+  refine ⟨_, out', R, hwr, henc, ?_, ?_⟩
+  · intro howed
+    obtain ⟨rep', hrep', _, hrf_ack, hrf_noack⟩ := reset_for_spec sg s_in hseq hf ht hlt
+    rw [hrep] at hrep'
+    obtain rfl := ok_inj hrep'
+    unfold TcpProtoSpec.RstFormOk
+    cases ha : s_in.header.flags.ack with
+    | true =>
+      have e := hrf_ack hrst ha
+      subst e
+      obtain ⟨h1, -, h3⟩ := howed
+      have hfl' : R.header.flags = TcpProtoSpec.Flags.ofNat 4 := by
+        rw [hfl, h3]; simp [arrive.RST_eq]
+      refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
+        by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
+      simp only [↓reduceIte]
+      exact ⟨by rw [hfl']; rfl, by rw [hsq, h1, hack]⟩
+    | false =>
+      obtain ⟨a, e, ha_eq⟩ := hrf_noack hrst ha
+      subst e
+      obtain ⟨h1, h2, h3⟩ := howed
+      have hfl' : R.header.flags = TcpProtoSpec.Flags.ofNat 20 := by
+        rw [hfl, h3]; simp [arrive.RST_eq, arrive.ACK_eq, UScalar.val_or]
+      refine ⟨hsp.trans hports.1, hdp.trans hports.2, by rw [hfl']; rfl, by rw [hfl']; rfl,
+        by rw [hfl']; rfl, by rw [hfl']; rfl, by rw [hfl']; rfl, ?_⟩
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      exact ⟨by rw [hfl']; rfl, by rw [hsq, h1]; rfl, by rw [hak, h2, ha_eq]⟩
+  · intro hsyn hack1 hmss
+    have hfl' : R.header.flags = TcpProtoSpec.Flags.ofNat 18 := by
+      rw [hfl, hsyn]; simp [arrive.SYN_eq, arrive.ACK_eq, UScalar.val_or]
+    have hmssv : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss.val ≠ 0 :=
+      fun h => hmss (UScalar.eq_of_val_eq h)
+    have hmss_lt : ((lw.view s.owed).val[s.owed_start.val]'hq.1).syn_mss.val < 65536 := by
+      scalar_tac
+    refine ⟨hsp.trans hports.1, hdp.trans hports.2, hsq, ?_, by rw [hfl']; rfl, hwn,
+      hop.trans (TcpLayerTopInv.owedOptions_cookie hts hmss), ?_, hdt⟩
+    · rw [hak, hack1, core.num.U32.wrapping_add_val_eq, UScalar.size_UScalarTyU32, U32.size_eq,
+        UInt32.ofNat_mod_size, UInt32.ofNat_add, hseq]
+      rfl
+    · rw [UInt16.toNat_ofNat_of_lt' (by simp only [UInt16.size]; omega)]
+      omega
 
 /-- RFC 9293 section 3.10.7.1 (`ClosedOk`): for any non-ignored segment
 `arr` (`discardsSyn arr = false`), `arrive.reset_for` answers `Reply.None`
@@ -252,7 +213,9 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       (rep ≠ .None → ∀ (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
           (hstart : s.owed_start.val < (lw.view s.owed).length),
           s.owed_len.val ≤ (lw.view s.owed).length →
-          0 < s.owed_len.val → out.length = 20 →
+          0 < s.owed_len.val →
+          out.length = (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16
+            then 20 else 24) →
           ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false →
           (let o := (lw.view s.owed).val[s.owed_start.val]'hstart
            UInt16.ofNat o.ends.local_port.val = arr.segment.header.dstPort ∧
@@ -290,12 +253,12 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       cases hr : arr.segment.header.flags.rst with
       | false => rfl
       | true => exact absurd (hrf_rst hr) hne
-    obtain ⟨s', out', r, hwr, henc, hrst_ok⟩ :=
+    obtain ⟨s', out', r, hwr, henc, hrst_ok, -⟩ :=
       write_reset_rfc lw s out sg arr.segment rep hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep
-        hports howed
+        hports
     refine ⟨s', out', r, hwr, henc, ?_⟩
     simp only [TcpProtoSpec.ClosedOk, hdisc, group, hrst, Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-    exact ⟨r, rfl, hrst_ok⟩
+    exact ⟨r, rfl, hrst_ok howed⟩
 
 /-! ## `Tcp.find_for` against `Lookup.Dispatch` -/
 

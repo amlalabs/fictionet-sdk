@@ -960,6 +960,8 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   owed_start := 0#usize
   owed_len := 1#usize
   key := Std.Array.repeat 32#usize 0#u8
+  cookies := none
+  cookie_sent_at := none
   generation := 0#u64
   turn := 0#usize
   prepared := .Nothing
@@ -1034,27 +1036,23 @@ theorem listen_ack_reply :
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     lawfulOwed, testHost, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
     by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
-    by simp [testHost], by simp [sl, Slice.length], by simp [testHost, lawfulOwed, sl1, owedRst],
+    by simp [testHost], by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst],
+    by simp [testHost, lawfulOwed, sl1, owedRst],
     rfl, rfl, by decide,
     by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
     ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩,
-    ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
-     by simp [testHost, lawfulOwed, sl1, owedRst],
-     by simp [testHost, lawfulOwed, sl1, owedRst]⟩, trivial⟩)
+     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩, trivial⟩)
   (mutant Tcp.write_reset := fun _ s out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨s', out', r, hwr, henc, -⟩ := claim (mem := testMem) lawfulOwed testHost
       (sl (List.replicate 20 0#u8)) ackSegR emptyAck (.Reset 0#u32)
       (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost, lawfulOwed, sl1])
-      (by simp [testHost]) (by simp [sl, Slice.length]) (by simp [testHost, lawfulOwed, sl1, owedRst])
+      (by simp [testHost]) (by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst])
+      (by simp [testHost, lawfulOwed, sl1, owedRst])
       rfl rfl (by decide)
       (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide) ack_reset_for
       ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
        by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
-      ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
-       by simp [testHost, lawfulOwed, sl1, owedRst],
-       by simp [testHost, lawfulOwed, sl1, owedRst]⟩
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hwr)
     have hdec := henc.1
     revert hdec
@@ -1352,28 +1350,24 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     lawfulOwed, testHost, 0#u64, sl (List.replicate 20 0#u8), ackSegR, emptyAck, .Reset 0#u32,
     by simp [testHost, lawfulOwed, sl1], by simp [testHost, lawfulOwed, sl1],
-    by simp [testHost], rfl, by simp [sl, Slice.length], by simp [testHost, lawfulOwed, sl1, owedRst], rfl, rfl, by decide,
+    by simp [testHost], rfl, by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst],
+    by simp [testHost, lawfulOwed, sl1, owedRst], rfl, rfl, by decide,
     by simp [ackSegR, emptyAck], by simp [ackSegR], by decide, ack_reset_for,
     ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
-     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩,
-    ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
-     by simp [testHost, lawfulOwed, sl1, owedRst],
-     by simp [testHost, lawfulOwed, sl1, owedRst]⟩, trivial⟩)
+     by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩, trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit :=
     fun _ s _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨-, hdr, s1, -, -, -, -, s2, out', r, hemit, -, henc, -⟩ :=
       claim (mem := testMem) lawfulOwed testHost 0#u64 (sl (List.replicate 20 0#u8)) ackSegR
         emptyAck (.Reset 0#u32) (by simp [testHost, lawfulOwed, sl1])
-        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) rfl (by simp [sl, Slice.length])
+        (by simp [testHost, lawfulOwed, sl1]) (by simp [testHost]) rfl
+        (by simp [sl, Slice.length, testHost, lawfulOwed, sl1, owedRst])
         (by simp [testHost, lawfulOwed, sl1, owedRst])
         rfl rfl (by decide) (by simp [ackSegR, emptyAck]) (by simp [ackSegR]) (by decide)
         ack_reset_for
         ⟨by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck],
          by simp [testHost, lawfulOwed, sl1, owedRst, emptyAck]⟩
-        ⟨by simp [testHost, lawfulOwed, sl1, owedRst],
-         by simp [testHost, lawfulOwed, sl1, owedRst],
-         by simp [testHost, lawfulOwed, sl1, owedRst]⟩
     obtain ⟨-, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj hemit)
     have hdec := henc.1
     revert hdec

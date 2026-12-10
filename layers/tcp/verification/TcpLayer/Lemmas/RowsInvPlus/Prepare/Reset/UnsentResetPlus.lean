@@ -33,6 +33,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Lemmas.Queue.QueuedBytes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -238,15 +239,11 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   obtain rfl := Option.some.inj hitem0
   rw [hrep_eq] at hent0
   obtain rfl := Option.some.inj hent0
-  have hmss_o : o.syn_mss = 0#u16 := hq.head_syn_mss hpos hci.owed_start_lt
-  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 := by
-    unfold TcpEffect.wireLen; split
-    · simp
-    · split <;> simp
+  have hlen_u_le : (TcpEffect.wireLen o).val ≤ 4294967295 :=
+    Nat.le_trans (wireLen_le o) (by decide)
   obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
     TcpLayerTopTimersReset.send_of_owed_fields o _ hlen_u_le rq hrq
-  have hrq_pay' : rq.payload.val = if o.ts_present then 32 else 20 := by
-    rw [hrq_pay]; unfold TcpEffect.wireLen; rw [hmss_o]; cases o.ts_present <;> simp
+  have hrq_pay' : rq.payload.val = (TcpEffect.wireLen o).val := hrq_pay
   have hclk_le : s.clock.val ≤ (effNow s now).val := by rw [effNow_val]; exact Nat.le_max_right _ _
   obtain ⟨prs, hprs, -⟩ := hq.pending_reports_match
   cases entry with
@@ -256,16 +253,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hseg_dt := hmatch.payload
     have hseg_op := hmatch.options
     have hbs_eq := hmatch.bytes
-    have hbs_len : bs.length = if o.ts_present then 32 else 20 := by
-      rw [hbs_eq]
-      change seg.options = if o.ts_present then
-        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-        else [] at hseg_op
-      cases hts : o.ts_present <;>
-        simp [TcpProtoSpec.WireRoundTrip.encode, TcpProtoSpec.WireRoundTrip.frame,
-          TcpProtoSpec.WireRoundTrip.headerBytes, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-          TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.WireRoundTrip.encodeOption,
-          TcpProtoSpec.WireRoundTrip.be4, hseg_op, hseg_dt, hts]
+    have hbs_len : bs.length = (TcpEffect.wireLen o).val := hmatch.reply_bytes_length
     let ev : CallsEv Msg := .unsentReply (effNow s now).val arr seg bs (tcpIpRefusalOf f)
     have hstep : HostCalls.owedStep ost ev = some { ost with replies := rest } := by
       simp [HostCalls.owedStep, ev, hrep_eq]
@@ -335,16 +323,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hbs_eq := hmatch.bytes
     have hdf := hmatch.dont_fragment
     have hect := hmatch.ect
-    have hbs_len : tx.bytes.length = if o.ts_present then 32 else 20 := by
-      rw [hbs_eq]
-      change tx.seg.options = if o.ts_present then
-        [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-        else [] at hseg_op
-      cases hts : o.ts_present <;>
-        simp [TcpProtoSpec.WireRoundTrip.encode, TcpProtoSpec.WireRoundTrip.frame,
-          TcpProtoSpec.WireRoundTrip.headerBytes, TcpProtoSpec.WireRoundTrip.optionAreaOf,
-          TcpProtoSpec.WireRoundTrip.optionBytes, TcpProtoSpec.WireRoundTrip.encodeOption,
-          TcpProtoSpec.WireRoundTrip.be4, hseg_op, hseg_dt, hts]
+    have hbs_len : tx.bytes.length = (TcpEffect.wireLen o).val := hmatch.conn_bytes_length
     let ev : CallsEv Msg := .unsentConnReply (effNow s now).val src' dst' tx more (tcpIpRefusalOf f)
     have hstep : HostCalls.owedStep ost ev = some { ost with replies := rest } := by
       simp [HostCalls.owedStep, ev, hrep_eq]

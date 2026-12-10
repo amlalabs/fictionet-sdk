@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import RfcFormTcpCalls
 import TcpProtoSpec.WireRoundTrip
+import TcpLayer.Lemmas.Queue.OwedOptions
 
 open Aeneas Aeneas.Std
 open fictionet_layer_tcp
@@ -27,14 +28,11 @@ structure OwedReplyMatches (o : Owed) (ends : conn.Ends)
   window : seg.header.window = 0
   urgent : seg.header.urgent = 0
   payload : seg.data = []
-  options : seg.options = (if o.ts_present then
-      [TcpProtoSpec.TcpOption.timestamps (UInt32.ofNat o.ts_val.val) (UInt32.ofNat o.ts_ecr.val)]
-    else [])
+  /-- The options `write_reset` writes: Timestamps, or the MSS option of a
+  cookie <SYN,ACK> (`Owed::syn_mss` not zero), or none (`owedOptions`). -/
+  options : seg.options = owedOptions o
   bytes : bs = TcpProtoSpec.WireRoundTrip.encode net seg
   encodes : Encodes net seg bs
-  /-- The item is a reset: it carries no MSS option (`Owed::syn_mss` is 0). A
-  cookie <SYN,ACK> item is unit P2's arm. -/
-  reset_item : o.syn_mss = 0#u16 := by first | rfl | assumption
 
 /-- Native owed state and the corresponding connection-level reset. -/
 structure OwedConnMatches (o : Owed) (ends : conn.Ends)
@@ -78,13 +76,5 @@ def OwedItemMatches (o : Owed) (entry : QueuedReply) : Prop :=
   | .reply a seg bs => OwedReplyMatches o o.ends src dst net a.source a.destination seg bs
   | .conn src' dst' tx more => OwedConnMatches o o.ends src dst net src' dst' tx.seg tx.bytes
       tx.dontFragment tx.ect more.diffserv more.ttl
-
-/-- A queued item that matches a reply is a reset: it carries no MSS option. -/
-theorem OwedItemMatches.syn_mss_eq {o : Owed} {entry : QueuedReply}
-    (h : OwedItemMatches o entry) : o.syn_mss = 0#u16 := by
-  unfold OwedItemMatches at h
-  cases entry with
-  | reply a seg bs => exact h.reset_item
-  | conn src' dst' tx more => exact h.reset_item
 
 end TcpLayerTopInv
