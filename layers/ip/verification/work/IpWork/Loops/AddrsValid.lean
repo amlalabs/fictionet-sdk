@@ -60,6 +60,10 @@ theorem Ip.addrs_valid_loop0_rounds_le (addrs4 : Slice Cidr4) (valid : Bool) (j 
       have IH : ∀ v, Bounded (Ip.addrs_valid_loop0 addrs4 v nxt)
           (((Slice.len addrs4).val - nxt.val) * (2 + (Slice.len addrs4).val * 2)) :=
         fun v => ih _ (by scalar_tac) v nxt rfl
+      have hstep : ((Slice.len addrs4).val - j.val) * (2 + (Slice.len addrs4).val * 2) =
+          ((Slice.len addrs4).val - nxt.val) * (2 + (Slice.len addrs4).val * 2) +
+            (2 + (Slice.len addrs4).val * 2) :=
+        Counted.mul_step _ hnxtv (by scalar_tac)
       have inner := Ip.addrs_valid_loop0_loop0_rounds_le addrs4
       clear ih
       bound_done

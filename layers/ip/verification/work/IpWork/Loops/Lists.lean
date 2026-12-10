@@ -1,0 +1,102 @@
+import FictionetLayerIpCounted.Host_holds4_loop
+import FictionetLayerIpCounted.Host_holds6_loop
+import FictionetLayerIpCounted.multicast_has_group4_loop
+import FictionetLayerIpCounted.multicast_has_group6_loop
+import FictionetLayerIpCounted.routes_earliest_expiry6_loop
+import CoreProofs.Lemmas.CountedBound
+import CoreProofs.Lemmas.Loop.For
+
+/-! # Bounds for simple address and route list walks -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+theorem Host.holds4_loop_rounds_le (n : Usize) (addr : U32)
+    (addrs : Slice Cidr4) (j : Usize) :
+    Bounded (Host.holds4_loop n addr addrs j) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing addr addrs j with
+  | _ k ih =>
+    subst hk
+    rw [Host.holds4_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ a addrs, Bounded (Host.holds4_loop n a addrs nxt) (n.val - nxt.val) :=
+        fun a addrs => ih _ (by scalar_tac) a addrs nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem Host.holds6_loop_rounds_le (n : Usize) (addr : U128)
+    (addrs : Slice Cidr6) (j : Usize) :
+    Bounded (Host.holds6_loop n addr addrs j) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing addr addrs j with
+  | _ k ih =>
+    subst hk
+    rw [Host.holds6_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ a addrs, Bounded (Host.holds6_loop n a addrs nxt) (n.val - nxt.val) :=
+        fun a addrs => ih _ (by scalar_tac) a addrs nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem multicast.has_group4_loop_rounds_le (groups : Slice U32) (n : Usize)
+    (group : U32) (j : Usize) (found : Bool) :
+    Bounded (multicast.has_group4_loop groups n group j found) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing found j with
+  | _ k ih =>
+    subst hk
+    rw [multicast.has_group4_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ found, Bounded (multicast.has_group4_loop groups n group nxt found)
+          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) found nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem multicast.has_group6_loop_rounds_le (groups : Slice U128) (n : Usize)
+    (group : U128) (j : Usize) (found : Bool) :
+    Bounded (multicast.has_group6_loop groups n group j found) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing found j with
+  | _ k ih =>
+    subst hk
+    rw [multicast.has_group6_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ found, Bounded (multicast.has_group6_loop groups n group nxt found)
+          (n.val - nxt.val) := fun found => ih _ (by scalar_tac) found nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem routes.earliest_expiry6_loop_rounds_le (table : Slice routes.Route6)
+    (now : U64) (n : Usize) (earliest : U64) (j : Usize) :
+    Bounded (routes.earliest_expiry6_loop table now n earliest j) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing earliest j with
+  | _ k ih =>
+    subst hk
+    rw [routes.earliest_expiry6_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ e, Bounded (routes.earliest_expiry6_loop table now n e nxt)
+          (n.val - nxt.val) := fun e => ih _ (by scalar_tac) e nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+end fictionet_layer_ip.Counted
