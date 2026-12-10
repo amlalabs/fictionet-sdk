@@ -68,6 +68,7 @@ theorem v4.timed_out.work
   all_goals
     bound_prep
     try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    simp only [Nat.mul_add] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted
