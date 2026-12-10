@@ -721,6 +721,7 @@ def explore (keep : Bool) (h : Name) : TacticM Unit := do
     let ty ← instantiateMVars d.type
     let some (t, _, _) ← runEq? ty | throwError "explore: {h} is not a run"
     let .const n lvls := t.getAppFn | return g
+    let .call _ ← kindOf t | return g
     let info ← getConstInfo n
     let some val := info.value? | return g
     let unfolded := (val.instantiateLevelParams info.levelParams lvls).beta t.getAppArgs
