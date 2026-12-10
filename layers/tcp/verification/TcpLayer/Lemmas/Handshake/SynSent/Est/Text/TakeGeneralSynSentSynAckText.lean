@@ -619,8 +619,7 @@ theorem take_general_synSent_synAck_text
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
     (hwf : RingWf lw row.recv_buffer)
     (hlt : sg.text.val < 4294967296) (hfit : sg.at.val + sg.text.val ≤ bytes.length)
-    (textual : Textual sg = true)
-    (noKey : s.cookies = none := by cookie_none) :
+    (textual : Textual sg = true) :
     ∃ (after : conn.Conn Bf Rn) (rows_final : Rw),
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
