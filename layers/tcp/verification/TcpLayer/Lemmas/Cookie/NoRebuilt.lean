@@ -36,9 +36,9 @@ namespace TcpProtoSpec
 
 /-- The cookie flag only relaxes the pending RTT rule: a log with no
 obligation pending without it has none pending with it. -/
-theorem NoPendingEndpointObligations.withCookie {cookie : Bool}{Message : Type} {cfg : EndpointConfig} {a : Agreed}
+theorem NoPendingEndpointObligations.withCookie {Message : Type} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
-    (h : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) (cookie : Bool) :
+    (h : NoPendingEndpointObligations cfg a tr reopened) (cookie : Bool) :
     NoPendingEndpointObligations cfg a tr reopened cookie := by
   obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9,
