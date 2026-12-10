@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.ButKarn
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.Trans
@@ -440,6 +441,51 @@ theorem rowMatchesInc_frame_fin {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
       exact f.state_frame_fin hs hmove
         (fun p hp hne => hrow p (Fld.untouched_row hu p hp) hne) h1
 
+/-- One field across the generic producer's step: a field `Fld.Needs` does not
+name that held of `row` and `inc` holds of `row'` and `inc'`. -/
+theorem Fld.step_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (f : Fld)
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (acked : Bool)
+    (hack : acked = true →
+      row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
+    (hN : f.Needs changed kept keptF acked row.state row'.state = false)
+    (hf : f.holds lwB lwE l nm row inc) :
+    f.holds lwB lwE l' nm row' inc' := by
+    cases hoff : f.offIn row'.state
+    case true => exact f.off_holds hoff
+    cases hoa : (acked && f.offAcked)
+    case true =>
+      simp only [Bool.and_eq_true] at hoa
+      exact f.offAcked_holds hoa.2 (hack hoa.1)
+    have hk : f.logKept kept keptF = true ∧ f.rowOk changed row.state row'.state = true := by
+      simp only [Fld.Needs, hoff, hoa, Bool.not_false, Bool.true_and, Bool.not_eq_false',
+        Bool.and_eq_true] at hN
+      exact hN
+    have h1 : f.holds lwB lwE l' nm row inc' := by
+      have hl := hk.1
+      simp only [Fld.logKept, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
+        decide_eq_true_eq] at hl
+      rcases hl with hF | ⟨hne, hG⟩
+      · exact hkept f hF Bf Rn bR bM eR eM lwB lwE row hf
+      · exact f.log_frame_to hne hsame.1 hsame.2 (fun o ho => hlog o (hG o ho)) hf
+    simp only [Fld.rowOk, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
+      decide_eq_true_eq] at hk
+    rcases hk.2 with (hA | ⟨⟨⟨⟨hb, hn⟩, hn'⟩, hns⟩, hB⟩) | ⟨⟨hb, hc⟩, hB⟩
+    · exact f.row_frame (fun p hp => hrow p (hA p hp)) h1
+    · refine f.state_frame hb hn hn' hns (fun p hp hne => hrow p ?_) h1
+      rcases hB p hp with e | e
+      · exact absurd e hne
+      · exact e
+    · refine f.state_frame_crossing hb hc (fun p hp hne => hrow p ?_) h1
+      rcases hB p hp with e | e
+      · exact absurd e hne
+      · exact e
+
 /-- The generic producer: a step from `row` with log `inc` to `row'` with log
 `inc'` (same record start and pair, any Agreed) and call log `l'` keeps
 `RowMatchesInc` when it proves the fields `Fld.Needs` leaves. -/
@@ -460,36 +506,31 @@ theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
   cases hN : f.Needs changed kept keptF acked row.state row'.state with
   | true => exact hrest f hN
   | false =>
-    cases hoff : f.offIn row'.state
-    case true => exact f.off_holds hoff
-    cases hoa : (acked && f.offAcked)
-    case true =>
-      simp only [Bool.and_eq_true] at hoa
-      exact f.offAcked_holds hoa.2 (hack hoa.1)
-    have hk : f.logKept kept keptF = true ∧ f.rowOk changed row.state row'.state = true := by
-      simp only [Fld.Needs, hoff, hoa, Bool.not_false, Bool.true_and, Bool.not_eq_false',
-        Bool.and_eq_true] at hN
-      exact hN
-    have h1 : f.holds lwB lwE l' nm row inc' := by
-      have hl := hk.1
-      simp only [Fld.logKept, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
-        decide_eq_true_eq] at hl
-      rcases hl with hF | ⟨hne, hG⟩
-      · exact hkept f hF Bf Rn bR bM eR eM lwB lwE row (rowMatchesInc_field hm f)
-      · exact f.log_frame_to hne hsame.1 hsame.2 (fun o ho => hlog o (hG o ho))
-          (rowMatchesInc_field hm f)
-    simp only [Fld.rowOk, Bool.or_eq_true, Bool.and_eq_true, List.all_eq_true,
-      decide_eq_true_eq] at hk
-    rcases hk.2 with (hA | ⟨⟨⟨⟨hb, hn⟩, hn'⟩, hns⟩, hB⟩) | ⟨⟨hb, hc⟩, hB⟩
-    · exact f.row_frame (fun p hp => hrow p (hA p hp)) h1
-    · refine f.state_frame hb hn hn' hns (fun p hp hne => hrow p ?_) h1
-      rcases hB p hp with e | e
-      · exact absurd e hne
-      · exact e
-    · refine f.state_frame_crossing hb hc (fun p hp hne => hrow p ?_) h1
-      rcases hB p hp with e | e
-      · exact absurd e hne
-      · exact e
+    exact f.step_holds changed hrow hsame kept hlog keptF hkept acked hack hN
+      (rowMatchesInc_field hm f)
+
+/-- `rowMatchesInc_step` from the old row's fields but `karn_sync`
+(`RowMatchesIncButKarn`), with the new row's `karn_sync` given (`hkarn`). -/
+theorem rowMatchesInc_step_butKarn {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : RowMatchesIncButKarn lwB lwE l nm row inc)
+    (hkarn : Fld.karn_sync.holds lwB lwE l' nm row' inc')
+    (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
+    (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept f nm l l' inc inc')
+    (acked : Bool)
+    (hack : acked = true →
+      row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
+    (hrest : ∀ f : Fld, f.Needs changed kept keptF acked row.state row'.state = true →
+      f.holds lwB lwE l' nm row' inc') :
+    RowMatchesInc lwB lwE l' nm row' inc' := by
+  refine rowMatchesInc_ofFields fun f => ?_
+  by_cases hk : f = .karn_sync
+  · subst hk; exact hkarn
+  cases hN : f.Needs changed kept keptF acked row.state row'.state with
+  | true => exact hrest f hN
+  | false => exact f.step_holds changed hrow hsame kept hlog keptF hkept acked hack hN (hm f hk)
 
 end
 end TcpLayerTopFrame

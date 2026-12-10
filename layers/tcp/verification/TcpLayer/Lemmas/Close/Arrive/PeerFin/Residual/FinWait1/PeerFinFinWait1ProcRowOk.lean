@@ -808,12 +808,12 @@ theorem peerFin_finWait1_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tc
             env.flight_le
         | None =>
           have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-            htr0 hmatch0 hft (Or.inl hf) env.iss_le_una env.una_le_max env.flight_le
+            htr0 hmatch0.butKarn hft (Or.inl hf) env.iss_le_una env.una_le_max env.flight_le
             (by rw [hf] at hsmb; simpa using hsmb)
           rwa [hts] at h
         | Queued =>
           have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-            htr0 hmatch0 hft (Or.inr hf) env.iss_le_una env.una_le_max env.flight_le
+            htr0 hmatch0.butKarn hft (Or.inr hf) env.iss_le_una env.una_le_max env.flight_le
             (by rw [hf] at hsmb; simpa using hsmb)
           rwa [hts] at h
       exact TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync_of_offset hmatch0 hft hold_off

@@ -722,13 +722,14 @@ theorem syn_ack_ts_stamps_of_same {Bf Rn : Type}
   exact hm.syn_ack_ts_stamps hft s hf
 
 /-- `syn_ack_ts_stamps` for a row past SYN-SENT with the old row's Timestamps agreement after a
-step that sends no SYN. -/
+step that sends no SYN, from the old row's `syn_ack_ts_stamps` (`hm`). -/
 theorem syn_ack_ts_stamps_of_live {Bf Rn : Type}
-    {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
-    {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (hm : HasFourTuple c.state →
+      ∀ s, (TcpProtoSpec.ourSyns inc.proto).find? (·.isSynAck) = some s →
+        c.state ≠ .SynSent ∧
+        (!s.tsValues.isEmpty) = (match c.agreed.stamps with | .On => true | .Off => false))
+    (hft : HasFourTuple c.state)
     (hns : row.state ≠ .SynSent) (hag : row.agreed.stamps = c.agreed.stamps)
     (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
     HasFourTuple row.state →
@@ -738,7 +739,7 @@ theorem syn_ack_ts_stamps_of_live {Bf Rn : Type}
   intro _ s hf
   rw [hsyns] at hf
   rw [hag]
-  exact ⟨hns, (hm.syn_ack_ts_stamps hft s hf).2⟩
+  exact ⟨hns, (hm hft s hf).2⟩
 
 /-- `syn_ack_ts_stamps` holds while we have sent no SYN. -/
 theorem syn_ack_ts_stamps_of_nil {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc' : Inc Msg}

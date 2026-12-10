@@ -49,10 +49,9 @@ theorem lifted_after_iss (k : Nat) (hk : k < 4294967296) :
 advancing ACK. -/
 theorem accept_ack_synAcked_total
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     (c : conn.Conn Bf Rn) (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
     (w mw wl1 ack : U64) (cm : U8)
     (advancing : c.send.una.val < ack.val) (ackMax : ack.val ≤ c.send.max.val)
@@ -105,8 +104,7 @@ well formed in its slot (`wf`), and the segment `seg` that `sg` reads:
   `arrive_ack_with` answers `Go`. -/
 theorem seated_ack_go
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16}
     (listening : listener.incarnation.state = .Listen)
@@ -121,7 +119,7 @@ theorem seated_ack_go
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
     {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {seg : Segment} (hseg : SegRel sg seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) :

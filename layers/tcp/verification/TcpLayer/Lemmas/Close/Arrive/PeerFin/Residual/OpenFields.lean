@@ -265,9 +265,9 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
     Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
   obtain ⟨_, _, _, htr⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
     (List.mem_of_getLast? hlast)
-  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hmatch0 hft hes hiss_max env.iss_le_una
+  exact ⟨TcpLayerTopDataGeneralGoAckBuf.written_eq_go hmatch0.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hmax' huna' hlen',
-    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hmatch0 hft hes hiss_max env.iss_le_una
+    TcpLayerTopDataGeneralGoAckBuf.send_buf_bytes_go hmatch0.butKarn hft hes hiss_max env.iss_le_una
       env.una_le_max hmax_far hsmb hfinpos hrange.2 hiss' hfin' huna' hlen' hbytes,
     peerFin_sent_before_go htr env hmatch0 hft hiss_max hsmb hfinpos hrange.2 hiss' hmax'
       huna' hlen' hes hsnd, by rw [htk.congestion]; exact hrepair⟩

@@ -276,10 +276,9 @@ and `contained` the old row's `RowRecovery.rto_est_sync`. -/
 theorem synRecv_go_rto_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)

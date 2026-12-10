@@ -164,10 +164,9 @@ def SynRecvGoStep (cookieKey : Option TcpCookieKey) : Prop :=
 acknowledged FIN (`after_ack`). -/
 theorem accept_ack_synAcked_go {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     (c : conn.Conn B E) (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (seg : arrive.Seg) (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
     (w mw wl1 ack : U64) (cm : U8)
     (advancing : c.send.una.val < ack.val) (ackMax : ack.val ≤ c.send.max.val)

@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Max64
 import TcpLayer.Effect.Tcp.TcpErrorOf
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -327,7 +328,7 @@ theorem ackedStreamOffset_eq_of_noFin {Bf Rn : Type}
     {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       last.agreed (entries last.log) last.start.isReopened offer handedOff cookie)
-    (hm : RowMatchesInc lwB lwE l nm row last)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm row last)
     (hft : HasFourTuple row.state)
     (hfin : row.send.fin = .None ∨ row.send.fin = .Queued)
     (hiss_le : row.send.iss.val ≤ row.send.una.val)

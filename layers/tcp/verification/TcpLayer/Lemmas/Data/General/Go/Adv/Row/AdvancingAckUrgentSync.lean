@@ -188,7 +188,7 @@ theorem advancing_ack_urgent_sync {Bf Rn : Type}
   have hmax_buf' : c.send.max.val ≤ textStart c + c.send_buffer.len.val := by
     rcases hfin with hf | hf <;> rw [hf] at hmax_buf <;> simpa using hmax_buf
   have hold_off := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE
-    htr hm hft hfin hiss_le huna_le hdiff hmax_buf'
+    htr hm.butKarn hft hfin hiss_le huna_le hdiff hmax_buf'
   have hts : textStart c = c.send.una.val := by unfold textStart; omega
   rw [hts] at hold_off
   exact advancing_ack_urgent_sync_of_offset hm hft hold_off huna_le hdiff (Or.inl hsa) hadv hack_le

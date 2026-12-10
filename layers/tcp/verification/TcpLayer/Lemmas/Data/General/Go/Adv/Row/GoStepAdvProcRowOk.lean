@@ -537,7 +537,7 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
   obtain ⟨hNagle, hCubic, hR2, hUserTimeout, hKeepAlive, hReports, hTos, hHop, hOpened⟩ :=
     hSettings
   obtain ⟨g_settings, g_abort, g_closecall, -, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
+    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0.butKarn
       (fun e he => by
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
@@ -908,7 +908,7 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
         rw [hproto, crossingSyns_cwnd _ _ hws, ourSyns_cwnd _ _ hws, hcrossing, hours]
         exact hmatch0.our_syns_ws
       case syn_ack_ts_stamps =>
-        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft ht'.ne_synSent
+        exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0.syn_ack_ts_stamps hft ht'.ne_synSent
           (by rw [t_agr]) (by rw [hproto, ourSyns_cwnd _ _ hws, hours])
       case rx_ack_window_sync =>
         rw [hinc']
@@ -1117,7 +1117,7 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
           (l' := l) (nm' := slotRecordId at_ c) env hmatch0 hwf.recv_ring hwf.early_runs hroom hle hedge'
           hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin hverd hbytes _ _ samp m)
       case ack_allowance_sync =>
-        exact ack_allowance_sync_react hmatch0 hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
+        exact ack_allowance_sync_react hmatch0.butKarn hft hnss (TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes)
           hproto hagreed hact_x
           (TcpLayerTopDataGeneralGoSameAck.go_slice_unack (bufLaw laws) (runsLaw laws) env hmatch0
             hwf.recv_ring hwf.early_runs hroom hle hedge' hseg hrst hsyn hack hgo hrun hest.takesText hest.kept hrfin hgeometry hfin
