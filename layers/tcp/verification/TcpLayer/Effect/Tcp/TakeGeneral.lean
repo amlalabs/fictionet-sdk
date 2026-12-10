@@ -672,28 +672,38 @@ set_option hygiene false in
 /-- A run where the first lookup named no row (`find`), read back into `Found`. -/
 local macro "found_none_mp" : tactic => `(tactic| (
     try simp only [] at h
-    obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-    by_cases full : s1.owed_len = Slice.len owed
-    · try simp only [eq_true full, ↓reduceIte] at h
+    obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
+    try simp only [uncurry_apply_pair] at h
+    cases cookieAnswer with
+    | some answer =>
+      try simp only [] at h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .untaken find view full
-    · try simp only [eq_false full, ↓reduceIte] at h
-      obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-      obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-      obtain ⟨s2, oweRun, h⟩ := Library.bind_ok_inv h
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      exact .closed find view full readEnds resetFor (by simpa [stampEcr] using oweRun)))
+      exact .cookie find overflow
+    | none =>
+      try simp only [] at h
+      obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+      by_cases full : s2.owed_len = Slice.len owed
+      · try simp only [eq_true full, ↓reduceIte] at h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+        exact .untaken find overflow view full
+      · try simp only [eq_false full, ↓reduceIte] at h
+        obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+        obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+        obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
+        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+        exact .closed find overflow view full readEnds resetFor (by simpa [stampEcr] using oweRun)))
 
 set_option hygiene false in
 /-- A run past the row the first lookup named, read back into `Found`. -/
 local macro "found_some_mp" atCur:ident : tactic => `(tactic| (
     try simp only [] at h
-    obtain ⟨⟨closed, s2⟩, tick, h⟩ := Library.bind_ok_inv h
+    obtain ⟨⟨closed, t2⟩, tick, h⟩ := Library.bind_ok_inv h
     try simp only [uncurry_apply_pair] at h
     cases closed with
     | false =>
       try simp only [Bool.false_eq_true, ↓reduceIte] at h
-      refine .row find tick ?_
+      obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
+      refine .row find tick confirm ?_
       at_row_mp $atCur
     | true =>
       try simp only [↓reduceIte] at h
@@ -701,27 +711,37 @@ local macro "found_some_mp" atCur:ident : tactic => `(tactic| (
       cases o2 with
       | none =>
         try simp only [] at h
-        obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-        obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
-        by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
-        · obtain ⟨full, noRst⟩ := refuse
-          subst noRst
-          try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
-            Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
+        obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
+        try simp only [uncurry_apply_pair] at h
+        cases cookieAnswer with
+        | some answer =>
+          try simp only [] at h
           obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          exact .gone find tick findAgain view readRst full rfl
-        · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
-            revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
-          try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
-          obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-          obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-          obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          exact .goneClosed find tick findAgain view readRst refuse readEnds resetFor
-            (by simpa [stampEcr] using oweRun)
+          exact .goneCookie find tick findAgain overflow
+        | none =>
+          try simp only [] at h
+          obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+          obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
+          by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
+          · obtain ⟨full, noRst⟩ := refuse
+            subst noRst
+            try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
+              Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+            exact .gone find tick findAgain overflow view readRst full rfl
+          · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
+              revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
+            try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
+            obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+            obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+            obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
+            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+            exact .goneClosed find tick findAgain overflow view readRst refuse readEnds resetFor
+              (by simpa [stampEcr] using oweRun)
       | some at2 =>
         try simp only [] at h
-        refine .moved find tick findAgain ?_
+        obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
+        refine .moved find tick findAgain confirm ?_
         at_row_mp at2))
 
 set_option hygiene false in
@@ -729,76 +749,8 @@ set_option hygiene false in
 local macro "found_mp" : tactic => `(tactic| (
     obtain ⟨o1, find, h⟩ := Library.bind_ok_inv h
     cases o1 with
-    | none =>
-      try simp only [] at h
-      obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      cases cookieAnswer with
-      | some answer =>
-        try simp only [] at h
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .cookie find overflow
-      | none =>
-        try simp only [] at h
-        obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-        by_cases full : s2.owed_len = Slice.len owed
-        · try simp only [eq_true full, ↓reduceIte] at h
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          exact .untaken find overflow view full
-        · try simp only [eq_false full, ↓reduceIte] at h
-          obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-          obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-          obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-          exact .closed find overflow view full readEnds resetFor (by simpa [stampEcr] using oweRun)
-    | some atCur =>
-      try simp only [] at h
-      obtain ⟨⟨closed, t2⟩, tick, h⟩ := Library.bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      cases closed with
-      | false =>
-        try simp only [Bool.false_eq_true, ↓reduceIte] at h
-        obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
-        refine .row find tick confirm ?_
-        at_row_mp atCur
-      | true =>
-        try simp only [↓reduceIte] at h
-        obtain ⟨o2, findAgain, h⟩ := Library.bind_ok_inv h
-        cases o2 with
-        | none =>
-          try simp only [] at h
-          obtain ⟨⟨cookieAnswer, s2⟩, overflow, h⟩ := Library.bind_ok_inv h
-          try simp only [uncurry_apply_pair] at h
-          cases cookieAnswer with
-          | some answer =>
-            try simp only [] at h
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            exact .goneCookie find tick findAgain overflow
-          | none =>
-            try simp only [] at h
-            obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-            obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
-            by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
-            · obtain ⟨full, noRst⟩ := refuse
-              subst noRst
-              try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
-                Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
-              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-              exact .gone find tick findAgain overflow view readRst full rfl
-            · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
-                revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
-              try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
-              obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-              obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-              obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-              obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-              exact .goneClosed find tick findAgain overflow view readRst refuse readEnds resetFor
-                (by simpa [stampEcr] using oweRun)
-        | some at2 =>
-          try simp only [] at h
-          obtain ⟨s2, confirm, h⟩ := Library.bind_ok_inv h
-          refine .moved find tick findAgain confirm ?_
-          at_row_mp at2))
+    | none => found_none_mp
+    | some atCur => found_some_mp atCur))
 
 /-- A run of `take_general` is a `Run`. -/
 theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
