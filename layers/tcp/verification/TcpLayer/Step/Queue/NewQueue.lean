@@ -227,7 +227,14 @@ theorem take_fast_ack_state_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes 
     {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
     (h : Tcp.take_fast_ack_state mem s0 at' bytes now = ok (o, s')) : HostOk lw s' := by
   rw [TcpEffect.Tcp.take_fast_ack_state_eq] at h
-  walkq
+  rcases ite_cases_q h with ⟨-, h⟩ | ⟨-, h⟩
+  · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact hq
+  iterate 12 (obtain ⟨_, _, h⟩ := Library.bind_ok_inv h)
+  obtain ⟨⟨o1, bk⟩, hm, -⟩ := Library.bind_ok_inv h
+  rw [hm, bind_ok] at h
+  cases o1 with
+  | none => obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact hq
+  | some row => walkq
 
 /-- The header-predicted branch of `take` on one row keeps the queue: it writes
 the row table alone. -/
