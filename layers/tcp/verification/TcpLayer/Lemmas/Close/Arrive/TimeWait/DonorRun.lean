@@ -123,7 +123,7 @@ theorem tick_row_for_take_timeWait_live_step
 runs its wake check and the open-row receive under the offer the host read; the
 received row is written to slot `i` and the host owes reports when the row does. A
 segment the donor discards leaves the row as its wake check left it. -/
-theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run [noCookie : NoCookieKey cookieKey]
+theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -154,8 +154,6 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run [noCooki
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i = ok (some after) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,

@@ -98,7 +98,7 @@ theorem arrive_phase_three [noCookie : NoCookieKey cookieKey]
   arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
-theorem phase_three_close [noCookie : NoCookieKey cookieKey]
+theorem phase_three_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (receive : ∀ {s l h} (now : U64) (b : Bl),

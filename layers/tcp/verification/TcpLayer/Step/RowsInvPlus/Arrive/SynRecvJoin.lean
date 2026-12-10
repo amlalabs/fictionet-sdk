@@ -464,7 +464,7 @@ theorem outcomeTakenPlus [noCookie : NoCookieKey cookieKey] (goRecords : (SynRec
 
 /-- The marked crossing SYN,ACK over the carried relation
 (`TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus`). -/
-theorem crossingTakenPlus [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
+theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
   TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus
 
 /-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the

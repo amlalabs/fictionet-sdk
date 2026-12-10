@@ -230,6 +230,7 @@ structure SynRecvCrossingLog (mem : memory.Memory M Bf Rn Rw Ow)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (inc' : Inc Msg) : Prop where
   reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
     (toHostLog (l ++ [procEv nm inc.pair x m])) (Function.update cs nm (init ++ [inc']))
+    (tcpCookieTags cookieKey)
   syns : TcpProtoSpec.crossingSyns inc'.proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns inc'.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns inc'.proto,
       s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
@@ -340,10 +341,8 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) : Prop :=
 /-- The marked arm meets `ArriveObl` by its first disjunct: the host takes the
 row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
-theorem synRecv_crossing_arm_taken [noCookie : NoCookieKey cookieKey] (stepOk : (SynRecvCrossingStepOk cookieKey)) :
+theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey)) :
     (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded

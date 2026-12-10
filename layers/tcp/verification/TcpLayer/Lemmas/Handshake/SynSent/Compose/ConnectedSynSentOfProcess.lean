@@ -583,7 +583,7 @@ theorem arrive_synSent_zeroMss_full_reset
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
-theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -626,7 +626,7 @@ theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
-theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

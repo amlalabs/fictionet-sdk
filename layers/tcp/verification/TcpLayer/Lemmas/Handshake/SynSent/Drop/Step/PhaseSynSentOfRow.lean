@@ -113,8 +113,7 @@ theorem take_general_synSent_quiet_front_of_lookup
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
       let ticked : Tcp M Bf Rn Rw Ow := { s with

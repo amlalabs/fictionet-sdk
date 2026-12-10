@@ -517,7 +517,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual optional urgent report satisfies the host's processed-row
 contract once the ordinary post-row invariant is established. -/
-theorem goStep_slice_urgent [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -603,8 +603,6 @@ theorem goStep_slice_urgent [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_urgent_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun

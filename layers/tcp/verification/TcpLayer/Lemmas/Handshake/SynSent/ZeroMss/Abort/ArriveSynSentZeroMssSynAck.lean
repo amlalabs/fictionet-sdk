@@ -116,7 +116,7 @@ ACK that leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1).
 the segment and the reset (`connRstOwe`), then the abort in response to the
 segment (`.wire (.closed t .abort)`, `synSentNoRoomAbort`) and its `.aborted`
 report. `hpath`: the row's path MSS leaves room past the Timestamps option. -/
-theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_synAck_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -134,8 +134,6 @@ theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -458,7 +456,7 @@ theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds row :=
     TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matched.state_sync fourTuple
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -536,7 +534,7 @@ theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
   let inc2 := TcpLayerTopHandshakeConnRstStep.rstInc inc x m txA more
   let csA : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
   have readsA : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ prelude ++ [evA])) csA (tcpCookieTags none) := by
+      (toHostLog (l ++ prelude ++ [evA])) csA (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, TcpLayerTopHandshakeConnRstHost.toHostLog_connRst]
     exact readsRst
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent txA] := protoRst

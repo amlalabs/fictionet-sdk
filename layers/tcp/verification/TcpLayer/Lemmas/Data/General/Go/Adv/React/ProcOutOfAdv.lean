@@ -698,7 +698,7 @@ extended log (`hreads`), and the processed row `c'` keeps the generation, the
 ends, the clock, the deferred bit and the negative advice, is neither CLOSED
 nor LISTEN, and changes its reports only by the urgent report. Then `c'`
 meets `ProcOut` given its `ProcRowOk`. -/
-theorem procOut_of_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}
@@ -749,8 +749,6 @@ theorem procOut_of_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M
       ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro es rest inc' l' hok est
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)

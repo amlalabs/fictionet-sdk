@@ -153,8 +153,7 @@ theorem owedItem_rstTx_noAck_ts {Bf Rn : Type}
     (hak : x.seg.header.seq + UInt32.ofNat x.seg.segLen = UInt32.ofNat o.ack.val)
     (hfl : o.flags = (arrive.RST ||| arrive.ACK))
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
-    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (rstTx net x.seg t (rstStamp present ecr) held (tsval := UInt32.ofNat tv.val))
       (rstMore inc x m)) := by
@@ -341,7 +340,7 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_bare_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -360,8 +359,6 @@ theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -645,7 +642,7 @@ theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds row :=
     TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matched.state_sync fourTuple
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]

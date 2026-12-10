@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
-theorem arrive_nonProcess_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
+theorem arrive_nonProcess_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -171,8 +171,6 @@ theorem arrive_nonProcess_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev
   obtain ⟨rel, atTime, onTime, -⟩ :=
     arrive_nonProcess_step_rel_of_cursor (nx := row.send.next)

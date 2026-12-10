@@ -84,7 +84,7 @@ private theorem ordinary_unsent_reply {rb : Usize} {key : Std.Array U8 32#usize}
       rw [TcpLayerTopDataGeneralRxAction.oowReplyActionOf_passive_retry _ _ _ _ _ retry] at action
       simp [outside, noRst, syn, listens, noSyns, reply, SyncedActionOk] at action
 
-theorem unsent_arm_nonProc_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -218,7 +218,7 @@ theorem unsent_arm_nonProc_taken [noCookie : NoCookieKey cookieKey] {mem : memor
 
 /-! ## A reset at RCV.NXT on an actively opened unsent row -/
 
-theorem unsent_arm_reset_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -266,8 +266,6 @@ theorem unsent_arm_reset_taken [noCookie : NoCookieKey cookieKey] {mem : memory.
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl

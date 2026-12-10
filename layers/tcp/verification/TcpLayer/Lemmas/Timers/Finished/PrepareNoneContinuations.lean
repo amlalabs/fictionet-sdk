@@ -368,7 +368,7 @@ theorem prepare_none_finished_of_rel
 
 /-- Once the native row walk returns no header, these are its quiet and
 finished continuations from the actual post-prepare relation. -/
-theorem prepare_none_continuations [noCookie : NoCookieKey cookieKey]
+theorem prepare_none_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -384,11 +384,9 @@ theorem prepare_none_continuations [noCookie : NoCookieKey cookieKey]
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
           r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine ⟨TcpLayerTopTimersQuiet.prepare_none_onTime now rel run kept timed, ?_⟩
   rintro ⟨next, pull⟩
-  exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due (cookieKey := none) l es now,
+  exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due (cookieKey := cookieKey) l es now,
     fun w wake far recovers => prepare_none_finished_of_rel mem now w rel run kept pull wake far recovers⟩
 
 #print axioms prepare_none_continuations

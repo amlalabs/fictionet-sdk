@@ -239,6 +239,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   live : ActiveRowInc mem laws stepped cs (l ++ events) i ticked inc
   related : TcpTopRel mem laws config key cookieKey stepped (l ++ events) h
   reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs
+    (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey stepped cs (l ++ events)
   timing : NotBeforeInv mem laws stepped cs (l ++ events)
   due : DueInv mem laws stepped cs (l ++ events)
