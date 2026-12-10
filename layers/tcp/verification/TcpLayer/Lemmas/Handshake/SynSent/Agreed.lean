@@ -157,10 +157,10 @@ theorem endpointTraceUntimed_agreed_noProc {Secret : Type} (cfgOf : Secret → L
     rw [TcpLayerTopHandshakeSynSentAgreedRttFns.rtoAfter_noProc a a' cfg.rto
       (TcpLayerTopHandshakeSynSentAgreedRttFns.noProc_take hp _)]
 
-theorem noPendingEndpointObligations_agreed_noProc (cfg : EndpointConfig) (a a' : Agreed)
+theorem noPendingEndpointObligations_agreed_noProc {cookie : Bool}(cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : NoProc (proj tr))
-    (H : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a' tr reopened :=
+    (H : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) :=
   noPendingEndpointObligations_noProc cfg a a' reopened h H
 
 /-- A log whose every event is allowed and in which no peer SYN was processed has

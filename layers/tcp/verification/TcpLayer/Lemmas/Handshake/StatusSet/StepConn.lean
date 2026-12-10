@@ -270,7 +270,7 @@ theorem sameStateUserRow_of_ne_release {B E : Type} (uc : UserCall) (row : conn.
 
 /-- Update a live slot when the user call appends one entry and keeps the
 incarnation's protocol history. -/
-theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_same_state_user_conn {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row shape : conn.Conn Bf Rn) (uc : UserCall)
@@ -311,7 +311,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
       let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
       let next := { inc with own := inc.own ++ [.entry (.user t uc)] }
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened →
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := cookie) →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t (slotRecordId i row) false])
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))

@@ -130,7 +130,7 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
   | false => simp [his]
 
 theorem rmi_snoc_status_or_setting
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+{cookie : Bool}    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
     (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
@@ -139,7 +139,7 @@ theorem rmi_snoc_status_or_setting
     (hnow_ge : row.now.val ≤ row'.now.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened)
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := cookie))
     (hset_new : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc.log ++ [.user t uc]) row')
     (hreads_new : TcpLayerTopHandshakeStatusSet.SettingsReads (entries inc.log ++ [.user t uc]) row')
     (hinc_time_le : ∀ e ∈ entries inc.log, e.time ≤ t) :
