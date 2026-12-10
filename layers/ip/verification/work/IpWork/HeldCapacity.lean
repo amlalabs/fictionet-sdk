@@ -26,13 +26,11 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
       self.reasm.memory = ok bytes → bytes.length ≤ N) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held memoryMemoryInst self) (20 + (5000 + 100 * N + self.host.v4_len.val * (40 + 4 * self.host.routes4_len.val + 2 * self.host.groups4_len.val + 2 * self.host.v4_len.val) + (40 + 4 * self.host.routes4_len.val + 2 * self.host.groups4_len.val + 2 * self.host.v4_len.val)) + (fictionet_proto_ip.Counted.decodeInputBound N + 5000 + 500 * N)) := by
   have hUnit := reasm.Reassembly.unit_capacity memoryMemoryInst self.reasm self.reasm.holding N hSize
-  have hHeld6 : ∀ cast unit c,
+  have hDecodeMono : ∀ unit c,
       (reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding).run = ok (unit, c) →
-      Bounded (v6.held cast unit) (fictionet_proto_ip.Counted.decodeInputBound N + 5000 + 500 * N) := by
-    intro cast unit c h
-    have hn := hUnit unit c h
-    have hm := fictionet_proto_ip.Counted.decodeInputBound_mono hn
-    exact (v6.held.work cast unit).mono (by omega)
+      fictionet_proto_ip.Counted.decodeInputBound unit.length ≤
+        fictionet_proto_ip.Counted.decodeInputBound N :=
+    fun unit c h => fictionet_proto_ip.Counted.decodeInputBound_mono (hUnit unit c h)
   unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
   bound_done_split
 
