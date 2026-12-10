@@ -143,7 +143,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
   · -- The listener found by the second lookup. The confirm hook runs on it
     -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
     rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
-        (eff := effNow start now) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with _quiet | seated
+        (eff := effNow start now) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
     rotate_left
     · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
@@ -155,7 +155,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
         clockBefore atTime onTime (publicRun r final run) related atSuffix onSuffix
     refine dispatch_listener_after_timeout (laws := laws) now (effNow start now) sy ce
       step decode segment keepSeg findStepped tick found slot listening kept.clock_inv.owed_len_le
-      ?_ ?_ ?_ ?_ ?_
+      ?_ ?_ ?_ ?_ ?_ quiet
     · intro ignore
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped
