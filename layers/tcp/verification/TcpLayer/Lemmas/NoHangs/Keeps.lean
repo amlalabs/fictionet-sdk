@@ -1,4 +1,8 @@
 import TcpLayer.Lemmas.NoHangs.Defs
+import TcpLayer.Lemmas.NoHangs.Fixed.Frame
+import TcpLayer.Lemmas.NoHangs.Fixed.Arrive
+import TcpLayer.Lemmas.NoHangs.Fixed.Host
+import TcpLayer.Lemmas.NoHangs.Fixed.Prepare
 import TcpLayer.Lemmas.NoHangs.Restrict
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Pull
@@ -38,35 +42,11 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
--- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-
-theorem rowCount_congr {s s' : Tcp M Bf Rn Rw Ow}
-    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows) :
-    rowCount mem s' = rowCount mem s := by
-  by_cases h : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
-  · obtain ⟨n, hn⟩ := h
-    rw [rowCount_of_eq mem (hc.trans hn), rowCount_of_eq mem hn]
-  · have h' : ¬ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-        ok n := by rw [hc]; exact h
-    unfold rowCount; simp only [h, h', ↓reduceDIte]
-
-theorem owedPlaces_congr {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed = s.owed) :
-    owedPlaces mem s' = owedPlaces mem s := by
-  unfold owedPlaces; rw [ho]
-
-/-- **The frame of `Fixed`**: the row count and the owed arena kept. -/
-theorem Fixed.of_frame {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
-    (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (ho : s'.owed = s.owed) : Fixed mem s₁ s' :=
-  ⟨(rowCount_congr hc).trans p.1, (owedPlaces_congr ho).trans p.2⟩
 
 /-- `take_owed` reads the owed arena and writes neither it nor the rows. -/
 theorem take_owed_frame {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
@@ -87,24 +67,6 @@ theorem write_reset_keeps {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   have f1 := take_owed_frame h1
   rcases e with rfl | rfl <;> exact f1
 
-/-- `row_mut`'s write-back of a row where it read one, or of nothing where it read
-nothing, keeps the count. -/
-theorem count_back (laws : TcpStorageLaws mem) {t : Rw} {i : Usize}
-    {o : Option (conn.Conn Bf Rn)} {back : Option (conn.Conn Bf Rn) → Rw}
-    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back))
-    (o' : Option (conn.Conn Bf Rn)) (same : o.isSome = o'.isSome) :
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (back o') =
-      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t := by
-  cases o with
-  | none =>
-    cases o' with
-    | none => rw [laws.rows.2.2.2 t i back hmut]
-    | some _ => cases same
-  | some c =>
-    cases o' with
-    | none => cases same
-    | some c' => exact (laws.rows.2.1 t i c back hmut c').1
-
 variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Every call keeps the arena counts.** -/
@@ -112,16 +74,16 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     Keeps (tcpTakes mem) (tcpHostApi mem)
       (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h) (Fixed mem s₁) where
   arrive := by
-    intro s s' now b a r p e
-    sorry
+    intro s s' now b a _ p e
+    exact arrive_fixed laws e p
   refused := by
     intro s s' now why _ p e
     have e' := (TcpEffect.Tcp.takes_refused_eq mem s now why).symm.trans e
     rw [ok.injEq] at e'
     subst e'; exact p
   call := by
-    intro s s' now q x r p e
-    sorry
+    intro s s' now q x _ p e
+    exact in_place_call_fixed laws e p
   pull := by
     intro s s' now pl ⟨l, h, rel⟩ p e
     obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
@@ -158,8 +120,10 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     rw [ok.injEq] at e'
     subst e'; exact p
   prepare := by
-    intro s s' now o r p e
-    sorry
+    intro s s' now o ⟨l, h, rel⟩ p e
+    obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
+    obtain ⟨n, hcnt, _⟩ := hRows.count_ok
+    exact prepare_fixed laws hcnt rel.clock_inv.clock_lt_far e p
   emit := by
     intro s s' now out out' _ p e
     have e' := (TcpEffect.Tcp.layer_emit_eq mem s now out).symm.trans e
