@@ -505,7 +505,7 @@ theorem Udp.bind_loop0.up
   revert free «at»
   apply fictionet_layer_udp.Udp.bind_loop0.fixpoint_induct (motive := fun countedF => ∀ free «at»,
     OkThen (countedF free «at») (fun countedR => ∃ countedC, (Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun free «at» => (up_iff_okThen (recF free «at») _).mpr (recIh free «at»)
@@ -530,7 +530,7 @@ theorem Udp.bind_loop0.down
   revert free «at»
   apply Udp.bind_loop0.fixpoint_induct (motive := fun countedG => ∀ free «at»,
     OkThen (countedG free «at»).run (fun countedP => fictionet_layer_udp.Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun free «at» => (down_iff_okThen _ (recG free «at»)).mpr (recIh free «at»)
@@ -565,7 +565,7 @@ theorem Udp.bind_loop1.up
   revert free «at»
   apply fictionet_layer_udp.Udp.bind_loop1.fixpoint_induct (motive := fun countedF => ∀ free «at»,
     OkThen (countedF free «at») (fun countedR => ∃ countedC, (Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun free «at» => (up_iff_okThen (recF free «at») _).mpr (recIh free «at»)
@@ -591,7 +591,7 @@ theorem Udp.bind_loop1.down
   revert free «at»
   apply Udp.bind_loop1.fixpoint_induct (motive := fun countedG => ∀ free «at»,
     OkThen (countedG free «at»).run (fun countedP => fictionet_layer_udp.Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun free «at» => (down_iff_okThen _ (recG free «at»)).mpr (recIh free «at»)
@@ -627,7 +627,7 @@ theorem Udp.bind_loop2.up
   revert free «at»
   apply fictionet_layer_udp.Udp.bind_loop2.fixpoint_induct (motive := fun countedF => ∀ free «at»,
     OkThen (countedF free «at») (fun countedR => ∃ countedC, (Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun free «at» => (up_iff_okThen (recF free «at») _).mpr (recIh free «at»)
@@ -653,7 +653,7 @@ theorem Udp.bind_loop2.down
   revert free «at»
   apply Udp.bind_loop2.fixpoint_induct (motive := fun countedG => ∀ free «at»,
     OkThen (countedG free «at»).run (fun countedP => fictionet_layer_udp.Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun free «at» => (down_iff_okThen _ (recG free «at»)).mpr (recIh free «at»)
@@ -690,7 +690,7 @@ theorem Udp.bind_loop3.up
   revert free «at»
   apply fictionet_layer_udp.Udp.bind_loop3.fixpoint_induct (motive := fun countedF => ∀ free «at»,
     OkThen (countedF free «at») (fun countedR => ∃ countedC, (Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun free «at» => (up_iff_okThen (recF free «at») _).mpr (recIh free «at»)
@@ -717,7 +717,7 @@ theorem Udp.bind_loop3.down
   revert free «at»
   apply Udp.bind_loop3.fixpoint_induct (motive := fun countedG => ∀ free «at»,
     OkThen (countedG free «at»).run (fun countedP => fictionet_layer_udp.Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun free «at» => (down_iff_okThen _ (recG free «at»)).mpr (recIh free «at»)

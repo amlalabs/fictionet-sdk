@@ -50,7 +50,7 @@ theorem checksum.add_words_loop.up
   revert total carry word
   apply fictionet_codec.checksum.add_words_loop.fixpoint_induct (motive := fun countedF => ∀ total carry word,
     OkThen (countedF total carry word) (fun countedR => ∃ countedC, (checksum.add_words_loop span count total carry word).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun total carry word => (up_iff_okThen (recF total carry word) _).mpr (recIh total carry word)
@@ -70,7 +70,7 @@ theorem checksum.add_words_loop.down
   revert total carry word
   apply checksum.add_words_loop.fixpoint_induct (motive := fun countedG => ∀ total carry word,
     OkThen (countedG total carry word).run (fun countedP => fictionet_codec.checksum.add_words_loop span count total carry word = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun total carry word => (down_iff_okThen _ (recG total carry word)).mpr (recIh total carry word)

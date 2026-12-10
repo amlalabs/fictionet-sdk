@@ -242,7 +242,7 @@ theorem Queue.check_sources_loop.up
   revert t seen
   apply fictionet_layer_udp.Queue.check_sources_loop.fixpoint_induct (motive := fun countedF => ∀ t seen,
     OkThen (countedF t seen) (fun countedR => ∃ countedC, (Queue.check_sources_loop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst memoryAddressListInst t i i1 source4 source6 addresses entries seen).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun t seen => (up_iff_okThen (recF t seen) _).mpr (recIh t seen)
@@ -267,7 +267,7 @@ theorem Queue.check_sources_loop.down
   revert t seen
   apply Queue.check_sources_loop.fixpoint_induct (motive := fun countedG => ∀ t seen,
     OkThen (countedG t seen).run (fun countedP => fictionet_layer_udp.Queue.check_sources_loop coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst memoryAddressListInst t i i1 source4 source6 addresses entries seen = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun t seen => (down_iff_okThen _ (recG t seen)).mpr (recIh t seen)

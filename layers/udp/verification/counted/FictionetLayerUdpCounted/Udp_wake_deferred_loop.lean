@@ -69,7 +69,7 @@ theorem Udp.wake_deferred_loop.up
   revert any_deferred «at»
   apply fictionet_layer_udp.Udp.wake_deferred_loop.fixpoint_induct (motive := fun countedF => ∀ any_deferred «at»,
     OkThen (countedF any_deferred «at») (fun countedR => ∃ countedC, (Udp.wake_deferred_loop memoryMemoryInst t count any_deferred «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun any_deferred «at» => (up_iff_okThen (recF any_deferred «at») _).mpr (recIh any_deferred «at»)
@@ -90,7 +90,7 @@ theorem Udp.wake_deferred_loop.down
   revert any_deferred «at»
   apply Udp.wake_deferred_loop.fixpoint_induct (motive := fun countedG => ∀ any_deferred «at»,
     OkThen (countedG any_deferred «at»).run (fun countedP => fictionet_layer_udp.Udp.wake_deferred_loop memoryMemoryInst t count any_deferred «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun any_deferred «at» => (down_iff_okThen _ (recG any_deferred «at»)).mpr (recIh any_deferred «at»)

@@ -62,7 +62,7 @@ theorem quoted_destination_loop.up
   revert a i
   apply fictionet_layer_udp.quoted_destination_loop.fixpoint_induct (motive := fun countedF => ∀ a i,
     OkThen (countedF a i) (fun countedR => ∃ countedC, (quoted_destination_loop h a i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun a i => (up_iff_okThen (recF a i) _).mpr (recIh a i)
@@ -79,7 +79,7 @@ theorem quoted_destination_loop.down
   revert a i
   apply quoted_destination_loop.fixpoint_induct (motive := fun countedG => ∀ a i,
     OkThen (countedG a i).run (fun countedP => fictionet_layer_udp.quoted_destination_loop h a i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun a i => (down_iff_okThen _ (recG a i)).mpr (recIh a i)

@@ -76,7 +76,7 @@ theorem Udp.check_sources_loop.up
   revert t «at»
   apply fictionet_layer_udp.Udp.check_sources_loop.fixpoint_induct (motive := fun countedF => ∀ t «at»,
     OkThen (countedF t «at») (fun countedR => ∃ countedC, (Udp.check_sources_loop memoryMemoryInst t i i1 t1 count «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun t «at» => (up_iff_okThen (recF t «at») _).mpr (recIh t «at»)
@@ -98,7 +98,7 @@ theorem Udp.check_sources_loop.down
   revert t «at»
   apply Udp.check_sources_loop.fixpoint_induct (motive := fun countedG => ∀ t «at»,
     OkThen (countedG t «at»).run (fun countedP => fictionet_layer_udp.Udp.check_sources_loop memoryMemoryInst t i i1 t1 count «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun t «at» => (down_iff_okThen _ (recG t «at»)).mpr (recIh t «at»)

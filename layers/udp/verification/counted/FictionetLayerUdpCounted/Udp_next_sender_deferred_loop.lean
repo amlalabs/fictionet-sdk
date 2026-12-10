@@ -102,7 +102,7 @@ theorem Udp.next_sender_deferred_loop.up
   revert «at» seen
   apply fictionet_layer_udp.Udp.next_sender_deferred_loop.fixpoint_induct (motive := fun countedF => ∀ «at» seen,
     OkThen (countedF «at» seen) (fun countedR => ∃ countedC, (Udp.next_sender_deferred_loop memoryMemoryInst t count «at» seen).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» seen => (up_iff_okThen (recF «at» seen) _).mpr (recIh «at» seen)
@@ -123,7 +123,7 @@ theorem Udp.next_sender_deferred_loop.down
   revert «at» seen
   apply Udp.next_sender_deferred_loop.fixpoint_induct (motive := fun countedG => ∀ «at» seen,
     OkThen (countedG «at» seen).run (fun countedP => fictionet_layer_udp.Udp.next_sender_deferred_loop memoryMemoryInst t count «at» seen = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» seen => (down_iff_okThen _ (recG «at» seen)).mpr (recIh «at» seen)

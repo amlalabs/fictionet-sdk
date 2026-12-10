@@ -49,7 +49,7 @@ theorem checksum.total_blocks_loop.up
   revert blocks total
   apply fictionet_codec.checksum.total_blocks_loop.fixpoint_induct (motive := fun countedF => ∀ blocks total,
     OkThen (countedF blocks total) (fun countedR => ∃ countedC, (checksum.total_blocks_loop blocks total).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun blocks total => (up_iff_okThen (recF blocks total) _).mpr (recIh blocks total)
@@ -68,7 +68,7 @@ theorem checksum.total_blocks_loop.down
   revert blocks total
   apply checksum.total_blocks_loop.fixpoint_induct (motive := fun countedG => ∀ blocks total,
     OkThen (countedG blocks total).run (fun countedP => fictionet_codec.checksum.total_blocks_loop blocks total = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun blocks total => (down_iff_okThen _ (recG blocks total)).mpr (recIh blocks total)

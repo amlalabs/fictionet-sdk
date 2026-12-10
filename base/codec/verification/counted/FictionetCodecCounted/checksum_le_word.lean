@@ -95,7 +95,7 @@ theorem checksum.sum_le_halves_loop0.up
   revert words full high
   apply fictionet_codec.checksum.sum_le_halves_loop0.fixpoint_induct (motive := fun countedF => ∀ words full high,
     OkThen (countedF words full high) (fun countedR => ∃ countedC, (checksum.sum_le_halves_loop0 words full high).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun words full high => (up_iff_okThen (recF words full high) _).mpr (recIh words full high)
@@ -114,7 +114,7 @@ theorem checksum.sum_le_halves_loop0.down
   revert words full high
   apply checksum.sum_le_halves_loop0.fixpoint_induct (motive := fun countedG => ∀ words full high,
     OkThen (countedG words full high).run (fun countedP => fictionet_codec.checksum.sum_le_halves_loop0 words full high = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun words full high => (down_iff_okThen _ (recG words full high)).mpr (recIh words full high)
@@ -138,7 +138,7 @@ theorem checksum.sum_le_halves_loop1.up
   revert pairs sum
   apply fictionet_codec.checksum.sum_le_halves_loop1.fixpoint_induct (motive := fun countedF => ∀ pairs sum,
     OkThen (countedF pairs sum) (fun countedR => ∃ countedC, (checksum.sum_le_halves_loop1 pairs sum).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun pairs sum => (up_iff_okThen (recF pairs sum) _).mpr (recIh pairs sum)
@@ -156,7 +156,7 @@ theorem checksum.sum_le_halves_loop1.down
   revert pairs sum
   apply checksum.sum_le_halves_loop1.fixpoint_induct (motive := fun countedG => ∀ pairs sum,
     OkThen (countedG pairs sum).run (fun countedP => fictionet_codec.checksum.sum_le_halves_loop1 pairs sum = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun pairs sum => (down_iff_okThen _ (recG pairs sum)).mpr (recIh pairs sum)

@@ -50,7 +50,7 @@ theorem sixteen_loop.up
   revert out i
   apply fictionet_interface_datagrams.sixteen_loop.fixpoint_induct (motive := fun countedF => ∀ out i,
     OkThen (countedF out i) (fun countedR => ∃ countedC, (sixteen_loop p «at» out i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun out i => (up_iff_okThen (recF out i) _).mpr (recIh out i)
@@ -68,7 +68,7 @@ theorem sixteen_loop.down
   revert out i
   apply sixteen_loop.fixpoint_induct (motive := fun countedG => ∀ out i,
     OkThen (countedG out i).run (fun countedP => fictionet_interface_datagrams.sixteen_loop p «at» out i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun out i => (down_iff_okThen _ (recG out i)).mpr (recIh out i)
