@@ -430,21 +430,25 @@ theorem v6_arrive_carried_spec
                 rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hinv6_1, hs4x⟩⟩⟩⟩
           · obtain rfl := hdone.done
             have hnow' := hdone.clock
-            obtain ⟨q1, hst1, hrest⟩ := hdone.next
+            obtain ⟨q1, ⟨ev1, hev1, hst1⟩, hrest⟩ := hdone.next
+            obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
+              Whole.Frag6Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
             refine ⟨.Done, s', harr_ok, trivial,
-              Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val,
-                q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩⟩
+              Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, ev1,
+                q1, hst1, hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩, Or.inl ⟨rfl, hup1, ?_⟩⟩⟩
             rcases hrest with ⟨hi, hi6, hs4''⟩ | ⟨ag, qa, ev2, q2, hag, hsilent⟩
             · exact Or.inl ⟨hi, hi6, hs4''.trans hs4x⟩
             · exact Or.inr ⟨ag, qa, ev2, q2, hnow', hag, hsilent.step, hsilent.below, hsilent.above, hsilent.up, hsilent.down,
                 hsilent.time, hsilent.inv, hsilent.table, hsilent.sent4_eq.trans hs4x⟩
           · obtain rfl := hheld.held
             have hnow' := hheld.clock
-            obtain ⟨q1, hst1, hhd_d, hs4'⟩ := hheld.next
+            obtain ⟨q1, ⟨ev1, hev1, hst1⟩, hhd_d, hs4'⟩ := hheld.next
+            obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
+              Whole.Frag6Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
             exact ⟨.Held, s', harr_ok, trivial,
-              Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, .frag6 t (wire p.val) (link != .Unicast) at_f.val h.field.val,
-                q1, hst1, rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-                Or.inr (Or.inr ⟨rfl, hnow', rfl, hhd_d, hs4'.trans hs4x⟩)⟩⟩
+              Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, ev1,
+                q1, hst1, hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩,
+                Or.inr (Or.inr ⟨rfl, hnow', hup1, hhd_d, hs4'.trans hs4x⟩)⟩⟩
         | Upper _ _ | Ipsec _ _ | NoNext _ =>
           obtain ⟨a, h', hdel⟩ :=
             v6_deliver_spec mem c e4 e6 g4 g6 s q hinv hcnt_pos now t htc link p h hdec_ok h40p hcond.2.2

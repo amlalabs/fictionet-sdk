@@ -253,6 +253,26 @@ impl<M: Memory> Reassembly<M> {
         self.count
     }
 
+    /// The gathering or abandoned slot whose first fragment came earliest,
+    /// the lowest such slot on a tie; or `count` when no slot is either.
+    #[must_use]
+    pub fn oldest(&self) -> usize {
+        let slots = self.slots.as_ref();
+        let mut oldest = self.count;
+        let mut earliest = u64::MAX;
+        let mut at = 0;
+        while at < self.count {
+            let slot = &slots[at];
+            let used = matches!(slot.phase, Phase::Gathering | Phase::Abandoned);
+            if used & ((oldest == self.count) | (slot.first < earliest)) {
+                oldest = at;
+                earliest = slot.first;
+            }
+            at += 1;
+        }
+        oldest
+    }
+
     /// A free slot opened for `key` at `now`, given up `timeout_ms` later,
     /// its blocks cleared; or `count` when none is free.
     pub fn open(&mut self, key: Key, now: u64, timeout_ms: u64) -> usize {

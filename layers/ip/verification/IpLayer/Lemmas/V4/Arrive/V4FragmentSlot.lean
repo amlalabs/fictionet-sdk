@@ -125,7 +125,7 @@ theorem v4_fragment_free_drop
     ss0.val[UScalar.val atIdx].phase = reasm.Phase.Gathering →
     ss0.val[UScalar.val atIdx].key = key →
     let k := Host.key4 (wire p.val);
-    let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k));
+    ∀ (qrRest : List (Key × Reassembly)), (∀ e ∈ qrRest, e ∈ q.reasm) → (∀ e ∈ qrRest, e.1 ≠ k) →
     qrRest.Pairwise (fun (a b : Key × Reassembly) => a.1 ≠ b.1) →
     (∀ i < UScalar.val r0.count,
           ∀ (hilen : i < ss0.val.length),
@@ -146,7 +146,7 @@ theorem v4_fragment_free_drop
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
           IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_f } { q with reasm := qrRest } := by
   intro eff heff_lt key hcanon hkey_eq s q hinv heff_ge atIdx r0 hcnt0 hdm0
-    hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le huniq0 hvl0 hgath0 hkey0 k qrRest hpw_rest
+    hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le huniq0 hvl0 hgath0 hkey0 k qrRest hrest_sub hrest_ne hpw_rest
     hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0 host_eff r_x hwfx hcntx hdmx hholdx hmemx hssx_eq
   obtain ⟨ssx, bsx, hslx⟩ := hwfx.memSlices
   have hssx := hslx.slots_ref
@@ -195,7 +195,7 @@ theorem v4_fragment_free_drop
         exact huniq0 i atIdx.val hi0 hat_lt0 hne hact (by rw [hgath0]; rfl) (hk_eq.trans hkey0.symm)
       exact ⟨q0, (hmem_rest_iff _ _ hkne).mp hm0, by rw [hdmx]; exact hmt0⟩
     · intro k0 q0 hm0
-      have hkne : k0 ≠ k := (List.mem_filter.mp hm0).2 |> of_decide_eq_true
+      have hkne : k0 ≠ k := hrest_ne _ hm0
       obtain ⟨i, hi, hilen0, hact, hmt0⟩ := hqr_act0 k0 q0 ((hmem_rest_iff k0 q0 hkne).mpr hm0)
       have hne : i ≠ atIdx.val := by
         intro heq; subst heq; exact hkne (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
@@ -220,9 +220,9 @@ theorem v4_fragment_free_drop
         (by
           ip_frame_rest
           case reasm => exact hrinv_f
-          case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (List.mem_filter.mp hm0).1 hv40
-          case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (List.mem_filter.mp hm0).1
-          case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm0).1
+          case reasmV4Ok => exact fun k0 r0 hm0 hv40 => hinv_eff.reasmV4Ok k0 r0 (hrest_sub _ hm0) hv40
+          case sound => exact fun k0 r0 hm0 => hinv_eff.sound k0 r0 (hrest_sub _ hm0)
+          case v4Live => exact fun s0 d0 p0 i0 r0 hm0 => hinv_eff.v4Live s0 d0 p0 i0 r0 (hrest_sub _ hm0)
           case holdNone =>
             show r_f.holding = r_f.count
             rw [hhf, hcf, hholdx, hcntx, hhold0, hcnt0]; exact hinv.holdNone)⟩
@@ -268,7 +268,7 @@ theorem v4_fragment_past_last_drops
     let k := Host.key4 (wire p.val);
     let g := piece4 (wire p.val);
     let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
-    let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k));
+    ∀ (qrRest : List (Key × Reassembly)),
     g.finish = endU.val →
     g.more = h.more_fragments →
     let r_new : FictionetSpec.Ip.Host.Reassembly :=
@@ -277,7 +277,8 @@ theorem v4_fragment_past_last_drops
           last := if g.more then q_base.last else some g.finish,
           zero := match q_base.zero with | some z' => some z' | none => z0 };
     let q1 : Whole.State := { q with reasm := qrRest ++ [(k, r_new)] };
-    (¬ g.PartialOverlap q_base.fragments → ∃ q1x, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1x ∧
+    (¬ g.PartialOverlap q_base.fragments → ∃ ev1 q1x, Whole.Frag4Ev t (wire p.val) (castOf link) ev1 ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev1 q1x ∧
         ∀ q', Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 (.dropReasm4 k) q' →
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1x (.dropReasm4 k) q') →
     (g.PartialOverlap q_base.fragments →
@@ -403,12 +404,12 @@ theorem v4_fragment_past_last_drops
       limit_last := rfl
       body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
         step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
-  · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
+  · obtain ⟨ev1, q1x, hev1, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
     exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
-        step := hstep1x
+        step := ⟨ev1, hev1, hstep1x⟩
         after := Or.inr ⟨.dropReasm4 k, { q with reasm := qrRest }, {
           step := hdrop_lift _ hdrop_ev
           below_nil := rfl
@@ -547,7 +548,7 @@ theorem v4_fragment_reasm_inv
     let k := Host.key4 (wire p.val);
     let g := piece4 (wire p.val);
     let z0 := zeroIf4 (hostOf c e4 e6 g4 g6) (wire p.val) (castOf link) g;
-    let qrRest := q.reasm.filter (fun e => decide (e.1 ≠ k));
+    ∀ (qrRest : List (Key × Reassembly)), (∀ e ∈ qrRest, e.1 ≠ k) →
     let r_new : FictionetSpec.Ip.Host.Reassembly :=
         { q_base with
           fragments := q_base.fragments ++ [g],
@@ -581,7 +582,7 @@ theorem v4_fragment_reasm_inv
           pos < slotBase r0.data_max.val (j + 1) → bsc.val[pos]? = bs0.val[pos]?) →
         ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm := by
   intro key hcanon hkey_eq q atIdx r0 hat_lt0 qr0 hrinv0 ss0 bs0 hcnt0_le hblen0 huniq0 hvl0
-    q_base hgath0 hkey0 k g z0 qrRest r_new q1 hqr1_pw hearl0 hact_qr0 hqr_act0 hmem_rest_iff
+    q_base hgath0 hkey0 k g z0 qrRest hrest_ne r_new q1 hqr1_pw hearl0 hact_qr0 hqr_act0 hmem_rest_iff
     r_cur ssc bsc hwfc hcntc hdmc hearlc hssc hbsc hsscl hbscl hss_ne hat_p hbs_ot
   have hvlc : atIdx.val < ssc.val.length := by simp only [Slice.length] at hsscl; omega
   obtain ⟨hgath_c, hdl_c, hkey_c, hmatch_c⟩ := hat_p hvlc
@@ -631,7 +632,7 @@ theorem v4_fragment_reasm_inv
   · intro k0 q0 hm0
     simp only [q1, List.mem_append, List.mem_singleton] at hm0
     rcases hm0 with hm_r | hpair
-    · have hkne : k0 ≠ k := of_decide_eq_true (List.mem_filter.mp hm_r).2
+    · have hkne : k0 ≠ k := hrest_ne _ hm_r
       obtain ⟨i, hi, hilen0, hact, hmt0⟩ := hqr_act0 k0 q0 ((hmem_rest_iff k0 q0 hkne).mpr hm_r)
       have hine : i ≠ atIdx.val := by intro heq; subst heq; exact hkne (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
       have hilenc : i < ssc.val.length := by simp only [Slice.length] at hsscl; omega

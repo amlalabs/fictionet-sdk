@@ -1667,6 +1667,7 @@ mod tests {
             dont_fragment: false,
             header_ok: true,
             total_len: 40,
+            data_len: 20,
             transport: Transport::Tcp(syn.clone()),
         };
         (syn, ip)

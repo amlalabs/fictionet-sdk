@@ -6,6 +6,7 @@ import IpLayer.Lemmas.SpecFields.Storage
 import IpLayer.Lemmas.WireMut
 import IpLayer.Inv.Reasm.Builders
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.SpecFields.StepEvict
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -106,8 +107,9 @@ theorem v4_fragment_finish_spec
     (hat_lt : atIdx.val < r_cur.count.val)
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
-    (q1 : Whole.State)
-    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] })
+    (q1 : Whole.State) (rest : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly))
+    (hrest_sub : ∀ e ∈ rest, e ∈ q.reasm)
+    (hq1_eq : q1 = { q with reasm := rest ++ [(k, r_new)] })
     (hrinv_c : ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm)
     (hslot_c : ∀ ssc bsc,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -129,7 +131,7 @@ theorem v4_fragment_finish_spec
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hssc hbsc
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-      { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
+      { q with reasm := rest ++ [(k, r_new)] } :=
     IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
         (by ip_frame_same)
@@ -140,7 +142,7 @@ theorem v4_fragment_finish_spec
             intro k0 r0' hm0 hv40 redir st hp
             simp only [List.mem_append, List.mem_singleton] at hm0
             rcases hm0 with hm_r | hpair
-            · exact hinv_eff.reasmV4Ok k0 r0' (List.mem_filter.mp hm_r).1 hv40 redir st hp
+            · exact hinv_eff.reasmV4Ok k0 r0' (hrest_sub _ hm_r) hv40 redir st hp
             · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
               rw [hr0_eq]
               have hz_inv : ∀ z, r_new.zero = some z →
@@ -171,14 +173,14 @@ theorem v4_fragment_finish_spec
             intro k0 r0 hm0
             simp only [List.mem_append, List.mem_singleton] at hm0
             rcases hm0 with hm_r | hpair
-            · exact hinv_eff.sound k0 r0 (List.mem_filter.mp hm_r).1
+            · exact hinv_eff.sound k0 r0 (hrest_sub _ hm_r)
             · rw [(Prod.mk.inj hpair).2]
               exact IpLayerSound.sound_of_slot hmatch_c hgath_c (hswfsc atIdx.val hat_lt)
           case v4Live =>
             intro s0 d0 p0 i0 r0 hm0
             simp only [List.mem_append, List.mem_singleton] at hm0
             rcases hm0 with hm_r | hpair
-            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (List.mem_filter.mp hm_r).1
+            · exact hinv_eff.v4Live s0 d0 p0 i0 r0 (hrest_sub _ hm_r)
             · rw [(Prod.mk.inj hpair).2]
               rcases hmatch_c.phaseMatch with ⟨_, hab⟩ | ⟨hab, _⟩
               · exact hab
@@ -215,7 +217,7 @@ theorem v4_fragment_finish_spec
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hreas⟩ :=
       v4_reassembled_spec mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } hinv_q1
+        { q with reasm := rest ++ [(k, r_new)] } hinv_q1
         eff t atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv4]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hmatch_c
         htot_ne_c hfin_c hreasm_c
@@ -668,24 +670,27 @@ theorem v4_fragment_keep_zero_spec
     have hg5 : ss5.val[atIdx.val]'h5 = sl5 := by simp only [hss5_val, List.getElem_set_self]
     rw [hg5]; exact hmatch5_sl5
 
-/-- The fragment `p` is taken (`frag4` from `q` to `q1`): either `s'` keeps `IpInv` with `q1`, or a
-silent step from `q1` ends the datagram it completed. -/
+/-- The fragment `p` is taken (`frag4` from `q` to `q1`, or `evictReasm4` when it takes the place of
+another reassembly): either `s'` keeps `IpInv` with `q1`, or a silent step from `q1` ends the
+datagram it completed. -/
 structure FragTaken4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
+  step : ∃ ev, Whole.Frag4Ev t (wire p.val) (castOf link) ev ∧
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
   after : ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ q1.sent4 = q.sent4 ∧ q1.errors6 = q.errors6) ∨
        (∃ ev2 q2, QuietStep mem c e4 e6 g4 g6 t q s' q1 ev2 q2))
 
-/-- The fragment `p` is taken (`frag4` from `q` to `q1`) and `s'` holds the datagram it completed. -/
+/-- The fragment `p` is taken (`Frag4Ev`, from `q` to `q1`) and `s'` holds the datagram it completed. -/
 structure FragHeld4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (t : Nat)
     (link : fictionet_interface_packets.LinkCast) (p : Slice U8)
     (q : Whole.State) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State) : Prop where
-  step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.frag4 t (wire p.val) (castOf link)) q1
+  step : ∃ ev, Whole.Frag4Ev t (wire p.val) (castOf link) ev ∧
+    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1
   data : Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q1)
   sent4_eq : q1.sent4 = q.sent4
   errors6_eq : q1.errors6 = q.errors6

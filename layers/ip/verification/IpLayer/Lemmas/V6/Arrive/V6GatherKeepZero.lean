@@ -2,6 +2,7 @@ import IpLayer.Lemmas.Sound
 import IpLayer.Lemmas.V6.Reasm.V6ReassembledStatic
 import IpLayer.Inv.Reasm.Builders
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.SpecFields.StepEvict
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -94,7 +95,8 @@ theorem v6_gather_finish_static_spec
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
     (q1 : Whole.State)
-    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] })
+    (kr : FictionetSpec.Ip.Host.Key)
+    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] })
     (hrinv_c : ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm)
     (hslot_c : ∀ ssc bsc,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -117,7 +119,7 @@ theorem v6_gather_finish_static_spec
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hssc hbsc
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
   have hinv_q1 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-      { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
+      { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] } :=
     IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
         (by ip_frame_same)
@@ -150,7 +152,7 @@ theorem v6_gather_finish_static_spec
               obtain ⟨_, _, _, hk6⟩ := hk_v6
               rw [hk6] at hk0_eq; cases hk0_eq)
   have hinv6_q1 : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6))
-      (q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)]) :=
+      (q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)]) :=
     reasmV6Stored_append_v6 (reasmV6Stored_filter hinv6 _) hzok_new hpos_new hkey_new
   have hnf_c : ∀ ssx, mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssx →
       ∀ (h : atIdx.val < ssx.val.length), (ssx.val[atIdx.val]'h).phase ≠ .Free := by
@@ -184,7 +186,7 @@ theorem v6_gather_finish_static_spec
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hre⟩ :=
       v6_reassembled_static_spec mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
-        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] }
+        { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] }
         hinv_q1 (protocolConfig6 (hostOf c e4 e6 g4 g6)) hinv6_q1 eff rfl atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv6]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hmatch_c
         htot_ne_c hfin_c hreasm_c z_fin.header (headerAdmitted z_fin hfin_c.2.2)
@@ -249,7 +251,8 @@ theorem v6_gather_finish_spec
     (hcnt_c : r_cur.count = s.reasm.count) (hdm_c : r_cur.data_max = s.reasm.data_max)
     (hhold_c : r_cur.holding = s.reasm.holding)
     (q1 : Whole.State)
-    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] })
+    (kr : FictionetSpec.Ip.Host.Key)
+    (hq1_eq : q1 = { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ kr)) ++ [(k, r_new)] })
     (hrinv_c : ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur q1.reasm)
     (hslot_c : ∀ ssc bsc,
       mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r_cur.slots = ok ssc →
@@ -268,7 +271,7 @@ theorem v6_gather_finish_spec
   obtain ⟨a, s', hfin⟩ := v6_gather_finish_static_spec mem c e4 e6 g4 g6 s q hinv
     hinv6.1 eff t heff_val heff_ge heff_lt key hkv6 k hk_v6 r_new
     hzok_new headerAdmitted hpos_new hkey_new
-    atIdx r_cur hat_lt hcnt_c hdm_c hhold_c q1 hq1_eq hrinv_c hslot_c
+    atIdx r_cur hat_lt hcnt_c hdm_c hhold_c q1 kr hq1_eq hrinv_c hslot_c
   refine ⟨a, s',
     { run_ok := hfin.run_ok
       core := hfin.core
@@ -283,10 +286,17 @@ theorem v6_gather_finish_spec
         rw [equal] at below
         change [Whole.Below.input (.ipv6 p group)] = [] at below
         contradiction
+      have noEvict : ∀ t p group position field old, ev ≠ .evictReasm6 t p group position field old := by
+        intro t p group position field old equal
+        have below := silent.below
+        rw [equal] at below
+        change [Whole.Below.input (.ipv6 p group)] = [] at below
+        contradiction
       exact Or.inr ⟨finished, ag, qa, ev, q2, hag,
         { silent with
-          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step noFragment
-            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)⟩ }⟩
+          table := ⟨silent.table, fun input => (reasmV6Entries_of_step silent.step noFragment
+            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)).resolve_right
+            (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => noEvict t p g pos fld old h)⟩ }⟩
   · exact Or.inr ⟨held, ⟨data, fun input => reasmV6Inv_filter (carriedQ1.2 input) _⟩, sent4⟩
 
 /-- What keeping the zero-offset fragment's headers gives: the reassembly `r5`,
@@ -896,8 +906,8 @@ structure FragDone6
   done : a = .Done
   clock : s'.host.now.val = t
   core : HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
-  next : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
+  next : ∃ q1, (∃ ev, Whole.Frag6Ev t (wire p.val) (cast != .Unicast) at_f.val field ev ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1) ∧
       ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ tableOk q1.reasm ∧ q1.sent4 = q.sent4) ∨
        (∃ ag qa ev2 q2, AgedRun6 c e4 e6 g4 g6 t q1 ag qa ∧ SilentStep6 mem c e4 e6 g4 g6 t s' q tableOk qa ev2 q2))
 
@@ -917,8 +927,8 @@ structure FragHeld6
   held : a = .Held
   clock : s'.host.now.val = t
   core : HostSameCore { s.host with now := eff } { s'.host with pmtu6 := s.host.pmtu6, has_pmtu6 := s.host.has_pmtu6 }
-  next : ∃ q1, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
-        (.frag6 t (wire p.val) (cast != .Unicast) at_f.val field) q1 ∧
+  next : ∃ q1, (∃ ev, Whole.Frag6Ev t (wire p.val) (cast != .Unicast) at_f.val field ev ∧
+        Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev q1) ∧
       heldOk s' q1 ∧ q1.sent4 = q.sent4
 
 /-- What the arrival of an IPv6 fragment does from the state `s`, `q` that remains once the reassembly of its
