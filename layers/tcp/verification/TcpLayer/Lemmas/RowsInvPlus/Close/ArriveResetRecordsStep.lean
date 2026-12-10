@@ -715,7 +715,7 @@ theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
   recordsInv_gone hold count other hslot at_row (by rw [hclose.state]; exact id) cs'_other
 
 /-- Lifts a `LAST-ACK -> CLOSED` witness tuple to `RecordsStep`. -/
-theorem lastAck_close_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -751,7 +751,7 @@ theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
   recordsInv_gone hold count other hslot at_row (by rw [hstate]; exact id) cs'_other
 
 /-- Lifts an accepted `<RST>` (`arrive_reset_step_rel`) witness tuple to `RecordsStep`. -/
-theorem arrive_reset_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
