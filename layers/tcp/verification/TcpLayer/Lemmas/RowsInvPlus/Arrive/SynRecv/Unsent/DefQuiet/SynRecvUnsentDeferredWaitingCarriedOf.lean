@@ -227,12 +227,12 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [F.owed, F.owed_len]; exact hroom
   obtain ⟨s4, howe, rowsEq, keyEq, turnEq, _, _, reportsEq, adviceEq, maskEq, atEq, startEq,
     hcap4, _, hsome4⟩ :=
-    TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
+    TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws s3' hcap_pos hcap_ok hstart_lt hlen_lt ends
       (.Reset sg.ack) (row.tos &&& 252#u8) row.hop_limit present
       (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
   have hsome4' := hsome4 (fun h0 => by cases h0)
   dsimp only at hsome4'
-  obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hseqf⟩ := hsome4'
+  obtain ⟨hlen4, hold4, item, hnew4, hie, hit, hih, hip, hiv, hiec, hitem_mss, hseqf⟩ := hsome4'
   obtain ⟨hiseq, hiack, hifl⟩ := hseqf
   have hnot_full : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ false = true) :=
     fun h0 => by cases h0.2
@@ -330,7 +330,8 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hipf := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
   have hstep := synRecv_connRst_step_plus
-    (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
+    (s' := s4) (x := x) (m := segIn.ip)
+    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
