@@ -156,7 +156,7 @@ theorem take_with_ce_due_to_general_received
           cases hfn : row.send.fin <;> cases hid : row.idle <;>
             (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
               eq_self_iff_true, not_true_eq_false, decide_false, decide_not, Bool.decide_eq_true,
-              Bool.not_true, Bool.and_false, Bool.false_and, Bool.true_eq_false, ↓reduceIte];
+              Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
              rw [← hs, ← hfn, ← hid];
              rw [TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1 row back2
                w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2 hbr];
