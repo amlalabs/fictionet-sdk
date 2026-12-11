@@ -47,10 +47,12 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- Native sync retains the host clock. Equal generations preserve the
 entire stack; changed generations use the actual IPv6 configuration step. -/
-theorem sync6_state_frame (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+theorem sync6_state_frame (s s' : Stack R MB) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
     (run : Stack.sync6 s = ok (changed, s')) :
     (s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
@@ -67,8 +69,8 @@ theorem sync6_state_frame (s s' : Stack) (changed : Bool)
     have frame := configure6_state_frame s configured hlaws hconfigured
     exact ⟨⟨frame.1.1, fun h => Bool.noConfusion h, fun _ => hconfigured⟩, frame.2⟩
 
-theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+theorem sync6_queue_clock (s s' : Stack R MB) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
     (run : Stack.sync6 s = ok (changed, s')) :
     s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
@@ -77,8 +79,8 @@ theorem sync6_queue_clock (s s' : Stack) (changed : Bool)
 
 /-- A changed native synchronization has the exact configuration host
 frame; unchanged synchronization keeps the entire original stack. -/
-theorem sync6_host_frame (s s' : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+theorem sync6_host_frame (s s' : Stack R MB) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
     (run : Stack.sync6 s = ok (changed, s')) :
     (changed = false → s' = s) ∧ (changed = true → Configure6HostFrame s s') := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed hlaws run
@@ -86,13 +88,13 @@ theorem sync6_host_frame (s s' : Stack) (changed : Bool)
 
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
-theorem sync6_owed_geometry (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
+theorem sync6_owed_geometry (s s' : Stack R MB) (changed : Bool) (frames : List StackBoundary.Frame)
+    (laws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
+    (owed : IpLayerQueue.Owes (StackEffect.stackMem R MB) s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.sync6 s = ok (changed, s')) :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
+    IpLayerQueue.Owes (StackEffect.stackMem R MB) s'.ip.host.icmp
       (if changed then
         frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
           (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))
@@ -105,13 +107,13 @@ theorem sync6_owed_geometry (s s' : Stack) (changed : Bool) (frames : List Stack
     exact ⟨owed, rfl, rfl, rfl⟩
   | true => exact configure6_owed_geometry s s' frames laws owed countBound noStatic (configured rfl)
 
-theorem sync6_owed_queue (s s' : Stack) (changed : Bool) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
+theorem sync6_owed_queue (s s' : Stack R MB) (changed : Bool) (frames : List StackBoundary.Frame)
+    (laws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
+    (owed : IpLayerQueue.Owes (StackEffect.stackMem R MB) s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.sync6 s = ok (changed, s')) :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
+    IpLayerQueue.Owes (StackEffect.stackMem R MB) s'.ip.host.icmp
       (if changed then frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val)) else frames) :=
   (sync6_owed_geometry s s' changed frames laws owed countBound noStatic run).1
@@ -120,17 +122,17 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host in
 /-- Native synchronization yields the exact modeled FIFO and valid
 routing state for its surviving frames. The changed branch resets IPv6
 route entries and keeps the IPv4 Redirect and learned PMTU. -/
-theorem sync6_owed_refines (s s' : Stack) (changed : Bool)
+theorem sync6_owed_refines (s s' : Stack R MB) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 s.ip q)
     (run : Stack.sync6 s = ok (changed, s')) :
     let addresses := s'.ip.host.v6.val.take s'.ip.host.v6_len.val
     let frames := if changed then
       q.owed.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses)
       else q.owed
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp frames ∧
+    IpLayerQueue.Owes (StackEffect.stackMem R MB) s'.ip.host.icmp frames ∧
       IpLayerHost.PathsInv s'.ip.host.config (IpLayerHost.redirOf s'.ip.host)
         (if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths) ∧
       ∀ f ∈ frames, IpLayerSend.OwedFrameOk s'.ip.host.config e4
@@ -210,9 +212,9 @@ theorem link_assigned_address_valid {cfg : _root_.Link.Calls.Config}
 
 /-- Every installed CIDR is selected by the actual address walk and satisfies
 the input prefix bound and the Link own-address validity certificate. -/
-theorem sync6_installed_addresses_valid (s s' : Stack) (changed : Bool)
+theorem sync6_installed_addresses_valid (s s' : Stack R MB) (changed : Bool)
     {cfg : _root_.Link.Calls.Config} {linkState : _root_.Link.Calls.State}
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (laws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
     (linkInv : LinkLayerState.StateInv cfg s.link linkState)
     (prefixes : ∀ e ∈ s.addrs6.val.take s.addrs6_len.val, e.«prefix».val ≤ 128)
     (run : Stack.sync6 s = ok (changed, s')) :
@@ -274,14 +276,14 @@ private theorem reasmInv_config_frame {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Actual synchronization preserves current slot matching and stored IPv6
 facts. This does not assert that the newly installed configuration is valid. -/
-theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
+theorem sync6_reasm_inv (s s' : Stack R MB) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s')) :
     let addresses := if changed then s'.ip.host.v6.val.take s'.ip.host.v6_len.val else e6
-    ReasmInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    ReasmInv (StackEffect.stackMem R MB)
       (hostOf s'.ip.host.config e4 addresses g4 g6) s'.ip.reasm q.reasm ∧
       ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) q.reasm ∧
       s'.ip.host.now = s.ip.host.now ∧ s'.last_now = s.last_now := by
@@ -304,10 +306,10 @@ theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
 
 /-- The native writer supplies every unchanged configuration field.
 Address validity and IPv6 MTU support are separate missing validations. -/
-theorem sync6_config_ok (s s' : Stack) (changed : Bool)
+theorem sync6_config_ok (s s' : Stack R MB) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 s.ip q)
     (run : Stack.sync6 s = ok (changed, s'))
     (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1)
@@ -376,10 +378,10 @@ private theorem reasm_v4_expirable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The current trusted native IPv4 slots supply their timeout-response
 certificate under the separately validated current configuration. -/
-theorem sync6_v4_expirable (s s' : Stack) (changed : Bool)
+theorem sync6_v4_expirable (s s' : Stack R MB) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s'))
     (valid : ConfigOk s'.ip.host.config e4
@@ -395,10 +397,10 @@ theorem sync6_v4_expirable (s s' : Stack) (changed : Bool)
 /-- Actual synchronization supplies the current IP invariant once its new
 IPv6 address validity and MTU requirements have independently been established.
 No historical RFC run is changed or claimed here. -/
-theorem sync6_post_inv (s s' : Stack) (changed : Bool)
+theorem sync6_post_inv (s s' : Stack R MB) (changed : Bool)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (inv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 s.ip q)
+    (inv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 s.ip q)
     (stored : ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q.reasm)
     (run : Stack.sync6 s = ok (changed, s'))
     (addressesValid : changed = true → ∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
@@ -409,7 +411,7 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
       owed := if changed then q.owed.filterMap
         (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6 addresses) else q.owed
       paths := if changed then { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) } else q.paths }
-    IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    IpLayerSend.IpInv (StackEffect.stackMem R MB)
       s'.ip.host.config e4 addresses g4 g6 s'.ip post ∧
       ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) post.reasm := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed inv.memLaws run
@@ -510,8 +512,8 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
 end Sync6Reassembly
 
 /-- Native IPv6 synchronization changes IP configuration but not Link. -/
-theorem sync6_link_frame (s final : Stack) (changed : Bool)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+theorem sync6_link_frame (s final : Stack R MB) (changed : Bool)
+    (hlaws : IpLayerWire.MemLaws (StackEffect.stackMem R MB))
     (synced : Stack.sync6 s = ok (changed, final)) : final.link = s.link := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s final changed hlaws synced
   cases changed with
@@ -523,7 +525,9 @@ end StackDifftest
 
 namespace StackEffect
 
-theorem sync6_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem sync6_eq (self : Stack R MB) :
     Stack.sync6 self = (
   do
     if self.link.nd.generation = self.generation
