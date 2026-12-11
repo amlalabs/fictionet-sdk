@@ -32,9 +32,9 @@ link's spec at every list of directed broadcasts, starts at `Link::new`'s
 state and follows `set_ipv4_broadcasts` relates the configured link, at the
 first four directed broadcasts of the IPv4 addresses `Host::add4` took, to a
 log and to what crossed, and only API calls and what went up crossed. -/
-theorem configured_link
+theorem configured_link {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)

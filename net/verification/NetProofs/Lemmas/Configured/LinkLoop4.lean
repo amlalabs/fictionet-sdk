@@ -3,6 +3,7 @@ import NetProofs.Lemmas.Configured.LinkCalls
 import StackProofs.Effect.Stack.ConfigureLoops
 import LinkLayer.Effect.Address4
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import Library
 
 /-! # `configure`'s IPv4 loop, on the link
 
@@ -59,13 +60,13 @@ private theorem take_set_succ (l : List U32) (n : Nat) (x : U32) (lt : n < l.len
 the broadcasts kept are the first four of what was kept so far followed by
 the `Directed` broadcasts of what IP took, and a property of the link that
 every `address4` keeps (`Held4`, for one) still holds. -/
-theorem loop4_link {P : LinkLayerState.ArrayLink → Prop}
+theorem loop4_link {R MB : Usize} {P : LinkLayerState.ArrayLink → Prop}
     (step : ∀ {s s' : LinkLayerState.ArrayLink} {rq : fictionet_interface_packets.Address4Request},
       P s → fictionet_layer_link.Link.address4 LinkLayerState.Mem s rq = ok s' → P s')
     (addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize)
     (len4 : Usize) (len8 : len4.val ≤ 8) :
-    ∀ (k : Nat) (host : StackHost) (link : LinkLayerState.ArrayLink) (bc : Std.Array U32 4#usize)
-      (cnt i : Usize) (hf : StackHost) (link' : LinkLayerState.ArrayLink) (bc' : Std.Array U32 4#usize)
+    ∀ (k : Nat) (host : StackHost R MB) (link : LinkLayerState.ArrayLink) (bc : Std.Array U32 4#usize)
+      (cnt i : Usize) (hf : StackHost R MB) (link' : LinkLayerState.ArrayLink) (bc' : Std.Array U32 4#usize)
       (cnt' : Usize),
       len4.val - i.val = k → i.val ≤ len4.val → cnt.val ≤ 4 →
       Stack.configure_loop1 addrs4 len4 host link bc cnt i = ok (hf, link', bc', cnt') →
