@@ -170,8 +170,8 @@ theorem ip_of_run {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
     (by rw [hs6v, show (0#usize : Usize).val = 0 from rfl, List.drop_zero]; exact all6B)
   /- The checks -/
   obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout limits = ok lay := by
-    cases (IpEffect.ip_new_effect (NetTopCore.IpMem R MB) _ _ _ _).mp newB' with
-    | created _ layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
+    cases IpEffect.ip_new_to_run _ _ _ _ _ start.new with
+    | created _ layoutCall => exact ⟨_, layoutCall⟩
   obtain ⟨cw, checks⟩ := build_checks loopback routing.gateway4 routing.gateway6 s6 mtuLo
     (fun he => by
       rw [hs6v] at he
