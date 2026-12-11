@@ -17,11 +17,11 @@ set_option autoImplicit false
 namespace NetConfigured
 
 /-- The calls of one accepted `Stack::configure`, by name. -/
-structure ConfigureRun (st₀ : Stack) (addrs4 : Std.Array Cidr4 8#usize) (n4 : Usize)
-    (addrs6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : Routing) (st : Stack)
-    (len4 len6 : Usize) (l1 : NetTopCore.ArrayLink) (host : StackHost) (l2 : NetTopCore.ArrayLink)
+structure ConfigureRun {R MB : Usize} (st₀ : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (n4 : Usize)
+    (addrs6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : Routing) (st : Stack R MB)
+    (len4 len6 : Usize) (l1 : NetTopCore.ArrayLink) (host : StackHost R MB) (l2 : NetTopCore.ArrayLink)
     (bcasts : Std.Array U32 4#usize) (count : Usize) (s2 : Slice U32) (l3 l4 l5 : NetTopCore.ArrayLink)
-    (host1 : StackHost) (i45 : NetTopCore.ArrayIp) (self1 self2 : Stack) : Prop where
+    (host1 : StackHost R MB) (i45 : StackEffect.StackIp R MB) (self1 self2 : Stack R MB) : Prop where
   count4 : address_count n4 = ok len4
   count6 : address_count n6 = ok len6
   loop0 : Stack.configure_loop0 st₀.link = ok (l1.medium, l1.receive_limit, l1.device_mtu, l1.address,
@@ -48,14 +48,14 @@ structure ConfigureRun (st₀ : Stack) (addrs4 : Std.Array Cidr4 8#usize) (n4 : 
     l5.deferred, l5.last_deferral, l5.prior_deferral)
   routes : install_routes { host with config := { host.config with gateway4 := routing.gateway4 } }
     routing = ok host1
-  configured : Ip.configured NetTopCore.IpMem { st₀.ip with host := host1 } = ok i45
+  configured : Ip.configured (StackEffect.stackMem R MB) { st₀.ip with host := host1 } = ok i45
   configure6 : Stack.configure6
     { st₀ with addrs6 := addrs6, addrs6_len := len6, gateway6 := routing.gateway6, link := l5, ip := i45 } = ok self1
   drained : (if self1.link.owed_up_len > 0#usize then Stack.drain_link_up self1 else ok self1) = ok self2
   synced : Stack.sync_link_due self2 = ok st
 
 /-- An accepted `Stack::configure` made these calls. -/
-theorem configure_run {st₀ st : Stack} {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
+theorem configure_run {R MB : Usize} {st₀ st : Stack R MB} {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st)) :
     ∃ len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45 self1 self2,

@@ -23,13 +23,13 @@ namespace NetConfigured
 /-- On the calls of an accepted `Stack::configure` whose drain of the link's
 notices leaves IP as it is, the addresses the IPv4 loop took are those IP
 holds after. -/
-theorem took_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
-    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+theorem took_of_run {R MB : Usize} {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
+    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} {ip0 : NetTopCore.ArrayIp}
-    {len4 len6 : Usize} {l1 : NetTopCore.ArrayLink} {host : StackHost} {l2 : NetTopCore.ArrayLink}
+    {routing : Routing} {ip0 : StackEffect.StackIp R MB}
+    {len4 len6 : Usize} {l1 : NetTopCore.ArrayLink} {host : StackHost R MB} {l2 : NetTopCore.ArrayLink}
     {bcasts : Std.Array U32 4#usize} {count : Usize} {s2 : Slice U32} {l3 l4 l5 : NetTopCore.ArrayLink}
-    {host1 : StackHost} {i45 : NetTopCore.ArrayIp} {self1 self2 : Stack}
+    {host1 : StackHost R MB} {i45 : StackEffect.StackIp R MB} {self1 self2 : Stack R MB}
     (start : StartIp medium address mtu loopback sources st₀ ip0)
     (run : ConfigureRun st₀ addrs4 n4 addrs6 n6 routing st len4 len6 l1 host l2 bcasts count s2
       l3 l4 l5 host1 i45 self1 self2)
@@ -76,9 +76,9 @@ theorem took_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array 
 
 /-- The addresses `Stack::configure`'s first loop gave IP are the ones IP
 holds, given the link facts `LinkSettles`. -/
-theorem configured_took_of_link
+theorem configured_took_of_link {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)

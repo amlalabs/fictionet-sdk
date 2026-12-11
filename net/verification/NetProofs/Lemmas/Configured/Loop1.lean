@@ -18,8 +18,8 @@ private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m 
   cases m <;> simp_all
 
 /-- What the loop does to IP's host, from place `i` on. -/
-theorem configure_loop1_took (addrs4 : Std.Array Cidr4 8#usize) (len4 : Usize) (len8 : len4.val ≤ 8) :
-    ∀ (n : Nat) (i : Usize) (host host' : StackHost) (link link' : NetTopCore.ArrayLink)
+theorem configure_loop1_took {R MB : Usize} (addrs4 : Std.Array Cidr4 8#usize) (len4 : Usize) (len8 : len4.val ≤ 8) :
+    ∀ (n : Nat) (i : Usize) (host host' : StackHost R MB) (link link' : NetTopCore.ArrayLink)
       (bc bc' : Std.Array U32 4#usize) (count count' : Usize),
       len4.val - i.val = n → i.val ≤ len4.val →
       Stack.configure_loop1 addrs4 len4 host link bc count i = ok (host', link', bc', count') →
@@ -84,8 +84,8 @@ theorem configure_loop1_took (addrs4 : Std.Array Cidr4 8#usize) (len4 : Usize) (
 
 /-- The loop from the start: IP's host goes through `Host::add4` on the
 first `len4` addresses. -/
-theorem configure_loop1_took0 {addrs4 : Std.Array Cidr4 8#usize} {len4 : Usize} (len8 : len4.val ≤ 8)
-    {host host' : StackHost} {link link' : NetTopCore.ArrayLink} {bc bc' : Std.Array U32 4#usize}
+theorem configure_loop1_took0 {R MB : Usize} {addrs4 : Std.Array Cidr4 8#usize} {len4 : Usize} (len8 : len4.val ≤ 8)
+    {host host' : StackHost R MB} {link link' : NetTopCore.ArrayLink} {bc bc' : Std.Array U32 4#usize}
     {count' : Usize}
     (run : Stack.configure_loop1 addrs4 len4 host link bc 0#usize 0#usize = ok (host', link', bc', count')) :
     ∃ taken, Took host (addrs4.val.take len4.val) host' taken := by
