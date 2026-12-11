@@ -26,7 +26,7 @@ the mark stops its timers (`tickingAt`, the retransmission timeout's flight).
 At the ceiling `deferred` drops the head reset as `unsent` does (#442,
 `deferred_eq_unsent_ceiling`); `Top/NoHangs.lean` takes that case to
 `unsent`'s lemmas. Native check: `layers/tcp/tests/suite/no_hangs.rs`
-(`check_work`, `check_silent`, `deferred_reset_at_far_clock_repeats`). -/
+(`check_work`, `check_silent`, `deferred_reset_at_far_clock_ends`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

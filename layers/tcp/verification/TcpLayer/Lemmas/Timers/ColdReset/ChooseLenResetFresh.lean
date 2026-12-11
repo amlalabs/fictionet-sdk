@@ -9,8 +9,8 @@ waits (`Prepared::Nothing`) unless the cold walk offers a row; a reset a
 row's `offer_reset` queues comes only with the ring empty, and then no mark
 is set (`deferred_owed_imp`), `maybe_clear_deferred` clears the marks or
 keeps them, and the walk keeps them (`choose_len_loop0_reset_readback`). At
-`FAR - 1` the deferred head is offered again (`no_hangs.rs`,
-`deferred_reset_at_far_clock_repeats`). -/
+`FAR - 1` the deferred head is offered again, and `deferred` drops it as
+`unsent` does (#442; `no_hangs.rs`, `deferred_reset_at_far_clock_ends`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

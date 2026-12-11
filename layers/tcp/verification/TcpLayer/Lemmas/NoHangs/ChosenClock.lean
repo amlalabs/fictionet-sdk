@@ -11,7 +11,8 @@ import TcpLayer.Effect.Tcp.TakeOwed
 
 `unsent_clock`, `deferred_clock`: `Tcp::unsent_chosen` and
 `Tcp::deferred_chosen` start with `step_clock(now)` and write the clock
-nowhere else, so they leave the clock at `max clock now` (`now` read by
+nowhere else (`take_owed`, which `deferred` runs at the clock's ceiling,
+keeps it), so they leave the clock at `max clock now` (`now` read by
 `seq::clock_at`). -/
 
 open Aeneas Aeneas.Std Result
@@ -75,7 +76,16 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
   split at e'
   · rw [ok.injEq] at e'; subst e'; rfl
   · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-    rw [ok.injEq] at e'; subst e'; rfl
+    split at e'
+    · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      rw [ok.injEq] at e'; subst e'; rfl
+    · -- At the clock's ceiling the head reply is dropped (#442).
+      obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      simp only [Aeneas.Std.uncurry_apply_pair] at e'
+      rw [ok.injEq] at e'; subst e'
+      have hc := take_owed_clock mem h2
+      show s2.clock.val = _
+      rw [hc]
   · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
     obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'

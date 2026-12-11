@@ -1220,17 +1220,16 @@ fn no_hangs_path_repair_refused() {
     assert!(seen.flight_bad.is_empty());
 }
 
-/// The head reset deferred at the clock's ceiling: `deferred_work_lt` and
-/// `deferred_move_silent_lt` as typed are false here. A host whose clock is
-/// `FAR - 1` (an input at `FAR - 1`) owes a reset for a segment to a closed
-/// port. Polled at 5 (`now < u64::MAX / 2`), `prepare` offers the reset and
-/// the layer below defers it: `DEFERRED_OWED` set at `FAR - 1`. `choose_len`
-/// then offers the same reset again at the ceiling ("no later time comes to
-/// wait for"), and `deferred` leaves the host as it was: `nhWork` and
-/// `nhSilent 5` are kept by every `prepare` + `deferred` after the first, and
-/// the silent moves at one time do not end.
+/// The head reset deferred at the clock's ceiling (#442). A host whose clock
+/// is `FAR - 1` (an input at `FAR - 1`) owes a reset for a segment to a
+/// closed port. Polled at 5 (`now < u64::MAX / 2`), `prepare` offers the
+/// reset and the layer below defers it. No later time comes to wait for, so
+/// `deferred` drops the reply as `unsent` does (`deferred_eq_unsent_ceiling`):
+/// the owed ring empties, `DEFERRED_OWED` stays clear, and `nhWork` and
+/// `nhSilent 5` fall. The poll with a layer below that defers everything
+/// then ends.
 #[test]
-fn deferred_reset_at_far_clock_repeats() {
+fn deferred_reset_at_far_clock_ends() {
     let mut a = made(1, 2048, 4, 3);
     let out = Outgoing {
         source_port: 4000,
@@ -1250,31 +1249,34 @@ fn deferred_reset_at_far_clock_repeats() {
     assert_eq!(a.clock, FAR - 1);
     assert_eq!(a.owed_len, 1, "a reset is owed for the segment to a closed port");
     let now = 5;
+    let w0 = Works::of(&a);
+    let s0 = measure::silent(&a, now, &w0.caps);
     assert!(prepare(&mut a, now).is_some(), "the reset is offered");
+    let s1 = measure::silent(&a, now, &w0.caps);
     Layer::deferred(&mut a, now);
-    assert!(a.deferred_mask & crate::DEFERRED_OWED != 0 && a.deferred_at == FAR - 1);
-    for round in 0..1000 {
-        let w0 = Works::of(&a);
-        let s0 = measure::silent(&a, now, &w0.caps);
-        assert!(prepare(&mut a, now).is_some(), "round {round}: the deferred reset is offered again");
-        let s1 = measure::silent(&a, now, &w0.caps);
-        Layer::deferred(&mut a, now);
-        let w2 = measure::work(&a, &w0.caps);
-        let s2 = measure::silent(&a, now, &w0.caps);
-        if round == 0 {
-            println!("work {:?} -> {:?}; nhSilent {s0} -> prepared {s1} -> {s2}", w0.work, w2);
-        }
-        assert_eq!(w2, w0.work, "round {round}: deferred keeps nhWork");
-        assert_eq!(s1, s0, "round {round}: prepare keeps nhSilent");
-        assert_eq!(s2, s1, "round {round}: deferred keeps nhSilent from the prepared state");
-    }
-    // The poll the native check runs: the layer below defers for ever.
+    let w2 = measure::work(&a, &w0.caps);
+    let s2 = measure::silent(&a, now, &w0.caps);
+    println!("work {:?} -> {:?}; nhSilent {s0} -> prepared {s1} -> {s2}", w0.work, w2);
+    assert_eq!(a.owed_len, 0, "the deferral at the ceiling drops the reply");
+    assert_eq!(a.deferred_mask & crate::DEFERRED_OWED, 0, "the head is not marked deferred");
+    assert!(w2 < w0.work, "deferred lowers nhWork");
+    assert!(s1 <= s0, "prepare does not raise nhSilent");
+    assert!(s2 < s1, "deferred lowers nhSilent from the prepared state");
+    assert!(prepare(&mut a, now).is_none(), "nothing is offered again");
+    // The poll the native check runs: the layer below defers everything.
+    let mut a = made(1, 2048, 4, 3);
+    let _ = a.take(&B_TO_A, &seg, Syns::Taken, FAR - 1);
+    assert_eq!(a.owed_len, 1);
     let mut seen = Seen::default();
     let mut rng = Rng(5);
     let mut wire = VecDeque::new();
     let ticks = ticks(a.rows.count(), a.owed.len());
     poll(&mut a, now, Below::Defers, &mut rng, ticks, &mut wire, &mut seen, "far clock");
     report(&seen);
-    assert!(!seen.hangs.is_empty(), "the moves at one time do not end");
-    assert!(!seen.work_kept.is_empty() && !seen.silent_kept.is_empty());
+    assert!(seen.moves > 0, "the reset is offered and deferred");
+    assert!(seen.hangs.is_empty(), "the moves at one time end");
+    assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
+    assert!(seen.over_ticks.is_empty() && seen.silent_over.is_empty());
+    assert!(seen.move_kept.is_empty() && seen.prepare_raised.is_empty());
+    assert_eq!(a.owed_len, 0);
 }

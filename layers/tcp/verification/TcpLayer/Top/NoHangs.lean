@@ -38,7 +38,7 @@ A deferred segment is a row's, or a reset with the time the move runs at
 below the clock's ceiling, or the head reset at the ceiling, which
 `deferred` drops as `unsent` does (#442, `deferred_eq_unsent_ceiling`):
 that move is `unsent`'s. Native check: `layers/tcp/tests/suite/no_hangs.rs`
-(`deferred_reset_at_far_clock_repeats`: at the ceiling the moves end). -/
+(`deferred_reset_at_far_clock_ends`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

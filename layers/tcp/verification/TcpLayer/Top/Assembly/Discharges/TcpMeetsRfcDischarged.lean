@@ -216,7 +216,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `tcp_meets_rfc_discharged`'s meeting of the RFC spec, on `TcpTopInvPlus`
 itself: the relation `tcp_meets_rfc_discharged` names, for statements that
-read it (`tcp_no_hangs_of_ceiling`). -/
+read it (`tcp_no_hangs`). -/
 theorem tcp_meets_rfc_plus_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
