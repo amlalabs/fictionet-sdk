@@ -1381,6 +1381,21 @@ mod tests {
         )
     }
 
+    #[test]
+    fn stack_footprint_tracks_its_configured_arenas() {
+        type Standard = Stack<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+        type Jumbo = Stack<{ reassembly_arena(9000) }, { message_arena(9000) }>;
+        assert_eq!(size_of::<Stack>(), size_of::<Standard>());
+
+        let arena_growth =
+            reassembly_arena(9000) - STANDARD_REASSEMBLY + message_arena(9000) - STANDARD_MESSAGES;
+        let stack_growth = size_of::<Jumbo>() - size_of::<Standard>();
+        // Layout padding can vary with the target, but the footprint must
+        // grow by the configured arenas rather than a fixed jumbo allocation.
+        let padding = 2 * align_of::<Jumbo>();
+        assert!(stack_growth.abs_diff(arena_growth) <= padding);
+    }
+
     /// The stack's arenas take their size from its configuration: one for
     /// a 1500-octet link takes device MTUs up to 1500, one for a 9000-octet
     /// link up to 9000, and each refuses a larger one, which its IP could
