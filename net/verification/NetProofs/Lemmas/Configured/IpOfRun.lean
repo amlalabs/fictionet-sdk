@@ -39,9 +39,9 @@ private theorem take_length_le_max {α : Type} {n : Usize} (a : Std.Array α n) 
   have := a.property
   scalar_tac
 
-private theorem mtu6_val {h : StackHost} {m : Usize} (run : Host.mtu6 NetTopCore.IpMem h = ok m) :
+private theorem mtu6_val {R MB : Usize} {h : StackHost R MB} {m : Usize} (run : Host.mtu6 (StackEffect.stackMem R MB) h = ok m) :
     m.val = IpLayerPmtu.hostMtu6 h := by
-  obtain ⟨m', run', value⟩ := IpLayerPmtu.host_mtu6_spec NetTopCore.IpMem h
+  obtain ⟨m', run', value⟩ := IpLayerPmtu.host_mtu6_spec (StackEffect.stackMem R MB) h
   rw [run', ok.injEq] at run
   rw [← run]
   exact value
