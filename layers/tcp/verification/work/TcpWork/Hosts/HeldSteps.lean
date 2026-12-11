@@ -137,16 +137,17 @@ theorem Tcp.tick_row_for_take_held
     · subst run
       exact rw.parts' hp rfl rfl rfl rfl rfl
 
-theorem cookie.Tcp.open_cookie_listener_held
+/-- A SYN cookie's confirmation opens the listener it names, or changes nothing. -/
+theorem cookie.Tcp.confirm_cookie_held
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (rw : ArriveRowWork mem P F K L) {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize}
     {network : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
     {now : Std.U64} {mtu : Std.U32} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat}
-    (h : (cookie.Tcp.open_cookie_listener mem self «at» network decoded seg syns now
+    (h : (cookie.Tcp.confirm_cookie mem self «at» network decoded seg syns now
       mtu).run = ok (s1, c))
     (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  have hd := cookie.Tcp.open_cookie_listener.down mem self «at» network decoded seg syns now mtu
+  have hd := cookie.Tcp.confirm_cookie.down mem self «at» network decoded seg syns now mtu
   unfold Counted.Down at hd
   cases (TcpEffect.open_cookie_listener_effect mem self «at» network decoded seg syns now
     mtu s1).mp (hd s1 c h) with
@@ -179,23 +180,6 @@ theorem Tcp.take_fast_held
   refine ⟨hc.trans hh.1, fun j row hj => ?_⟩
   rw [hr j] at hj
   exact hh.2 j row hj
-
-/-- A SYN cookie's confirmation opens the listener it names, or changes nothing. -/
-theorem cookie.Tcp.confirm_cookie_held
-    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (rw : ArriveRowWork mem P F K L) {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize}
-    {network : fictionet_proto_tcp.segment.Network}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
-    {now : Std.U64} {mtu : Std.U32} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat}
-    (h : (cookie.Tcp.confirm_cookie mem self «at» network decoded seg syns now mtu).run =
-      ok (s1, c))
-    (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  unfold cookie.Tcp.confirm_cookie at h
-  run_walk h
-  all_goals first
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok h; subst hy; exact hh)
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_value_ok h; subst hy; exact hh)
-    | exact cookie.Tcp.open_cookie_listener_held laws rw h hh
 
 /-! ## Rules for `held_forward` and `held_close`
 
@@ -233,18 +217,6 @@ theorem rule_tick (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → P
       (Tcp.tick_row_for_take mem self «at» now).run = ok ((b, s1), c) →
       RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
   fun h hh => Tcp.tick_row_for_take_held laws rw h hh
-
-theorem rule_open (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
-    (n : Std.Usize) (F K L : Nat)
-    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (rw : ArriveRowWork mem P F K L) :
-    ∀ {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {network : fictionet_proto_tcp.segment.Network}
-      {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
-      {now : Std.U64} {mtu : Std.U32} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
-      (cookie.Tcp.open_cookie_listener mem self «at» network decoded seg syns now mtu).run =
-        ok (s1, c) →
-      RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
-  fun h hh => cookie.Tcp.open_cookie_listener_held laws rw h hh
 
 theorem rule_confirm (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
     (n : Std.Usize) (F K L : Nat)

@@ -7,7 +7,7 @@ import TcpWork.Hosts.HeldSteps
 A completing ACK whose cookie checks opens the listener it names: the cookie
 checked (`cookie_of`), then the listener's accept and ISS seat (row-level,
 `K` each). The row it writes back still satisfies `P`
-(`open_cookie_listener_held`, in `TcpWork.Hosts.HeldSteps`). -/
+(`confirm_cookie_held`, in `TcpWork.Hosts.HeldSteps`, for the confirmation that calls it). -/
 
 open Aeneas Aeneas.Std Result Counted
 

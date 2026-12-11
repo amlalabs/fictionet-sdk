@@ -4,15 +4,16 @@ import TcpWork.Calls.UserConnSeatIss
 
 open fictionet_layer_tcp.Counted
 
-#eval (List.range 4).flatMap fun a => (List.range 4).flatMap fun b => (List.range 4).flatMap fun c =>
-  (List.range 3).map fun d =>
-    let p := (a * 10, b * 10, c * 10, d * 1000)
-    (p, arrive.Conn.advance_una.K p.1 p.2.1 p.2.2.1 p.2.2.2,
-      user.Conn.accept_syn_with_mtu.K p.1 p.2.1 p.2.2.1 p.2.2.2)
-
-#check @user.Conn.seat_iss.work
+#reduce arrive.Conn.advance_una.K 0 0 0 0
+#reduce arrive.Conn.advance_una.K 0 10 0 0
+#reduce arrive.Conn.advance_una.K 0 0 10 0
+#reduce arrive.Conn.advance_una.K 0 10 10 0
+#reduce arrive.Conn.advance_una.K 0 100 100 0
+#reduce arrive.Conn.advance_una.K 0 100 0 0
+#reduce arrive.Conn.advance_una.K 0 0 100 0
+#reduce arrive.Conn.advance_una.K 7 0 0 5
+#reduce user.Conn.accept_syn_with_mtu.K 0 0 0 0
+#reduce user.Conn.accept_syn_with_mtu.K 9 9 9 9
 
 set_option pp.deepTerms true in
-#print arrive.Conn.advance_una.K
-set_option pp.deepTerms true in
-#print user.Conn.accept_syn_with_mtu.K
+#print arrive.Conn.advance_una_inner.K
