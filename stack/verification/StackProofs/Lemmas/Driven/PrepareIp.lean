@@ -30,6 +30,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ Q₄ X₄ : Type}
   {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
   {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Frame Refusal)
@@ -39,19 +41,19 @@ variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ 
   {rd₂ : Reading B₂ U₂ W₂ D₂ (Took ToIp Refusal) (Told IpUp A₂ Refusal)
     (Asked IpReq (fictionet_core.layer.PairRefusal IpUp Unreachable) Q₂)
     (Item LinkReq fictionet_interface_packets.Taken)}
-  {ipApi : Api IpState Q₂ A₂}
+  {ipApi : Api (IpState R MB) Q₂ A₂}
   {b₁ b₂ : Nat} {back : Device → Frame → Prop} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
   {bk₂ : Unreachable → IpUp → Prop} {sz₀ : Device → Nat → Prop} {sz₁ : LinkReq → Nat → Prop}
   {sz₂ : IpReq → Nat → Prop}
   {Rel₁ : LinkState → List E₁ → List LinkH → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
 
 /-- **The link and IP along a run of `prepare_ip`'s loop.** -/
 theorem prepare_ip_run_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) {T : U64} {l : LinkState} {i : IpState}
-    {res : Option tx.IpStep} {r : LinkState × IpState × Option tx.IpStep}
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) {T : U64} {l : LinkState} {i : (IpState R MB)}
+    {res : Option tx.IpStep} {r : LinkState × (IpState R MB) × Option tx.IpStep}
     (run : StackEffect.Tx.PrepareIpRun T l i res r) (hres : res = none) :
     ∀ {g₁ : List E₁} {g₂ : List E₂} {l₁ : List E₁} {l₂ : List E₂} {h₁ : List LinkH}
       {h₂ : List (IpEv Q₂ A₂)} {hp : List (TransEv Q₃ X₃ Q₄ X₄)} {h₃ : List (TcpEv Q₃ X₃)}
@@ -117,11 +119,11 @@ theorem prepare_ip_run_returns
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (fits : b₁ + b₂ ≤ Usize.max) (T : U64) {l : LinkState} {l₁ : List E₁} {h₁ : List LinkH}
     (rel₁ : Rel₁ l l₁ h₁) :
-    ∀ {i : IpState} {l₂ : List E₂} {h₂ : List (IpEv Q₂ A₂)} (res : Option tx.IpStep),
+    ∀ {i : (IpState R MB)} {l₂ : List E₂} {h₂ : List (IpEv Q₂ A₂)} (res : Option tx.IpStep),
       Rel₂ i l₂ h₂ → ∃ r, StackEffect.Tx.PrepareIpRun T l i res r := by
   obtain ⟨_, burst, -, -, -, -, -, falls⟩ := hi.progress
   intro i l₂ h₂ res rel₂
-  suffices key : ∀ (n : Nat) (i : IpState) (l₂ : List E₂) (h₂ : List (IpEv Q₂ A₂)),
+  suffices key : ∀ (n : Nat) (i : (IpState R MB)) (l₂ : List E₂) (h₂ : List (IpEv Q₂ A₂)),
       burst i < n → Rel₂ i l₂ h₂ → ∃ r, StackEffect.Tx.PrepareIpRun T l i res r from
     key _ i l₂ h₂ (Nat.lt_succ_self _) rel₂
   intro n
@@ -151,7 +153,7 @@ theorem prepare_ip_run_returns
 
 /-- `prepare_ip` is a run of its loop from the stack's link and IP at the
 stack's time, then `sync_link_due`. -/
-theorem prepare_ip_parts {st st₁ : Stack} {step : Option tx.IpStep}
+theorem prepare_ip_parts {st st₁ : Stack R MB} {step : Option tx.IpStep}
     (run : tx.Stack.prepare_ip st = ok (step, st₁)) :
     ∃ r, StackEffect.Tx.PrepareIpRun st.last_now st.link st.ip none r ∧ r.2.2 = step ∧
       st₁ = { st with link := r.1, ip := r.2.1, link_due := st₁.link_due } ∧
@@ -164,7 +166,7 @@ theorem prepare_ip_parts {st st₁ : Stack} {step : Option tx.IpStep}
   exact ⟨(l, i, res), (StackEffect.Tx.prepare_ip_loop_iff _ _ _ _ _).mp hloop, rfl, e, due⟩
 
 /-- `prepare_ip` returns when its loop does. -/
-theorem prepare_ip_returns {st : Stack} {r : LinkState × IpState × Option tx.IpStep}
+theorem prepare_ip_returns {st : Stack R MB} {r : LinkState × (IpState R MB) × Option tx.IpStep}
     (run : StackEffect.Tx.PrepareIpRun st.last_now st.link st.ip none r) :
     ∃ x, tx.Stack.prepare_ip st = ok x := by
   rcases r with ⟨l, i, res⟩
