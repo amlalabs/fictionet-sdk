@@ -9,7 +9,8 @@ import TcpWork.RunInv
 grew its table of early runs by at most `kE` runs, its scoreboard by at most
 `kS` and its flight table by at most `kF` groups. A call that reads a
 table's size after a step changed the row bounds that size by the step's
-`keeps` lemma (a `Grows` of the twin's run).
+`keeps` lemma (a `Grows` of the twin's run, or a `Shrinks`, which grows no
+table: `Shrinks.grows`).
 
 `Params NE NS NF L` and `Base self` mark the sizes and the row a walk
 (`TcpWork.Explore.Tactic`) bounds against: the call's bound reads the

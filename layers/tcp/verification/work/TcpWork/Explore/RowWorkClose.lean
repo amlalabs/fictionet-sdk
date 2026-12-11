@@ -1,4 +1,5 @@
-import TcpWork.Keep.Rows
+import TcpWork.Explore.Rows
+import TcpWork.Explore.KeepWalk
 
 /-! # Closing `RowWork` of a row read in the middle of a walk
 

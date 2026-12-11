@@ -73,10 +73,12 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
       (by unfold arriveRowStepsBound; cost_norm; scalar_tac)
   tick_keeps row now row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.output.Conn.tick.erase _ _ _ _ row now row').mp hr
-    exact h.of_grows (fictionet_layer_tcp.Counted.output.Conn.tick.keeps _ _ _ _ row now row' c hc)
+    exact h.of_grows
+      (fictionet_layer_tcp.Counted.output.Conn.tick.keeps _ _ _ _ row now row' c hc).grows
   end_keeps row row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.erase _ _ _ _ row row').mp hr
-    exact h.of_grows (fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.keeps _ _ _ _ row row' c hc)
+    exact h.of_grows
+      (fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.keeps _ _ _ _ row row' c hc).grows
   accept_keeps row mss ws sp seg ends now mtu row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.erase _ _ _ _ row
       mss ws sp seg ends now mtu row').mp hr
@@ -84,7 +86,8 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
       mss ws sp seg ends now mtu row' c hc)
   seat_keeps row iss row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.user.Conn.seat_iss.erase _ _ _ _ row iss row').mp hr
-    exact h.of_grows (fictionet_layer_tcp.Counted.user.Conn.seat_iss.keeps _ _ _ _ row iss row' c hc)
+    exact h.of_grows
+      (fictionet_layer_tcp.Counted.user.Conn.seat_iss.keeps _ _ _ _ row iss row' c hc).grows
   ack_keeps row seq window ack row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.arrive.Conn.ack_of_syn.erase _ _ _ _ row seq window
       ack row').mp hr

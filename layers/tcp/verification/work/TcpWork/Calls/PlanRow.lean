@@ -2,7 +2,11 @@ import FictionetLayerTcpCounted.PLAN_AGAIN
 import TcpWork.Calls.OutputConnPlan
 import TcpWork.Calls.OutputConnBuild
 import TcpWork.Calls.SeatSynIss
-import TcpWork.Keep.PlanRow
+import TcpWork.Keeps.SeatSynIss
+import TcpWork.Keeps.OutputConnRestartAfterIdle
+import TcpWork.Keeps.ArriveConnRetransmissionAllowed
+import TcpWork.Keeps.OutputConnHold
+import TcpWork.Keeps.PlanRow
 
 /-! # Work of `plan_row`
 
@@ -54,7 +58,7 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     (hrow : RowWork R E' F S row) :
     Bounded (plan_row i1 i2 i3 i4 row key built now) (planRowWorkOf R E' F S) := by
   -- The plan reads a row that shrinks from `row`; the steps before a build
-  -- keep it shrinking (their `keep` lemmas, read by the walk's saturation).
+  -- keep it shrinking (their `keeps` lemmas, read by the walk's saturation).
   have hplan : ∀ r, Shrinks row r → Bounded (output.Conn.plan i1 i2 i3 i4 r) (planWorkOf R F S) :=
     fun r hs => output.Conn.plan.rowWork i1 i2 i3 i4 r (hrow.shrink hs)
   have hseat : ∀ (b : Bool) (r : conn.Conn B E) (c : Nat),
@@ -64,16 +68,16 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     cases b
     · obtain ⟨rfl, -⟩ := _root_.Counted.run_pure_value_ok h
       exact Shrinks.refl _
-    · exact seat_syn_iss.keep h
+    · exact seat_syn_iss.keeps (h := h)
   have hrestart : ∀ (s : conn.Conn B E) n p c,
       (output.Conn.restart_after_idle i1 i2 i3 i4 s n).run = ok (p, c) → Shrinks s p.2 :=
-    fun _ _ _ _ h => output.Conn.restart_after_idle.keep h
+    fun _ _ _ _ h => output.Conn.restart_after_idle.keeps h
   have hallowed : ∀ (s : conn.Conn B E) f n p c,
       (arrive.Conn.retransmission_allowed i1 i2 i3 i4 s f n).run = ok (p, c) → Shrinks s p.2 :=
-    fun _ _ _ _ _ h => arrive.Conn.retransmission_allowed.keep h
+    fun _ _ _ _ _ h => arrive.Conn.retransmission_allowed.keeps h
   have hhold : ∀ (s : conn.Conn B E) n out c,
       (output.Conn.hold i1 i2 i3 i4 s n).run = ok (out, c) → Shrinks s out :=
-    fun _ _ _ _ h => output.Conn.hold.keep h
+    fun _ _ _ _ h => output.Conn.hold.keeps h
   unfold planRowWorkOf
   unfold plan_row
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢

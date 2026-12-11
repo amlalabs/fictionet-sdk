@@ -3,7 +3,9 @@ import TcpWork.Calls.TcpChooseRowsCold
 import TcpWork.Calls.TcpMaybeClearDeferred
 import TcpWork.Loops.TcpChooseLenLoop0
 import TcpWork.Loops.TcpChooseLenLoop1
-import TcpWork.Keep.ClearDeferred
+import TcpWork.Keeps.TcpMaybeClearDeferred
+import TcpWork.Keeps.TcpOffer
+import TcpWork.Keeps.TcpStepClock
 
 /-! # Work of `Tcp.choose_len`
 
@@ -46,7 +48,7 @@ theorem Tcp.choose_len.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n : Std.
     subst e
     exact (Tcp.choose_len_loop0_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
       (RowsWork mem R E' F S) (fun s a h => Tcp.offer.work mem hRows s a now h)
-      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keep hRows hr)) (hW.keeps hk) hat
+      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (hW.keeps hk) hat
       hstart).mono (Nat.mul_le_mul_left _ (by omega))
   have hl1 : ∀ (s : Tcp M Bf Rn Rw Ow) now cnt start «at», TableKeeps mem self.rows s.rows →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok cnt →
@@ -60,14 +62,14 @@ theorem Tcp.choose_len.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n : Std.
     subst e
     exact (Tcp.choose_len_loop1_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
       (RowsWork mem R E' F S) (fun s a h => Tcp.offer.work mem hRows s a now h)
-      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keep hRows hr)) (hW.keeps hk) hat
+      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (hW.keeps hk) hat
       hstart).mono (Nat.mul_le_mul_left _ (by omega))
   have hmcd : ∀ (s : Tcp M Bf Rn Rw Ow) now, TableKeeps mem self.rows s.rows →
       Bounded (Tcp.maybe_clear_deferred mem s now) (3 + 2 * n.val) :=
     fun s now hk => Tcp.maybe_clear_deferred.work mem s now n (hk.1.trans hn)
   have hmcdk : ∀ (s : Tcp M Bf Rn Rw Ow) now out c,
       (Tcp.maybe_clear_deferred mem s now).run = ok (out, c) → TableKeeps mem s.rows out.rows :=
-    fun s now out c h => Tcp.maybe_clear_deferred.keep hRows h
+    fun s now out c h => Tcp.maybe_clear_deferred.keeps hRows h
   unfold Tcp.choose_len chooseLenWorkOf
   generalize Tcp.choose_rows_cold mem = coldF at hcold ⊢
   generalize Tcp.choose_len_loop0 mem = l0F at hl0 ⊢

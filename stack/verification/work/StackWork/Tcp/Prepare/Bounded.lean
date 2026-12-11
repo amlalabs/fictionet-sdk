@@ -9,7 +9,7 @@ import StackWork.Tcp.Bounds
 offering each at most twice, and an offer ticks the row and plans it at most
 twice (`Tcp.offer.work`). Under the invariant each row's tables are within
 their places (`rows_work_of_inv`), and every step before a plan only
-shrinks what it reads (`TcpWork.Keep`), so each plan is within `planBound`
+shrinks what it reads (`TcpWork.Keeps`), so each plan is within `planBound`
 and each build within `8 * E` of its fixed steps. -/
 
 open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLayerTopRowsInvPlus

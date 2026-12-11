@@ -1,6 +1,6 @@
 import FictionetLayerTcp.Groups.Prepared
 import StorageLaws
-import TcpWork.Keep.Shrinks
+import TcpWork.Explore.Shrinks
 
 /-! # Every row of a table within what a plan reads
 
@@ -214,7 +214,7 @@ end fictionet_layer_tcp.Counted
 
 open Lean Meta Elab Tactic in
 /-- Close `TableKeeps mem A B` by a chain back from `B` to `A`: a hypothesis
-`TableKeeps mem C B`, or `B` a row written back (`back (some r')` or
+`TableKeeps mem C B` or `B = C`, or `B` a row written back (`back (some r')` or
 `back none`) into a table `C` read by `row_mut`, then `TableKeeps mem A C`;
 `A` itself ends it. A row written back leaves `Shrinks r r'` to prove. -/
 elab "table_chain " hr:ident : tactic => do
@@ -283,6 +283,15 @@ elab "table_chain " hr:ident : tactic => do
           else
             evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
               (fictionet_layer_tcp.Counted.TableKeeps.back_pair $hr $hstx (by assumption) ?_)))
+          return false
+      -- An equation `b = c`: a step that keeps the table as it is.
+      for d in (← getLCtx) do
+        if d.isImplementationDetail then continue
+        let some (_, l, _) := (← instantiateMVars d.type).cleanupAnnotations.eq? | continue
+        if ← withReducible (isDefEq l b) then
+          let hstx ← Term.exprToSyntax (mkFVar d.fvarId)
+          evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+            (fictionet_layer_tcp.Counted.TableKeeps.of_eq $hstx)))
           return false
       throwError "table_chain: no step from {b} in {← ppGoal g}"
     if done then break

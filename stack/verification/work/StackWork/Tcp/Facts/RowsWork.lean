@@ -1,5 +1,5 @@
 import StackWork.Tcp.Facts.Tables
-import TcpWork.Keep.Rows
+import TcpWork.Explore.Rows
 
 /-! # Every row within what a plan reads, from the invariant
 
