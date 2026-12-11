@@ -8,15 +8,41 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+abbrev StackIpArenas (R MB : Usize) :=
+  fictionet_layer_ip.memory.Arenas (IpArena R MB)
+    (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (Std.Array fictionet_layer_ip.Cidr6 4#usize)
+    (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
+    (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
+    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
+    (Std.Array U8 R)
+    (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
+    (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+
+/-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
+def stackIpArenas (R MB : Usize) : StackIpArenas R MB :=
+  { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
+    addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
+    routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
+    routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
+    slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
+    reassembly := Std.Array.repeat R 0#u8
+    messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
+    message_bytes := Std.Array.repeat MB 0#u8
+    path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+    path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
+
 /-- A successful IP constructor uses the limits computed from its configured arenas. -/
 theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
     (run : ip_layer R MB mtu = ok (some ip)) :
-    ∃ message data limits,
+    ∃ message data limits config,
       MB / fictionet_layer_ip.icmp.QUEUE = ok message ∧
       fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
       fictionet_layer_ip.memory.Limits.new message data = ok limits ∧
       fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
-      ¬ limits.message_bytes < mtu := by
+      ¬ limits.message_bytes < mtu ∧
+      fictionet_layer_ip.Config.new mtu = ok config ∧
+      fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) = ok (some ip) := by
   unfold ip_layer at run
   rw [StackDifftest.do_eq_ok_iff] at run
   obtain ⟨message, hmessage, run⟩ := run
@@ -31,7 +57,11 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
   | true =>
     by_cases h : limits.message_bytes < mtu
     · simp [h] at run
-    · exact ⟨message, data, limits, hmessage, hdata, hlimits, hfits, h⟩
+    · simp [h] at run
+      rw [StackDifftest.do_eq_ok_iff] at run
+      obtain ⟨config, hconfig, run⟩ := run
+      exact ⟨message, data, limits, config, hmessage, hdata, hlimits, hfits, h, hconfig,
+        by simpa [stackIpArenas, stackMem] using run⟩
 
 theorem new_eq
   (R MB : Usize)

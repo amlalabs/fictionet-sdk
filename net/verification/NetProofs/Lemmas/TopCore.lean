@@ -117,33 +117,14 @@ abbrev IpMem (R MB : Usize) := StackEffect.stackMem R MB
 
 abbrev ArrayIp (R MB : Usize) := StackEffect.StackIp R MB
 
-abbrev ArrayIpArenas (R MB : Usize) :=
-  fictionet_layer_ip.memory.Arenas (IpArena R MB)
-    (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-    (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-    (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 R)
-    (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+abbrev ArrayIpArenas (R MB : Usize) := StackEffect.StackIpArenas R MB
 
 /-- Empty slice helper for `Ip.build` initial address and multicast group lists. -/
 def emptySlice (α : Type) : Slice α :=
   Slice.from [] (by simp)
 
-/-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
-def stackIpArenas (R MB : Usize) : ArrayIpArenas R MB :=
-  { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
-    addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
-    routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
-    routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
-    slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-    reassembly := Std.Array.repeat R 0#u8
-    messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-    message_bytes := Std.Array.repeat MB 0#u8
-    path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
-    path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
+/-- Configured zeroed IP arenas. -/
+abbrev stackIpArenas (R MB : Usize) := StackEffect.stackIpArenas R MB
 
 /-- Fixed `Limits` constructed inside `fictionet_stack.ip_layer`. -/
 def stackIpLimits : fictionet_layer_ip.memory.Limits :=
