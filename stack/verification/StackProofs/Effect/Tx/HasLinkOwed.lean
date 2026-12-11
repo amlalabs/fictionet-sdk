@@ -50,13 +50,15 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- `tx.Stack.has_link_owed` returns `ok true` iff the owed ring has positive
     occupancy (`Link.Nd.Host.QueueCapacity owed_len`), and agrees strictly with
     `Link.wake = ok 0` when no timers or up-notices are pending and the layer
     below has not deferred a frame at the link's time — over every host config.
     Every queued entry carries its link address and is ready to prepare
     directly. -/
-theorem has_link_owed_iff_ready_rfc (s : Stack)
+theorem has_link_owed_iff_ready_rfc (s : Stack R MB)
     (hup : s.link.owed_up_len = 0#usize)
     (hdue : s.link.due = core.num.U64.MAX)
     (harp : s.link.arp_due = core.num.U64.MAX)
@@ -88,7 +90,7 @@ theorem has_link_owed_iff_ready_rfc (s : Stack)
     `Link.wake` answers the next time (`now + 1`, at most `u64::MAX - 1`)
     while a frame is owed, and never (`u64::MAX`) while none is and the
     link's clock is below `u64::MAX`. -/
-theorem has_link_owed_iff_ready_rfc_deferred (s : Stack)
+theorem has_link_owed_iff_ready_rfc_deferred (s : Stack R MB)
     (hup : s.link.owed_up_len = 0#usize)
     (hdue : s.link.due = core.num.U64.MAX)
     (harp : s.link.arp_due = core.num.U64.MAX)
@@ -140,7 +142,7 @@ theorem has_link_owed_iff_ready_rfc_deferred (s : Stack)
     deferred a frame at the call's time, prepares a ready outbound frame
     header through `Link.prepare`. -/
 theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
-    (s : Stack) (q : _root_.Link.Calls.State)
+    (s : Stack R MB) (q : _root_.Link.Calls.State)
     (inv : LinkLayerState.StateInv c s.link q)
     (hnow_lt : s.link.now.val < U64.max)
     (hdue : s.link.due = core.num.U64.MAX)
@@ -210,7 +212,7 @@ theorem has_link_owed_prepares_frame {c : _root_.Link.Calls.Config}
     time, and with no record owed up the link asks to be woken at the next
     time (`now + 1`, at most `u64::MAX - 1`). -/
 theorem has_link_owed_prepares_frame_deferred {c : _root_.Link.Calls.Config}
-    (s : Stack) (q : _root_.Link.Calls.State)
+    (s : Stack R MB) (q : _root_.Link.Calls.State)
     (inv : LinkLayerState.StateInv c s.link q)
     (hnow_lt : s.link.now.val < U64.max)
     (hdue : s.link.due = core.num.U64.MAX)
@@ -257,7 +259,9 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 
 namespace StackEffect.Tx
 
-theorem has_link_owed_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem has_link_owed_eq (self : Stack R MB) :
     tx.Stack.has_link_owed self = (do
   ok (self.link.owed_len > 0#usize)
   ) := by
