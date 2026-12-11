@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
 import TcpLayer.Effect.Tcp.WriteResetFrame
+import TcpLayer.Lemmas.Queue.TakeOwedRows
 
 /-! # A prepared reset leaves the row table and lowers the burst
 
@@ -26,17 +27,6 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 structure ResetChosenProgress (before after : Tcp M Bf Rn Rw Ow) : Prop where
   rows : after.rows = before.rows
   burst_lt : burst mem after < burst mem before
-
-/-- Taking an owed reply off the queue keeps the row table. -/
-theorem take_owed_rows (s : Tcp M Bf Rn Rw Ow) {owed : Owed} {s2 : Tcp M Bf Rn Rw Ow}
-    (htake : Tcp.take_owed mem s = ok (owed, s2)) : s2.rows = s.rows := by
-  simp only [TcpEffect.Tcp.take_owed_eq] at htake
-  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-  obtain ⟨_, _, htake⟩ := bind_ok_inv htake
-  simp only [lift, bind_ok] at htake
-  split at htake <;> (rcases Prod.mk.inj (ok_inj htake) with ⟨_, hs2⟩; rw [← hs2])
 
 theorem write_chosen_reset_progress (s s'' : Tcp M Bf Rn Rw Ow) (now : U64) (out out' : Slice U8)
     (hp : s.prepared = Prepared.Reset)

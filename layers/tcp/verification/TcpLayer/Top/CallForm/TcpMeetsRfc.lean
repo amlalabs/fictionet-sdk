@@ -504,7 +504,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
           exact (hncr _ List.mem_cons_self).1.elim
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
-        | flushAbort _ _ | deferred _ _ | pullReport _ _ _
+        | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
         | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
         | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
           obtain ⟨c, hc, ht⟩ := ihy hx hncr
@@ -534,7 +534,7 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
       exact (hnc _ List.mem_cons_self).1.elim
     | sendReply _ _ _ _ | unsentReply _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
-    | flushAbort _ _ | deferred _ _ | pullReport _ _ _
+    | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
     | unmatchedIcmp _ _ | unmatchedPath _ _ _ _ _
     | hostRefused _ _ _ | localSetting _ _ | clockTick _ | upperRefusal _ =>
       exact ih hnc hnd.2

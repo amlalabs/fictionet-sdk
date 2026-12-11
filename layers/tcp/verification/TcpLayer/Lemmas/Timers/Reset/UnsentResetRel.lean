@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
+import TcpLayer.Lemmas.Timers.Reset.DroppedResetRel
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.SendOfOwed
 import TcpLayer.Effect.Tcp.SendOfWith
@@ -62,7 +63,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset` and `0 < s.owed_len.val`.
 Requires `s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now` (maintained by
-`Tcp.choose_len`, which calls `clear_deferred` whenever `effNow > s.deferred_at`). -/
+`Tcp.choose_len`, which calls `clear_deferred` whenever `effNow > s.deferred_at`).
+At the clock's ceiling the head reply is dropped (`dropped_reset_rel`). -/
 theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -75,6 +77,10 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  by_cases hbelow : (effNow s now).val < seq.FAR.val - 1
+  swap
+  · obtain ⟨s'', hdef, hRel'', hAt, hOn, -⟩ := dropped_reset_rel now hRel hp howed_pos (by omega)
+    exact ⟨s'', _, hdef, hRel'', hAt, hOn⟩
   obtain ⟨hRel1, hAt, hOn⟩ := step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key) now hRel
   set es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
   let s1 := stepped s now
@@ -84,7 +90,7 @@ theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h :
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
       deferred_at := effNow s now }
   have hdef_eq : (tcpTakes mem).LayerInst.deferred s now = ok s'' :=
-    deferred_chosen_reset mem s now hp
+    deferred_chosen_reset mem s now hp hbelow
   refine ⟨s'', es, hdef_eq, ?_, hAt, hOn⟩
   obtain ⟨cs, hR1, hRows1, hnb1, hdue1⟩ := hRel1.witness
   have hci1 := hRel1.clock_inv
@@ -497,7 +503,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       rfl (by simp [toHostLog, ev]) (fun _ => rfl) hKept'
       (recoverable_back_of_equiv_own (ev' := .sendReply (effNow s now).val arr seg bs)
         ⟨rfl, rfl⟩ rfl rfl (by rw [← hci.clock_eq]; exact hclk_le) rfl
-        (fun st => by cases hrep : st.replies with | nil => rfl | cons x xs => cases x <;> rfl)
+        (fun st _ => by cases hrep : st.replies with | nil => rfl | cons x xs => cases x <;> rfl)
         (fun _ => rfl) (fun _ _ => ⟨(by intro h; dsimp [ev] at h; cases h), (by intro h; cases h)⟩))
     exact ⟨s'', [ev], hunsent, hRel'', hAt, hOn⟩
   | conn src' dst' tx more =>
@@ -534,7 +540,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       rfl (by simp [toHostLog, ev]) (fun _ => rfl) hKept'
       (recoverable_back_of_equiv_own (ev' := .sendConnReply (effNow s now).val src' dst' tx more)
         ⟨rfl, rfl⟩ rfl rfl (by rw [← hci.clock_eq]; exact hclk_le) rfl
-        (fun st => by cases hrep : st.replies with | nil => rfl | cons x xs => cases x <;> rfl)
+        (fun st _ => by cases hrep : st.replies with | nil => rfl | cons x xs => cases x <;> rfl)
         (fun _ => rfl) (fun _ _ => ⟨(by intro h; dsimp [ev] at h; cases h), (by intro h; cases h)⟩))
     exact ⟨s'', [ev], hunsent, hRel'', hAt, hOn⟩
 

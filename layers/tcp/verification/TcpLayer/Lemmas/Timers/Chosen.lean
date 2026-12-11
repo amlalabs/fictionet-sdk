@@ -24,13 +24,17 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Lemmas.Queue.TakeOwedRows
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Conn.SetRetransmit
 
 /-! # Phase 4: what `deferred` does to the chosen segment, and the wake
 
-* `deferred_chosen_reset`: `Tcp::deferred_chosen` after a reset was chosen
-  marks the owed resets deferred at `now`.
+* `deferred_chosen_reset`: `Tcp::deferred_chosen` after a reset was chosen,
+  below the clock's ceiling, marks the owed resets deferred at `now`.
+* `deferred_chosen_reset_ceiling`: at the clock's ceiling it drops the head
+  owed reset, as `Tcp::unsent_chosen` does.
 * `deferred_chosen_row`: after a row's segment was chosen, the row is marked
   `COLD_DEFERRED` and owes nothing until cleared, the host marks rows
   deferred at `now`, and the walk starts after the row next time.
@@ -380,8 +384,12 @@ theorem first_deferred_ecn_frame {B E : Type}
 
 #print axioms first_deferred_ecn_frame
 
+private theorem far_sub_one_eq : seq.FAR - 1#u64 = ok 18446744073709551614#u64 := by
+  rw [Library.sub_iff, seq.FAR_val]
+  rfl
+
 theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
-    (hp : s.prepared = Prepared.Reset) :
+    (hp : s.prepared = Prepared.Reset) (hbelow : (effNow s now).val < seq.FAR.val - 1) :
     Tcp.deferred_chosen mem s now =
       ok { (stepped s now) with
              prepared := Prepared.Nothing,
@@ -393,7 +401,46 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
     unfold stepped; split <;> exact hp
   have hm : (stepped s now).deferred_mask = s.deferred_mask := by
     unfold stepped; split <;> rfl
-  simp [hp', hm, lift]
+  have hlt : effNow s now < 18446744073709551614#u64 := by
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+    show (effNow s now).val < 18446744073709551614
+    omega
+  simp [hp', hm, lift, far_sub_one_eq, hlt]
+
+/-- At the clock's ceiling a deferred reset is dropped as one the layer below
+refused: `Tcp::deferred_chosen` is `Tcp::unsent_chosen`. -/
+theorem deferred_chosen_reset_ceiling (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (hp : s.prepared = Prepared.Reset) (hceil : seq.FAR.val - 1 ≤ (effNow s now).val) :
+    Tcp.deferred_chosen mem s now = Tcp.unsent_chosen mem s now := by
+  simp only [TcpEffect.Tcp.deferred_chosen_eq, TcpEffect.Tcp.unsent_chosen_eq]
+  rw [step_clock_eq, bind_ok, bind_ok]
+  have hp' : (stepped s now).prepared = Prepared.Reset := by
+    unfold stepped; split <;> exact hp
+  have hge : ¬ effNow s now < 18446744073709551614#u64 := by
+    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+    show ¬ (effNow s now).val < 18446744073709551614
+    omega
+  simp only [uncurry_apply_pair, hp', far_sub_one_eq, bind_ok, hge, ↓reduceIte]
+
+/-- `Tcp::deferred_chosen` after a reset was chosen keeps the row table and
+the generation, and leaves the clock stepped, below the ceiling or at it. -/
+theorem deferred_chosen_reset_frame (s : Tcp M Bf Rn Rw Ow) (now : U64) {after : Tcp M Bf Rn Rw Ow}
+    (hp : s.prepared = Prepared.Reset) (hdef : Tcp.deferred_chosen mem s now = ok after) :
+    after.rows = s.rows ∧ after.generation = s.generation ∧ after.clock = effNow s now := by
+  have hr : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
+  by_cases hbelow : (effNow s now).val < seq.FAR.val - 1
+  · rw [deferred_chosen_reset mem s now hp hbelow] at hdef
+    obtain rfl := ok_inj hdef
+    exact ⟨hr, TcpLayerStepClock.stepped_generation s now, stepped_clock s now⟩
+  · rw [deferred_chosen_reset_ceiling mem s now hp (by omega), TcpEffect.Tcp.unsent_chosen_eq,
+      step_clock_eq, bind_ok] at hdef
+    have hp' : (stepped s now).prepared = Prepared.Reset := by
+      unfold stepped; split <;> exact hp
+    simp only [uncurry_apply_pair, hp'] at hdef
+    obtain ⟨⟨_, s2⟩, take, finish⟩ := bind_ok_inv hdef
+    obtain rfl := ok_inj finish
+    obtain ⟨a, d, m, t, rfl⟩ := TcpLayerTopTimersBurst.take_owed_shape mem _ take
+    exact ⟨hr, TcpLayerStepClock.stepped_generation s now, stepped_clock s now⟩
 
 theorem deferred_chosen_row
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -450,9 +497,8 @@ theorem deferred_chosen_preserves_planning_flight
     TcpLayerTopInv.RowsPlanningFlightWf laws after := by
   have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   rcases ready with reset | ⟨i, row, selected, present⟩
-  · rw [deferred_chosen_reset mem s now reset] at done
-    obtain rfl := ok_inj done
-    exact TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight steppedRows
+  · obtain ⟨rows, -, -⟩ := deferred_chosen_reset_frame mem s now reset done
+    exact TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight rows
   · have before := flight i row present
     obtain ⟨count, counted, bound, observed⟩ := present
     obtain ⟨armed, arm, _⟩ := arm_deferred_first_fields _ _ _ _ row s.built.plan (effNow s now)

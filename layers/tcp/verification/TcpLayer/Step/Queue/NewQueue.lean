@@ -95,7 +95,13 @@ theorem deferred_chosen_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
   have hq := step_clock_queue lw s s0 _ _ hq hsc
   split at h
   · fins
-  · simp only [lift, bind_ok] at h; fins
+  · obtain ⟨_, _, h⟩ := bind_ok_inv h
+    split at h
+    · simp only [lift, bind_ok] at h; fins
+    · obtain ⟨⟨o, s1⟩, h1, h⟩ := bind_ok_inv h
+      simp only [uncurry] at h
+      rw [← ok_inj h]
+      exact take_owed_queue lw s0 s1 o hq h1
   · obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     obtain ⟨_, _, h⟩ := bind_ok_inv h
