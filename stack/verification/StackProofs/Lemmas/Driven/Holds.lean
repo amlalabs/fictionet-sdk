@@ -204,18 +204,20 @@ end Layer
 
 section Stack
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 variable {E₁ E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type}
 variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
 variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
   {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
 variable {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop}
 
 /-- A related state's four parts hold at the start of a call at any `T`. -/
-theorem rel_holds {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+theorem rel_holds {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (T : U64) :
     ∃ h₁ h₂ hp h₃ h₄,
       Holds Rel₁ r₁ (bottoms g) T s.stack.link (bottoms g) h₁ ∧
@@ -229,7 +231,7 @@ theorem rel_holds {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁
 
 /-- **Four parts that hold, joined, with the stack's own facts, are within
 the call**: what `MeetsRfc.keeps` asks of a call. -/
-theorem within_of_holds {s' : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+theorem within_of_holds {s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {T : U64} {H' : List (DrivenEv Q₃ X₃ Q₄ X₄)} {l₁ : List E₁} {l₂ : List E₂} {l₃ : List E₃}
     {l₄ : List E₄} {h₁ h₂ hp h₃ h₄}
     (o₁ : Holds Rel₁ r₁ (bottoms g) T s'.stack.link l₁ h₁)

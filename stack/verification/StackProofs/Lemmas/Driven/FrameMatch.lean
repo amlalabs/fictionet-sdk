@@ -21,6 +21,8 @@ local notation "LKM" =>
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -44,7 +46,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -55,7 +57,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -65,13 +67,13 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **A packet the link held.** After the link's `arrive` answered `Held`
 at `T`, `deliver_held` keeps the relation. -/
 theorem link_held_keeps
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
-    {link₁ : LinkState} {ip : IpState} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
+    {link₁ : LinkState} {ip : (IpState R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu)
     {g₁ L : List E₁} {g₂ l₂ : List E₂} {g₃ l₃ : List E₃} {g₄ l₄ : List E₄} {T : U64}
     {h₁ : List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer)}
@@ -136,15 +138,15 @@ down; the stack's time and the device MTU are kept, and what `Own` reads of
 the link and IP; the link's deadline is synced. -/
 theorem frame_body_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
     (nr₁ : NeverRefused linkTakes Rel₁)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
     (lk : LinkKeepsOwn) (drain : DrainLinkUpKeeps r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄)
-    {st : Stack} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
+    {st : (Stack R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu) {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip up.tcp up.udp H)
     (w : Slice U8) :

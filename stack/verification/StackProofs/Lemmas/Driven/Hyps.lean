@@ -36,6 +36,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- From a related state, `arrive` never answers `Held`. -/
 def NeverHeld {S Bl Ab Rf Ur Rq Rd N K E Hv : Type}
     (m : fictionet_core.layer.Takes S Bl Ab Rf Ur Rq Rd N K) (Rel : S → List E → List Hv → Prop) :
@@ -70,7 +72,7 @@ def TakeTooBigKeeps {E₃ Hv : Type} (tmem : fictionet_layer_tcp.memory.Memory M
 
 /-- **Bridge I2, the API arm.** IP's `path_too_big` at `now` on `t` is the
 call `q t` of IP's API, admitted in every state, answering `x t`. -/
-structure PathTooBigCall {Q₂ A₂ : Type} (ipApi : Api IpState Q₂ A₂) where
+structure PathTooBigCall {Q₂ A₂ : Type} (ipApi : Api (IpState R MB) Q₂ A₂) where
   /-- The call. -/
   q : fictionet_interface_datagrams.TooBig → Q₂
   /-- Its answer. -/
@@ -78,7 +80,7 @@ structure PathTooBigCall {Q₂ A₂ : Type} (ipApi : Api IpState Q₂ A₂) wher
   admits : ∀ s t, ipApi.admits s (q t)
   call : ∀ s now t, ipApi.call s now (q t) =
     (do let s' ← fictionet_layer_ip.Ip.path_too_big
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           s now t
         ok (x t, s'))
 
@@ -91,25 +93,25 @@ def NeverRefused {S Bl Ab Rf Ur Rq Rd N K E Hv : Type}
 
 /-- What `Own` reads of IP, kept by a call at `T`: the MTU, and the clock no
 later than `T` if it was. -/
-def IpOwnKept (ip ip' : IpState) (T : U64) : Prop :=
+def IpOwnKept (ip ip' : (IpState R MB)) (T : U64) : Prop :=
   ip'.host.config.mtu = ip.host.config.mtu ∧ (ip.host.now.val ≤ T.val → ip'.host.now.val ≤ T.val)
 
-theorem IpOwnKept.refl (ip : IpState) (T : U64) : IpOwnKept ip ip T := ⟨rfl, id⟩
+theorem IpOwnKept.refl (ip : (IpState R MB)) (T : U64) : IpOwnKept ip ip T := ⟨rfl, id⟩
 
-theorem IpOwnKept.trans {ip ip₁ ip₂ : IpState} {T : U64} (a : IpOwnKept ip ip₁ T)
+theorem IpOwnKept.trans {ip ip₁ ip₂ : (IpState R MB)} {T : U64} (a : IpOwnKept ip ip₁ T)
     (b : IpOwnKept ip₁ ip₂ T) : IpOwnKept ip ip₂ T :=
   ⟨b.1.trans a.1, fun h => b.2 (a.2 h)⟩
 
 /-- **IP's calls keep what `Own` reads of IP.** -/
-structure IpKeepsOwn : Prop where
-  arrive : ∀ ip T p a ip', ipTakes.arrive ip T p = ok (a, ip') → IpOwnKept ip ip' T
-  refused : ∀ ip T w ip', ipTakes.refused ip T w = ok ip' → IpOwnKept ip ip' T
-  release : ∀ ip T k ip', ipTakes.HoldsInst.release ip T k = ok ip' → IpOwnKept ip ip' T
+structure IpKeepsOwn (R MB : Usize) : Prop where
+  arrive : ∀ ip T p a ip', (ipTakes R MB).arrive ip T p = ok (a, ip') → IpOwnKept ip ip' T
+  refused : ∀ ip T w ip', (ipTakes R MB).refused ip T w = ok ip' → IpOwnKept ip ip' T
+  release : ∀ ip T k ip', (ipTakes R MB).HoldsInst.release ip T k = ok ip' → IpOwnKept ip ip' T
   path_too_big : ∀ ip T t ip', fictionet_layer_ip.Ip.path_too_big
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
     ip T t = ok ip' → IpOwnKept ip ip' T
-  want : ∀ ip T rq ip', ipTakes.LayerInst.want ip T rq = ok ip' → IpOwnKept ip ip' T
-  wrap : ∀ ip T rq out ip' out', ipTakes.LayerInst.wrap ip T rq out = ok (ip', out') →
+  want : ∀ ip T rq ip', (ipTakes R MB).LayerInst.want ip T rq = ok ip' → IpOwnKept ip ip' T
+  wrap : ∀ ip T rq out ip' out', (ipTakes R MB).LayerInst.wrap ip T rq out = ok (ip', out') →
     IpOwnKept ip ip' T
 
 /-- What `Own` reads of the link, kept by a call at `T`: the medium, the
@@ -197,9 +199,9 @@ def SameFamily : fictionet_core.addresses.Address → fictionet_core.addresses.A
 answers `Now` from a related state goes to a next hop of the destination's
 family, asks the link for at most IP's MTU, and asks no least length beyond
 its own (`PadsNothing`). -/
-def IpHeaderFacts {E₂ Hv : Type} (Rel₂ : IpState → List E₂ → List Hv → Prop) : Prop :=
-  ∀ (ip : IpState) (l : List E₂) (h : List Hv) (rq : IpReq) hd, Rel₂ ip l h →
-    ipTakes.LayerInst.header ip rq = ok (.Now hd) →
+def IpHeaderFacts {E₂ Hv : Type} (Rel₂ : (IpState R MB) → List E₂ → List Hv → Prop) : Prop :=
+  ∀ (ip : (IpState R MB)) (l : List E₂) (h : List Hv) (rq : IpReq) hd, Rel₂ ip l h →
+    (ipTakes R MB).LayerInst.header ip rq = ok (.Now hd) →
     SameFamily hd.requested.next_hop rq.destination ∧
       hd.requested.bytes.val ≤ ip.host.config.mtu.val ∧ hd.least.val ≤ hd.len.val
 
