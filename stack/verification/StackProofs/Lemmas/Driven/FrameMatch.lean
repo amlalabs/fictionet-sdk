@@ -72,7 +72,7 @@ theorem link_held_keeps
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     {link₁ : LinkState} {ip : (IpState R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu)
     {g₁ L : List E₁} {g₂ l₂ : List E₂} {g₃ l₃ : List E₃} {g₄ l₄ : List E₄} {T : U64}
@@ -144,7 +144,7 @@ theorem frame_body_keeps
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
     (nr₁ : NeverRefused linkTakes Rel₁)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     (lk : LinkKeepsOwn) (drain : DrainLinkUpKeeps r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄)
     {st : (Stack R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu) {g : List (Part E₁ E₂ E₃ E₄)} {H}

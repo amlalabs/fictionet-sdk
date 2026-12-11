@@ -96,7 +96,7 @@ theorem fast_keeps
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (at₃ : TcpAt tcpTakes tmem s.up.device_ip_mtu)
     {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g s.stack.last_now s.stack.link s.stack.ip s.up.tcp
@@ -174,7 +174,7 @@ theorem fast_returns
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn R MB)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     {st : (Stack R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu) {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip up.tcp up.udp H)
