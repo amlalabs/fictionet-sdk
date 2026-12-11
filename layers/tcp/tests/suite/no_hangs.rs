@@ -488,7 +488,10 @@ const MOVES_CAP: usize = 1_000_000;
 
 /// The moves at `now` with no input between them, until the layer rests
 /// with a wake after `now` (or no wake). `out` is where emitted segments go.
-#[allow(clippy::too_many_arguments, reason = "one poll's driver state, passed as is")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one poll's driver state, passed as is"
+)]
 fn poll(
     h: &mut Host,
     now: u64,
