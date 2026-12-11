@@ -1,5 +1,6 @@
 import NetProofs.Lemmas.Configured.StartState
 import IpLayer.Effect.Configured
+import StackProofs.Effect.Stack.SyncLinkDue
 import NetProofs.Lemmas.Configured.Run
 import NetProofs.Lemmas.Configured.Loop1
 import NetProofs.Lemmas.Configured.Configure6
