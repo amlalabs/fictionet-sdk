@@ -31,8 +31,8 @@ theorem scratch_ack_work {M Bf Rn Rw Ow : Type}
   all_goals (try held_close rw)
   bound_prep
   all_goals (try scalar_tac)
-  all_goals (refine rw.ack_ite_parts ?run ?p ?e1 ?e2 ?e3 ?e4 ?e5)
-  case run => assumption
+  all_goals (refine rw.ack_ite_parts ?ackRun ?ackHeld ?ackE1 ?ackE2 ?ackE3 ?ackE4 ?ackE5)
+  case ackRun => assumption
   all_goals first | rfl | held_close rw
 
 end fictionet_layer_tcp.Counted
