@@ -342,7 +342,7 @@ theorem ready_owed_prepares :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 12242032006473857762)
+  (pin := 13619282100217748659)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -357,7 +357,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 12332085960715053491)
+  (pin := 12743677120978062671)
 
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
@@ -371,7 +371,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDueDeferred, stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 4540098160037169609)
+  (pin := 8774402675157059946)
 
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
@@ -385,7 +385,7 @@ theorem ready_owed_prepares :
       decide
     have hfalse := hiff.mpr hcap
     simp at hfalse)
-  (pin := 2235101712937405534)
+  (pin := 628236262848949663)
 
 /-! ### 3a. `has_link_owed_iff_ready_rfc_deferred` -/
 
@@ -399,7 +399,7 @@ theorem ready_owed_prepares :
       decide
     have hfalse := hiff.mpr hcap
     simp at hfalse)
-  (pin := 10723274670343883936)
+  (pin := 13461226966971593477)
 
 /-- Empty-row check: an always-true `has_link_owed` implementation is rejected on `baseStack`. -/
 theorem has_link_owed_rejects_always_true :
@@ -476,7 +476,7 @@ private theorem want_wake_ip_wake :
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 3386118384021863542)
+  (pin := 10945552896816759366)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
@@ -502,6 +502,6 @@ private theorem want_wake_ip_wake :
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6
     unfold TcpProtoSpec.fixedHeaderLen at hfit6
     simp at hfit6)
-  (pin := 9902475778963652418)
+  (pin := 10297017712526159253)
 
 end StackDifftestAcceptance

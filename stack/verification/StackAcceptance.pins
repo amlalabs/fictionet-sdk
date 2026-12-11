@@ -1,5 +1,5 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 3273351427
+statement 3277349600
 spec StackBoundary StackBoundary.LinkParameters 11333133111021486229
 spec StackBoundary StackBoundary.LinkParameters.mk 3731264875044951243
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
@@ -9,23 +9,23 @@ spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
 spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 5481647141607825420
 
 theorem StackDifftest.has_link_owed_iff_ready_rfc
-statement 84641982
+statement 3944927379
 spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
 
 theorem StackDifftest.has_link_owed_iff_ready_rfc_deferred
-statement 3685724055
+statement 3724297522
 spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 4062484439
+statement 4122174560
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
 
 theorem StackDifftest.needs_link_drain_complete_rfc
-statement 2008674479
+statement 868849830
 spec Link.Spec.NdHost Link.Nd.Host.NsSpacing 15383168022181407556
 
 theorem StackDifftest.needs_link_drain_complete_rfc_deferred
-statement 946240065
+statement 1817284556
 spec Link.Spec.NdHost Link.Nd.Host.NsSpacing 15383168022181407556
 
 theorem StackDifftest.short_eth_accepts_complete_arp_rfc
@@ -66,6 +66,6 @@ spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
 spec Link.Spec.Wire Link.Arp.Packet.spa 6945173696169378434
 
 theorem StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-statement 357963028
+statement 2812126105
 spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
