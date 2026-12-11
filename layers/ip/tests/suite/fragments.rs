@@ -417,10 +417,10 @@ fn mms_r_is_what_a_slot_reassembles() {
     let l = Ip::new(Config::new(9000), &limits, heap(&limits)).expect("the arenas fit");
     assert_eq!(l.max_sizes4(0, (ME, YOU, 0)).0, 8984);
     assert_eq!(l.max_sizes6(YOU6).0, 8984);
-    // A slot smaller than the link: what the link carries whole.
+    // A slot smaller than the link does not reassemble a datagram of it:
+    // the layer is not made.
     let limits = Limits::new(9000, 1504);
-    let l = Ip::new(Config::new(9000), &limits, heap(&limits)).expect("the arenas fit");
-    assert_eq!(l.max_sizes4(0, (ME, YOU, 0)).0, 8980);
+    assert!(Ip::new(Config::new(9000), &limits, heap(&limits)).is_none());
 }
 
 #[test]

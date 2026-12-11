@@ -1116,7 +1116,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         3 * fictionet_layer_ip::slot_bytes(1000)
     );
     assert_eq!(need.messages_bytes, 2 * 1280);
-    let make = |a: Arenas<Heap>| Ip::new(Config::new(1500), &limits, a).is_some();
+    let make = |a: Arenas<Heap>| Ip::new(Config::new(1000), &limits, a).is_some();
     assert!(make(heap(&limits)));
     let short = [
         |a: &mut Arenas<Heap>| {
