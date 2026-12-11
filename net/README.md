@@ -45,6 +45,25 @@ example: two interfaces connected in memory, with a TCP server on one and a
 client on the other. The docs of `iface`, `socket::tcp` and `socket::udp`
 list where the behavior differs from smoltcp.
 
+### Configuring the interface MTU
+
+`Interface` uses arenas sized for an IP MTU of up to 1500 octets. For a
+larger configured IP MTU, choose the arena sizes at compile time:
+
+```rust
+use fictionet_net::iface::{Interface, InterfaceOf, message_arena, reassembly_arena};
+
+const IP_MTU: usize = 9000;
+type LargerInterface = InterfaceOf<{ reassembly_arena(IP_MTU) }, { message_arena(IP_MTU) }>;
+```
+
+Use `Interface::new(config, device, now)` for the standard interface, or
+`LargerInterface::new(config, device, now)` for the configured one. The
+facade clamps the device IP MTU to the capacity of its arenas (on Ethernet,
+the device IP MTU excludes the Ethernet header). This differs from the
+lower-level `Stack::new`, which returns `None` when its requested MTU
+exceeds that capacity. Arena storage is fixed when the interface is made.
+
 ### A port that stays open between `listen` calls
 
 A smoltcp server holds one socket per connection. When its listening

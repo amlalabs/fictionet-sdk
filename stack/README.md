@@ -4,6 +4,27 @@ The `fictionet-stack` crate: Fictionet's Aeneas-translatable fused
 TCP/IP/UDP/link stack core over `layers/link`, `layers/ip`, `layers/udp`,
 and `layers/tcp`.
 
+## Configuring arena sizes
+
+The default `Stack` type has reassembly and ICMP message arenas sized for a
+1500-octet IP MTU. To choose a different IP MTU at compile time, use the
+capacity helpers to define a stack type:
+
+```rust
+use fictionet_stack::{Stack, message_arena, reassembly_arena};
+
+type StandardStack = Stack;
+const IP_MTU: usize = 9000;
+type LargerStack = Stack<{ reassembly_arena(IP_MTU) }, { message_arena(IP_MTU) }>;
+```
+
+Use `StandardStack::new` or `LargerStack::new` with the desired IP MTU and
+the other constructor arguments. The direct stack constructor returns
+`None` if the requested MTU exceeds the arena capacity or the underlying
+layers reject the configuration. `arena_mtu` reports the MTU supported by
+the two arena sizes. These sizes are compile-time choices, not buffers
+that grow at runtime.
+
 ## Layout
 
 - `stack/src/`: `lib.rs` (stack core, configuration, monotonic millisecond clock watermark), `facade.rs`, `tx.rs` (transmit planning and emission), and `compose.rs` (compile-fail doctests for layer ordering).
