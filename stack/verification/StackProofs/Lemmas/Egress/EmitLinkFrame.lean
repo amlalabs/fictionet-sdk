@@ -49,10 +49,12 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- A completed native Link callback leaves the entire IP state and its
 pending FIFO unchanged. Emission also retains the upward notice count;
 preparation and its possible notice drain are separate operations. -/
-theorem emit_link_queue_frame_with_source (s next : Stack) (plan : tx.LinkPlan)
+theorem emit_link_queue_frame_with_source (s next : Stack R MB) (plan : tx.LinkPlan)
     (out written : Slice U8)
     (run : tx.Stack.emit_link s plan out = ok (next, written)) :
     next.ip = s.ip ∧ next.link.owed_up_len = s.link.owed_up_len ∧
@@ -92,7 +94,7 @@ theorem emit_link_queue_frame_with_source (s next : Stack) (plan : tx.LinkPlan)
     simp only [Bool.and_eq_true, decide_eq_true_eq]
     exact ⟨room.1, room.2⟩
 
-theorem emit_link_queue_frame (s next : Stack) (plan : tx.LinkPlan)
+theorem emit_link_queue_frame (s next : Stack R MB) (plan : tx.LinkPlan)
     (out written : Slice U8)
     (run : tx.Stack.emit_link s plan out = ok (next, written)) :
     next.ip = s.ip ∧ next.link.owed_up_len = s.link.owed_up_len ∧
