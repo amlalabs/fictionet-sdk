@@ -49,20 +49,22 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- Re-entering native IP preparation uses its newly produced next hop and
 the current Link header decision. Successful resolution yields the actual
 Emit plan and exact returned IP state, including any legitimate settling. -/
-theorem prepare_ip_ready_from_current_header (s : Stack)
-    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+theorem prepare_ip_ready_from_current_header (s : Stack R MB)
+    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.ip s.last_now = ok (some ipHeader, ip))
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
@@ -86,7 +88,7 @@ theorem prepare_ip_ready_from_current_header (s : Stack)
       simp only [↓reduceIte, plan, padding]
     · rw [ite_eq_right padding, StackEffect.Tx.prepare_ip_loop_eq]
       simp only [↓reduceIte, plan, padding]
-  let next : Stack := { s with ip := ip, link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due }
+  let next : Stack R MB := { s with ip := ip, link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due }
   have sync : Stack.sync_link_due { s with ip := ip } = ok next := by
     by_cases h : s.link.due < s.link.arp_due <;> simp [StackEffect.sync_link_due_eq, next, h]
   have frame : plan.frame_len.val = max total.val linkHeader.least.val := by
@@ -108,8 +110,10 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem prepare_ip_eq
-  (self : Stack) :
+  (self : Stack R MB) :
     tx.Stack.prepare_ip self = (do
   let (link, ip, result) ←
     tx.Stack.prepare_ip_loop self.last_now self.link self.ip none false
