@@ -6,7 +6,7 @@
 //! The sizes the bounds name are varied together: 4 rows and 4 owed places,
 //! then 32 and 32; the data a call writes or the buffer it reads into, 16
 //! octets, then 1024.
-#![allow(clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery, clippy::result_large_err)]
 
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
