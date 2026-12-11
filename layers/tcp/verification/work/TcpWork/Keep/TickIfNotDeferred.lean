@@ -22,7 +22,7 @@ theorem shrinks_tick_if_not_deferred {row : conn.Conn B E} {now : Std.U64}
     (h : _root_.fictionet_layer_tcp.tick_if_not_deferred i1 i2 i3 i4 row now = ok p) :
     Shrinks row p.2 := by
   rw [TcpEffect.tick_if_not_deferred_eq] at h
-  simp only [lift, bind_ok] at h
+  simp only [Std.lift, bind_ok] at h
   split at h
   · obtain rfl := Library.ok_inj h
     exact Shrinks.refl _

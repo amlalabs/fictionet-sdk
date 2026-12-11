@@ -32,7 +32,7 @@ theorem shrinks_passive_back_to_listen {self out : conn.Conn B E}
   obtain ⟨hl⟩ :=
     (TcpLayerPassiveBackToListen.passive_back_to_listen_effect i1 i2 i3 i4 self out).mp h
   rw [TcpLayerPassiveBackToListen.abandon_eq_with_reports]
-  exact (shrinks_listen_again hl).trans (Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
+  exact Shrinks.trans (shrinks_listen_again hl) shrinks_frame
 
 theorem arrive.Conn.listen_again.keep {self out : conn.Conn B E} {c : Nat}
     (h : (arrive.Conn.listen_again i1 i2 i3 i4 self).run = ok (out, c)) : Shrinks self out :=

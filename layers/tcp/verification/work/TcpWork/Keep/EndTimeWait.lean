@@ -21,7 +21,7 @@ theorem shrinks_end_time_wait {self out : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.end_time_wait i1 i2 i3 i4 self = ok out) :
     Shrinks self out := by
   rw [TcpEffect.end_time_wait_eq] at h
-  exact (Shrinks.of_eq rfl rfl rfl rfl rfl rfl).trans (shrinks_close_row h)
+  exact Shrinks.trans shrinks_frame (shrinks_close_row h)
 
 theorem conn.Conn.end_time_wait.keep {self out : conn.Conn B E} {c : Nat}
     (h : (conn.Conn.end_time_wait i1 i2 i3 i4 self).run = ok (out, c)) : Shrinks self out :=

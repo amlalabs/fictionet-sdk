@@ -34,7 +34,7 @@ theorem shrinks_seat_syn_iss {row out : conn.Conn B E} {key : Array Std.U8 32#us
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, hs, h⟩ := Library.bind_ok_inv h
   obtain rfl := Library.ok_inj h
-  exact (shrinks_seat_iss hs).trans (Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
+  exact Shrinks.trans (shrinks_seat_iss hs) shrinks_frame
 
 theorem user.Conn.seat_iss.keep {self out : conn.Conn B E} {iss : Std.U32} {c : Nat}
     (h : (user.Conn.seat_iss i1 i2 i3 i4 self iss).run = ok (out, c)) : Shrinks self out :=

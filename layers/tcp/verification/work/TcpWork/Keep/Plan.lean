@@ -60,7 +60,7 @@ theorem shrinks_hold {self out : conn.Conn B E} {now : Std.U64}
     (h : _root_.fictionet_layer_tcp.output.Conn.hold i1 i2 i3 i4 self now = ok out) :
     Shrinks self out := by
   cases (TcpEffect.hold_effect i1 i2 i3 i4 self now out).mp h with
-  | mk arm _ _ => exact (shrinks_arm_persist arm).trans (Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
+  | mk arm _ _ => exact Shrinks.trans (shrinks_arm_persist arm) shrinks_frame
 
 theorem output.Conn.restart_after_idle.keep {self : conn.Conn B E} {now : Std.U64}
     {p : Bool × conn.Conn B E} {c : Nat}

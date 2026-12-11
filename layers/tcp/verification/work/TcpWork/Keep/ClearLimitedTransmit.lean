@@ -21,13 +21,11 @@ theorem shrinks_clear_limited_transmit {self out : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.clear_limited_transmit i1 i2 i3 i4 self = ok out) :
     Shrinks self out := by
   rw [_root_.fictionet_layer_tcp.conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
+  simp only [Std.lift, bind_ok] at h
   split at h
-  · simp only [ok.injEq] at h
-    subst h
+  · obtain rfl := Library.ok_inj h
     exact Shrinks.of_eq rfl rfl rfl rfl rfl rfl
-  · simp only [ok.injEq] at h
-    subst h
+  · obtain rfl := Library.ok_inj h
     exact Shrinks.refl _
 
 theorem conn.Conn.clear_limited_transmit.keep {self out : conn.Conn B E} {c : Nat}

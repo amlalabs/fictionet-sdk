@@ -40,7 +40,7 @@ theorem shrinks_queue_active_reset {self out : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.queue_active_reset i1 i2 i3 i4 self = ok out) :
     Shrinks self out := by
   rw [TcpEffect.queue_active_reset_eq] at h
-  simp only [lift, bind_ok] at h
+  simp only [Std.lift, bind_ok] at h
   obtain ⟨⟨_, _⟩, -, h⟩ := Library.bind_ok_inv h
   obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
   split at h
@@ -76,13 +76,13 @@ theorem shrinks_idle_due {self : conn.Conn B E} {now : Std.U64} {p : Bool × con
   | quiet => exact Shrinks.refl _
   | rearm _ _ _ _ rearm => exact shrinks_idle_rearm rearm
   | answered _ _ _ _ rearm =>
-    exact (Shrinks.of_eq rfl rfl rfl rfl rfl rfl).trans (shrinks_idle_rearm rearm)
+    exact Shrinks.trans shrinks_frame (shrinks_idle_rearm rearm)
   | close _ _ _ _ _ _ _ clearEarly clearSacked close =>
     rw [TcpEffect.runs_clear_eq] at clearEarly clearSacked
     obtain rfl := Library.ok_inj clearEarly
     obtain rfl := Library.ok_inj clearSacked
-    refine (Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl).trans (shrinks_close_row close) <;>
-      simp
+    refine Shrinks.trans ?_ (shrinks_close_row close)
+    refine Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl <;> simp
 
 theorem alive.Conn.arm_idle.keep {self out : conn.Conn B E} {c : Nat}
     (h : (alive.Conn.arm_idle i1 i2 i3 i4 self).run = ok (out, c)) : Shrinks self out :=

@@ -22,7 +22,7 @@ theorem shrinks_refresh_cold_mask {self out : conn.Conn B E}
     Shrinks self out := by
   obtain ⟨m, hm⟩ := TcpLayerTier1.refresh_cold_mask_eq i1 i2 i3 i4 self
   rw [hm] at h
-  subst h
+  obtain rfl := Library.ok_inj h
   exact Shrinks.of_eq rfl rfl rfl rfl rfl rfl
 
 theorem conn.Conn.refresh_cold_mask.keep {self out : conn.Conn B E} {c : Nat}

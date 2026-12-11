@@ -55,7 +55,7 @@ def swBranch (t : Expr) : MetaM Bool := do
 
 /-- One step on the main goal: take apart the first chain hypothesis
 (`sw_c…`) that can be. Answers whether there was one. -/
-def swOne (lems : Array Term) (n : Nat) : TacticM Bool := withMainContext do
+def swOne (lems : Array (Term × Option Name)) (n : Nat) : TacticM Bool := withMainContext do
   for d in (← getLCtx) do
     if d.isImplementationDetail then continue
     unless d.userName.eraseMacroScopes.toString.startsWith "sw_c" do continue
@@ -69,8 +69,13 @@ def swOne (lems : Array Term) (n : Nat) : TacticM Bool := withMainContext do
       let v := mkIdent (Name.mkSimple s!"sw_v{n}")
       evalTactic (← `(tactic| obtain ⟨$v:ident, $part:ident, $h:ident⟩ :=
         Library.bind_ok_inv $h:ident))
-      try evalTactic (← `(tactic| simp only [_root_.Counted.uncurry_proj] at $h:ident))
-      catch _ => pure ()
+      let isUncurry ← withMainContext do
+        let some d' := (← getLCtx).findFromUserName? c | return false
+        let some l' ← swLhs? d'.type | return false
+        return l'.getAppFn.constName?.any (·.toString.endsWith "uncurry")
+      if isUncurry then
+        try evalTactic (← `(tactic| simp only [_root_.Counted.uncurry_proj] at $h:ident))
+        catch _ => pure ()
       unless ← swRelevant α do
         -- A `match` on a TCP state giving the state first: what it gives
         -- first is the state.
@@ -100,7 +105,9 @@ def swOne (lems : Array Term) (n : Nat) : TacticM Bool := withMainContext do
     -- A call: read by the first lemma that takes it, else kept for later
     -- readers under a name the walk passes over.
     let f := mkIdent (Name.mkSimple s!"sw_f{n}")
-    for l in lems do
+    let head := lhs.getAppFn.constName?
+    for (l, lh) in lems do
+      unless head.isSome && head == lh do continue
       let s ← saveState
       try
         evalTactic (← `(tactic| have $f:ident := $l $h:ident))
@@ -115,7 +122,7 @@ def swOne (lems : Array Term) (n : Nat) : TacticM Bool := withMainContext do
   return false
 
 /-- Take apart the chain hypotheses of every goal, as far as they go. -/
-def swWalk (lems : Array Term) : TacticM Unit := do
+def swWalk (lems : Array (Term × Option Name)) : TacticM Unit := do
   let mut fuel := 20000
   let mut todo ← getGoals
   let mut done : List MVarId := []
@@ -142,6 +149,16 @@ elab_rules : tactic
     let some d := (← g.getDecl).lctx.findFromUserName? h.getId |
       throwError "shrink_walk: no hypothesis {h}"
     replaceMainGoal [← g.rename d.fvarId `sw_c0]
-    swWalk lems.getElems
+    let heads ← lems.getElems.mapM fun l => withMainContext do
+      try
+        withoutModifyingState do
+          let e ← Term.elabTerm l none
+          Term.synthesizeSyntheticMVarsNoPostponing
+          let (args, _, _) ← forallMetaTelescopeReducing (← inferType e)
+          let some last := args.back? | return (l, none)
+          let some lhs ← swLhs? (← inferType last) | return (l, none)
+          return (l, lhs.getAppFn.constName?)
+      catch _ => return (l, none)
+    swWalk heads
 
 end Counted

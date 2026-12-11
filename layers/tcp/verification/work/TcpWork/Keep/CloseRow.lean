@@ -31,8 +31,8 @@ theorem shrinks_discard_and_close {self out : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.discard_and_close i1 i2 i3 i4 self = ok out) :
     Shrinks self out := by
   rw [TcpEffect.discard_and_close_eq] at h
-  refine (Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl).trans (shrinks_close_row h) <;>
-    simp [TcpEffect.discardedRow]
+  refine Shrinks.trans ?_ (shrinks_close_row h)
+  refine Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl <;> simp [TcpEffect.discardedRow]
 
 theorem shrinks_delete_timed_out {self out : conn.Conn B E} {report : conn.CloseReport}
     (h : _root_.fictionet_layer_tcp.alive.Conn.delete_timed_out i1 i2 i3 i4 self report = ok out) :
@@ -42,7 +42,8 @@ theorem shrinks_delete_timed_out {self out : conn.Conn B E} {report : conn.Close
   rw [TcpEffect.runs_clear_eq] at he hk
   obtain rfl := Library.ok_inj he
   obtain rfl := Library.ok_inj hk
-  refine (Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl).trans (shrinks_close_row hc) <;>
+  refine Shrinks.trans ?_ (shrinks_close_row hc)
+  refine Shrinks.of_le ?_ ?_ (Nat.le_refl _) rfl rfl rfl <;>
     simp [TcpEffect.timedOutRow, TcpEffect.discardedRow]
 
 theorem arrive.Conn.close_row.keep {self out : conn.Conn B E} {c : Nat}

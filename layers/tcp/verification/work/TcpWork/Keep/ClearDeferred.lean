@@ -46,7 +46,7 @@ theorem keeps_clear_deferred {self out : Tcp M Bf Rn Rw Ow}
     (h : _root_.fictionet_layer_tcp.Tcp.clear_deferred mem self = ok out) :
     TableKeeps mem self.rows out.rows := by
   rw [TcpEffect.Tcp.clear_deferred_eq] at h
-  simp only [lift, bind_ok] at h
+  simp only [Std.lift, bind_ok] at h
   split at h
   · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨_, ht, h⟩ := Library.bind_ok_inv h

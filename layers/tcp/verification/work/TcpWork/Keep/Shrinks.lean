@@ -138,6 +138,12 @@ theorem Shrinks.of_seated {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sac
 
 end fictionet_layer_tcp.Counted
 
+/-- `Shrinks a b` for a step that keeps the four numbers a plan reads, `a`
+and `b` read off the goal once the rest of the term has set them (the proof
+is elaborated last). -/
+macro "shrinks_frame" : term =>
+  `(by exact fictionet_layer_tcp.Counted.Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
+
 /-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
 run `h` apart: the answer of a final `pure` put in place, what the callees'
 `keep` lemmas say added, a state matched to itself named as the state
