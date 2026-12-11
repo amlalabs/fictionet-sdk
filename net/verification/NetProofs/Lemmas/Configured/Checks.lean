@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Configured.Defs
+import Ip.Spec.WireSpec
 import NetProofs.Lemmas.Configured.StartState
 import IpLayer.Effect.Build
 
