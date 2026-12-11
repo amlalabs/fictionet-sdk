@@ -354,15 +354,15 @@ private theorem config_gw6_zero_id (c : fictionet_layer_ip.Config) (h : c.gatewa
     { c with gateway6 := 0#u128 } = c := by
   cases c; dsimp only at h; subst h; rfl
 
-private theorem host_v4_zero_id (h : ArrayIpHost) (hv4 : h.v4_len = 0#usize) :
+private theorem host_v4_zero_id {R MB : Usize} (h : ArrayIpHost R MB) (hv4 : h.v4_len = 0#usize) :
     { h with v4_len := 0#usize } = h := by
   cases h; dsimp only at hv4; subst hv4; rfl
 
-private theorem host_v6_zero_id (h : ArrayIpHost) (hv6 : h.v6_len = 0#usize) :
+private theorem host_v6_zero_id {R MB : Usize} (h : ArrayIpHost R MB) (hv6 : h.v6_len = 0#usize) :
     { h with v6_len := 0#usize } = h := by
   cases h; dsimp only at hv6; subst hv6; rfl
 
-private theorem host_gw6_zero_id (h : ArrayIpHost)
+private theorem host_gw6_zero_id {R MB : Usize} (h : ArrayIpHost R MB)
     (hgw6 : h.config.gateway6 = 0#u128)
     (hl6 : h.last6 = (0#u128, 0#u128, none))
     (hl6u : h.last6_until = core.num.U64.MAX) :
@@ -374,7 +374,7 @@ private theorem host_gw6_zero_id (h : ArrayIpHost)
   dsimp only at hgw6 hl6 hl6u ⊢
   rw [config_gw6_zero_id _ hgw6, hl6, hl6u]
 
-private theorem stack_configure6_preserves (s : Stack)
+private theorem stack_configure6_preserves {R MB : Usize} (s : Stack R MB)
     (hv6 : s.ip.host.v6_len = 0#usize)
     (hicmp : s.ip.host.icmp.len = 0#usize)
     (hcfg_gw6 : s.ip.host.config.gateway6 = 0#u128)
@@ -383,7 +383,7 @@ private theorem stack_configure6_preserves (s : Stack)
     (ha6_len : s.addrs6_len = 0#usize)
     (hgw6 : s.gateway6 = 0#u128)
     (hrt : s.link.nd.routers.val = List.replicate 2 fictionet_layer_link.nd.NO_ROUTER6)
-    {self1 : Stack}
+    {self1 : Stack R MB}
     (hc6 : Stack.configure6 s = ok self1) :
     self1.link = s.link ∧ self1.ip = s.ip ∧ self1.last_now = s.last_now := by
   rw [StackEffect.configure6_eq] at hc6
