@@ -1,5 +1,6 @@
 import FictionetLayerIpCounted.v6_Host_own6_loop
 import FictionetLayerIpCounted.reasm_Reassembly_first_free_loop
+import FictionetLayerIpCounted.reasm_Reassembly_oldest_loop
 import FictionetLayerIpCounted.reasm_same_key
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
@@ -25,6 +26,23 @@ theorem v6.Host.own6_loop_rounds_le (n : Usize) (addr : U128)
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
       have IH : Bounded (v6.Host.own6_loop n addr addrs nxt) (n.val - nxt.val) :=
         ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem reasm.Reassembly.oldest_loop_rounds_le (n : Usize)
+    (slots : Slice reasm.Slot) (best : Usize) (earliest : U64) (j : Usize) :
+    Bounded (reasm.Reassembly.oldest_loop n slots best earliest j) (n.val - j.val) := by
+  generalize hk : n.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j best earliest with
+  | _ k ih =>
+    subst hk
+    rw [reasm.Reassembly.oldest_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j n (by scalar_tac)
+      have IH : ∀ best' earliest', Bounded (reasm.Reassembly.oldest_loop n slots best' earliest' nxt)
+          (n.val - nxt.val) := fun best' earliest' => ih _ (by scalar_tac) best' earliest' nxt rfl
       clear ih
       bound_done
     · bound_done

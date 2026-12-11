@@ -66,6 +66,11 @@ private meta partial def lowerCountedElems (elems : List (TSyntax `doElem)) : Ma
         `(_root_.Counted.C.bind $action (fun ($x : $ty) => $next))
       else
         `(_root_.Counted.C.bind $action (fun $x => $next))
+    | `(doElem| let (_, _, $x:ident) ← $rhs) =>
+      let action ← lowerCountedElems [rhs]
+      let next ← lowerCountedElems rest
+      -- The discarded fields need not be elaborated as pattern variables.
+      `(_root_.Counted.C.bind $action (fun countedValue => let $x := countedValue.2.2; $next))
     | `(doElem| let $pat:term ← $rhs) =>
       let action ← lowerCountedElems [rhs]
       let next ← lowerCountedElems rest
@@ -788,6 +793,13 @@ example {α : Type u} {β : Type v} (m : Result (α × β)) (choice : Option α)
       match choice with
       | none => C.pure a
       | some b => if flag then C.pure b else C.pure a) := by
+  count_walk
+
+-- A tuple projection does not constrain the universes of discarded fields.
+example {α : Type u} {β : Type v} {γ : Type w} (m : Result (α × β × γ)) :
+    Up (Std.bind m (fun p => ok p.2.2)) (show C γ from counted_do
+      let (_, _, c) ← Counted.storage m
+      C.pure c) := by
   count_walk
 
 end Counted

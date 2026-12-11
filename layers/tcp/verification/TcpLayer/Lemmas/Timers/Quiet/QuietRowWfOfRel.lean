@@ -106,23 +106,25 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- `offerTail` returning `none` on a row that is quiet at `eff` (with nothing owed on the
-host and room for it) leaves a row that owes nothing and is quiet past `eff`. -/
+/-- `offerTail` returning `none` on a row that is quiet at `eff` leaves a row that is
+quiet past `eff` and owes nothing, or still owes its abort reset: a CLOSED row whose reset
+waits because the owed ring of `s` has no free place. -/
 theorem offerTail_none_quiet
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row1 : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
-    (howed : s.owed_len = 0#usize)
-    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row1, back0))
     (heff_le : eff.val ≤ max s.clock.val (callTime now))
     (hq : TickedQuiet mem eff row1)
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row1 back0 = ok (none, s1)) :
     ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
-      row'.owes = false ∧
+      (row'.owes = false ∨
+        (row'.reset ≠ conn.Reset.None ∧ row'.incarnation.state = .Closed ∧
+          ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl ∧
+            sl.length ≤ s.owed_len.val)) ∧
       (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
       (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
-  have ⟨hack1, hwake1, _, _, _, hweq1⟩ := hq
+  have ⟨hack1, hwake1, _, _, hlnr1, hweq1⟩ := hq
   unfold offerTail at h
   obtain ⟨_, hread_fn⟩ := hRows.2.1 s.rows at_ row1 back0 hmut row1
   cases howes1 : row1.owes with
@@ -130,7 +132,7 @@ theorem offerTail_none_quiet
     simp only [howes1, Bool.false_eq_true, ↓reduceIte] at h
     obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
     refine ⟨row1, by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = _; rw [hread_fn at_]; simp,
-      howes1, fun hlt => ?_, fun hne => by exact hack1 hne⟩
+      Or.inl howes1, fun hlt => ?_, fun hne => by exact hack1 hne⟩
     obtain ⟨h1, h2, h3, h4, h5⟩ := hwake1 hlt
     rcases h5 with hp_gt | hpers
     · rw [hweq1]; omega
@@ -143,15 +145,33 @@ theorem offerTail_none_quiet
         exact ⟨(Prod.mk.inj (ok_inj hrst)).1.symm, (Prod.mk.inj (ok_inj hrst)).2.symm⟩
     cases b1_rst with
     | false =>
-      exfalso
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       simp only [TcpEffect.Tcp.offer_reset_eq] at h
       obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-      have hpos : 0 < sl.length := hcap sl hsl
-      have hnot_ge : ¬ (s.owed_len >= Slice.len sl) := by
-        rw [howed]; intro hge
-        have : (Slice.len sl).val ≤ (0#usize).val := hge
-        rw [Slice.len_val] at this; have : (0#usize).val = 0 := rfl; omega
+      have hreset : row1.reset ≠ conn.Reset.None := by
+        intro hn
+        have h2 := hrst_eq.2
+        simp [hn] at h2
+      by_cases hnot_ge : s.owed_len >= Slice.len sl
+      · -- The ring has no free place: the reset waits, the row is written back as it was.
+        simp only [hnot_ge, ↓reduceIte] at h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        have hrow1_id : ({ row1 with owes := true, reset := r_rst } : conn.Conn Bf Rn) = row1 := by
+          rw [← howes1, hrst_eq.1]
+        have hclosed : row1.incarnation.state = .Closed := by
+          by_contra hne; exact hreset (hlnr1 hne)
+        have hlen : sl.length ≤ s.owed_len.val := by
+          have h' : (Slice.len sl).val ≤ s.owed_len.val := hnot_ge
+          rwa [Slice.len_val] at h'
+        refine ⟨row1, ?_, Or.inr ⟨hreset, hclosed, sl, hsl, hlen⟩, fun hlt => ?_, fun hne => hack1 hne⟩
+        · change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+            (back0 (some { row1 with owes := true, reset := r_rst })) at_ = _
+          rw [hrow1_id, hread_fn at_]; simp
+        · obtain ⟨h1, h2, h3, h4, h5⟩ := hwake1 hlt
+          rcases h5 with hp_gt | hpers
+          · rw [hweq1]; omega
+          · exact absurd hpers.2.1 hreset
+      exfalso
       simp only [hnot_ge, ↓reduceIte] at h
       obtain ⟨⟨_, s_st⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hst_rows : s_st.rows = back0 (some { row1 with owes := true, reset := r_rst }) := by
@@ -212,7 +232,10 @@ theorem offerTail_none_quiet
       obtain ⟨_, hread4⟩ := hRows.2.1 s.rows at_ row1 back0 hmut row4
       have hslot4 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row4) := by
         rw [hs1_rows, hread4 at_]; simp
-      refine ⟨row4, hslot4, ?_⟩
+      suffices hq4 : row4.owes = false ∧
+          (eff.val < seq.FAR.val → eff.val < row4.incarnation.timers.wake.val) ∧
+          (row4.incarnation.timers.ack ≠ seq.FAR → eff.val < row4.incarnation.timers.ack.val) by
+        exact ⟨row4, hslot4, Or.inl hq4.1, hq4.2.1, hq4.2.2⟩
       by_cases again : res = PLAN_AGAIN
       · rw [ite_eq_left again] at replanned
         obtain ⟨⟨_, _, _⟩, second, replanned⟩ := bind_ok_inv replanned

@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -190,7 +191,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (synsRead : syns_of dg = ok sy)
@@ -301,7 +302,7 @@ theorem arrive_phase_one_transport_decoded
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (unicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
@@ -505,7 +506,7 @@ theorem arrive_phase_one
     (now : U64) (input : Bl)
     (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey host log events)
     (phase : IsPhase1Arrival mem host input)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →

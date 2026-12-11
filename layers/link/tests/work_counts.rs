@@ -4,6 +4,9 @@
 use std::cell::Cell;
 
 use fictionet_core::{DadSource, NdSource};
+use fictionet_interface_packets::{
+    Address4Request, AddressReport, AddressRequest, Confirm, LinkAnswer, LinkCall,
+};
 use fictionet_layer_link::nd::{
     Dest6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, Router6,
 };
@@ -59,7 +62,11 @@ fn make_link(size: usize) -> Link<Counting> {
         neighbours: size,
         ..Config::DEFAULT
     };
-    let need = layout(&config);
+    make_link_with_config(&config)
+}
+
+fn make_link_with_config(config: &Config) -> Link<Counting> {
+    let need = layout(config);
     let arenas = Arenas {
         addresses: Table(vec![0; need.addresses]),
         broadcasts: Table(vec![0; need.addresses]),
@@ -72,7 +79,7 @@ fn make_link(size: usize) -> Link<Counting> {
         owed_up: Table(vec![NOTHING_UP; need.owed_up]),
     };
     Link::new(
-        &config,
+        config,
         arenas,
         Medium::Ip,
         [2, 0, 0, 0, 0, 1],
@@ -101,5 +108,209 @@ fn address_table_work_at_two_sizes() {
         assert_eq!(count(|| link.first_empty()), (0, 1, 0));
         assert_eq!(count(|| link.advance(1)), ((), 0, 0));
         assert_eq!(count(|| link.set_receive_limit(1400)), ((), 0, 0));
+    }
+}
+
+#[test]
+fn configured_broadcast_table_work_at_two_sizes() {
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let addresses: Vec<_> = (0..u32::try_from(size).expect("small table"))
+            .map(|i| 0x0a00_0001 + (i << 8))
+            .collect();
+        let broadcasts: Vec<_> = addresses.iter().map(|address| address | 255).collect();
+        assert_eq!(link.set_addresses(&addresses), size);
+        assert_eq!(
+            count(|| link.set_ipv4_broadcasts(&broadcasts)),
+            ((), size + 2, 1)
+        );
+    }
+}
+
+#[test]
+fn configured_address_requests_at_two_sizes() {
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let first = 0xc000_0201;
+        let second = 0xc000_0202;
+
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(first))),
+            ((), size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(first))),
+            ((), 1, 0)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(second))),
+            ((), size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Withdraw(first))),
+            ((), size + 2, 1)
+        );
+        assert!(!link.ours(first));
+        assert!(link.ours(second));
+        assert_eq!(
+            count(|| link.address4(Address4Request::Withdraw(second))),
+            ((), 1, 1)
+        );
+        assert!(!link.ours(second));
+    }
+}
+
+#[test]
+fn configured_ipv6_queries_at_two_sizes() {
+    for size in [4, 12] {
+        let config = Config {
+            addresses6: size,
+            neighbours6: size,
+            routers6: size,
+            ..Config::DEFAULT
+        };
+        let mut link = make_link_with_config(&config);
+        let address = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+        assert_eq!(count(|| link.nd.routers_len()), (size, 1, 0));
+        assert_eq!(count(|| link.nd.any_router()), (0, 1, 0));
+        assert_eq!(count(|| link.nd.reachable_router()), (0, 3 * size + 1, 0));
+        assert_eq!(count(|| link.nd.default_router()), (0, 3 * size + 2, 0));
+        assert_eq!(count(|| link.report(address)), (None, 1, 0));
+
+        link.request(
+            0,
+            AddressRequest::Install {
+                address,
+                anycast: false,
+                preferred_lifetime: None,
+                valid_lifetime: None,
+            },
+        );
+        assert_eq!(
+            count(|| link.report(address)),
+            (Some(AddressReport::Assigned(address)), 2, 0)
+        );
+        link.request(0, AddressRequest::Withdraw(address));
+        assert_eq!(count(|| link.report(address)), (None, 1, 0));
+    }
+}
+
+#[test]
+fn configured_control_calls_at_two_sizes() {
+    for size in [4, 12] {
+        let config = Config {
+            addresses: size,
+            neighbours: size,
+            addresses6: size,
+            neighbours6: size,
+            routers6: size,
+            ..Config::DEFAULT
+        };
+        let mut link = make_link_with_config(&config);
+        let v4 = 0xc000_0201;
+        let v6 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address4(Address4Request::Install(v4)))),
+            (LinkAnswer::Done, size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address4(Address4Request::Withdraw(v4)))),
+            (LinkAnswer::Done, 1, 1)
+        );
+        assert_eq!(
+            count(|| link.call(
+                0,
+                LinkCall::Address(AddressRequest::Install {
+                    address: v6,
+                    anycast: false,
+                    preferred_lifetime: None,
+                    valid_lifetime: None,
+                })
+            )),
+            (LinkAnswer::Done, 5, 2)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Report(v6))),
+            (LinkAnswer::Reported(AddressReport::Assigned(v6)), 2, 0)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Confirm(Confirm { neighbor: v6 }))),
+            (LinkAnswer::Done, 4, 0)
+        );
+        let parameters = link.parameters();
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Parameters)),
+            (LinkAnswer::Parameters(parameters), 0, 0)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address(AddressRequest::Withdraw(v6)))),
+            (LinkAnswer::Done, 5, 1)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Report(v6))),
+            (LinkAnswer::Unreported, 1, 0)
+        );
+    }
+}
+
+#[test]
+fn idle_public_views_and_release_at_two_sizes() {
+    use fictionet_core::layer::{Holds, Layer, Takes};
+
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let (wake, reads, writes) = count(|| link.wake());
+        assert_eq!((reads, writes), (0, 0));
+        let (held, reads, writes) = count(|| Takes::held(&link));
+        assert!(held.is_none());
+        assert_eq!((reads, writes), (0, 0));
+        assert_eq!(count(|| link.release(0, None)), ((), 0, 0));
+        assert_eq!(count(|| link.unblocked()), ((), 0, 0));
+        assert_eq!(count(|| link.wake()), (wake, 0, 0));
+    }
+}
+
+#[test]
+fn configured_bare_header_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::{Layer, Sending};
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let link = make_link(size);
+        let (result, reads, writes) = count(|| link.header(&request));
+        let Sending::Now(header) = result else {
+            panic!("a configured bare link can carry the datagram");
+        };
+        // The bare medium adds neither a header nor a minimum frame length.
+        assert_eq!((header.len, header.least), (0, 0));
+        assert_eq!((reads, writes), (0, 0));
+    }
+}
+
+#[test]
+fn configured_bare_wrap_preserves_the_unit_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        assert_eq!(count(|| link.want(0, &request)), ((), 0, 0));
+        let mut unit = [7; 64];
+        assert_eq!(count(|| link.wrap(0, &request, &mut unit)), ((), 0, 0));
+        assert_eq!(unit, [7; 64]);
     }
 }

@@ -219,7 +219,7 @@ theorem openData_due_arrive_plus
     (hopen : IsOpenDataState row.state)
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
     (hdue : TcpEffect.tickWakeDue row (effNow s now) = true)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
