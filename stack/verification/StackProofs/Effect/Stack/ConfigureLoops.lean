@@ -7,6 +7,8 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 theorem configure_loop0_eq
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
@@ -38,12 +40,12 @@ theorem configure_loop0_eq
 
 theorem configure_loop1_eq
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -60,7 +62,7 @@ theorem configure_loop1_eq
     let cidr ← Array.index_usize addrs4 i
     let (added, host1) ←
       fictionet_layer_ip.Host.add4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         host cidr
     let (host2, broadcasts1, broadcast_count1, cidr1) ←
       if added

@@ -7,8 +7,10 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 theorem configure_eq
-  (self : Stack) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
+  (self : Stack R MB) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
   (addrs4_len : Std.Usize) (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize)
   (addrs6_len : Std.Usize) (routing : Routing) :
     Stack.configure self addrs4 addrs4_len addrs6 addrs6_len routing = (
@@ -25,7 +27,7 @@ theorem configure_eq
         addrs6 { «end» := len6 }
     let b ←
       fictionet_layer_ip.Ip.addrs_valid
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s s1
     if b
     then
@@ -85,7 +87,7 @@ theorem configure_eq
           } routing
       let i45 ←
         fictionet_layer_ip.Ip.configured
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           { self.ip with host := host1 }
       let self1 ←
         Stack.configure6
