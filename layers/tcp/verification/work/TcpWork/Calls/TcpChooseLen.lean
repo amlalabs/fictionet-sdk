@@ -75,12 +75,9 @@ theorem Tcp.choose_len.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n : Std.
   generalize Tcp.maybe_clear_deferred mem = mcdF at hmcd hmcdk ⊢
   bound_walk_split
   bound_prep
-  all_goals keep_walk_all
   all_goals keep_saturate
-  all_goals (try subst_vars)
   all_goals first
     | scalar_tac
-    | assumption
     | table_chain hRows
 
 end fictionet_layer_tcp.Counted
