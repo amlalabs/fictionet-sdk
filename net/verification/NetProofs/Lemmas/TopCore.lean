@@ -914,6 +914,38 @@ theorem stack_new_parts
           ip_build_of_ip_new_and_configured mtu false ip ip_cfg hmtu_lo hmtu_hi hipl hip_configured,
           rfl, ip, hipl, hip_configured⟩
 
+/-- Read the initialization and actual limits through the facade's loopback
+update. The full empty-build correspondence remains the separate result below. -/
+theorem net_stack_new_readback_parts {R MB : Usize}
+    (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
+    (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack R MB)
+    (run : netStackNew R MB medium address mtu loopback sources = ok (some stack)) :
+    (∃ arenas,
+      fictionet_layer_link.memory.ArenasArraysArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32.arrays =
+        ok arenas ∧
+      fictionet_layer_link.Link.new LinkMem fictionet_layer_link.memory.Config.DEFAULT
+        arenas medium address sources (UScalar.cast .U32 mtu) = ok (some stack.link)) ∧
+    stack.last_now = 0#u64 ∧
+    ∃ ip limits, StackDifftest.configuredIpLimits R MB = ok limits ∧
+      fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
+      ¬ limits.message_bytes < mtu ∧
+      fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu loopback) limits (stackIpArenas R MB) =
+        ok (some ip) ∧
+      fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok stack.ip := by
+  obtain ⟨before, create, finish⟩ := netStackNew_loopback run
+  subst stack
+  obtain ⟨link, now, ip, rest⟩ :=
+    stack_new_readback_parts medium address mtu sources before create
+  obtain ⟨limits, computed, fits, rest⟩ := rest
+  obtain ⟨messageFits, formed, configured⟩ := rest
+  have form := IpLayerBuild.ip_new_with_loopback (IpMem R MB) (stackIpConfig mtu false)
+    limits (stackIpArenas R MB) ip loopback formed
+  have cfg : { stackIpConfig mtu false with loopback } = stackIpConfig mtu loopback := rfl
+  rw [cfg] at form
+  have finish := IpLayerBuild.ip_configured_with_loopback (IpMem R MB) ip before.ip loopback configured
+  exact And.intro link (And.intro now (Exists.intro (IpLayerBuild.withLoopback ip loopback)
+    (Exists.intro limits (And.intro computed ⟨fits, messageFits, form, finish⟩))))
+
 private theorem net_stack_new_parts
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
     (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack)
