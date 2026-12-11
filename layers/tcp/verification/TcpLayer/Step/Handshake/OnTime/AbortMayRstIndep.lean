@@ -155,6 +155,13 @@ theorem owedStep_swapCallsEv {M : Type} (a b : Nat) (st : OwedState) (e : CallsE
       cases x with
       | reply _ _ _ => rfl
       | conn _ _ _ _ => split <;> simp [swapOwedState]
+  | droppedReply t =>
+    simp only [swapCallsEv, HostCalls.owedStep]
+    by_cases ht : t = 18446744073709551614
+    · rw [ite_eq_left ht, ite_eq_left ht]
+      simp only [swapOwedState]
+      cases st.replies <;> rfl
+    · rw [ite_eq_right ht, ite_eq_right ht]; rfl
   | _ => simp [swapCallsEv, swapOwedState, HostCalls.owedStep]
 
 theorem owedFrom_map_swapCallsEv {M : Type} (a b : Nat) (st : OwedState)
@@ -305,7 +312,8 @@ theorem swapCallsEv_own {Secret M : Type}
            by simp [HostCalls.form, swapCallsEv, CallsEv.above, swapHostEv_above_nil a b ha]⟩
   | keepAliveAbortOwe _ _ _ _ _
   | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-  | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _ => exact ⟨rfl, rfl⟩
+  | deferred _ _ | queueReport _ _ _ | negativeAdvice _ _ _ | pullReport _ _ _
+  | droppedReply _ => exact ⟨rfl, rfl⟩
   | closedOwe _ _ _ _ => cases hb
   | cookieOwe _ _ _ _ => cases hb
   | listenOwe _ _ _ _ _ => cases hb
@@ -406,7 +414,7 @@ theorem own_hostEv_of_own_tail {Secret M : Type}
       · exact ⟨rfl, rfl⟩
       · exact ih hrest_own hr
     | flushAbort _ _ | sendReply _ _ _ _ | sendConnReply _ _ _ _ _
-    | deferred _ _ | pullReport _ _ _ | clockTick _ => exact ih hrest_own hb
+    | deferred _ _ | pullReport _ _ _ | clockTick _ | droppedReply _ => exact ih hrest_own hb
     | closedOwe _ _ _ _ => cases he_own.1
     | cookieOwe _ _ _ _ => cases he_own.1
     | listenOwe _ _ _ _ _ => cases he_own.1

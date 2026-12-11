@@ -6,7 +6,9 @@ The segment `choose` chose cannot go yet: the layer below answered
 `Sending::Later` at `now`. Marks that row (or the head owed reset) deferred
 at `now` until time advances or `Layer::unblocked` fires, so `earliest`
 stops returning `0` while the layer below resolves and `turn` advances so
-other rows can still send.
+other rows can still send. At the clock's ceiling (`now >= FAR - 1`)
+no later time comes to wait for, so a deferred head owed reset is dropped as
+one the layer below refused (`Tcp::unsent_chosen`).
 
 `Tcp.deferred_chosen_eq` states the call as the translation writes it. It is
 the only proof that unfolds `fictionet_layer_tcp.Tcp.deferred_chosen`.
@@ -28,13 +30,21 @@ theorem Tcp.deferred_chosen_eq
       match self1.prepared with
       | Prepared.Nothing => ok self1
       | Prepared.Reset =>
-        let i ← lift (self1.deferred_mask ||| DEFERRED_OWED)
-        ok
-          {
-            self1
-              with
-              prepared := Prepared.Nothing, deferred_mask := i, deferred_at := now1
-          }
+        let i ← seq.FAR - 1#u64
+        if now1 < i
+        then
+          let i1 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
+          ok
+            {
+              self1
+                with
+                prepared := Prepared.Nothing,
+                deferred_mask := i1,
+                deferred_at := now1
+            }
+        else
+          let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
+          ok { self2 with prepared := Prepared.Nothing }
       | Prepared.Row row =>
         let (o, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut

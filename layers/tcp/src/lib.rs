@@ -2394,8 +2394,15 @@ impl<M: Memory> Tcp<M> {
                 self.turn = if next < self.rows.count() { next } else { 0 };
             }
             Prepared::Reset => {
-                self.deferred_mask |= DEFERRED_OWED;
-                self.deferred_at = now;
+                if now < FAR - 1 {
+                    self.deferred_mask |= DEFERRED_OWED;
+                    self.deferred_at = now;
+                } else {
+                    // At the clock's ceiling no later time comes to wait
+                    // for: the reply is dropped, as one the layer below
+                    // refused (`unsent_chosen`).
+                    let _ = self.take_owed();
+                }
             }
             Prepared::Nothing => {}
         }

@@ -17,6 +17,7 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.seq_clock_at
+public import FictionetLayerTcp.Groups.Tcp_take_owed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -228,13 +229,21 @@ def Tcp.deferred_chosen
   match self1.prepared with
   | Prepared.Nothing => ok self1
   | Prepared.Reset =>
-    let i ← lift (self1.deferred_mask ||| DEFERRED_OWED)
-    ok
-      {
-        self1
-          with
-          prepared := Prepared.Nothing, deferred_mask := i, deferred_at := now1
-      }
+    let i ← seq.FAR - 1#u64
+    if now1 < i
+    then
+      let i1 ← lift (self1.deferred_mask ||| DEFERRED_OWED)
+      ok
+        {
+          self1
+            with
+            prepared := Prepared.Nothing,
+            deferred_mask := i1,
+            deferred_at := now1
+        }
+    else
+      let (_, self2) ← Tcp.take_owed memoryMemoryInst self1
+      ok { self2 with prepared := Prepared.Nothing }
   | Prepared.Row row =>
     let (o, row_mut_back) ←
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut

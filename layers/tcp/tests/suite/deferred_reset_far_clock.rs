@@ -101,3 +101,37 @@ fn closed_reset_deferred_at_the_clock_ceiling_goes_or_rests() {
         Layer::wake(&a)
     );
 }
+
+/// The same reset, deferred at the ceiling with the poll at an early time
+/// (`now = 5`, the host clock `FAR - 1`) and a layer below that answers
+/// Later to everything: no later time can come, so the deferral drops the
+/// reply as one the layer below refused, and the moves at that time end.
+#[test]
+fn reset_deferred_at_the_clock_ceiling_ends() {
+    let mut a = made();
+    let out = Outgoing {
+        source_port: 80,
+        destination_port: 10000,
+        sequence: 5000,
+        acknowledgment: 1234,
+        flags: 0x10,
+        window: 65535,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
+    let ack = header.bytes[..header.len as usize].to_vec();
+    let _ = a.take(&B_TO_A, &ack, Syns::Taken, u64::MAX - 1);
+    assert_eq!(a.owed_len, 1, "an ACK for a closed port owes <RST>");
+    let mut deferrals = 0;
+    while Layer::prepare(&mut a, 5).is_some() {
+        Layer::deferred(&mut a, 5);
+        deferrals += 1;
+        assert!(
+            deferrals < 16,
+            "the deferred reset is offered again for ever"
+        );
+    }
+    assert_eq!(deferrals, 1);
+    assert_eq!(a.owed_len, 0, "the reply is dropped as refused");
+}
