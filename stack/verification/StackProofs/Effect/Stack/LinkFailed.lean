@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem link_failed_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem link_failed_eq (self : Stack R MB) :
     Stack.impl.link_failed self =
   (do
       ok self.link_failed) := by

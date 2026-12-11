@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem is_ip_medium_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem is_ip_medium_eq (self : Stack R MB) :
     Stack.is_ip_medium self =
   (do
       match self.link.medium with

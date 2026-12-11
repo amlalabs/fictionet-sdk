@@ -13,7 +13,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem any_ip_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem any_ip_eq (self : Stack R MB) :
     Stack.any_ip self =
   (do
       ok self.ip.host.config.any_ip) := by

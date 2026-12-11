@@ -13,11 +13,13 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem has_group6_eq (self : Stack) (group : Std.U128) :
+variable {R MB : Usize}
+
+theorem has_group6_eq (self : Stack R MB) (group : Std.U128) :
     Stack.has_group6 self group =
   (do
       fictionet_layer_ip.Host.has_group6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         self.ip.host group) := by
   rfl
 
