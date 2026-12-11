@@ -44,12 +44,11 @@ theorem configured_settles {R MB : Usize}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (_configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st)) :
     LinkSettles medium address mtu loopback sources st₀ st addrs4 n4 addrs6 n6 routing := by
-  intro ip0 len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45 self1 self2 start run
-  have q := quiet_of_run mtuLo mtuHi created start run
+  intro ip0 limits len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45 self1 self2 start run
+  have q := quiet_of_run mtuLo created start run
   refine ⟨fun d hd => NetTopCore.default_router_zero_of_empty l5.nd q.routers hd,
     fun a r hr => ?_, ?_⟩
   · -- Below 1280 IPv6 is disabled, and the link holds no IPv6 address.
@@ -104,23 +103,24 @@ theorem configured_settles {R MB : Usize}
 
 /-- **IP after `net` configures its stack** is `Ip::build` on the
 addresses it holds. -/
-theorem configured_ip
+theorem configured_ip {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize) :
-    ∃ s4 s6 : Slice _, s4.val = held4 st ∧ s6.val = held6 st ∧
-      fictionet_layer_ip.Ip.build NetTopCore.IpMem
+    ∃ limits : fictionet_layer_ip.memory.Limits,
+      ∃ s4 s6 : Slice _, s4.val = held4 st ∧ s6.val = held6 st ∧
+      StackDifftest.configuredIpLimits R MB = ok limits ∧
+      fictionet_layer_ip.Ip.build (NetTopCore.IpMem R MB)
         (stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6)
-        NetTopCore.stackIpLimits NetTopCore.stackIpArenas s4 s6
+        limits (NetTopCore.stackIpArenas R MB) s4 s6
         (NetTopCore.emptySlice U32) (NetTopCore.emptySlice U128) = ok (some st.ip) :=
-  configured_ip_of_link mtuLo mtuHi created configured noRoutes
-    (configured_settles mtuLo mtuHi created configured)
+  configured_ip_of_link mtuLo created configured noRoutes
+    (configured_settles mtuLo created configured)
 
 /-- **The IPv4 addresses `configure` gave IP are the ones IP holds.** -/
 theorem configured_took {R MB : Usize}
@@ -129,13 +129,12 @@ theorem configured_took {R MB : Usize}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize) :
     ∃ hf, Took { st₀.ip.host with v4_len := 0#usize } (addrs4.val.take (min n4.val 8)) hf (held4 st) :=
-  configured_took_of_link mtuLo mtuHi created configured noRoutes
-    (configured_settles mtuLo mtuHi created configured)
+  configured_took_of_link mtuLo created configured noRoutes
+    (configured_settles mtuLo created configured)
 
 /-- **The configured start.** After `Stack::new`, `set_loopback` and one
 accepted `configure` with no static route: IP is `Ip::build` on the
@@ -144,14 +143,13 @@ of directed broadcasts, starts at `Link::new`'s state and follows
 `set_ipv4_broadcasts` relates the configured link, at the first four
 directed broadcasts of the IPv4 addresses IP holds, to a log and to what
 crossed, and only API calls and what went up crossed. -/
-theorem configured_start
+theorem configured_start {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize)
     {Rel : List _root_.Link.Bytes → LinkLayerState.ArrayLink → List _root_.Link.Calls.Ev →
@@ -164,17 +162,19 @@ theorem configured_start
     (broadcasts : ∀ bc {s s' l h} (bs : Slice U32), Rel bc s l h → LinkDriven.CallsOnly h →
       s.neighbours_used = 0#usize → fictionet_layer_link.Link.set_ipv4_broadcasts LinkLayerState.Mem s bs = ok s' →
       Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map LinkLayerState.bytes4) s' l h) :
-    (∃ s4 s6 : Slice _, s4.val = held4 st ∧ s6.val = held6 st ∧
-      fictionet_layer_ip.Ip.build NetTopCore.IpMem
+    (∃ limits : fictionet_layer_ip.memory.Limits,
+      ∃ s4 s6 : Slice _, s4.val = held4 st ∧ s6.val = held6 st ∧
+      StackDifftest.configuredIpLimits R MB = ok limits ∧
+      fictionet_layer_ip.Ip.build (NetTopCore.IpMem R MB)
         (stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6)
-        NetTopCore.stackIpLimits NetTopCore.stackIpArenas s4 s6
+        limits (NetTopCore.stackIpArenas R MB) s4 s6
         (NetTopCore.emptySlice U32) (NetTopCore.emptySlice U128) = ok (some st.ip)) ∧
     ∃ bs l h, Directed (held4 st) bs ∧
       Rel ((bs.take 4).map LinkLayerState.bytes4) st.link l h ∧ LinkDriven.CallsOnly h := by
-  refine ⟨configured_ip mtuLo mtuHi created configured noRoutes, ?_⟩
+  refine ⟨configured_ip mtuLo created configured noRoutes, ?_⟩
   obtain ⟨_, taken, bs, l, h, took, dir, rel, calls⟩ :=
-    configured_link mtuLo mtuHi created configured init meets broadcasts
-  obtain ⟨_, took'⟩ := configured_took mtuLo mtuHi created configured noRoutes
+    configured_link mtuLo created configured init meets broadcasts
+  obtain ⟨_, took'⟩ := configured_took mtuLo created configured noRoutes
   obtain ⟨-, rfl⟩ := Took.unique took took'
   exact ⟨bs, l, h, dir, rel, calls⟩
 
