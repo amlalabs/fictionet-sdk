@@ -218,7 +218,8 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -230,7 +231,7 @@ theorem synSent_drop_step_rel_of_tcb
   have hne : x.d.action ≠ .process := by rw [hdrop]; decide
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hwf := hRows.slot_wf at_ row hslot
-  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck)
+  refine TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am)
     (row' := { row with now := n', owes := true }) (hlast_ka := rfl)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0) openTcb
     hcs_nm hmatch0 (Or.inr hdrop) (fun ack => nomatch hdrop.symm.trans ack) (crossingSynAck_false_of_peerSyn_none hps x)
@@ -318,7 +319,8 @@ theorem synSent_drop_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -326,7 +328,7 @@ theorem synSent_drop_step_rel
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
-  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
+  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
     (Or.inl (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro impossible; cases impossible))
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch
     hchallenge hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da

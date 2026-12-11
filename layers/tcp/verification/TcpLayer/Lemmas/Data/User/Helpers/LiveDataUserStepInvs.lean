@@ -179,6 +179,7 @@ theorem live_dataUser_step_invs
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hr_next_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hr_first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
       first | rfl | assumption)
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by

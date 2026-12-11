@@ -112,7 +112,8 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
         if j = at_ then ok (some (synSentAbortedRow row rs))
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   let row2 : conn.Conn Bf Rn :=
     synSentAbortedRow row rs

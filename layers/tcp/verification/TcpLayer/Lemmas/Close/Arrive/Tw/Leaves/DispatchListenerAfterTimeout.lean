@@ -173,7 +173,7 @@ theorem dispatch_listener_after_timeout
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
-    (quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after) :
+    (quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after) :
     P := by
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧

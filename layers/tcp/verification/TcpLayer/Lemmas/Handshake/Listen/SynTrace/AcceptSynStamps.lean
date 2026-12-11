@@ -740,20 +740,20 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   rw [sackKept]
   exact ⟨by rw [retrans]; exact cleared, by rw [retrans]; exact probeAt, by rw [retrans], repair⟩
 
-/-- An accepted SYN agrees Timestamps exactly when the listener's setting offers them and the
+/-- At any device MTU `mtu`: An accepted SYN agrees Timestamps exactly when the listener's setting offers them and the
 SYN carried the option (RFC 7323 section 3.2; `agree` reads `syn_timestamp_offer`, the
 setting, since `start_sending` leaves the offer `Current`). -/
-theorem accept_syn_stamps {B E : Type}
+theorem accept_syn_with_mtu_stamps {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
-    (now : U64) (listen : c.state = .Listen)
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    (now : U64) (mtu : U32) (listen : c.state = .Listen)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
     (match c'.agreed.stamps with | .On => true | .Off => false) =
       (c.settings.offer_timestamps && seg.stamps.isSome) := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
@@ -790,6 +790,22 @@ theorem accept_syn_stamps {B E : Type}
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
   change (match finalAgreement.stamps with | .On => true | .Off => false) = _
   split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact hst
+
+
+/-- An accepted SYN agrees Timestamps exactly when the listener's setting offers them and the
+SYN carried the option (RFC 7323 section 3.2; `agree` reads `syn_timestamp_offer`, the
+setting, since `start_sending` leaves the offer `Current`). -/
+theorem accept_syn_stamps {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    (match c'.agreed.stamps with | .On => true | .Off => false) =
+      (c.settings.offer_timestamps && seg.stamps.isSome) :=
+  accept_syn_with_mtu_stamps bR bM eR eM lw c c' mss ws sack seg ends now 0#u32 listen run
 
 theorem accept_syn_invalid_ack_at {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))

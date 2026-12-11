@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Effect.Cookie.CookieOf
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # The cookie reads of two hosts that read the same
 
@@ -55,7 +56,7 @@ theorem persistent_listener_slot_congr {mem : memory.Memory M Bf Rn Rw Ow}
 the same `cookie_of`. -/
 theorem cookie_of_congr {mem : memory.Memory M Bf Rn Rw Ow} {s1 s2 : Tcp M Bf Rn Rw Ow}
     {ends : conn.Ends} {seg : arrive.Seg} {now : U64} {r : Option U16}
-    (cookies : s2.cookies = s1.cookies) (sentAt : s2.cookie_sent_at = s1.cookie_sent_at)
+    (cookies : s2.cookies = s1.cookies) (sentAt : s2.cookieSentAt = s1.cookieSentAt)
     (h : cookie.Tcp.cookie_of mem s1 ends seg now = ok r) :
     cookie.Tcp.cookie_of mem s2 ends seg now = ok r := by
   refine (TcpEffect.Cookie.cookie_of_effect mem s2 ends seg now r).mpr ?_

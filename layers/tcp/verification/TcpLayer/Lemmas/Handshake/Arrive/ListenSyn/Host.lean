@@ -146,7 +146,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hr'_nega : row'.retrans.negative_advice_owed = false)
     (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
-    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
+    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption)
+    (hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩

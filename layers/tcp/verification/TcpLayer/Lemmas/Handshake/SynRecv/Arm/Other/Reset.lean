@@ -128,6 +128,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
       hnet_pair .reset false rs.queued none
   have hF_gen := F.generation
   have hF_ck := F.cookies2
+  have hF_am := F.cookie_ack_mtu2
   obtain ⟨hR1, hAt, hOT⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel
     (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
       rs.queued none)

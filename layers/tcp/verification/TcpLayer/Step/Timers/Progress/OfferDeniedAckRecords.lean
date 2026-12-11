@@ -404,7 +404,7 @@ theorem offer_denied_ack_records
              owed := ?_
              owed_start := ?_
              owed_len := ?_
-             key_eq := ?_, generation := ?_, cookies := ?_
+             key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_
              turn := ?_
              deferred_mask := ?_
              deferred_at := ?_

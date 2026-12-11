@@ -109,7 +109,7 @@ def filedFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.seg
     let o ← Tcp.find_filed mem self1 net source_port destination_port
     match o with
     | none =>
-      Tcp.take_scanned mem self1 net bytes syns now1 0#u32
+      Tcp.take_scanned mem self1 net bytes syns now1
     | some «at» =>
       let (o1, self2) ←
         Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
