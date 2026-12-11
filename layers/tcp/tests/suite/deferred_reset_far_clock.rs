@@ -127,7 +127,10 @@ fn reset_deferred_at_the_clock_ceiling_ends() {
     while Layer::prepare(&mut a, 5).is_some() {
         Layer::deferred(&mut a, 5);
         deferrals += 1;
-        assert!(deferrals < 16, "the deferred reset is offered again for ever");
+        assert!(
+            deferrals < 16,
+            "the deferred reset is offered again for ever"
+        );
     }
     assert_eq!(deferrals, 1);
     assert_eq!(a.owed_len, 0, "the reply is dropped as refused");
