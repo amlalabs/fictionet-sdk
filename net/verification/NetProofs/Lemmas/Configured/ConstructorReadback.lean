@@ -242,7 +242,8 @@ theorem stack_new_readback_parts {R MB : Usize}
       ¬ limits.message_bytes < mtu ∧
       fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB) =
         ok (some ip) ∧
-      fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok st.ip := by
+      fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok st.ip ∧
+      fictionet_layer_ip.memory.limits_valid limits mtu = ok true := by
   rw [StackEffect.new_eq] at start
   obtain ⟨maxMtu, _, start⟩ := bind_eq_ok_elim start
   obtain ⟨maxUsize, _, start⟩ := bind_eq_ok_elim start
@@ -265,8 +266,13 @@ theorem stack_new_readback_parts {R MB : Usize}
         obtain ⟨larenas, hlarenas, hlink_new⟩ := bind_eq_ok_elim hll
         obtain ⟨hl_alen, hl_bcast, hl_nb, hl_nbu, hl_own, hl_rt, hl_up, hl_now, hl_arp⟩ :=
           link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link hlink_new
+        obtain ⟨validatedLimits, validatedComputed, limitsValid⟩ :=
+          StackDifftest.configuredIpLimits_valid_of_ip_layer hipl
         obtain ⟨limits, config, computed, fits, messageFits, configRead, hipl⟩ :=
           StackDifftest.configuredIpLimits_of_ip_layer hipl
+        have sameLimits : validatedLimits = limits :=
+          Library.ok_inj (validatedComputed.symm.trans computed)
+        subst validatedLimits
         have configEq : config = stackIpConfig mtu false :=
           Library.ok_inj (configRead.symm.trans (show fictionet_layer_ip.Config.new mtu =
             ok (stackIpConfig mtu false) from rfl))
@@ -450,7 +456,7 @@ theorem stack_new_readback_parts {R MB : Usize}
             rw [← hconf.2]; exact ⟨rfl, rfl, rfl⟩
         rw [hst_fields.1, hself1_link, hst_fields.2.1, hself1_ip, hst_fields.2.2, hself1_now]
         exact ⟨⟨larenas, hlarenas, hlink_new⟩, rfl,
-          ip, limits, computed, fits, messageFits, hipl, hip_configured⟩
+          ip, limits, computed, fits, messageFits, hipl, hip_configured, limitsValid⟩
 
 
 /-- Read the initialization and actual limits through the facade's loopback
@@ -470,19 +476,20 @@ theorem net_stack_new_readback_parts {R MB : Usize}
       ¬ limits.message_bytes < mtu ∧
       fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu loopback) limits (stackIpArenas R MB) =
         ok (some ip) ∧
-      fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok stack.ip := by
+      fictionet_layer_ip.Ip.configured (IpMem R MB) ip = ok stack.ip ∧
+      fictionet_layer_ip.memory.limits_valid limits mtu = ok true := by
   obtain ⟨before, create, finish⟩ := netStackNew_loopback run
   subst stack
   obtain ⟨link, now, ip, rest⟩ :=
     stack_new_readback_parts medium address mtu sources before create
   obtain ⟨limits, computed, fits, rest⟩ := rest
-  obtain ⟨messageFits, formed, configured⟩ := rest
+  obtain ⟨messageFits, formed, configured, limitsValid⟩ := rest
   have form := IpLayerBuild.ip_new_with_loopback (IpMem R MB) (stackIpConfig mtu false)
     limits (stackIpArenas R MB) ip loopback formed
   have cfg : { stackIpConfig mtu false with loopback } = stackIpConfig mtu loopback := rfl
   rw [cfg] at form
   have finish := IpLayerBuild.ip_configured_with_loopback (IpMem R MB) ip before.ip loopback configured
   exact And.intro link (And.intro now (Exists.intro (IpLayerBuild.withLoopback ip loopback)
-    (Exists.intro limits (And.intro computed ⟨fits, messageFits, form, finish⟩))))
+    (Exists.intro limits (And.intro computed ⟨fits, messageFits, form, finish, limitsValid⟩))))
 
 end NetTopCore

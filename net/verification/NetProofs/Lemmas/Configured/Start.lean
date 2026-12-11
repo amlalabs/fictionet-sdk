@@ -26,7 +26,7 @@ theorem start_ip {R MB : Usize} {medium : fictionet_layer_link.Medium} {address 
   obtain ⟨link, now, ip, rest⟩ :=
     NetTopCore.stack_new_readback_parts medium address mtu sources before create
   obtain ⟨limits, computed, fits, rest⟩ := rest
-  obtain ⟨messageFits, formed, configured⟩ := rest
+  obtain ⟨messageFits, formed, configured, limitsValid⟩ := rest
   obtain ⟨v4, v6, cfg, icmp, r4, r6, -, -, -, -⟩ := NetTopCore.ip_new_initial_fields mtu ip formed
   have form := IpLayerBuild.ip_new_with_loopback (StackEffect.stackMem R MB) (NetTopCore.stackIpConfig mtu false)
     limits (StackEffect.stackIpArenas R MB) ip loopback formed
@@ -34,6 +34,7 @@ theorem start_ip {R MB : Usize} {medium : fictionet_layer_link.Medium} {address 
   rw [same] at form
   refine ⟨IpLayerBuild.withLoopback ip loopback, limits,
     { computedLimits := computed
+      limitsValid := limitsValid
       reassembles := fits
       messageFits := messageFits
       new := form
