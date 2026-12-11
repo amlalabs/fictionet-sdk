@@ -10,11 +10,13 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem prepare_udp_eth_unit_eq
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
   fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
+  Clause0_Addresses) (self : Stack R MB)
   (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
   Clause0_Addresses) (now : Std.U64)
   (unit : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend
@@ -23,7 +25,7 @@ theorem prepare_udp_eth_unit_eq
   (do
       let s ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           self.ip unit.requested
       match s with
       | fictionet_core.layer.Sending.Now hdr =>
@@ -69,7 +71,7 @@ theorem prepare_udp_eth_unit_eq
       | fictionet_core.layer.Sending.Later =>
         let i ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
             self.ip now unit.requested
         let udp1 ←
           fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
