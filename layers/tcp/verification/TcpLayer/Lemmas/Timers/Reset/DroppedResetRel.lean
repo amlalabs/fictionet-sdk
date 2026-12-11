@@ -139,14 +139,14 @@ theorem dropped_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         (fun st hst => by
           rw [host_eq] at hst; obtain rfl := Option.some.inj hst
           simp [HostCalls.owedStep, ev, heff, hrep_eq])
-        (fun _ => rfl) (fun _ _ => ⟨(by intro h0; cases h0), (by intro h0; cases h0)⟩)
+        (fun _ => rfl) (fun _ _ => ⟨(by intro h0; dsimp only [ev] at h0; cases h0), (by intro h0; cases h0)⟩)
     | conn src dst tx more =>
       exact recoverable_back_of_equiv_own (ev' := .sendConnReply (effNow s now).val src dst tx more)
         ⟨rfl, rfl⟩ rfl rfl hle rfl
         (fun st hst => by
           rw [host_eq] at hst; obtain rfl := Option.some.inj hst
           simp [HostCalls.owedStep, ev, heff, hrep_eq])
-        (fun _ => rfl) (fun _ _ => ⟨(by intro h0; cases h0), (by intro h0; cases h0)⟩)
+        (fun _ => rfl) (fun _ _ => ⟨(by intro h0; dsimp only [ev] at h0; cases h0), (by intro h0; cases h0)⟩)
   obtain ⟨hRel'', hAt, hOn⟩ := pop_owed_rel_core (mem := mem) (laws := laws) (config := config) (key := key)
     now a d ev ost entry rest hRel hpos hav hdv halt host_eq hrep_eq hstep
     rfl (by simp [toHostLog, ev]) (fun _ => rfl) hKept' hback

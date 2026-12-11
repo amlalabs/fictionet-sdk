@@ -158,10 +158,10 @@ theorem owedStep_swapCallsEv {M : Type} (a b : Nat) (st : OwedState) (e : CallsE
   | droppedReply t =>
     simp only [swapCallsEv, HostCalls.owedStep]
     by_cases ht : t = 18446744073709551614
-    · rw [if_pos ht, if_pos ht]
+    · rw [ite_eq_left ht, ite_eq_left ht]
       simp only [swapOwedState]
       cases st.replies <;> rfl
-    · rw [if_neg ht, if_neg ht]; rfl
+    · rw [ite_eq_right ht, ite_eq_right ht]; rfl
   | _ => simp [swapCallsEv, swapOwedState, HostCalls.owedStep]
 
 theorem owedFrom_map_swapCallsEv {M : Type} (a b : Nat) (st : OwedState)

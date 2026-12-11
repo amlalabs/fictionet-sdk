@@ -401,11 +401,10 @@ theorem deferred_chosen_reset (s : Tcp M Bf Rn Rw Ow) (now : U64)
     unfold stepped; split <;> exact hp
   have hm : (stepped s now).deferred_mask = s.deferred_mask := by
     unfold stepped; split <;> rfl
-  have hlt : effNow s now < 18446744073709551614#u64 := by
-    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-    show (effNow s now).val < 18446744073709551614
-    omega
-  simp [hp', hm, lift, far_sub_one_eq, hlt]
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+  have hltv : (effNow s now).val < 18446744073709551614 := by omega
+  have hlt : effNow s now < 18446744073709551614#u64 := hltv
+  simp [hp', hm, lift, far_sub_one_eq, hlt, hltv]
 
 /-- At the clock's ceiling a deferred reset is dropped as one the layer below
 refused: `Tcp::deferred_chosen` is `Tcp::unsent_chosen`. -/
@@ -416,10 +415,9 @@ theorem deferred_chosen_reset_ceiling (s : Tcp M Bf Rn Rw Ow) (now : U64)
   rw [step_clock_eq, bind_ok, bind_ok]
   have hp' : (stepped s now).prepared = Prepared.Reset := by
     unfold stepped; split <;> exact hp
-  have hge : ¬ effNow s now < 18446744073709551614#u64 := by
-    have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
-    show ¬ (effNow s now).val < 18446744073709551614
-    omega
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+  have hgev : ¬ (effNow s now).val < 18446744073709551614 := by omega
+  have hge : ¬ effNow s now < 18446744073709551614#u64 := hgev
   simp only [uncurry_apply_pair, hp', far_sub_one_eq, bind_ok, hge, ↓reduceIte]
 
 /-- `Tcp::deferred_chosen` after a reset was chosen keeps the row table and
@@ -495,7 +493,6 @@ theorem deferred_chosen_preserves_planning_flight
     (flight : TcpLayerTopInv.RowsPlanningFlightWf laws s)
     (done : Tcp.deferred_chosen mem s now = ok after) :
     TcpLayerTopInv.RowsPlanningFlightWf laws after := by
-  have steppedRows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
   rcases ready with reset | ⟨i, row, selected, present⟩
   · obtain ⟨rows, -, -⟩ := deferred_chosen_reset_frame mem s now reset done
     exact TcpLayerTopFrameRows.RowsPlanningFlightWf.of_rows_eq flight rows
