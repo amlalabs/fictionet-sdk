@@ -36,7 +36,7 @@ theorem install_routes_loop0_rounds_le {R MB : Usize} (host : AddressHost R MB) 
       have IH : ∀ host, Bounded (install_routes_loop0 host routing nxt)
           ((IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
         fun host => ih _ (by scalar_tac) host nxt rfl
-      have routeCost := add_route4_work
+      have routeCost := add_route4_work (R := R) (MB := MB)
       clear ih
       bound_done
     · bound_done
@@ -57,7 +57,7 @@ theorem install_routes_loop1_rounds_le {R MB : Usize} (host : AddressHost R MB)
       have IH : ∀ host, Bounded (install_routes_loop1 host routes limit nxt)
           ((IFACE_MAX_ROUTE_COUNT.val - nxt.val) * 3) :=
         fun host => ih _ (by scalar_tac) host nxt rfl
-      have routeCost := add_route6_work
+      have routeCost := add_route6_work (R := R) (MB := MB)
       clear ih
       bound_done
     · bound_done
@@ -68,12 +68,12 @@ theorem install_routes_work {R MB : Usize} (host : AddressHost R MB) (routing : 
   have capacity : (IFACE_MAX_ROUTE_COUNT.val - (0#usize).val) * 3 = 24 := by
     unfold IFACE_MAX_ROUTE_COUNT fictionet_layer_ip.routes.ROUTES
     scalar_tac
-  have first : ∀ host, Bounded (install_routes_loop0 host routing 0#usize) 24 := by
+  have first : ∀ (host : AddressHost R MB), Bounded (install_routes_loop0 host routing 0#usize) 24 := by
     intro host
     have work := install_routes_loop0_rounds_le host routing 0#usize
     rw [capacity] at work
     exact work
-  have second : ∀ host routes limit, Bounded (install_routes_loop1 host routes limit 0#usize) 24 := by
+  have second : ∀ (host : AddressHost R MB) routes limit, Bounded (install_routes_loop1 host routes limit 0#usize) 24 := by
     intro host routes limit
     have work := install_routes_loop1_rounds_le host routes limit 0#usize
     rw [capacity] at work

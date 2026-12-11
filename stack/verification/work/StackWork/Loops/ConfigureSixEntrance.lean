@@ -41,8 +41,8 @@ theorem Stack.configure6_work {RA MB : Usize} (self : Stack RA MB) (R V : Nat)
   unfold Stack.configure6
   have loop := Stack.configure6_loop_configured_work self.addrs6 self.addrs6_len self.link
     { self.ip.host with v6_len := 0#usize } 0#usize
-  have first := Stack.first_addresses_work
-  have all := Stack.all_addresses_work
+  have first := Stack.first_addresses_work (RA := RA) (MB := MB)
+  have all := Stack.all_addresses_work (R := RA) (MB := MB)
   have rotate := rotl64_work
   have hash := config_gen_hash_work
   have addrHash := addresses_hash_work
