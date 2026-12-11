@@ -30,19 +30,21 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 variable {E₁ E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type}
 variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
 variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
   {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
 variable {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop}
 
 /-- `advance_clock`, then on Ethernet `advance_link_now`, return from any
 state. -/
-theorem clock_returns (st : Stack) (raw : U64) :
+theorem clock_returns (st : Stack R MB) (raw : U64) :
     ∃ now st₁, Stack.advance_clock st raw = ok (now, st₁) ∧
       ∃ st', Stack.advance_link_now st₁ = ok st' := by
   obtain ⟨h1, run, -⟩ := StackClock.advance_clock_spec st raw
@@ -53,9 +55,9 @@ theorem clock_returns (st : Stack) (raw : U64) :
 /-- What `advance_clock` does: the stack's clock to `now`, IP's host to the
 answer of its path-MTU clock at `now`, which keeps IP's MTU and moves IP's
 clock to no later than `now`. -/
-private theorem advance_clock_parts {st st₁ : Stack} {raw now : U64}
+private theorem advance_clock_parts {st st₁ : Stack R MB} {raw now : U64}
     (run : Stack.advance_clock st raw = ok (now, st₁)) :
-    ∃ host', fictionet_layer_ip.Host.path_mtu_clock ipMem st.ip.host now = ok host' ∧
+    ∃ host', fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) st.ip.host now = ok host' ∧
       st₁ = { st with last_now := now, ip := { st.ip with host := host' } } ∧
       st.last_now.val ≤ now.val ∧ host'.config = st.ip.host.config ∧
       host'.now.val ≤ max st.ip.host.now.val (callTime now) := by
@@ -67,7 +69,7 @@ private theorem advance_clock_parts {st st₁ : Stack} {raw now : U64}
   rw [StackEffect.advance_clock_eq, StackClock.clamped_now_eq, Std.bind_ok] at run'
   obtain ⟨host', htick, run'⟩ := Library.bind_ok_inv run'
   obtain ⟨-, est⟩ := Library.ok_pair_inj run'
-  have hh : host' = h1 := by simpa using congrArg (fun x : Stack => x.ip.host) est
+  have hh : host' = h1 := by simpa using congrArg (fun x : Stack R MB => x.ip.host) est
   subst hh
   obtain ⟨n, hn, hle, -⟩ := StackClock.clamped_now_bounds st raw
   rw [StackClock.clamped_now_eq] at hn
@@ -88,9 +90,9 @@ private theorem advance_clock_parts {st st₁ : Stack} {raw now : U64}
 the link's and IP's logs grow by events at the clock each reads at the
 stack's new time; nothing crosses the outer sides. -/
 theorem clock_keeps (adv : AdvanceKeeps r₁ Rel₁) (tick : TickKeeps r₂ Rel₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {raw now : U64} {st₁ st' : Stack} (run : Stack.advance_clock s.stack raw = ok (now, st₁))
+    {raw now : U64} {st₁ st' : Stack R MB} (run : Stack.advance_clock s.stack raw = ok (now, st₁))
     (link : (st' = st₁ ∧ s.stack.link.medium = .Ip) ∨ Stack.advance_link_now st₁ = ok st') :
     ∃ H', StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g st'.last_now
       { s with stack := st' } H' ∧ Crossed .quiet H H' := by
