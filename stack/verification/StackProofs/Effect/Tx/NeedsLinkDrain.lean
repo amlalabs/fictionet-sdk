@@ -50,12 +50,14 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- Whenever `link_due` caches `min(link.due, link.arp_due)` and `owed_up_len = 0`,
     any `Link.wake ≤ last_now` (whether from ND/DAD timers, ARP expiry via
     `arp_due`, or ready owed frames) and any expired RFC 4861 §7.2.2
     `Link.Nd.Host.NsSpacing` retransmission deadline makes
     `tx.Stack.needs_link_drain` return `ok true` — over every host config. -/
-theorem needs_link_drain_complete_rfc (s : Stack)
+theorem needs_link_drain_complete_rfc (s : Stack R MB)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hnow : s.link.now.val < U64.max) :
@@ -135,7 +137,7 @@ theorem needs_link_drain_complete_rfc (s : Stack)
     whether a frame is owed or `link_due` has come at `last_now`, and an
     expired RFC 4861 §7.2.2 `Link.Nd.Host.NsSpacing` retransmission deadline
     makes it return `ok true`, as without a deferral. -/
-theorem needs_link_drain_complete_rfc_deferred (s : Stack)
+theorem needs_link_drain_complete_rfc_deferred (s : Stack R MB)
     (hcache : s.link_due.val = min s.link.due.val s.link.arp_due.val)
     (hup : s.link.owed_up_len = 0#usize)
     (hdeferred : s.link.deferred = .At s.link.now) :
@@ -204,7 +206,9 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 
 namespace StackEffect.Tx
 
-theorem needs_link_drain_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem needs_link_drain_eq (self : Stack R MB) :
     tx.Stack.needs_link_drain self = (do
   ok ((self.link.owed_len > 0#usize) || (self.last_now >= self.link_due))
   ) := by
