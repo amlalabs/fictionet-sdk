@@ -60,13 +60,15 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- The link's arenas, as the stack holds them. -/
 abbrev linkMem :=
   fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
 /-- IP's arenas, as the stack holds them. -/
-abbrev ipMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+abbrev ipMem (R MB : Usize) :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
 /-! ## Native fields `Own` reads -/
 
@@ -89,13 +91,13 @@ theorem LinkKeeps.trans {s s' s'' : LinkState} {now : U64} (a : LinkKeeps s s' n
 
 /-- What an IP call at `now` keeps of what `Own` reads: IP's MTU, and IP's
 clock no later than it was or `now`. -/
-def IpKeeps (s s' : IpState) (now : U64) : Prop :=
+def IpKeeps (s s' : (IpState R MB)) (now : U64) : Prop :=
   s'.host.config.mtu = s.host.config.mtu ∧ s'.host.now.val ≤ max s.host.now.val (callTime now)
 
-theorem IpKeeps.refl (s : IpState) (now : U64) : IpKeeps s s now :=
+theorem IpKeeps.refl (s : (IpState R MB)) (now : U64) : IpKeeps s s now :=
   ⟨rfl, Nat.le_max_left _ _⟩
 
-theorem IpKeeps.trans {s s' s'' : IpState} {now : U64} (a : IpKeeps s s' now)
+theorem IpKeeps.trans {s s' s'' : (IpState R MB)} {now : U64} (a : IpKeeps s s' now)
     (b : IpKeeps s' s'' now) : IpKeeps s s'' now :=
   ⟨b.1.trans a.1, by have := a.2; have := b.2; omega⟩
 
@@ -144,7 +146,7 @@ structure LinkOwn (r₁ : Rfc E₁ B₁ U₁ W₁ D₁)
 /-- **Bridge: what `Own` reads of IP, its relation fixes.** A related IP's
 clock is its log's latest time; two related IPs have the same MTU. -/
 structure IpOwn (r₂ : Rfc E₂ B₂ U₂ W₂ D₂)
-    (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop where
+    (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop where
   now : ∀ {s l h}, Rel₂ s l h → s.host.now.val = r₂.latest l
   mtu : ∀ {s l h s' l' h'}, Rel₂ s l h → Rel₂ s' l' h' → s'.host.config.mtu = s.host.config.mtu
 
@@ -178,8 +180,8 @@ theorem LinkOwn.holds {r₁ : Rfc E₁ B₁ U₁ W₁ D₁}
 
 /-- **A call that keeps IP's relation keeps what `Own` reads of IP.** -/
 theorem IpOwn.holds {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
-    {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop} (io : IpOwn r₂ Rel₂)
-    {g l l' : List E₂} {T : U64} {s s' : IpState} {h h' : List (IpEv Q₂ A₂)}
+    {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop} (io : IpOwn r₂ Rel₂)
+    {g l l' : List E₂} {T : U64} {s s' : (IpState R MB)} {h h' : List (IpEv Q₂ A₂)}
     (o : Holds Rel₂ r₂ g T s l h) (o' : Holds Rel₂ r₂ g T s' l' h') : IpKeeps s s' T := by
   refine ⟨io.mtu o.1 o'.1, ?_⟩
   have n := io.now o.1
@@ -193,20 +195,20 @@ theorem IpOwn.holds {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
 /-- **Bridge: IP's path-MTU clock** (`Host::path_mtu_clock`, which
 `Stack::advance_clock` calls) keeps IP's relation, its log grown by events
 at the call's clock that take nothing, and on time. -/
-def TickKeeps (r₂ : Rfc E₂ B₂ U₂ W₂ D₂) (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) :
+def TickKeeps (r₂ : Rfc E₂ B₂ U₂ W₂ D₂) (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop) :
     Prop :=
   ∀ {s l h} (now : U64) {host'}, Rel₂ s l h →
-    fictionet_layer_ip.Host.path_mtu_clock ipMem s.host now = ok host' →
+    fictionet_layer_ip.Host.path_mtu_clock (ipMem R MB) s.host now = ok host' →
     ∃ es, Rel₂ { s with host := host' } (l ++ es) h ∧ r₂.At (r₂.clock l now) es ∧
       OnTime r₂ l es (r₂.clock l now) (r₂.clock l now)
 
 /-- **Bridge I1: `Ip::expire`** at a time not before IP's clock returns and
 keeps IP's relation, its log grown by events at the call's clock that take
 nothing, and on time. -/
-def ExpireKeeps (r₂ : Rfc E₂ B₂ U₂ W₂ D₂) (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) :
+def ExpireKeeps (r₂ : Rfc E₂ B₂ U₂ W₂ D₂) (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop) :
     Prop :=
   ∀ {s l h} (now : U64), Rel₂ s l h → s.host.now.val ≤ now.val →
-    ∃ s' es, fictionet_layer_ip.Ip.expire ipMem s now = ok s' ∧ Rel₂ s' (l ++ es) h ∧
+    ∃ s' es, fictionet_layer_ip.Ip.expire (ipMem R MB) s now = ok s' ∧ Rel₂ s' (l ++ es) h ∧
       r₂.At (r₂.clock l now) es ∧ OnTime r₂ l es (r₂.clock l now) (r₂.clock l now)
 
 /-- What the link's prepared frame's `emit` does from `s`. -/
@@ -265,16 +267,16 @@ theorem pulls_notices {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A�
   cases x <;> exact n
 
 /-- **Bridge: IP answers `Done` to each notice of the link.** -/
-def TakesNotices (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop :=
+def TakesNotices (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop :=
   ∀ {s l h} (now : U64) {x a s'}, Rel₂ s l h → IsNotice x → ipTakes.arrive s now x = ok (a, s') →
     a = .Done
 
 /-- **IP answers `Done` to each notice of the link**, from any state
 (`IpEffect.arrive_notice_done`). -/
-theorem takes_notices {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop} :
+theorem takes_notices {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop} :
     TakesNotices Rel₂ := by
   intro s l h now x a s' _ n e
-  exact IpEffect.arrive_notice_done ipMem s now (by cases x <;> exact n) e
+  exact IpEffect.arrive_notice_done (ipMem R MB) s now (by cases x <;> exact n) e
 
 /-- **Bridge: the link's notices at one time come to an end.** -/
 def PullsEnd (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop) : Prop :=
@@ -282,7 +284,7 @@ def PullsEnd (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → P
     linkTakes.pull s now = ok (.Up x, s') → μ now s' < μ now s
 
 /-- **IP's arenas, as the stack holds them, are slices.** -/
-theorem ipMem_laws : IpLayerWire.MemLaws ipMem where
+theorem ipMem_laws : IpLayerWire.MemLaws (ipMem R MB) where
   law4 := Machines.Storage.sliceLawful_array _ _
   law6 := Machines.Storage.sliceLawful_array _ _
   lawR4 := Machines.Storage.sliceLawful_array _ _
