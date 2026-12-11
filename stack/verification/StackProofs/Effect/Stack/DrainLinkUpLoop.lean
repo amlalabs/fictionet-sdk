@@ -1,6 +1,7 @@
 import FictionetStack.Groups.Stack_drain_link_up_loop
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
+import StackProofs.Lemmas.StackMemory
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
@@ -8,6 +9,8 @@ open fictionet_stack
 set_option autoImplicit false
 
 namespace StackEffect
+
+variable {R MB : Usize}
 
 theorem drain_link_up_loop_eq
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -17,14 +20,7 @@ theorem drain_link_up_loop_eq
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
-  fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
-  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
-  61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool) :
+  (i : StackIp R MB) (b : Bool) (now : Std.U64) (done1 : Bool) :
     Stack.drain_link_up_loop l i b now done1 = (do
   if done1
   then ok (l, i, b)
@@ -55,21 +51,15 @@ abbrev DrainLink :=
     (Array fictionet_layer_link.OwedUp 32#usize)
 
 /-- IP as `drain_link_up`'s loop holds it. -/
-abbrev DrainIp :=
-  fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-    (Array fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Array fictionet_layer_ip.routes.Route6 8#usize) (Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Array Std.U8 40940#usize) (Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Array Std.U8 3000#usize) (Array fictionet_layer_ip.PathMtu4 61#usize)
-    (Array fictionet_layer_ip.Pmtu6 61#usize)
+abbrev DrainIp (R MB : Usize) := StackIp R MB
 
 /-- **A run of `drain_link_up`'s loop** at `now`, from the link `l`, IP `i`
 and the link-failure flag `b`, to what it answers: a pull that hands
 nothing up stops it; a pull that hands a notice up gives it to IP, which
 answers `Done`, and the loop goes on. -/
-inductive DrainRun (now : Std.U64) : DrainLink → DrainIp → Bool → DrainLink × DrainIp × Bool → Prop
+inductive DrainRun (now : Std.U64) : DrainLink → (DrainIp R MB) → Bool → DrainLink × (DrainIp R MB) × Bool → Prop
   /-- The link handed nothing up (`Taken` or `Nothing`): the loop ends. -/
-  | stop {l l₁ : DrainLink} {i : DrainIp} {b : Bool}
+  | stop {l l₁ : DrainLink} {i : (DrainIp R MB)} {b : Bool}
       {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice Std.U8))}
       (pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -77,7 +67,7 @@ inductive DrainRun (now : Std.U64) : DrainLink → DrainIp → Bool → DrainLin
       (none : ∀ x, p ≠ .Up x) :
       DrainRun now l i b (l₁, i, b)
   /-- The link handed a notice up and IP answered `Done`. -/
-  | up {l l₁ : DrainLink} {i i₁ : DrainIp} {b b₁ : Bool} {r : DrainLink × DrainIp × Bool}
+  | up {l l₁ : DrainLink} {i i₁ : (DrainIp R MB)} {b b₁ : Bool} {r : DrainLink × (DrainIp R MB) × Bool}
       {x : fictionet_interface_packets.ToIp (Slice Std.U8)}
       (pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -87,26 +77,26 @@ inductive DrainRun (now : Std.U64) : DrainLink → DrainIp → Bool → DrainLin
       (rest : DrainRun now l₁ i₁ (b || b₁) r) :
       DrainRun now l i b r
 
-private theorem drain_link_up_loop_done (l : DrainLink) (i : DrainIp) (b : Bool) (now : Std.U64) :
+private theorem drain_link_up_loop_done (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (now : Std.U64) :
     Stack.drain_link_up_loop l i b now true = ok (l, i, b) := by
   rw [drain_link_up_loop_eq]
   rfl
 
 /-- **The loop's run, both ways.** -/
-theorem drain_link_up_loop_iff (l : DrainLink) (i : DrainIp) (b : Bool) (now : Std.U64)
-    (r : DrainLink × DrainIp × Bool) :
+theorem drain_link_up_loop_iff (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (now : Std.U64)
+    (r : DrainLink × (DrainIp R MB) × Bool) :
     Stack.drain_link_up_loop l i b now false = ok r ↔ DrainRun now l i b r := by
   constructor
-  · suffices key : ∀ (l : DrainLink) (i : DrainIp) (b : Bool) (done : Bool)
-        (r : DrainLink × DrainIp × Bool), Stack.drain_link_up_loop l i b now done = ok r →
+  · suffices key : ∀ (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (done : Bool)
+        (r : DrainLink × (DrainIp R MB) × Bool), Stack.drain_link_up_loop l i b now done = ok r →
         (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r) from
       fun h => (key l i b false r h).2 rfl
     apply Stack.drain_link_up_loop.fixpoint_induct
-      (motive := fun f => ∀ (l : DrainLink) (i : DrainIp) (b : Bool) (done : Bool)
-        (r : DrainLink × DrainIp × Bool), f l i b done = ok r →
+      (motive := fun f => ∀ (l : DrainLink) (i : (DrainIp R MB)) (b : Bool) (done : Bool)
+        (r : DrainLink × (DrainIp R MB) × Bool), f l i b done = ok r →
         (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r))
-    · exact Loop.answers_admissible4 (fun (l : DrainLink) (i : DrainIp) (b : Bool)
-        (done : Bool) (r : DrainLink × DrainIp × Bool) =>
+    · exact Loop.answers_admissible4 (fun (l : DrainLink) (i : (DrainIp R MB)) (b : Bool)
+        (done : Bool) (r : DrainLink × (DrainIp R MB) × Bool) =>
         (done = true → r = (l, i, b)) ∧ (done = false → DrainRun now l i b r))
     · intro f ih l i b done r h
       dsimp only at h
