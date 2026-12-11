@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- **The link the stack holds**, for each directed-broadcast list its
 spec's configuration carries: it meets `rfc/link`, `Link::advance` keeps
 its relation (`AdvanceKeeps`), the relation fixes what `Own` reads of it
@@ -86,15 +88,15 @@ theorem link_ip_fit (config : fictionet_layer_link.memory.Config)
 and `Ip::expire` keep its relation (`TickKeeps`, `ExpireKeeps`); and the
 relation fixes what `Own` reads of it (`IpOwn`). -/
 theorem ip_bridges (config : fictionet_layer_ip.Config) (limits : fictionet_layer_ip.memory.Limits)
-    (arenas : fictionet_layer_ip.memory.Arenas IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (arenas : fictionet_layer_ip.memory.Arenas (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize) (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize) (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-      (Std.Array U8 40940#usize) (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-      (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
+      (Std.Array U8 R) (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
+      (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
       (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (addrs4 : Slice fictionet_layer_ip.Cidr4) (addrs6 : Slice fictionet_layer_ip.Cidr6)
-    (groups4 : Slice U32) (groups6 : Slice U128) (s₀ : IpState)
-    (start : fictionet_layer_ip.Ip.build ipMem config limits arenas addrs4 addrs6 groups4 groups6 =
+    (groups4 : Slice U32) (groups6 : Slice U128) (s₀ : (IpState R MB))
+    (start : fictionet_layer_ip.Ip.build (ipMem R MB) config limits arenas addrs4 addrs6 groups4 groups6 =
       ok (some s₀)) :
     let r := FictionetSpec.Ip.Host.Whole.whole
       (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
@@ -103,27 +105,27 @@ theorem ip_bridges (config : fictionet_layer_ip.Config) (limits : fictionet_laye
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    ∃ Rel : IpState → List FictionetSpec.Ip.Host.Whole.Ev →
+    ∃ Rel : (IpState R MB) → List FictionetSpec.Ip.Host.Whole.Ev →
         List (IpEv RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer) → Prop,
       Rel s₀ [] [] ∧
-      Machines.Calls.MeetsRfc ipTakes
+      Machines.Calls.MeetsRfc (ipTakes R MB)
         ({ call := fun s now qy => match qy with
              | .maxSizes q => do
-                 let x ← fictionet_layer_ip.Ip.max_sizes4 ipMem s now q
+                 let x ← fictionet_layer_ip.Ip.max_sizes4 (ipMem R MB) s now q
                  ok (RfcFormIpReading.IpAnswer.sizes x, s)
              | .pathTooBig t => do
-                 let s' ← fictionet_layer_ip.Ip.path_too_big ipMem s now t
+                 let s' ← fictionet_layer_ip.Ip.path_too_big (ipMem R MB) s now t
                  ok (RfcFormIpReading.IpAnswer.taken, s')
            admits := fun _ _ => True } :
-          Machines.Calls.Api IpState RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer)
+          Machines.Calls.Api (IpState R MB) RfcFormIpReading.IpCall RfcFormIpReading.IpAnswer)
         r RfcFormIpReading.ipReading RfcFormIpReading.ipMaxPacketLen RfcFormIpReading.ipBack
         RfcFormIpReading.ipBackUp Rel (fun rq n => n = rq.payload.val) (fun rd n => n = rd.bytes.val) ∧
       TickKeeps r Rel ∧ ExpireKeeps r Rel ∧ IpOwn r Rel := by
   intro r
   obtain ⟨Rel, init, meets, tick, expire, own⟩ :=
-    IpLayerDriven.ip_driven_meets_rfc ipMem ipMem_laws.law4 ipMem_laws.law6 ipMem_laws.lawR4
-      ipMem_laws.lawR6 ipMem_laws.lawSl ipMem_laws.lawRe ipMem_laws.lawM ipMem_laws.lawB
-      ipMem_laws.lawP4 ipMem_laws.lawP6 config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+    IpLayerDriven.ip_driven_meets_rfc (ipMem R MB) (ipMem_laws (R := R) (MB := MB)).law4 (ipMem_laws (R := R) (MB := MB)).law6 (ipMem_laws (R := R) (MB := MB)).lawR4
+      (ipMem_laws (R := R) (MB := MB)).lawR6 (ipMem_laws (R := R) (MB := MB)).lawSl (ipMem_laws (R := R) (MB := MB)).lawRe (ipMem_laws (R := R) (MB := MB)).lawM (ipMem_laws (R := R) (MB := MB)).lawB
+      (ipMem_laws (R := R) (MB := MB)).lawP4 (ipMem_laws (R := R) (MB := MB)).lawP6 config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   refine ⟨Rel, init, meets, fun now _ rel run => tick now rel run,
     fun now rel le => expire now rel le, ?_⟩
   exact { now := fun rel => (own rel).1, mtu := fun rel rel' => by rw [(own rel').2, (own rel).2] }

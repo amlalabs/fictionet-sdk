@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -45,7 +47,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -56,7 +58,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -103,10 +105,10 @@ theorem udp_drain_keeps
 /-- **What `tx_ip_header` answers**: IP's header `a`, kept when the link
 carries the destination's family or `a` is not `Now`; a `Now` to a family
 the link does not carry is refused `LocalNetwork`. -/
-theorem tx_ip_header_cases {st : Stack} {rq : IpReq}
+theorem tx_ip_header_cases {st : (Stack R MB)} {rq : IpReq}
     {r : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32) Refusal}
     (h : tx.Stack.tx_ip_header st rq = ok r) :
-    ∃ a, ipTakes.LayerInst.header st.ip rq = ok a ∧
+    ∃ a, (ipTakes R MB).LayerInst.header st.ip rq = ok a ∧
       ((fictionet_layer_link.Link.supports_family
           fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
           st.link rq.destination = ok true ∧ r = a) ∨
@@ -137,10 +139,10 @@ theorem tx_ip_header_cases {st : Stack} {rq : IpReq}
       exact Or.inr ⟨(fun _ e => by cases e), (Result.ok_injective h).symm⟩
 
 /-- `tx_ip_header` returns when IP's header does. -/
-theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
-    (ha : ipTakes.LayerInst.header st.ip rq = ok a) : ∃ r, tx.Stack.tx_ip_header st rq = ok r := by
+theorem tx_ip_header_returns {st : (Stack R MB)} {rq : IpReq} {a}
+    (ha : (ipTakes R MB).LayerInst.header st.ip rq = ok a) : ∃ r, tx.Stack.tx_ip_header st rq = ok r := by
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       st.ip { rq with options := () } = ok a := ha
   rw [StackEffect.Tx.tx_ip_header_eq, LinkEffect.supports_family_eq fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32,
     bind_ok, ha', bind_ok]

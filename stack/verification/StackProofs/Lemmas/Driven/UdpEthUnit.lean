@@ -26,8 +26,10 @@ local notation "LKM" =>
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- `sync_link_due` returns, keeps everything but the deadline, and syncs it. -/
-theorem sync_keeps (st : Stack) : ∃ st₂, Stack.sync_link_due st = ok st₂ ∧ st₂.link = st.link ∧
+theorem sync_keeps (st : (Stack R MB)) : ∃ st₂, Stack.sync_link_due st = ok st₂ ∧ st₂.link = st.link ∧
     st₂.ip = st.ip ∧ st₂.last_now = st.last_now ∧
     st₂.link_due.val = min st₂.link.due.val st₂.link.arp_due.val := by
   rw [StackEffect.sync_link_due_eq]
@@ -64,7 +66,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -75,7 +77,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -84,7 +86,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- What a planning step keeps of the stack: its time, what `Own` reads of
 the link and IP, and a synced link deadline. -/
-def PlanKept (st st' : Stack) : Prop :=
+def PlanKept (st st' : (Stack R MB)) : Prop :=
   st'.last_now = st.last_now ∧ LinkOwnKept st.link st'.link st.last_now ∧
     IpOwnKept st.ip st'.ip st.last_now ∧
     (st.link_due.val = min st.link.due.val st.link.arp_due.val →
@@ -93,16 +95,16 @@ def PlanKept (st st' : Stack) : Prop :=
 /-- **`prepare_udp_eth_unit` keeps the parts grown.** -/
 theorem udp_eth_unit_grown
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn) (lk : LinkKeepsOwn) (l2 : BridgeL2)
+    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn R MB) (lk : LinkKeepsOwn) (l2 : BridgeL2)
     (sk : SendToKeeps Rel₁)
-    {st : Stack} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
+    {st : (Stack R MB)} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
     {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip tcp u H)
     {hd : fictionet_core.layer.Header IpReq} {u₁ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hpr : (udpTakes umem).LayerInst.prepare u st.last_now = ok (some hd, u₁))
-    {step : tx.UdpEthStep} {st' : Stack} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {step : tx.UdpEthStep} {st' : (Stack R MB)} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_eth_unit umem st u₁ st.last_now hd = ok (step, st', udp')) :
     ∃ H', Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st'.link st'.ip tcp udp' H' ∧
       Quietly H H' ∧ PlanKept st st' := by
@@ -114,12 +116,12 @@ theorem udp_eth_unit_grown
   have t₄' := stamped_grow t₄ at' on
   obtain ⟨a, ha, nowC, -, neverC⟩ := m₂.header hd.requested i₂
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       st.ip hd.requested = ok a := ha
   rw [StackEffect.Tx.prepare_udp_eth_unit_eq, ha', bind_ok] at hc
   -- the refusal of UDP's unit for good, IP's and the link's logs given
   have refused : ∀ (why : Refusal) (l₂' : List E₂) (e₂ : List (IpEv Q₂ A₂))
-      (l₁' : List E₁) (e₁ : List (LinkEv _ _)) (st₂ : Stack),
+      (l₁' : List E₁) (e₁ : List (LinkEv _ _)) (st₂ : (Stack R MB)),
       Rel₂ st.ip l₂' (h₂ ++ e₂) → Stamped r₂ (middles g) st.last_now l₂' →
       Rel₁ st.link l₁' (h₁ ++ e₁) → Stamped r₁ (bottoms g) st.last_now l₁' →
       st₂.link = st.link → st₂.ip = st.ip → st₂.last_now = st.last_now →
@@ -157,7 +159,7 @@ theorem udp_eth_unit_grown
     obtain ⟨ip', es₂, hw, i₂', at₂, on₂⟩ := m₂.want st.last_now hd.requested i₂
     obtain ⟨u₂, es', hdf, i₄₂, at'', on''⟩ := deferC
     have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         st.ip st.last_now hd.requested = ok ip' := hw
     have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         umem u₁ st.last_now = ok u₂ := hdf
