@@ -73,8 +73,8 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
     (withdrawCost : ∀ link limit, limit.val ≤ 8 →
       Bounded (Stack.configure_loop3 addrs6 self.last_now limit link 0#usize) Q)
     (configuredCost : ∀ ip, Bounded (fictionet_layer_ip.Counted.Ip.configured (ipMem RA MB) ip) I)
-    (configureSixCost : ∀ s, s.addrs6_len.val ≤ 8 → Bounded (Stack.configure6 s) C)
-    (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
+    (configureSixCost : ∀ (s : Stack RA MB), s.addrs6_len.val ≤ 8 → Bounded (Stack.configure6 s) C)
+    (drainCost : ∀ (s : Stack RA MB), Bounded (Stack.drain_link_up s) D) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (V + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
@@ -90,7 +90,7 @@ theorem Stack.configure_work {RA MB : Usize} (self : Stack RA MB)
   have h6 := address_count_le len6 count6 c6 read6
   have first := Stack.configure_ipv4_withdraw_work self.link
   change Bounded _ (self.link.addresses_len.val * (1 + (13 + deadlineWork))) at first
-  have second : ∀ host link broadcasts count, Bounded
+  have second : ∀ (host : AddressHost RA MB) link broadcasts count, Bounded
       (Stack.configure_loop1 addrs4 count4 host link broadcasts count 0#usize)
         (8 * ipv4RoundWork) := by
     intro host link broadcasts count
@@ -168,7 +168,7 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
       Bounded (Stack.configure_loop3 addrs6 self.last_now limit link 0#usize) Q)
     (revalidateCost : ∀ host : AddressHost RA MB, ∀ now, Bounded
       (fictionet_layer_ip.Counted.Host.revalidate_owed6 (ipMem RA MB) host now) X)
-    (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
+    (drainCost : ∀ (s : Stack RA MB), Bounded (Stack.drain_link_up s) D) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
         (153 + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
