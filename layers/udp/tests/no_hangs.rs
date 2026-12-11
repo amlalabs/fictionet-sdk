@@ -243,3 +243,165 @@ fn every_move_at_one_time_lowers_the_measures() {
         println!("source4 {source4:#x}: worst silent run {worst} (bound 4) over {moves} moves");
     }
 }
+
+/// A layer on `n` rows, each bound to its own port (1000 + k).
+fn made_n(n: usize) -> Udp<Heap> {
+    let config = Config {
+        sockets: n,
+        entries: 4,
+        payload_bytes: MIN_RECEIVE_BUFFER,
+    };
+    let need = layout(&config);
+    let row_n = || Socket {
+        port: 0,
+        deferred: false,
+        address: None,
+        checked4: SourceCheck::Unchecked,
+        checked6: SourceCheck::Unchecked,
+        remote: None,
+        bootstrap: Bootstrap::Off,
+        rx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+        tx: Queue::new(vec![Meta::EMPTY; need.entries], vec![0; need.payload_bytes]),
+    };
+    let mut u: Udp<Heap> = Udp::new(
+        &config,
+        &HostConfig {
+            source4: ME,
+            size4_max: 1480,
+            ..HostConfig::ZERO
+        },
+        Arenas {
+            rows: (0..n).map(|_| row_n()).collect(),
+            addresses: Addresses::NONE,
+        },
+    )
+    .expect("arenas fit");
+    let mut scratch = [0u8; 16];
+    for k in 0..n {
+        let bound = u.call(
+            0,
+            ToUdp::Bind(BindRequest {
+                address: None,
+                port: 1000 + k as u16,
+                remote: None,
+            }),
+            &mut scratch,
+        );
+        assert!(matches!(
+            bound,
+            Some(FromUdp::Bound {
+                outcome: BindOutcome::Bound(_),
+                ..
+            })
+        ));
+    }
+    u
+}
+
+/// The longest silent run at one time with every row holding datagrams
+/// and the layer below refusing or deferring (0: always "never", 1: always
+/// "later", 2: at random, 3: "later" until the last row, then "never"),
+/// against `udpTicks = rows + 1`.
+#[test]
+fn worst_silent_run_with_every_row_queued() {
+    for n in [3usize, 16] {
+        let mut worst = 0u64;
+        let mut by_policy = [0u64; 4];
+        for seed in 1..=300u64 {
+            let mut x: u64 = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            let mut rnd = move |m: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x % m
+            };
+            let mut u = made_n(n);
+            let mut scratch = [0u8; 16];
+            let mut now = 1u64;
+            for _ in 0..40 {
+                for k in 0..n {
+                    for _ in 0..(1 + rnd(3)) {
+                        let _ = u.call(
+                            now,
+                            ToUdp::Send(SendRequest {
+                                src_port: 1000 + k as u16,
+                                source: None,
+                                destination: Address::v4(0x0a00_0002),
+                                dst_port: 4000,
+                                data: &b"xy"[..],
+                                options: &[],
+                                ttl: None,
+                                tos: None,
+                                dont_fragment: false,
+                                checksum_off: false,
+                            }),
+                            &mut scratch,
+                        );
+                    }
+                }
+                if rnd(2) == 0 {
+                    u.unblocked();
+                }
+                let policy = rnd(4);
+                let (mut silent, mut run_worst) = (0u64, 0u64);
+                for _ in 0..100_000 {
+                    if let Some(h) = u.prepare(now) {
+                        let answer = match policy {
+                            0 => 0,
+                            1 => 1,
+                            2 => rnd(3),
+                            _ => {
+                                if silent + 1 >= n as u64 {
+                                    0
+                                } else {
+                                    1
+                                }
+                            }
+                        };
+                        match answer {
+                            0 => {
+                                u.unsent(now, SendRefusal::NoRoute);
+                                silent += 1;
+                            }
+                            1 => {
+                                u.deferred(now);
+                                silent += 1;
+                            }
+                            _ => {
+                                let mut out = vec![0u8; h.len];
+                                u.emit(now, &mut out);
+                                silent = 0;
+                            }
+                        }
+                        run_worst = run_worst.max(silent);
+                    } else {
+                        match u.pull(now) {
+                            Pulled::Nothing => {
+                                if u.wake() <= now {
+                                    silent += 1;
+                                    run_worst = run_worst.max(silent);
+                                    continue;
+                                }
+                                break;
+                            }
+                            Pulled::Up(_) => silent = 0,
+                            Pulled::Taken => panic!("UDP's pull never answers Taken"),
+                        }
+                    }
+                }
+                assert!(run_worst <= n as u64 + 1);
+                by_policy[policy as usize] = by_policy[policy as usize].max(run_worst);
+                worst = worst.max(run_worst);
+                now += 1 + rnd(3);
+            }
+        }
+        println!(
+            "rows {n}: udpTicks {}, worst silent run {worst} (never {}, later {}, random {}, later then never {})",
+            n + 1,
+            by_policy[0],
+            by_policy[1],
+            by_policy[2],
+            by_policy[3]
+        );
+    }
+}
