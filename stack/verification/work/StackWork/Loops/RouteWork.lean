@@ -8,20 +8,20 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
-private abbrev routeMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+private abbrev routeMem (R MB : Usize) :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
-private theorem add_route4_work (host : AddressHost) (r : fictionet_layer_ip.routes.Route4) :
-    Bounded (fictionet_layer_ip.Counted.Host.add_route4 routeMem host r) 2 := by
+private theorem add_route4_work {R MB : Usize} (host : AddressHost R MB) (r : fictionet_layer_ip.routes.Route4) :
+    Bounded (fictionet_layer_ip.Counted.Host.add_route4 (routeMem R MB) host r) 2 := by
   unfold fictionet_layer_ip.Counted.Host.add_route4
   bound_done
 
-private theorem add_route6_work (host : AddressHost) (r : fictionet_layer_ip.routes.Route6) :
-    Bounded (fictionet_layer_ip.Counted.Host.add_route6 routeMem host r) 2 := by
+private theorem add_route6_work {R MB : Usize} (host : AddressHost R MB) (r : fictionet_layer_ip.routes.Route6) :
+    Bounded (fictionet_layer_ip.Counted.Host.add_route6 (routeMem R MB) host r) 2 := by
   unfold fictionet_layer_ip.Counted.Host.add_route6
   bound_done
 
-theorem install_routes_loop0_rounds_le (host : AddressHost) (routing : Routing)
+theorem install_routes_loop0_rounds_le {R MB : Usize} (host : AddressHost R MB) (routing : Routing)
     (at_ : Usize) :
     Bounded (install_routes_loop0 host routing at_)
       ((IFACE_MAX_ROUTE_COUNT.val - at_.val) * 3) := by
@@ -41,7 +41,7 @@ theorem install_routes_loop0_rounds_le (host : AddressHost) (routing : Routing)
       bound_done
     · bound_done
 
-theorem install_routes_loop1_rounds_le (host : AddressHost)
+theorem install_routes_loop1_rounds_le {R MB : Usize} (host : AddressHost R MB)
     (routes : Array fictionet_layer_ip.routes.Route6 8#usize)
     (limit at_ : Usize) :
     Bounded (install_routes_loop1 host routes limit at_)
@@ -62,7 +62,7 @@ theorem install_routes_loop1_rounds_le (host : AddressHost)
       bound_done
     · bound_done
 
-theorem install_routes_work (host : AddressHost) (routing : Routing) :
+theorem install_routes_work {R MB : Usize} (host : AddressHost R MB) (routing : Routing) :
     Bounded (install_routes host routing) 51 := by
   unfold install_routes
   have capacity : (IFACE_MAX_ROUTE_COUNT.val - (0#usize).val) * 3 = 24 := by

@@ -10,10 +10,10 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
-private abbrev ipMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+private abbrev ipMem (RA MB : Usize) :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 RA MB
 
-theorem Stack.first_addresses_work (self : Stack) :
+theorem Stack.first_addresses_work {RA MB : Usize} (self : Stack RA MB) :
     Bounded (Stack.first_addresses self) 1 := by
   unfold Stack.first_addresses
   bound_done
@@ -33,10 +33,10 @@ theorem config_gen_hash_work (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
   have aux := aux_gen_bit_work
   bound_done
 
-theorem Stack.configure6_work (self : Stack) (R V : Nat)
+theorem Stack.configure6_work {RA MB : Usize} (self : Stack RA MB) (R V : Nat)
     (routerCost : Bounded (fictionet_layer_link.Counted.nd.Nd.default_router Mem self.link.nd) R)
-    (revalidateCost : ∀ host : AddressHost, Bounded
-      (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host self.last_now) V) :
+    (revalidateCost : ∀ host : AddressHost RA MB, Bounded
+      (fictionet_layer_ip.Counted.Host.revalidate_owed6 (ipMem RA MB) host self.last_now) V) :
     Bounded (Stack.configure6 self) (40 + self.addrs6_len.val * 15 + R + V) := by
   unfold Stack.configure6
   have loop := Stack.configure6_loop_configured_work self.addrs6 self.addrs6_len self.link
@@ -52,9 +52,9 @@ theorem Stack.configure6_work (self : Stack) (R V : Nat)
     bound_done
   bound_done_split
 
-theorem Stack.configure6_configured_router_work (self : Stack) (V : Nat)
-    (revalidateCost : ∀ host : AddressHost, Bounded
-      (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host self.last_now) V) :
+theorem Stack.configure6_configured_router_work {RA MB : Usize} (self : Stack RA MB) (V : Nat)
+    (revalidateCost : ∀ host : AddressHost RA MB, Bounded
+      (fictionet_layer_ip.Counted.Host.revalidate_owed6 (ipMem RA MB) host self.last_now) V) :
     Bounded (Stack.configure6 self) (40 + self.addrs6_len.val * 15 + 38 + V) :=
   Stack.configure6_work self 38 V
     (fictionet_layer_link.Counted.nd.Nd.default_router_configured_work self.link.nd)
