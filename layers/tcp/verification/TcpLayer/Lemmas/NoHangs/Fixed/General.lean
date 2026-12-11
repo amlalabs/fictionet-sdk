@@ -45,7 +45,7 @@ theorem cookie_overflow_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow
 theorem open_cookie_listener_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {at_ : Usize} {n : fictionet_proto_tcp.segment.Network}
     {d : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {now : U64}
-    {mtu : U32} (h : cookie.Tcp.open_cookie_listener mem s at_ n d sg syns now mtu = ok s')
+    {mtu : U32} (h : cookie.Tcp.confirm_cookie mem s at_ n d sg syns now mtu = ok s')
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   cases (TcpEffect.open_cookie_listener_effect mem s at_ n d sg syns now mtu s').mp h with
   | vacant => exact hq.of_frame (count_none laws (by assumption)) rfl

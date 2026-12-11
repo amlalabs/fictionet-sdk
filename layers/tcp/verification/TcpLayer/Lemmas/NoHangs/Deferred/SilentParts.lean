@@ -6,8 +6,6 @@ import TcpLayer.Effect.Conn.Constants
 
 /-! # The parts of `nhSilent` a deferral moves
 
-* `effAt_eq`: the time the moves at `now` run at is the clock `step_clock`
-  answers (`effNow`).
 * `sumRows_le_of_le`: a row sum is monotone in what it sums.
 * `rowSilent_marked_le`: reading a row's deferral mark as holding does not
   raise what it can still do silently.
@@ -29,14 +27,6 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type}
-
-theorem effAt_eq (now : U64) (s : Tcp M Bf Rn Rw Ow) : effAt now s = (effNow s now).val := by
-  unfold effAt
-  rw [effNow_val]
-  unfold Machines.callTime
-  rw [seq.FAR_val_max]
-  have hn : now.val ≤ U64.max := by scalar_tac
-  split <;> omega
 
 private theorem range_sum_le_of_le (n : Nat) (g1 g2 : Nat → Nat) (h : ∀ k, k < n → g1 k ≤ g2 k) :
     ((List.range n).map g1).sum ≤ ((List.range n).map g2).sum := by

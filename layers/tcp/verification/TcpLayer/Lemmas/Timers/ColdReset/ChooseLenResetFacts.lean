@@ -295,7 +295,7 @@ private theorem offer_some_reset_readback
     · simp only [hwf] at h
       exact offer_tail_reset_readback mem laws s s1 at_ now len row back0 h hreset
 
-private theorem choose_len_loop0_reset_readback
+theorem choose_len_loop0_reset_readback
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem) :
     ∀ (fuel : Nat) (cur s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (len : Usize),
       start.val < count.val → at_.val < count.val →

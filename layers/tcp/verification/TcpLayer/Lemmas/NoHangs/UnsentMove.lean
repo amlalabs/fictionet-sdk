@@ -1,4 +1,5 @@
-import TcpLayer.Lemmas.NoHangs.Measure
+import TcpLayer.Lemmas.NoHangs.Unsent.RowMove
+import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 
 /-! # `unsent` lowers `nhSilent` from the prepared state
 
@@ -10,7 +11,8 @@ lost (`sent`, `refused_after_sent`): text or a SYN or FIN moves SND.NXT on
 FLIGHT), lowering the cursor; under a retransmission timeout
 `refused_after_sent` moves SND.NXT to SND.MAX; a resend moves the resend
 cursor on; a path repair moves `retry_at` on (`repairPart`); a segment with
-no sequence space clears the ACK or keep-alive it carried. Native check:
+no sequence space clears the ACK or keep-alive it carried
+(`unsent_reset_silent_lt`, `unsent_row_silent_lt`). Native check:
 `no_hangs.rs` (`check_from_prepared`). -/
 
 open Aeneas Aeneas.Std Result
@@ -20,8 +22,6 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
--- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
@@ -39,7 +39,15 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
     (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ := by
-  sorry
+  have _ := early
+  obtain ⟨len, hcl⟩ := prepare_choose_len hprep
+  obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
+  obtain ⟨count, hcnt, _⟩ := hRows.count_ok
+  obtain ⟨_, _, chosen, _⟩ := TcpLayerTopTimersProgress.choose_len_facts mem laws.rows s s₁ now
+    (some len) count hcnt rel.clock_inv.clock_lt_far hcl
+  rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
+  · exact unsent_reset_silent_lt now nextRel hreset hmove
+  · exact unsent_row_silent_lt now rel hprep nextRel hp hmove
 
 #print axioms unsent_move_silent_lt
 

@@ -15,10 +15,11 @@ mark stops its timers (`tickingAt`, the due timeout's part); the other rows'
 marks, now read as holding, raise nothing. The row's bit falls because a row
 `prepare` offers owes (`prepare_row_deferred_facts`) or is not marked.
 
-`deferred_move_silent_lt` as typed also covers the head reset `prepare`
-offers again at the clock's ceiling with `DEFERRED_OWED` set at that time
-(`prepare_reset_fresh`). There `deferred` leaves the host as it was and
-`nhSilent` is kept: `no_hangs.rs` (`deferred_reset_at_far_clock_repeats`).
+`deferred_move_silent_lt_below`: the same when the time the moves run at is
+below the clock's ceiling (`prepare_reset_fresh_below`). At the ceiling
+`prepare` offers the head reset again with `DEFERRED_OWED` set at that time,
+`deferred` leaves the host as it was and `nhSilent` is kept: `no_hangs.rs`
+(`deferred_reset_at_far_clock_repeats`); that case waits for #442.
 Native check of the rest: `no_hangs.rs` (`check_from_prepared`). -/
 
 open Aeneas Aeneas.Std Result
@@ -40,7 +41,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A host whose clock is the one `step_clock` answers for `s` runs moves at
 `now` at the time `s` does. -/
-theorem effAt_of_clock {s t : Tcp M Bf Rn Rw Ow} {now : U64} (h : t.clock = effNow s now) :
+theorem effAt_of_effNow_clock {s t : Tcp M Bf Rn Rw Ow} {now : U64} (h : t.clock = effNow s now) :
     effAt now t = effAt now s := by
   rw [effAt_eq, effAt_eq, effNow_val, effNow_val, h, effNow_val]
   omega
@@ -65,7 +66,7 @@ theorem deferred_move_silent_lt_of_fresh {s s₁ s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨hpos, _, _⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s₁ now len
       count hcnt hcl hreset
     rw [TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset, stepped_eq, ok.injEq] at hmove
-    have heff : effAt now s' = effAt now s₁ := effAt_of_clock (by rw [← hmove])
+    have heff : effAt now s' = effAt now s₁ := effAt_of_effNow_clock (by rw [← hmove])
     have hrows : s'.rows = s₁.rows := by rw [← hmove]
     have hmarks : marksAt (effAt now s') s' = true := by
       unfold marksAt
@@ -90,7 +91,7 @@ theorem deferred_move_silent_lt_of_fresh {s s₁ s' : Tcp M Bf Rn Rw Ow}
     obtain ⟨t', turn', hdef_eq, hcnt', _, hread⟩ :=
       TcpLayerTopTimersChosen.deferred_chosen_row mem laws.rows s₁ now ridx c armed n hp hcnt1 hlt hc arm
     rw [hdef_eq, stepped_eq, ok.injEq] at hmove
-    have heff : effAt now s' = effAt now s₁ := effAt_of_clock (by rw [← hmove])
+    have heff : effAt now s' = effAt now s₁ := effAt_of_effNow_clock (by rw [← hmove])
     have hmarks : marksAt (effAt now s') s' = true := by
       unfold marksAt
       rw [heff, ← hmove]
@@ -118,21 +119,18 @@ theorem deferred_move_silent_lt_of_fresh {s s₁ s' : Tcp M Bf Rn Rw Ow}
       change sumRows mem t' (rowSilent (effAt now s₁) true) < _
       omega
 
-/-- **`deferred` lowers `nhSilent` from the prepared state.** -/
-theorem deferred_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+/-- **`deferred` lowers `nhSilent` from the prepared state**, below the clock's ceiling. -/
+theorem deferred_move_silent_lt_below {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (early : now.val < U64.max / 2)
+    (below : (effNow s now).val < seq.FAR.val - 1)
     (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
-    (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ :=
-  have _ := early
-  have _ := nextRel
-  deferred_move_silent_lt_of_fresh now rel hprep hmove (prepare_reset_fresh rel hprep)
+  deferred_move_silent_lt_of_fresh now rel hprep hmove (prepare_reset_fresh_below rel hprep below)
 
 #print axioms deferred_move_silent_lt_of_fresh
-#print axioms deferred_move_silent_lt
+#print axioms deferred_move_silent_lt_below
 
 end TcpLayerNoHangs

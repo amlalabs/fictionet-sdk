@@ -138,6 +138,16 @@ def FLIGHT : Nat := 2 ^ 30 + 2
 def effAt {M Bf Rn Rw Ow : Type} (now : U64) (s : Tcp M Bf Rn Rw Ow) : Nat :=
   max (if now.val < seq.FAR.val then now.val else seq.FAR.val - 1) s.clock.val
 
+/-- The time the moves at `now` run at is the clock `step_clock` answers. -/
+theorem effAt_eq {M Bf Rn Rw Ow : Type} (now : U64) (s : Tcp M Bf Rn Rw Ow) :
+    effAt now s = (TcpLayerStepClock.effNow s now).val := by
+  rw [TcpLayerStepClock.effNow_val]
+  unfold effAt Machines.callTime
+  have hmax : U64.max = 18446744073709551615 := U64.max_eq
+  have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+  rw [hmax, hfar]
+  split <;> omega
+
 /-- The deferral marks hold at `e`: they were set then. -/
 def marksAt {M Bf Rn Rw Ow : Type} (e : Nat) (s : Tcp M Bf Rn Rw Ow) : Bool :=
   decide (s.deferred_at.val = e)

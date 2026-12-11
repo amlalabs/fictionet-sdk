@@ -26,8 +26,9 @@ theorem reset_move_row_le {B E : Type} (e : Nat) (m : Bool) (row : conn.Conn B E
     {ends : conn.Ends} {sq : U32} {tos : U8} {hop : Option U8} {tp : Bool} {tv te : U32}
     (hr : row.reset = conn.Reset.Owed ends sq tos hop tp tv te) (b1 : Bool)
     (hb1 : b1 = false ∨ b1 = row.owes) :
-    rowSilent e m { row with incarnation := { row.incarnation with state := row.incarnation.state },
-      owes := b1, reset := conn.Reset.None } + 4 ≤ rowSilent e m row := by
+    rowSilent e m ({ row with
+        incarnation := { row.incarnation with state := row.incarnation.state },
+        owes := b1, reset := conn.Reset.None }) + 4 ≤ rowSilent e m row := by
   have hr1 : resetBit row = 1 := by unfold resetBit; rw [hr]
   have hd : (if b1 = true ∨ coldAt m row = false then 1 else 0) ≤
       (if row.owes = true ∨ coldAt m row = false then 1 else 0) := by

@@ -32,7 +32,7 @@ theorem nhSilent_at_eff {now : U64} {s : Tcp M Bf Rn Rw Ow}
     (h1 : (TcpLayerStepClock.clockAt now).val ≤ s.clock.val) (hfar : s.clock.val < seq.FAR.val) :
     nhSilent mem now s = nhSilent mem s.clock s := by
   have he : effAt now s = effAt s.clock s := by
-    rw [effAt_eq_effNow, effAt_eq_effNow, TcpLayerStepClock.effNow_val,
+    rw [effAt_eq, effAt_eq, TcpLayerStepClock.effNow_val,
       TcpLayerStepClock.effNow_val]
     rw [TcpLayerStepClock.clockAt_val] at h1
     unfold Machines.callTime at h1 ⊢
@@ -79,7 +79,7 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
       intro i row hi hr
       rw [steppedRows] at hr
       exact (hwf i row hi hr).mono (by rw [hclk_st]; exact hclk_ge)
-    have heffAt : effAt now s = eff.val := effAt_eq_effNow now s
+    have heffAt : effAt now s = eff.val := effAt_eq now s
     obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
     have hs2_props : nhSilent mem now s2 ≤ nhSilent mem now s ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok n ∧

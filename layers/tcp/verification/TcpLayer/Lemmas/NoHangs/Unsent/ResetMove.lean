@@ -8,8 +8,8 @@ import TcpLayer.Effect.Tcp.Constants
 falls by one, the head's deferral mark clears, and the rows, the time the
 moves run at and the rows' deferral marks stay (with no mark left, no row
 is marked deferred: `deferred_rows_sync`). So `2 * owed_len` falls by 2 and
-the head's bit rises by at most 1. Also `effAt_eq` and `sumRows_congr_fun`,
-which the row case reads. -/
+the head's bit rises by at most 1. Also `sumRows_congr_fun`, which the row
+case reads. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,16 +24,6 @@ set_option autoImplicit false
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type}
-
-/-- The time the moves run at is the clock `step_clock` answers. -/
-theorem effAt_eq (now : U64) (s : Tcp M Bf Rn Rw Ow) : effAt now s = (effNow s now).val := by
-  unfold effAt
-  rw [effNow_val]
-  unfold Machines.callTime
-  have hf := seq.FAR_val
-  have hm : U64.max = 18446744073709551615 := U64.max_eq
-  have hb := now.hBounds
-  split <;> omega
 
 variable (mem : memory.Memory M Bf Rn Rw Ow)
 

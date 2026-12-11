@@ -78,7 +78,7 @@ theorem offer_after_tick_silent_le
   obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
   rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
     hmut0 htk] at h
-  have heffAt : effAt now s0 = eff.val := effAt_eq_effNow now s0
+  have heffAt : effAt now s0 = eff.val := effAt_eq now s0
   /- The tick lowers the row. -/
   have tick : (∀ m, rowSilent (effAt now s0) m row1 ≤ rowSilent (effAt now s0) m row) ∧
       SeatReady row1 := by

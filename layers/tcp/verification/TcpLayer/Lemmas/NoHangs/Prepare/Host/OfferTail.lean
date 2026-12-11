@@ -26,7 +26,7 @@ theorem effAt_of_clock {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     (h1 : s.clock.val ≤ s'.clock.val)
     (h2 : s'.clock.val ≤ max (TcpLayerStepClock.clockAt now).val s.clock.val) :
     effAt now s' = effAt now s := by
-  rw [effAt_eq_effNow, effAt_eq_effNow, TcpLayerStepClock.effNow_val, TcpLayerStepClock.effNow_val]
+  rw [effAt_eq, effAt_eq, TcpLayerStepClock.effNow_val, TcpLayerStepClock.effNow_val]
   rw [TcpLayerStepClock.clockAt_val] at h2
   omega
 
