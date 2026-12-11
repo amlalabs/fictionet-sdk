@@ -27,6 +27,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Top.CallForm.ReportClosed
 import TcpLayer.Top.CallForm.PrepareClosed
+import TcpLayer.Top.CallForm.ClockLog
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Constants
@@ -213,7 +214,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
         | .ResetAck ak => o.seq = 0#u32 ∧ o.ack = ak ∧ o.flags = (arrive.RST ||| arrive.ACK)) ∧
       QueueMatch lw cap s' (q ++ [.reply arr (owedSentSeg o) (owedBytes o)]) ∧
       s'.rows = s.rows ∧ s'.reports_owed = s.reports_owed ∧
-      s'.deferred_mask = s.deferred_mask := by
+      s'.deferred_mask = s.deferred_mask ∧ s'.clock = s.clock := by
   obtain ⟨back, hmut, hback⟩ := lw.as_mut s.owed
   have hnot : ¬ (s.owed_len >= Slice.len (lw.view s.owed)) := by
     intro hge; have : (Slice.len (lw.view s.owed)).val ≤ s.owed_len.val := hge
@@ -323,7 +324,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
       (.reset (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl⟩
   | ResetAck ak =>
     dsimp only
     let o : Owed :=
@@ -333,7 +334,7 @@ private theorem owe_push_spec {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨_, o, (TcpEffect.owe_with_ts_effect mem s ends _ 0#u8 none ts_present ts_val ts_ecr _).mpr
       (.resetAck (r := (true, { s with owed := back places1, owed_len := len1 })) rfl
         (.queued hmut hroom hat0 (by unfold TcpEffect.wrapAt; exact hat1) hupd hlen1)),
-      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl⟩
+      rfl, ⟨rfl, rfl, rfl⟩, finish_push o rfl ⟨rfl, rfl, rfl⟩ rfl places1 hupd, rfl, rfl, rfl, rfl⟩
 
 private theorem send_of_owed_facts (o : Owed) :
     ∃ rq, send_of_owed o (owedLen o) = ok rq ∧
@@ -582,7 +583,8 @@ private theorem hostFinished_of_noConn {Secret : Type}
 
 /-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
 (`TcpProtoSpec.HostCalls.form`) in the call form (`Machines.Calls.MeetsRfc`)
-from any valid initial state `s₀` with empty owed-reset queue and closed rows. -/
+from any valid initial state `s₀` with empty owed-reset queue and closed rows,
+whose clock is below the ceiling `FAR - 1` (`Tcp::new` starts it at `0`). -/
 theorem tcp_meets_rfc {Secret : Type}
     (mem : memory.Memory M Bf Rn Rw Ow)
     (cfgOf : Secret → TcpProtoSpec.LocalConfig) (secret : Secret) (tolPpm : Nat)
@@ -595,6 +597,7 @@ theorem tcp_meets_rfc {Secret : Type}
       s₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hrep : s₀.reports_owed = false)
     (hdef : s₀.deferred_mask = 0#u8)
+    (hclock : s₀.clock.val < seq.FAR.val - 1)
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.rows = ok n)
     (hclosed : ∀ i row, i.val < n.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.rows i = ok (some row) →
@@ -635,6 +638,7 @@ theorem tcp_meets_rfc {Secret : Type}
         TcpProtoSpec.HostCalls.pendingReports l = some [] ∧
         TcpProtoSpec.HostCalls.NonDecreasing l ∧
         HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) ∧
+        (s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val) ∧
         Kept rfc rd l h
   have recov : ∀ {l q}, HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
       TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
@@ -652,6 +656,35 @@ theorem tcp_meets_rfc {Secret : Type}
     ⟨TcpProtoSpec.HostForm.form_finished_allowed
         (hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd),
       ⟨_, hq⟩, ⟨_, hprs⟩, hnd, unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc⟩
+  -- A call that steps the clock logs an event at the call's clock, which keeps the clock in the log.
+  have clkStep : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+      {e : TcpProtoSpec.HostCalls.CallsEv Msg} (now : U64) (s' : Tcp M Bf Rn Rw Ow),
+      (s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val) →
+      s'.clock = TcpLayerStepClock.effNow s now →
+      rfc.time e = some (rfc.clock l now) →
+      s'.clock.val ≤ max (rfc.latest (l ++ [e])) s₀.clock.val ∧
+        rfc.latest (l ++ [e]) < seq.FAR.val := fun now s' h hs' he => by
+    rw [hs']
+    exact TcpLayerTopClock.clock_step rfc h (Nat.le_of_eq (TcpLayerStepClock.effNow_val _ now)) he
+  -- The clock tick such a call logs when it has nothing else to log.
+  have tickOf : ∀ {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {q} (t : Nat),
+      rfc.latest l ≤ t →
+      HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l) →
+      TcpProtoSpec.HostCalls.owedState l = some { replies := q, aborts := [] } →
+      TcpProtoSpec.HostCalls.pendingReports l = some [] →
+      TcpProtoSpec.HostCalls.NonDecreasing l →
+      TcpProtoSpec.HostCalls.owedState (l ++ [.clockTick t]) = some { replies := q, aborts := [] } ∧
+      TcpProtoSpec.HostCalls.pendingReports (l ++ [.clockTick t]) = some [] ∧
+      TcpProtoSpec.HostCalls.NonDecreasing (l ++ [.clockTick t]) ∧
+      HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [.clockTick t])) :=
+    fun t hle hnc hoq hprs hnd => by
+      refine ⟨?_, ?_, nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl hle, ?_⟩
+      · unfold TcpProtoSpec.HostCalls.owedState at hoq ⊢
+        rw [TcpProtoSpec.HostCalls.owedFrom_append, hoq]; rfl
+      · unfold TcpProtoSpec.HostCalls.pendingReports at hprs ⊢
+        rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprs]; rfl
+      · rw [TcpProtoSpec.HostCalls.toHostLog_append]
+        simpa [TcpProtoSpec.HostCalls.toHostLog] using hnc
   have hclk_qm : ∀ (s : Tcp M Bf Rn Rw Ow) (q : List TcpProtoSpec.HostCalls.QueuedReply) (now : U64),
       QueueMatch lw cap s q →
       QueueMatch lw cap (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) q := fun s q now hqm => by
@@ -668,9 +701,10 @@ theorem tcp_meets_rfc {Secret : Type}
         len_le := by rw [hlen]; simp, q_len := by rw [hlen]; simp,
         entry := fun _ hk => by simp at hk, syn_mss := fun _ hk => by simp at hk },
       rfl, rfl, .nil, (fun _ hm => by cases hm),
+      ⟨Nat.le_max_right _ _, TcpLayerTopClock.latest_nil_lt_far rfc⟩,
       ⟨TcpProtoSpec.HostCalls.form_allowed_nil, rfl, rfl, .nil, .nil⟩⟩
   · refine
-      { kept := fun ⟨_, _, _, _, _, _, _, _, _, hk⟩ => hk
+      { kept := fun ⟨_, _, _, _, _, _, _, _, _, _, hk⟩ => hk
         arrive := fun {s l h} now b hrel =>
           (fun hf => by
             obtain ⟨a, s', ha, hh, hdisj⟩ := hf now b hrel
@@ -707,7 +741,7 @@ theorem tcp_meets_rfc {Secret : Type}
         wake := ?_
         progress := ?_ }
     · -- arrive
-      intro s l h now b ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      intro s l h now b ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
       let t : Nat := rfc.clock l now
       have ht_ge : rfc.latest l ≤ t := Nat.le_max_right _ _
       let sClk : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
@@ -723,6 +757,10 @@ theorem tcp_meets_rfc {Secret : Type}
       have hqm_clk : QueueMatch lw cap sClk q := hclk_qm s q now hqm
       have hdef_clk : sClk.deferred_mask = 0#u8 ∨ (sClk.deferred_mask = DEFERRED_OWED ∧ 0 < sClk.owed_len.val) := by
         rw [hsClk_dm, hsClk_len]; exact hdef_s
+      have hclkA : ∀ e : TcpProtoSpec.HostCalls.CallsEv Msg, rfc.time e = some t →
+          sClk.clock.val ≤ max (rfc.latest (l ++ [e])) s₀.clock.val ∧
+            rfc.latest (l ++ [e]) < seq.FAR.val :=
+        fun e he => clkStep now sClk hclk (TcpLayerStepClock.stepped_clock s now) he
       cases b with
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
@@ -749,7 +787,7 @@ theorem tcp_meets_rfc {Secret : Type}
             (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
             (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
         exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-          ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hk'⟩,
+          ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
           (fun e he t' ht' => by rw [List.mem_singleton] at he; subst he; cases ht'; rfl),
           (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
       | Upward u =>
@@ -781,7 +819,7 @@ theorem tcp_meets_rfc {Secret : Type}
               (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
           exact ⟨.Done, sClk', harr, trivial, Or.inl ⟨[ev],
             ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk,
-              (by cases hqm_clk; constructor <;> assumption), hoq', hprs', hnd', hnc', hk'⟩,
+              (by cases hqm_clk; constructor <;> assumption), hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
             (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
             (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         | Transport proto dg =>
@@ -914,7 +952,7 @@ theorem tcp_meets_rfc {Secret : Type}
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                       downs, answer])
             exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-              ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hk'⟩,
+              ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
               (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
           | Ok decoded =>
@@ -992,7 +1030,7 @@ theorem tcp_meets_rfc {Secret : Type}
                   (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, TcpProtoSpec.HostForm.HostEv.down,
                         downs, answer])
               exact ⟨.Done, sClk, harr, trivial, Or.inl ⟨[ev],
-                ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hk'⟩,
+                ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq', hprs', hnd', hnc', hclkA ev rfl, hk'⟩,
                 (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                 (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
             | false =>
@@ -1047,14 +1085,25 @@ theorem tcp_meets_rfc {Secret : Type}
                   obtain ⟨cs, hreads, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd
                   refine ⟨cs, hreads, Or.inl ⟨?_, ?_⟩⟩ <;>
                     simp [TcpProtoSpec.HostForm.held, names_nil_of_noConn hnc]
-                have hk' : Kept rfc rd (l ++ []) (h ++ [.offered (.Upward (.Transport proto dg))]) :=
-                  kept_step cfgOf secret tolPpm cfg hk (by rw [List.append_nil]; exact hk.allowed)
-                    (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
-                refine ⟨.Done, sClk, harr, trivial, Or.inr ⟨rfl, howes, hctrl, [], ?_,
-                  (fun _ he => by cases he),
-                  (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _)⟩⟩
-                rw [List.append_nil] at hk' ⊢
-                exact ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoq, hprs, hnd, hnc, hk'⟩
+                -- the call steps the clock and offers nothing: it logs a clock tick
+                let tick : TcpProtoSpec.HostCalls.CallsEv Msg := .clockTick t
+                have hTick := tickOf t ht_ge hnc hoq hprs hnd
+                have hoqT : TcpProtoSpec.HostCalls.owedState (l ++ [tick]) =
+                    some { replies := q, aborts := [] } := hTick.1
+                have hprsT : TcpProtoSpec.HostCalls.pendingReports (l ++ [tick]) = some [] := hTick.2.1
+                have hndT : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [tick]) := hTick.2.2.1
+                have hncT : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [tick])) := hTick.2.2.2
+                have hk' : Kept rfc rd (l ++ [tick]) (h ++ [.offered (.Upward (.Transport proto dg))]) :=
+                  kept_step cfgOf secret tolPpm cfg hk (allowedOf hncT hoqT hprsT hndT)
+                    (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow])
+                    (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
+                    (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.up, ups])
+                    (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.down, downs])
+                exact ⟨.Done, sClk, harr, trivial, Or.inr ⟨rfl, howes, hctrl, [tick],
+                  ⟨q, hcl_clk, hsClk_rep.trans hrep_s, hdef_clk, hqm_clk, hoqT, hprsT, hndT, hncT,
+                    hclkA tick rfl, hk'⟩,
+                  (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
+                  (fun _ => recov hncT hoqT hprsT hndT _)⟩⟩
               · have hlt_cap : sClk.owed_len.val < cap := by have := hqm_clk.len_le; rw [hsClk_len] at *; omega
                 have hne_full : ¬ (sClk.owed_len = Slice.len (lw.view sClk.owed)) := fun e => by
                   have := congrArg UScalar.val e; rw [Slice.len_val, hqm_clk.cap_eq] at this; omega
@@ -1079,6 +1128,8 @@ theorem tcp_meets_rfc {Secret : Type}
                 · subst hrep_none
                   obtain ⟨s', howe, hqm', hrows', hrep', hdef'⟩ :=
                     owe_none_spec lw hqm_clk hlt_cap ends ts_p 0#u32 ts_e
+                  have hs'c : s'.clock = sClk.clock :=
+                    TcpLayerTopClock.owe_none_clock mem _ _ _ _ _ _ _ howe
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
                     TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign'
                       (.closed hfind (cookie_overflow_closed hRows' sClk n hcl_clk _ _ _ _ _) (lw.as_ref _) hne_full hends hrep_fn (by rw [← hts_e]; exact howe)))
@@ -1126,14 +1177,14 @@ theorem tcp_meets_rfc {Secret : Type}
                     ⟨q, hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp (fun h => hdef'.trans h)
                         (fun ⟨h1, h2⟩ => ⟨hdef'.trans h1, by have := hqm_clk.q_len; have := hqm'.q_len; omega⟩),
-                      hqm', hoq', hprs', hnd', hnc', hk'⟩,
+                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hk'⟩,
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
                 · have hrst_false : seg.header.flags.rst = false := by
                     cases hr : seg.header.flags.rst with
                     | false => rfl
                     | true => exact absurd (hrf_rst hr) hrep_none
-                  obtain ⟨s', o, howe, ho_ends, ho_rep, hqm', hrows', hrep', hdef'⟩ :=
+                  obtain ⟨s', o, howe, ho_ends, ho_rep, hqm', hrows', hrep', hdef', hs'c⟩ :=
                     owe_push_spec lw hqm_clk hlt_cap ends rep hrep_none ts_p 0#u32 ts_e arr hends_dest hends_src
                       (TcpEffect.reset_for_not_advise hrep_fn)
                   have htg : Tcp.take_general mem s net bytes syns ce now = ok (.Closed, s') :=
@@ -1185,11 +1236,11 @@ theorem tcp_meets_rfc {Secret : Type}
                       hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp (fun h => hdef'.trans h)
                         (fun ⟨h1, _⟩ => ⟨hdef'.trans h1, by have := hqm'.q_len; simp at this; omega⟩),
-                      hqm', hoq', hprs', hnd', hnc', hk'⟩,
+                      hqm', hoq', hprs', hnd', hnc', (by rw [hs'c]; exact hclkA ev rfl), hk'⟩,
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
-      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
       have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
           mem s now = ok (.Nothing, s) := by
         simp only [TcpEffect.Tcp.takes_pull_eq]
@@ -1200,13 +1251,13 @@ theorem tcp_meets_rfc {Secret : Type}
       rw [List.append_nil, show pulled (Bl := Bl) (Ab := Ab) (Rq := fictionet_core.layer.NoUnit)
         (Ur := Ur) (Rd := Rd) (Rf := Rf) (Q := Empty) (A := Empty) (N := Nr) .Nothing = [] from rfl,
         List.append_nil]
-      exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
     · -- prepare
       intro s l h now hrel0
       refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h)
-        (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, hk⟩ =>
-          ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, hk.deferred (fun _ => rfl)⟩) ?_
-      obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩ := hrel0
+        (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk⟩ =>
+          ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk.deferred (fun _ => rfl)⟩) ?_
+      obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩ := hrel0
       cases q with
       | nil =>
         have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by have := hqm.q_len; simp at this ⊢; omega)
@@ -1233,7 +1284,7 @@ theorem tcp_meets_rfc {Secret : Type}
           fun _ => ⟨fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _,
             fun _ => ⟨fun _ _ _ hdue => hdue, fun _ _ _ _ => ?_⟩⟩⟩
         · rw [List.append_nil]
-          exact ⟨[], hcl', hrep_s, Or.inl hdef0, hqm1, hoq, hprs, hnd, hnc, hk⟩
+          exact ⟨[], hcl', hrep_s, Or.inl hdef0, hqm1, hoq, hprs, hnd, hnc, hclk, hk⟩
         · rw [List.append_nil]
           obtain ⟨cs, hreads, -, -⟩ := hostFinished_of_noConn cfgOf secret tolPpm cfg hnc hnd
           have hnames := names_nil_of_noConn hnc
@@ -1262,6 +1313,27 @@ theorem tcp_meets_rfc {Secret : Type}
         obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view sClk.owed) sClk.owed_start hst_lt)
         have ho_s : Slice.index_usize (lw.view s.owed) s.owed_start = ok o := by
           simpa [hsClk_owed, hsClk_start] using ho
+        -- `prepare` steps the clock: it logs a clock tick at the call's clock
+        let tick : TcpProtoSpec.HostCalls.CallsEv Msg := .clockTick (rfc.clock l now)
+        have hTick := tickOf (rfc.clock l now) (Nat.le_max_right _ _) hnc hoq hprs hnd
+        have hoqT : TcpProtoSpec.HostCalls.owedState (l ++ [tick]) =
+            some { replies := .reply a r bs :: rest, aborts := [] } := hTick.1
+        have hprsT : TcpProtoSpec.HostCalls.pendingReports (l ++ [tick]) = some [] := hTick.2.1
+        have hndT : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [tick]) := hTick.2.2.1
+        have hncT : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [tick])) := hTick.2.2.2
+        have hkT : Kept rfc rd (l ++ [tick]) h := by
+          have hk1 := kept_step cfgOf secret tolPpm cfg (xs := []) hk (allowedOf hncT hoqT hprsT hndT)
+            (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow])
+            (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
+            (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.up, ups])
+            (by simp [tick, TcpProtoSpec.HostCalls.CallsEv.down, downs])
+          rwa [List.append_nil] at hk1
+        have hsClk_c : sClk.clock = TcpLayerStepClock.effNow s now := TcpLayerStepClock.stepped_clock s now
+        have hclkT : sClk.clock.val ≤ max (rfc.latest (l ++ [tick])) s₀.clock.val ∧
+            rfc.latest (l ++ [tick]) < seq.FAR.val :=
+          clkStep now sClk hclk hsClk_c rfl
+        have hatT : rfc.At (rfc.clock l now) [tick] := fun e' he' t'' ht'' => by
+          rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl
         by_cases hheld : s.deferred_mask = DEFERRED_OWED ∧ s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) ∧ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val < seq.FAR.val - 1
         · -- held: the deferred head waits; `prepare` answers nothing
           obtain ⟨hdmo, hat, hbelow⟩ := hheld
@@ -1283,12 +1355,11 @@ theorem tcp_meets_rfc {Secret : Type}
             · simp only [hgt, ↓reduceIte] at hat ⊢; exact hat.symm
           have hqm1 : QueueMatch lw cap s1 (.reply a r bs :: rest) :=
             (hqm_clk.frame rfl rfl rfl)
-          refine ⟨none, s1, [], hprep1, ?_, (fun _ he => by cases he), (fun _ h => by cases h),
-            fun _ => ⟨fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _,
+          refine ⟨none, s1, [tick], hprep1, ?_, hatT, (fun _ h => by cases h),
+            fun _ => ⟨fun _ => recov hncT hoqT hprsT hndT _,
               fun _ => ⟨fun _ _ _ hdue => hdue, fun w hw hmax _ => ?_⟩⟩⟩
-          · rw [List.append_nil]
-            exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-              Or.inr ⟨hdm1, hpos1v⟩, hqm1, hoq, hprs, hnd, hnc, hk⟩
+          · exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
+              Or.inr ⟨hdm1, hpos1v⟩, hqm1, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
           · exfalso
             obtain ⟨w0, hw0, hw0v⟩ := wake_closed_held hRows' lw s1 n hcl' hpos1 hdm1 hclk1
             have hw1 : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s1 = ok w := hw
@@ -1331,17 +1402,16 @@ theorem tcp_meets_rfc {Secret : Type}
         have hset : (dm' ||| DEFERRED_OWED) = DEFERRED_OWED := by
           rcases hdm' with rfl | rfl <;> (rewrite [DEFERRED_OWED_eq]; decide)
         have hpos1 : 0 < s1.owed_len.val := by dsimp [s1]; rw [hsClk_len]; exact hpos
-        refine ⟨some hd, s1, [], hprep, ?_, (fun _ he => by cases he),
+        refine ⟨some hd, s1, [tick], hprep, ?_, hatT,
           fun hd' hhd => ?_, fun h => by cases h⟩
-        · rw [List.append_nil]
-          exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-            hdm'.imp id (fun h => ⟨h, hpos1⟩), hqm1, hoq, hprs, hnd, hnc, hk⟩
+        · exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
+            hdm'.imp id (fun h => ⟨h, hpos1⟩), hqm1, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
         · obtain rfl := Option.some.inj hhd
           have hhd_len : hd.len.val = (owedLen o).val := rfl
           have hhd_le : hd.len.val ≤ TcpProtoSpec.maxIpPayload := by
             cases hts : o.ts_present <;>
               simp [hd, owedLen, hts, fictionet_proto_tcp.segment.FIXED_LEN, TcpProtoSpec.maxIpPayload]
-          refine ⟨hhd_le, trivial, (fun _ => by rw [List.append_nil]; exact recov hnc hoq hprs hnd _),
+          refine ⟨hhd_le, trivial, (fun _ => recov hncT hoqT hprsT hndT _),
             ?_, ?_, ?_⟩
           · -- emit
             intro out hout
@@ -1372,43 +1442,43 @@ theorem tcp_meets_rfc {Secret : Type}
               simp only [TcpEffect.Tcp.layer_emit_eq, TcpEffect.Tcp.write_chosen_eq]
               rw [hs1_sc, bind_ok]
               simp [s1, s3, hwrite_reset]
-            let t' : Nat := rfc.clock (l ++ []) now
+            let t' : Nat := rfc.clock (l ++ [tick]) now
             let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .sendReply t' a r bs
-            have ht'_ge : rfc.latest (l ++ []) ≤ t' := Nat.le_max_right _ _
-            have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [] ++ [ev]) := by
-              rw [List.append_nil] at ht'_ge ⊢
-              exact nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht'_ge
-            have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [] ++ [ev]) =
+            have ht'_ge : rfc.latest (l ++ [tick]) ≤ t' := Nat.le_max_right _ _
+            have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [tick] ++ [ev]) :=
+              nonDecreasing_snoc cfgOf secret tolPpm cfg hndT rfl ht'_ge
+            have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [tick] ++ [ev]) =
                 some { replies := rest, aborts := [] } := by
-              rw [List.append_nil]
-              unfold TcpProtoSpec.HostCalls.owedState at hoq ⊢
-              rw [TcpProtoSpec.HostCalls.owedFrom_append, hoq]
+              unfold TcpProtoSpec.HostCalls.owedState at hoqT ⊢
+              rw [TcpProtoSpec.HostCalls.owedFrom_append, hoqT]
               simp [TcpProtoSpec.HostCalls.owedFrom, TcpProtoSpec.HostCalls.owedStep, ev]
-            have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [] ++ [ev]) = some [] := by
-              rw [List.append_nil]
-              unfold TcpProtoSpec.HostCalls.pendingReports at hprs ⊢
-              rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprs]; rfl
-            have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [] ++ [ev])) := by
-              rw [List.append_nil, TcpProtoSpec.HostCalls.toHostLog_append]
-              simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hnc
+            have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [tick] ++ [ev]) = some [] := by
+              unfold TcpProtoSpec.HostCalls.pendingReports at hprsT ⊢
+              rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprsT]; rfl
+            have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [tick] ++ [ev])) := by
+              rw [TcpProtoSpec.HostCalls.toHostLog_append]
+              simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hncT
             have hdown_ok : rd.down (.unit hd.requested out'.val) (.reply a.destination a.source bs) := by
               refine ⟨?_, ?_, hrq_proto, ?_, ?_⟩
               · rw [hrq_src, ha_dest]
               · rw [hrq_dst, ha_src]
               · rw [hrq_len]; exact hout'_len.symm
               · rw [hout'_octs, hbs_eq]
-            have hk' : Kept rfc rd (l ++ [] ++ [ev]) (h ++ [.down (.unit hd.requested out'.val)]) := by
-              rw [List.append_nil] at hnd' hoq' hprs' hnc' ⊢
-              exact kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
+            have hk' : Kept rfc rd (l ++ [tick] ++ [ev]) (h ++ [.down (.unit hd.requested out'.val)]) := by
+              exact kept_step cfgOf secret tolPpm cfg hkT (allowedOf hnc' hoq' hprs' hnd')
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs]; exact hdown_ok)
             have hqm3 : QueueMatch lw cap s3 rest :=
               (hqm2.frame rfl rfl rfl)
+            have hs2c : s2.clock = s1.clock := TcpLayerTopClock.take_owed_clock mem s1 htake
             exact ⟨s3, out', [ev], hemit, by rw [hhd_len]; exact hout'_len,
               ⟨rest, hrows2 ▸ hcl', hrep2.trans (hsClk_rep.trans hrep_s),
-                Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc', hk'⟩,
+                Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc',
+                TcpLayerTopClock.clock_step rfc hclkT
+                  (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
+                hk'⟩,
               (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
           · -- unsent
@@ -1431,64 +1501,126 @@ theorem tcp_meets_rfc {Secret : Type}
               simp only [TcpEffect.Tcp.unsent_chosen_eq]
               rw [hs1_sc, bind_ok]
               simp [s1, s3, htake]
-            let t' : Nat := rfc.clock (l ++ []) now
+            let t' : Nat := rfc.clock (l ++ [tick]) now
             let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unsentReply t' a r bs (ipRefusalN f)
-            have ht'_ge : rfc.latest (l ++ []) ≤ t' := Nat.le_max_right _ _
-            have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [] ++ [ev]) := by
-              rw [List.append_nil] at ht'_ge ⊢
-              exact nonDecreasing_snoc cfgOf secret tolPpm cfg hnd rfl ht'_ge
-            have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [] ++ [ev]) =
+            have ht'_ge : rfc.latest (l ++ [tick]) ≤ t' := Nat.le_max_right _ _
+            have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [tick] ++ [ev]) :=
+              nonDecreasing_snoc cfgOf secret tolPpm cfg hndT rfl ht'_ge
+            have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [tick] ++ [ev]) =
                 some { replies := rest, aborts := [] } := by
-              rw [List.append_nil]
-              unfold TcpProtoSpec.HostCalls.owedState at hoq ⊢
-              rw [TcpProtoSpec.HostCalls.owedFrom_append, hoq]
+              unfold TcpProtoSpec.HostCalls.owedState at hoqT ⊢
+              rw [TcpProtoSpec.HostCalls.owedFrom_append, hoqT]
               simp [TcpProtoSpec.HostCalls.owedFrom, TcpProtoSpec.HostCalls.owedStep, ev]
-            have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [] ++ [ev]) = some [] := by
-              rw [List.append_nil]
-              unfold TcpProtoSpec.HostCalls.pendingReports at hprs ⊢
-              rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprs]; rfl
-            have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [] ++ [ev])) := by
-              rw [List.append_nil, TcpProtoSpec.HostCalls.toHostLog_append]
-              simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hnc
+            have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [tick] ++ [ev]) = some [] := by
+              unfold TcpProtoSpec.HostCalls.pendingReports at hprsT ⊢
+              rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprsT]; rfl
+            have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [tick] ++ [ev])) := by
+              rw [TcpProtoSpec.HostCalls.toHostLog_append]
+              simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hncT
             have hdown_ok : rd.down (.request hd.requested) (.reply a.destination a.source bs) := by
               refine ⟨?_, ?_, hrq_proto, ?_⟩
               · rw [hrq_src, ha_dest]
               · rw [hrq_dst, ha_src]
               · rw [hrq_len, hbs_eq, owedBytes_len]
-            have hk' : Kept rfc rd (l ++ [] ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) := by
-              rw [List.append_nil] at hnd' hoq' hprs' hnc' ⊢
-              exact kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
+            have hk' : Kept rfc rd (l ++ [tick] ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) := by
+              exact kept_step cfgOf secret tolPpm cfg hkT (allowedOf hnc' hoq' hprs' hnd')
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow, rd])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups])
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs]; exact hdown_ok)
             have hqm3 : QueueMatch lw cap s3 rest :=
               (hqm2.frame rfl rfl rfl)
+            have hs2c : s2.clock = s1.clock := TcpLayerTopClock.take_owed_clock mem s1 htake
             exact ⟨s3, [ev], huns,
               ⟨rest, hrows2 ▸ hcl', hrep2.trans (hsClk_rep.trans hrep_s),
-                Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc', hk'⟩,
+                Or.inl (hdef2.trans hclr), hqm3, hoq', hprs', hnd', hnc',
+                TcpLayerTopClock.clock_step rfc hclkT
+                  (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
+                hk'⟩,
               (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
               (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
-          · -- deferred: marks DEFERRED_OWED and records deferred_at := eff
-            let eff : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
-            let s3 : Tcp M Bf Rn Rw Ow :=
-              { s1 with prepared := .Nothing, deferred_mask := DEFERRED_OWED, deferred_at := eff }
-            have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
-                mem s1 now = ok s3 := by
-              simp only [TcpEffect.Tcp.layer_deferred_eq, TcpEffect.Tcp.deferred_chosen_eq]
-              rw [hs1_sc, bind_ok]
-              simp [s1, s3, eff, hset, lift]
-            have hqm3 : QueueMatch lw cap s3 (.reply a r bs :: rest) :=
-              (hqm1.frame rfl rfl rfl)
-            refine ⟨s3, [], hdef_call, ?_, (fun _ he => by cases he),
-              (fun _ => by simp only [List.append_nil]; exact recov hnc hoq hprs hnd _)⟩
-            simp only [List.append_nil]
-            exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
-              Or.inr ⟨rfl, hpos1⟩, hqm3, hoq, hprs, hnd, hnc, hk⟩
+          · -- deferred: below the clock's ceiling marks DEFERRED_OWED and records
+            -- deferred_at; at the ceiling drops the head, logged as `droppedReply`
+            have hs1_sc' : Tcp.step_clock mem s1 now = ok (TcpLayerStepClock.effNow s now, s1) := hs1_sc
+            have hp1 : s1.prepared = .Reset := rfl
+            by_cases hbelow : (TcpLayerStepClock.effNow s now).val < seq.FAR.val - 1
+            · have hlt : TcpLayerStepClock.effNow s now < 18446744073709551614#u64 := by
+                have hf := seq.FAR_val
+                show (TcpLayerStepClock.effNow s now).val < 18446744073709551614
+                omega
+              let s3 : Tcp M Bf Rn Rw Ow :=
+                { s1 with
+                  prepared := .Nothing, deferred_mask := DEFERRED_OWED,
+                  deferred_at := TcpLayerStepClock.effNow s now }
+              have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+                  mem s1 now = ok s3 := by
+                simp only [TcpEffect.Tcp.layer_deferred_eq, TcpEffect.Tcp.deferred_chosen_eq]
+                rw [hs1_sc', bind_ok]
+                simp only [uncurry_apply_pair, hp1, TcpLayerTopClock.far_sub_one_eq, bind_ok, hlt,
+                  ↓reduceIte]
+                simp [s1, s3, hset, lift]
+              have hqm3 : QueueMatch lw cap s3 (.reply a r bs :: rest) :=
+                (hqm1.frame rfl rfl rfl)
+              refine ⟨s3, [], hdef_call, ?_, (fun _ he => by cases he),
+                (fun _ => by simp only [List.append_nil]; exact recov hncT hoqT hprsT hndT _)⟩
+              simp only [List.append_nil]
+              exact ⟨.reply a r bs :: rest, hcl', hsClk_rep.trans hrep_s,
+                Or.inr ⟨rfl, hpos1⟩, hqm3, hoqT, hprsT, hndT, hncT, hclkT, hkT⟩
+            · have hge : ¬ TcpLayerStepClock.effNow s now < 18446744073709551614#u64 := by
+                have hf := seq.FAR_val
+                show ¬ (TcpLayerStepClock.effNow s now).val < 18446744073709551614
+                omega
+              obtain ⟨o', s2, htake, -, -, -, -, hqm2, hrows2, hrep2, hdef2⟩ :=
+                take_owed_pop_spec lw hqm1
+              have hs2c : s2.clock = s1.clock := TcpLayerTopClock.take_owed_clock mem s1 htake
+              have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
+                  mem s1 now = ok { s2 with prepared := .Nothing } := by
+                simp only [TcpEffect.Tcp.layer_deferred_eq, TcpEffect.Tcp.deferred_chosen_eq]
+                rw [hs1_sc', bind_ok]
+                simp only [uncurry_apply_pair, hp1, TcpLayerTopClock.far_sub_one_eq, bind_ok, hge,
+                  ↓reduceIte]
+                simp [htake]
+              -- the call's clock is the ceiling, the only time the spec drops a reply
+              have hceil : rfc.clock (l ++ [tick]) now = 18446744073709551614 :=
+                TcpLayerTopClock.clock_ceiling rfc hclkT hclock
+                  (by rw [hsClk_c]; exact Nat.le_trans (Nat.le_of_not_lt hbelow) (Nat.le_max_right _ _))
+              let t' : Nat := rfc.clock (l ++ [tick]) now
+              let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .droppedReply t'
+              have ht'_eq : t' = 18446744073709551614 := hceil
+              have ht'_ge : rfc.latest (l ++ [tick]) ≤ t' := Nat.le_max_right _ _
+              have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [tick] ++ [ev]) :=
+                nonDecreasing_snoc cfgOf secret tolPpm cfg hndT rfl ht'_ge
+              have hoq' : TcpProtoSpec.HostCalls.owedState (l ++ [tick] ++ [ev]) =
+                  some { replies := rest, aborts := [] } := by
+                unfold TcpProtoSpec.HostCalls.owedState at hoqT ⊢
+                rw [TcpProtoSpec.HostCalls.owedFrom_append, hoqT]
+                simp [TcpProtoSpec.HostCalls.owedFrom, TcpProtoSpec.HostCalls.owedStep, ev, ht'_eq]
+              have hprs' : TcpProtoSpec.HostCalls.pendingReports (l ++ [tick] ++ [ev]) = some [] := by
+                unfold TcpProtoSpec.HostCalls.pendingReports at hprsT ⊢
+                rw [TcpProtoSpec.HostCalls.pendingReportsFrom_append, hprsT]; rfl
+              have hnc' : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l ++ [tick] ++ [ev])) := by
+                rw [TcpProtoSpec.HostCalls.toHostLog_append]
+                simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hncT
+              have hk' : Kept rfc rd (l ++ [tick] ++ [ev]) h := by
+                have hk1 := kept_step cfgOf secret tolPpm cfg (xs := []) hkT
+                  (allowedOf hnc' hoq' hprs' hnd')
+                  (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow])
+                  (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.above, tookAbove])
+                  (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups])
+                  (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs])
+                rwa [List.append_nil] at hk1
+              exact ⟨{ s2 with prepared := .Nothing }, [ev], hdef_call,
+                ⟨rest, hrows2 ▸ hcl', hrep2.trans (hsClk_rep.trans hrep_s),
+                  Or.inl (hdef2.trans hclr), hqm2.frame rfl rfl rfl, hoq', hprs', hnd', hnc',
+                  TcpLayerTopClock.clock_step rfc hclkT
+                    (Nat.le_trans (Nat.le_of_eq (congrArg UScalar.val hs2c)) (Nat.le_max_right _ _)) rfl,
+                  hk'⟩,
+                (fun e' he' t'' ht'' => by rw [List.mem_singleton] at he'; subst he'; cases ht''; rfl),
+                (fun _ => recov hnc' hoq' hprs' hnd' _)⟩
     · -- unblocked
-      intro s l h ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      intro s l h ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
       rcases hdef_s with hdm0 | ⟨hdmo, hpos⟩
-      · refine ⟨s, ?_, q, hcl, hrep_s, Or.inl hdm0, hqm, hoq, hprs, hnd, hnc, hk⟩
+      · refine ⟨s, ?_, q, hcl, hrep_s, Or.inl hdm0, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
         show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked mem s = ok s
         simp only [TcpEffect.Tcp.layer_unblocked_eq]
         simp [hdm0]
@@ -1503,9 +1635,9 @@ theorem tcp_meets_rfc {Secret : Type}
           simp [s1, hdmo, hne0, hmor, lift]
         have hqm1 : QueueMatch lw cap s1 q :=
           (hqm.frame rfl rfl rfl)
-        exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hk⟩
+        exact ⟨s1, hunb, q, hcl, hrep_s, Or.inl rfl, hqm1, hoq, hprs, hnd, hnc, hclk, hk⟩
     · -- wake
-      intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _⟩
+      intro s l h ⟨q, hcl, _, hdef_s, hqm, hoq, hprs, hnd, hnc, _, _⟩
       have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
       by_cases hpos : s.owed_len > 0#usize
       · rcases hdef_s with hdm0 | ⟨hdmo, _⟩
@@ -1534,7 +1666,7 @@ theorem tcp_meets_rfc {Secret : Type}
     · -- progress
       refine ⟨fun _ => 0, fun s => s.owed_len.val, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · -- pull = .Taken impossible while reports_owed = false
-        intro s l h now s' ⟨_, _, hrep_s, _, _, _, _, _, _, _⟩ hpull
+        intro s l h now s' ⟨_, _, hrep_s, _, _, _, _, _, _, _, _⟩ hpull
         have hpull' : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
             mem s now = ok (.Nothing, s) := by
           simp only [TcpEffect.Tcp.takes_pull_eq]
@@ -1547,7 +1679,7 @@ theorem tcp_meets_rfc {Secret : Type}
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · intro _ _ _ _ _ _ _; exact Nat.le_refl 0
       · -- prepare = none ∧ pull = .Nothing ⇒ wake = seq.FAR = U64.max
-        intro s l h now s' s'' w ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _⟩ hprep _ hwake hne hclock
+        intro s l h now s' s'' w ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _, _⟩ hprep _ hwake hne hclock
         cases q with
         | nil =>
           have hlen0 : s.owed_len = 0#usize :=
@@ -1651,7 +1783,7 @@ theorem tcp_meets_rfc {Secret : Type}
           simp only [Result.ok.injEq, Prod.mk.injEq] at hprep0
           cases hprep0.1
       · -- emit strictly decreases owed_len
-        intro s l h now hd s' out s'' out' ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _⟩ hprep hout hemit
+        intro s l h now hd s' out s'' out' ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _, _⟩ hprep hout hemit
         cases q with
         | nil =>
           have hlen0 : s.owed_len = 0#usize :=
@@ -1751,7 +1883,7 @@ theorem tcp_meets_rfc {Secret : Type}
           dsimp only
           omega
       · -- unsent strictly decreases owed_len
-        intro s l h now hd s' f s'' ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _⟩ hprep hunsent
+        intro s l h now hd s' f s'' ⟨q, hcl, _, hdef_s, hqm, _, _, _, _, _, _⟩ hprep hunsent
         cases q with
         | nil =>
           have hlen0 : s.owed_len = 0#usize :=
