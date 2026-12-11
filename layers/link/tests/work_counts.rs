@@ -254,3 +254,63 @@ fn configured_control_calls_at_two_sizes() {
         );
     }
 }
+
+#[test]
+fn idle_public_views_and_release_at_two_sizes() {
+    use fictionet_core::layer::{Holds, Layer, Takes};
+
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let (wake, reads, writes) = count(|| link.wake());
+        assert_eq!((reads, writes), (0, 0));
+        let (held, reads, writes) = count(|| Takes::held(&link));
+        assert!(held.is_none());
+        assert_eq!((reads, writes), (0, 0));
+        assert_eq!(count(|| link.release(0, None)), ((), 0, 0));
+        assert_eq!(count(|| link.unblocked()), ((), 0, 0));
+        assert_eq!(count(|| link.wake()), (wake, 0, 0));
+    }
+}
+
+#[test]
+fn configured_bare_header_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::{Layer, Sending};
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let link = make_link(size);
+        let (result, reads, writes) = count(|| link.header(&request));
+        let Sending::Now(header) = result else {
+            panic!("a configured bare link can carry the datagram");
+        };
+        // The bare medium adds neither a header nor a minimum frame length.
+        assert_eq!((header.len, header.least), (0, 0));
+        assert_eq!((reads, writes), (0, 0));
+    }
+}
+
+#[test]
+fn configured_bare_wrap_preserves_the_unit_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        assert_eq!(count(|| link.want(0, &request)), ((), 0, 0));
+        let mut unit = [7; 64];
+        assert_eq!(count(|| link.wrap(0, &request, &mut unit)), ((), 0, 0));
+        assert_eq!(unit, [7; 64]);
+    }
+}
