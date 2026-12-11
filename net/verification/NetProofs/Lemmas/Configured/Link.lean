@@ -38,7 +38,6 @@ theorem configured_link {R MB : Usize}
     {addrs4 : Std.Array fictionet_layer_ip.Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     {Rel : List _root_.Link.Bytes → LinkLayerState.ArrayLink → List _root_.Link.Calls.Ev →
@@ -55,7 +54,7 @@ theorem configured_link {R MB : Usize}
       Took { st₀.ip.host with v4_len := 0#usize } (addrs4.val.take (min n4.val 8)) hf taken ∧
       Directed taken bs ∧
       Rel ((bs.take 4).map LinkLayerState.bytes4) st.link l h ∧ LinkDriven.CallsOnly h := by
-  obtain ⟨lastNow, linkNow, used, noAddr, room⟩ := start_link mtuLo mtuHi created
+  obtain ⟨lastNow, linkNow, used, noAddr, room⟩ := start_link mtuLo created
   rw [StackEffect.configure_eq] at configured
   obtain ⟨len4, count4, c1⟩ := Library.bind_ok_inv configured
   obtain ⟨len6, -, c2⟩ := Library.bind_ok_inv c1
