@@ -1,4 +1,5 @@
 import TcpWork.Calls.TcpOfferAfterTick
+import TcpWork.Keep.ShrinkWalk
 
 /-! # Work of `Tcp.offer`
 
@@ -45,9 +46,10 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
   bound_walk
   bound_prep
   all_goals (try subst_vars)
+  all_goals (try keep_state_subst)
   all_goals first
     | scalar_tac
     | row_work_close hRows hW hk
-    | exact TableWork.keeps hW (by table_chain hRows)
+    | exact TableWork.keeps hW (by table_chain hRows; all_goals (keep_unfold; omega))
 
 end fictionet_layer_tcp.Counted

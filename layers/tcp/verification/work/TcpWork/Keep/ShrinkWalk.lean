@@ -192,4 +192,51 @@ elab_rules : tactic
   | `(tactic| shrink_walk $h:ident [$lems,*]) => swElab h lems.getElems false
   | `(tactic| shrink_walk_dbg $h:ident [$lems,*]) => swElab h lems.getElems true
 
+/-- For each run of a `match` on a TCP state answering a pair whose first
+part is a state variable `x` (`let (x, b) ← match st with | X => pure (X, …)
+| …`), prove `x = st` and put `st` in place of `x`. -/
+elab "keep_state_subst" : tactic => do
+  let ds ← withMainContext do return (← getLCtx).decls.toList.filterMap id
+  let mut done := false
+  for d in ds do
+    if d.isImplementationDetail then continue
+    let found ← withMainContext do
+      let some t ← keepRunOf? d.type | return none
+      let some mapp ← matchMatcherApp? t | return none
+      let some discr := mapp.discrs[0]? | return none
+      unless (← whnfR (← inferType discr)).isConstOf `fictionet_layer_tcp.conn.State do
+        return none
+      let ty := (← instantiateMVars d.type).cleanupAnnotations
+      let some (_, _, rhs) := ty.eq? | return none
+      unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do return none
+      let pr := rhs.getArg! 1
+      unless pr.isAppOfArity ``Prod.mk 4 do return none
+      let a := pr.getArg! 2
+      unless a.isAppOfArity ``Prod.mk 4 do return none
+      let x := a.getArg! 2
+      unless x.isFVar do return none
+      return some (x, discr)
+    let some (x, discr) := found | continue
+    let s ← saveState
+    try
+      withMainContext do
+        let h := mkIdent (← mkFreshUserName `ks_h)
+        let g ← getMainGoal
+        replaceMainGoal [← g.rename d.fvarId h.getId]
+        let xS ← Term.exprToSyntax x
+        let dS ← Term.exprToSyntax discr
+        let e := mkIdent (← mkFreshUserName `ks_e)
+        evalTactic (← `(tactic| have $e:ident : $xS = $dS := by
+          split at $h:ident <;>
+            (obtain ⟨ks_v, -⟩ := _root_.Counted.run_pure_value_ok $h:ident
+             simp only [Prod.mk.injEq] at ks_v
+             first
+               | (obtain ⟨⟨rfl, -⟩, -⟩ := ks_v; exact Eq.symm ‹_›)
+               | (obtain ⟨rfl, -⟩ := ks_v; exact Eq.symm ‹_›)
+               | simp at ks_v)))
+        evalTactic (← `(tactic| subst $e:ident))
+      done := true
+    catch _ => s.restore
+  unless done do throwError "keep_state_subst: no state match"
+
 end Counted
