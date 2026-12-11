@@ -76,6 +76,14 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
       let v := mkIdent (Name.mkSimple s!"sw_v{n}")
       evalTactic (← `(tactic| obtain ⟨$v:ident, $part:ident, $h:ident⟩ :=
         Library.bind_ok_inv $h:ident))
+      if dbg then
+        withMainContext do
+          for d' in (← getLCtx) do
+            if d'.isImplementationDetail then continue
+            let nm := d'.userName.eraseMacroScopes.toString
+            if nm.startsWith "sw_" then
+              IO.eprintln s!"  after: {d'.userName} : {(toString (← ppExpr (← instantiateMVars d'.type))).take 300}"
+          IO.eprintln s!"  bind head {lhs.getAppFn} args {lhs.getAppNumArgs} m {(toString (← ppExpr m)).take 200} α {(toString (← ppExpr α)).take 100}"
       let isUncurry ← withMainContext do
         let some d' := (← getLCtx).findFromUserName? c | return false
         let some l' ← swLhs? d'.type | return false
