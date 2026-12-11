@@ -10,11 +10,13 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem defer_tcp_eth_eq
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
   fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (now : Std.U64) :
     tx.Stack.defer_tcp_eth fictionet_layer_tcpmemoryMemoryInst self tcp now =
