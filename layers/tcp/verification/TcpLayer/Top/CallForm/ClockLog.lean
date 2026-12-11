@@ -74,7 +74,7 @@ theorem owe_none_clock (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (tos : U8) (hl
     (h : Tcp.owe_with_ts mem s ends .None tos hl tp tv te = ok s') : s'.clock = s.clock := by
   rw [TcpEffect.Tcp.owe_with_ts_eq] at h
   simp only [TcpEffect.Tcp.replyAdvises, Bool.false_eq_true, ↓reduceIte] at h
-  cases h
+  obtain rfl := Library.ok_inj h
   rfl
 
 /-- Taking an owed reply keeps the clock. -/
