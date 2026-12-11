@@ -14,6 +14,8 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 /-- IPv4 source address passed by `Stack.udp_max_sizes` to `Ip.max_sizes4`. -/
 def local4Of (loc : fictionet_core.addresses.Address) : U32 :=
   match loc with
@@ -22,9 +24,9 @@ def local4Of (loc : fictionet_core.addresses.Address) : U32 :=
 
 /-- `Stack.udp_max_sizes` for an IPv4 remote address reads its send size from
 `Ip.max_sizes4`. -/
-theorem udp_max_sizes_v4_of_ip (s : Stack) (loc : fictionet_core.addresses.Address)
+theorem udp_max_sizes_v4_of_ip (s : Stack R MB) (loc : fictionet_core.addresses.Address)
     (d : Array U8 4#usize) (tos : U8) (recv send : U32)
-    (hmax : Ip.max_sizes4 stackMem s.ip s.last_now
+    (hmax : Ip.max_sizes4 (stackMem R MB) s.ip s.last_now
       (local4Of loc, core.num.U32.from_be_bytes d, tos) = ok (recv, send)) :
     ∃ rSz sSz : Usize,
       Stack.udp_max_sizes s loc (.V4 d) tos = ok (rSz, sSz) ∧
@@ -48,9 +50,9 @@ theorem udp_max_sizes_v4_of_ip (s : Stack) (loc : fictionet_core.addresses.Addre
 
 /-- `Stack.udp_max_sizes` for an IPv6 remote address reads its send size from
 `Ip.max_sizes6`. -/
-theorem udp_max_sizes_v6_of_ip (s : Stack) (loc : fictionet_core.addresses.Address)
+theorem udp_max_sizes_v6_of_ip (s : Stack R MB) (loc : fictionet_core.addresses.Address)
     (d : Array U8 16#usize) (tos : U8) (recv send : U32)
-    (hmax : Ip.max_sizes6 stackMem s.ip (core.num.U128.from_be_bytes d) = ok (recv, send)) :
+    (hmax : Ip.max_sizes6 (stackMem R MB) s.ip (core.num.U128.from_be_bytes d) = ok (recv, send)) :
     ∃ rSz sSz : Usize,
       Stack.udp_max_sizes s loc (.V6 d) tos = ok (rSz, sSz) ∧
       rSz.val = recv.val ∧ sSz.val = send.val := by
@@ -67,11 +69,11 @@ below the current limit lowers `Stack.udp_max_sizes` while elapsed time stays
 below `expiry4`, and `Stack.advance_clock` at or past `eff + expiry4` restores
 the link MTU in `Stack.udp_max_sizes`. -/
 theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
-    (s : Stack) (upper upper1 : U) (now tHold tExp : U64)
+    (s : Stack R MB) (upper upper1 : U) (now tHold tExp : U64)
     (t : fictionet_interface_datagrams.TooBig)
     (d : Array U8 4#usize) (total headerLen : U16)
     (loc : fictionet_core.addresses.Address) (tos : U8)
-    (hinv : IpLayerPmtu.PmtuInv stackMem s.ip)
+    (hinv : IpLayerPmtu.PmtuInv (stackMem R MB) s.ip)
     (hpos : 0 < s.ip.host.path_mtu_entries.1.val)
     (hsome : inst.too_big_taken upper = ok (some t, upper1))
     (hd : t.destination = .V4 d)
@@ -94,9 +96,9 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
     let mtu := core.cmp.impls.OrdU16.max (UScalar.cast .U16 t.mtu) 68#u16
     ∃ ip1 entries0 entries1 sHold nHold sExp nExp rHold sHoldSz rExp sExpSz,
       fictionet_stack.error_taken inst s.ip upper now = ok (ip1, upper1) ∧
-      IpLayerPmtu.PmtuInv stackMem ip1 ∧
-      IpLayerPmtu.Pmtu4View stackMem s.ip.host entries0 ∧
-      IpLayerPmtu.Pmtu4View stackMem ip1.host entries1 ∧
+      IpLayerPmtu.PmtuInv (stackMem R MB) ip1 ∧
+      IpLayerPmtu.Pmtu4View (stackMem R MB) s.ip.host entries0 ∧
+      IpLayerPmtu.Pmtu4View (stackMem R MB) ip1.host entries1 ∧
       (mtu.val < (IpLayerPmtu.ipv4CacheAt entries0 s.ip.host.path_mtu_entries.1.val
           ip1.host.now s.ip.host.config.path_mtu_expiry_ms.1).limit
           s.ip.host.config.mtu.val dst.bv →
@@ -109,7 +111,7 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
   dsimp only
   let dst := core.num.U32.from_be_bytes d
   let mtu := core.cmp.impls.OrdU16.max (UScalar.cast .U16 t.mtu) 68#u16
-  obtain ⟨eff, h1, htick⟩ := IpLayerHost.host_tick_val stackMem s.ip.host now
+  obtain ⟨eff, h1, htick⟩ := IpLayerHost.host_tick_val (stackMem R MB) s.ip.host now
   have hh1 := htick.host_eq
   subst hh1
   have heffLt : eff.val < U64.max := by
@@ -123,24 +125,24 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
     · have : 68 < (UScalar.cast .U16 t.mtu : U16).val := h; omega
     · decide
   obtain ⟨entries0, view0, bounds0⟩ := hinv.pmtu4
-  obtain ⟨out, entries1, post⟩ := IpLayerPmtu.lower_pmtu4_observed stackMem hinv.memLaws
+  obtain ⟨out, entries1, post⟩ := IpLayerPmtu.lower_pmtu4_observed (stackMem R MB) hinv.memLaws
     { s.ip.host with now := eff } dst mtu s.ip.host.config.mtu.val
     (by have := hinv.mtuLo; omega) hinv.mtuHi hinv.payload4 hmtuFloor hexp4Pos entries0 view0 bounds0
-  let ip1 : StackIp := { s.ip with host := out }
-  have hptb : Ip.path_too_big stackMem s.ip now t = ok ip1 := by
+  let ip1 : StackIp R MB := { s.ip with host := out }
+  have hptb : Ip.path_too_big (stackMem R MB) s.ip now t = ok ip1 := by
     unfold Ip.path_too_big
     rw [htick.run, bind_ok, hd]
     change Std.bind (lift (core.num.U32.from_be_bytes d)) (fun i => do
-      let h2 ← v4.lower_path stackMem { s.ip.host with now := eff } i t
+      let h2 ← v4.lower_path (stackMem R MB) { s.ip.host with now := eff } i t
       ok { s.ip with host := h2 }) = ok ip1
     rw [lift, bind_ok,
-      IpLayerV4.lower_path_announced_eq stackMem { s.ip.host with now := eff } dst t
+      IpLayerV4.lower_path_announced_eq (stackMem R MB) { s.ip.host with now := eff } dst t
         total headerLen huni hq hgt68 hgthdr hnonzero hless,
       post.run, bind_ok]
   have hnow1 : out.now = eff := by rw [post.frame]
   have hcfg1 : out.config = s.ip.host.config := by rw [post.frame]
   have hcnt1 : out.path_mtu_entries.1 = s.ip.host.path_mtu_entries.1 := by rw [post.frame]
-  have hinv1 : IpLayerPmtu.PmtuInv stackMem ip1 := by
+  have hinv1 : IpLayerPmtu.PmtuInv (stackMem R MB) ip1 := by
     refine
       { memLaws := hinv.memLaws
         mtuLo := by dsimp only [ip1]; rw [post.frame]; exact hinv.mtuLo
@@ -154,13 +156,13 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
         pmtu4 := ⟨entries1, post.view, by simpa only [ip1, hcfg1] using post.bounds⟩
         pmtu6 := by dsimp only [ip1]; rw [post.frame]; exact hinv.pmtu6 }
   have het := error_taken_some inst s.ip ip1 upper upper1 now t hsome hptb
-  let s1 : Stack := { s with ip := ip1, last_now := now }
+  let s1 : Stack R MB := { s with ip := ip1, last_now := now }
   obtain ⟨hHold, hclkHold, hHoldFrame, _, hHoldActive⟩ := StackClock.advance_clock_spec s1 tHold
   let nHold := StackClock.maxU64 tHold now
-  let sHold : Stack := { s1 with last_now := nHold, ip := { ip1 with host := hHold } }
+  let sHold : Stack R MB := { s1 with last_now := nHold, ip := { ip1 with host := hHold } }
   obtain ⟨hExp, hclkExp, hExpFrame, _, hExpActive⟩ := StackClock.advance_clock_spec sHold tExp
   let nExp := StackClock.maxU64 tExp nHold
-  let sExp : Stack := { sHold with last_now := nExp, ip := { sHold.ip with host := hExp } }
+  let sExp : Stack R MB := { sHold with last_now := nExp, ip := { sHold.ip with host := hExp } }
   let src : U32 := local4Of loc
   by_cases hlt :
       mtu.val < (IpLayerPmtu.ipv4CacheAt entries0 s.ip.host.path_mtu_entries.1.val
@@ -198,12 +200,12 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
           have : ¬ tHold.val < now.val := h; omega
         simp [h, Nat.max_eq_left hge']
     have hHoldLt : hHold.now.val < U64.max := by rw [hHoldNowVal]; omega
-    have hinvHold : IpLayerPmtu.PmtuInv stackMem sHold.ip := by
-      change IpLayerPmtu.PmtuInv stackMem { ip1 with host := hHold }
+    have hinvHold : IpLayerPmtu.PmtuInv (stackMem R MB) sHold.ip := by
+      change IpLayerPmtu.PmtuInv (stackMem R MB) { ip1 with host := hHold }
       rw [hHoldFrame]
       exact hinv1.withNow hHold.now hHoldLt
-    have viewHold : IpLayerPmtu.Pmtu4View stackMem sHold.ip.host entries1 := by
-      change IpLayerPmtu.Pmtu4View stackMem hHold entries1
+    have viewHold : IpLayerPmtu.Pmtu4View (stackMem R MB) sHold.ip.host entries1 := by
+      change IpLayerPmtu.Pmtu4View (stackMem R MB) hHold entries1
       rw [hHoldFrame]
       exact post.view
     have hcntH : sHold.ip.host.path_mtu_entries.1 = s.ip.host.path_mtu_entries.1 := by
@@ -211,7 +213,7 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
     have hcfgH : sHold.ip.host.config = s.ip.host.config := by
       change hHold.config = _; rw [hHoldFrame, hcfg1]
     obtain ⟨ansHold, hmsHold, _, hsendHold⟩ :=
-      IpLayerPmtu.max_sizes4_native stackMem sHold.ip sHold.last_now (src, dst, tos)
+      IpLayerPmtu.max_sizes4_native (stackMem R MB) sHold.ip sHold.last_now (src, dst, tos)
         hinvHold.mtuLo hinvHold.mtuHi hinvHold.payload4 entries1 viewHold
     have hholdProp : IpLayerPmtu.holds4
         (IpLayerPmtu.pathSlot4 entries1 sHold.ip.host.path_mtu_entries.1.val dst)
@@ -240,12 +242,12 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
       · have hlt' : tExp.val < nHold.val := h; simp [h]; omega
       · simp [h]
     have hExpLt : hExp.now.val < U64.max := by rw [hExpNowVal]; have := hinvHold.nowBelowMax; omega
-    have hinvExp : IpLayerPmtu.PmtuInv stackMem sExp.ip := by
-      change IpLayerPmtu.PmtuInv stackMem { sHold.ip with host := hExp }
+    have hinvExp : IpLayerPmtu.PmtuInv (stackMem R MB) sExp.ip := by
+      change IpLayerPmtu.PmtuInv (stackMem R MB) { sHold.ip with host := hExp }
       rw [hExpFrame]
       exact hinvHold.withNow hExp.now hExpLt
-    have viewExp : IpLayerPmtu.Pmtu4View stackMem sExp.ip.host entries1 := by
-      change IpLayerPmtu.Pmtu4View stackMem hExp entries1
+    have viewExp : IpLayerPmtu.Pmtu4View (stackMem R MB) sExp.ip.host entries1 := by
+      change IpLayerPmtu.Pmtu4View (stackMem R MB) hExp entries1
       rw [hExpFrame]
       exact viewHold
     have hcntE : sExp.ip.host.path_mtu_entries.1 = s.ip.host.path_mtu_entries.1 := by
@@ -253,7 +255,7 @@ theorem stack_error_taken_v4_clock_and_sizing {U : Type _} (inst : Upper U)
     have hcfgE : sExp.ip.host.config = s.ip.host.config := by
       change hExp.config = _; rw [hExpFrame, hcfgH]
     obtain ⟨ansExp, hmsExp, _, hsendExp⟩ :=
-      IpLayerPmtu.max_sizes4_native stackMem sExp.ip sExp.last_now (src, dst, tos)
+      IpLayerPmtu.max_sizes4_native (stackMem R MB) sExp.ip sExp.last_now (src, dst, tos)
         hinvExp.mtuLo hinvExp.mtuHi hinvExp.payload4 entries1 viewExp
     have hnotHoldExp : ¬ IpLayerPmtu.holds4
         (IpLayerPmtu.pathSlot4 entries1 sExp.ip.host.path_mtu_entries.1.val dst)
@@ -282,11 +284,11 @@ current estimate) lowers `Stack.udp_max_sizes` while elapsed time stays below
 `expiry6`, and `Stack.advance_clock` at or past `eff + expiry6` restores the
 link MTU in `Stack.udp_max_sizes`. -/
 theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
-    (s : Stack) (upper upper1 : U) (now tHold tExp : U64)
+    (s : Stack R MB) (upper upper1 : U) (now tHold tExp : U64)
     (t : fictionet_interface_datagrams.TooBig)
     (d : Array U8 16#usize)
     (loc : fictionet_core.addresses.Address) (tos : U8)
-    (hinv : IpLayerPmtu.PmtuInv stackMem s.ip)
+    (hinv : IpLayerPmtu.PmtuInv (stackMem R MB) s.ip)
     (hpos : 0 < s.ip.host.path_mtu_entries.2.val)
     (hsome : inst.too_big_taken upper = ok (some t, upper1))
     (hd : t.destination = .V6 d)
@@ -302,9 +304,9 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
     let dst := core.num.U128.from_be_bytes d
     ∃ ip1 entries0 entries1 sHold nHold sExp nExp rHold sHoldSz rExp sExpSz,
       fictionet_stack.error_taken inst s.ip upper now = ok (ip1, upper1) ∧
-      IpLayerPmtu.PmtuInv stackMem ip1 ∧
-      IpLayerPmtu.Pmtu6View stackMem s.ip.host entries0 ∧
-      IpLayerPmtu.Pmtu6View stackMem ip1.host entries1 ∧
+      IpLayerPmtu.PmtuInv (stackMem R MB) ip1 ∧
+      IpLayerPmtu.Pmtu6View (stackMem R MB) s.ip.host entries0 ∧
+      IpLayerPmtu.Pmtu6View (stackMem R MB) ip1.host entries1 ∧
       (t.mtu.val < IpLayerPmtu.activeEstimate6 s.ip.host entries0 ip1.host.now dst →
        Stack.advance_clock { s with ip := ip1, last_now := now } tHold = ok (nHold, sHold) ∧
        Stack.udp_max_sizes sHold loc (.V6 d) tos = ok (rHold, sHoldSz) ∧
@@ -315,13 +317,13 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
   dsimp only
   let dst := core.num.U128.from_be_bytes d
   obtain ⟨ip1, entries0, entries1, hptb, hinv1, view0, view1, hnow1, _, hlow1, _, _, _⟩ :=
-    IpLayerPmtu.ip_path_too_big_v6_spec stackMem s.ip hinv now t d hd
+    IpLayerPmtu.ip_path_too_big_v6_spec (stackMem R MB) s.ip hinv now t d hd
   have hframe1 : ip1 = { s.ip with
       host := { s.ip.host with
         now := ip1.host.now, pmtu6 := ip1.host.pmtu6, has_pmtu6 := ip1.host.has_pmtu6 } } := by
     unfold Ip.path_too_big at hptb
     obtain ⟨⟨eff0, h0⟩, htick, hrest⟩ := Library.bind_ok_inv hptb
-    obtain ⟨eff, h1, htpost⟩ := IpLayerHost.host_tick_val stackMem s.ip.host now
+    obtain ⟨eff, h1, htpost⟩ := IpLayerHost.host_tick_val (stackMem R MB) s.ip.host now
     rw [htpost.run, Result.ok.injEq, Prod.mk.injEq] at htick
     obtain ⟨rfl, rfl⟩ := htick
     rw [htpost.host_eq, hd] at hrest
@@ -334,7 +336,7 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
     obtain ⟨h2, htb, hok⟩ := Library.bind_ok_inv hrest
     obtain rfl := Result.ok_injective hok
     have hmtu32 : s.ip.host.config.mtu.val < 2 ^ 32 := by have := hinv.mtuHi; omega
-    obtain ⟨out, _, post⟩ := IpLayerPmtu.too_big6_spec stackMem hinv.memLaws
+    obtain ⟨out, _, post⟩ := IpLayerPmtu.too_big6_spec (stackMem R MB) hinv.memLaws
       { s.ip.host with now := eff } eff dst t.mtu hmtu32 hpos entries0 view0
     rw [post.run, Result.ok.injEq] at htb
     have hf := post.frame
@@ -346,13 +348,13 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
   have hcnt1 : ip1.host.path_mtu_entries.2 = s.ip.host.path_mtu_entries.2 := by rw [hframe1]
   have hpmax1 : ip1.host.payload_max.2 = s.ip.host.payload_max.2 := by rw [hframe1]
   have het := error_taken_some inst s.ip ip1 upper upper1 now t hsome hptb
-  let s1 : Stack := { s with ip := ip1, last_now := now }
+  let s1 : Stack R MB := { s with ip := ip1, last_now := now }
   obtain ⟨hHold, hclkHold, hHoldFrame, _, hHoldActive⟩ := StackClock.advance_clock_spec s1 tHold
   let nHold := StackClock.maxU64 tHold now
-  let sHold : Stack := { s1 with last_now := nHold, ip := { ip1 with host := hHold } }
+  let sHold : Stack R MB := { s1 with last_now := nHold, ip := { ip1 with host := hHold } }
   obtain ⟨hExp, hclkExp, hExpFrame, _, hExpActive⟩ := StackClock.advance_clock_spec sHold tExp
   let nExp := StackClock.maxU64 tExp nHold
-  let sExp : Stack := { sHold with last_now := nExp, ip := { sHold.ip with host := hExp } }
+  let sExp : Stack R MB := { sHold with last_now := nExp, ip := { sHold.ip with host := hExp } }
   by_cases hlt : t.mtu.val < IpLayerPmtu.activeEstimate6 s.ip.host entries0 ip1.host.now dst
   · obtain ⟨hhas1, htbl1⟩ := hlow1 h1280 hpos hlt
     have hidxLt : dst.val % s.ip.host.path_mtu_entries.2.val <
@@ -376,15 +378,15 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
         simp [h, Nat.max_eq_left hge']
     have hHoldLt : hHold.now.val < U64.max := by
       rw [hHoldNowVal]; have := hinv1.nowBelowMax; omega
-    have hinvHold : IpLayerPmtu.PmtuInv stackMem sHold.ip := by
-      change IpLayerPmtu.PmtuInv stackMem { ip1 with host := hHold }
+    have hinvHold : IpLayerPmtu.PmtuInv (stackMem R MB) sHold.ip := by
+      change IpLayerPmtu.PmtuInv (stackMem R MB) { ip1 with host := hHold }
       rw [hHoldFrame]
       exact hinv1.withNow hHold.now hHoldLt
-    have viewHold : IpLayerPmtu.Pmtu6View stackMem sHold.ip.host entries1 := by
-      change IpLayerPmtu.Pmtu6View stackMem hHold entries1
+    have viewHold : IpLayerPmtu.Pmtu6View (stackMem R MB) sHold.ip.host entries1 := by
+      change IpLayerPmtu.Pmtu6View (stackMem R MB) hHold entries1
       rw [hHoldFrame]
       exact view1
-    obtain ⟨pHold, hpHold, hpHoldVal⟩ := IpLayerPmtu.payload_max6_native stackMem sHold.ip.host entries1 viewHold dst
+    obtain ⟨pHold, hpHold, hpHoldVal⟩ := IpLayerPmtu.payload_max6_native (stackMem R MB) sHold.ip.host entries1 viewHold dst
     have hcntH : sHold.ip.host.path_mtu_entries.2 = s.ip.host.path_mtu_entries.2 := by
       change hHold.path_mtu_entries.2 = _; rw [hHoldFrame, hcnt1]
     have hcfgH : sHold.ip.host.config = s.ip.host.config := by
@@ -403,7 +405,7 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
     rw [ite_eq_left hholdProp, hcntH, hslot1, hpmaxH] at hpHoldVal
     dsimp only at hpHoldVal
     obtain ⟨recvHold, hmsHold⟩ :=
-      IpLayerPmtu.max_sizes6_of_payload_max6 stackMem sHold.ip dst pHold hinvHold.reasmDataBound hpHold
+      IpLayerPmtu.max_sizes6_of_payload_max6 (stackMem R MB) sHold.ip dst pHold hinvHold.reasmDataBound hpHold
     obtain ⟨rHold, sHoldSz, hudpHold, _, hsHoldVal⟩ :=
       udp_max_sizes_v6_of_ip sHold loc d tos recvHold pHold hmsHold
     have hExpActive' : (sHold.ip.host.has_pmtu4 || sHold.ip.host.has_pmtu6) = true := by
@@ -419,15 +421,15 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
       · simp [h]
     have hExpLt : hExp.now.val < U64.max := by
       rw [hExpNowVal]; have := hinvHold.nowBelowMax; omega
-    have hinvExp : IpLayerPmtu.PmtuInv stackMem sExp.ip := by
-      change IpLayerPmtu.PmtuInv stackMem { sHold.ip with host := hExp }
+    have hinvExp : IpLayerPmtu.PmtuInv (stackMem R MB) sExp.ip := by
+      change IpLayerPmtu.PmtuInv (stackMem R MB) { sHold.ip with host := hExp }
       rw [hExpFrame]
       exact hinvHold.withNow hExp.now hExpLt
-    have viewExp : IpLayerPmtu.Pmtu6View stackMem sExp.ip.host entries1 := by
-      change IpLayerPmtu.Pmtu6View stackMem hExp entries1
+    have viewExp : IpLayerPmtu.Pmtu6View (stackMem R MB) sExp.ip.host entries1 := by
+      change IpLayerPmtu.Pmtu6View (stackMem R MB) hExp entries1
       rw [hExpFrame]
       exact viewHold
-    obtain ⟨pExp, hpExp, hpExpVal⟩ := IpLayerPmtu.payload_max6_native stackMem sExp.ip.host entries1 viewExp dst
+    obtain ⟨pExp, hpExp, hpExpVal⟩ := IpLayerPmtu.payload_max6_native (stackMem R MB) sExp.ip.host entries1 viewExp dst
     have hcntE : sExp.ip.host.path_mtu_entries.2 = s.ip.host.path_mtu_entries.2 := by
       change hExp.path_mtu_entries.2 = _; rw [hExpFrame, hcntH]
     have hcfgE : sExp.ip.host.config = s.ip.host.config := by
@@ -449,7 +451,7 @@ theorem stack_error_taken_v6_clock_and_sizing {U : Type _} (inst : Upper U)
       omega
     rw [ite_eq_right hnotHoldExp, hpmaxE] at hpExpVal
     obtain ⟨recvExp, hmsExp⟩ :=
-      IpLayerPmtu.max_sizes6_of_payload_max6 stackMem sExp.ip dst pExp hinvExp.reasmDataBound hpExp
+      IpLayerPmtu.max_sizes6_of_payload_max6 (stackMem R MB) sExp.ip dst pExp hinvExp.reasmDataBound hpExp
     obtain ⟨rExp, sExpSz, hudpExp, _, hsExpVal⟩ :=
       udp_max_sizes_v6_of_ip sExp loc d tos recvExp pExp hmsExp
     refine ⟨ip1, entries0, entries1, sHold, nHold, sExp, nExp, rHold, sHoldSz, rExp, sExpSz,

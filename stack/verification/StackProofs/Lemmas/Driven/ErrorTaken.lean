@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₂ E₃ Q₁ A₁ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type} {B₂ U₂ W₂ D₂ : Type}
   {tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow}
@@ -49,18 +51,18 @@ variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
   {rd₂ : Reading B₂ U₂ W₂ D₂ (Took ToIp Refusal) (Told IpUp A₂ Refusal)
       (Asked IpReq (fictionet_core.layer.PairRefusal IpUp Unreachable) Q₂)
       (Item LinkReq fictionet_interface_packets.Taken)}
-  {ipApi : Api IpState Q₂ A₂} {b₂ : Nat} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {b₂ : Nat} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
   {bk₂ : Unreachable → IpUp → Prop} {sz₁ : LinkReq → Nat → Prop} {sz₂ : IpReq → Nat → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
 
 /-- IP's `path_too_big` at `T`, as the API call: returns, keeps IP related,
 its log grown by events at its clock at `T`. -/
 theorem path_too_big_keeps
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (ptb : PathTooBigCall ipApi) {ip : IpState} {g₂ l₂ : List E₂} {T : U64}
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (ptb : PathTooBigCall ipApi) {ip : (IpState R MB)} {g₂ l₂ : List E₂} {T : U64}
     {h₂ : List (IpEv Q₂ A₂)} (i₂ : Rel₂ ip l₂ h₂) (t₂ : Stamped r₂ g₂ T l₂)
     (t : fictionet_interface_datagrams.TooBig) :
-    ∃ ip' l₂', fictionet_layer_ip.Ip.path_too_big StackEffect.stackMem ip T t = ok ip' ∧
+    ∃ ip' l₂', fictionet_layer_ip.Ip.path_too_big (StackEffect.stackMem R MB) ip T t = ok ip' ∧
       Rel₂ ip' l₂' (h₂ ++ [.above (.call (ptb.q t)), .up (.answer (ptb.x t))]) ∧
       Stamped r₂ g₂ T l₂' := by
   obtain ⟨x, ip'', es, run, i₂', at', on⟩ := m₂.call T (ptb.q t) (ptb.admits ip t) i₂
@@ -74,10 +76,10 @@ at `T` and TCP related, `error_taken` at `T` returns; IP's log grows by the
 path call's events (or none), its calls in IP's log alone; TCP stays related
 at the same log; UDP and the device MTU are kept. -/
 theorem error_taken_keeps
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (ptb : PathTooBigCall ipApi) (ko : IpKeepsOwn)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (ptb : PathTooBigCall ipApi) (ko : (IpKeepsOwn R MB))
     {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) {ip : IpState}
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) {ip : (IpState R MB)}
     {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {g₂ l₂ : List E₂} {T : U64}
     {h₂ : List (IpEv Q₂ A₂)} {l₃ : List E₃} {h₃ : List (TcpEv Q₃ X₃)}
     (i₂ : Rel₂ ip l₂ h₂) (t₂ : Stamped r₂ g₂ T l₂) (i₃ : Rel₃ up.tcp l₃ h₃) :
@@ -98,7 +100,7 @@ theorem error_taken_keeps
       eudp, i₃', i₂', t₂', ko.path_too_big _ _ _ _ ptbr, fun j => j.ipCall _ _⟩
 
 /-- `error_taken` keeps what `Own` reads of IP. -/
-theorem error_taken_own (ko : IpKeepsOwn) {ip ip' : IpState}
+theorem error_taken_own (ko : (IpKeepsOwn R MB)) {ip ip' : (IpState R MB)}
     {up up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {T : U64}
     (h : error_taken (transportsUpper tmem umem) ip up T = ok (ip', up')) : IpOwnKept ip ip' T := by
   unfold error_taken at h
