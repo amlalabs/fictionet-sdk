@@ -30,6 +30,8 @@ local notation "LKM" =>
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 private theorem slice_is_empty_eq (s : Slice U8) :
     core.slice.Slice.is_empty s = ok (decide (Slice.len s = 0#usize)) := by
   unfold core.slice.Slice.is_empty
@@ -66,7 +68,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -77,7 +79,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -87,18 +89,18 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`deliverIp` keeps the relation**, on a bare IP link. -/
 theorem deliver_ip_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
     (nr₁ : NeverRefused linkTakes Rel₁)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     (lk : LinkKeepsOwn) (drain : DrainLinkUpKeeps r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (at₃ : TcpAt tcpTakes tmem s.up.device_ip_mtu)
     (hmed : s.stack.link.medium = .Ip)
-    {frame : Slice U8} {st' : Stack} {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
+    {frame : Slice U8} {st' : Stack R MB} {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (hc : Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok (st', up')) :
     ∃ H', StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g s.stack.last_now ⟨st', up'⟩ H' ∧
       Crossed (.took false frame) H H' := by
@@ -194,15 +196,15 @@ theorem deliver_ip_keeps
 /-- **`deliverIp` returns** from a related state, on any frame. -/
 theorem deliver_ip_returns
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
     (nr₁ : NeverRefused linkTakes Rel₁)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
     (lk : LinkKeepsOwn) (drain : DrainLinkUpKeeps r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (at₃ : TcpAt tcpTakes tmem s.up.device_ip_mtu)
     (frame : Slice U8) :
     ∃ r, Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok r := by
