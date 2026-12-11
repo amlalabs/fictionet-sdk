@@ -51,16 +51,16 @@ private theorem no_addrs6 : (Array.to_slice (Std.Array.empty Cidr6)).val = [] :=
 
 /-- IP after an accepted `Stack::configure` on a new stack, given the three
 link facts. -/
-theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
-    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+theorem ip_of_run {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
+    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
+    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize} {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize}
-    {routing : Routing} {ip0 : NetTopCore.ArrayIp}
-    {len4 len6 : Usize} {l1 : NetTopCore.ArrayLink} {host : StackHost} {l2 : NetTopCore.ArrayLink}
+    {routing : Routing} {ip0 : NetTopCore.ArrayIp R MB}
+    {len4 len6 : Usize} {l1 : NetTopCore.ArrayLink} {host : StackHost R MB} {l2 : NetTopCore.ArrayLink}
     {bcasts : Std.Array U32 4#usize} {count : Usize} {s2 : Slice U32} {l3 l4 l5 : NetTopCore.ArrayLink}
-    {host1 : StackHost} {i45 : NetTopCore.ArrayIp} {self1 self2 : Stack}
+    {host1 : StackHost R MB} {i45 : NetTopCore.ArrayIp R MB} {self1 self2 : Stack R MB}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (start : StartIp medium address mtu loopback sources st₀ ip0)
+    (start : StartIp medium address mtu loopback sources st₀ ip0 limits)
     (run : ConfigureRun st₀ addrs4 n4 addrs6 n6 routing st len4 len6 l1 host l2 bcasts count s2
       l3 l4 l5 host1 i45 self1 self2)
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize)
@@ -70,9 +70,10 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
       ok (some (.Assigned r)) → 1280 ≤ mtu.val)
     (drained : self2.ip = self1.ip) :
     ∃ s4 s6 : Slice _, s4.val = held4 st ∧ s6.val = held6 st ∧
-      Ip.build NetTopCore.IpMem
+      StackDifftest.configuredIpLimits R MB = ok limits ∧
+      Ip.build (NetTopCore.IpMem R MB)
         (stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6)
-        NetTopCore.stackIpLimits NetTopCore.stackIpArenas s4 s6
+        limits (NetTopCore.stackIpArenas R MB) s4 s6
         (NetTopCore.emptySlice U32) (NetTopCore.emptySlice U128) = ok (some st.ip) := by
   have loop1 := run.loop1
   have routes := run.routes
@@ -137,8 +138,8 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
   have bound6 : (held6 st).length ≤ Usize.max := by
     rw [held6eq, ← hl6]
     exact take_length_le_max v6f n6f.val
-  refine ⟨Slice.from (held4 st) bound4, Slice.from (held6 st) bound6, Slice.from_val _ _,
-    Slice.from_val _ _, ?_⟩
+  refine ⟨Slice.from (held4 st) bound4, Slice.from (held6 st) bound6, ?_⟩
+  refine And.intro (Slice.from_val _ _) (And.intro (Slice.from_val _ _) (And.intro start.computedLimits ?_))
   generalize hs4 : Slice.from (held4 st) bound4 = s4
   generalize hs6 : Slice.from (held6 st) bound6 = s6
   have hs4v : s4.val = taken := by rw [← hs4, Slice.from_val, held4eq]
@@ -146,14 +147,14 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
   /- `Ip::build`'s layer: `Ip::new` with the gateways -/
   have new0 := start.new
   rw [← start.config] at new0
-  have newB := IpLayerBuild.ip_new_with_gateways NetTopCore.IpMem ip0.host.config _ _ ip0
+  have newB := IpLayerBuild.ip_new_with_gateways (NetTopCore.IpMem R MB) ip0.host.config _ _ ip0
     routing.gateway4 routing.gateway6 new0
   have hcfgB : stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6 =
       { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 } := by
     rw [start.config]
     rfl
-  have newB' : Ip.new NetTopCore.IpMem (stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6)
-      NetTopCore.stackIpLimits NetTopCore.stackIpArenas = ok (some { ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 } } }) := by
+  have newB' : Ip.new (NetTopCore.IpMem R MB) (stackIpConfigWith mtu loopback routing.gateway4 routing.gateway6)
+      limits (NetTopCore.stackIpArenas R MB) = ok (some { ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 } } }) := by
     rw [hcfgB]
     exact newB
   /- The addresses, on `Ip::build`'s host -/
@@ -168,24 +169,24 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
   have run6 := TookAll6.buildRun ip0 s6 _ 0#usize _ _ rfl (by simp)
     (by rw [hs6v, show (0#usize : Usize).val = 0 from rfl, List.drop_zero]; exact all6B)
   /- The checks -/
-  obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout NetTopCore.stackIpLimits = ok lay := by
-    cases (IpEffect.ip_new_effect NetTopCore.IpMem _ _ _ _).mp newB' with
+  obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout limits = ok lay := by
+    cases (IpEffect.ip_new_effect (NetTopCore.IpMem R MB) _ _ _ _).mp newB' with
     | created layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
-  obtain ⟨cw, checks⟩ := build_checks loopback routing.gateway4 routing.gateway6 s6 mtuLo mtuHi
+  obtain ⟨cw, checks⟩ := build_checks loopback routing.gateway4 routing.gateway6 s6 mtuLo
     (fun he => by
       rw [hs6v] at he
       obtain ⟨e, he'⟩ := List.exists_mem_of_ne_nil l6 he
       obtain ⟨r, hr⟩ := reported e he'
-      exact assigned _ _ hr) hlay
+      exact assigned _ _ hr) start hlay
   /- The addresses pass `Ip::addrs_valid` -/
-  have four : Ip.addrs_valid NetTopCore.IpMem s4 (Array.to_slice (Std.Array.empty Cidr6)) = ok true := by
+  have four : Ip.addrs_valid (NetTopCore.IpMem R MB) s4 (Array.to_slice (Std.Array.empty Cidr6)) = ok true := by
     by_cases ht : taken = []
     · exact IpEffect.addrs_valid_nil _ s4 _ (by rw [hs4v, ht]) no_addrs6
     · obtain ⟨s, hs, hv⟩ := all4.valid ht
       have same : s = s4 := Slice.ext _ _ (hs.trans (hhost.trans hs4v.symm))
       rw [← same]
       exact hv
-  have valid := IpEffect.addrs_valid_of_parts NetTopCore.IpMem s4 _ s6 no_addrs6 four
+  have valid := IpEffect.addrs_valid_of_parts (NetTopCore.IpMem R MB) s4 _ s6 no_addrs6 four
     (fun e he => all6.valid e (by rw [hs6v] at he; exact he))
   /- `Ip::configured` on `Ip::build`'s layer -/
   obtain ⟨-, -, cleared45⟩ := configured_cleared r45
@@ -196,13 +197,13 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
     apply Std.Array.ext
     rw [configured_pmtu4 r45, LinkLayerState.arrayMutBack_val _ _
       (by rw [cleared45, List.length_replicate]; rfl), cleared45]
-  obtain ⟨m1, hm1, hv1⟩ := IpLayerPmtu.host_mtu6_spec NetTopCore.IpMem
+  obtain ⟨m1, hm1, hv1⟩ := IpLayerPmtu.host_mtu6_spec (NetTopCore.IpMem R MB)
     (IpEffect.clearedHost
       { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f }
       (LinkLayerState.arrayMutBack ip0.host.pmtu4 w45.cleared))
   have mtu6B : m1 = w45.mtu6 := UScalar.eq_of_val_eq (hv1.trans (mtu6_val r45.mtu6Call).symm)
   rw [mtu6B] at hm1
-  have configuredB := IpEffect.configured_of_run NetTopCore.IpMem
+  have configuredB := IpEffect.configured_of_run (NetTopCore.IpMem R MB)
     { ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f } }
     st.ip
     (w := { w45 with slots := ip0.host.pmtu4.to_slice, back := LinkLayerState.arrayMutBack ip0.host.pmtu4 })
@@ -211,7 +212,7 @@ theorem ip_of_run {medium : fictionet_layer_link.Medium} {address : Std.Array U8
       payload4Call := r45.payload4Call
       mtu6Call := hm1
       payload6Call := r45.payload6Call
-      outEq := stIp.trans (congrArg (fun pm => ({ ({ ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f } } : NetTopCore.ArrayIp) with host := { IpEffect.clearedHost ({ ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f } } : NetTopCore.ArrayIp).host pm with payload_max := (w45.p4, w45.p6) } } : NetTopCore.ArrayIp)) hpm.symm) }
+      outEq := stIp.trans (congrArg (fun pm => ({ ({ ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f } } : NetTopCore.ArrayIp R MB) with host := { IpEffect.clearedHost ({ ip0 with host := { ip0.host with config := { ip0.host.config with gateway4 := routing.gateway4, gateway6 := routing.gateway6 }, v4 := v4f, v4_len := n4f, v6 := v6f, v6_len := n6f } } : NetTopCore.ArrayIp R MB).host pm with payload_max := (w45.p4, w45.p6) } } : NetTopCore.ArrayIp R MB)) hpm.symm) }
   /- `Ip::build` -/
   have hempty : ∀ α : Type, Slice.len (NetTopCore.emptySlice α) = 0#usize := fun α =>
     UScalar.eq_of_val_eq (by simp [NetTopCore.emptySlice, Slice.len])
