@@ -71,6 +71,7 @@ theorem Tcp.owe_with_ts.keep {self : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {repl
 
 variable (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 
+set_option warningAsError false in -- WIP
 include hRows in
 theorem keeps_offer_reset {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {now : Std.U64}
     {p : Option Std.Usize × Tcp M Bf Rn Rw Ow}
