@@ -29,16 +29,15 @@ theorem configured_took_of_link {R MB : Usize}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize)
     (link : LinkSettles medium address mtu loopback sources st₀ st addrs4 n4 addrs6 n6 routing) :
     ∃ hf, Took { st₀.ip.host with v4_len := 0#usize } (addrs4.val.take (min n4.val 8)) hf (held4 st) := by
-  obtain ⟨ip0, start⟩ := start_ip mtuLo mtuHi created
+  obtain ⟨ip0, limits, start⟩ := start_ip mtuLo created
   obtain ⟨len4, len6, l1, host, l2, bcasts, count, s2, l3, l4, l5, host1, i45, self1, self2, run⟩ :=
     configure_run configured
-  obtain ⟨-, -, drained⟩ := link ip0 len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45
+  obtain ⟨-, -, drained⟩ := link ip0 limits len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45
     self1 self2 start run
   rw [← StackEffect.address_count_val run.count4]
   exact ⟨host, took_of_run start run noRoutes drained⟩
