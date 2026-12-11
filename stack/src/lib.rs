@@ -1433,6 +1433,36 @@ mod tests {
         }
     }
 
+    /// `ip_layer` makes the IP layer exactly when `limits_valid` accepts
+    /// the limits it computes from the arenas at the device MTU, and the
+    /// layer's payload limits are the MTU less each family's header (the
+    /// statement of `tcp_mss_fits_ip_payload_max_rfc` and
+    /// `ip_layer_none_of_limits_invalid`).
+    #[test]
+    fn ip_layer_answers_as_limits_valid_does() {
+        fn check<const R: usize, const MB: usize>() {
+            let limits = IpLimits::new(MB / QUEUE, data_in(R, SLOTS));
+            for mtu in (0..=9100).chain([65_535, 65_536, 70_000]) {
+                let made = ip_layer::<R, MB>(mtu);
+                assert_eq!(
+                    made.is_some(),
+                    fictionet_layer_ip::limits_valid(&limits, mtu),
+                    "R {R} MB {MB} mtu {mtu}"
+                );
+                if let Some(ip) = made {
+                    #[allow(clippy::cast_possible_truncation, reason = "mtu is at most 65,535 here")]
+                    let expected = (mtu.saturating_sub(20) as u32, mtu.saturating_sub(40) as u32);
+                    assert_eq!(ip.host.payload_max, expected, "R {R} MB {MB} mtu {mtu}");
+                }
+            }
+        }
+        check::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>();
+        check::<{ reassembly_arena(9000) }, { message_arena(9000) }>();
+        check::<STANDARD_REASSEMBLY, { message_arena(9000) }>();
+        check::<{ reassembly_arena(9000) }, STANDARD_MESSAGES>();
+        check::<600, 1200>();
+    }
+
     /// An ICMP message arena whose share per message is past 65,535
     /// octets, the 16-bit Total Length of a datagram (RFC 791 section 3.1),
     /// is refused, as `Ip::build` refuses it.

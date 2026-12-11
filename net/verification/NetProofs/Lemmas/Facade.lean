@@ -50,6 +50,8 @@ set_option autoImplicit false
 
 namespace NetFacade
 
+variable {R MB : Usize}
+
 private theorem usize_bound (x : Usize) : x.val ≤ Usize.max := by
   scalar_tac
 
@@ -794,7 +796,7 @@ theorem config_gen_hash_valid (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
 /-- `emit_link` safely returns `ok (s, out)` without panicking or mutating
     `s` or `out` whenever the plan or output slice fails the exact `frame_len`
     bounds check (C8). -/
-theorem emit_link_short_buf_safe (s : Stack) (plan : tx.LinkPlan) (out : Slice U8)
+theorem emit_link_short_buf_safe (s : Stack R MB) (plan : tx.LinkPlan) (out : Slice U8)
     (hbad : ¬ (plan.len ≤ plan.frame_len ∧ plan.frame_len ≤ Slice.len out)) :
     tx.Stack.emit_link s plan out = ok (s, out) := by
   rw [StackEffect.Tx.emit_link_eq]
@@ -807,7 +809,7 @@ theorem emit_link_short_buf_safe (s : Stack) (plan : tx.LinkPlan) (out : Slice U
 
 /-- `emit_ip` safely returns `ok (s, out)` when the plan or output slice fails
     the exact `frame_len` bounds check (C8). -/
-theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
+theorem emit_ip_short_buf_safe (s : Stack R MB) (plan : tx.IpOnlyPlan) (out : Slice U8)
     (hbad : ¬ (plan.link_len ≤ plan.total ∧ plan.total ≤ plan.frame_len ∧
       plan.frame_len ≤ Slice.len out)) :
     tx.Stack.emit_ip s plan out = ok (s, out) := by
@@ -822,8 +824,8 @@ theorem emit_ip_short_buf_safe (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U
 /-- `emit_tcp_ip` safely returns `ok (s, tcp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
 theorem emit_tcp_ip_short_buf_safe
-    {M B Rn R O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn R O)
-    (s : Stack) (tcp : fictionet_layer_tcp.Tcp M B Rn R O)
+    {M B Rn Rows O : Type _} (mem : fictionet_layer_tcp.memory.Memory M B Rn Rows O)
+    (s : Stack R MB) (tcp : fictionet_layer_tcp.Tcp M B Rn Rows O)
     (plan : tx.IpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_tcp_ip mem s tcp plan out = ok (s, tcp, out) := by
@@ -836,8 +838,8 @@ theorem emit_tcp_ip_short_buf_safe
 /-- `emit_udp_ip` safely returns `ok (s, udp, out)` when `plan.total > Slice.len out`
     or `plan.hdr_len > plan.total`. -/
 theorem emit_udp_ip_short_buf_safe
-    {M Mt P R A : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P R A)
-    (s : Stack) (udp : fictionet_layer_udp.Udp M Mt P R A)
+    {M Mt P Rows A : Type _} (mem : fictionet_layer_udp.memory.Memory M Mt P Rows A)
+    (s : Stack R MB) (udp : fictionet_layer_udp.Udp M Mt P Rows A)
     (plan : tx.IpPlan) (out : Slice U8)
     (hbad : ¬ (plan.hdr_len ≤ plan.total ∧ plan.total ≤ Slice.len out)) :
     tx.Stack.emit_udp_ip mem s udp plan out = ok (s, udp, out) := by
@@ -850,7 +852,7 @@ theorem emit_udp_ip_short_buf_safe
 /-- `deliver_frame_ip` safely returns `ok (s, upper)` without mutating state
     on an empty frame. -/
 theorem deliver_frame_ip_empty_safe
-    {U : Type _} (inst : Upper U) (s : Stack) (upper : U) (frame : Slice U8)
+    {U : Type _} (inst : Upper U) (s : Stack R MB) (upper : U) (frame : Slice U8)
     (hempty : frame.val = []) :
     Stack.deliver_frame_ip inst s upper frame = ok (s, upper) := by
   rw [StackEffect.deliver_frame_ip_eq]
@@ -870,7 +872,7 @@ theorem net_facade_invariants_summary
     (rows : fictionet_core.layer.Rows R Row)
     (_hSlice : Machines.Storage.SliceLawful refX mutX)
     (_hRows : Machines.Storage.RowsLawful rows)
-    (s : Stack) (cap : Usize) (layout : facade.UdpLayout)
+    (s : Stack R MB) (cap : Usize) (layout : facade.UdpLayout)
     (prev_micros raw_micros : I64) (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
     (∃ b, facade.SlotBounds.new cap layout = ok b ∧ BoundsInv cap b) ∧
     (∃ raw_ms ct next_ms s',
@@ -927,9 +929,9 @@ theorem ready_token_commits {α : Type} (consume : ReadyConsume α)
 TxToken.consume with plan.frame_len. Its source output certificate and the
 external token contract jointly give the committed frame. No device or
 scheduler success is inferred from the stack equation alone. -/
-theorem emit_link_ready_token_commits (consume : ReadyConsume Stack)
-    (contract : ReadyTokenContract consume) (s : Stack) (plan : tx.LinkPlan)
-    (sent : Sent) (P : Stack → Slice U8 → Prop)
+theorem emit_link_ready_token_commits (consume : ReadyConsume (Stack R MB))
+    (contract : ReadyTokenContract consume) (s : Stack R MB) (plan : tx.LinkPlan)
+    (sent : Sent) (P : Stack R MB → Slice U8 → Prop)
     (certificate : ∀ out : Slice U8, out.length = plan.frame_len.val →
       ∃ next filled, tx.Stack.emit_link s plan out = ok (next, filled) ∧ P next filled) :
     ∃ next filled,

@@ -190,7 +190,7 @@ theorem stack_new_parts {R MB : Usize}
     (address : Std.Array U8 6#usize)
     (mtu : Usize)
     (sources : fictionet_layer_link.Sources)
-    (st : Stack R MB R MB)
+    (st : Stack R MB)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (start : Stack.new R MB medium address mtu sources 0#u64 = ok (some st)) :
     (∃ larenas,
@@ -215,7 +215,7 @@ theorem stack_new_parts {R MB : Usize}
 
 private theorem net_stack_new_parts {R MB : Usize}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
-    (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack R MB R MB)
+    (loopback : Bool) (sources : fictionet_layer_link.Sources) (stack : Stack R MB)
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (run : netStackNew R MB medium address mtu loopback sources = ok (some stack)) :
     (∃ arenas,

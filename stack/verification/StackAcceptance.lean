@@ -7,6 +7,7 @@ import StackProofs.Effect.Tx.HasLinkOwed
 import StackProofs.Effect.Ingress.IsCompleteShortEth
 import StackProofs.Effect.Tx.NeedsIpDrain
 import StackProofs.Effect.Stack.IpLayer
+import StackProofs.Lemmas.IpLayerWitness
 
 /-! # RFC acceptance: `fictionet-stack` differential-testing fixes
 
@@ -35,12 +36,16 @@ abbrev ArrayLink :=
     (Std.Array fictionet_layer_link.nd.Dest6 8#usize)
     (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
+/-- The stack of the default configuration, for a 1500-octet link: 7172
+octets of reassembly arena and 3000 of ICMP messages. -/
+abbrev StdStack := Stack 7172#usize 3000#usize
+
 abbrev ArrayIp :=
-  fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+  fictionet_layer_ip.Ip (IpArena 7172#usize 3000#usize) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
+    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7172#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
@@ -157,15 +162,15 @@ def baseIp : ArrayIp :=
         address_limits := (4#usize, 4#usize)
         route_limits := (8#usize, 8#usize) }
     reasm :=
-      { memory := Std.Array.repeat 40940#usize 0#u8
+      { memory := Std.Array.repeat 7172#usize 0#u8
         slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
         count := 4#usize
-        data_max := 40940#usize
+        data_max := 1480#usize
         holding := 0#usize
         earliest := core.num.U64.MAX }
     deferred_at := core.num.U64.MAX }
 
-def baseStack : Stack :=
+def baseStack : StdStack :=
   { last_now := 1000#u64
     link_due := core.num.U64.MAX
     config_gen := 1#u64
@@ -181,11 +186,11 @@ def baseStack : Stack :=
     link_failed := false }
 
 /-- Stack with 1 pending `OwedUp` notice (e.g. DAD completion report). -/
-def stackWithOwedUp : Stack :=
+def stackWithOwedUp : StdStack :=
   { baseStack with link := { baseLink with owed_up_len := 1#usize } }
 
 /-- Stack with an expired `arp_due` timer (`1000 ms`) while `due = U64.MAX`. -/
-def stackWithArpDue : Stack :=
+def stackWithArpDue : StdStack :=
   { baseStack with
     link_due := 1000#u64
     link := { baseLink with arp_due := 1000#u64 } }
@@ -201,7 +206,7 @@ def readyNdOwed : fictionet_layer_link.Owed :=
       anycast_at := .Never }
 
 /-- Stack with `owed_len = 1` containing one ready `Owed::Nd` reply. -/
-def stackWithReadyOwed : Stack :=
+def stackWithReadyOwed : StdStack :=
   { baseStack with
     link :=
       { baseLink with
@@ -209,11 +214,11 @@ def stackWithReadyOwed : Stack :=
         owed_len := 1#usize } }
 
 /-- `stackWithArpDue` with a frame deferred by the layer below at the link's time. -/
-def stackWithArpDueDeferred : Stack :=
+def stackWithArpDueDeferred : StdStack :=
   { stackWithArpDue with link := { stackWithArpDue.link with deferred := .At 1000#u64 } }
 
 /-- `stackWithReadyOwed` with a frame deferred by the layer below at the link's time. -/
-def stackWithReadyOwedDeferred : Stack :=
+def stackWithReadyOwedDeferred : StdStack :=
   { stackWithReadyOwed with link := { stackWithReadyOwed.link with deferred := .At 1000#u64 } }
 
 /-- Valid 42-byte unpadded Ethernet/IPv4 ARP request (RFC 826: `hrd=1, pro=0x0800, hln=6, pln=4`). -/
@@ -328,7 +333,7 @@ theorem ready_owed_prepares :
 /-! ### 1. `drain_link_up_quiescent_rfc` -/
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
-  (witness := ⟨stackWithOwedUp, by decide, by decide, by decide, by decide,
+  (witness := ⟨_, _, stackWithOwedUp, by decide, by decide, by decide, by decide,
     rfl, rfl, rfl, rfl, trivial⟩)
   (mutant Stack.drain_link_up := fun s => ok s)
   (refutes := fun claim => by
@@ -342,7 +347,7 @@ theorem ready_owed_prepares :
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc
-  (witness := ⟨stackWithArpDue, by decide, rfl, by simp only [stackWithArpDue, baseLink]; scalar_tac, trivial⟩)
+  (witness := ⟨_, _, stackWithArpDue, by decide, rfl, by simp only [stackWithArpDue, baseLink]; scalar_tac, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
     fun s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
@@ -357,7 +362,7 @@ theorem ready_owed_prepares :
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
 #rfc_acceptance StackDifftest.needs_link_drain_complete_rfc_deferred
-  (witness := ⟨stackWithArpDueDeferred, by decide, rfl, rfl, trivial⟩)
+  (witness := ⟨_, _, stackWithArpDueDeferred, by decide, rfl, rfl, trivial⟩)
   (mutant tx.Stack.needs_link_drain :=
     fun s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
   (refutes := fun claim => by
@@ -371,7 +376,7 @@ theorem ready_owed_prepares :
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
-  (witness := ⟨stackWithReadyOwed, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
+  (witness := ⟨_, _, stackWithReadyOwed, rfl, rfl, rfl, (fun _ h => nomatch h), trivial⟩)
   (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
     obtain ⟨hiff, -⟩ := claim stackWithReadyOwed rfl rfl rfl (fun _ h => nomatch h)
@@ -385,7 +390,7 @@ theorem ready_owed_prepares :
 /-! ### 3a. `has_link_owed_iff_ready_rfc_deferred` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc_deferred
-  (witness := ⟨stackWithReadyOwedDeferred, rfl, rfl, rfl, rfl, trivial⟩)
+  (witness := ⟨_, _, stackWithReadyOwedDeferred, rfl, rfl, rfl, rfl, trivial⟩)
   (mutant tx.Stack.has_link_owed := fun _ => ok false)
   (refutes := fun claim => by
     obtain ⟨hiff, -⟩ := claim stackWithReadyOwedDeferred rfl rfl rfl rfl
@@ -398,7 +403,7 @@ theorem ready_owed_prepares :
 
 /-- Empty-row check: an always-true `has_link_owed` implementation is rejected on `baseStack`. -/
 theorem has_link_owed_rejects_always_true :
-    ¬ (∀ s : Stack, s.link.owed_up_len = 0#usize → s.link.due = core.num.U64.MAX →
+    ¬ (∀ s : StdStack, s.link.owed_up_len = 0#usize → s.link.due = core.num.U64.MAX →
         s.link.arp_due = core.num.U64.MAX →
         (ok true = ok true ↔ Link.Nd.Host.QueueCapacity s.link.owed_len.val)) := by
   intro claim
@@ -440,13 +445,13 @@ theorem has_link_owed_rejects_always_true :
   (pin := 12709285645593141704)
 
 /-- Stack with an expired `want_wake` timer (`1000 ms`) while `icmp.len = 0` and `reasm.earliest = U64.MAX`. -/
-def stackWithWantWake : Stack :=
+def stackWithWantWake : StdStack :=
   { baseStack with
     ip := { baseIp with host := { baseIp.host with want_wake := 1000#u64 } } }
 
 private theorem want_wake_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
       stackWithWantWake.ip = ok 1000#u64 := by
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
     fictionet_layer_ip.reasm.Reassembly.wake
@@ -456,11 +461,11 @@ private theorem want_wake_ip_wake :
 /-! ### 5. `needs_ip_drain_complete_rfc` (Item 25: `want_wake` busy-poll fix) -/
 
 #rfc_acceptance StackDifftest.needs_ip_drain_complete_rfc
-  (witness := ⟨stackWithWantWake, trivial⟩)
-  (mutant tx.Stack.needs_ip_drain := fun s => do
+  (witness := ⟨_, _, stackWithWantWake, trivial⟩)
+  (mutant tx.Stack.needs_ip_drain := fun {R MB} s => do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.reasm
     ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
   (refutes := fun claim => by
@@ -476,12 +481,23 @@ private theorem want_wake_ip_wake :
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 
 #rfc_acceptance StackDifftest.tcp_mss_fits_ip_payload_max_rfc
-  (witness := ⟨1500#usize, by unfold FictionetSpec.Ip.ipv6MinMtu; decide, by decide, trivial⟩)
-  (mutant fictionet_stack.ip_layer := fun _ =>
-    ok (some { baseIp with host := { baseIp.host with payload_max := (1480#u32, 1239#u32) } }))
+  (witness := by
+    obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
+    exact ⟨7172#usize, 3000#usize, 1500#usize, 1500#usize, 1480#usize, limits,
+      StackDifftest.standard_message, StackDifftest.standard_data, hlimits, hvalid,
+      by unfold FictionetSpec.Ip.ipv6MinMtu; decide, trivial⟩)
+  (mutant fictionet_stack.ip_layer := fun R MB mtu => do
+    let made ← fictionet_stack.ip_layer R MB mtu
+    ok (made.map fun ip => { ip with host := { ip.host with payload_max := (1480#u32, 1239#u32) } }))
   (refutes := fun claim => by
-    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 1500#usize (by unfold FictionetSpec.Ip.ipv6MinMtu; decide) (by decide)
-    simp only [Result.ok.injEq, Option.some.injEq] at hip
+    obtain ⟨limits, hlimits, hvalid⟩ := StackDifftest.standard_limits_valid
+    obtain ⟨ip, hip, hfit6, -, -⟩ := claim 7172#usize 3000#usize 1500#usize 1500#usize 1480#usize limits
+      StackDifftest.standard_message StackDifftest.standard_data hlimits hvalid
+      (by unfold FictionetSpec.Ip.ipv6MinMtu; decide)
+    obtain ⟨made, _, hrun, -, -⟩ := StackDifftest.ip_layer_some_of_limits_valid 7172#usize 3000#usize
+      1500#usize 1500#usize 1480#usize limits StackDifftest.standard_message StackDifftest.standard_data
+      hlimits hvalid
+    simp only [hrun, Std.bind_ok, Option.map_some, Result.ok.injEq, Option.some.injEq] at hip
     subst hip
     rw [fictionet_layer_tcp.conn.MSS_V6_val] at hfit6
     unfold TcpProtoSpec.fixedHeaderLen at hfit6
