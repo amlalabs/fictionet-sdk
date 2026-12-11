@@ -125,8 +125,8 @@ standard library nor a heap, and it builds for targets such as
 
 ### Rust version
 
-It is tested with Rust 1.99.0, the version pinned in
-`rust-toolchain.toml`. It also builds with Rust 1.91.0.
+The published crate requires Rust 1.99, and the repository uses the
+Rust 1.99.0 toolchain pinned in `rust-toolchain.toml`.
 
 ### Unsafe code
 

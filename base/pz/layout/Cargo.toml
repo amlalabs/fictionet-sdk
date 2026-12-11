@@ -12,6 +12,11 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+readme = "README.md"
+keywords = ["code-generation", "layout", "wire-format", "proc-macro"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
