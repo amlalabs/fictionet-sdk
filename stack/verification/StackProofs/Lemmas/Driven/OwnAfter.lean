@@ -14,10 +14,12 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- **`Own` after the link and IP ran.** -/
-theorem own_after {s s' : State M Bf Rn Rw Ow UX UM UP UR UAD} (o : Own s)
+theorem own_after {s s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (o : Own s)
     (hn : s'.stack.last_now = s.stack.last_now) (hmtu : s'.up.device_ip_mtu = s.up.device_ip_mtu)
     (lk : LinkOwnKept s.stack.link s'.stack.link s.stack.last_now)
     (ko : IpOwnKept s.stack.ip s'.stack.ip s.stack.last_now)
