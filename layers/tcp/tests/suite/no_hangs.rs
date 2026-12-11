@@ -348,7 +348,7 @@ mod measure {
                     "rxt",
                     match i.resend {
                         Resend::Lost => {
-                            max.saturating_sub(u128::from(i.send_cold.rxt)).min(FLIGHT)
+                            1 + max.saturating_sub(una.max(u128::from(i.send_cold.rxt))).min(FLIGHT)
                         }
                         Resend::First => 1,
                         Resend::No => 0,

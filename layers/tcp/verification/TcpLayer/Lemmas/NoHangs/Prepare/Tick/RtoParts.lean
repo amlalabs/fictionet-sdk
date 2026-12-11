@@ -40,9 +40,9 @@ theorem rto_expiry_floor {config : fictionet_core.rtt.TcpConfig} {est afterExpir
   have floorStable : 1000 ≤ (RttProofs.config config).minimum := floor
   have clockLimit : 1000 ≤ RttSpec.clockLimit := by unfold RttSpec.clockLimit; decide
   cases cap : (RttProofs.config config).maximum with
-  | none => simp only [cap]; omega
+  | none => simp only []; omega
   | some value =>
-    simp only [cap]
+    simp only []
     have lower : (RttProofs.config config).minimum ≤ value := by
       have limits := valid.2.2
       simp [cap] at limits
@@ -106,7 +106,7 @@ theorem repairPart_cancelled {Bf Rn : Type} {row : conn.Conn Bf Rn}
 
 theorem resendPart_le_one {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : row.incarnation.resend = .First ∨ row.incarnation.resend = .No) : resendPart row ≤ 1 := by
-  unfold resendPart; rcases h with h | h <;> rw [h] <;> omega
+  unfold resendPart; rcases h with h | h <;> simp only [h] <;> omega
 
 /-- A row that keeps its send variables, resend cursor and ISN state, has its
 path repair cancelled and its retransmission timer not reached: its

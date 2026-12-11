@@ -9,8 +9,8 @@ import TcpLayer.Effect.User.SeatIss
 (`seat_syn_iss`): SND.UNA, SND.NXT and SND.MAX all move from the old ISS to
 the new one. `seat_syn_iss_silent_le`: the cursor stays at one flight, the
 SYN bit falls (2), and the rest stays, given `SeatReady`: nothing sent
-(SND.UNA = SND.NXT = ISS), no path repair, no FIN sent, and a lost resend
-cursor at least a flight below the ISS. -/
+(SND.UNA = SND.NXT = ISS), no path repair and no FIN sent. A lost resend
+counts from SND.UNA or past it, and SND.MAX is at SND.UNA after. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,6 +41,7 @@ structure SeatStep {Bf Rn : Type} (row row1 : conn.Conn Bf Rn) : Prop where
   ack_owed : row1.incarnation.ack_owed = row.incarnation.ack_owed
   keep_alive_owed : row1.incarnation.keep_alive_owed = row.incarnation.keep_alive_owed
   next : row1.incarnation.send.next = row1.incarnation.send.una
+  max : row1.incarnation.send.max = row1.incarnation.send.una
   seated : row1.incarnation.isn = .Seated
 
 theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : SeatStep row row1)
@@ -48,7 +49,7 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
     (hst : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived)
     (hm : row.incarnation.send.max = row.incarnation.send.iss) (e : Nat) (m : Bool) :
     rowSilent e m row1 ≤ rowSilent e m row := by
-  obtain ⟨hu, hn, hrep, hfin, hlost⟩ := hready hisn hst hm
+  obtain ⟨hu, hn, hrep, hfin⟩ := hready hisn hst hm
   have hc : coldAt m row1 = coldAt m row := by unfold coldAt; rw [s.cold_mask]
   have ht (c : Bool) : tickingAt e c row1 = tickingAt e c row := by
     unfold tickingAt; rw [s.time_wait, s.idle, s.retransmit, s.ack, s.state, s.tw_at_far]
@@ -72,11 +73,8 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
         | No => exact le_refl _
         | First => exact le_refl _
         | Lost =>
-          have := hlost hrs
-          have hmv : row.incarnation.send.max.val = row.incarnation.send.iss.val :=
-            congrArg UScalar.val hm
           simp only []
-          unfold FLIGHT at *
+          rw [s.max]
           omega
       have hrep1 : repairPart row1 = 0 := by unfold repairPart; rw [s.flight, hrep]; rfl
       have hrep0 : repairPart row = 0 := by unfold repairPart; rw [hrep]; rfl
@@ -117,10 +115,10 @@ theorem seat_syn_iss_silent_le {B E : Type}
     cases (TcpEffect.seat_iss_effect iR iM eR eM row _ row2).mp hseat with
     | quiet _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
     | urgent _ _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl⟩
+        rfl, rfl, rfl⟩
   exact ⟨step.silent_le hready hisn hst hm, step⟩
 
 end TcpLayerNoHangs

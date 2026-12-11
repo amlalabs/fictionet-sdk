@@ -40,7 +40,7 @@ theorem report_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
 
 theorem take_scanned_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
-    {a : Arrived} (h : Tcp.take_scanned mem s n bytes syns now 0#u32 = ok (a, s'))
+    {a : Arrived} (h : Tcp.take_scanned mem s n bytes syns now = ok (a, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.Tcp.take_scanned_eq] at h
   fixed_walk_with with_reducible (first

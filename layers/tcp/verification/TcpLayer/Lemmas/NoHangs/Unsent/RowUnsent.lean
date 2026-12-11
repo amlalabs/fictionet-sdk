@@ -223,7 +223,7 @@ theorem row_unsent_lt
   have hRs : resendP a ≤ resendP c := by
     rcases sil.resend with ⟨kept, rxt, _, flags, text0⟩ | ⟨hNo, hFirst, hLost, hrxt⟩
     · have mEq := maxEqOfEnd (by rw [endAck flags text0]; exact ready.plan_facts.seq_le_max)
-      unfold resendP; rw [kept, rxt, mEq]
+      unfold resendP; rw [kept, rxt, mEq, una_a]
     · unfold resendP
       cases hc : c.incarnation.resend with
       | No => rw [hNo hc]
@@ -242,7 +242,7 @@ theorem row_unsent_lt
               · rw [hc] at no; cases no
             · exact v
           dsimp only
-          rw [mEq, rxtA]; omega
+          rw [mEq, rxtA, una_a]; omega
   -- One part falls.
   have strict : cursorP r < cursorP c ∨ resendP a < resendP c ∨ repairPart a < repairPart c ∨
       ackP a < ackP c ∨ kaP a < kaP c := by
@@ -272,8 +272,7 @@ theorem row_unsent_lt
         rw [hlost]
         rcases hLost hlost with hn | ⟨hal, tne, _, _, seqLt⟩
         · rw [hn]; dsimp only
-          have lt : c.incarnation.send_cold.rxt.val < c.incarnation.send.max.val := by omega
-          exact Nat.lt_min.mpr ⟨by omega, by unfold FLIGHT; omega⟩
+          omega
         · rw [hal]
           obtain ⟨mEq, _, hu, hm⟩ := lostData hlost tne seqLt
           have rxtA : a.incarnation.send_cold.rxt.val = built.plan.seq.val + built.plan.text.val := by
@@ -288,8 +287,11 @@ theorem row_unsent_lt
             rcases Nat.eq_zero_or_pos built.plan.text.val with h | h
             · exact absurd (UScalar.eq_of_val_eq (by rw [h]; rfl)) tne
             · exact h
+          have spanC : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ FLIGHT := by omega
           dsimp only
-          rw [mEq, rxtA]; omega
+          rw [mEq, rxtA, una_a]
+          unfold FLIGHT at spanC ⊢
+          omega
     · -- A keep-alive.
       have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2 hntw hka_ow
       have cleared := sil.ka_clear hon ⟨hsq_lt, htx0, hfin0⟩

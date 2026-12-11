@@ -53,7 +53,8 @@ def resendPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   match row.incarnation.resend with
   | .No => 0
   | .First => 1
-  | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT
+  | .Lost => 1 + min (row.incarnation.send.max.val -
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT
 
 /-- An owed ACK. -/
 def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=

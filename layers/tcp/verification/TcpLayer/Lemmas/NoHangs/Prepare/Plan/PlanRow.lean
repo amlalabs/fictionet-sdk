@@ -32,13 +32,9 @@ theorem SeatReady.of_planStep {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (h : S
     (p : PlanStep row row') : SeatReady row' := by
   intro hi hs hm
   rw [p.isn] at hi; rw [p.state] at hs; rw [p.send] at hm
-  obtain ⟨hu, hn, hrep, hfin, hlost⟩ := h hi hs hm
-  refine ⟨by rw [p.send]; exact hu, by rw [p.send]; exact hn, by rw [p.flight]; exact hrep,
-    by rw [p.send]; exact hfin, fun hl => ?_⟩
-  rw [p.send, p.rxt]
-  rcases p.resend with hr | hr
-  · rw [hr] at hl; exact hlost hl
-  · rw [hr] at hl; cases hl
+  obtain ⟨hu, hn, hrep, hfin⟩ := h hi hs hm
+  exact ⟨by rw [p.send]; exact hu, by rw [p.send]; exact hn, by rw [p.flight]; exact hrep,
+    by rw [p.send]; exact hfin⟩
 
 /-- `hold` changes only the persist timer and the wake time. -/
 theorem hold_plan_step {B E : Type}
@@ -164,7 +160,8 @@ theorem plan_row_silent_le {B E : Type}
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h
             have timerFields := denied_persist_timers _ timers reached settled
             have tail (owes : Bool) (hown : owes = planned.owes ∨ owes = false) (at_ : U64) :
-                PlanStep row1 { planned with incarnation.resend := conn.Resend.No, owes := owes,
+                PlanStep row1 { planned with
+                  incarnation.resend := conn.Resend.No, owes := owes,
                   now := at_, incarnation.timers := timers } := by
               refine planned_step.trans ?_
               rcases timerFields with rfl | ⟨_, rfl⟩ <;>

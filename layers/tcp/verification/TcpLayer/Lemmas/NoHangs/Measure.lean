@@ -244,14 +244,15 @@ def flightPart {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : 
     (match row.incarnation.resend with
       | .No => 0
       | .First => 1
-      | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT) +
+      | .Lost => 1 + min (row.incarnation.send.max.val -
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT) +
     repairPart row +
     2 * (if row.incarnation.ack_owed then 1 else 0) +
     2 * (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
-    flightPart e cold row ≤ 3 * FLIGHT + 9 := by
+    flightPart e cold row ≤ 3 * FLIGHT + 10 := by
   unfold flightPart
   split
   · omega
@@ -266,8 +267,9 @@ theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf
     have h3 : (match row.incarnation.resend with
         | .No => 0
         | .First => 1
-        | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT) ≤
-        FLIGHT := by
+        | .Lost => 1 + min (row.incarnation.send.max.val -
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT) ≤
+        FLIGHT + 1 := by
       cases row.incarnation.resend <;> simp only [FLIGHT] <;> omega
     have h4 := synUnsentBit_le row
     have h5 := finUnsentBit_le row

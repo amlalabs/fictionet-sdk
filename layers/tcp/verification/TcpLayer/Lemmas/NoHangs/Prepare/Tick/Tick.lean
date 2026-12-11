@@ -125,8 +125,7 @@ theorem tick_weight {B E : Type}
     obtain ⟨core3, _, w3⟩ := tick_tail_weight iR iM eR eM now self2 row' tail
     refine ⟨w3.trans (w2.trans w1), fun hs => ?_⟩
     have s1 : SeatReady self1 :=
-      hs.of_same core1.isn core1.state core1.send (Or.inr core1.flight) core1.resend core1.rxt
-    exact (seat2 s1).of_same core3.isn core3.state core3.send (Or.inr core3.flight) core3.resend
-      core3.rxt
+      hs.of_same core1.isn core1.state core1.send (Or.inr core1.flight)
+    exact (seat2 s1).of_same core3.isn core3.state core3.send (Or.inr core3.flight)
 
 end TcpLayerNoHangs

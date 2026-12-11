@@ -9,7 +9,7 @@ import TcpLayer.Lemmas.Timers.OfferRow.BuiltLengthTotal
 at the host clock (`quietRowWf_of_rel`) and `SeatReady`: with its first SYN
 still to go, SND.UNA = SND.NXT = ISS (`BurstRowWf.ft`), no path repair
 (`PlanningFlightWf.beforeSyn`), no FIN sent (`fin_not_sent_of_pre_sync`, from
-the row's record), and a lost resend cursor a flight below the ISS. -/
+the row's record). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -18,8 +18,6 @@ open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
--- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
@@ -32,7 +30,7 @@ theorem rowPre_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     RowPre (runsLaw laws) s.clock row := by
   have q := TcpLayerTopTimersQuiet.quietRowWf_of_rel rel.toRel hslot
-  refine ⟨q, fun hi hs hm => ?_⟩
+  refine ⟨q, fun _ hs hm => ?_⟩
   have four : HasFourTuple row.state := by
     show HasFourTuple row.incarnation.state
     rcases hs with h1 | h1 <;> rw [h1] <;> trivial
@@ -52,8 +50,6 @@ theorem rowPre_of_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
   have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
   obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
   have hfin := TcpLayerTopTimersOfferRow.fin_not_sent_of_pre_sync matched trace.events_ok hs hm
-  refine ⟨hu, hn, hrep, hfin, fun _ => ?_⟩
-  -- Not proved: no clause of `TcpTopInvPlus` bounds `send_cold.rxt` while the ISS is due.
-  sorry
+  exact ⟨hu, hn, hrep, hfin⟩
 
 end TcpLayerNoHangs
