@@ -1,6 +1,7 @@
 import IpLayer.Effect.Configured
 import RfcFormTcpInPlace
 import FictionetStack
+import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.SetLoopback
 import NetProofs.Lemmas.Facade
 import NetProofs.Lemmas.InstallRoutes
@@ -112,45 +113,35 @@ abbrev ArrayLinkArenas :=
     (Std.Array fictionet_layer_link.Owed 8#usize)
     (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
-abbrev IpMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+abbrev IpMem (R MB : Usize) := StackEffect.stackMem R MB
 
-abbrev ArrayIp :=
-  fictionet_layer_ip.Ip IpArena
+abbrev ArrayIp (R MB : Usize) := StackEffect.StackIp R MB
+
+abbrev ArrayIpArenas (R MB : Usize) :=
+  fictionet_layer_ip.memory.Arenas (IpArena R MB)
     (Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 40940#usize)
+    (Std.Array U8 R)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
-
-abbrev ArrayIpArenas :=
-  fictionet_layer_ip.memory.Arenas IpArena
-    (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-    (Std.Array fictionet_layer_ip.Cidr6 4#usize)
-    (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 40940#usize)
-    (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+    (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- Empty slice helper for `Ip.build` initial address and multicast group lists. -/
 def emptySlice (α : Type) : Slice α :=
   Slice.from [] (by simp)
 
-/-- Fixed zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
-def stackIpArenas : ArrayIpArenas :=
+/-- Configured zeroed `IpArenas` constructed inside `fictionet_stack.ip_layer`. -/
+def stackIpArenas (R MB : Usize) : ArrayIpArenas R MB :=
   { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
     addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
     routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
     routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
     slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-    reassembly := Std.Array.repeat 40940#usize 0#u8
+    reassembly := Std.Array.repeat R 0#u8
     messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-    message_bytes := Std.Array.repeat 3000#usize 0#u8
+    message_bytes := Std.Array.repeat MB 0#u8
     path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
     path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
 
@@ -626,16 +617,16 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (loopback : Bool
   exact IpEffect.ip_build_empty_of_new_and_configured IpMem _ _ _ _ _ _ _
     (hempty _) (hempty _) (hempty _) (hempty _) hchecks hvalid hnew hcfg
 
-private abbrev ArrayIpHost :=
-  fictionet_layer_ip.Host IpArena
+private abbrev ArrayIpHost (R MB : Usize) :=
+  fictionet_layer_ip.Host (IpArena R MB)
     (Std.Array fictionet_layer_ip.Cidr4 4#usize)
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 40940#usize)
+    (Std.Array U8 R)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+    (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 private theorem config_gw6_zero_id (c : fictionet_layer_ip.Config) (h : c.gateway6 = 0#u128) :
     { c with gateway6 := 0#u128 } = c := by
