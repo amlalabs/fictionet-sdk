@@ -4,11 +4,13 @@ import TcpLayer.Lemmas.NoHangs.Deferred.SilentParts
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.ColdReset.ChooseLenResetFacts
+import TcpLayer.Lemmas.NoHangs.Deferred.ResetFresh
 
 /-! # `deferred` lowers the work from the prepared state
 
 `deferred_move_work_lt`: from the state `prepare` left, when the segment it
-offered is a row's or a reset not already deferred, `deferred` lowers
+offered is a row's or a reset with the time the move runs at below the
+clock's ceiling (so not already deferred, `prepare_reset_fresh_at`), `deferred` lowers
 `retryBurst`, or keeps it from rising and lowers `tailHead`:
 
 * the owed head's deferral sets `DEFERRED_OWED`: `owedLive` falls 1 → 0;
@@ -74,7 +76,7 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
     (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
-    (fresh : s₁.prepared = .Reset → (s₁.deferred_mask &&& DEFERRED_OWED) = 0#u8) :
+    (below : s₁.prepared = .Reset → (effNow s₁ now).val < seq.FAR.val - 1) :
     retryBurst mem s' < retryBurst mem s₁ ∨
       (retryBurst mem s' ≤ retryBurst mem s₁ ∧ tailHead mem s' < tailHead mem s₁) := by
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
@@ -88,7 +90,9 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
   · -- The owed head reset, not already deferred: `owedLive` falls.
     obtain ⟨hpos, _, _⟩ := TcpLayerTopTimersColdReset.choose_len_reset_facts mem laws s s₁ now len
       count hcnt hcl hreset
-    rw [TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset, stepped_eq, ok.injEq] at hmove
+    have fresh := prepare_reset_fresh_at rel hprep hreset (below hreset)
+    rw [TcpLayerTopTimersChosen.deferred_chosen_reset mem s₁ now hreset (below hreset), stepped_eq,
+      ok.injEq] at hmove
     have hs'clk : s'.clock = effNow s₁ now := by rw [← hmove]
     have hs'at : s'.deferred_at = effNow s₁ now := by rw [← hmove]
     have hs'mask : s'.deferred_mask = s₁.deferred_mask ||| DEFERRED_OWED := by rw [← hmove]
@@ -110,7 +114,7 @@ theorem deferred_move_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow}
           owedLive_of_owed_bit (by rw [hs'mask]; exact owed_bit_or _)
         have h1 : owedLive mem s₁ = 1 := by
           have hz : (s₁.deferred_mask.val &&& DEFERRED_OWED.val) = 0 := by
-            rw [← UScalar.val_and, fresh hreset]; rfl
+            rw [← UScalar.val_and, fresh]; rfl
           have hl : 0 < L2 mem s₁ := by unfold L2; omega
           unfold owedLive
           rw [ite_eq_left ⟨hz, hl⟩]
