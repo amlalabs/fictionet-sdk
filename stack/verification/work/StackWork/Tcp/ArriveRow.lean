@@ -27,11 +27,17 @@ namespace StackWork.Tcp
 `arriveRowBound`. -/
 theorem arrive_row_with_mtu_K_le (R E F S V L : Nat) :
     fictionet_layer_tcp.Counted.arrive_row_with_mtu.K (E + 1) (R + 4) F L ≤ arriveRowBound R E F S V L := by
-  sorry
+  explore_unfold
+  unfold arriveRowBound
+  ring_nf
+  all_goals omega
 
 theorem arrive_row_with_K_le (R E F S V L : Nat) :
     fictionet_layer_tcp.Counted.arrive_row_with.K (E + 1) (R + 4) F L ≤ arriveRowBound R E F S V L := by
-  sorry
+  explore_unfold
+  unfold arriveRowBound
+  ring_nf
+  all_goals omega
 
 /-- The row step of an arrival, with the device's MTU. -/
 theorem arrive_row_with_mtu_bounded {B E' : Type _}
