@@ -141,7 +141,10 @@ fn configured_payload_queries_use_cached_limits() {
     for n in SIZES {
         let ip = layer(n);
         let ((receive, send), calls) = counted(|| ip.max_sizes4(0, (0, 0xc000_0201, 0)));
-        assert_eq!((receive, send), (1480, 1480));
+        let expected_receive = u32::try_from(layout(&limits(n)).data_max)
+            .expect("configured receive size fits u32")
+            .max(1480);
+        assert_eq!((receive, send), (expected_receive, 1480));
         assert_eq!(calls, 0);
         let ((receive, send), calls) =
             counted(|| ip.max_sizes6(0x2001_0db8_0000_0000_0000_0000_0000_0001));
