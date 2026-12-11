@@ -1,4 +1,5 @@
 import IpLayer.Effect.Configured
+import NetProofs.Lemmas.Configured.InitialFields
 import RfcFormTcpInPlace
 import FictionetStack
 import StackProofs.Lemmas.StackMemory
@@ -137,16 +138,6 @@ def stackIpLimits : fictionet_layer_ip.memory.Limits :=
     messages := 2#usize
     message_bytes := 1500#usize
     path_mtu_entries := (fictionet_layer_ip.PMTU4_SLOTS, fictionet_layer_ip.PMTU6_SLOTS) }
-
-/-- Initial IP configuration after applying the device capability. -/
-def stackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Config :=
-  { gateway4 := 0#u32
-    gateway6 := 0#u128
-    hop_limit := 64#u8
-    mtu := mtu
-    path_mtu_expiry_ms := (fictionet_layer_ip.PATH_MTU_EXPIRY_MS, fictionet_layer_ip.PATH_MTU_EXPIRY_MS)
-    reassembly_timeout_ms := 60000#u64
-    any_ip := false, loopback }
 
 /-- What `Link::new` leaves in the parts the configured start reads: no
 IPv4 address or broadcast, no neighbour row in use, no IPv6 address or
@@ -472,24 +463,6 @@ theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   unfold fictionet_layer_link.nd.Nd.any_router at hok
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
   exact hany_zero 2 0#usize out rfl hok
-
-theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
-    (mtu : Usize) (ip : ArrayIp R MB)
-    (hnew : fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB) =
-      ok (some ip)) :
-    ip.host.v4_len = 0#usize ∧
-    ip.host.v6_len = 0#usize ∧
-    ip.host.config = stackIpConfig mtu false ∧
-    ip.host.icmp.len = 0#usize ∧
-    ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
-    ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
-    ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
-  cases (IpEffect.ip_new_effect (IpMem R MB) _ _ _ _).mp hnew with
-  | created _ _ icmpNew hostNew _ hostEq _ =>
-    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (IpMem R MB) _ _ _ _ _ _ _ _).mp hostNew
-    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (IpMem R MB) _ _ _ _).mp icmpNew
-    rw [hostEq, host.outEq]
-    simp [IpEffect.hostNewState, owed.lenEq]
 
 private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (loopback : Bool) (ip ip_cfg : ArrayIp)
     (hmtu_lo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
