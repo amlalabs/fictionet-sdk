@@ -46,7 +46,7 @@ and the acceptance file. Inside it, six folders, and nothing else:
 
 | Folder | Holds | Never holds |
 |---|---|---|
-| `Record/` | `Part` and `Part.Same` for each native record, `Keeps`, the `frame_same` tactic, named views of RFC-spec clauses (`Record/Clause/`), builders of native values (`Record/Build.lean`) | proofs about translated functions |
+| `Record/` | `Part` and `Part.Same` for each native record, `Keeps`, the `frame_same` tactic, named views of RFC-spec clauses (`Record/Clause/`), builders of native values (`Record/Build.lean` or `Record/Build/`) | proofs about translated functions |
 | `Effect/` | one file per translated function: what a call does | invariants, RFC statements, top theorems |
 | `Inv/` | each invariant as a structure, its frame lemma, its builders | step proofs |
 | `Lemmas/` | facts that read no translated function body: about the spec, about invariants, about values | `unfold` of translated code, `*_loop` names |
@@ -397,7 +397,8 @@ theorem StateInv.with_due (inv : StateInv c s q) (hdb : dueBound { s with due :=
     case dueBoundFld => exact hdb)
 ```
 
-**Value builders**, in `Record/Build.lean`: one function per native record
+**Value builders**, in `Record/Build.lean` or a topic file under
+`Record/Build/`: one function per native record
 that checks and examples need, taking the fields that matter, with a
 default for every other field.
 
