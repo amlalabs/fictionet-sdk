@@ -2,16 +2,19 @@
 //! `arriveBound` and `arriveWithMtuBound` in
 //! `stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //!
-//! Hosts of 4 and 32 rows, every row but the last a listener on a port no
-//! segment here names and the last a listener on port 80, so every scan of
+//! Hosts of 4 rows with 8 flight places a row and of 32 rows with 24, every
+//! row but the last two a listener on a port no segment here names, the
+//! last a listener on port 80 and the one before it CLOSED, so every scan of
 //! the rows reads them all. Each case hands one IP packet up and counts the
 //! storage callbacks it makes: a segment for no row (short and long), the
-//! same with the owed ring full, a SYN the listener takes, a SYN the full
-//! binding answers with a cookie, an ICMP error quoting a segment the
-//! connection sent, and in-order text on the connection (short and long).
-//! The counting rows hold no flight table (`Conn::closed`), so `F` is 0, and
-//! the row step's work `K` is a stand-in until the arrive-row lane's
-//! `arriveRowBound` lands: the row's run tables and the segment's octets.
+//! same with the owed ring full (every place of the ring), a SYN the
+//! listener takes, a SYN the full binding answers with a cookie, the ACK
+//! confirming that cookie on a listener opened on port 80 since (the
+//! cookie's accept and ISS seat), an ICMP error quoting a segment the
+//! connection sent, the ACK completing the handshake, in-order text on the
+//! connection (short and long), and an ICMP Fragmentation Needed for the
+//! connection with every flight place holding a group larger than the new
+//! path MTU allows (the walk over the `F` flight groups).
 #![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::CookieKey;
@@ -21,9 +24,10 @@ use fictionet_interface_datagrams::{
 };
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
-use super::counting::{Host, Sizes, check, counted, host};
-use crate::common::{F_ACK, F_SYN, Opens, pull, text_at};
-use crate::{Bound, PROTOCOL, State};
+use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
+use crate::common::{F_ACK, F_SYN, Opens, pull, row_send, text_at};
+use crate::flight::{Flight, SMALLEST_MSS};
+use crate::{Arenas, Bound, Conn, NO_RESET, PROTOCOL, Run, State, Tcp, layout, wire};
 
 const H: u32 = 0x0a00_0002;
 const P: u32 = 0x0a00_0001;
@@ -32,19 +36,80 @@ const TO_H: Network = Network::V4 {
     destination: H,
 };
 
-/// `arriveBound n F L K` of Bounds.lean.
-fn arrive_bound(n: usize, f: usize, l: usize, k: usize) -> usize {
-    20 * n + 12 * l + 4 * k + 18 * f + 4000
+/// `arriveRowBound R E F S V L` of Bounds.lean (the arrive-row lane's).
+fn arrive_row_bound(r: usize, e: usize, f: usize, _s: usize, _v: usize, l: usize) -> usize {
+    54454 + 3112 * r + 1353 * e + 144 * f + 303 * l + 82 * e * l
 }
 
-/// `arriveWithMtuBound n F L K` of Bounds.lean.
-fn arrive_with_mtu_bound(n: usize, f: usize, l: usize, k: usize) -> usize {
-    20 * n + 12 * l + 4 * k + 18 * f + 4000
+/// `advanceUnaBound R F` of Bounds.lean.
+fn advance_una_bound(r: usize, f: usize) -> usize {
+    323 + 29 * r + 3 * f
 }
 
-/// The stand-in for the row step's work: its run tables and the segment.
-fn row_step(sizes: Sizes, l: usize) -> usize {
-    4 * (sizes.runs + sizes.early) + 2 * l + 400
+/// `arriveRowStepsBound R E F S V L` of Bounds.lean.
+fn arrive_row_steps_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
+    arrive_row_bound(r, e, f, s, v, l) + advance_una_bound(r, f) + 200
+}
+
+/// `arriveBound n R E F S V L` of Bounds.lean.
+fn arrive_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
+    20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
+}
+
+/// `arriveWithMtuBound n R E F S V L` of Bounds.lean.
+fn arrive_with_mtu_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
+    20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
+}
+
+/// The sizes of a case's host: its rows, run tables and buffers, and the
+/// places of each row's flight table.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    sizes: Sizes,
+    flights: usize,
+}
+
+impl Shape {
+    /// `rows` rows of 32 KiB buffers each way and `flights` flight places.
+    fn new(rows: usize, flights: usize) -> Self {
+        let bytes = 1 << 15;
+        Self {
+            sizes: Sizes {
+                bytes,
+                runs: crate::runs_for(bytes),
+                ..Sizes::rows(rows)
+            },
+            flights,
+        }
+    }
+}
+
+/// A host of the shape, every row CLOSED with its flight table, its key from
+/// `seed`.
+fn host(shape: Shape, seed: u32) -> Host {
+    let need = layout(&shape.sizes.config());
+    let rows = (0..need.rows)
+        .map(|_| {
+            Some(Conn::closed_with_flight(
+                Bytes(vec![0; need.receive_bytes]),
+                Bytes(vec![0; need.send_bytes]),
+                Runs(vec![Run::EMPTY; need.early]),
+                Runs(vec![Run::EMPTY; need.runs]),
+                Runs(vec![Run::EMPTY; shape.flights]),
+            ))
+        })
+        .collect();
+    let mut key = [0; 32];
+    key[..4].copy_from_slice(&seed.to_le_bytes());
+    Tcp::new(
+        &shape.sizes.config(),
+        Arenas {
+            rows: CountRows(rows),
+            owed: OwedRing(vec![NO_RESET; need.owed]),
+        },
+        key,
+    )
+    .expect("the arenas fit the layout")
 }
 
 /// A segment from the peer's `from` port to the host's `to` port.
@@ -152,18 +217,33 @@ fn icmp(h: &mut Host, now: u64, port: u16, seq: u32, mtu: Option<u32>) -> usize 
     c
 }
 
+/// Everything the host owes at `now`, sent and dropped; the sequence number
+/// of the last SYN,ACK to the peer's `port`.
+fn syn_ack_to(h: &mut Host, now: u64, port: u16) -> Option<u32> {
+    let mut out = [0u8; 2048];
+    let mut seq = None;
+    while let Some((n, _)) = pull(h, &mut out, now) {
+        let s = &out[..n];
+        if u16::from_be_bytes([s[2], s[3]]) == port && s[13] & (F_SYN | F_ACK) == (F_SYN | F_ACK) {
+            seq = Some(u32::from_be_bytes([s[4], s[5], s[6], s[7]]));
+        }
+    }
+    seq
+}
+
 /// Everything the host owes at `now`, sent and dropped.
 fn drain(h: &mut Host, now: u64) {
     let mut out = [0u8; 2048];
     while pull(h, &mut out, now).is_some() {}
 }
 
-/// The counts of each case on `rows` rows, with the packet length of each.
-fn run(rows: usize, mtu: Option<u32>) -> (Sizes, Vec<(&'static str, usize, usize)>) {
-    let sizes = Sizes::rows(rows);
-    let mut h = host(sizes, 1);
+/// The counts of each case on the shape's host, with the packet length of
+/// each.
+fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
+    let rows = shape.sizes.rows;
+    let mut h = host(shape, 1);
     h.set_cookie_key(CookieKey::new([11; 32]));
-    for at in 0..rows - 1 {
+    for at in 0..rows - 2 {
         h.listen(at, 2000 + at as u16, Bound::Any).unwrap();
     }
     h.listen(rows - 1, 80, Bound::Any).unwrap();
@@ -180,10 +260,16 @@ fn run(rows: usize, mtu: Option<u32>) -> (Sizes, Vec<(&'static str, usize, usize
     drain(&mut h, 2);
     let row = h.rows.0[rows - 1].as_ref().unwrap();
     assert_eq!(row.incarnation.state, State::SynReceived);
-    let iss = crate::wire(row.incarnation.send.iss);
+    let iss = wire(row.incarnation.send.iss);
 
     let p = packet(&seg(40002, 80, 9000, 0, F_SYN, &[]));
     case("SYN answered with a cookie", p.len(), up(&mut h, 3, &p, mtu));
+    let cookie = syn_ack_to(&mut h, 3, 40002).expect("the cookie SYN,ACK");
+    h.listen(rows - 2, 80, Bound::Any).unwrap();
+    let p = packet(&seg(40002, 80, 9001, cookie.wrapping_add(1), F_ACK, &[]));
+    case("ACK confirming the cookie", p.len(), up(&mut h, 3, &p, mtu));
+    let row = h.rows.0[rows - 2].as_ref().unwrap();
+    assert_ne!(row.incarnation.state, State::Listen, "the cookie seated the listener");
     drain(&mut h, 3);
 
     case("ICMP error quoting a segment", 0, icmp(&mut h, 4, 40001, iss, mtu));
@@ -200,28 +286,53 @@ fn run(rows: usize, mtu: Option<u32>) -> (Sizes, Vec<(&'static str, usize, usize
     case("text in order, long", p.len(), up(&mut h, 7, &p, mtu));
     drain(&mut h, 7);
 
+    // Every flight place holding a group of one packet larger than the
+    // smallest MSS, of alternating lengths so no two join; the data sent.
+    let packet_len = SMALLEST_MSS + 1;
+    let total = (shape.flights as u64) * (packet_len + 1);
+    let data = vec![0x5a; total as usize];
+    assert_eq!(row_send(&mut h, rows - 1, &data).unwrap(), data.len());
+    drain(&mut h, 7);
+    let row = h.rows.0[rows - 1].as_mut().unwrap();
+    let una = row.incarnation.send.una;
+    assert!(row.incarnation.send.max >= una + total, "the data went out");
+    let mut f = Flight::new(Some(Runs(vec![Run::EMPTY; shape.flights])));
+    let mut at = una;
+    for k in 0..shape.flights as u64 {
+        let len = packet_len + (k % 2);
+        f.record(at, at + len, una);
+        at += len;
+    }
+    row.flight = f;
+    case("ICMP Fragmentation Needed over the flight", 0, icmp(&mut h, 8, 40001, wire(una), mtu));
+    drain(&mut h, 8);
+
     let mut port = 41000;
     while h.owed_len < h.owed.0.len() {
         let p = packet(&seg(port, 81, 1, 1, F_ACK, &[]));
-        let _ = up(&mut h, 8, &p, mtu);
+        let _ = up(&mut h, 9, &p, mtu);
         port += 1;
     }
     let p = packet(&seg(port, 81, 1, 1, F_ACK, &[]));
-    case("for no row, owed ring full", p.len(), up(&mut h, 9, &p, mtu));
-    (sizes, out)
+    case("for no row, owed ring full", p.len(), up(&mut h, 10, &p, mtu));
+    out
 }
 
-fn compare(name: &str, mtu: Option<u32>, bound: fn(usize, usize, usize, usize) -> usize) {
-    let (s0, small) = run(4, mtu);
-    let (s1, large) = run(32, mtu);
+type BoundOf = fn(usize, usize, usize, usize, usize, usize, usize) -> usize;
+
+fn compare(name: &str, mtu: Option<u32>, bound: BoundOf) {
+    let (s0, s1) = (Shape::new(4, 8), Shape::new(32, 24));
+    let small = run(s0, mtu);
+    let large = run(s1, mtu);
+    let b = |s: Shape, l: usize| {
+        let z = s.sizes;
+        bound(z.rows, z.runs, z.early, s.flights, z.bytes, z.bytes, l)
+    };
     for ((case, l, c0), (_, l1, c1)) in small.iter().zip(large.iter()) {
         assert_eq!(l, l1);
-        let b0 = bound(s0.rows, 0, *l, row_step(s0, *l));
-        let b1 = bound(s1.rows, 0, *l, row_step(s1, *l));
-        check(&format!("{name}: {case} ({l} octets)"), (*c0, b0), (*c1, b1));
+        check(&format!("{name}: {case} ({l} octets)"), (*c0, b(s0, *l)), (*c1, b(s1, *l)));
     }
 }
-
 #[test]
 fn arrive_counts_within_arrive_bound() {
     compare("arrive", None, arrive_bound);

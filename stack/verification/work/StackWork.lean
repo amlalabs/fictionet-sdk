@@ -12,6 +12,8 @@ import StackWork.Tcp.Facts.RowsHeld
 import StackWork.Tcp.Arrive.Bounded
 import StackWork.Tcp.ArriveWithMtu.Bounded
 import StackWork.Tcp.ArriveWithMtu
+import StackWork.Tcp.Arrive
+import StackWork.Tcp.Facts.ArriveSteps
 import StackWork.Tcp.Facts.Rows
 import StackWork.Tcp.Facts.Owed
 import StackWork.Tcp.Facts.StepClock
