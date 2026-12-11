@@ -7,7 +7,8 @@ import RfcFormTcpInPlace
 import FictionetStack
 import StackProofs.Lemmas.StackMemory
 import StackProofs.Effect.SetLoopback
-import NetProofs.Lemmas.Facade
+import NetProofs.Lemmas.FacadeTime
+import StorageLaws
 import NetProofs.Lemmas.InstallRoutes
 import StackForm
 import LinkLayer.Inv.State.Invariant
