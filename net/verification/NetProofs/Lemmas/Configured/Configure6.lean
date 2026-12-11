@@ -117,7 +117,7 @@ theorem configure6_took {R MB : Usize} {s s' : Stack R MB} (run : Stack.configur
   subst hhost1
   obtain ⟨⟨v4s, v6s⟩, _, run⟩ := Library.bind_ok_inv run
   iterate 23 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
-  have out := TcpLayerArrive.ok_inj run
+  have out := Library.ok_inj run
   rw [← out]
   obtain ⟨rfl, gwne, gw0⟩ := hgw
   exact ⟨l6, host, gateway, all, reported, gwne, gw0, rfl, rfl, rfl⟩
