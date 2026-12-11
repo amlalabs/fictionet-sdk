@@ -26,9 +26,9 @@ theorem keep_alive_due_core {B E : Type}
     (h : alive.Conn.keep_alive_due iR iM eR eM row now = ok (false, kept)) :
     CoreSame row kept ∧ kept.reset = row.reset ∧ probeAnsBit kept = probeAnsBit row := by
   cases (TcpEffect.keep_alive_due_effect iR iM eR eM row now (false, kept)).mp h with
-  | owed => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  | owedAck => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
-  | restart => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | owed => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | owedAck => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
+  | restart => exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl, rfl⟩
 
 /-- The rearm of `idle_due` that keeps the row open keeps its sending core. -/
 theorem idle_rearm_core {B E : Type}
@@ -42,11 +42,11 @@ theorem idle_rearm_core {B E : Type}
     obtain ⟨c, r, _⟩ := keep_alive_due_core iR iM eR eM now row _ keep
     rw [TcpEffect.arm_idle_eq] at arm
     obtain rfl := ok_inj arm
-    exact ⟨c.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, r⟩
+    exact ⟨c.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, r⟩
   | noKeepAlive _ arm =>
     rw [TcpEffect.arm_idle_eq] at arm
     obtain rfl := ok_inj arm
-    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
+    exact ⟨⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl⟩
 
 /-- **`idle_due` that keeps the row open does not raise its weight.** -/
 theorem idle_due_false_weight {B E : Type}
@@ -66,7 +66,7 @@ theorem idle_due_false_weight {B E : Type}
     | answered _ _ _ _ rearm =>
       obtain ⟨c, r⟩ := idle_rearm_core iR iM eR eM now _ row' rearm
       refine ⟨CoreSame.trans ?_ c, r⟩
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨core.1, ?_⟩
   by_cases quiet : timerReached row.incarnation.timers.idle now = 0
   · rw [same quiet]

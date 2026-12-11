@@ -29,14 +29,15 @@ theorem ite_neg' {α : Type} {p : Prop} [Decidable p] (h : ¬ p) (a b : α) :
     (if p then a else b) = b := by simp [h]
 
 
-/-- The cursor: SND.UNA + FLIGHT - SND.NXT, at most a flight. -/
+/-- The cursor: SND.UNA + `rowFlight` - SND.NXT, at most the row's largest flight. -/
 def cursorP (row : conn.Conn Bf Rn) : Nat :=
-  min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT
+  min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
+    (rowFlight row)
 
 /-- A due timeout's move back of the cursor. -/
 def rtoP (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-    min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT
+    min (row.incarnation.send.next.val - row.incarnation.send.una.val) (rowFlight row)
 
 /-- The resend cursor. -/
 def resendP (row : conn.Conn Bf Rn) : Nat :=
@@ -44,7 +45,7 @@ def resendP (row : conn.Conn Bf Rn) : Nat :=
   | .No => 0
   | .First => 1
   | .Lost => 1 + min (row.incarnation.send.max.val -
-        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)
 
 /-- The ACK owed. -/
 def ackP (row : conn.Conn Bf Rn) : Nat := if row.incarnation.ack_owed then 1 else 0
@@ -95,7 +96,8 @@ theorem u64_val_zero_iff (x : U64) : x.val = 0 ↔ x = 0#u64 := by
 
 theorem repairPart_mono {c a : conn.Conn Bf Rn}
     (una : a.incarnation.send.una = c.incarnation.send.una)
-    (le : RetryLe c.flight a.flight) : repairPart a ≤ repairPart c := by
+    (le : RetryLe c.flight a.flight) (fl : rowFlight a ≤ rowFlight c) :
+    repairPart a ≤ repairPart c := by
   unfold repairPart
   rcases le with z | ⟨e, at_, fn⟩
   · rw [ite_pos' ((u64_val_zero_iff _).mpr z)]; exact Nat.zero_le _
@@ -117,7 +119,8 @@ theorem repairPart_lt_data {c a : conn.Conn Bf Rn} {s t : Nat}
     (una : a.incarnation.send.una = c.incarnation.send.una)
     (active : c.flight.retry_end ≠ 0#u64)
     (cur : c.flight.retry_at.val ≤ s) (hu : c.incarnation.send.una.val ≤ s) (hst : s < t)
-    (hE : t ≤ c.flight.retry_end.val) (hU : t ≤ c.incarnation.send.una.val + FLIGHT)
+    (hE : t ≤ c.flight.retry_end.val) (hU : t ≤ c.incarnation.send.una.val + rowFlight a)
+    (fl : rowFlight a ≤ rowFlight c)
     (after : a.flight.retry_end = 0#u64 ∨ (a.flight.retry_end = c.flight.retry_end ∧
       t ≤ a.flight.retry_at.val ∧ (a.flight.retry_fin = true → c.flight.retry_fin = true))) :
     repairPart a < repairPart c := by

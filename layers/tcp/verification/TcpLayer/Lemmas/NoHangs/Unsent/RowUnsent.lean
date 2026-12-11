@@ -45,9 +45,9 @@ theorem row_unsent_lt
     (ready : PreparedRowReady iR iM eR eM c built len)
     (run : output.Conn.sent iR iM eR eM c built now = ok a)
     (unaNext : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
-    (span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + FLIGHT)
+    (span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + rowFlight c)
     (post : (unsentAfterSent (planOccupies built.plan) a).incarnation.send.next.val ≤
-      c.incarnation.send.una.val + FLIGHT)
+      c.incarnation.send.una.val + rowFlight c)
     (quiet : coldAt marks c = true ∨ timerReached c.incarnation.timers.retransmit now = 0)
     (lostAtMax : c.incarnation.resend = .Lost →
       c.incarnation.send.next = c.incarnation.send.max)
@@ -85,6 +85,8 @@ theorem row_unsent_lt
   have rN : a.incarnation.send.next.val ≤ r.incarnation.send.next.val ∧
       r.incarnation.send.next.val ≤ a.incarnation.send.max.val := unsentAfterSent_next boundA
   have una_r : r.incarnation.send.una = c.incarnation.send.una := una_a
+  have hFa : rowFlight a = rowFlight c := by unfold rowFlight; rw [sil.send_buffer]
+  have hFr : rowFlight r = rowFlight c := hFa
   have liveC : HasFourTuple c.incarnation.state := ready.live
   have liveR : HasFourTuple r.incarnation.state := by
     change HasFourTuple a.incarnation.state
@@ -135,7 +137,7 @@ theorem row_unsent_lt
         unfold probeAnsBit; rw [yes, no]; simp only []; omega
       omega
   -- The flight parts.
-  have hC : cursorP r ≤ cursorP c := cursorP_le_of una_r (le_trans nextA rN.1)
+  have hC : cursorP r ≤ cursorP c := cursorP_le_of una_r (le_trans nextA rN.1) (le_of_eq hFr)
   have hR : rtoP now.val (coldAt marks c) r = 0 ∧ rtoP now.val (coldAt marks c) c = 0 := by
     unfold rtoP
     rcases quiet with hq | hq
@@ -157,7 +159,7 @@ theorem row_unsent_lt
   have hS : synUnsentBit a ≤ synUnsentBit c :=
     synUnsentBit_le_sent c a sil.isn sil.iss (le_trans ready.iss_next ready.next_max)
       (by rw [maxA]; exact le_max_right _ _) sil.state
-  have hRp : repairPart a ≤ repairPart c := repairPart_mono una_a retryLe
+  have hRp : repairPart a ≤ repairPart c := repairPart_mono una_a retryLe (le_of_eq hFa)
   have dataV : dataEnd.val = built.plan.seq.val + built.plan.text.val := Library.add_val hde
   have hF : finUnsentBit r ≤ finUnsentBit c := by
     have step : finUnsentBit r ≤ finUnsentBit a := finUnsentBit_le_of_next eFin rN.1
@@ -223,7 +225,7 @@ theorem row_unsent_lt
   have hRs : resendP a ≤ resendP c := by
     rcases sil.resend with ⟨kept, rxt, _, flags, text0⟩ | ⟨hNo, hFirst, hLost, hrxt⟩
     · have mEq := maxEqOfEnd (by rw [endAck flags text0]; exact ready.plan_facts.seq_le_max)
-      unfold resendP; rw [kept, rxt, mEq, una_a]
+      unfold resendP; rw [kept, rxt, mEq, una_a, hFa]
     · unfold resendP
       cases hc : c.incarnation.resend with
       | No => rw [hNo hc]
@@ -260,7 +262,8 @@ theorem row_unsent_lt
         have := congrArg UScalar.val h; omega
       have nextV := cur.next_val
       rw [ite_neg' ne] at nextV
-      exact cursorP_lt_of una_r unaNext (by have := rN.1; omega) post
+      exact cursorP_lt_of una_r unaNext (by have := rN.1; omega) (by rw [hFr]; exact post)
+        (le_of_eq hFr)
     · rcases sil.resend with ⟨_, _, owed, flags, _⟩ | ⟨_, hFirst, _, _⟩
       · exact Or.inr (Or.inr (Or.inr (Or.inl (ackDrop owed (ack_flag_set _ flags)))))
       · right; left
@@ -287,10 +290,10 @@ theorem row_unsent_lt
             rcases Nat.eq_zero_or_pos built.plan.text.val with h | h
             · exact absurd (UScalar.eq_of_val_eq (by rw [h]; rfl)) tne
             · exact h
-          have spanC : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ FLIGHT := by omega
+          have spanC : c.incarnation.send.max.val - c.incarnation.send.una.val ≤ rowFlight c := by
+            omega
           dsimp only
-          rw [mEq, rxtA, una_a]
-          unfold FLIGHT at spanC ⊢
+          rw [mEq, rxtA, una_a, hFa]
           omega
     · -- A keep-alive.
       have hon : c.incarnation.idle = .On := ready.idle_ok.2.2.2 hntw hka_ow
@@ -320,7 +323,8 @@ theorem row_unsent_lt
         obtain ⟨_, _, _, _, endBound, _⟩ :=
           TcpLayerFlight.plan_path_retry_retry_bounds selected positive
         exact repairPart_lt_data una_a rp.retryActive rp.afterRetryCursor unaSeq
-          (by omega) endBound (by have := rp.withinMax; omega) (retryCond cond)
+          (by omega) endBound (by have := rp.withinMax; rw [hFa]; omega) (le_of_eq hFa)
+          (retryCond cond)
       | fin pending _ empty flags beforeMax =>
         have fcond : sentRepairsFin c built.plan = true := by
           have hseq : built.plan.seq < c.incarnation.send.max := beforeMax

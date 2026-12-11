@@ -1,27 +1,32 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Timers.Burst.Lex6Le
 
 /-! # TCP's bound on silent moves at one time
 
 `tcpTicks mem s`, the bound `tcp_no_hangs` (`Top/NoHangs.lean`) states,
-from the arenas of the host `s`: `rowCount mem s * (2 ^ 32 + 64) +
-2 * owedPlaces mem s + 1`.
+from the arenas of the host `s`: `rowsTicks mem s + 2 * owedPlaces mem s +
+1`, with `rowsTicks` the sum over the rows of `rowTicks cap = 3 * cap + 93`,
+`cap` the row's send buffer's capacity.
 
-* Per row: its octets refused one segment at a time, at most twice its
-  largest flight (SND.MAX - SND.UNA is at most `2 ^ 30 + 2`, RFC 7323
-  section 2.3: resends below SND.MAX, then new text up to SND.UNA plus a
-  flight), its control segments (SYN, FIN, ACK, keep-alive, probe) and one
-  deferral.
+* Per row: its octets refused one segment at a time (the smallest send MSS a
+  row reaches is one octet: a peer's MSS option of 1 without Timestamps,
+  `send_mss_for`), each of the cursor with a retransmission timeout due, the
+  lost segments to resend and the path repair at most its largest flight
+  `cap + 2` (SND.MAX is within the send buffer's octets and one each for the
+  SYN and the FIN, `send_max_le_buf`); its timers, probe and reset bits, its
+  control segments (SYN, FIN, ACK, keep-alive) and one deferral: 93.
 * Per owed place: its reset refused, and the head deferred.
 
-A bound in the send buffers' sizes would be false as typed: a row's buffer is
-only at least the layout's (`row_fits`), and `seat` installs any such row.
-`layers/tcp/tests/suite/no_hangs.rs` (`no_hangs_large_flight_refused`) shows 44
-refused segments at one time from one 64 KiB flight, so no constant per row
-bounds them.
+A row's send buffer keeps its storage through every call (`Effect/SendStore`),
+so the related states have the capacities of `s₁` (`Fixed`).
+`layers/tcp/tests/suite/no_hangs.rs` (`no_hangs_smallest_mss_refused`) refuses
+a whole flight at a send MSS of 1 and of 28 for send buffers of 64 KiB and
+1 MiB, within `rowTicks`.
 
 `rowCount mem s` is the Rows `count` of `s.rows`; `owedPlaces mem s` the
-length of the owed arena as `as_ref` reads it. Both are 0 when the read
-fails, which the storage laws rule out. -/
+length of the owed arena as `as_ref` reads it; `bufLen mem b` the length of
+the buffer `b` as `as_ref` reads it. Each is 0 when the read fails, which the
+storage laws rule out. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,13 +51,35 @@ noncomputable def owedPlaces (s : Tcp M Bf Rn Rw Ow) : Nat :=
     (Classical.choose h).length
   else 0
 
+open Classical in
+/-- The length of the buffer `b` as `as_ref` reads it. -/
+noncomputable def bufLen (b : Bf) : Nat :=
+  if h : ∃ v, mem.coreconvertAsRefSelf_BufferSliceU8Inst.as_ref b = ok v then
+    (Classical.choose h).length
+  else 0
+
+/-- One row's share of `tcpTicks`, from the capacity `cap` of its send
+buffer: three times its largest flight `cap + 2`, and 87. -/
+def rowTicks (cap : Nat) : Nat := 3 * cap + 93
+
+/-- A row's share of `tcpTicks`: `rowTicks` of its send buffer's capacity. -/
+noncomputable def capTicks (r : conn.Conn Bf Rn) : Nat :=
+  rowTicks (bufLen mem r.send_buffer.storage)
+
+/-- The rows' share of `tcpTicks`. -/
+noncomputable def rowsTicks (s : Tcp M Bf Rn Rw Ow) : Nat :=
+  TcpLayerTopTimersBurst.sumRows mem s.rows (capTicks mem)
+
 /-- **TCP's bound on silent moves at one time.** -/
 noncomputable def tcpTicks (s : Tcp M Bf Rn Rw Ow) : Nat :=
-  rowCount mem s * (2 ^ 32 + 64) + 2 * owedPlaces mem s + 1
+  rowsTicks mem s + 2 * owedPlaces mem s + 1
 
-/-- The arena counts of `s` are those of `s₁`. -/
-def Fixed (s₁ s : Tcp M Bf Rn Rw Ow) : Prop :=
-  rowCount mem s = rowCount mem s₁ ∧ owedPlaces mem s = owedPlaces mem s₁
+/-- The arena counts and the rows' send buffer capacities of `s` are those
+of `s₁`. -/
+structure Fixed (s₁ s : Tcp M Bf Rn Rw Ow) : Prop where
+  rows : rowCount mem s = rowCount mem s₁
+  owed : owedPlaces mem s = owedPlaces mem s₁
+  ticks : rowsTicks mem s = rowsTicks mem s₁
 
 theorem rowCount_of_eq {s : Tcp M Bf Rn Rw Ow} {n : Usize}
     (h : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
@@ -78,6 +105,6 @@ theorem owedPlaces_of_eq {s : Tcp M Bf Rn Rw Ow} {v : Slice fictionet_layer_tcp.
 /-- A state with the counts of `s₁` has the ticks of `s₁`. -/
 theorem tcpTicks_of_fixed {s₁ s : Tcp M Bf Rn Rw Ow} (h : Fixed mem s₁ s) :
     tcpTicks mem s = tcpTicks mem s₁ := by
-  unfold tcpTicks; rw [h.1, h.2]
+  unfold tcpTicks; rw [h.owed, h.ticks]
 
 end TcpLayerNoHangs

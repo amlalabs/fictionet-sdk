@@ -56,13 +56,26 @@ fn made(connections: usize, bytes: usize, resets: usize, seed: u32) -> Host {
     Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
 }
 
+/// One row's share of `tcpTicks` (`rowTicks`), from the capacity `cap` of
+/// its send buffer: three times its largest flight `cap + 2` (the cursor
+/// with a retransmission timeout due, the lost segments to resend, the path
+/// repair; SND.MAX is within the send buffer's octets and one each for the
+/// SYN and the FIN), its control segments, timers, probe and reset bits and
+/// its deferral. Octets refused one at a time: the smallest send MSS a row
+/// can reach is one octet (a peer's MSS option of 1 without Timestamps).
+fn row_ticks(cap: u64) -> u64 {
+    3 * cap + 93
+}
+
 /// The bound `tcp_no_hangs` states on silent moves at one time (`tcpTicks`),
-/// from the rows and the owed places of the arenas `Tcp::new` was given: per
-/// row, twice the largest flight (SND.MAX - SND.UNA is at most 2^30 + 2, RFC
-/// 7323 section 2.3) of octets refused one at a time, its control segments
-/// and its deferral; per owed place, its reset refused and the head deferred.
-fn ticks(rows: usize, owed: usize) -> u64 {
-    rows as u64 * ((1u64 << 32) + 64) + 2 * owed as u64 + 1
+/// from the arenas of the host `Tcp::new` was given: per row its `rowTicks`,
+/// per owed place its reset refused and the head deferred, and one.
+fn ticks(h: &Host) -> u64 {
+    let rows: u64 = (0..h.rows.count())
+        .filter_map(|at| h.rows.row(at))
+        .map(|c| row_ticks(c.send_buffer.capacity() as u64))
+        .sum();
+    rows + 2 * h.owed.len() as u64 + 1
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
@@ -92,9 +105,14 @@ mod measure {
     use crate::{COLD_DEFERRED, DEFERRED_OWED, seq};
     use fictionet_core::layer::Rows;
 
-    /// The largest flight, SND.MAX - SND.UNA (RFC 7323 section 2.3, and
-    /// one octet each for the SYN and the FIN).
-    pub const FLIGHT: u128 = (1 << 30) + 2;
+    /// A row's largest flight (`rowFlight`): the octets its send buffer
+    /// holds, and one each for the SYN and the FIN. SND.MAX is within the
+    /// send buffer's octets and the FIN (`send_max_le_buf`), and the buffer
+    /// starts at most one past SND.UNA (the SYN), so SND.MAX - SND.UNA is
+    /// at most this.
+    pub fn row_flight(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
+        c.send_buffer.len as u128 + 2
+    }
 
     /// The time the moves at `now` run at: the host's clock, moved on to
     /// `now` (`step_clock`).
@@ -131,7 +149,10 @@ mod measure {
         }
         let una = u128::from(c.incarnation.send.una);
         let from = u128::from(c.flight.retry_at()).max(una);
-        u128::from(end).min(una + FLIGHT).saturating_sub(from) + u128::from(c.flight.retries_fin())
+        u128::from(end)
+            .min(una + row_flight(c))
+            .saturating_sub(from)
+            + u128::from(c.flight.retries_fin())
     }
 
     /// Per row, SND.MAX: at least `retry_end` (`Flight::assert_flights`).
@@ -330,16 +351,17 @@ mod measure {
             parts.push(("reset", 4 * reset_bit(c)));
             let live = !matches!(i.state, State::Closed | State::Listen);
             if live {
+                let flight = row_flight(c);
                 let una = u128::from(i.send.una);
                 let next = u128::from(i.send.next);
                 let max = u128::from(i.send.max);
-                parts.push(("cursor", (una + FLIGHT).saturating_sub(next).min(FLIGHT)));
+                parts.push(("cursor", (una + flight).saturating_sub(next).min(flight)));
                 // A retransmission timeout due moves SND.NXT back to
                 // SND.UNA: the cursor rises by SND.NXT - SND.UNA.
                 parts.push((
                     "rto",
                     if !cold && reached(i.timers.retransmit, e) == 1 {
-                        next.saturating_sub(una).min(FLIGHT)
+                        next.saturating_sub(una).min(flight)
                     } else {
                         0
                     },
@@ -348,7 +370,7 @@ mod measure {
                     "rxt",
                     match i.resend {
                         Resend::Lost => {
-                            1 + max.saturating_sub(una.max(u128::from(i.send_cold.rxt))).min(FLIGHT)
+                            1 + max.saturating_sub(una.max(u128::from(i.send_cold.rxt))).min(flight)
                         }
                         Resend::First => 1,
                         Resend::No => 0,
@@ -378,8 +400,9 @@ mod measure {
         silent_parts(h, now, ends).iter().map(|p| p.1).sum()
     }
 
-    /// The flight bound the cursor part reads: SND.MAX - SND.UNA <= FLIGHT
-    /// and SND.UNA <= SND.NXT <= SND.MAX on every row that sends.
+    /// The flight bound the cursor part reads: SND.MAX - SND.UNA is at most
+    /// `row_flight` and SND.UNA <= SND.NXT <= SND.MAX on every row that
+    /// sends.
     pub fn flight_ok(h: &Host) -> Option<String> {
         for c in rows(h) {
             let i = &c.incarnation;
@@ -387,7 +410,7 @@ mod measure {
                 continue;
             }
             let (u, n, m) = (i.send.una, i.send.next, i.send.max);
-            if !(u <= n && n <= m && u128::from(m - u) <= FLIGHT) {
+            if !(u <= n && n <= m && u128::from(m - u) <= row_flight(c)) {
                 return Some(format!("una {u} next {n} max {m} state {:?}", i.state));
             }
             if c.flight.has_retry() && retry_end_low(c) > m {
@@ -449,6 +472,7 @@ struct Seen {
     silent_over: Vec<String>,
     flight_bad: Vec<String>,
     silent_measure_max: u128,
+    silent_measure_ratio: f64,
     repair_silent: u64,
     prepare_raised: Vec<String>,
     move_kept: Vec<String>,
@@ -650,6 +674,10 @@ fn check_state(h: &Host, now: u64, ticks: u64, seen: &mut Seen, tag: &str) {
     if m > seen.silent_measure_max {
         seen.silent_measure_max = m;
     }
+    let ratio = m as f64 / ticks as f64;
+    if ratio > seen.silent_measure_ratio {
+        seen.silent_measure_ratio = ratio;
+    }
     if m > u128::from(ticks) {
         seen.silent_over.push(format!("{tag}: nhSilent {m} > ticks {ticks} at {now}"));
     }
@@ -831,7 +859,7 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     for at in 0..3 {
         let _ = b.listen(at, 80 + at as u16, Bound::Any);
     }
-    let ticks = ticks(a.rows.count(), a.owed.len());
+    let ticks = ticks(&a);
     let tag = format!("seed {seed} rows {connections} bytes {bytes} resets {resets} {below:?}");
     let mut now: u64 = 1;
     let mut to_b: VecDeque<Vec<u8>> = VecDeque::new();
@@ -989,11 +1017,8 @@ fn report(seen: &Seen) {
         seen.silent_max_ratio
     );
     println!(
-        "nhSilent max {} (ratio to one row's ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}",
-        seen.silent_measure_max,
-        seen.silent_measure_max as f64 / ((1u64 << 32) + 64) as f64,
-        seen.work_repair,
-        seen.repair_silent
+        "nhSilent max {} (ratio to ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}",
+        seen.silent_measure_max, seen.silent_measure_ratio, seen.work_repair, seen.repair_silent
     );
     for (what, v) in [
         ("hangs", &seen.hangs),
@@ -1145,7 +1170,7 @@ fn no_hangs_large_flight_refused() {
         now += 10;
     }
     let sent = row_send(&mut a, 0, &data).unwrap_or(0);
-    let ticks = ticks(a.rows.count(), a.owed.len());
+    let ticks = ticks(&a);
     let mut rng = Rng(7);
     let mut wire = VecDeque::new();
     poll(&mut a, now, Below::Refuses, &mut rng, ticks, &mut wire, &mut seen, "large flight");
@@ -1208,7 +1233,7 @@ fn no_hangs_path_repair_refused() {
         };
         let _ = icmp_error(&mut a, 0, too_big, seqs[1 + round % 2]);
         assert!(a.rows[0].flight.has_retry(), "the row repairs its path");
-        let ticks = ticks(a.rows.count(), a.owed.len());
+        let ticks = ticks(&a);
         let mut rng = Rng(11 + round as u64);
         let mut wire = VecDeque::new();
         poll(&mut a, now, below, &mut rng, ticks, &mut wire, &mut seen, "path repair");
@@ -1270,7 +1295,7 @@ fn deferred_reset_at_far_clock_ends() {
     let mut seen = Seen::default();
     let mut rng = Rng(5);
     let mut wire = VecDeque::new();
-    let ticks = ticks(a.rows.count(), a.owed.len());
+    let ticks = ticks(&a);
     poll(&mut a, now, Below::Defers, &mut rng, ticks, &mut wire, &mut seen, "far clock");
     report(&seen);
     assert!(seen.moves > 0, "the reset is offered and deferred");
@@ -1279,4 +1304,194 @@ fn deferred_reset_at_far_clock_ends() {
     assert!(seen.over_ticks.is_empty() && seen.silent_over.is_empty());
     assert!(seen.move_kept.is_empty() && seen.prepare_raised.is_empty());
     assert_eq!(a.owed_len, 0);
+}
+
+/// How a row is brought to a small send MSS.
+#[derive(Clone, Copy, Debug)]
+enum Floor {
+    /// The peer's SYN,ACK carries an MSS option of 1 (Timestamps off):
+    /// Eff.snd.MSS is 1 (`send_mss_for`), the smallest a row can reach.
+    PeerMss,
+    /// An ICMP "fragmentation needed" reports the smallest IPv4 MTU, 68
+    /// (`path_mtu`), after the window has grown: an MSS of 28.
+    PathMtu,
+}
+
+/// `seg`, a SYN, with its MSS option set to `mss`.
+fn with_mss(seg: &[u8], mss: u16) -> Vec<u8> {
+    use crate::common::{fix, header_len};
+    let mut s = seg.to_vec();
+    let end = header_len(&s);
+    let mut i = 20;
+    while i + 1 < end {
+        match s[i] {
+            0 => break,
+            1 => i += 1,
+            kind => {
+                let len = (s[i + 1] as usize).max(2);
+                if kind == 2 && len == 4 {
+                    s[i + 2..i + 4].copy_from_slice(&mss.to_be_bytes());
+                }
+                i += len;
+            }
+        }
+    }
+    fix(&B_TO_A, &mut s);
+    s
+}
+
+/// What `smallest_mss_run` saw of its row.
+struct FloorRun {
+    mss: u64,
+    cap: u64,
+    cwnd: u64,
+    silent_max: u64,
+    measure_max: u128,
+    ticks: u64,
+}
+
+/// One row with a send buffer of `bytes`, ESTABLISHED and brought to a
+/// small send MSS (`floor`) with its congestion window grown to the buffer,
+/// then a full send buffer whose every segment IP refuses at one time.
+fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
+    use crate::common::{F_SYN, flags_of, icmp_error, pull, row_send, settle};
+    let mut seen = Seen::default();
+    let mut a = made(1, bytes, 2, 41);
+    let mut b = made(1, bytes, 2, 43);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).unwrap();
+    a.rows[0].set_timestamps(false);
+    b.rows[0].set_timestamps(false);
+    let mut out = vec![0u8; 70000];
+    for _ in 0..4 {
+        while let Some((n, _)) = pull(&mut a, &mut out, 1) {
+            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 1);
+        }
+        while let Some((n, _)) = pull(&mut b, &mut out, 1) {
+            let mut s = out[..n].to_vec();
+            if matches!(floor, Floor::PeerMss) && flags_of(&s) & F_SYN != 0 {
+                s = with_mss(&s, 1);
+            }
+            let _ = a.take(&B_TO_A, &s, Syns::Taken, 1);
+        }
+    }
+    settle(&mut a, &mut b, 1);
+    assert_eq!(a.rows[0].incarnation.state, crate::conn::State::Established);
+    a.rows[0].set_nagle(false);
+    b.rows[0].set_nagle(false);
+    if matches!(floor, Floor::PeerMss) {
+        assert_eq!(
+            a.rows[0].incarnation.agreed.send_mss, 1,
+            "the peer's MSS option of 1 taken"
+        );
+    }
+    // The window grows over acknowledged rounds.
+    let data = vec![0x55u8; bytes];
+    let mut now = 2;
+    for _ in 0..400 {
+        if a.rows[0].incarnation.congestion.cwnd >= 2 * bytes as u64 {
+            break;
+        }
+        let _ = row_send(&mut a, 0, &data);
+        settle(&mut a, &mut b, now);
+        if let Some(name) = name_of(&b, 0) {
+            let (x, y) = b.readable(name);
+            let count = x.len() + y.len();
+            let _ = b.host_call(now, TcpHostCall::ReceiveRead { name, count });
+        }
+        settle(&mut a, &mut b, now);
+        now += 250;
+    }
+    settle(&mut a, &mut b, now);
+    let _ = row_send(&mut a, 0, &data);
+    if matches!(floor, Floor::PathMtu) {
+        // A few segments on the wire, one answered with the smallest MTU.
+        let mut seqs = Vec::new();
+        for _ in 0..4 {
+            if let Some((_, _)) = pull(&mut a, &mut out, now) {
+                seqs.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+            }
+        }
+        assert!(seqs.len() > 1, "segments on the wire");
+        let too_big = fictionet_interface_datagrams::IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0, 68],
+        };
+        let _ = icmp_error(&mut a, 0, too_big, seqs[1]);
+        assert_eq!(
+            a.rows[0].incarnation.agreed.send_mss, 28,
+            "MSS at the smallest IPv4 MTU"
+        );
+    }
+    let ticks = ticks(&a);
+    let cwnd = a.rows[0].incarnation.congestion.cwnd;
+    let mss = a.rows[0].incarnation.agreed.send_mss;
+    let cap = a.rows[0].send_buffer.capacity() as u64;
+    let mut rng = Rng(13);
+    let mut wire = VecDeque::new();
+    poll(
+        &mut a,
+        now,
+        Below::Refuses,
+        &mut rng,
+        ticks,
+        &mut wire,
+        &mut seen,
+        "smallest mss",
+    );
+    report(&seen);
+    assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
+    assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
+    assert!(seen.silent_over.is_empty() && seen.flight_bad.is_empty());
+    assert!(seen.move_kept.is_empty() && seen.prepare_raised.is_empty());
+    FloorRun {
+        mss,
+        cap,
+        cwnd,
+        silent_max: seen.silent_max,
+        measure_max: seen.silent_measure_max,
+        ticks,
+    }
+}
+
+/// A row at its smallest send MSS refuses its whole send buffer at one
+/// time, for send buffers of 64 KiB and 1 MiB: the longest silent run and
+/// the largest `nhSilent` are within the row's `rowTicks` (`3 * cap + 93`),
+/// printed beside the bound as first proved (`2 ^ 32 + 64` per row).
+#[test]
+fn no_hangs_smallest_mss_refused() {
+    println!(
+        "buffer | floor | send MSS | cap | cwnd | silent run max | nhSilent max | rowTicks | ticks | old per-row bound"
+    );
+    for bytes in [65536usize, 1 << 20] {
+        for floor in [Floor::PeerMss, Floor::PathMtu] {
+            let r = smallest_mss_run(bytes, floor);
+            println!(
+                "{bytes} | {floor:?} | {} | {} | {} | {} | {} | {} | {} | {}",
+                r.mss,
+                r.cap,
+                r.cwnd,
+                r.silent_max,
+                r.measure_max,
+                row_ticks(r.cap),
+                r.ticks,
+                (1u64 << 32) + 64
+            );
+            assert!(r.silent_max > 1, "the flight is refused segment by segment");
+            assert!(
+                r.silent_max <= row_ticks(r.cap),
+                "the silent run is within the row's bound"
+            );
+            assert!(
+                r.measure_max <= u128::from(r.ticks),
+                "nhSilent within ticks"
+            );
+        }
+    }
 }

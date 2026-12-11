@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
 
 /-! # The measures of TCP's no-hang proof
 
@@ -15,7 +16,7 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 * `nhSilent now s`, lowered by every silent move at one time (`unsent`,
   `deferred`) and at most `tcpTicks` (`nhSilent_le_ticks`): per row its
   deferral, its timers due at `now`, its probe and reset bits, and while it
-  sends, its cursor `SND.UNA + FLIGHT - SND.NXT`, a retransmission timeout
+  sends, its cursor `SND.UNA + rowFlight - SND.NXT`, a retransmission timeout
   due (`SND.NXT - SND.UNA`, what the timeout moves the cursor back by), its
   resend owed (1, and for lost segments the octets from the later of
   SND.UNA and HighRxt to SND.MAX), the path repair it still owes
@@ -30,10 +31,11 @@ checks that every move lowers `nhWork` and every silent move lowers
 A path repair (`flight.retry_at` to `retry_end`, after a smaller path MTU)
 is counted apart from the resend cursor (`repairPart`): a repair segment
 moves `retry_at` past the repair cursor, and it ends within `SND.UNA` plus
-the send window, below `SND.UNA + FLIGHT`. Counting a due timeout at
-`SND.NXT - SND.UNA` rather than a whole flight leaves room for it within
-one row's `2 ^ 32 + 64`: the cursor and the timeout together are at most
-one flight. `no_hangs.rs` gives its rows flight arenas, answers segments on
+the send buffer's text, below `SND.UNA + rowFlight`. Counting a due timeout at
+`SND.NXT - SND.UNA` rather than a whole flight keeps the cursor and the
+timeout together at most one flight, so a row is at most three flights and
+87 (`rowSilent_le`), within its share of `tcpTicks` (`rowSilent_le_capTicks`:
+its send buffer holds at most its capacity). `no_hangs.rs` gives its rows flight arenas, answers segments on
 the wire with ICMP "fragmentation needed", and checks a path repair refused
 and deferred segment by segment (`no_hangs_path_repair_refused`). -/
 
@@ -130,9 +132,31 @@ theorem nhWork_lt_of_tail {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
 
 /-! ## `nhSilent` -/
 
-/-- The largest flight, SND.MAX - SND.UNA (RFC 7323 section 2.3, one
-octet each for the SYN and the FIN). -/
-def FLIGHT : Nat := 2 ^ 30 + 2
+/-- A row's largest flight: the octets its send buffer holds, and one each
+for the SYN and the FIN. SND.MAX is within the buffer's text and the FIN
+(`send_max_le_buf`), and the text starts at most one octet past SND.UNA
+(the SYN), so SND.MAX - SND.UNA is at most this. -/
+def rowFlight {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat := row.send_buffer.len.val + 2
+
+/-- SND.MAX is within SND.UNA and the row's largest flight: the send
+buffer's text starts at most one octet past SND.UNA (`textStart`, SND.ISS
+at most SND.UNA), and SND.MAX is within the text and the FIN
+(`send_max_le_buf`). -/
+theorem max_le_una_flight {Bf Rn : Type} {row : conn.Conn Bf Rn}
+    (buf : row.incarnation.send.max.val ≤ textStart row + row.send_buffer.len.val +
+      (match row.incarnation.send.fin with
+       | .Sent at' => if row.incarnation.send.una.val ≤ at'.val then 1 else 0
+       | _ => 0))
+    (iss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val) :
+    row.incarnation.send.max.val ≤ row.incarnation.send.una.val + rowFlight row := by
+  have hfin : (match row.incarnation.send.fin with
+       | .Sent at' => if row.incarnation.send.una.val ≤ at'.val then 1 else 0
+       | _ => 0) ≤ 1 := by
+    split <;> (try split) <;> omega
+  unfold textStart at buf
+  simp only [conn.Conn.send] at buf
+  unfold rowFlight
+  omega
 
 /-- The time the moves at `now` run at: the clock moved on to `now`
 (`step_clock`, `seq::clock_at`). -/
@@ -216,11 +240,12 @@ SND.UNA), and the FIN when it is repaired apart. -/
 def repairPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   if row.flight.retry_end.val = 0 then 0
   else
-    (min row.flight.retry_end.val (row.incarnation.send.una.val + FLIGHT) -
+    (min row.flight.retry_end.val (row.incarnation.send.una.val + rowFlight row) -
       max row.flight.retry_at.val row.incarnation.send.una.val) +
     (if row.flight.retry_fin then 1 else 0)
 
-theorem repairPart_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : repairPart row ≤ FLIGHT + 1 := by
+theorem repairPart_le {Bf Rn : Type} (row : conn.Conn Bf Rn) :
+    repairPart row ≤ rowFlight row + 1 := by
   unfold repairPart
   split
   · omega
@@ -228,8 +253,8 @@ theorem repairPart_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : repairPart row �
     omega
 
 /-- The cursor with a due timeout's move back: at most one flight. -/
-theorem cursor_rto_le (una next : Nat) (r : Nat) (hr : r ≤ 1) :
-    min (una + FLIGHT - next) FLIGHT + r * min (next - una) FLIGHT ≤ FLIGHT := by
+theorem cursor_rto_le (una next F : Nat) (r : Nat) (hr : r ≤ 1) :
+    min (una + F - next) F + r * min (next - una) F ≤ F := by
   rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hr with rfl | rfl <;> omega
 
 /-- What a row that sends can still refuse at one time: its cursor up to a
@@ -240,39 +265,42 @@ def flightPart {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : 
   match row.incarnation.state with
   | .Closed | .Listen => 0
   | _ =>
-    min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+    min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
+      (rowFlight row) +
     (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) +
+      min (row.incarnation.send.next.val - row.incarnation.send.una.val) (rowFlight row)) +
     (match row.incarnation.resend with
       | .No => 0
       | .First => 1
       | .Lost => 1 + min (row.incarnation.send.max.val -
-        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT) +
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)) +
     repairPart row +
     2 * (if row.incarnation.ack_owed then 1 else 0) +
     2 * (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
-    flightPart e cold row ≤ 3 * FLIGHT + 10 := by
+    flightPart e cold row ≤ 3 * rowFlight row + 10 := by
   unfold flightPart
   split
   · omega
   · omega
   · have h1 := reachedAt_le row.incarnation.timers.retransmit e
-    have h2 : min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+    have h2 : min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
+          (rowFlight row) +
         (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-          min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) ≤ FLIGHT := by
+          min (row.incarnation.send.next.val - row.incarnation.send.una.val) (rowFlight row)) ≤
+          rowFlight row := by
       split
       · omega
-      · exact cursor_rto_le _ _ _ h1
+      · exact cursor_rto_le _ _ _ _ h1
     have h3 : (match row.incarnation.resend with
         | .No => 0
         | .First => 1
         | .Lost => 1 + min (row.incarnation.send.max.val -
-        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT) ≤
-        FLIGHT + 1 := by
-      cases row.incarnation.resend <;> simp only [FLIGHT] <;> omega
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)) ≤
+        rowFlight row + 1 := by
+      cases row.incarnation.resend <;> simp only [] <;> omega
     have h4 := synUnsentBit_le row
     have h5 := finUnsentBit_le row
     have h6 : (if row.incarnation.ack_owed then 1 else 0) ≤ 1 := by split <;> omega
@@ -287,19 +315,18 @@ def rowSilent {Bf Rn : Type} (e : Nat) (marks : Bool) (row : conn.Conn Bf Rn) : 
   8 * tickingAt e (coldAt marks row) row + 8 * probeAnsBit row + 4 * resetBit row +
   flightPart e (coldAt marks row) row
 
-/-- One row's share of `tcpTicks`. -/
-def ROW_TICKS : Nat := 2 ^ 32 + 64
-
+/-- What a row can still do silently is at most `rowTicks` of its largest
+flight less 2: three flights, 10 for its control bits, and 77 for its
+deferral, timers, probe and reset bits. -/
 theorem rowSilent_le {Bf Rn : Type} (e : Nat) (marks : Bool) (row : conn.Conn Bf Rn) :
-    rowSilent e marks row ≤ ROW_TICKS := by
+    rowSilent e marks row ≤ 3 * rowFlight row + 87 := by
   have h1 := tickingAt_le e (coldAt marks row) row
   have h2 := probeAnsBit_le row
   have h3 := resetBit_le row
   have h4 := flightPart_le e (coldAt marks row) row
   have h0 : (if row.owes = true ∨ coldAt marks row = false then 1 else 0) ≤ 1 := by
     split <;> omega
-  unfold rowSilent ROW_TICKS
-  unfold FLIGHT at h4
+  unfold rowSilent
   omega
 
 /-- The owed head is marked deferred, the marks holding at `e`. -/
@@ -315,49 +342,77 @@ noncomputable def nhSilent (now : U64) (s : Tcp M Bf Rn Rw Ow) : Nat := by
 
 /-! ## `nhSilent` is within `tcpTicks` -/
 
-private theorem range_sum_le (n B : Nat) (g : Nat → Nat) (hg : ∀ k, k < n → g k ≤ B) :
-    ((List.range n).map g).sum ≤ n * B := by
+private theorem range_map_sum_le (n : Nat) (g1 g2 : Nat → Nat) (h : ∀ k, k < n → g1 k ≤ g2 k) :
+    ((List.range n).map g1).sum ≤ ((List.range n).map g2).sum := by
   induction n with
   | zero => simp
   | succ n ih =>
-    rw [List.range_succ, List.map_append, List.sum_append, List.map_singleton, List.sum_singleton]
-    have h1 := ih (fun k hk => hg k (by omega))
-    have h2 := hg n (Nat.lt_succ_self n)
-    rw [Nat.succ_mul]
+    rw [List.range_succ, List.map_append, List.map_append, List.sum_append, List.sum_append]
+    simp only [List.map_singleton, List.sum_singleton]
+    have h1 := ih (fun k hk => h k (by omega))
+    have h2 := h n (by omega)
     omega
 
-/-- A row sum is at most the rows times a bound of each row. -/
-theorem sumRows_le_count (t : Rw) (f : conn.Conn Bf Rn → Nat) (B : Nat) (hf : ∀ r, f r ≤ B) :
-    sumRows mem t f ≤ rowsCount mem t * B := by
+/-- A row sum over a host's rows is monotone in what it sums on the rows the
+host holds. -/
+theorem sumRows_le_slots (s : Tcp M Bf Rn Rw Ow) (f g : conn.Conn Bf Rn → Nat)
+    (h : ∀ i r, SlotSome mem s i r → f r ≤ g r) :
+    sumRows mem s.rows f ≤ sumRows mem s.rows g := by
+  classical
   unfold sumRows
-  exact range_sum_le _ B _ (fun k _ => rowVal_le mem t f B k hf)
-
-theorem rowsCount_eq_rowCount (s : Tcp M Bf Rn Rw Ow) :
-    rowsCount mem s.rows = rowCount mem s := by
-  unfold rowsCount rowCount; rfl
+  by_cases hc : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
+  · obtain ⟨n, hn⟩ := hc
+    rw [rowsCount_of_eq mem s.rows n hn]
+    refine range_map_sum_le _ _ _ fun k hk => ?_
+    unfold rowVal
+    by_cases hex : ∃ (u : Usize) (r : conn.Conn Bf Rn), u.val = k ∧
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok (some r)
+    · rw [dite_eq_left hex, dite_eq_left hex]
+      have spec := Classical.choose_spec (Classical.choose_spec hex)
+      exact h _ _ ⟨n, hn, by rw [spec.1]; exact hk, spec.2⟩
+    · rw [dite_eq_right hex, dite_eq_right hex]
+  · have z : rowsCount mem s.rows = 0 := by
+      unfold rowsCount; exact dite_eq_right hc
+    rw [z]
+    exact le_refl _
 
 variable {mem}
 
+/-- A row the host holds can still do silently at most its share of
+`tcpTicks`: its send buffer holds at most its capacity (`send_ring`). -/
+theorem rowSilent_le_capTicks {laws : TcpStorageLaws mem} {config : memory.Config}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (rel : TcpTopInvPlus mem laws config key cookieKey s l h) {i : Usize} {r : conn.Conn Bf Rn}
+    (slot : SlotSome mem s i r) (e : Nat) (marks : Bool) :
+    rowSilent e marks r ≤ capTicks mem r := by
+  obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
+  obtain ⟨_, hlen, _, _⟩ := (hRows.slot_wf i r slot).send_ring
+  have hle := rowSilent_le e marks r
+  unfold capTicks rowTicks
+  rw [bufLen_eq_view laws]
+  unfold rowFlight at hle
+  omega
+
 /-- **`nhSilent` is within `tcpTicks`**, on a related state with the arena
-counts of `s₁`. -/
+counts and the rows' capacities of `s₁`. -/
 theorem nhSilent_le_ticks {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s₁ s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (fixed : Fixed mem s₁ s) :
     nhSilent mem now s ≤ tcpTicks mem s₁ := by
   classical
-  have hrows := sumRows_le_count mem s.rows (rowSilent (effAt now s) (marksAt (effAt now s) s))
-    ROW_TICKS (rowSilent_le _ _)
-  rw [rowsCount_eq_rowCount, fixed.1] at hrows
+  have hrows := sumRows_le_slots mem s (rowSilent (effAt now s) (marksAt (effAt now s) s))
+    (capTicks mem) (fun _ _ slot => rowSilent_le_capTicks rel slot _ _)
+  have hticks : sumRows mem s.rows (capTicks mem) = rowsTicks mem s₁ := fixed.ticks
   have howed : s.owed_len.val ≤ owedPlaces mem s := by
     have le := rel.clock_inv.owed_len_le
     rw [owedPlaces_of_eq mem ((owedLaw laws).as_ref s.owed)]
     exact le
-  rw [fixed.2] at howed
+  rw [fixed.owed] at howed
   have hhead : (if 0 < s.owed_len.val ∧ ¬ owedDeferredAt (effAt now s) s then 1 else 0) ≤ 1 := by
     split <;> omega
   unfold nhSilent tcpTicks
-  unfold ROW_TICKS at hrows
   omega
 
 end TcpLayerNoHangs

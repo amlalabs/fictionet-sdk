@@ -43,6 +43,7 @@ structure SeatStep {Bf Rn : Type} (row row1 : conn.Conn Bf Rn) : Prop where
   next : row1.incarnation.send.next = row1.incarnation.send.una
   max : row1.incarnation.send.max = row1.incarnation.send.una
   seated : row1.incarnation.isn = .Seated
+  send_buffer : row1.send_buffer = row.send_buffer
 
 theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : SeatStep row row1)
     (hready : SeatReady row) (hisn : row.incarnation.isn = .Due)
@@ -56,14 +57,15 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
   have hp : probeAnsBit row1 = probeAnsBit row := by
     unfold probeAnsBit; rw [s.from_tw, s.probe_answered]
   have hr : resetBit row1 = resetBit row := by unfold resetBit; rw [s.reset]
+  have hF : rowFlight row1 = rowFlight row := by unfold rowFlight; rw [s.send_buffer]
   have hf (c : Bool) : flightPart e c row1 ≤ flightPart e c row := by
     have hs : sends row1 = sends row := by unfold sends; rw [s.state]
     rw [flightPart_eq, flightPart_eq, hs]
     split
-    · have hcur1 : cursorRto e c row1 = FLIGHT := by
+    · have hcur1 : cursorRto e c row1 = rowFlight row1 := by
         unfold cursorRto; rw [s.next]
         split <;> simp
-      have hcur : cursorRto e c row = FLIGHT := by
+      have hcur : cursorRto e c row = rowFlight row := by
         unfold cursorRto; rw [hu, hn]
         split <;> simp
       have hres : resendPart row1 ≤ resendPart row := by
@@ -115,10 +117,10 @@ theorem seat_syn_iss_silent_le {B E : Type}
     cases (TcpEffect.seat_iss_effect iR iM eR eM row _ row2).mp hseat with
     | quiet _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl⟩
     | urgent _ _ _ =>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-        rfl, rfl, rfl⟩
+        rfl, rfl, rfl, rfl⟩
   exact ⟨step.silent_le hready hisn hst hm, step⟩
 
 end TcpLayerNoHangs

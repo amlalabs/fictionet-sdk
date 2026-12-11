@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Walk
+import TcpLayer.Lemmas.NoHangs.Unsent.SentTupBuffer
 
 /-! # What one `Conn::sent` does to the row parts `nhSilent` reads
 
@@ -95,6 +96,7 @@ structure SentSilent {B E : Type} (now : U64) (c c1 : conn.Conn B E) (plan : out
       (plan.flags &&& arrive.FIN) = 0#u8) →
     c1.incarnation.keep_alive_owed = .No
   resend : SendResendFrame c c1 plan
+  send_buffer : c1.send_buffer = c.send_buffer
 
 theorem sent_silent {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -286,7 +288,16 @@ theorem sent_silent {B E : Type}
       ka := by rw [e_kao, cp_kao, s5_kao]; exact hs2_ka
       ka_clear := fun hon hka => by
         rw [e_kao, cp_kao, s5_kao]; exact ((hs2_idle hon).1.1 hka).1
-      resend := resendFrame }
+      resend := resendFrame
+      send_buffer := by
+        have e_buf : c1.send_buffer = c_pre6.send_buffer := by
+          rw [hc1_shape, hs7_shape, h6]
+        rw [e_buf]
+        change self6_cold.send_buffer = c.send_buffer
+        rw [hs6_cold_f.1]
+        change (tupToConn tup).send_buffer = c.send_buffer
+        rw [sent_tup_send_buffer iR iM eR eM self5 built.plan end1 c.incarnation.send.max now tc1 tup
+          tupleRun, hs5_eq, hs4_eq, hs3_eq, hs2_eq, hs1_eq] }
   intro paSame
   have hpa_eq : c_pre6.incarnation.probe_answered = c.incarnation.probe_answered := by
     rw [← e_pa]; exact paSame

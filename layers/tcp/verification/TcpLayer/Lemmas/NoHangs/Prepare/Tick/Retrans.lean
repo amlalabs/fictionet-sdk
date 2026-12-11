@@ -28,12 +28,12 @@ theorem fpBody_le_of_retx {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hrt : reachedAt row'.incarnation.timers.retransmit e = 0) :
     fpBody e false row' ≤ fpBody e false row := by
   have hc : cursorRto e false row' ≤ cursorRto e false row :=
-    cursorRto_le_of_unreached (by rw [c]) hrt
+    cursorRto_le_of_unreached (by rw [c]) (by rw [c]) hrt
   have hrest : fpBody e false row' - cursorRto e false row' =
       fpBody e false row - cursorRto e false row := by
     unfold fpBody
     rw [c]
-    simp only [resendPart, repairPart, ackBit, kaBit, synUnsentBit, finUnsentBit]
+    simp only [resendPart, repairPart, rowFlight, ackBit, kaBit, synUnsentBit, finUnsentBit]
     omega
   have h1 : cursorRto e false row' ≤ fpBody e false row' := by unfold fpBody; omega
   have h2 : cursorRto e false row ≤ fpBody e false row := by unfold fpBody; omega
@@ -96,12 +96,13 @@ theorem tick_retrans_weight {B E : Type}
     have hr1 := reachedAt_of_reached due
     have mid : rowWeight now.val self3 ≤ rowWeight now.val row := by
       have hc : cursorRto now.val false self3 = cursorRto now.val false row := by
-        rw [cursorRto_reached hr3, cursorRto_reached hr1]
+        rw [cursorRto_reached hr3, cursorRto_reached hr1, hm_eq]
+        try rfl
       have hrest : fpBody now.val false self3 - cursorRto now.val false self3 =
           fpBody now.val false row - cursorRto now.val false row := by
         unfold fpBody
         rw [hm_eq]
-        simp only [resendPart, repairPart, ackBit, kaBit, synUnsentBit, finUnsentBit]
+        simp only [resendPart, repairPart, rowFlight, ackBit, kaBit, synUnsentBit, finUnsentBit]
         omega
       have h1 : cursorRto now.val false self3 ≤ fpBody now.val false self3 := by unfold fpBody; omega
       have h2 : cursorRto now.val false row ≤ fpBody now.val false row := by unfold fpBody; omega

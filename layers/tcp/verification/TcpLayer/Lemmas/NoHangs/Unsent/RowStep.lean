@@ -14,7 +14,7 @@ the ACK, keep-alive, SYN and FIN still to go only clear, and the timers and
 probe bits do not rise together (a probe answer cleared by the segment may
 let the user timeout fall due, and pays for it). One part falls, by the
 segment's kind (`PlanFacts.progress`): SND.NXT past where it was (the
-cursor, below SND.UNA + FLIGHT once the segment is recorded), the first
+cursor, below SND.UNA + `rowFlight` once the segment is recorded), the first
 resend or a lost one, a keep-alive, an ACK, or the path repair. A due
 retransmission timeout would hold the cursor and its move back together;
 on the row `prepare` ticked or found waiting it is not due (`quiet`), and a
@@ -70,14 +70,16 @@ theorem unsentAfterSent_next {occ : Bool} {a : conn.Conn B E}
 
 theorem cursorP_le_of {c a : conn.Conn B E}
     (una : a.incarnation.send.una = c.incarnation.send.una)
-    (next : c.incarnation.send.next.val ≤ a.incarnation.send.next.val) : cursorP a ≤ cursorP c := by
+    (next : c.incarnation.send.next.val ≤ a.incarnation.send.next.val)
+    (fl : rowFlight a ≤ rowFlight c) : cursorP a ≤ cursorP c := by
   unfold cursorP; rw [una]; omega
 
 theorem cursorP_lt_of {c a : conn.Conn B E}
     (una : a.incarnation.send.una = c.incarnation.send.una)
     (unaNext : c.incarnation.send.una.val ≤ c.incarnation.send.next.val)
     (next : c.incarnation.send.next.val < a.incarnation.send.next.val)
-    (room : a.incarnation.send.next.val ≤ c.incarnation.send.una.val + FLIGHT) :
+    (room : a.incarnation.send.next.val ≤ c.incarnation.send.una.val + rowFlight a)
+    (fl : rowFlight a ≤ rowFlight c) :
     cursorP a < cursorP c := by
   unfold cursorP; rw [una]; omega
 

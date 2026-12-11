@@ -1,18 +1,23 @@
 import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Walk
+import TcpLayer.Lemmas.NoHangs.RowSums
+import TcpLayer.Effect.SendStore.All
 
 /-! # The frame of `Fixed`
 
-`Fixed mem s₁ s`: the host `s` has the row count and the owed places of
-`s₁`. The rows are written only through `row_mut`, whose write-back of a row
-where it read one, or of nothing where it read nothing, keeps the count
-(`RowsLawful`: `count_back`, `count_some`, `count_none`); the owed arena only
-through `as_mut`, whose write-back of a slice of the length it read keeps the
-places `as_ref` reads (`SliceLawful`: `owedPlaces_back`).
+`Fixed mem s₁ s`: the host `s` has the row count, the owed places and the
+rows' send buffer capacities (`rowsTicks`) of `s₁`. The rows are written only
+through `row_mut`, whose write-back of a row where it read one, or of nothing
+where it read nothing, keeps the count (`RowsLawful`: `count_back`,
+`count_some`, `count_none`), and keeps `rowsTicks` when the row written has
+the send buffer storage of the row read (`ticks_back`, `ticks_some`,
+`ticks_none`; every row function keeps it, `Effect/SendStore`); the owed
+arena only through `as_mut`, whose write-back of a slice of the length it
+read keeps the places `as_ref` reads (`SliceLawful`: `owedPlaces_back`).
 
-* `Fixed.of_frame`: the row count and the owed arena kept;
-* `Fixed.of_owed`: the row count kept, the owed places kept;
+* `Fixed.of_frame`: the row count, the owed arena and `rowsTicks` kept;
+* `Fixed.of_owed`: the row count, the owed places and `rowsTicks` kept;
 * `fixed_walk`: walks a call's `do` block to its exits, each the host the
   fact is about with at most a row written back (`fixed_close`). -/
 
@@ -41,19 +46,24 @@ theorem owedPlaces_congr {s s' : Tcp M Bf Rn Rw Ow} (ho : s'.owed = s.owed) :
     owedPlaces mem s' = owedPlaces mem s := by
   unfold owedPlaces; rw [ho]
 
-/-- The row count and the owed places kept. -/
+/-- The row count, the owed places and the rows' capacities kept. -/
 theorem Fixed.of_owed {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (ho : owedPlaces mem s' = owedPlaces mem s) : Fixed mem s₁ s' :=
-  ⟨(rowCount_congr hc).trans p.1, ho.trans p.2⟩
+    (ho : owedPlaces mem s' = owedPlaces mem s)
+    (ht : TcpLayerTopTimersBurst.sumRows mem s'.rows (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem s.rows (capTicks mem)) : Fixed mem s₁ s' :=
+  ⟨(rowCount_congr hc).trans p.rows, ho.trans p.owed, ht.trans p.ticks⟩
 
-/-- **The frame of `Fixed`**: the row count and the owed arena kept. -/
+/-- **The frame of `Fixed`**: the row count, the owed arena and the rows'
+capacities kept. -/
 theorem Fixed.of_frame {s₁ s s' : Tcp M Bf Rn Rw Ow} (p : Fixed mem s₁ s)
     (hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
-    (ho : s'.owed = s.owed) : Fixed mem s₁ s' :=
-  p.of_owed hc (owedPlaces_congr ho)
+    (ho : s'.owed = s.owed)
+    (ht : TcpLayerTopTimersBurst.sumRows mem s'.rows (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem s.rows (capTicks mem)) : Fixed mem s₁ s' :=
+  p.of_owed hc (owedPlaces_congr ho) ht
 
 /-- `row_mut`'s write-back of a row where it read one, or of nothing where it read
 nothing, keeps the count. -/
@@ -91,6 +101,81 @@ theorem count_none (laws : TcpStorageLaws mem) {t : Rw} {i : Usize}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t :=
   count_back laws hmut none rfl
 
+/-- `row_mut`'s write-back of nothing where it read nothing, or of a row with
+the send buffer storage of the row it read, keeps `rowsTicks`. -/
+theorem ticks_back (laws : TcpStorageLaws mem) {t : Rw} {i : Usize}
+    {o : Option (conn.Conn Bf Rn)} {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (o, back))
+    (o' : Option (conn.Conn Bf Rn)) (same : o.map (capTicks mem) = o'.map (capTicks mem)) :
+    TcpLayerTopTimersBurst.sumRows mem (back o') (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) := by
+  cases o with
+  | none =>
+    cases o' with
+    | none => rw [laws.rows.2.2.2 t i back hmut]
+    | some _ => cases same
+  | some c =>
+    cases o' with
+    | none => cases same
+    | some c' =>
+      have hs : capTicks mem c' = capTicks mem c := (Option.some.inj same).symm
+      obtain ⟨hcnt, hread⟩ := laws.rows.2.1 t i c back hmut c'
+      obtain ⟨o0, back0, hrow, hmut0⟩ := laws.rows.1 t i
+      rw [hmut0] at hmut
+      obtain ⟨rfl, -⟩ := Library.ok_pair_inj hmut
+      by_cases hc : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t = ok n
+      · obtain ⟨n, hn⟩ := hc
+        refine sumRows_congr mem t (back (some c')) (capTicks mem) n hn (hcnt.trans hn) ?_
+        intro u _
+        rw [hread u]
+        by_cases hu : u = i
+        · subst hu
+          refine ⟨some c, some c', hrow, by simp, ?_⟩
+          simp only [Option.map_some, Option.some.injEq]
+          exact hs.symm
+        · obtain ⟨o1, back1, hrow1, -⟩ := laws.rows.1 t u
+          exact ⟨o1, o1, hrow1, by simp [hu, hrow1], rfl⟩
+      · have hc' : ¬ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
+            (back (some c')) = ok n := by rw [hcnt]; exact hc
+        have z : TcpLayerTopTimersBurst.rowsCount mem t = 0 := by
+          unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc
+        have z' : TcpLayerTopTimersBurst.rowsCount mem (back (some c')) = 0 := by
+          unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc'
+        unfold TcpLayerTopTimersBurst.sumRows
+        rw [z, z']
+        rfl
+
+/-- A row written back where `row_mut` read one, with its send buffer
+storage, keeps `rowsTicks`. -/
+theorem ticks_some (laws : TcpStorageLaws mem) {t : Rw} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
+      ok (some row, back))
+    {row' : conn.Conn Bf Rn} (hs : row'.send_buffer.storage = row.send_buffer.storage) :
+    TcpLayerTopTimersBurst.sumRows mem (back (some row')) (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) :=
+  ticks_back laws hmut (some row') (by simp [capTicks, hs])
+
+/-- A row written back where `row_mut` read one, its send buffer as long as
+the row read's, keeps `rowsTicks`. -/
+theorem ticks_some_len (laws : TcpStorageLaws mem) {t : Rw} {i : Usize} {row : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
+      ok (some row, back))
+    {row' : conn.Conn Bf Rn}
+    (hl : bufLen mem row'.send_buffer.storage = bufLen mem row.send_buffer.storage) :
+    TcpLayerTopTimersBurst.sumRows mem (back (some row')) (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) :=
+  ticks_back laws hmut (some row') (by simp [capTicks, hl])
+
+/-- Nothing written back where `row_mut` read nothing keeps `rowsTicks`. -/
+theorem ticks_none (laws : TcpStorageLaws mem) {t : Rw} {i : Usize}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (none, back)) :
+    TcpLayerTopTimersBurst.sumRows mem (back none) (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) :=
+  ticks_back laws hmut none rfl
+
 /-- `as_mut`'s write-back of a slice of the length it read keeps the owed places. -/
 theorem owedPlaces_back (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {v v' : Slice fictionet_layer_tcp.Owed} {back : Slice fictionet_layer_tcp.Owed → Ow}
@@ -108,14 +193,21 @@ end TcpLayerNoHangs
 
 set_option hygiene false in
 /-- Close an exit of a walk: the state is the host `hq` is about, with at most
-a row written back where `row_mut` read it (a hypothesis in context). -/
+a row written back where `row_mut` read it (a hypothesis in context), that
+row with the send buffer storage of the row read (`store_facts`). -/
 macro "fixed_close" : tactic => `(tactic| first
   | exact hq
-  | exact hq.of_frame rfl rfl
-  | exact hq.of_frame (TcpLayerNoHangs.count_some laws (by assumption) _) rfl
-  | exact hq.of_frame (TcpLayerNoHangs.count_none laws (by assumption)) rfl
-  | exact hq.of_frame (TcpLayerNoHangs.count_back laws (by assumption) _
-      (by first | rfl | (subst_vars; rfl))) rfl)
+  | exact hq.of_frame rfl rfl rfl
+  | exact hq.of_frame (TcpLayerNoHangs.count_some laws (by with_reducible assumption) _) rfl
+      (TcpLayerNoHangs.ticks_some laws (by with_reducible assumption) (by store_auto))
+  | exact hq.of_frame (TcpLayerNoHangs.count_none laws (by with_reducible assumption)) rfl
+      (TcpLayerNoHangs.ticks_none laws (by with_reducible assumption))
+  | exact hq.of_frame (TcpLayerNoHangs.count_back laws (by with_reducible assumption) _
+      (by first | rfl | (subst_vars; rfl)))
+      rfl (TcpLayerNoHangs.ticks_back laws (by with_reducible assumption) _
+        (by first | rfl | (subst_vars; rfl) |
+          (subst_vars; simp only [Option.map_some, Option.some.injEq, TcpLayerNoHangs.capTicks];
+            congr 2; symm; store_auto))))
 
 set_option hygiene false in
 /-- Walk `h : <do block> = ok r` to its exits and close each with `fixed_close`;

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Owe
+import TcpLayer.Lemmas.NoHangs.Fixed.Store
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Cookie.CookieOverflow
@@ -27,8 +28,10 @@ theorem tick_row_for_take_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
     (h : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) (hq : Fixed mem s₁ s) :
     Fixed mem s₁ s' := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now b s').mp h with
-  | vacant slot => exact hq.of_frame (count_none laws slot) rfl
-  | live slot _ => exact hq.of_frame (count_some laws slot _) rfl
+  | vacant slot => exact hq.of_frame (count_none laws slot) rfl (ticks_none laws slot)
+  | live slot run =>
+    exact hq.of_frame (count_some laws slot _) rfl
+      (ticks_some laws slot (TcpSendStore.«TcpLayerTickRowForTake.TickRun» run))
 
 /-- `cookie_overflow` writes the owed arena alone, through `queue_owed`. -/
 theorem cookie_overflow_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
@@ -48,8 +51,11 @@ theorem open_cookie_listener_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf 
     {mtu : U32} (h : cookie.Tcp.confirm_cookie mem s at_ n d sg syns now mtu = ok s')
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   cases (TcpEffect.open_cookie_listener_effect mem s at_ n d sg syns now mtu s').mp h with
-  | vacant => exact hq.of_frame (count_none laws (by assumption)) rfl
-  | seated => exact hq.of_frame (count_some laws (by assumption) _) rfl
+  | vacant =>
+    exact hq.of_frame (count_none laws (by with_reducible assumption)) rfl (ticks_none laws (by with_reducible assumption))
+  | seated =>
+    exact hq.of_frame (count_some laws (by with_reducible assumption) _) rfl
+      (ticks_some laws (by with_reducible assumption) (by store_auto))
   | _ => exact hq
 
 /-- The row's arrival in a `take_general` run keeps the arena counts. -/
@@ -66,15 +72,18 @@ theorem at_row_fixed (laws : TcpStorageLaws mem) {h h' : Tcp M Bf Rn Rw Ow} {at'
     have kept : Fixed mem s₁ h1 := by
       cases hand with
       | none => exact hq
-      | vacant _ slot => exact hq.of_frame (count_none laws slot) rfl
-      | live _ slot _ => exact hq.of_frame (count_some laws slot _) rfl
+      | vacant _ slot => exact hq.of_frame (count_none laws slot) rfl (ticks_none laws slot)
+      | live _ slot _ =>
+        exact hq.of_frame (count_some laws slot _) rfl
+          (ticks_some laws slot (by store_auto))
     cases arrive with
-    | vacant slot => exact kept.of_frame (count_none laws slot) rfl
+    | vacant slot => exact kept.of_frame (count_none laws slot) rfl (ticks_none laws slot)
     | @live _ _ row' back _ _ _ _ _ slot _ _ _ owe =>
       have hp : Fixed mem s₁ (if row'.reports.pending
           then { h1 with rows := back (some row'), reports_owed := true }
           else { h1 with rows := back (some row') }) := by
         split <;> exact kept.of_frame (count_some laws slot _) rfl
+          (ticks_some laws slot (by store_auto))
       cases owe with
       | none => exact hp
       | reset _ _ owe => exact owe_with_ts_fixed laws owe hp

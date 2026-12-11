@@ -86,26 +86,29 @@ theorem reachedAt_sat_add_pos (now d : U64) (hd : 0 < d.val) :
 /-- `cursorRto` of a row whose mark is read as clear. -/
 theorem cursorRto_false {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) :
     cursorRto e false row =
-      min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+      min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
+          (rowFlight row) +
         reachedAt row.incarnation.timers.retransmit e *
-          min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT := rfl
+          min (row.incarnation.send.next.val - row.incarnation.send.una.val) (rowFlight row) := rfl
 
 theorem cursorRto_le_of_unreached {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hsend : row'.incarnation.send = row.incarnation.send)
+    (hbuf : row'.send_buffer = row.send_buffer)
     (hr : reachedAt row'.incarnation.timers.retransmit e = 0) :
     cursorRto e false row' ≤ cursorRto e false row := by
   have hu : row'.incarnation.send.una = row.incarnation.send.una := congrArg (·.una) hsend
   have hn : row'.incarnation.send.next = row.incarnation.send.next := congrArg (·.next) hsend
-  rw [cursorRto_false, cursorRto_false, hu, hn, hr, Nat.zero_mul, Nat.add_zero]
+  have hf : rowFlight row' = rowFlight row := by unfold rowFlight; rw [hbuf]
+  rw [cursorRto_false, cursorRto_false, hu, hn, hr, hf, Nat.zero_mul, Nat.add_zero]
   exact Nat.le_add_right _ _
 
 theorem cursorRto_reached {Bf Rn : Type} {e : Nat} {row : conn.Conn Bf Rn}
     (hr : reachedAt row.incarnation.timers.retransmit e = 1) :
-    cursorRto e false row = FLIGHT := by
+    cursorRto e false row = rowFlight row := by
   unfold cursorRto
   rw [hr]
   simp only [Bool.false_eq_true, ↓reduceIte]
-  exact cursor_rto_reached _ _
+  exact cursor_rto_reached _ _ _
 
 theorem repairPart_cancelled {Bf Rn : Type} {row : conn.Conn Bf Rn}
     (h : row.flight.retry_end = 0#u64) : repairPart row = 0 := by
@@ -121,14 +124,16 @@ path repair cancelled and its retransmission timer not reached: its
 theorem fpBody_backoff_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hstate : row'.incarnation.state = row.incarnation.state)
     (hsend : row'.incarnation.send = row.incarnation.send)
+    (hbuf : row'.send_buffer = row.send_buffer)
     (hres : row'.incarnation.resend = row.incarnation.resend)
     (hrxt : row'.incarnation.send_cold.rxt = row.incarnation.send_cold.rxt)
     (hisn : row'.incarnation.isn = row.incarnation.isn)
     (hrep : row'.flight.retry_end = 0#u64)
     (hretx : reachedAt row'.incarnation.timers.retransmit e = 0) :
     fpBody e false row' ≤ fpBody e false row + 4 := by
-  have hc := cursorRto_le_of_unreached hsend hretx
-  have hr : resendPart row' = resendPart row := by unfold resendPart; rw [hres, hsend, hrxt]
+  have hc := cursorRto_le_of_unreached hsend hbuf hretx
+  have hf : rowFlight row' = rowFlight row := by unfold rowFlight; rw [hbuf]
+  have hr : resendPart row' = resendPart row := by unfold resendPart; rw [hres, hsend, hrxt, hf]
   have hp := repairPart_cancelled hrep
   have hs : synUnsentBit row' = synUnsentBit row := by unfold synUnsentBit; rw [hisn, hstate, hsend]
   have hf : finUnsentBit row' = finUnsentBit row := by unfold finUnsentBit; rw [hsend]
@@ -147,6 +152,7 @@ theorem fpBody_rearmed_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hmax : row'.incarnation.send.max = row.incarnation.send.max)
     (hiss : row'.incarnation.send.iss = row.incarnation.send.iss)
     (hisn : row'.incarnation.isn = row.incarnation.isn)
+    (hbuf : row'.send_buffer = row.send_buffer)
     (hres : row'.incarnation.resend = .First ∨ row'.incarnation.resend = .No)
     (hrep : row'.flight.retry_end = 0#u64)
     (hack : row'.incarnation.ack_owed = row.incarnation.ack_owed)
@@ -154,8 +160,9 @@ theorem fpBody_rearmed_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hrt : reachedAt row'.incarnation.timers.retransmit e = 0)
     (hr1 : reachedAt row.incarnation.timers.retransmit e = 1) :
     fpBody e false row' ≤ fpBody e false row + 7 := by
-  have hc' : cursorRto e false row' = FLIGHT := by
-    rw [cursorRto_false, huna, hnext, hrt, Nat.zero_mul, Nat.add_zero, Nat.add_sub_cancel_left,
+  have hf : rowFlight row' = rowFlight row := by unfold rowFlight; rw [hbuf]
+  have hc' : cursorRto e false row' = rowFlight row := by
+    rw [cursorRto_false, huna, hnext, hrt, hf, Nat.zero_mul, Nat.add_zero, Nat.add_sub_cancel_left,
       Nat.min_self]
   have hc := cursorRto_reached hr1
   have hr := resendPart_le_one hres

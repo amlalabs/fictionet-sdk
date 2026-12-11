@@ -3,6 +3,11 @@ import TcpLayer.Lemmas.NoHangs.Fixed.Frame
 import TcpLayer.Lemmas.NoHangs.Fixed.Arrive
 import TcpLayer.Lemmas.NoHangs.Fixed.Host
 import TcpLayer.Lemmas.NoHangs.Fixed.Prepare
+import TcpLayer.Lemmas.NoHangs.Fixed.Pull
+import TcpLayer.Lemmas.NoHangs.Fixed.Choose
+import TcpLayer.Effect.SendStore.Output.Sent
+import TcpLayer.Effect.SendStore.Output.RefusedAfterSent
+import TcpLayer.Effect.SendStore.Output.ArmDeferredFirst
 import TcpLayer.Lemmas.NoHangs.Restrict
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Close.Pull
@@ -26,13 +31,16 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 /-! # Every call keeps TCP's arena counts
 
 `keeps_fixed`: every call `MeetsRfc` makes of the TCP layer and of its host
-API, from a related state, keeps the row count and the owed places of the
-host (`Fixed`): the rows are written only through `row_mut`, whose
-write-back keeps the count (`RowsLawful`), and the owed arena only through
-`as_mut`, whose write-back keeps its length (`SliceLawful`).
+API, from a related state, keeps the row count, the owed places and the rows'
+send buffer capacities of the host (`Fixed`): the rows are written only
+through `row_mut`, whose write-back keeps the count (`RowsLawful`), each row
+written with the send buffer storage of the row read (`Effect/SendStore`), or
+with its send room written, which keeps the buffer's length
+(`send_room_write_spec`); and the owed arena only through `as_mut`, whose
+write-back keeps its length (`SliceLawful`).
 
-The frame: `Fixed.of_frame`, a state with the row count and the owed arena
-of a state with the counts of `s₁` has them too. -/
+The frame: `Fixed.of_frame`, a state with the row count, the owed arena and
+the rows' capacities of a state with those of `s₁` has them too. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -82,8 +90,14 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     rw [ok.injEq] at e'
     subst e'; exact p
   call := by
-    intro s s' now q x _ p e
-    exact in_place_call_fixed laws e p
+    intro s s' now q x ⟨l, h, rel⟩ p e
+    obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
+    refine in_place_call_fixed laws e p fun i row hrow => ?_
+    obtain ⟨n, hcnt, _⟩ := hRows.count_ok
+    by_cases hi : i.val < n.val
+    · exact (hRows.slot_wf i row ⟨n, hcnt, hi, hrow⟩).send_ring
+    · rw [laws.rows.2.2.1 s.rows n i hcnt (by omega), ok.injEq] at hrow
+      cases hrow
   pull := by
     intro s s' now pl ⟨l, h, rel⟩ p e
     obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
@@ -103,8 +117,11 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
         rcases out with ⟨-, -, hsk, -⟩ | ⟨_, _, _, _, tr, -, -, hsk, -, -, -, -, hct, -⟩
         · exact hsk.trans (by split <;> exact hcnt)
         · exact hct.trans (hsk.1.trans (by split <;> exact hcnt))
-      refine p.of_frame (hc.trans hcnt.symm) ?_
-      split <;> rfl
+      refine p.of_frame (hc.trans hcnt.symm) ?_ ?_
+      · split <;> rfl
+      · have ht := loopOut_ticks laws (by split <;> exact hcnt) out
+        refine ht.trans ?_
+        split <;> rfl
     · rw [ok.injEq, Prod.mk.injEq] at e
       obtain ⟨-, rfl⟩ := e
       exact p
@@ -123,13 +140,14 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     intro s s' now o ⟨l, h, rel⟩ p e
     obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
     obtain ⟨n, hcnt, _⟩ := hRows.count_ok
-    exact prepare_fixed laws hcnt rel.clock_inv.clock_lt_far e p
+    exact prepare_fixed laws hcnt e p
   emit := by
     intro s s' now out out' _ p e
     have e' := (TcpEffect.Tcp.layer_emit_eq mem s now out).symm.trans e
     rw [TcpEffect.Tcp.write_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
     have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
       p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
+        (by rw [TcpLayerStepClock.stepped_eq])
     generalize TcpLayerStepClock.stepped s now = s1 at e' p1
     generalize TcpLayerStepClock.effNow s now = now1 at e'
     simp only [Aeneas.Std.uncurry_apply_pair] at e'
@@ -139,37 +157,43 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'
       obtain ⟨fr, fo⟩ := write_reset_keeps h2
-      exact p1.of_frame (by rw [fr]) fo
+      exact p1.of_frame (by rw [fr]) fo (by rw [fr])
     · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
+            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
         cases o with
         | none =>
           try dsimp only at ht
           rw [ok.injEq, Prod.mk.injEq] at ht
-          rw [← ht.1]; exact count_back laws hmut none rfl
+          rw [← ht.1]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
         | some c =>
           try dsimp only at ht
           obtain ⟨⟨b, _⟩, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           simp only [Aeneas.Std.uncurry_apply_pair] at ht
           split at ht
           · obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-            obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+            obtain ⟨_, hsent, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
             rw [ok.injEq, Prod.mk.injEq] at ht
-            rw [← ht.1]; exact count_back laws hmut _ rfl
+            rw [← ht.1]
+            exact ⟨count_back laws hmut _ rfl,
+              ticks_some laws hmut (by store_facts; store_close)⟩
           · rw [ok.injEq, Prod.mk.injEq] at ht
-            rw [← ht.1]; exact count_back laws hmut _ rfl
+            rw [← ht.1]; exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut rfl⟩
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       split at e' <;>
-        (rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'; exact p1.of_frame hc rfl)
+        (rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'
+         exact p1.of_frame hc.1 rfl hc.2)
   unsent := by
     intro s s' now f _ p e
     have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
     rw [TcpEffect.Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
     have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
       p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
+        (by rw [TcpLayerStepClock.stepped_eq])
     generalize TcpLayerStepClock.stepped s now = s1 at e' p1
     generalize TcpLayerStepClock.effNow s now = now1 at e'
     simp only [Aeneas.Std.uncurry_apply_pair] at e'
@@ -179,32 +203,36 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq] at e'; subst e'
       obtain ⟨fr, fo⟩ := take_owed_frame h2
-      exact p1.of_frame (by rw [fr]) fo
+      exact p1.of_frame (by rw [fr]) fo (by rw [fr])
     · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
+            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
         cases o with
         | none =>
           try dsimp only at ht
           rw [ok.injEq] at ht
-          rw [← ht]; exact count_back laws hmut none rfl
+          rw [← ht]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
         | some c =>
           try dsimp only at ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+          obtain ⟨_, hsent, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+          obtain ⟨_, href, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           rw [ok.injEq] at ht
-          rw [← ht]; exact count_back laws hmut _ rfl
+          rw [← ht]
+          exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc rfl)
+      split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
   deferred := by
     intro s s' now _ p e
     have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
     rw [TcpEffect.Tcp.deferred_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
     have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
       p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
+        (by rw [TcpLayerStepClock.stepped_eq])
     generalize TcpLayerStepClock.stepped s now = s1 at e' p1
     generalize TcpLayerStepClock.effNow s now = now1 at e'
     simp only [Aeneas.Std.uncurry_apply_pair] at e'
@@ -213,43 +241,42 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       split at e'
       · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-        rw [ok.injEq] at e'; subst e'; exact p1.of_frame rfl rfl
+        rw [ok.injEq] at e'; subst e'; exact p1.of_frame rfl rfl rfl
       · -- At the clock's ceiling the head reply is dropped (#442).
         obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         simp only [Aeneas.Std.uncurry_apply_pair] at e'
         rw [ok.injEq] at e'; subst e'
         obtain ⟨fr, fo⟩ := take_owed_frame h2
-        exact p1.of_frame (by rw [fr]) fo
+        exact p1.of_frame (by rw [fr]) fo (by rw [fr])
     · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨⟨t, _⟩, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows := by
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
+            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
         cases o with
         | none =>
           try dsimp only at ht
           rw [ok.injEq, Prod.mk.injEq] at ht
-          rw [← ht.1]; exact count_back laws hmut none rfl
+          rw [← ht.1]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
         | some c =>
           try dsimp only at ht
-          obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+          obtain ⟨_, harm, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
           rw [ok.injEq, Prod.mk.injEq] at ht
-          rw [← ht.1]; exact count_back laws hmut _ rfl
+          rw [← ht.1]
+          exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc rfl)
+      split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
   unblocked := by
     intro s s' ⟨l, h, rel⟩ p e
     obtain ⟨cs, _, hRows, _, _⟩ := rel.toRel.witness
     obtain ⟨n, hcnt, _⟩ := hRows.count_ok
     have e' := (TcpEffect.Tcp.layer_unblocked_eq mem s).symm.trans e
     split at e'
-    · obtain ⟨t', hc, hcount, -⟩ :=
-        TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ => ⟨n, hcnt⟩)
-      rw [hc, ok.injEq] at e'
-      subst e'
-      exact p.of_frame hcount rfl
+    · exact clear_deferred_fixed laws ⟨n, hcnt⟩ e' p
     · rw [ok.injEq] at e'; subst e'; exact p
   release := by
     intro s s' now k p e

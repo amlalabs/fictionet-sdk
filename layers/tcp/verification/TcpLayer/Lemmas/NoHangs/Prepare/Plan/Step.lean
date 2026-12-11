@@ -37,10 +37,11 @@ structure PlanStep {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   from_tw : row'.reopen.from_tw = row.reopen.from_tw
   probe_answered : row'.incarnation.probe_answered = row.incarnation.probe_answered
   reset : row'.reset = row.reset
+  send_buffer : row'.send_buffer = row.send_buffer
 
 theorem PlanStep.refl {Bf Rn : Type} (row : conn.Conn Bf Rn) : PlanStep row row :=
   ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-    rfl, rfl⟩
+    rfl, rfl, rfl⟩
 
 theorem PlanStep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : PlanStep a b)
     (h2 : PlanStep b c) : PlanStep a c where
@@ -68,6 +69,7 @@ theorem PlanStep.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : PlanStep a
   from_tw := h2.from_tw.trans h1.from_tw
   probe_answered := h2.probe_answered.trans h1.probe_answered
   reset := h2.reset.trans h1.reset
+  send_buffer := h2.send_buffer.trans h1.send_buffer
 
 /-- **A `PlanStep` does not raise `rowSilent`.** -/
 theorem PlanStep.silent_le {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (p : PlanStep row row')
@@ -82,13 +84,15 @@ theorem PlanStep.silent_le {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (p : Plan
     have hs : sends row' = sends row := by unfold sends; rw [p.state]
     rw [flightPart_eq, flightPart_eq, hs]
     split
-    · have hcur : cursorRto e c row' = cursorRto e c row := by
-        unfold cursorRto; rw [p.send, p.retransmit]
+    · have hF : rowFlight row' = rowFlight row := by unfold rowFlight; rw [p.send_buffer]
+      have hcur : cursorRto e c row' = cursorRto e c row := by
+        unfold cursorRto; rw [p.send, p.retransmit, hF]
       have hres : resendPart row' ≤ resendPart row := by
         rcases p.resend with h | h
-        · unfold resendPart; rw [h, p.send, p.rxt]
+        · unfold resendPart; rw [h, p.send, p.rxt, hF]
         · unfold resendPart; rw [h]; exact Nat.zero_le _
-      have hrep : repairPart row' = repairPart row := by unfold repairPart; rw [p.flight, p.send]
+      have hrep : repairPart row' = repairPart row := by
+        unfold repairPart; rw [p.flight, p.send, hF]
       have ha : ackBit row' = ackBit row := by unfold ackBit; rw [p.ack_owed]
       have hk : kaBit row' = kaBit row := by unfold kaBit; rw [p.keep_alive_owed]
       have hsyn : synUnsentBit row' = synUnsentBit row := by

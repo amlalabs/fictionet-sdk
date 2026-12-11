@@ -1,4 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Owe
+import TcpLayer.Lemmas.NoHangs.Fixed.BufLen
+import TcpLayer.Lemmas.Data.Send.SendRoomWrite
 import TcpLayer.Effect.Stream.NamedMut
 import TcpLayer.Effect.Stream.SendRoom
 import TcpLayer.Effect.Tcp.HostCall
@@ -14,9 +16,11 @@ import TcpLayer.Effect.Tcp.HostStatus
 /-! # The host API keeps the arena counts
 
 Every host call steps the clock and then writes one row back where
-`row_mut` (or `named_mut`) read it; an OPEN first flushes the row's owed
-reset (`flush_row_reset`). SEND's octets go into the send ring through
-`send_room`, whose write-back is `named_mut`'s. Each keeps `Fixed`. -/
+`row_mut` (or `named_mut`) read it, its send buffer's storage as it was
+(`Effect/SendStore`); an OPEN first flushes the row's owed reset
+(`flush_row_reset`). SEND's octets go into the send ring through
+`send_room`, whose write keeps every send buffer's length
+(`send_room_write_spec`). Each keeps `Fixed`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,26 +32,81 @@ namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
 
-/-- `named_mut`'s write-back, of any row, keeps the arena counts. -/
+/-- `named_mut`'s write-back of nothing, of the row it handed out, or of a
+row whose send buffer is as long as that row's, keeps `Fixed`. -/
 theorem named_mut_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {slot : fictionet_interface_streams.tcp.TcpName} {o : Option (conn.Conn Bf Rn)}
     {restore : Option (conn.Conn Bf Rn) → Tcp M Bf Rn Rw Ow}
     (h : stream.Tcp.named_mut mem s slot = ok (o, restore)) (hq : Fixed mem s₁ s)
-    (r : Option (conn.Conn Bf Rn)) : Fixed mem s₁ (restore r) := by
+    (r : Option (conn.Conn Bf Rn))
+    (same : ∀ row r', o = some row → r = some r' →
+      bufLen mem r'.send_buffer.storage = bufLen mem row.send_buffer.storage) :
+    Fixed mem s₁ (restore r) := by
   cases (TcpEffect.named_mut_effect mem s slot o restore).mp h with
-  | missing lookup => exact hq.of_frame (count_none laws lookup) rfl
-  | stale lookup _ => exact hq.of_frame (count_some laws lookup _) rfl
-  | live lookup _ => exact hq.of_frame (count_back laws lookup _ (by cases r <;> rfl)) rfl
+  | missing lookup => exact hq.of_frame (count_none laws lookup) rfl (ticks_none laws lookup)
+  | stale lookup _ => exact hq.of_frame (count_some laws lookup _) rfl (ticks_some laws lookup rfl)
+  | live lookup _ =>
+    cases r with
+    | none => exact hq.of_frame (count_some laws lookup _) rfl (ticks_some laws lookup rfl)
+    | some r' =>
+      exact hq.of_frame (count_some laws lookup _) rfl
+        (ticks_some_len laws lookup (same _ _ rfl rfl))
 
-/-- `send_room`'s write-back, of any octets, keeps the arena counts. -/
-theorem send_room_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
-    {slot : fictionet_interface_streams.tcp.TcpName} {room : Option (Slice U8 × Slice U8)}
-    {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
-    (h : stream.Tcp.send_room mem s slot = ok (room, back)) (hq : Fixed mem s₁ s)
-    (r : Option (Slice U8 × Slice U8)) : Fixed mem s₁ (back r) := by
-  cases (TcpEffect.send_room_effect mem s slot room back).mp h with
-  | missing named => exact named_mut_fixed laws named hq none
-  | live named _ => exact named_mut_fixed laws named hq _
+/-- Rows that hold the rows of `s` up to `SendHeld` have the rows' share of
+`tcpTicks` of `s`: `SendHeld` keeps each send buffer's length. -/
+theorem sumRows_of_rowsHeld (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}
+    (held : TcpLayerTopFrameSendHeld.RowsHeld mem laws s rows₁) :
+    TcpLayerTopTimersBurst.sumRows mem rows₁ (capTicks mem) =
+      TcpLayerTopTimersBurst.sumRows mem s.rows (capTicks mem) := by
+  by_cases hc : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n
+  · obtain ⟨n, hn⟩ := hc
+    refine sumRows_congr mem s.rows rows₁ (capTicks mem) n hn (held.count.trans hn) ?_
+    intro u _
+    obtain ⟨o, _, hrow, -⟩ := laws.rows.1 s.rows u
+    obtain ⟨o₁, _, hrow₁, -⟩ := laws.rows.1 rows₁ u
+    refine ⟨o, o₁, hrow, hrow₁, ?_⟩
+    cases o₁ with
+    | some r₁ =>
+      obtain ⟨r, hr, hh⟩ := held.back u r₁ hrow₁
+      rw [hrow, ok.injEq] at hr
+      subst hr
+      simp only [Option.map_some, Option.some.injEq]
+      unfold capTicks
+      rw [bufLen_eq_view laws, bufLen_eq_view laws, hh.length]
+    | none =>
+      cases o with
+      | none => rfl
+      | some r =>
+        obtain ⟨r₁, hr₁, -⟩ := held.fwd u r hrow
+        rw [hrow₁, ok.injEq] at hr₁
+        cases hr₁
+  · have hc' : ¬ ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count rows₁ = ok n := by
+      rw [held.count]; exact hc
+    have z : TcpLayerTopTimersBurst.rowsCount mem s.rows = 0 := by
+      unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc
+    have z' : TcpLayerTopTimersBurst.rowsCount mem rows₁ = 0 := by
+      unfold TcpLayerTopTimersBurst.rowsCount; exact dite_eq_right hc'
+    unfold TcpLayerTopTimersBurst.sumRows
+    rw [z, z']
+    rfl
+
+/-- A caller's write of `d` in the send room of `nm`, on a host whose named
+row's send ring is well formed, keeps `Fixed`: the write keeps every row's
+send buffer length (`send_room_write_spec`). -/
+theorem room_written_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
+    {nm : fictionet_interface_streams.tcp.TcpName} {d : Slice U8}
+    {room : Option (Slice U8 × Slice U8)} {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
+    (hr : stream.Tcp.send_room mem s nm = ok (room, back))
+    (hwf : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
+      ok (some row) → RingWf (bufLaw laws) row.send_buffer)
+    (hq : Fixed mem s₁ s) :
+    Fixed mem s₁ (TcpLayerTopDataSendRoom.roomWritten back room d) := by
+  obtain ⟨room', back', hr', rows₁, heq, held, -⟩ :=
+    TcpLayerTopDataSendRoom.send_room_write_spec mem laws s nm d hwf
+  rw [hr] at hr'
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hr'
+  rw [heq]
+  exact hq.of_frame held.count rfl (sumRows_of_rowsHeld laws held)
 
 theorem host_open_active_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {row : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
@@ -70,10 +129,13 @@ theorem host_open_passive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn 
   | busy _ _ _ => exact hq
   | gone _ _ _ flush _ slot1 =>
     exact (flush_row_reset_fixed laws flush hq).of_frame (count_none laws slot1) rfl
-  | opened _ _ _ flush _ slot1 _ _ =>
+      (ticks_none laws slot1)
+  | opened _ _ _ flush _ slot1 _ run =>
     exact (flush_row_reset_fixed laws flush hq).of_frame (count_some laws slot1 _) rfl
-  | failed _ _ _ flush _ slot1 _ _ _ =>
+      (ticks_some laws slot1 (TcpSendStore.«fictionet_layer_tcp.user.Conn.open_passive» run))
+  | failed _ _ _ flush _ slot1 _ run _ =>
     exact (flush_row_reset_fixed laws flush hq).of_frame (count_some laws slot1 _) rfl
+      (ticks_some laws slot1 (TcpSendStore.«fictionet_layer_tcp.user.Conn.open_passive» run))
 
 theorem host_send_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {nm : fictionet_interface_streams.tcp.TcpName} {count : Usize} {urgent : Bool}
@@ -125,11 +187,14 @@ theorem host_release_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow
   cases o with
   | none =>
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact keep none
+    exact keep none (fun _ _ h _ => by cases h)
   | some row =>
-    obtain ⟨closed, _, h⟩ := Library.bind_ok_inv h
+    obtain ⟨closed, hclosed, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
-    exact (keep (some closed)).of_frame rfl rfl
+    refine (keep (some closed) ?_).of_frame rfl rfl rfl
+    intro row' r' hrow hr'
+    cases hrow; cases hr'
+    exact congrArg (bufLen mem) (by store_facts; store_close)
 
 /-- **Every host call keeps the arena counts.** -/
 theorem host_call_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
@@ -160,7 +225,9 @@ call. -/
 theorem in_place_call_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
     {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
-    (h : TcpProtoSpec.HostCalls.inPlaceCall mem s now q = ok (x, s')) (hq : Fixed mem s₁ s) :
+    (h : TcpProtoSpec.HostCalls.inPlaceCall mem s now q = ok (x, s')) (hq : Fixed mem s₁ s)
+    (hwf : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i =
+      ok (some row) → RingWf (bufLaw laws) row.send_buffer) :
     Fixed mem s₁ s' := by
   obtain ⟨c, data⟩ := q
   unfold TcpProtoSpec.HostCalls.inPlaceCall at h
@@ -171,7 +238,7 @@ theorem in_place_call_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h
     obtain ⟨-, rfl⟩ := Library.ok_pair_inj h
     refine host_call_fixed laws hc ?_
-    split <;> exact send_room_fixed laws hr hq _
+    exact room_written_fixed (d := data) laws hr (hwf _) hq
   case ReceiveRead =>
     obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
     obtain ⟨⟨ans, s2⟩, hc, h⟩ := Library.bind_ok_inv h

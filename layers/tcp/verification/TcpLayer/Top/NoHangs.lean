@@ -20,9 +20,13 @@ word as `tcp_meets_rfc_discharged` states it, and on the states it relates
 `Machines.Calls.NoHangs` with `tcpTicks mem s₁` silent moves at one time
 (`Lemmas/NoHangs/Defs.lean`).
 
-The relation is `TcpTopInvPlus` with the arena counts of `s₁` (`Fixed`):
-every call keeps them (`keeps_fixed`), so `MeetsRfc` holds on it
-(`MeetsRfc.restrict`).
+`tcpTicks mem s₁` is, per row, three times its largest flight (its send
+buffer's capacity and the SYN and the FIN) and 87, and per owed place 2:
+for send buffers of 64 KiB, 196,701 per row; of 1 MiB, 3,145,821 per row.
+
+The relation is `TcpTopInvPlus` with the arena counts and the rows' send
+buffer capacities of `s₁` (`Fixed`): every call keeps them (`keeps_fixed`),
+so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
 
 * `silent`: silent moves are `unsent` and `deferred` (`pull` never answers
   `Taken`, `pull_not_taken`, and a rest never leaves a wake that has come,
@@ -120,7 +124,7 @@ theorem tcp_no_hangs
   have hm := hm0.restrict (keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) s₁)
   refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey s l h ∧ Fixed mem s₁ s,
     ⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-      start cookieKey installed, rfl, rfl⟩, hm, ?_⟩
+      start cookieKey installed, rfl, rfl, rfl⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
       (∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h ∧ Fixed mem s₁ s) →

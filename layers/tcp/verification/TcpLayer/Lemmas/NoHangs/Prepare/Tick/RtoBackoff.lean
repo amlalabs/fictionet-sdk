@@ -71,7 +71,7 @@ theorem backoff_idle_weight {B E : Type}
       rw [this, reachedAt_far]; exact Nat.zero_le _
     · have : ackAt = row.incarnation.timers.ack := hsame
       rw [this]
-  · refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl retry) ?_
+  · refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl rfl retry) ?_
     omega
 
 /-- **A timeout with nothing outstanding does not raise a row's weight.** -/
@@ -97,7 +97,7 @@ theorem rto_waiting_weight {B E : Type}
     refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl)⟩
     refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) (le_refl _) (le_refl _) hretx
       hreach ?_
-    refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl hretx) ?_
+    refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl rfl hretx) ?_
     omega
   | idle_quiet expired rtoRun _ arm1 kaNot =>
     refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach expired

@@ -30,7 +30,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp 
 theorem file_fixed {s s' : Tcp M Bf Rn Rw Ow} {at' bucket : Usize}
     (h : Tcp.file mem s at' bucket = ok s') (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.file_flows_of_run mem s at' bucket h]
-  exact hq.of_frame rfl rfl
+  exact hq.of_frame rfl rfl rfl
 
 theorem report_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {e : fictionet_interface_datagrams.Errored (Slice U8)}

@@ -36,7 +36,7 @@ theorem tick_tail_weight {B E : Type}
           wake := TcpEffect.wakeOf { row.incarnation.timers with
             persist := TcpEffect.tickPersistTimer row persistDue unsent,
             ack := TcpEffect.tickAckTimer row ackDue } }) :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     refine ⟨core, rfl, weight_le_core core (le_refl _) (le_refl _) ?_⟩
     have hk : kaBit (TcpEffect.tickTailRow row ackDue
         { row.incarnation.timers with

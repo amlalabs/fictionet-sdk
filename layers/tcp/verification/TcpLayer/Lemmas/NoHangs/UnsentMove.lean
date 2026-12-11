@@ -7,8 +7,8 @@ import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 `nhSilent now`. A reset taken off the owed ring lowers `2 * owed_len` by 2
 and may raise the head's bit by 1. A row's segment is recorded as sent and
 lost (`sent`, `refused_after_sent`): text or a SYN or FIN moves SND.NXT on
-(new text ends within SND.UNA plus the send window, below SND.UNA +
-FLIGHT), lowering the cursor; under a retransmission timeout
+(SND.MAX ends within the send buffer's text and the FIN, below SND.UNA +
+`rowFlight`), lowering the cursor; under a retransmission timeout
 `refused_after_sent` moves SND.NXT to SND.MAX; a resend moves the resend
 cursor on; a path repair moves `retry_at` on (`repairPart`); a segment with
 no sequence space clears the ACK or keep-alive it carried

@@ -12,7 +12,7 @@ A segment `prepare` answered and the layer below can never send lowers
 ring lowers `2 * owed_len` by 2 and may raise the head's bit by 1. A row's
 segment is recorded as sent and lost (`sent`, `refused_after_sent`): text
 or a SYN or FIN moves SND.NXT (or SND.MAX) on, lowering the cursor
-`SND.UNA + FLIGHT - SND.NXT`, and under a retransmission timeout
+`SND.UNA + rowFlight - SND.NXT`, and under a retransmission timeout
 `refused_after_sent` moves SND.NXT to SND.MAX; a resend moves the resend
 cursor on; a segment with no sequence space clears the ACK or keep-alive
 it carried. Native check: `layers/tcp/tests/suite/no_hangs.rs`

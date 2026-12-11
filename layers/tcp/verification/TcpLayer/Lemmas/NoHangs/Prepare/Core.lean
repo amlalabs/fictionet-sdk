@@ -36,15 +36,17 @@ structure CoreSame {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
   time_wait : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait
   tw_at_far : row'.incarnation.tw_at_far = row.incarnation.tw_at_far
   retransmit : row'.incarnation.timers.retransmit = row.incarnation.timers.retransmit
+  send_buffer : row'.send_buffer = row.send_buffer
 
 theorem CoreSame.refl {Bf Rn : Type} (row : conn.Conn Bf Rn) : CoreSame row row :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem CoreSame.trans {Bf Rn : Type} {a b c : conn.Conn Bf Rn} (h1 : CoreSame a b)
     (h2 : CoreSame b c) : CoreSame a c :=
   ⟨h2.state.trans h1.state, h2.send.trans h1.send, h2.resend.trans h1.resend, h2.rxt.trans h1.rxt,
     h2.flight.trans h1.flight, h2.isn.trans h1.isn, h2.time_wait.trans h1.time_wait,
-    h2.tw_at_far.trans h1.tw_at_far, h2.retransmit.trans h1.retransmit⟩
+    h2.tw_at_far.trans h1.tw_at_far, h2.retransmit.trans h1.retransmit,
+    h2.send_buffer.trans h1.send_buffer⟩
 
 theorem CoreSame.sends {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreSame row row') :
     sends row' = sends row := by
@@ -56,12 +58,13 @@ theorem CoreSame.fpRest {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreSam
     unfold synUnsentBit; rw [c.isn, c.state, c.send]
   have hfin : finUnsentBit row' = finUnsentBit row := by
     unfold finUnsentBit; rw [c.send]
+  have hF : rowFlight row' = rowFlight row := by unfold rowFlight; rw [c.send_buffer]
   have hrep : repairPart row' = repairPart row := by
-    unfold repairPart; rw [c.flight, c.send]
+    unfold repairPart; rw [c.flight, c.send, hF]
   have hres : resendPart row' = resendPart row := by
-    unfold resendPart; rw [c.resend, c.send, c.rxt]
+    unfold resendPart; rw [c.resend, c.send, c.rxt, hF]
   have hcur : cursorRto e cold row' = cursorRto e cold row := by
-    unfold cursorRto; rw [c.send, c.retransmit]
+    unfold cursorRto; rw [c.send, c.retransmit, hF]
   unfold TcpLayerNoHangs.fpRest
   rw [hsyn, hfin, hrep, hres, hcur]
 

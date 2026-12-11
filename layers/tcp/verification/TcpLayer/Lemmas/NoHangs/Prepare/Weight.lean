@@ -54,7 +54,7 @@ def resendPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
   | .No => 0
   | .First => 1
   | .Lost => 1 + min (row.incarnation.send.max.val -
-        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) FLIGHT
+        max row.incarnation.send.una.val row.incarnation.send_cold.rxt.val) (rowFlight row)
 
 /-- An owed ACK. -/
 def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
@@ -72,9 +72,10 @@ theorem kaBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : kaBit row ≤ 1 := by
 
 /-- The cursor and a due timeout's move back. -/
 def cursorRto {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
-  min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+  min (row.incarnation.send.una.val + rowFlight row - row.incarnation.send.next.val)
+      (rowFlight row) +
     (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT)
+      min (row.incarnation.send.next.val - row.incarnation.send.una.val) (rowFlight row))
 
 /-- The parts of `flightPart` of a row that sends. -/
 def fpBody {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
@@ -179,8 +180,8 @@ theorem rowWeight_ge {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) :
 
 /-- A row whose retransmission timer is reached has its cursor and that
 timeout's part at one flight. -/
-theorem cursor_rto_reached (una next : Nat) :
-    min (una + FLIGHT - next) FLIGHT + 1 * min (next - una) FLIGHT = FLIGHT := by
-  unfold FLIGHT; omega
+theorem cursor_rto_reached (una next F : Nat) :
+    min (una + F - next) F + 1 * min (next - una) F = F := by
+  omega
 
 end TcpLayerNoHangs

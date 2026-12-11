@@ -85,13 +85,15 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     · rw [h]; exact ready.live
     all_goals rw [h]; trivial
   have conn1 := (rowsPlus''.1.slot_wf at_ r ⟨n, hcnt', hlt, hrow'⟩).connected liveR
-  have post : r.incarnation.send.next.val ≤ c.incarnation.send.una.val + FLIGHT := by
+  have post : r.incarnation.send.next.val ≤ c.incarnation.send.una.val + rowFlight c := by
     have unaR : r.incarnation.send.una.val = c.incarnation.send.una.val :=
       congrArg UScalar.val core.send_una_eq
+    have fl : rowFlight r = rowFlight c := by
+      change rowFlight c1 = rowFlight c
+      unfold rowFlight; rw [core.send_buffer_eq]
     have a1 : r.incarnation.send.next.val ≤ r.incarnation.send.max.val := conn1.next_le_max
-    have a2 : r.incarnation.send.max.val - r.incarnation.send.una.val +
-        finRoom r.incarnation.send.fin ≤ 1073741826 := conn1.send_room.1
-    unfold FLIGHT
+    have a2 := max_le_una_flight
+      ((rowsPlus''.1.rows at_ r ⟨n, hcnt', hlt, hrow'⟩).send_max_le_buf liveR) conn1.iss_le_una
     omega
   -- The row's timers.
   have e_eq : effAt now s₁ = (effNow s₁ now).val := effAt_eq now s₁
@@ -130,11 +132,8 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have lostSack := hlost_of_rowsInv rows slotC
   have shrinks := flightPost.repairShrinks
   -- The row falls.
-  have span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + FLIGHT := by
-    have room := conn0.send_room.1
-    change c.incarnation.send.max.val - c.incarnation.send.una.val + finRoom c.incarnation.send.fin ≤
-      1073741826 at room
-    unfold FLIGHT; omega
+  have span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + rowFlight c :=
+    max_le_una_flight ((rows.rows at_ c slotC).send_max_le_buf ready.live) conn0.iss_le_una
   have rowLt : rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) r <
       rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) c := by
     have := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready hsent conn0.una_le_next

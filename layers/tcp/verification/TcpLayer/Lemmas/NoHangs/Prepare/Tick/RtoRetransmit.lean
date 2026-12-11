@@ -63,7 +63,8 @@ theorem rto_retransmit_weight {B E : Type}
     (le_of_eq (keep fun y => reachedAt y.incarnation.timers.ack now.val)) retry hreach ?_
   refine fpBody_rearmed_le (keep fun y => y.incarnation.state)
     (keep fun y => y.incarnation.send.una) ?_ (keep fun y => y.incarnation.send.max)
-    (keep fun y => y.incarnation.send.iss) (keep fun y => y.incarnation.isn) ?_
+    (keep fun y => y.incarnation.send.iss) (keep fun y => y.incarnation.isn)
+    (keep fun y => y.send_buffer) ?_
     (keep fun y => y.flight.retry_end) (keep fun y => y.incarnation.ack_owed)
     (keep fun y => y.incarnation.keep_alive_owed) retry hreach
   · show TcpLayerRetransmitTimeout.nextFrom _ x = _

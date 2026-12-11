@@ -59,9 +59,9 @@ theorem hold_plan_step {B E : Type}
     have first : PlanStep row self1 := by
       cases (TcpEffect.arm_persist_effect iR iM eR eM row now self1).mp harm <;>
         exact ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl⟩
     refine first.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, tw, rfl, retx, idle, ack,
-      rfl, rfl, rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- **`plan_row` does not raise `rowSilent`**, and leaves its row `SeatReady`. -/
 theorem plan_row_silent_le {B E : Type}
@@ -118,7 +118,7 @@ theorem plan_row_silent_le {B E : Type}
         have planned_step : PlanStep row1 planned := by
           obtain ⟨_, _, _, rfl⟩ := TcpEffect.restart_after_idle_shape iR iM eR eM restartRun
           exact ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl⟩
         by_cases retry : again = true
         case' neg =>
           rw [ite_eq_right retry] at h
@@ -146,13 +146,13 @@ theorem plan_row_silent_le {B E : Type}
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
               exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
             | some b1 =>
               simp only [lift, bind_ok] at h
               rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
               rcases Prod.mk.inj hr with ⟨rfl, _⟩
               exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | false =>
             rw [heq.2.trans (denied heq.1.symm).2] at h
             simp only [Bool.false_eq_true, ↓reduceIte] at h
@@ -166,7 +166,7 @@ theorem plan_row_silent_le {B E : Type}
               refine planned_step.trans ?_
               rcases timerFields with rfl | ⟨_, rfl⟩ <;>
                 exact ⟨hown, Or.inr rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-                  rfl, rfl, rfl, rfl⟩
+                  rfl, rfl, rfl, rfl, rfl⟩
             obtain ⟨ack, _, h⟩ := bind_ok_inv h
             cases ack with
             | none =>
@@ -188,13 +188,13 @@ theorem plan_row_silent_le {B E : Type}
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+              rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | some b1 =>
             simp only [lift, bind_ok] at h
             rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
             rcases Prod.mk.inj hr with ⟨rfl, _⟩
             exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-              rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+              rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
       · simp only [hret, ↓reduceIte] at h
         obtain ⟨i, _, h⟩ := bind_ok_inv h
         obtain ⟨o, _, h⟩ := bind_ok_inv h
@@ -203,23 +203,23 @@ theorem plan_row_silent_le {B E : Type}
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
           exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         | some b1 =>
           simp only [lift, bind_ok] at h
           rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
           rcases Prod.mk.inj hr with ⟨rfl, _⟩
           exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+            rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   | Held =>
     obtain ⟨row2, hhold, h⟩ := bind_ok_inv h
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
     exact PlanStep.trans (b := { row1 with owes := false }) ⟨Or.inr rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl⟩ (hold_plan_step iR iM eR eM now _ row2 hhold)
+      rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ (hold_plan_step iR iM eR eM now _ row2 hhold)
   | Nothing =>
     rcases Prod.mk.inj (ok_inj h) with ⟨_, hr⟩
     rcases Prod.mk.inj hr with ⟨rfl, _⟩
     exact ⟨Or.inr rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl⟩
 
 end TcpLayerNoHangs
