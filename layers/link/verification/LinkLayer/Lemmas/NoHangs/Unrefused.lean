@@ -11,10 +11,8 @@ exactly that address out of it and keeps the others (`dad_refused_unrefused`):
 a ready address was refused at least `RetransTimer` before the clock, and
 `RetransTimer > 0`.
 
-`silentMeasure now s = 5 * linkBurst s + unrefused at the clock a call at
-`now` moves the link to`: every `unsent` at one time lowers it (checked
-natively on every move, `layers/link/src/no_hangs_tests.rs`,
-`silent_measure`). -/
+`tightAt` counts them with the frames the link can still offer
+(`Lemmas/NoHangs/Tight.lean`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerWakeProgress
@@ -61,10 +59,6 @@ theorem ownSum_unrefused_le (t : U64) (s : ArrayLink) : ownSum (unrefusedAt t) s
       have := unrefusedAt_le t x
       omega
   exact (h _).trans take4
-
-/-- The measure every `unsent` at one time lowers. -/
-def silentMeasure (now : U64) (s : ArrayLink) : Nat :=
-  5 * linkBurst s + ownSum (unrefusedAt (LinkEffect.advancedNow s.now now)) s
 
 /-- **A refusal of the ready DAD solicitation at the link's clock takes that
 address out of the unrefused count**, keeps the other addresses, and leaves

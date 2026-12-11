@@ -327,6 +327,8 @@ structure UnsentPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q' : Whole.State) : Prop where
   unsent_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s'
   now_eq : s'.host.now = s.host.now
+  /-- The deferral is kept. -/
+  deferred_eq : s'.deferred_at = s.deferred_at
   count_eq : s'.host.icmp.count = s.host.icmp.count
   reasm_eq : s'.reasm = s.reasm
   q_reasm_eq : q'.reasm = q.reasm
@@ -365,7 +367,7 @@ theorem unsent_spec
           case owed => exact howes'
           case owedOk => exact fun x hx => hinv.owedOk x (by rw [howed]; exact List.mem_cons_of_mem _ hx))
   exact ⟨s', q',
-    { unsent_eq := hunsent, now_eq := rfl, count_eq := hcnt, reasm_eq := rfl, q_reasm_eq := rfl,
+    { unsent_eq := hunsent, now_eq := rfl, deferred_eq := rfl, count_eq := hcnt, reasm_eq := rfl, q_reasm_eq := rfl,
       owed_eq := rfl, step := hstep, inv := hinv' }⟩
 
 /-- RFC 1122 3.4 `GET_MAXSIZES` API call (`Ip.max_sizes4`) refines `Whole.Step.maxSizes`. -/
