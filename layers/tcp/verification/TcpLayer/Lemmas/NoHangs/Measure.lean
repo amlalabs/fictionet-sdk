@@ -17,8 +17,9 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
   deferral, its timers due at `now`, its probe and reset bits, and while it
   sends, its cursor `SND.UNA + FLIGHT - SND.NXT`, a retransmission timeout
   due (`SND.NXT - SND.UNA`, what the timeout moves the cursor back by), its
-  resend cursor, the path repair it still owes (`repairPart`) and its
-  control bits; per owed reply its refusal and the head's deferral. The deferral marks count only
+  resend owed (1, and for lost segments the octets from the later of
+  SND.UNA and HighRxt to SND.MAX), the path repair it still owes
+  (`repairPart`) and its control bits; per owed reply its refusal and the head's deferral. The deferral marks count only
   when set at the time the moves run (`effAt now s`), since `prepare` clears
   older ones.
 
@@ -233,7 +234,8 @@ theorem cursor_rto_le (una next : Nat) (r : Nat) (hr : r ≤ 1) :
 
 /-- What a row that sends can still refuse at one time: its cursor up to a
 flight past SND.UNA, while a retransmission timeout is due what it moves the
-cursor back by, its resend cursor, its path repair, and its control bits. -/
+cursor back by, its resend owed (lost segments: 1 and the octets past the later
+of SND.UNA and HighRxt), its path repair, and its control bits. -/
 def flightPart {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   match row.incarnation.state with
   | .Closed | .Listen => 0
