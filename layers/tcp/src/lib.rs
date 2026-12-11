@@ -2834,7 +2834,7 @@ impl<M: Memory> Tcp<M> {
         &mut self.rows
     }
 
-    /// Takes the path error recorded by the last [`Tcp::report`], if any.
+    /// Takes the path error recorded by the last `Tcp::report`, if any.
     #[inline]
     #[must_use]
     pub const fn take_too_big(&mut self) -> Option<TooBig> {

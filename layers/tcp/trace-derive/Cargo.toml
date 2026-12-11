@@ -10,6 +10,11 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+readme = "README.md"
+keywords = ["proc-macro", "tcp", "testing", "tracing"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true
