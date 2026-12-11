@@ -473,8 +473,9 @@ theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
   exact hany_zero 2 0#usize out rfl hok
 
-theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
-    (hnew : fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
+theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
+    (mtu : Usize) (ip : ArrayIp R MB)
+    (hnew : fictionet_layer_ip.Ip.new (IpMem R MB) (stackIpConfig mtu false) limits (stackIpArenas R MB) =
       ok (some ip)) :
     ip.host.v4_len = 0#usize ∧
     ip.host.v6_len = 0#usize ∧
@@ -483,10 +484,10 @@ theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     ip.host.routes4_len = 0#usize ∧ ip.host.routes6_len = 0#usize ∧
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
-  cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
+  cases (IpEffect.ip_new_effect (IpMem R MB) _ _ _ _).mp hnew with
   | created _ _ icmpNew hostNew _ hostEq _ =>
-    obtain ⟨_, host⟩ := (IpEffect.host_new_effect IpMem _ _ _ _ _ _ _ _).mp hostNew
-    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect IpMem _ _ _ _).mp icmpNew
+    obtain ⟨_, host⟩ := (IpEffect.host_new_effect (IpMem R MB) _ _ _ _ _ _ _ _).mp hostNew
+    obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (IpMem R MB) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]
     simp [IpEffect.hostNewState, owed.lenEq]
 
