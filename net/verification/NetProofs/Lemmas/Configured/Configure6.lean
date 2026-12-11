@@ -1,4 +1,6 @@
 import NetProofs.Lemmas.Configured.Add6
+import StackProofs.Effect.Stack.Configure6
+import StackProofs.Effect.Stack.Configure6Loop
 
 /-! # `Stack::configure6`, on the IP side
 
@@ -21,11 +23,11 @@ private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m 
 
 /-- `configure6`'s loop takes, through `Host::add6`, addresses the link
 reports assigned. -/
-theorem configure6_loop_took (a : Std.Array Cidr6 8#usize) (limit : Usize) (link : NetTopCore.ArrayLink) :
-    ∀ (n : Nat) (j : Usize) (host host' : StackHost), limit.val - j.val = n →
+theorem configure6_loop_took {R MB : Usize} (a : Std.Array Cidr6 8#usize) (limit : Usize) (link : LinkLayerState.ArrayLink) :
+    ∀ (n : Nat) (j : Usize) (host host' : StackHost R MB), limit.val - j.val = n →
       Stack.configure6_loop a limit link host j = ok host' →
       ∃ l, TookAll6 host l host' ∧ ∀ e ∈ l, ∃ r,
-        fictionet_layer_link.discovery.Link.report NetTopCore.LinkMem link e.address =
+        fictionet_layer_link.discovery.Link.report LinkLayerState.Mem link e.address =
           ok (some (.Assigned r)) := by
   intro n
   induction n with
@@ -61,7 +63,7 @@ theorem configure6_loop_took (a : Std.Array Cidr6 8#usize) (limit : Usize) (link
       obtain ⟨⟨b, host2⟩, hadd, hret⟩ := Library.bind_ok_inv hhost1
       have same : host2 = host1 := Result.ok_injective hret
       subst same
-      have receipt : ∃ r, fictionet_layer_link.discovery.Link.report NetTopCore.LinkMem link
+      have receipt : ∃ r, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem link
           cidr.address = ok (some (.Assigned r)) := by
         cases report with
         | none => simp at hassigned
@@ -80,15 +82,15 @@ theorem configure6_loop_took (a : Std.Array Cidr6 8#usize) (limit : Usize) (link
         exact ⟨l, all, reported⟩
 
 /-- What `configure6` does to IP when no ICMP message is owed. -/
-theorem configure6_took {s s' : Stack} (run : Stack.configure6 s = ok s')
+theorem configure6_took {R MB : Usize} {s s' : Stack R MB} (run : Stack.configure6 s = ok s')
     (empty : s.ip.host.icmp.len = 0#usize) :
-    ∃ (l6 : List Cidr6) (h6 : StackHost) (gw : U128),
+    ∃ (l6 : List Cidr6) (h6 : StackHost R MB) (gw : U128),
       TookAll6 { s.ip.host with v6_len := 0#usize } l6 h6 ∧
-      (∀ e ∈ l6, ∃ r, fictionet_layer_link.discovery.Link.report NetTopCore.LinkMem s.link e.address =
+      (∀ e ∈ l6, ∃ r, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem s.link e.address =
         ok (some (.Assigned r))) ∧
       (s.gateway6 ≠ 0#u128 → gw = s.gateway6) ∧
       (s.gateway6 = 0#u128 →
-        fictionet_layer_link.nd.Nd.default_router NetTopCore.LinkMem s.link.nd = ok gw) ∧
+        fictionet_layer_link.nd.Nd.default_router LinkLayerState.Mem s.link.nd = ok gw) ∧
       s'.ip = { s.ip with host := { h6 with config := { h6.config with gateway6 := gw }, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } } ∧
       s'.link = s.link ∧ s'.last_now = s.last_now := by
   rw [StackEffect.configure6_eq] at run
@@ -99,7 +101,7 @@ theorem configure6_took {s s' : Stack} (run : Stack.configure6 s = ok s')
   have hicmp : host.icmp.len = 0#usize := by rw [shape]; exact empty
   have hgw : link = s.link ∧ (s.gateway6 ≠ 0#u128 → gateway = s.gateway6) ∧
       (s.gateway6 = 0#u128 →
-        fictionet_layer_link.nd.Nd.default_router NetTopCore.LinkMem s.link.nd = ok gateway) := by
+        fictionet_layer_link.nd.Nd.default_router LinkLayerState.Mem s.link.nd = ok gateway) := by
     by_cases hg : s.gateway6 = 0#u128
     · simp only [hg, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hgateway
       obtain ⟨d, hd, hret⟩ := TcpLayerArrive.bind_ok_inv hgateway

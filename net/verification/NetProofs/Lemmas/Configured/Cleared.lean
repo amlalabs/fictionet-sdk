@@ -1,4 +1,6 @@
-import NetProofs.Lemmas.Configured.Defs
+import StackProofs.Lemmas.StackMemory
+import IpLayer.Effect.Configured
+import LinkLayer.Inv.State.Memory
 
 /-! # `Ip::configured` on the stack's IP: the IPv4 path MTU cache it writes
 
@@ -29,12 +31,12 @@ theorem fill_pmtu4 (a : Std.Array PathMtu4 61#usize) :
 
 /-- What `Ip::configured` reads and writes of the stack's IPv4 path MTU cache:
 the cache as a slice, its write-back, and every place empty. -/
-theorem configured_cleared {ip out : NetTopCore.ArrayIp}
+theorem configured_cleared {R MB : Usize} {ip out : StackEffect.StackIp R MB}
     {w : IpEffect.ConfiguredWitness (Std.Array PathMtu4 61#usize)}
-    (r : IpEffect.ConfiguredRun NetTopCore.IpMem ip out w) :
+    (r : IpEffect.ConfiguredRun (StackEffect.stackMem R MB) ip out w) :
     w.slots = ip.host.pmtu4.to_slice ∧ w.back = LinkLayerState.arrayMutBack ip.host.pmtu4 ∧
       w.cleared.val = List.replicate 61 NO_PMTU4 := by
-  have hmut : NetTopCore.IpMem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut ip.host.pmtu4 =
+  have hmut : (StackEffect.stackMem R MB).coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut ip.host.pmtu4 =
       ok (ip.host.pmtu4.to_slice, LinkLayerState.arrayMutBack ip.host.pmtu4) := rfl
   have pair := r.cacheMut
   rw [hmut, ok.injEq, Prod.mk.injEq] at pair
@@ -46,9 +48,9 @@ theorem configured_cleared {ip out : NetTopCore.ArrayIp}
 
 /-- The IPv4 path MTU cache `Ip::configured` writes on the stack's IP: every
 place empty. -/
-theorem configured_pmtu4 {ip out : NetTopCore.ArrayIp}
+theorem configured_pmtu4 {R MB : Usize} {ip out : StackEffect.StackIp R MB}
     {w : IpEffect.ConfiguredWitness (Std.Array PathMtu4 61#usize)}
-    (r : IpEffect.ConfiguredRun NetTopCore.IpMem ip out w) :
+    (r : IpEffect.ConfiguredRun (StackEffect.stackMem R MB) ip out w) :
     (w.back w.cleared).val = List.replicate 61 NO_PMTU4 := by
   obtain ⟨-, hb, hc⟩ := configured_cleared r
   rw [hb, LinkLayerState.arrayMutBack_val _ _ (by rw [hc, List.length_replicate]; rfl), hc]
