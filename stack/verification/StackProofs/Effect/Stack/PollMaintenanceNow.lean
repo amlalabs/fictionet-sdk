@@ -7,18 +7,20 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem poll_maintenance_now_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem poll_maintenance_now_eq (self : Stack R MB) :
     Stack.poll_maintenance_now self = (
   do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         self.ip.reasm
     let i1 ←
       if i <= self.last_now
       then
         fictionet_layer_ip.Ip.expire
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           self.ip self.last_now
       else ok self.ip
     let self1 ←

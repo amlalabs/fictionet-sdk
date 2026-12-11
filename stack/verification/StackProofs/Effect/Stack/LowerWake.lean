@@ -7,7 +7,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem lower_wake_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem lower_wake_eq (self : Stack R MB) :
     Stack.lower_wake self = (
   do
     let a ←
@@ -16,7 +18,7 @@ theorem lower_wake_eq (self : Stack) :
         self.link
     let b ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         self.ip
     let b1 ←
       if b = 0#u64
@@ -27,7 +29,7 @@ theorem lower_wake_eq (self : Stack) :
         then
           let rw ←
             fictionet_layer_ip.reasm.Reassembly.wake
-              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+              (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
               self.ip.reasm
           if self.ip.host.want_wake < rw
           then ok self.ip.host.want_wake
