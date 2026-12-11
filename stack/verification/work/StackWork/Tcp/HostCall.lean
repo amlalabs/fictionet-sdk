@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The state a SEND's `host_call` runs on: `data` written over the send
 room `send_room` gave, as the host API writes it. -/
-def sendWrittenState {s : Tcp M Bf Rn Rw Ow}
+def sendWrittenState
     (room : Option (Slice U8 × Slice U8)) (back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow)
     (data : Slice U8) : Tcp M Bf Rn Rw Ow :=
   match room with
@@ -89,11 +89,11 @@ theorem tcp_host_call_send_work
     {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
     (hroom : fictionet_layer_tcp.stream.Tcp.send_room mem s nm = ok (room, back)) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count
-      (sendWrittenState (s := s) room back data).rows = ok n) :
-    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.host_call mem (sendWrittenState (s := s) room back data)
+      (sendWrittenState room back data).rows = ok n) :
+    ∃ out w, (fictionet_layer_tcp.Counted.Tcp.host_call mem (sendWrittenState room back data)
         now (.SendWritten nm (Slice.len data) urgent)).run = ok (out, w) ∧
       w ≤ hostCallBound n.val
-        ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view (sendWrittenState (s := s) room back data).owed).length := by
+        ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view (sendWrittenState room back data).owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
     (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) mem hBuf hRuns
       hRows hOwed config key).call now (.SendWritten nm k urgent, data) trivial inv
