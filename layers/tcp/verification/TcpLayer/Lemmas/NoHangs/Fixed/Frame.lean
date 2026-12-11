@@ -2,7 +2,7 @@ import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Walk
 import TcpLayer.Lemmas.NoHangs.RowSums
-import TcpLayer.Effect.SendStore.All
+import TcpLayer.Effect.SendStore.Walk
 
 /-! # The frame of `Fixed`
 

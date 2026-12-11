@@ -1,6 +1,8 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Owe
 import TcpLayer.Lemmas.Queue.OwedKeeps
 import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
+import TcpLayer.Effect.SendStore.Lib.PlanRow
+import TcpLayer.Effect.SendStore.Lib.TickIfNotDeferred
 
 /-! # `prepare`'s walk keeps `Fixed`
 

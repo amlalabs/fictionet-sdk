@@ -1,6 +1,12 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.Frame
 import TcpLayer.Effect.Tcp.TakeFast
 import TcpLayer.Effect.Tcp.TakeFastAckState
+import TcpLayer.Effect.SendStore.Arrive.AckOfSyn
+import TcpLayer.Effect.SendStore.Arrive.AdvanceUna
+import TcpLayer.Effect.SendStore.Arrive.AfterAck
+import TcpLayer.Effect.SendStore.Arrive.TakeWindow
+import TcpLayer.Effect.SendStore.Arrive.TextTaken
+import TcpLayer.Effect.SendStore.Arrive.UpdateWindowScaled
 
 /-! # The header-predicted path keeps the arena counts
 
