@@ -149,7 +149,7 @@ elab_rules : tactic
     let some d := (← g.getDecl).lctx.findFromUserName? h.getId |
       throwError "shrink_walk: no hypothesis {h}"
     replaceMainGoal [← g.rename d.fvarId `sw_c0]
-    let heads ← lems.getElems.mapM fun l => withMainContext do
+    let heads : Array (Term × Option Name) ← lems.getElems.mapM fun (l : Term) => withMainContext do
       try
         withoutModifyingState do
           let e ← Term.elabTerm l none
