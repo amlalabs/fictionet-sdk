@@ -38,6 +38,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-! ## The stack's seams -/
 
 /-- A frame below the link. -/
@@ -106,9 +108,9 @@ def linkApi : Api LinkState fictionet_interface_packets.LinkCall fictionet_inter
       s now q
 
 /-- IP as a layer of calls (the translated `Takes`). -/
-abbrev ipTakes :=
+abbrev ipTakes (R MB : Usize) :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    (StackEffect.stackMem R MB)
 
 /-- UDP's own API: `Udp::call`, with the buffer it writes. -/
 def udpApi {UX UM UP UR UAD : Type} (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :
@@ -135,10 +137,10 @@ merge of TCP and UDP by their protocol numbers (TCP first, as
 link's, the transports' items above and up the stack's; and the stack's own
 facts. -/
 def Rel (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop)
-    (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop)
+    (Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop)
     (Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop)
     (Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop)
-    (s : State M Bf Rn Rw Ow UX UM UP UR UAD) (g : List (Part E₁ E₂ E₃ E₄))
+    (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) (g : List (Part E₁ E₂ E₃ E₄))
     (H : List (DrivenEv Q₃ X₃ Q₄ X₄)) : Prop :=
   ∃ h₁ h₂ hp h₃ h₄,
     Rel₁ s.stack.link (bottoms g) h₁ ∧ Rel₂ s.stack.ip (middles g) h₂ ∧
@@ -153,7 +155,7 @@ on any argument; an emit on the plan its prepare gave and a buffer of the
 plan's length. -/
 structure Returns (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
-    (s : State M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
+    (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   advance_clock : ∀ raw, ∃ r, Stack.advance_clock s.stack raw = ok r
   advance_link_now : ∃ r, Stack.advance_link_now s.stack = ok r
   clamped_now : ∀ raw, ∃ r, Stack.clamped_now s.stack raw = ok r
@@ -267,7 +269,7 @@ variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ 
 /-- **The driven stack meets its RFC specs.** -/
 structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD)
-    (ipApi : Api IpState Q₂ A₂)
+    (ipApi : Api (IpState R MB) Q₂ A₂)
     (tcpTakes : fictionet_core.layer.Takes (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) IpUp TcpUp Unreachable
       fictionet_interface_streams.tcp.TcpError fictionet_core.layer.NoUnit IpReq Refusal Unit)
     (tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃)
@@ -295,7 +297,7 @@ structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (bk₁ : fictionet_interface_packets.Taken → ToIp → Prop) (bk₂ : Unreachable → IpUp → Prop)
     (u₃ : fictionet_interface_streams.tcp.TcpError → TcpUp → Prop)
     (u₄ : fictionet_interface_datagrams_with_ports.RecvError → UdpUp → Prop)
-    (DRel : State M Bf Rn Rw Ow UX UM UP UR UAD → List (Part E₁ E₂ E₃ E₄) →
+    (DRel : State R MB M Bf Rn Rw Ow UX UM UP UR UAD → List (Part E₁ E₂ E₃ E₄) →
       List (DrivenEv Q₃ X₃
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
         (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
@@ -308,14 +310,14 @@ structure MeetsRfc (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
   `Link::advance`, and every related state is `Rel` of the four. -/
   parts : ∃ (Rel₁ : LinkState → List E₁ →
         List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop)
-      (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop)
+      (Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop)
       (Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop)
       (Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
         List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
           (Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
             fictionet_interface_datagrams.IcmpMessage) × Slice U8)) → Prop),
     Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀ ∧ AdvanceKeeps r₁ Rel₁ ∧
-    Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ ∧
+    Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁ ∧
     Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂ ∧
     Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂ ∧
     ∀ {s g H}, DRel s g H → Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H
