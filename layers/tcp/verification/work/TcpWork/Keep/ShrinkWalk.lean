@@ -78,23 +78,6 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
       evalTactic (← `(tactic| obtain ⟨$v:ident, $part:ident, $rest:ident⟩ :=
         Library.bind_ok_inv $h:ident))
       evalTactic (← `(tactic| clear $h:ident))
-      let h := rest
-      let c := Name.mkSimple s!"sw_c{n}r"
-      if dbg then
-        withMainContext do
-          for d' in (← getLCtx) do
-            if d'.isImplementationDetail then continue
-            let nm := d'.userName.eraseMacroScopes.toString
-            if nm.startsWith "sw_" then
-              IO.eprintln s!"  after: {d'.userName} : {(toString (← ppExpr (← instantiateMVars d'.type))).take 300}"
-          IO.eprintln s!"  bind head {lhs.getAppFn} args {lhs.getAppNumArgs} m {(toString (← ppExpr m)).take 200} α {(toString (← ppExpr α)).take 100}"
-      let isUncurry ← withMainContext do
-        let some d' := (← getLCtx).findFromUserName? c | return false
-        let some l' ← swLhs? d'.type | return false
-        return l'.getAppFn.constName?.any (·.toString.endsWith "uncurry")
-      if isUncurry then
-        try evalTactic (← `(tactic| simp only [_root_.Counted.uncurry_proj] at $h:ident))
-        catch _ => pure ()
       unless ← swRelevant α do
         -- A `match` on a TCP state giving the state first: what it gives
         -- first is the state.
@@ -111,6 +94,18 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
       return true
     if ← swBranch lhs then
       evalTactic (← `(tactic| split at $h:ident))
+      return true
+    -- A pattern `let (a, b) ← …` of the translation: the rest applied to the
+    -- two parts of what the first part gave (`uncurry f p` is `f p.1 p.2`).
+    if lhs.isAppOfArity ``Aeneas.Std.uncurry 5 then
+      let f := lhs.getArg! 3
+      let p := lhs.getArg! 4
+      let (a, b) ← if p.isAppOfArity ``Prod.mk 4 then pure (p.getArg! 2, p.getArg! 3)
+        else pure (← mkAppM ``Prod.fst #[p], ← mkAppM ``Prod.snd #[p])
+      let some (_, _, rhs) := (← instantiateMVars d.type).cleanupAnnotations.eq? | return false
+      let newTy ← mkEq (f.beta #[a, b]) rhs
+      let g ← getMainGoal
+      replaceMainGoal [← g.replaceLocalDeclDefEq d.fvarId newTy]
       return true
     if lhs.isAppOfArity ``Aeneas.Std.Result.ok 2 then
       let e := mkIdent (Name.mkSimple s!"sw_e{n}")
