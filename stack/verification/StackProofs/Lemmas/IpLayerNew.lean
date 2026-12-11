@@ -106,6 +106,7 @@ theorem payload_limits_bounds (mtu : Usize) (hmax : mtu.val ≤ 65535) :
   have hfour_if : (if core.num.Usize.saturating_sub mtu 20#usize < 65515#usize
       then ok (core.num.Usize.saturating_sub mtu 20#usize) else ok 65515#usize) = ok four1 := by
     dsimp only [four1]; split_ifs <;> rfl
+  have h32 : 2 ^ UScalarTy.U32.numBits = 4294967296 := rfl
   refine ⟨UScalar.cast .U32 four1, UScalar.cast .U32 six, ?_, ?_, ?_⟩
   · simp only [lift, Std.bind_ok, hlim4, hfour_if, hlen4, hsix_lt, ↓reduceIte,
       hlen6]
@@ -151,6 +152,7 @@ theorem data_in_slots_val (R data : Usize)
     have h8 : (8#usize : Usize).val = 8 := rfl
     have h128 : (128#usize : Usize).val = 128 := rfl
     rw [h9] at hi1v
+    replace hiv := hiv.1
     rw [h128] at hiv
     obtain ⟨d, hd, hdv⟩ := ok_of_spec (Usize.mul_spec (x := i1) (y := 8#usize) (by
       rw [h8, hi1v, hiv]; have := slot.hmax; scalar_tac))

@@ -866,10 +866,10 @@ theorem deliver_frame_ip_empty_safe
     updates satisfy monotonic clock forwarding, O1/O2 slot bijection, and
     non-zero `AUX_GEN_BIT`-free configuration generation stamps. -/
 theorem net_facade_invariants_summary
-    {X T R Row : Type _}
+    {X T Rs Row : Type _}
     (refX : core.convert.AsRef X (Slice T))
     (mutX : core.convert.AsMut X (Slice T))
-    (rows : fictionet_core.layer.Rows R Row)
+    (rows : fictionet_core.layer.Rows Rs Row)
     (_hSlice : Machines.Storage.SliceLawful refX mutX)
     (_hRows : Machines.Storage.RowsLawful rows)
     (s : Stack R MB) (cap : Usize) (layout : facade.UdpLayout)
