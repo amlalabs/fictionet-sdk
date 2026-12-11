@@ -101,7 +101,7 @@ fn rank_first(h: &Host) -> u128 {
 /// computed on the native host.
 mod measure {
     use super::Host;
-    use crate::conn::{Answered, Fin, Isn, KeepAlive, Reset, Resend, State};
+    use crate::conn::{Answered, Fin, Isn, KeepAlive, Resend, Reset, State};
     use crate::{COLD_DEFERRED, DEFERRED_OWED, seq};
     use fictionet_core::layer::Rows;
 
@@ -233,9 +233,7 @@ mod measure {
         match i.resend {
             Resend::No => 0,
             Resend::First => 1,
-            Resend::Lost => {
-                2 + u128::from(seq::LIMIT - i.send_cold.rxt.min(seq::LIMIT))
-            }
+            Resend::Lost => 2 + u128::from(seq::LIMIT - i.send_cold.rxt.min(seq::LIMIT)),
         }
     }
 
@@ -246,7 +244,11 @@ mod measure {
         syn_unsent_bit(c) * ((LIMIT + 1) * (4 * (LIMIT + 4)))
             + u128::from(seq::LIMIT - i.send.next.min(seq::LIMIT)) * (4 * (LIMIT + 4))
             + resend_rank(c) * 4
-            + if matches!(i.keep_alive_owed, KeepAlive::Owed) { 2 } else { 0 }
+            + if matches!(i.keep_alive_owed, KeepAlive::Owed) {
+                2
+            } else {
+                0
+            }
             + u128::from(i.ack_owed)
     }
 
@@ -316,9 +318,8 @@ mod measure {
             retry += retry_work(c, ends.get(at).copied().unwrap_or(c.incarnation.send.max));
         }
         let l2 = h.owed_len as u128 + resets;
-        let owed_flag = u128::from(
-            (h.deferred_mask & DEFERRED_OWED) == 0 && (h.owed_len as u128 + resets) > 0,
-        );
+        let owed_flag =
+            u128::from((h.deferred_mask & DEFERRED_OWED) == 0 && (h.owed_len as u128 + resets) > 0);
         [
             u128::from(seq::FAR - clk),
             l5,
@@ -370,13 +371,18 @@ mod measure {
                     "rxt",
                     match i.resend {
                         Resend::Lost => {
-                            1 + max.saturating_sub(una.max(u128::from(i.send_cold.rxt))).min(flight)
+                            1 + max
+                                .saturating_sub(una.max(u128::from(i.send_cold.rxt)))
+                                .min(flight)
                         }
                         Resend::First => 1,
                         Resend::No => 0,
                     },
                 ));
-                parts.push(("repair", repair(c, ends.get(at).copied().unwrap_or(i.send.max))));
+                parts.push((
+                    "repair",
+                    repair(c, ends.get(at).copied().unwrap_or(i.send.max)),
+                ));
                 parts.push(("ack", 2 * u128::from(i.ack_owed)));
                 parts.push((
                     "keep-alive",
@@ -497,7 +503,9 @@ fn poll(
     let mut buf = vec![0u8; 70000];
     for moves in 0.. {
         if moves >= MOVES_CAP {
-            seen.hangs.push(format!("{tag}: {MOVES_CAP} moves at {now}, silent {silent}"));
+            seen.hangs.push(format!(
+                "{tag}: {MOVES_CAP} moves at {now}, silent {silent}"
+            ));
             return;
         }
         seen.moves += 1;
@@ -550,12 +558,17 @@ fn poll(
                         silent_move = false;
                     }
                     2 => {
-                        Layer::unsent(
+                        Layer::unsent(h, now, fictionet_interface_datagrams::SendRefusal::NoRoute);
+                        check_from_prepared(
+                            prepared,
+                            &caps,
+                            &retrying_before,
                             h,
                             now,
-                            fictionet_interface_datagrams::SendRefusal::NoRoute,
+                            "unsent",
+                            seen,
+                            tag,
                         );
-                        check_from_prepared(prepared, &caps, &retrying_before, h, now, "unsent", seen, tag);
                         check_work(&work_before, h, "unsent", seen, tag, now);
                         check_silent(
                             &Before {
@@ -576,7 +589,16 @@ fn poll(
                     }
                     _ => {
                         Layer::deferred(h, now);
-                        check_from_prepared(prepared, &caps, &retrying_before, h, now, "deferred", seen, tag);
+                        check_from_prepared(
+                            prepared,
+                            &caps,
+                            &retrying_before,
+                            h,
+                            now,
+                            "deferred",
+                            seen,
+                            tag,
+                        );
                         check_work(&work_before, h, "deferred", seen, tag, now);
                         check_silent(
                             &Before {
@@ -622,7 +644,8 @@ fn poll(
                             .push(format!("{tag}: rest at {now} left wake {w}"));
                         silent += 1;
                         if silent > ticks {
-                            seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                            seen.over_ticks
+                                .push(format!("{tag}: {silent} > {ticks} at {now}"));
                             return;
                         }
                         continue;
@@ -660,7 +683,8 @@ fn poll(
                 seen.silent_max_ratio = ratio;
             }
             if silent > ticks {
-                seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                seen.over_ticks
+                    .push(format!("{tag}: {silent} > {ticks} at {now}"));
                 return;
             }
         }
@@ -679,7 +703,8 @@ fn check_state(h: &Host, now: u64, ticks: u64, seen: &mut Seen, tag: &str) {
         seen.silent_measure_ratio = ratio;
     }
     if m > u128::from(ticks) {
-        seen.silent_over.push(format!("{tag}: nhSilent {m} > ticks {ticks} at {now}"));
+        seen.silent_over
+            .push(format!("{tag}: nhSilent {m} > ticks {ticks} at {now}"));
     }
     if let Some(bad) = measure::flight_ok(h) {
         seen.flight_bad.push(format!("{tag}: at {now}: {bad}"));
@@ -728,7 +753,9 @@ fn check_work(b: &Works, h: &Host, what: &str, seen: &mut Seen, tag: &str, now: 
     if after < before {
         return;
     }
-    seen.work_kept.push(format!("{tag}: {what} at {now}: work {before:?} -> {after:?}"));
+    seen.work_kept.push(format!(
+        "{tag}: {what} at {now}: work {before:?} -> {after:?}"
+    ));
 }
 
 /// What a silent move is checked against: `nhSilent now` before it, with
@@ -753,7 +780,9 @@ fn check_silent(b: &Before<'_>, h: &Host, now: u64, what: &str, seen: &mut Seen,
     let mut before = b.silent;
     for at in 0..retrying.len().min(b.retrying.len()) {
         if retrying[at] && !b.retrying[at] {
-            seen.flight_bad.push(format!("{tag}: {what} at {now}: row {at} began a path repair"));
+            seen.flight_bad.push(format!(
+                "{tag}: {what} at {now}: row {at} began a path repair"
+            ));
         }
         if b.retrying[at] && !retrying[at] {
             before -= b.repair_caps[at] - b.repair_lows[at];
@@ -794,7 +823,11 @@ fn check_from_prepared(
     tag: &str,
 ) {
     let retrying = measure::retrying(h);
-    if retrying_before.iter().zip(retrying.iter()).any(|(b, a)| *b && !*a) {
+    if retrying_before
+        .iter()
+        .zip(retrying.iter())
+        .any(|(b, a)| *b && !*a)
+    {
         return;
     }
     let after = measure::silent(h, now, caps);
@@ -868,7 +901,8 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     for step in 0..300 {
         match rng.below(13) {
             0 => {
-                let gap = [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
+                let gap =
+                    [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
                 now += gap;
             }
             1 => {
@@ -994,12 +1028,16 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             other if step % 3 == 0 => other,
             _ => Below::Mixed,
         };
-        poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+        poll(
+            &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+        );
         // Polled again at its own wake when that has come by the next time.
         let w = Layer::wake(&a);
         if w > now && w < now + 5000 && rng.chance(40) {
             now = w;
-            poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+            poll(
+                &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+            );
         }
     }
 }
@@ -1031,7 +1069,10 @@ fn report(seen: &Seen) {
         ("states with nhSilent over ticks", &seen.silent_over),
         ("rows past the flight bound", &seen.flight_bad),
         ("prepares that raised nhSilent", &seen.prepare_raised),
-        ("silent moves that kept nhSilent from the prepared state", &seen.move_kept),
+        (
+            "silent moves that kept nhSilent from the prepared state",
+            &seen.move_kept,
+        ),
     ] {
         println!("{what}: {}", v.len());
         for line in v.iter().take(5) {
@@ -1043,22 +1084,36 @@ fn report(seen: &Seen) {
 fn check(below: Below, seeds: u64) {
     let mut seen = Seen::default();
     for seed in 1..=seeds {
-        for &(connections, bytes, resets) in &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)] {
+        for &(connections, bytes, resets) in
+            &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)]
+        {
             run(seed, connections, bytes, resets, below, &mut seen);
         }
     }
     report(&seen);
     assert!(seen.hangs.is_empty(), "moves at one time that never end");
     assert!(seen.over_ticks.is_empty(), "silent runs past ticks");
-    assert!(seen.late_rests.is_empty(), "a rest left a wake that has come");
-    assert!(seen.rank_raised.is_empty(), "a due layer's move raised the rank");
-    assert!(seen.rank_kept.is_empty(), "a due layer rested later with its rank kept");
+    assert!(
+        seen.late_rests.is_empty(),
+        "a rest left a wake that has come"
+    );
+    assert!(
+        seen.rank_raised.is_empty(),
+        "a due layer's move raised the rank"
+    );
+    assert!(
+        seen.rank_kept.is_empty(),
+        "a due layer rested later with its rank kept"
+    );
     assert!(seen.work_kept.is_empty(), "a move kept nhWork");
     assert!(seen.silent_kept.is_empty(), "a silent move kept nhSilent");
     assert!(seen.silent_over.is_empty(), "nhSilent over ticks");
     assert!(seen.flight_bad.is_empty(), "a row past the flight bound");
     assert!(seen.prepare_raised.is_empty(), "prepare raised nhSilent");
-    assert!(seen.move_kept.is_empty(), "a silent move kept nhSilent from the prepared state");
+    assert!(
+        seen.move_kept.is_empty(),
+        "a silent move kept nhSilent from the prepared state"
+    );
 }
 
 #[test]
@@ -1134,17 +1189,29 @@ fn due_rest_at_far_clock_keeps_rank() {
     let rank_before = rank(&a);
     assert!(wake_before <= now, "due at {now}: wake {wake_before}");
     assert!(prepare(&mut a, now).is_none(), "prepare answers nothing");
-    assert!(matches!(Takes::pull(&mut a, now), Pulled::Nothing), "pull answers nothing");
+    assert!(
+        matches!(Takes::pull(&mut a, now), Pulled::Nothing),
+        "pull answers nothing"
+    );
     let w = Layer::wake(&a);
     let first = rank_first(&a);
     let r = rank(&a);
     println!(
         "due at {now} (wake {wake_before}), rested with wake {w}, first rank {first_before} -> {first}, rank {rank_before} -> {r}"
     );
-    assert!(w > now && w != u64::MAX, "the rest leaves a later wake that is not never");
+    assert!(
+        w > now && w != u64::MAX,
+        "the rest leaves a later wake that is not never"
+    );
     assert_eq!(w, FAR - 1);
-    assert_eq!(first, first_before, "the first rank is kept: 2 * 1 + 1 before and after");
-    assert!(r < rank_before, "the rank falls: the wake FAR - 1 is not counted");
+    assert_eq!(
+        first, first_before,
+        "the first rank is kept: 2 * 1 + 1 before and after"
+    );
+    assert!(
+        r < rank_before,
+        "the rank falls: the wake FAR - 1 is not counted"
+    );
 }
 
 /// A large flight refused one segment at a time: ESTABLISHED with the
@@ -1173,10 +1240,25 @@ fn no_hangs_large_flight_refused() {
     let ticks = ticks(&a);
     let mut rng = Rng(7);
     let mut wire = VecDeque::new();
-    poll(&mut a, now, Below::Refuses, &mut rng, ticks, &mut wire, &mut seen, "large flight");
-    println!("sent {sent} octets; cwnd-limited silent run {}", seen.silent_max);
+    poll(
+        &mut a,
+        now,
+        Below::Refuses,
+        &mut rng,
+        ticks,
+        &mut wire,
+        &mut seen,
+        "large flight",
+    );
+    println!(
+        "sent {sent} octets; cwnd-limited silent run {}",
+        seen.silent_max
+    );
     report(&seen);
-    assert!(seen.silent_max > 1, "the flight is refused segment by segment");
+    assert!(
+        seen.silent_max > 1,
+        "the flight is refused segment by segment"
+    );
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
     assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
     assert!(seen.silent_over.is_empty() && seen.flight_bad.is_empty());
@@ -1236,10 +1318,22 @@ fn no_hangs_path_repair_refused() {
         let ticks = ticks(&a);
         let mut rng = Rng(11 + round as u64);
         let mut wire = VecDeque::new();
-        poll(&mut a, now, below, &mut rng, ticks, &mut wire, &mut seen, "path repair");
+        poll(
+            &mut a,
+            now,
+            below,
+            &mut rng,
+            ticks,
+            &mut wire,
+            &mut seen,
+            "path repair",
+        );
     }
     report(&seen);
-    assert!(seen.repair_silent > 0, "silent moves while a path repair is owed");
+    assert!(
+        seen.repair_silent > 0,
+        "silent moves while a path repair is owed"
+    );
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
     assert!(seen.silent_kept.is_empty() && seen.silent_over.is_empty());
     assert!(seen.flight_bad.is_empty());
@@ -1272,7 +1366,10 @@ fn deferred_reset_at_far_clock_ends() {
     seg[16..18].copy_from_slice(&sum.to_be_bytes());
     let _ = a.take(&B_TO_A, &seg, Syns::Taken, FAR - 1);
     assert_eq!(a.clock, FAR - 1);
-    assert_eq!(a.owed_len, 1, "a reset is owed for the segment to a closed port");
+    assert_eq!(
+        a.owed_len, 1,
+        "a reset is owed for the segment to a closed port"
+    );
     let now = 5;
     let w0 = Works::of(&a);
     let s0 = measure::silent(&a, now, &w0.caps);
@@ -1281,9 +1378,16 @@ fn deferred_reset_at_far_clock_ends() {
     Layer::deferred(&mut a, now);
     let w2 = measure::work(&a, &w0.caps);
     let s2 = measure::silent(&a, now, &w0.caps);
-    println!("work {:?} -> {:?}; nhSilent {s0} -> prepared {s1} -> {s2}", w0.work, w2);
+    println!(
+        "work {:?} -> {:?}; nhSilent {s0} -> prepared {s1} -> {s2}",
+        w0.work, w2
+    );
     assert_eq!(a.owed_len, 0, "the deferral at the ceiling drops the reply");
-    assert_eq!(a.deferred_mask & crate::DEFERRED_OWED, 0, "the head is not marked deferred");
+    assert_eq!(
+        a.deferred_mask & crate::DEFERRED_OWED,
+        0,
+        "the head is not marked deferred"
+    );
     assert!(w2 < w0.work, "deferred lowers nhWork");
     assert!(s1 <= s0, "prepare does not raise nhSilent");
     assert!(s2 < s1, "deferred lowers nhSilent from the prepared state");
@@ -1296,7 +1400,16 @@ fn deferred_reset_at_far_clock_ends() {
     let mut rng = Rng(5);
     let mut wire = VecDeque::new();
     let ticks = ticks(&a);
-    poll(&mut a, now, Below::Defers, &mut rng, ticks, &mut wire, &mut seen, "far clock");
+    poll(
+        &mut a,
+        now,
+        Below::Defers,
+        &mut rng,
+        ticks,
+        &mut wire,
+        &mut seen,
+        "far clock",
+    );
     report(&seen);
     assert!(seen.moves > 0, "the reset is offered and deferred");
     assert!(seen.hangs.is_empty(), "the moves at one time end");

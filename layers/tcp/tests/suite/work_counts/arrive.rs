@@ -57,7 +57,15 @@ fn arrive_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: u
 }
 
 /// `arriveWithMtuBound n R E F S V L` of Bounds.lean.
-fn arrive_with_mtu_bound(n: usize, r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) -> usize {
+fn arrive_with_mtu_bound(
+    n: usize,
+    r: usize,
+    e: usize,
+    f: usize,
+    s: usize,
+    v: usize,
+    l: usize,
+) -> usize {
     20 * n + 12 * l + 4 * arrive_row_steps_bound(r, e, f, s, v, l) + 18 * f + 5000
 }
 
@@ -263,26 +271,49 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
     let iss = wire(row.incarnation.send.iss);
 
     let p = packet(&seg(40002, 80, 9000, 0, F_SYN, &[]));
-    case("SYN answered with a cookie", p.len(), up(&mut h, 3, &p, mtu));
+    case(
+        "SYN answered with a cookie",
+        p.len(),
+        up(&mut h, 3, &p, mtu),
+    );
     let cookie = syn_ack_to(&mut h, 3, 40002).expect("the cookie SYN,ACK");
     h.listen(rows - 2, 80, Bound::Any).unwrap();
     let p = packet(&seg(40002, 80, 9001, cookie.wrapping_add(1), F_ACK, &[]));
     case("ACK confirming the cookie", p.len(), up(&mut h, 3, &p, mtu));
     let row = h.rows.0[rows - 2].as_ref().unwrap();
-    assert_ne!(row.incarnation.state, State::Listen, "the cookie seated the listener");
+    assert_ne!(
+        row.incarnation.state,
+        State::Listen,
+        "the cookie seated the listener"
+    );
     drain(&mut h, 3);
 
-    case("ICMP error quoting a segment", 0, icmp(&mut h, 4, 40001, iss, mtu));
+    case(
+        "ICMP error quoting a segment",
+        0,
+        icmp(&mut h, 4, 40001, iss, mtu),
+    );
 
     let p = packet(&seg(40001, 80, 5001, iss.wrapping_add(1), F_ACK, &[]));
     drain(&mut h, 4);
-    case("ACK completing the handshake", p.len(), up(&mut h, 5, &p, mtu));
+    case(
+        "ACK completing the handshake",
+        p.len(),
+        up(&mut h, 5, &p, mtu),
+    );
     let row = h.rows.0[rows - 1].as_ref().unwrap();
     assert_eq!(row.incarnation.state, State::Established);
     let p = packet(&seg(40001, 80, 5001, iss.wrapping_add(1), F_ACK, &[3; 100]));
     case("text in order, short", p.len(), up(&mut h, 6, &p, mtu));
     drain(&mut h, 6);
-    let p = packet(&seg(40001, 80, 5101, iss.wrapping_add(1), F_ACK, &[3; 1200]));
+    let p = packet(&seg(
+        40001,
+        80,
+        5101,
+        iss.wrapping_add(1),
+        F_ACK,
+        &[3; 1200],
+    ));
     case("text in order, long", p.len(), up(&mut h, 7, &p, mtu));
     drain(&mut h, 7);
 
@@ -304,7 +335,11 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
         at += len;
     }
     row.flight = f;
-    case("ICMP Fragmentation Needed over the flight", 0, icmp(&mut h, 8, 40001, wire(una), mtu));
+    case(
+        "ICMP Fragmentation Needed over the flight",
+        0,
+        icmp(&mut h, 8, 40001, wire(una), mtu),
+    );
     drain(&mut h, 8);
 
     let mut port = 41000;
@@ -314,7 +349,11 @@ fn run(shape: Shape, mtu: Option<u32>) -> Vec<(&'static str, usize, usize)> {
         port += 1;
     }
     let p = packet(&seg(port, 81, 1, 1, F_ACK, &[]));
-    case("for no row, owed ring full", p.len(), up(&mut h, 10, &p, mtu));
+    case(
+        "for no row, owed ring full",
+        p.len(),
+        up(&mut h, 10, &p, mtu),
+    );
     out
 }
 
@@ -330,7 +369,11 @@ fn compare(name: &str, mtu: Option<u32>, bound: BoundOf) {
     };
     for ((case, l, c0), (_, l1, c1)) in small.iter().zip(large.iter()) {
         assert_eq!(l, l1);
-        check(&format!("{name}: {case} ({l} octets)"), (*c0, b(s0, *l)), (*c1, b(s1, *l)));
+        check(
+            &format!("{name}: {case} ({l} octets)"),
+            (*c0, b(s0, *l)),
+            (*c1, b(s1, *l)),
+        );
     }
 }
 #[test]

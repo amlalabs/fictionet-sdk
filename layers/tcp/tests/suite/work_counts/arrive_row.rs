@@ -39,7 +39,8 @@ fn arrive_row_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) 
 
 /// The coefficients of `arriveRowBound`: the constant, `E`, `R`, `F`, `L`,
 /// `E * L`.
-const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) = (54_454, 1353, 3112, 144, 303, 82);
+const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) =
+    (54_454, 1353, 3112, 144, 303, 82);
 
 /// The sizes of one host's rows.
 #[derive(Clone, Copy, Debug)]
@@ -73,7 +74,13 @@ fn host(sizes: Sizes, seed: u32) -> Host {
             let early = Runs(vec![Run::EMPTY; need.early]);
             let sacked = Runs(vec![Run::EMPTY; need.runs]);
             Some(if sizes.flights > 0 {
-                Conn::closed_with_flight(rx, tx, early, sacked, Runs(vec![Run::EMPTY; sizes.flights]))
+                Conn::closed_with_flight(
+                    rx,
+                    tx,
+                    early,
+                    sacked,
+                    Runs(vec![Run::EMPTY; sizes.flights]),
+                )
             } else {
                 Conn::closed(rx, tx, early, sacked)
             })
@@ -247,7 +254,11 @@ fn text_in_order() {
         let text = vec![5u8; n];
         let seg = from_b(next, ack, ACK, &text, Summary::absent());
         let calls = row_step(&mut a, &BA, &seg, 10);
-        assert_eq!(row_ref(&a).incarnation.recv.next, next + n as u64, "the text taken");
+        assert_eq!(
+            row_ref(&a).incarnation.recv.next,
+            next + n as u64,
+            "the text taken"
+        );
         println!(
             "arrive_row text of {n} octets in order ({} octets): {calls} callbacks (bound {})",
             seg.len(),
@@ -263,7 +274,13 @@ fn fin_past_held_runs() {
     let mut seen = Vec::new();
     for n in [4usize, 32] {
         let (mut a, next, ack, sizes) = holding(n);
-        let seg = from_b(next + 2 * n as u64 + 10, ack, ACK | FIN, &[], Summary::absent());
+        let seg = from_b(
+            next + 2 * n as u64 + 10,
+            ack,
+            ACK | FIN,
+            &[],
+            Summary::absent(),
+        );
         let calls = row_step(&mut a, &BA, &seg, 10);
         println!(
             "arrive_row FIN past {n} held runs: {calls} callbacks (bound {})",
@@ -285,7 +302,10 @@ fn full_board(runs: usize) -> (Host, u64, Sizes) {
     };
     let (mut a, _, now) = established(sizes, 7);
     let data = vec![0x5a; 12 * runs + 64];
-    assert_eq!(crate::common::row_send(&mut a, 0, &data).unwrap(), data.len());
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        data.len()
+    );
     drain(&mut a, now);
     let una = row_ref(&a).incarnation.send.una;
     let max = row_ref(&a).incarnation.send.max;
@@ -353,7 +373,10 @@ fn flights(groups: usize) -> (Host, u64, Sizes) {
     let packet = SMALLEST_MSS + 1;
     let total = (groups as u64) * (packet + 1);
     let data = vec![0x5a; total as usize];
-    assert_eq!(crate::common::row_send(&mut a, 0, &data).unwrap(), data.len());
+    assert_eq!(
+        crate::common::row_send(&mut a, 0, &data).unwrap(),
+        data.len()
+    );
     drain(&mut a, now);
     let r = row(&mut a);
     let una = r.incarnation.send.una;

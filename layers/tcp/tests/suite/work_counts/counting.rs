@@ -195,8 +195,14 @@ pub fn host(sizes: Sizes, seed: u32) -> Host {
 pub fn check(name: &str, small: (usize, usize), large: (usize, usize)) {
     let ((c0, b0), (c1, b1)) = (small, large);
     std::println!("{name}: small: {c0} callbacks (bound {b0}), large: {c1} callbacks (bound {b1})");
-    assert!(c0 <= b0, "{name}: {c0} callbacks over the bound {b0} on the small size");
-    assert!(c1 <= b1, "{name}: {c1} callbacks over the bound {b1} on the large size");
+    assert!(
+        c0 <= b0,
+        "{name}: {c0} callbacks over the bound {b0} on the small size"
+    );
+    assert!(
+        c1 <= b1,
+        "{name}: {c1} callbacks over the bound {b1} on the large size"
+    );
     assert!(
         c1.saturating_sub(c0) <= b1 - b0,
         "{name}: callbacks grew by {} from the small size to the large, the bound by {}",
