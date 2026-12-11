@@ -3,6 +3,7 @@ import StackProofs.Lemmas.Driven.ErrorTaken
 import StackProofs.Effect.Ingress.DeliverIpPacket
 import StackProofs.Effect.Ingress.DeliverIpHeld
 import StackProofs.Effect.Ingress.IsError
+import StackProofs.Lemmas.StackMemory
 
 /-! # A packet the link hands IP: `deliver_ip_packet`
 
@@ -27,21 +28,20 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
-local notation "IPM" =>
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-
 namespace StackDriven
+
+variable {R MB : Usize}
 
 /-- **IP's `release` of no refusal and its `path_too_big` commute**: the
 first ends the reassembly IP held (`Reasm::release`), the second lowers a
 path in the host (`Host::tick`, `lower_path`, `too_big6`)
 (`layers/ip/src/lib.rs`, `Ip::path_too_big` and `Holds::release`). -/
-def ReleaseNoneCommutes : Prop :=
-  ∀ (ip : IpState) (now : U64) (t : fictionet_interface_datagrams.TooBig),
-    (do let i ← fictionet_layer_ip.Ip.path_too_big IPM ip now t
-        ipTakes.HoldsInst.release i now none) =
-      (do let i ← ipTakes.HoldsInst.release ip now none
-          fictionet_layer_ip.Ip.path_too_big IPM i now t)
+def ReleaseNoneCommutes (R MB : Usize) : Prop :=
+  ∀ (ip : (IpState R MB)) (now : U64) (t : fictionet_interface_datagrams.TooBig),
+    (do let i ← fictionet_layer_ip.Ip.path_too_big (StackEffect.stackMem R MB) ip now t
+        (ipTakes R MB).HoldsInst.release i now none) =
+      (do let i ← (ipTakes R MB).HoldsInst.release ip now none
+          fictionet_layer_ip.Ip.path_too_big (StackEffect.stackMem R MB) i now t)
 
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ : Type}
@@ -51,15 +51,15 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- `error_taken` on IP before `release` of no refusal is `release`, then
 `error_taken`, given the second returns. -/
-theorem error_then_release (com : ReleaseNoneCommutes)
+theorem error_then_release (com : ReleaseNoneCommutes R MB)
     {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
     (tb₂ : TakeTooBigKeeps tmem Rel₃) {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     {l₃ : List E₃} {h₃ : List (TcpEv Q₃ X₃)} (i₃ : Rel₃ up.tcp l₃ h₃)
-    {ip₁ s' ip' : IpState} {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {T : U64}
-    (rel : ipTakes.HoldsInst.release ip₁ T none = ok s')
+    {ip₁ s' ip' : (IpState R MB)} {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {T : U64}
+    (rel : (ipTakes R MB).HoldsInst.release ip₁ T none = ok s')
     (err : error_taken (transportsUpper tmem umem) s' up T = ok (ip', up')) :
     ∃ ip₂, error_taken (transportsUpper tmem umem) ip₁ up T = ok (ip₂, up') ∧
-      ipTakes.HoldsInst.release ip₂ T none = ok ip' := by
+      (ipTakes R MB).HoldsInst.release ip₂ T none = ok ip' := by
   obtain ⟨o, up₁, tbr, -, -, -⟩ := too_big_taken_keeps (umem := umem) tb₂ i₃
   cases o with
   | none =>
@@ -91,7 +91,7 @@ variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₂ b₃ b₄ : Nat} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
   {bk₂ : Unreachable → IpUp → Prop}
@@ -99,7 +99,7 @@ variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D
   {u₄ : fictionet_interface_datagrams_with_ports.RecvError → UdpUp → Prop}
   {sz₁ : LinkReq → Nat → Prop} {sz₂ : IpReq → Nat → Prop}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -111,17 +111,17 @@ variable {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D
 record held, handed to the upper and refused or taken, or none; `release`
 ends it, `error_taken` tells IP a path the upper took. -/
 theorem ip_held_keeps
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
-    {ip₁ : IpState} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
+    {ip₁ : (IpState R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu)
     {g₂ L : List E₂} {g₃ l₃ : List E₃} {g₄ l₄ : List E₄} {T : U64} {h₂ : List (IpEv Q₂ A₂)}
     {h₃ : List (TcpEv Q₃ X₃)} {h₄ : List (UdpEv _ _)}
-    (hold : HeldThen ipTakes r₂ (pairBack bk₂) Rel₂ ip₁ L h₂ T) (t₂ : Stamped r₂ g₂ T L)
+    (hold : HeldThen (ipTakes R MB) r₂ (pairBack bk₂) Rel₂ ip₁ L h₂ T) (t₂ : Stamped r₂ g₂ T L)
     (i₃ : Rel₃ up.tcp l₃ h₃) (i₄ : Rel₄ up.udp l₄ h₄) (t₃ : Stamped r₃ g₃ T l₃)
     (t₄ : Stamped r₄ g₄ T l₄) :
     ∃ ip' up' l₂' l₃' l₄' e₂ e₃ e₄,
@@ -134,13 +134,13 @@ theorem ip_held_keeps
           came E = [] ∧ downs E = [] := by
   obtain ⟨⟨sd, esd, reld, i₂d, atd, ond⟩, ⟨o, hheld, hx⟩⟩ := hold
   have hheld' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
-      IPM ip₁ = ok o := hheld
+      (StackEffect.stackMem R MB) ip₁ = ok o := hheld
   cases o with
   | none =>
     obtain ⟨ip', up', l₂', e₂, errk, emtu, eudp, i₃', i₂', t₂', -, jk⟩ :=
       error_taken_keeps (umem := umem) m₂ ptb ko tb₂ i₂d (stamped_grow t₂ atd ond) i₃
     obtain ⟨ip₂, err₁, rel₁⟩ := error_then_release com tb₂ i₃ reld errk
-    have rel₁' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release IPM ip₂ T none =
+    have rel₁' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release (StackEffect.stackMem R MB) ip₂ T none =
         ok ip' := rel₁
     refine ⟨ip', up', l₂', l₃, l₄, [.released] ++ e₂, [], [], ?_, emtu, by simpa using i₂',
       by simpa using i₃', by rw [eudp]; simpa using i₄, t₂', t₃, t₄,
@@ -157,8 +157,8 @@ theorem ip_held_keeps
     | some w =>
       obtain ⟨k, hk, s', es', relk, i₂', at', on'⟩ := refx w (back w rfl)
       have hk' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-          IPM ip₁ w = ok k := hk
-      have relk' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release IPM ip₁ T
+          (StackEffect.stackMem R MB) ip₁ w = ok k := hk
+      have relk' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release (StackEffect.stackMem R MB) ip₁ T
           (some k) = ok s' := relk
       refine ⟨s', up₁, L ++ es', l₃', l₄', [.up (.record x), .above (.refusal w)], e₃, e₄, ?_, emtu,
         by simpa using i₂', i₃', i₄', stamped_grow t₂ at' on', t₃', t₄', ko.release _ _ _ _ relk,
@@ -171,7 +171,7 @@ theorem ip_held_keeps
       obtain ⟨ip', up', l₂', e₂, errk, emtu', eudp, i₃'', i₂', t₂', -, jk2⟩ :=
         error_taken_keeps (umem := umem) m₂ ptb ko tb₂ i₂k (stamped_grow t₂ at' on') i₃'
       obtain ⟨ip₂, err₁, rel₁⟩ := error_then_release com tb₂ i₃' relk errk
-      have rel₁' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release IPM ip₂ T
+      have rel₁' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release (StackEffect.stackMem R MB) ip₂ T
           none = ok ip' := rel₁
       refine ⟨ip', up', l₂', l₃', l₄', [.up (.record x)] ++ e₂, e₃, e₄, ?_, emtu'.trans emtu,
         by simpa using i₂', i₃'', by rw [eudp]; exact i₄', t₂', t₃', t₄',
@@ -195,13 +195,13 @@ related at a log stamped at `T`, what crossed its sides grown; the device
 MTU is kept; `o` is IP's refusal of `p`, holding it; and the link's handing
 `p` up, then taking the refusal, joins what IP and the transports did. -/
 theorem ip_packet_keeps
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ptb : PathTooBigCall ipApi)
     (m₃ : Machines.Calls.MeetsRfc tcpTakes tcpApi r₃ rd₃ b₃ bk₂ u₃ Rel₃ sz₃ sz₂)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (nh₃ : NeverHeld tcpTakes Rel₃) (nh₄ : NeverHeld (udpTakes umem) Rel₄)
-    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes) (ko : IpKeepsOwn)
-    {ip : IpState} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
+    (tb₂ : TakeTooBigKeeps tmem Rel₃) (com : ReleaseNoneCommutes R MB) (ko : IpKeepsOwn R MB)
+    {ip : (IpState R MB)} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD}
     (at₃ : TcpAt tcpTakes tmem up.device_ip_mtu)
     {g₂ l₂ : List E₂} {g₃ l₃ : List E₃} {g₄ l₄ : List E₄} {T : U64} {h₂ : List (IpEv Q₂ A₂)}
     {h₃ : List (TcpEv Q₃ X₃)} {h₄ : List (UdpEv _ _)}
@@ -218,7 +218,7 @@ theorem ip_packet_keeps
           (h₄ ++ e₄) (H ++ E) ∧ came E = [] ∧ downs E = [] := by
   obtain ⟨a, ip₁, run, hands, rest⟩ := m₂.arrive T p i₂
   have run' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      IPM ip T p = ok (a, ip₁) := run
+      (StackEffect.stackMem R MB) ip T p = ok (a, ip₁) := run
   rcases rest with ⟨es, keep, at', on, heldThen, upRef⟩ | ⟨rfl, -, -, es, keep, at', on⟩
   · have t₂' := stamped_grow t₂ at' on
     cases a with
@@ -258,7 +258,7 @@ theorem ip_packet_keeps
       | some w =>
         obtain ⟨ip₂, es', hr, i₂', at'', on''⟩ := upRef y rfl w (back w rfl)
         have hr' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
-            IPM ip₁ T w = ok ip₂ := hr
+            (StackEffect.stackMem R MB) ip₁ T w = ok ip₂ := hr
         refine ⟨none, ip₂, up₁, l₂ ++ es ++ es', l₃', l₄',
           [.below p, .up (.record y), .above (.refusal w)], e₃, e₄, ?_, emtu,
           by simpa [answer] using i₂', i₃', i₄', stamped_grow t₂' at'' on'', t₃', t₄',
