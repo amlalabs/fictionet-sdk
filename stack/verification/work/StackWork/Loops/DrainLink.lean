@@ -18,11 +18,11 @@ namespace fictionet_stack.Counted
 private abbrev pullLink :=
   fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem
 
-theorem Stack.drain_link_up_loop_work
-    (l : ArrayLink) (ip : StackDriven.IpState) (b : Bool) (now : U64) (done : Bool)
+theorem Stack.drain_link_up_loop_work {RA MB : Usize}
+    (l : ArrayLink) (ip : StackDriven.IpState RA MB) (b : Bool) (now : U64) (done : Bool)
     (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, valid l → Bounded (pullLink l now) pullWork)
-    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
     (decreases : ∀ l record l' c, valid l →
       (pullLink l now).run = ok ((.Up record, l'), c) →
       valid l' ∧ rank l' < rank l) (holds : valid l) :
@@ -67,10 +67,10 @@ theorem Stack.drain_link_up_loop_work
         rw [Stack.drain_link_up_loop]
         exact Bounded.pure_le _ _
 
-theorem Stack.drain_link_up_work (self : Stack)
+theorem Stack.drain_link_up_work {RA MB : Usize} (self : Stack RA MB)
     (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, valid l → Bounded (pullLink l self.last_now) pullWork)
-    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
     (decreases : ∀ l record l' c, valid l →
       (pullLink l self.last_now).run = ok ((.Up record, l'), c) →
       valid l' ∧ rank l' < rank l) (holds : valid self.link) :
@@ -97,10 +97,10 @@ private theorem top_pull_decreases (now : U64) (l : ArrayLink)
   obtain ⟨_, _, _, rel⟩ := holds
   exact ⟨next, LinkDriven.top_pulls_end rel ordinary⟩
 
-theorem Stack.drain_link_up_top_loop_work (l : ArrayLink) (ip : StackDriven.IpState)
+theorem Stack.drain_link_up_top_loop_work {RA MB : Usize} (l : ArrayLink) (ip : StackDriven.IpState RA MB)
     (b : Bool) (now : U64) (done : Bool) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l now) pullWork)
-    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
     (holds : LinkDriven.TopLinks l) :
     Bounded (Stack.drain_link_up_loop l ip b now done)
       ((LinkDriven.pullsLeft now l + 1) *
@@ -108,9 +108,9 @@ theorem Stack.drain_link_up_top_loop_work (l : ArrayLink) (ip : StackDriven.IpSt
   Stack.drain_link_up_loop_work l ip b now done LinkDriven.TopLinks (LinkDriven.pullsLeft now)
     pullWork deliveryWork pullCost deliveryCost (top_pull_decreases now) holds
 
-theorem Stack.drain_link_up_top_work (self : Stack) (pullWork deliveryWork : Nat)
+theorem Stack.drain_link_up_top_work {RA MB : Usize} (self : Stack RA MB) (pullWork deliveryWork : Nat)
     (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l self.last_now) pullWork)
-    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (deliveryCost : ∀ (ip : StackDriven.IpState RA MB) record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
     (holds : LinkDriven.TopLinks self.link) :
     Bounded (Stack.drain_link_up self)
       (1 + ((LinkDriven.pullsLeft self.last_now self.link + 1) *

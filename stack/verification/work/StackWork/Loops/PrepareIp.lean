@@ -13,26 +13,26 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
-private abbrev ipMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+private abbrev ipMem (RA MB : Usize) :=
+  StackEffect.stackMem RA MB
 
-private abbrev prepare := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare ipMem
-private abbrev unsent := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent ipMem
+private abbrev prepare (RA MB : Usize) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem RA MB)
+private abbrev unsent (RA MB : Usize) := fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem RA MB)
 private abbrev header := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem
 private abbrev want := fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want Mem
 
-theorem tx.Stack.prepare_ip_loop_valid_work
-    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState)
-    (result : Option tx.IpStep) (done : Bool) (valid : StackDriven.IpState → Prop)
-    (rank : StackDriven.IpState → Nat)
+theorem tx.Stack.prepare_ip_loop_valid_work {RA MB : Usize}
+    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState RA MB)
+    (result : Option tx.IpStep) (done : Bool) (valid : StackDriven.IpState RA MB → Prop)
+    (rank : StackDriven.IpState RA MB → Nat)
     (P H W U : Nat)
-    (prepareCost : ∀ ip, valid ip → Bounded (prepare ip now) P)
+    (prepareCost : ∀ ip, valid ip → Bounded (prepare RA MB ip now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link now request) W)
-    (unsentCost : ∀ ip why, Bounded (unsent ip now why) U)
+    (unsentCost : ∀ ip why, Bounded (unsent RA MB ip now why) U)
     (decreases : ∀ ip unit ip1 ip2 why c d, valid ip →
-      (prepare ip now).run = ok ((some unit, ip1), c) →
-      (unsent ip1 now why).run = ok (ip2, d) →
+      (prepare RA MB ip now).run = ok ((some unit, ip1), c) →
+      (unsent RA MB ip1 now why).run = ok (ip2, d) →
       valid ip2 ∧ rank ip2 < rank ip) (holds : valid ip) :
     Bounded (tx.Stack.prepare_ip_loop now link ip result done)
       ((rank ip + 1) * (1 + P + H + W + U)) := by
@@ -81,32 +81,32 @@ theorem tx.Stack.prepare_ip_loop_valid_work
             exact Nat.mul_le_mul_right _ (by omega)
           · omega
 
-theorem tx.Stack.prepare_ip_loop_work
-    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState)
-    (result : Option tx.IpStep) (done : Bool) (rank : StackDriven.IpState → Nat)
+theorem tx.Stack.prepare_ip_loop_work {RA MB : Usize}
+    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState RA MB)
+    (result : Option tx.IpStep) (done : Bool) (rank : StackDriven.IpState RA MB → Nat)
     (P H W U : Nat)
-    (prepareCost : ∀ ip, Bounded (prepare ip now) P)
+    (prepareCost : ∀ ip, Bounded (prepare RA MB ip now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link now request) W)
-    (unsentCost : ∀ ip why, Bounded (unsent ip now why) U)
+    (unsentCost : ∀ ip why, Bounded (unsent RA MB ip now why) U)
     (decreases : ∀ ip unit ip1 ip2 why c d,
-      (prepare ip now).run = ok ((some unit, ip1), c) →
-      (unsent ip1 now why).run = ok (ip2, d) → rank ip2 < rank ip) :
+      (prepare RA MB ip now).run = ok ((some unit, ip1), c) →
+      (unsent RA MB ip1 now why).run = ok (ip2, d) → rank ip2 < rank ip) :
     Bounded (tx.Stack.prepare_ip_loop now link ip result done)
       ((rank ip + 1) * (1 + P + H + W + U)) :=
   tx.Stack.prepare_ip_loop_valid_work now link ip result done (fun _ => True) rank
     P H W U (fun ip _ => prepareCost ip) headerCost wantCost unsentCost
     (fun a h b c f n m _ x y => ⟨trivial, decreases a h b c f n m x y⟩) trivial
 
-theorem tx.Stack.prepare_ip_work (self : Stack) (rank : StackDriven.IpState → Nat)
+theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB) (rank : StackDriven.IpState RA MB → Nat)
     (P H W U : Nat)
-    (prepareCost : ∀ ip, Bounded (prepare ip self.last_now) P)
+    (prepareCost : ∀ ip, Bounded (prepare RA MB ip self.last_now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link self.last_now request) W)
-    (unsentCost : ∀ ip why, Bounded (unsent ip self.last_now why) U)
+    (unsentCost : ∀ ip why, Bounded (unsent RA MB ip self.last_now why) U)
     (decreases : ∀ ip unit ip1 ip2 why c d,
-      (prepare ip self.last_now).run = ok ((some unit, ip1), c) →
-      (unsent ip1 self.last_now why).run = ok (ip2, d) →
+      (prepare RA MB ip self.last_now).run = ok ((some unit, ip1), c) →
+      (unsent RA MB ip1 self.last_now why).run = ok (ip2, d) →
       rank ip2 < rank ip) :
     Bounded (tx.Stack.prepare_ip self)
       (1 + ((rank self.ip + 1) * (1 + P + H + W + U) + Stack.sync_link_due.cost)) := by
@@ -115,79 +115,79 @@ theorem tx.Stack.prepare_ip_work (self : Stack) (rank : StackDriven.IpState → 
     P H W U prepareCost headerCost wantCost unsentCost decreases
   bound_done
 
-abbrev RelatedIp (config : fictionet_layer_ip.Config)
+abbrev RelatedIp (RA MB : Usize) (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
-    (ip : StackDriven.IpState) : Prop :=
-  ∃ l h, IpLayerTop.IpRelCore ipMem config e4 e6 g4 g6 ct ip l h
+    (ip : StackDriven.IpState RA MB) : Prop :=
+  ∃ l h, IpLayerTop.IpRelCore (ipMem RA MB) config e4 e6 g4 g6 ct ip l h
 
 /-- The related successor of a completed prepare and unsent pair retains the
     IP invariant and decreases the already established burst measure. -/
-theorem related_ip_decreases (config : fictionet_layer_ip.Config)
+theorem related_ip_decreases {RA MB : Usize} (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
     (half : config.reassembly_timeout_ms.val ≤ U64.max / 2) (now : U64)
-    (ip : StackDriven.IpState) (unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (ip1 ip2 : StackDriven.IpState) (why : fictionet_interface_datagrams.SendRefusal)
-    (c d : Nat) (holds : RelatedIp config e4 e6 g4 g6 ct ip)
-    (prep : (prepare ip now).run = ok ((some unit, ip1), c))
-    (sent : (unsent ip1 now why).run = ok (ip2, d)) :
-    RelatedIp config e4 e6 g4 g6 ct ip2 ∧
-      IpLayerExpire.ipBurst ipMem ip2 < IpLayerExpire.ipBurst ipMem ip := by
+    (ip : StackDriven.IpState RA MB) (unit : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+    (ip1 ip2 : StackDriven.IpState RA MB) (why : fictionet_interface_datagrams.SendRefusal)
+    (c d : Nat) (holds : RelatedIp RA MB config e4 e6 g4 g6 ct ip)
+    (prep : (prepare RA MB ip now).run = ok ((some unit, ip1), c))
+    (sent : (unsent RA MB ip1 now why).run = ok (ip2, d)) :
+    RelatedIp RA MB config e4 e6 g4 g6 ct ip2 ∧
+      IpLayerExpire.ipBurst (ipMem RA MB) ip2 < IpLayerExpire.ipBurst (ipMem RA MB) ip := by
   have nativePrep := (Counted.okThen_iff _ _).mp
     ((Counted.down_iff_okThen _ _).mp
-      (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.down ipMem ip now))
+      (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.down (ipMem RA MB) ip now))
     ((some unit, ip1), c) prep
   have nativeUnsent := (Counted.okThen_iff _ _).mp
     ((Counted.down_iff_okThen _ _).mp
-      (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.down ipMem ip1 now why))
+      (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.down (ipMem RA MB) ip1 now why))
     (ip2, d) sent
   obtain ⟨l, h, rel⟩ := holds
-  have dec : IpLayerExpire.ipBurst ipMem ip2 < IpLayerExpire.ipBurst ipMem ip := by
+  have dec : IpLayerExpire.ipBurst (ipMem RA MB) ip2 < IpLayerExpire.ipBurst (ipMem RA MB) ip := by
     obtain ⟨q, hrq⟩ := rel
-    exact IpLayerNoHangs.unsent_burst_lt ipMem hrq nativePrep nativeUnsent
-  have meets := IpLayerTop.ip_meets_rfc_aux ipMem config e4 e6 g4 g6 (ct := ct) half
+    exact IpLayerNoHangs.unsent_burst_lt (ipMem RA MB) hrq nativePrep nativeUnsent
+  have meets := IpLayerTop.ip_meets_rfc_aux (ipMem RA MB) config e4 e6 g4 g6 (ct := ct) half
   obtain ⟨o, s, es, run, _, _, after, _⟩ := meets.prepare now rel
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare ipMem ip now = ok (o, s) at run
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare (ipMem RA MB) ip now = ok (o, s) at run
   rw [nativePrep] at run
   rcases Library.ok_pair_inj run with ⟨rfl, rfl⟩
   obtain ⟨_, _, _, _, step, _⟩ := after unit rfl
   obtain ⟨s', es', run', next, _, _⟩ := step why
-  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent ipMem ip1 now why = ok s' at run'
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent (ipMem RA MB) ip1 now why = ok s' at run'
   rw [nativeUnsent] at run'
   have e := Library.ok_inj run'
   subst s'
   exact ⟨⟨_, _, next⟩, dec⟩
 
-theorem tx.Stack.prepare_ip_related_loop_work (config : fictionet_layer_ip.Config)
+theorem tx.Stack.prepare_ip_related_loop_work {RA MB : Usize} (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
     (half : config.reassembly_timeout_ms.val ≤ U64.max / 2)
-    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState)
+    (now : U64) (link : ArrayLink) (ip : StackDriven.IpState RA MB)
     (result : Option tx.IpStep) (done : Bool) (P H W U : Nat)
-    (prepareCost : ∀ ip, Bounded (prepare ip now) P)
+    (prepareCost : ∀ ip, Bounded (prepare RA MB ip now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link now request) W)
-    (unsentCost : ∀ ip why, Bounded (unsent ip now why) U)
-    (holds : RelatedIp config e4 e6 g4 g6 ct ip) :
+    (unsentCost : ∀ ip why, Bounded (unsent RA MB ip now why) U)
+    (holds : RelatedIp RA MB config e4 e6 g4 g6 ct ip) :
     Bounded (tx.Stack.prepare_ip_loop now link ip result done)
-      ((IpLayerExpire.ipBurst ipMem ip + 1) * (1 + P + H + W + U)) :=
+      ((IpLayerExpire.ipBurst (ipMem RA MB) ip + 1) * (1 + P + H + W + U)) :=
   tx.Stack.prepare_ip_loop_valid_work now link ip result done
-    (RelatedIp config e4 e6 g4 g6 ct) (IpLayerExpire.ipBurst ipMem)
+    (RelatedIp RA MB config e4 e6 g4 g6 ct) (IpLayerExpire.ipBurst (ipMem RA MB))
     P H W U (fun ip _ => prepareCost ip) headerCost wantCost unsentCost
     (related_ip_decreases config e4 e6 g4 g6 ct half now) holds
 
-theorem tx.Stack.prepare_ip_related_work (self : Stack) (config : fictionet_layer_ip.Config)
+theorem tx.Stack.prepare_ip_related_work {RA MB : Usize} (self : Stack RA MB) (config : fictionet_layer_ip.Config)
     (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
     (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
     (half : config.reassembly_timeout_ms.val ≤ U64.max / 2) (P H W U : Nat)
-    (prepareCost : ∀ ip, Bounded (prepare ip self.last_now) P)
+    (prepareCost : ∀ ip, Bounded (prepare RA MB ip self.last_now) P)
     (headerCost : ∀ link request, Bounded (header link request) H)
     (wantCost : ∀ link request, Bounded (want link self.last_now request) W)
-    (unsentCost : ∀ ip why, Bounded (unsent ip self.last_now why) U)
-    (holds : RelatedIp config e4 e6 g4 g6 ct self.ip) :
+    (unsentCost : ∀ ip why, Bounded (unsent RA MB ip self.last_now why) U)
+    (holds : RelatedIp RA MB config e4 e6 g4 g6 ct self.ip) :
     Bounded (tx.Stack.prepare_ip self)
-      (1 + ((IpLayerExpire.ipBurst ipMem self.ip + 1) * (1 + P + H + W + U) +
+      (1 + ((IpLayerExpire.ipBurst (ipMem RA MB) self.ip + 1) * (1 + P + H + W + U) +
         Stack.sync_link_due.cost)) := by
   unfold tx.Stack.prepare_ip
   have loop := tx.Stack.prepare_ip_related_loop_work config e4 e6 g4 g6 ct half

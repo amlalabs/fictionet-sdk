@@ -51,7 +51,7 @@ variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ 
 /-- **The link and IP along a run of `prepare_ip`'s loop.** -/
 theorem prepare_ip_run_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) {T : U64} {l : LinkState} {i : (IpState R MB)}
     {res : Option tx.IpStep} {r : LinkState × (IpState R MB) × Option tx.IpStep}
     (run : StackEffect.Tx.PrepareIpRun T l i res r) (hres : res = none) :
@@ -68,7 +68,7 @@ theorem prepare_ip_run_keeps
           ∃ (u : fictionet_core.layer.Header LinkReq) (hd : fictionet_core.layer.Header Device)
             (total : Usize), plan = StackEffect.Tx.ipPlan hd u total ∧ hd.len + u.len = ok total ∧
             linkTakes.LayerInst.header r.1 u.requested = ok (.Now hd) ∧ sz₁ u.requested u.len.val ∧
-            EmitsAt ipTakes r₂ Rel₂ r.2.1 l₂' h₂' u T := by
+            EmitsAt (ipTakes R MB) r₂ Rel₂ r.2.1 l₂' h₂' u T := by
   induction run with
   | @quiet i i₁ res prepare =>
     intro g₁ g₂ m₁ m₂ h₁ h₂ hp h₃ h₄ H o₁ o₂ j
@@ -116,7 +116,7 @@ theorem prepare_ip_run_keeps
 header and an IP unit always fit a `usize` together. -/
 theorem prepare_ip_run_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (fits : b₁ + b₂ ≤ Usize.max) (T : U64) {l : LinkState} {l₁ : List E₁} {h₁ : List LinkH}
     (rel₁ : Rel₁ l l₁ h₁) :
     ∀ {i : (IpState R MB)} {l₂ : List E₂} {h₂ : List (IpEv Q₂ A₂)} (res : Option tx.IpStep),
