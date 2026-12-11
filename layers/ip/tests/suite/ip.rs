@@ -1079,21 +1079,33 @@ fn the_configured_constructor_takes_1500_and_9000() {
 /// datagram (RFC 791 section 3.1), is refused, as `Ip::build` refuses it.
 #[test]
 fn the_configured_constructor_refuses_a_message_past_the_ip_length() {
-    assert!(!made(1500, Limits::new(65_536, fictionet_layer_ip::reassembly_data(1500))));
+    assert!(!made(
+        1500,
+        Limits::new(65_536, fictionet_layer_ip::reassembly_data(1500))
+    ));
 }
 
 /// An MTU past 65,535 octets (RFC 791 section 3.1) is refused, as
 /// `Ip::build` refuses it.
 #[test]
 fn the_configured_constructor_refuses_an_mtu_past_the_ip_length() {
-    assert!(!made(65_536, Limits::new(65_536, fictionet_layer_ip::reassembly_data(9000))));
+    assert!(!made(
+        65_536,
+        Limits::new(65_536, fictionet_layer_ip::reassembly_data(9000))
+    ));
 }
 
 /// No reassembly slot is refused (RFC 1122 section 3.3.2: "The IP layer
 /// MUST implement reassembly"), as `Ip::build` refuses it.
 #[test]
 fn the_configured_constructor_refuses_no_reassembly_slot() {
-    assert!(!made(1500, Limits { slots: 0, ..fits(1500) }));
+    assert!(!made(
+        1500,
+        Limits {
+            slots: 0,
+            ..fits(1500)
+        }
+    ));
 }
 
 #[test]
