@@ -86,20 +86,20 @@ theorem owedStep_takes_head_only_with_down (st st' : OwedState) (e : CallsEv Mes
     · simp at step
     · simp only [Option.some.injEq] at step
       subst step
-      (try simp at hlen) <;> omega
+      simp only [List.length_append, List.length_cons, List.length_nil] at hlen; omega
   case host =>
     exfalso
     simp only [owedStep] at step
     split at step
     · simp only [Option.some.injEq] at step
       subst step
-      (try simp at hlen) <;> omega
+      omega
     · simp at step
   all_goals
     exfalso
     simp only [owedStep, Option.some.injEq] at step
     subst step
-    (try simp at hlen) <;> omega
+    (try simp only [List.length_append, List.length_cons, List.length_nil] at hlen); omega
 
 end TcpProtoSpec.HostCalls.DeferredCeilingWitness
 
