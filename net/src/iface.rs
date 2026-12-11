@@ -127,11 +127,12 @@ const fn ms_to_instant(ms: u64) -> Instant {
     Instant::from_micros_const(ms_to_micros(ms))
 }
 
-/// A network interface backed by [`fictionet_stack::Stack`], with `R`
-/// octets of IP reassembly arena and `MB` of ICMP message arena: its
-/// configuration, which sets the largest link MTU it uses
-/// ([`arena_mtu`]). For a link of `mtu`, `R` is [`reassembly_arena`]`(mtu)`
-/// and `MB` [`message_arena`]`(mtu)`.
+/// A network interface backed by a configured [`fictionet_stack::Stack`].
+///
+/// The `R` octets of IP reassembly arena and `MB` of ICMP message arena
+/// set the largest link MTU it uses ([`arena_mtu`]). For a link of `mtu`,
+/// `R` is [`reassembly_arena(mtu)`][reassembly_arena] and `MB` is
+/// [`message_arena(mtu)`][message_arena].
 pub struct InterfaceOf<const R: usize, const MB: usize> {
     inner: Context,
     hardware: HardwareAddress,
@@ -159,7 +160,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// fail validation. On [`Medium::Ethernet`], the device IP MTU excludes
     /// the Ethernet header, and an all-zero or multicast Ethernet address
     /// also causes a panic. The interface uses the device IP MTU up to the
-    /// MTU it is configured for, [`arena_mtu`]`(R, MB)`: it sends no larger
+    /// MTU it is configured for, [`arena_mtu(R, MB)`][arena_mtu]: it sends no larger
     /// datagram than it reassembles.
     #[allow(clippy::expect_used)]
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {

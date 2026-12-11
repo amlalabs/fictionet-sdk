@@ -373,7 +373,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
     /// parameters. The device IP MTU must be between 68 octets and what the
-    /// stack's arenas take, [`arena_mtu`]`(R, MB)`: its IP reassembles
+    /// stack's arenas take, [`arena_mtu(R, MB)`][arena_mtu]: its IP reassembles
     /// datagrams of that MTU and keeps ICMP messages of it.
     #[must_use]
     pub fn new(
@@ -1525,6 +1525,8 @@ mod tests {
     /// ceiling stays, so 65536 is refused whatever the arenas.
     #[test]
     fn stack_new_accepts_1500_mtu_and_rejects_1501_and_65536() {
+        const R: usize = reassembly_arena(65_535);
+        const MB: usize = message_arena(65_535);
         assert!(
             configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1500)
                 .is_some()
@@ -1537,8 +1539,6 @@ mod tests {
             configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 65_536)
                 .is_none()
         );
-        const R: usize = reassembly_arena(65_535);
-        const MB: usize = message_arena(65_535);
         assert!(configured::<R, MB>(LinkMedium::Ethernet, 65_536).is_none());
     }
 
