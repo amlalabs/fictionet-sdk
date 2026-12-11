@@ -1,6 +1,7 @@
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.Stack_set_loopback
 import Library
+import StackProofs.Effect.SetLoopback
 
 /-! # Native stack initialization for the facade -/
 
@@ -37,5 +38,15 @@ theorem netStackNew_some {R MB mtu : Usize} {medium : fictionet_layer_link.Mediu
     have h : st' = st := Option.some.inj (Library.ok_inj run)
     subst st'
     exact ⟨initialized, hcreated, hloopback⟩
+
+/-- The facade constructor modifies only the initial IP loopback configuration. -/
+theorem netStackNew_loopback {R MB mtu : Usize} {medium : fictionet_layer_link.Medium}
+    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources}
+    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources = ok (some st)) :
+    ∃ initialized, Stack.new R MB medium address mtu sources 0#u64 = ok (some initialized) ∧
+      st = { initialized with ip := IpLayerBuild.withLoopback initialized.ip loopback } := by
+  obtain ⟨initialized, created, applied⟩ := netStackNew_some run
+  rw [StackEffect.set_loopback_eq] at applied
+  exact ⟨initialized, created, (Library.ok_inj applied).symm⟩
 
 end NetTopCore
