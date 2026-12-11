@@ -39,7 +39,7 @@ theorem configured_link {R MB : Usize}
     {addrs6 : Std.Array fictionet_layer_ip.Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     {Rel : List _root_.Link.Bytes → LinkLayerState.ArrayLink → List _root_.Link.Calls.Ev →
       LinkDriven.Crossed → Prop}
