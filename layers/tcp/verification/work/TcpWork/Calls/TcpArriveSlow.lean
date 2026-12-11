@@ -42,7 +42,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
   | Upward u =>
     cases u with
     | Transport x d =>
-      simp only [belowLen]
+      simp only [belowLen] at hL ⊢
       unfold Tcp.arrive_slow
       bound_walk
       all_goals (try held_forward [r_clock])
@@ -51,7 +51,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
       bound_prep
       all_goals scalar_tac
     | Error x e =>
-      simp only [belowLen]
+      simp only [belowLen] at hL ⊢
       unfold Tcp.arrive_slow
       bound_walk
       all_goals (try held_forward [r_clock])
@@ -60,7 +60,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
       bound_prep
       all_goals scalar_tac
   | ProbeDue x y =>
-    simp only [belowLen]
+    simp only [belowLen] at hL ⊢
     unfold Tcp.arrive_slow
     bound_walk
     all_goals (try held_forward [r_clock])
