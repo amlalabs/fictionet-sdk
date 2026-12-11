@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.StackMemory
 import FictionetStack
 import FictionetLayerUdp
 import RfcFormTcpInPlace
@@ -51,13 +52,7 @@ abbrev LinkState :=
     (Std.Array fictionet_layer_link.Owed 8#usize) (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 /-- IP as the stack holds it. -/
-abbrev IpState :=
-  fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
-    (Std.Array fictionet_layer_ip.Cidr6 4#usize) (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
-    (Std.Array fictionet_layer_ip.routes.Route6 8#usize) (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 40940#usize) (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-    (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
-    (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
+abbrev IpState (R MB : Usize) := StackEffect.StackIp R MB
 
 /-- UDP as a layer of calls (the translated `Takes`). -/
 abbrev udpTakes {UX UM UP UR UAD : Type}
@@ -80,12 +75,13 @@ inductive Moved where
   /-- The octets of a frame written to the device. -/
   | wrote (octets : Slice U8)
 
+variable {R MB : Usize}
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- The stack and the transports the facade drives it with. -/
-structure State (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
+structure State (R MB : Usize) (M Bf Rn Rw Ow UX UM UP UR UAD : Type) where
   /-- The stack: link, IP and its own clock and configuration. -/
-  stack : Stack
+  stack : Stack R MB
   /-- The translated upper: the TCP and UDP hosts, the device's IP MTU and
   a too-big notice owed. -/
   up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD
@@ -103,90 +99,90 @@ planned length; the last index is what it moved across the outer sides.
 A delivery hands IP's records to `transportsUpper`. -/
 inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :
-    State M Bf Rn Rw Ow UX UM UP UR UAD → State M Bf Rn Rw Ow UX UM UP UR UAD → Moved → Prop
+    State R MB M Bf Rn Rw Ow UX UM UP UR UAD → State R MB M Bf Rn Rw Ow UX UM UP UR UAD → Moved → Prop
   /-- `advance_time`: the stack's clock, then on Ethernet the link's. -/
-  | clock {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {now : U64} {st₁ st' : Stack} (raw : U64) :
+  | clock {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {now : U64} {st₁ st' : Stack R MB} (raw : U64) :
       Stack.advance_clock s.stack raw = ok (now, st₁) →
       (st' = st₁ ∨ Stack.advance_link_now st₁ = ok st') →
       Call tmem umem s { s with stack := st' } .quiet
   /-- A received frame, by medium. -/
-  | deliver {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack}
+  | deliver {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB}
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
       Stack.deliver_frame (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took (isEthernet s.stack.link.medium) frame)
   /-- A received frame on the IP medium (`net` calls it only on a bare IP
   link, `poll_medium::<true>`). -/
-  | deliverIp {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack}
+  | deliverIp {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB}
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
       s.stack.link.medium = .Ip →
       Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took false frame)
   /-- A received frame on Ethernet (`net` calls it only on an Ethernet link,
   `poll_medium::<false>`). -/
-  | deliverEth {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack}
+  | deliverEth {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB}
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
       s.stack.link.medium = .Ethernet →
       Stack.deliver_frame_eth (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took true frame)
   /-- The link's and IP's timers at the stack's time. -/
-  | maintenance {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack} :
+  | maintenance {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB} :
       Stack.poll_maintenance_now s.stack = ok st' →
       Call tmem umem s { s with stack := st' } .quiet
   /-- `sync6` when the IPv6 configuration has not moved. -/
-  | sync6Same {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack} :
+  | sync6Same {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack R MB} :
       Stack.sync6 s.stack = ok (false, st') → Call tmem umem s { s with stack := st' } .quiet
   /-- The link's own output planned, whatever the answer. -/
-  | link {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {plan : Option tx.LinkPlan} {st' : Stack} :
+  | link {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {plan : Option tx.LinkPlan} {st' : Stack R MB} :
       tx.Stack.prepare_link s.stack = ok (plan, st') →
       Call tmem umem s { s with stack := st' } .quiet
   /-- The link's own output planned and written. -/
-  | linkEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack} {plan : tx.LinkPlan}
+  | linkEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB} {plan : tx.LinkPlan}
       {out out' : Slice U8} :
       tx.Stack.prepare_link s.stack = ok (some plan, st₁) → out.length = plan.frame_len.val →
       tx.Stack.emit_link st₁ plan out = ok (st', out') →
       Call tmem umem s { s with stack := st' } (.wrote out')
   /-- IP's own output planned, whatever the answer. -/
-  | ip {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {step : Option tx.IpStep} {st' : Stack} :
+  | ip {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : Option tx.IpStep} {st' : Stack R MB} :
       tx.Stack.prepare_ip s.stack = ok (step, st') →
       Call tmem umem s { s with stack := st' } .quiet
   /-- IP's own output planned and written. -/
-  | ipEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack} {plan : tx.IpOnlyPlan}
+  | ipEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB} {plan : tx.IpOnlyPlan}
       {out out' : Slice U8} :
       tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁) → out.length = plan.frame_len.val →
       tx.Stack.emit_ip st₁ plan out = ok (st', out') →
       Call tmem umem s { s with stack := st' } (.wrote out')
   /-- TCP's output on the IP medium planned, whatever the answer. -/
-  | tcpIp {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.TcpIpStep} {st' : Stack}
+  | tcpIp {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.TcpIpStep} {st' : Stack R MB}
       {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
       tx.Stack.prepare_tcp_ip tmem s.stack s.up.tcp = ok (step, st', tcp') →
       Call tmem umem s ⟨st', { s.up with tcp := tcp' }⟩ .quiet
   /-- TCP's output on the IP medium planned and written. -/
-  | tcpIpEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
+  | tcpIpEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB}
       {tcp₁ tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {plan : tx.IpPlan} {out out' : Slice U8} :
       tx.Stack.prepare_tcp_ip tmem s.stack s.up.tcp = ok (.Emit plan, st₁, tcp₁) →
       out.length = plan.total.val →
       tx.Stack.emit_tcp_ip tmem st₁ tcp₁ plan out = ok (st', tcp', out') →
       Call tmem umem s ⟨st', { s.up with tcp := tcp' }⟩ (.wrote out')
   /-- TCP's output on Ethernet planned, whatever the answer. -/
-  | tcpEth {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.TcpEthStep} {st' : Stack}
+  | tcpEth {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.TcpEthStep} {st' : Stack R MB}
       {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
       tx.Stack.prepare_tcp_eth tmem s.stack s.up.tcp = ok (step, st', tcp') →
       Call tmem umem s ⟨st', { s.up with tcp := tcp' }⟩ .quiet
   /-- TCP's output on Ethernet planned and written. -/
-  | tcpEthEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
+  | tcpEthEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB}
       {tcp₁ tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {plan : tx.EthPlan} {out out' : Slice U8} :
       tx.Stack.prepare_tcp_eth tmem s.stack s.up.tcp = ok (.Emit plan, st₁, tcp₁) →
       out.length = plan.frame_len.val →
       tx.Stack.emit_tcp_eth tmem st₁ tcp₁ plan out = ok (st', tcp', out') →
       Call tmem umem s ⟨st', { s.up with tcp := tcp' }⟩ (.wrote out')
   /-- UDP's output on the IP medium planned, whatever the answer. -/
-  | udpIp {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.UdpIpStep} {st' : Stack}
+  | udpIp {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.UdpIpStep} {st' : Stack R MB}
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
   /-- UDP's output on the IP medium planned and written (`net` writes it
   only on a bare IP link). -/
-  | udpIpEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
+  | udpIpEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan} {out out' : Slice U8} :
       s.stack.link.medium = .Ip →
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
@@ -194,13 +190,13 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       tx.Stack.emit_udp_ip umem st₁ udp₁ plan out = ok (st', udp', out') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ (.wrote out')
   /-- UDP's output on Ethernet planned, whatever the answer. -/
-  | udpEth {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.UdpEthStep} {st' : Stack}
+  | udpEth {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {step : tx.UdpEthStep} {st' : Stack R MB}
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
   /-- UDP's output on Ethernet planned and written (`net` writes it only on
   an Ethernet link). -/
-  | udpEthEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
+  | udpEthEmit {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack R MB}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan} {out out' : Slice U8} :
       s.stack.link.medium = .Ethernet →
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
@@ -208,21 +204,21 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       tx.Stack.emit_udp_eth umem st₁ udp₁ plan out = ok (st', udp', out') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ (.wrote out')
   /-- One `pull` of UDP at the stack's time: a SEND error owed handed up. -/
-  | udpErrors {s : State M Bf Rn Rw Ow UX UM UP UR UAD}
+  | udpErrors {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD}
       {p : fictionet_core.layer.Pulled (fictionet_interface_datagrams_with_ports.FromUdp Usize (Slice U8)
         fictionet_interface_datagrams.IcmpMessage)}
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       (udpTakes umem).pull s.up.udp s.stack.last_now = ok (p, udp') →
       Call tmem umem s { s with up := { s.up with udp := udp' } } .quiet
   /-- A socket call on the TCP host, its SEND and RECEIVE in place. -/
-  | tcpCall {s : State M Bf Rn Rw Ow UX UM UP UR UAD}
+  | tcpCall {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD}
       {q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8}
       {x : fictionet_interface_streams.tcp.TcpHostAnswer × List U8}
       {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
       TcpProtoSpec.HostCalls.inPlaceCall tmem s.up.tcp s.stack.last_now q = ok (x, tcp') →
       Call tmem umem s { s with up := { s.up with tcp := tcp' } } .quiet
   /-- A socket call on the UDP host. -/
-  | udpCall {s : State M Bf Rn Rw Ow UX UM UP UR UAD}
+  | udpCall {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD}
       {q : fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8)} {out out' : Slice U8}
       {x : Option (fictionet_interface_datagrams_with_ports.FromUdp Usize Usize
         fictionet_interface_datagrams.IcmpMessage)}
@@ -230,14 +226,14 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       fictionet_layer_udp.Udp.call umem s.up.udp s.stack.last_now q out = ok (x, udp', out') →
       Call tmem umem s { s with up := { s.up with udp := udp' } } .quiet
   /-- A connection row seated in the TCP host. -/
-  | seat {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
+  | seat {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
       {row : fictionet_layer_tcp.conn.Conn Bf Rn}
       {r : core.result.Result Unit (fictionet_layer_tcp.conn.Conn Bf Rn)}
       {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
       fictionet_layer_tcp.Tcp.seat tmem s.up.tcp place row = ok (r, tcp') →
       Call tmem umem s { s with up := { s.up with tcp := tcp' } } .quiet
   /-- A connection row taken out of the TCP host. -/
-  | unseat {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
+  | unseat {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {place : Usize}
       {r : Option (fictionet_layer_tcp.conn.Conn Bf Rn)} {tcp' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} :
       fictionet_layer_tcp.Tcp.unseat tmem s.up.tcp place = ok (r, tcp') →
       Call tmem umem s { s with up := { s.up with tcp := tcp' } } .quiet
