@@ -18,7 +18,7 @@ def seq.le32 (s : Std.U32) (t : Std.U32) :
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub t s))
-  _root_.Counted.C.pure (i < 2147483648#u32)
+  _root_.Counted.C.pure (decide (i < 2147483648#u32))
 
 theorem seq.le32.up (s : Std.U32) (t : Std.U32)  :
     Up (fictionet_layer_tcp.seq.le32 s t) (seq.le32 s t) := by

@@ -29,7 +29,7 @@ def segment.wrong_length
     else
       let i ← _root_.Counted.lift (length - 2#usize)
       let b ← _root_.Counted.lift (core.num.Usize.is_multiple_of i 8#usize)
-      _root_.Counted.C.pure (¬ b)
+      _root_.Counted.C.pure (Bool.not b)
   | _ => _root_.Counted.C.pure false
 
 theorem segment.wrong_length.up

@@ -23,11 +23,11 @@ def endpoints.Address.is_group (self : addresses.Address) :
     let i ← _root_.Counted.lift (a1 >>> 28#i32)
     if i = 14#u32
     then _root_.Counted.C.pure true
-    else _root_.Counted.C.pure (a1 = core.num.U32.MAX)
+    else _root_.Counted.C.pure (decide (a1 = core.num.U32.MAX))
   | addresses.Address.V6 a =>
     let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     let i1 ← _root_.Counted.lift (i >>> 120#i32)
-    _root_.Counted.C.pure (i1 = 255#u128)
+    _root_.Counted.C.pure (decide (i1 = 255#u128))
 
 theorem endpoints.Address.is_group.up (self : addresses.Address)  :
     Up (fictionet_core.endpoints.Address.is_group self) (endpoints.Address.is_group self) := by

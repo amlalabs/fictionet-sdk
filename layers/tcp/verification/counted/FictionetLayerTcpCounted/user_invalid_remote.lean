@@ -46,7 +46,7 @@ def user.invalid_remote
     _root_.Counted.C.pure (((3758096384#u32 <= destination) && (destination < 4026531840#u32)) ||
       (destination = 4294967295#u32))
   | fictionet_proto_tcp.segment.Network.V6 _ destination =>
-    _root_.Counted.C.pure (338953138925153547590470800371487866880#u128 <= destination)
+    _root_.Counted.C.pure (decide (338953138925153547590470800371487866880#u128 <= destination))
 
 def user.Conn.open_active_refusal
   {B : Type _} {E : Type _} (self : conn.Conn B E) (ends : conn.Ends) :

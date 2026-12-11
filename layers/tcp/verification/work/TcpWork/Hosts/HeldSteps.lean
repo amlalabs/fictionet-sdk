@@ -2,7 +2,7 @@ import TcpWork.Hosts.RowsHeld
 import TcpWork.Hosts.ArriveRowWork
 import FictionetLayerTcpCounted.Tcp_tick_row_for_take
 import FictionetLayerTcpCounted.ring_Ring_copy_into_free
-import FictionetLayerTcpCounted.Syns
+import FictionetLayerTcpCounted.syn_source_unspecified
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeFastDeclined
 import TcpLayer.Effect.Cookie.OpenCookieListener

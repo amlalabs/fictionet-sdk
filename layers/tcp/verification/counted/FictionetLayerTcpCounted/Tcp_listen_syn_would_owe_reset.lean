@@ -64,7 +64,7 @@ def Tcp.listen_syn_would_owe_reset
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
               { row with incarnation := { row.incarnation with state := s } }
               mss b3
-          _root_.Counted.C.pure (i = 0#u64)
+          _root_.Counted.C.pure (decide (i = 0#u64))
         else
           match mss with
           | none => _root_.Counted.C.pure false
@@ -98,7 +98,7 @@ def Tcp.listen_syn_would_owe_reset
                 | conn.State.TimeWait => _root_.Counted.C.pure false
               if b3
               then let b4 ← arrive.has seg.flags arrive.FIN
-                   _root_.Counted.C.pure (¬ b4)
+                   _root_.Counted.C.pure (Bool.not b4)
               else _root_.Counted.C.pure false
             else _root_.Counted.C.pure false
   else _root_.Counted.C.pure false
@@ -160,7 +160,7 @@ def Tcp.listen_syn_would_owe_reset_with_mtu
                 | conn.State.TimeWait => _root_.Counted.C.pure false
               if b3
               then let b4 ← arrive.has seg.flags arrive.FIN
-                   _root_.Counted.C.pure (¬ b4)
+                   _root_.Counted.C.pure (Bool.not b4)
               else _root_.Counted.C.pure false
       else _root_.Counted.C.pure false
 

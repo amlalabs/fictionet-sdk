@@ -75,7 +75,7 @@ def segment.checksum_ok
   let sum ← _root_.Counted.lift (i1 + i4)
   let i5 ← fictionet_codec.Counted.checksum.Internet.of_total sum
   let i6 ← fictionet_codec.Counted.checksum.Internet.value i5
-  _root_.Counted.C.pure (i6 = 0#u16)
+  _root_.Counted.C.pure (decide (i6 = 0#u16))
 
 theorem segment.quads.up (address : Std.U128)  :
     Up (fictionet_proto_tcp.segment.quads address) (segment.quads address) := by

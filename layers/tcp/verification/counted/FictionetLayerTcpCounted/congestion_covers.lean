@@ -22,7 +22,7 @@ def congestion.covers (ack : Std.U64) (recover : Std.U64) :
   := counted_do
   _root_.Counted.tick.{0}
   let i ← seq.sub0 ack 1#u64
-  _root_.Counted.C.pure (i > recover)
+  _root_.Counted.C.pure (decide (i > recover))
 
 def congestion.cubic_duplicate_ack
   (c : congestion.Congestion) (cb : congestion.Cubic) (flight : Std.U64)

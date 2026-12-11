@@ -48,7 +48,7 @@ def Tcp.flow_holds
       let i ←
         flow_of row.incarnation.ends.local_port
           row.incarnation.ends.remote_port
-      _root_.Counted.C.pure (i = bucket)
+      _root_.Counted.C.pure (decide (i = bucket))
 
 def Tcp.file_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

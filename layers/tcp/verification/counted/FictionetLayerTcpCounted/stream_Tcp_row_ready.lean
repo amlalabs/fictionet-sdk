@@ -43,7 +43,7 @@ def stream.Tcp.row_ready
         | conn.State.Closing => _root_.Counted.C.pure false
         | conn.State.LastAck => _root_.Counted.C.pure false
         | conn.State.TimeWait => _root_.Counted.C.pure false
-      _root_.Counted.C.pure (¬ b)
+      _root_.Counted.C.pure (Bool.not b)
     else _root_.Counted.C.pure false
 
 theorem stream.Tcp.row_ready.up

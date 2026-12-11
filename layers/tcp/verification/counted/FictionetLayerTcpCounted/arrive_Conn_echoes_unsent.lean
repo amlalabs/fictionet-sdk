@@ -58,7 +58,7 @@ def arrive.Conn.echoes_unsent
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self
         let i3 ← _root_.Counted.lift (lift (core.num.U32.wrapping_sub i2 first))
-        _root_.Counted.C.pure (i1 > i3)
+        _root_.Counted.C.pure (decide (i1 > i3))
   else _root_.Counted.C.pure false
 
 def arrive.Conn.arrive_syn_sent

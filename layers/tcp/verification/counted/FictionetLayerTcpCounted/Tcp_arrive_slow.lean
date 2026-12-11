@@ -8,7 +8,6 @@ public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_ipv6_end
 public import FictionetLayerTcpCounted.Tcp_take_general_with_mtu
 public import FictionetLayerTcpCounted.bound_to
 public import FictionetLayerTcpCounted.ce_of
-public import FictionetLayerTcpCounted.ring_Ring_copy_into_free
 public import FictionetLayerTcpCounted.seq_clock_at
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -162,19 +161,11 @@ def Tcp.arrive_with_mtu
             let bytes ←
               fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
                 { d with link := lc }
-            if mtu = 0#u32
-            then
-              let (_, self1) ←
-                Tcp.take memoryMemoryInst self
-                  (fictionet_proto_tcp.segment.Network.V4 source destination)
-                  bytes syns now
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
-            else
-              let (_, self1) ←
-                Tcp.take_with_mtu memoryMemoryInst self
-                  (fictionet_proto_tcp.segment.Network.V4 source destination)
-                  bytes syns false now mtu
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+            let (_, self1) ←
+              Tcp.take_with_mtu memoryMemoryInst self
+                (fictionet_proto_tcp.segment.Network.V4 source destination)
+                bytes syns false now mtu
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
         else
           Tcp.arrive_slow memoryMemoryInst self now
             (fictionet_interface_datagrams.Up.Upward
@@ -259,7 +250,6 @@ theorem Tcp.arrive_with_mtu.up
   have := @fictionet_layer_tcp.Counted.ce_of.up
   have := @fictionet_layer_tcp.Counted.Tcp.arrive_slow.up
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.up
-  have := @fictionet_layer_tcp.Counted.Tcp.take.up
   have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.up
   unfold fictionet_layer_tcp.Tcp.arrive_with_mtu Tcp.arrive_with_mtu
   count_walk
@@ -279,7 +269,6 @@ theorem Tcp.arrive_with_mtu.down
   have := @fictionet_layer_tcp.Counted.ce_of.down
   have := @fictionet_layer_tcp.Counted.Tcp.arrive_slow.down
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.down
-  have := @fictionet_layer_tcp.Counted.Tcp.take.down
   have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.down
   unfold fictionet_layer_tcp.Tcp.arrive_with_mtu Tcp.arrive_with_mtu
   count_walk

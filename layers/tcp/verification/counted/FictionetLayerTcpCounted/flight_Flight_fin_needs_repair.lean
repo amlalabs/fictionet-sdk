@@ -20,7 +20,7 @@ def flight.Flight.fin_needs_repair
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (UScalar.cast .U64 fictionet_proto_tcp.segment.FIXED_LEN))
   let i1 ← _root_.Counted.lift (lift (core.num.U64.saturating_sub self.fin_packet_len i))
-  _root_.Counted.C.pure (i1 > path_mss)
+  _root_.Counted.C.pure (decide (i1 > path_mss))
 
 theorem flight.Flight.fin_needs_repair.up
   {E : Type _} (self : flight.Flight E) (path_mss : Std.U64)  :

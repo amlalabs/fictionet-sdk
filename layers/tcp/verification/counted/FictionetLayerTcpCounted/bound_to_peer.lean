@@ -23,13 +23,13 @@ def bound_to_peer
   | conn.Bound.V4 a =>
     match network with
     | fictionet_proto_tcp.segment.Network.V4 _ destination =>
-      _root_.Counted.C.pure (a = destination)
+      _root_.Counted.C.pure (decide (a = destination))
     | fictionet_proto_tcp.segment.Network.V6 _ _ => _root_.Counted.C.pure false
   | conn.Bound.V6 a =>
     match network with
     | fictionet_proto_tcp.segment.Network.V4 _ _ => _root_.Counted.C.pure false
     | fictionet_proto_tcp.segment.Network.V6 _ destination =>
-      _root_.Counted.C.pure (a = destination)
+      _root_.Counted.C.pure (decide (a = destination))
 
 def Tcp.persistent_listener_slot_loop
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

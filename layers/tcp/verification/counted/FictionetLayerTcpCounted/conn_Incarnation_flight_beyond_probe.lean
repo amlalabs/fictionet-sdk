@@ -24,7 +24,7 @@ def conn.Incarnation.flight_beyond_probe
     then _root_.Counted.C.pure 1#u64
     else _root_.Counted.C.pure 0#u64
   let i ← seq.sub0 self.send.max self.send.una
-  _root_.Counted.C.pure (i > probe)
+  _root_.Counted.C.pure (decide (i > probe))
 
 theorem conn.Incarnation.flight_beyond_probe.up
   (self : conn.Incarnation)  :

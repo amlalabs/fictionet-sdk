@@ -50,7 +50,7 @@ def output.Conn.fin_unsent
   match self.incarnation.send.fin with
   | conn.Fin.None => _root_.Counted.C.pure false
   | conn.Fin.Queued => _root_.Counted.C.pure true
-  | conn.Fin.Sent «at» => _root_.Counted.C.pure (self.incarnation.send.next <= «at»)
+  | conn.Fin.Sent «at» => _root_.Counted.C.pure (decide (self.incarnation.send.next <= «at»))
 
 def output.Conn.sent
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

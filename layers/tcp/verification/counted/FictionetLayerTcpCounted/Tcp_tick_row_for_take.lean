@@ -2,7 +2,6 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcpCounted.Match
-public import FictionetLayerTcpCounted.Syns
 public import FictionetLayerTcpCounted.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_row_would_owe_reset
@@ -19,6 +18,7 @@ public import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
 public import FictionetLayerTcpCounted.seat_syn_iss
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.syn_ignored
+public import FictionetLayerTcpCounted.syn_source_unspecified
 public import FictionetProtoTcpCounted.segment_decode_received
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -208,8 +208,8 @@ def Tcp.take_general_looked
             | some reply => _root_.Counted.C.pure (reply, self2)
           | some at2 =>
             let self2 ←
-              cookie.Tcp.open_cookie_listener memoryMemoryInst self1 at2
-                network decoded { seg with stamps := o } syns now mtu
+              cookie.Tcp.confirm_cookie memoryMemoryInst self1 at2 network
+                decoded { seg with stamps := o } syns now mtu
             let (tw_offers, handed) ←
               Tcp.time_wait_handoff memoryMemoryInst self2 at2 network
                 decoded.fields.source_port decoded.fields.destination_port
@@ -592,8 +592,8 @@ def Tcp.take_general_looked
                 _root_.Counted.C.pure (Arrived.Row at1, self3)
         else
           let self2 ←
-            cookie.Tcp.open_cookie_listener memoryMemoryInst self1 «at»
-              network decoded { seg with stamps := o } syns now mtu
+            cookie.Tcp.confirm_cookie memoryMemoryInst self1 «at» network
+              decoded { seg with stamps := o } syns now mtu
           let (tw_offers, handed) ←
             Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
               decoded.fields.source_port decoded.fields.destination_port
@@ -1021,7 +1021,7 @@ theorem Tcp.take_general_looked.up
   have := @fictionet_layer_tcp.Counted.Tcp.owe_with_ts.up
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.up
   have := @fictionet_layer_tcp.Counted.arrive.has.up
-  have := @fictionet_layer_tcp.Counted.cookie.Tcp.open_cookie_listener.up
+  have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirm_cookie.up
   have := @fictionet_layer_tcp.Counted.Tcp.time_wait_handoff.up
   have := @fictionet_layer_tcp.Counted.Tcp.row_would_owe_reset.up
   have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset.up
@@ -1053,7 +1053,7 @@ theorem Tcp.take_general_looked.down
   have := @fictionet_layer_tcp.Counted.Tcp.owe_with_ts.down
   have := @fictionet_layer_tcp.Counted.Tcp.tick_row_for_take.down
   have := @fictionet_layer_tcp.Counted.arrive.has.down
-  have := @fictionet_layer_tcp.Counted.cookie.Tcp.open_cookie_listener.down
+  have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirm_cookie.down
   have := @fictionet_layer_tcp.Counted.Tcp.time_wait_handoff.down
   have := @fictionet_layer_tcp.Counted.Tcp.row_would_owe_reset.down
   have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset.down

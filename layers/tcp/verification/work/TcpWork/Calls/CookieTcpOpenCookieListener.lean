@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.Syns
+import FictionetLayerTcpCounted.syn_source_unspecified
 import TcpWork.Calls.CookieTcpCookieOf
 import TcpWork.Hosts.HeldSteps
 

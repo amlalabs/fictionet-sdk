@@ -42,7 +42,7 @@ def user.Conn.syn_unsent
       | conn.State.LastAck => _root_.Counted.C.pure false
       | conn.State.TimeWait => _root_.Counted.C.pure false
     if b1
-    then _root_.Counted.C.pure (self.incarnation.send.max = self.incarnation.send.iss)
+    then _root_.Counted.C.pure (decide (self.incarnation.send.max = self.incarnation.send.iss))
     else _root_.Counted.C.pure false
   else _root_.Counted.C.pure false
 

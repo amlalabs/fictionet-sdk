@@ -24,7 +24,7 @@ def conn.Conn.matches_name
   _root_.Counted.tick.{0}
   if self.orphaned
   then _root_.Counted.C.pure false
-  else _root_.Counted.C.pure (self.generation = generation)
+  else _root_.Counted.C.pure (decide (self.generation = generation))
 
 theorem conn.Conn.matches_name.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

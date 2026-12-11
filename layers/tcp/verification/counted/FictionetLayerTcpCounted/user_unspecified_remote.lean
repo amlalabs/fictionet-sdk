@@ -20,9 +20,9 @@ def user.unspecified_remote
   _root_.Counted.tick.{0}
   match network with
   | fictionet_proto_tcp.segment.Network.V4 _ destination =>
-    _root_.Counted.C.pure (destination = 0#u32)
+    _root_.Counted.C.pure (decide (destination = 0#u32))
   | fictionet_proto_tcp.segment.Network.V6 _ destination =>
-    _root_.Counted.C.pure (destination = 0#u128)
+    _root_.Counted.C.pure (decide (destination = 0#u128))
 
 theorem user.unspecified_remote.up
   (network : fictionet_proto_tcp.segment.Network)  :

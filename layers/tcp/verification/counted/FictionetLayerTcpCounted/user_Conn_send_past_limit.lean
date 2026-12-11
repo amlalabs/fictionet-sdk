@@ -30,7 +30,7 @@ def user.Conn.send_past_limit
   let i1 ← _root_.Counted.lift (lift (core.num.U64.saturating_add self.incarnation.send.una cap))
   let i2 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i1 4#u64))
   let i3 ← _root_.Counted.lift (lift (core.num.U64.saturating_add i2 seq.CYCLE))
-  _root_.Counted.C.pure (i3 >= seq.LIMIT)
+  _root_.Counted.C.pure (decide (i3 >= seq.LIMIT))
 
 theorem user.Conn.send_past_limit.up
   {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef

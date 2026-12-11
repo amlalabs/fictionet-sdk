@@ -61,7 +61,7 @@ def arrive.Conn.paws_rejects_fields
         then
           let i ← seq.sub0 self.now self.incarnation.recv_cold.ts_recent_at
           let i1 ← arrive.TS_IDLE_LIMIT_MS
-          _root_.Counted.C.pure (i <= i1)
+          _root_.Counted.C.pure (decide (i <= i1))
         else _root_.Counted.C.pure false
     else _root_.Counted.C.pure false
 

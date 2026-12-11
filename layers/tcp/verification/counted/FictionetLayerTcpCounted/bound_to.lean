@@ -33,12 +33,12 @@ def bound_to
   | conn.Bound.Any => _root_.Counted.C.pure true
   | conn.Bound.V4 a =>
     match network with
-    | fictionet_proto_tcp.segment.Network.V4 source _ => _root_.Counted.C.pure (a = source)
+    | fictionet_proto_tcp.segment.Network.V4 source _ => _root_.Counted.C.pure (decide (a = source))
     | fictionet_proto_tcp.segment.Network.V6 _ _ => _root_.Counted.C.pure false
   | conn.Bound.V6 a =>
     match network with
     | fictionet_proto_tcp.segment.Network.V4 _ _ => _root_.Counted.C.pure false
-    | fictionet_proto_tcp.segment.Network.V6 source _ => _root_.Counted.C.pure (a = source)
+    | fictionet_proto_tcp.segment.Network.V6 source _ => _root_.Counted.C.pure (decide (a = source))
 
 def matches_row
   {B : Type _} {E : Type _} (row : conn.Conn B E) (ends : conn.Ends) :

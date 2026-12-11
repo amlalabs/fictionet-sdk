@@ -27,7 +27,7 @@ def ce_of
     | fictionet_proto_tcp.segment.Network.V4 _ _ =>
       let tos ← _root_.Counted.lift (Slice.index_usize d.packet 1#usize)
       let i1 ← _root_.Counted.lift (lift (tos &&& 3#u8))
-      _root_.Counted.C.pure (i1 = 3#u8)
+      _root_.Counted.C.pure (decide (i1 = 3#u8))
     | fictionet_proto_tcp.segment.Network.V6 _ _ =>
       let i1 ← _root_.Counted.lift (Slice.index_usize d.packet 0#usize)
       let i2 ← _root_.Counted.lift (lift (i1 &&& 15#u8))
@@ -36,7 +36,7 @@ def ce_of
       let i5 ← _root_.Counted.lift (i4 >>> 4#i32)
       let tos ← _root_.Counted.lift (lift (i3 ||| i5))
       let i6 ← _root_.Counted.lift (lift (tos &&& 3#u8))
-      _root_.Counted.C.pure (i6 = 3#u8)
+      _root_.Counted.C.pure (decide (i6 = 3#u8))
 
 theorem ce_of.up
   (network : fictionet_proto_tcp.segment.Network)

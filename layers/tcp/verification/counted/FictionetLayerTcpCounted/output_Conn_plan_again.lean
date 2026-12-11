@@ -28,7 +28,7 @@ def output.Conn.plan_again
     | conn.Fin.Queued => _root_.Counted.C.pure false
     | conn.Fin.Sent «at» => counted_do
                               let i ← _root_.Counted.lift (start + text)
-                              _root_.Counted.C.pure (i = «at»)
+                              _root_.Counted.C.pure (decide (i = «at»))
   let flags ←
     if text > 0#u64
     then _root_.Counted.C.pure (arrive.ACK ||| arrive.PSH)

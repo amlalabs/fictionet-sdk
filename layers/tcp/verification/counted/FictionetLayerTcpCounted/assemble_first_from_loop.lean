@@ -49,7 +49,7 @@ def assemble.fits
     let i1 ← assemble.first_from rows len start
     if i1 < len
     then let r ← _root_.Counted.lift (Slice.index_usize rows i1)
-         _root_.Counted.C.pure («end» >= r.start)
+         _root_.Counted.C.pure (decide («end» >= r.start))
     else _root_.Counted.C.pure false
 
 def assemble.Runs.fits

@@ -39,14 +39,14 @@ def conn.Conn.syn_offer_unsettled
   | conn.State.Closed => _root_.Counted.C.pure false
   | conn.State.Listen => _root_.Counted.C.pure false
   | conn.State.SynSent =>
-    _root_.Counted.C.pure (self.incarnation.send.iss < self.incarnation.send.max)
+    _root_.Counted.C.pure (decide (self.incarnation.send.iss < self.incarnation.send.max))
   | conn.State.SynReceived =>
     let b ←
       match self.incarnation.send_cold.crossing with
       | conn.Crossing.Settled => _root_.Counted.C.pure true
       | conn.Crossing.Awaited => _root_.Counted.C.pure false
       | conn.Crossing.Arrived => _root_.Counted.C.pure false
-    _root_.Counted.C.pure (¬ b)
+    _root_.Counted.C.pure (Bool.not b)
   | conn.State.Established => _root_.Counted.C.pure false
   | conn.State.FinWait1 => _root_.Counted.C.pure false
   | conn.State.FinWait2 => _root_.Counted.C.pure false

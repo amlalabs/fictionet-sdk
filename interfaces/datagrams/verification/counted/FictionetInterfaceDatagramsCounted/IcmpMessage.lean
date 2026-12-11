@@ -18,7 +18,7 @@ def IcmpMessage.too_big (self : IcmpMessage) (ipv6 : Bool) :
   := counted_do
   _root_.Counted.tick.{0}
   if ipv6
-  then _root_.Counted.C.pure (self.kind = 2#u8)
+  then _root_.Counted.C.pure (decide (self.kind = 2#u8))
   else _root_.Counted.C.pure ((self.kind = 3#u8) && (self.code = 4#u8))
 
 theorem IcmpMessage.too_big.up (self : IcmpMessage) (ipv6 : Bool)  :
