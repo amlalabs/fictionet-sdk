@@ -80,6 +80,6 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
   bound_walk
   bound_prep
   all_goals keep_unfold
-  all_goals first | omega | scalar_tac
+  all_goals omega
 
 end fictionet_layer_tcp.Counted
