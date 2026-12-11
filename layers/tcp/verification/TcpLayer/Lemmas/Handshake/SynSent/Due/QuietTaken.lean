@@ -71,6 +71,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 
 /-! # A quiet `SYN-SENT` arrival as `TakenArriveObl`
 

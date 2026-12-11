@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.OfferBurstLe
 import TcpLayer.Lemmas.NoHangs.Deferred.ColdOwesOffer
 import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
 import TcpLayer.Lemmas.NoHangs.Deferred.Ticking
+import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 
 /-! # One offer keeps `WorkLe`
 

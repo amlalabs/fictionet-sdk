@@ -338,8 +338,8 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
           simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hncT
         have hdown_ok : rd.down (.unit hd.requested out'.val) (.reply a.destination a.source bs) := by
           refine ⟨?_, ?_, hrq_proto, ?_, ?_⟩
-          · rw [hrq_src, ha_dest]
-          · rw [hrq_dst, ha_src]
+          · exact hrq_src.trans ha_dest.symm
+          · exact hrq_dst.trans ha_src.symm
           · rw [hrq_len]; exact hout'_len.symm
           · rw [hout'_octs, hbs_eq]
         have hk' : Kept rfc rd (l ++ [tick] ++ [ev]) (h ++ [.down (.unit hd.requested out'.val)]) := by
@@ -397,8 +397,8 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
           simpa [TcpProtoSpec.HostCalls.toHostLog, ev] using hncT
         have hdown_ok : rd.down (.request hd.requested) (.reply a.destination a.source bs) := by
           refine ⟨?_, ?_, hrq_proto, ?_⟩
-          · rw [hrq_src, ha_dest]
-          · rw [hrq_dst, ha_src]
+          · exact hrq_src.trans ha_dest.symm
+          · exact hrq_dst.trans ha_src.symm
           · rw [hrq_len, hbs_eq, owedBytes_len]
         have hk' : Kept rfc rd (l ++ [tick] ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) := by
           exact kept_step cfgOf secret tolPpm cfg hkT (allowedOf hnc' hoq' hprs' hnd')
