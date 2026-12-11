@@ -13,7 +13,6 @@ set_option linter.unusedVariables false
 set_option linter.style.longLine false
 set_option linter.unusedTactic false
 set_option linter.unreachableTactic false
-set_option maxRecDepth 8192
 
 namespace fictionet_layer_udp.Counted
 
