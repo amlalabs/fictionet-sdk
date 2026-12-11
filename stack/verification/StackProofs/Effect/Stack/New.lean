@@ -1,4 +1,5 @@
 import FictionetStack.Groups.Stack_configure_loop0
+import StackProofs.Lemmas.EffectSupport
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
@@ -6,6 +7,31 @@ open fictionet_stack
 set_option autoImplicit false
 
 namespace StackEffect
+
+/-- A successful IP constructor uses the limits computed from its configured arenas. -/
+theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
+    (run : ip_layer R MB mtu = ok (some ip)) :
+    ∃ message data limits,
+      MB / fictionet_layer_ip.icmp.QUEUE = ok message ∧
+      fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS = ok data ∧
+      fictionet_layer_ip.memory.Limits.new message data = ok limits ∧
+      fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
+      ¬ limits.message_bytes < mtu := by
+  unfold ip_layer at run
+  rw [StackDifftest.do_eq_ok_iff] at run
+  obtain ⟨message, hmessage, run⟩ := run
+  rw [StackDifftest.do_eq_ok_iff] at run
+  obtain ⟨data, hdata, run⟩ := run
+  rw [StackDifftest.do_eq_ok_iff] at run
+  obtain ⟨limits, hlimits, run⟩ := run
+  rw [StackDifftest.do_eq_ok_iff] at run
+  obtain ⟨fits, hfits, run⟩ := run
+  cases fits with
+  | false => simp at run
+  | true =>
+    by_cases h : limits.message_bytes < mtu
+    · simp [h] at run
+    · exact ⟨message, data, limits, hmessage, hdata, hlimits, hfits, h⟩
 
 theorem new_eq
   (R MB : Usize)
