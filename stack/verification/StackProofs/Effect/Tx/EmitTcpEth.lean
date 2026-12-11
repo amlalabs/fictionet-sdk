@@ -10,11 +10,13 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem emit_tcp_eth_eq
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
   fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
     tx.Stack.emit_tcp_eth fictionet_layer_tcpmemoryMemoryInst self tcp plan out =
@@ -41,7 +43,7 @@ theorem emit_tcp_eth_eq
             { start := fictionet_layer_link.HEADER, «end» := plan.total }
         let (i1, s3) ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
             self.ip self.last_now plan.ip_request s2
         let (self1, out3) ←
           match plan.link_request.next_hop with
