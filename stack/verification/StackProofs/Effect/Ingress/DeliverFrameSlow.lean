@@ -10,7 +10,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem deliver_frame_slow_eq {U : Type _} (inst : Upper U) (s : Stack) (upper : U)
+variable {R MB : Usize}
+
+theorem deliver_frame_slow_eq {U : Type _} (inst : Upper U) (s : Stack R MB) (upper : U)
     (frame : Slice U8) :
     Stack.deliver_frame_slow inst s upper frame = Stack.deliver_frame inst s upper frame := rfl
 

@@ -11,8 +11,10 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 theorem deliver_frame_eq
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
+  {U : Type _} (UpperInst : Upper U) (self : Stack R MB) (upper : U)
   (frame : Slice Std.U8) :
 
   Stack.deliver_frame UpperInst self upper frame =
