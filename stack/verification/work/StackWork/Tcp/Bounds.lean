@@ -18,13 +18,31 @@ namespace StackWork.Tcp
 
 /-! ## Arrive-row lane -/
 
-/-- One row step of an arrival (`arrive_row_with`, `arrive_row_with_mtu`) on a
-row of `R` scoreboard places, `E` early-run places, `F` flight places and
-send and receive buffers of `S` and `V` octets, for a segment of `L` octets.
-A stand-in of the form `work_counts/arrive_row.rs` checks, until the
-arrive-row lane's definition lands. -/
+/-- `arrive_row_with`, `arrive_row_with_mtu`: the row step of an arrival, on
+a row of `R` scoreboard runs, `E` early runs and `F` flight groups and a
+segment of `L` octets. The counted bound sums every branch of the step: the
+state's eight arms that call `arrive_open_with`, a SYN-SENT arrival
+(`arrive_syn_sent`), a listener's SYN (`listen`, `listen_with_mtu`, `1071`)
+and the step's own steps; a call may add one early run (the text it holds)
+and four scoreboard runs (its SACK blocks), so the calls read `E + 1` runs
+and `R + 4`. Each term:
+* `3112 * R`: in each of the eight arms the ACK walks the scoreboard (its
+  SACK blocks ingested, the duplicate ACK and recovery checks, the runs
+  below SND.UNA pruned), `389` a run;
+* `1353 * E`: the text taken in order joins the held early runs and holds
+  out-of-order text among them, `165` a run in each arm, `33` in a SYN-SENT
+  arrival;
+* `144 * F`: the acknowledged flight groups discarded, `18` a group in each
+  arm;
+* `303 * L` and `82 * E * L`: the segment's text written into the receive
+  buffer, around each early run it overlaps (one copy of at most `L` octets
+  for each run, and one more);
+* `54454`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included.
+
+The buffers' sizes (`S`, `V`) do not enter: the step copies only the
+segment's text. -/
 def arriveRowBound (R E F _S _V L : Nat) : Nat :=
-  1000000 + 1000 * E + 1000 * R + 1000 * F + 1000 * L + 100 * E * L
+  54454 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
 
 /-! ## Arrive-host lane -/
 

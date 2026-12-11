@@ -4,9 +4,10 @@
 //!
 //! Each case sets up a row on the counting host (`counting.rs`), then runs
 //! the row step itself on one segment and counts its storage callbacks:
-//! text over many held early runs, a FIN past them, an ACK with SACK
-//! blocks into a full scoreboard, an ACK acknowledging many flight groups
-//! of a path retry, and a SYN on a listener.
+//! text of many octets in order, text over many held early runs, a FIN
+//! past them, an ACK with SACK blocks into a full scoreboard, an ACK
+//! acknowledging many flight groups of a path retry, and a SYN on a
+//! listener.
 #![allow(clippy::pedantic, clippy::nursery)]
 
 use super::counting::{Bytes, CountRows, Counting, OwedRing, Row, Runs, check, counted};
@@ -38,7 +39,7 @@ fn arrive_row_bound(r: usize, e: usize, f: usize, s: usize, v: usize, l: usize) 
 
 /// The coefficients of `arriveRowBound`: the constant, `E`, `R`, `F`, `L`,
 /// `E * L`.
-const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) = (1_000_000, 1000, 1000, 1000, 1000, 100);
+const ARRIVE_ROW_BOUND: (usize, usize, usize, usize, usize, usize) = (54_454, 1353, 3112, 144, 303, 82);
 
 /// The sizes of one host's rows.
 #[derive(Clone, Copy, Debug)]
@@ -228,6 +229,33 @@ fn text_over_held_runs() {
         seen.push((calls, bound(sizes, seg.len())));
     }
     check("arrive_row text over held runs", seen[0], seen[1]);
+}
+
+#[test]
+fn text_in_order() {
+    let mut seen = Vec::new();
+    for n in [100usize, 1400] {
+        let sizes = Sizes {
+            bytes: 1 << 16,
+            runs: 4,
+            early: 4,
+            flights: 0,
+        };
+        let (mut a, _, _) = established(sizes, 5);
+        let next = row_ref(&a).incarnation.recv.next;
+        let ack = row_ref(&a).incarnation.send.next;
+        let text = vec![5u8; n];
+        let seg = from_b(next, ack, ACK, &text, Summary::absent());
+        let calls = row_step(&mut a, &BA, &seg, 10);
+        assert_eq!(row_ref(&a).incarnation.recv.next, next + n as u64, "the text taken");
+        println!(
+            "arrive_row text of {n} octets in order ({} octets): {calls} callbacks (bound {})",
+            seg.len(),
+            bound(sizes, seg.len())
+        );
+        seen.push((calls, bound(sizes, seg.len())));
+    }
+    check("arrive_row text in order", seen[0], seen[1]);
 }
 
 #[test]

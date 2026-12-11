@@ -177,7 +177,14 @@ partial def isScalarCmp (ty : Expr) : MetaM Bool := do
 /-- Simplify the arithmetic hypotheses and the goal (projections of the
 records the run built), then `omega` (or `scalar_tac`, which also reads the
 machine integers' literals and bounds). -/
-def omegaGoal (g : MVarId) : TacticM Bool := do
+def omegaGoal (g0 : MVarId) : TacticM Bool := do
+  -- On failure the goal is left as it was: the steps below assign `g0` (to
+  -- its simplified, cleared copy), and a caller keeps `g0` as a goal left.
+  let s ← saveState
+  let ok ← omegaGoalCore g0
+  unless ok do s.restore
+  return ok
+where omegaGoalCore (g : MVarId) : TacticM Bool := do
   let g ← g.withContext do
     let mut g := g
     let mut keep : Array (FVarId × Expr) := #[]
@@ -361,7 +368,12 @@ partial def scan (withCost : Bool) (e : Expr) : StateT (Expr × KVec) MetaM Unit
       scan withCost fn
       for a in args do scan withCost a
   | .const n _ =>
-    if n == ``Counted.tick then add (mkNatLit 1)
+    if n == ``Counted.tick || n == ``Counted.storage then add (mkNatLit 1); return
+    -- A twin with no arguments (a constant): the walk reads it as a call.
+    if ← isTwin n then
+      if withCost then add (← callCost n #[])
+      let δ ← deltaOf n #[]
+      modify fun (s, d) => (s, d + δ)
   | _ => return
 
 def natLe (a b : Expr) : MetaM Expr := mkAppM ``LE.le #[a, b]
@@ -804,5 +816,15 @@ elab "explore_def " id:ident : command => do
     addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk kname [] (← inferType K)) K
       ReducibilityHints.abbrev DefinitionSafety.safe [kname]))
 elab "explore_keep " h:ident : tactic => explore true h.getId
+
+/-- `explore_unfold`: unfold every bound `f.K` in the goal (and the bounds
+of the calls it sums), down to arithmetic over its sizes. -/
+elab "explore_unfold" : tactic => do
+  let g ← getMainGoal
+  let g' ← g.withContext do
+    let tgt ← instantiateMVars (← g.getType)
+    let tgt' ← deltaExpand tgt fun n => match n with | .str _ "K" => true | _ => false
+    g.replaceTargetDefEq tgt'
+  replaceMainGoal [g']
 
 end fictionet_layer_tcp.Counted.Explore

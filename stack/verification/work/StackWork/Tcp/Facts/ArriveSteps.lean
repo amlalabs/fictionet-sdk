@@ -1,4 +1,5 @@
 import StackWork.Tcp.ArriveRow
+import TcpWork.Explore.Tactic
 import StackWork.Tcp.Facts.Tables
 import TcpWork.Hosts.ArriveRowWork
 import TcpWork.Calls.ArriveConnAdvanceUna
@@ -27,18 +28,6 @@ set_option autoImplicit false
 
 namespace StackWork.Tcp
 
-open Lean Meta Elab Tactic in
-/-- Write each `f.K` and `f.cost` in the goal as its definition, down to numerals
-and the sizes. -/
-elab "k_norm" : tactic => withMainContext do
-  let g ← getMainGoal
-  let tgt ← instantiateMVars (← g.getType)
-  let tgt' ← deltaExpand tgt fun n => match n with
-    | .str _ "K" => true
-    | .str _ "cost" => true
-    | _ => false
-  replaceMainGoal [← g.replaceTargetDefEq tgt'.headBeta]
-
 /-- A row with at most `E` early runs, `R` scoreboard runs and `F` flight groups. -/
 def ArriveSized {B E' : Type} (E R F : Nat) (row : conn.Conn B E') : Prop :=
   row.early.len.val ≤ E ∧ row.sacked.len.val ≤ R ∧ row.flight.len.val ≤ F
@@ -52,7 +41,8 @@ theorem ArriveSized.of_grows {B E' : Type} {E R F : Nat} {row out : conn.Conn B 
 theorem advance_una_K_le (R F : Nat) :
     fictionet_layer_tcp.Counted.arrive.Conn.advance_una.K 0 R F 0 ≤ advanceUnaBound R F := by
   unfold advanceUnaBound
-  k_norm
+  explore_unfold
+  try cost_norm
   scalar_tac
 
 variable {M Bf Rn Rw Ow : Type}
@@ -78,10 +68,10 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
       (by have := advance_una_K_le R F; unfold arriveRowStepsBound; omega)
   accept row mss ws sp seg ends now mtu _ :=
     (fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.work _ _ _ _ row mss ws sp seg
-      ends now mtu 0 0 0 0).mono (by unfold arriveRowStepsBound; k_norm; scalar_tac)
+      ends now mtu 0 0 0 0).mono (by unfold arriveRowStepsBound; explore_unfold; (try cost_norm); scalar_tac)
   seat row iss _ :=
     (fictionet_layer_tcp.Counted.user.Conn.seat_iss.work _ _ _ _ row iss).mono
-      (by unfold arriveRowStepsBound; k_norm; scalar_tac)
+      (by unfold arriveRowStepsBound; explore_unfold; (try cost_norm); scalar_tac)
   tick_keeps row now row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.output.Conn.tick.erase _ _ _ _ row now row').mp hr
     exact h.of_grows (fictionet_layer_tcp.Counted.output.Conn.tick.keeps _ _ _ _ row now row' c hc)
