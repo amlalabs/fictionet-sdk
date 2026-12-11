@@ -6,6 +6,7 @@
 //! The sizes the bounds name are varied together: 4 rows and 4 owed places,
 //! then 32 and 32; the data a call writes or the buffer it reads into, 16
 //! octets, then 1024.
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall, TcpName};
@@ -114,11 +115,11 @@ fn established(ready: usize) -> Host {
         for _ in 0..1000 {
             let mut moved = false;
             while let Some((n, _)) = pull(a, &mut out, 1) {
-                let _ = b.take(&A_TO_B, &out[..n].to_vec(), Syns::Taken, 1);
+                let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 1);
                 moved = true;
             }
             while let Some((n, _)) = pull(b, &mut out, 1) {
-                let _ = a.take(&B_TO_A, &out[..n].to_vec(), Syns::Taken, 1);
+                let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1);
                 moved = true;
             }
             if !moved {

@@ -488,6 +488,7 @@ const MOVES_CAP: usize = 1_000_000;
 
 /// The moves at `now` with no input between them, until the layer rests
 /// with a wake after `now` (or no wake). `out` is where emitted segments go.
+#[allow(clippy::too_many_arguments, reason = "one poll's driver state, passed as is")]
 fn poll(
     h: &mut Host,
     now: u64,
@@ -743,8 +744,8 @@ impl Works {
 fn check_work(b: &Works, h: &Host, what: &str, seen: &mut Seen, tag: &str, now: u64) {
     let retrying = measure::retrying(h);
     let mut before = b.work;
-    for at in 0..retrying.len().min(b.retrying.len()) {
-        if b.retrying[at] && !retrying[at] {
+    for (at, (&was, &is)) in b.retrying.iter().zip(retrying.iter()).enumerate() {
+        if was && !is {
             before[8] -= b.retry_caps[at] - b.retry_lows[at];
             seen.work_repair += 1;
         }
@@ -778,13 +779,13 @@ struct Before<'a> {
 fn check_silent(b: &Before<'_>, h: &Host, now: u64, what: &str, seen: &mut Seen, tag: &str) {
     let retrying = measure::retrying(h);
     let mut before = b.silent;
-    for at in 0..retrying.len().min(b.retrying.len()) {
-        if retrying[at] && !b.retrying[at] {
+    for (at, (&was, &is)) in b.retrying.iter().zip(retrying.iter()).enumerate() {
+        if is && !was {
             seen.flight_bad.push(format!(
                 "{tag}: {what} at {now}: row {at} began a path repair"
             ));
         }
-        if b.retrying[at] && !retrying[at] {
+        if was && !is {
             before -= b.repair_caps[at] - b.repair_lows[at];
         }
     }
@@ -997,17 +998,17 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             _ => {
                 // The wire: some segments each way, some lost.
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_b.pop_front() {
-                        if rng.chance(90) {
-                            let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_b.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
                     }
                 }
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_a.pop_front() {
-                        if rng.chance(90) {
-                            let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_a.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
                     }
                 }
                 // The peer reads what it got.

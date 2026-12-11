@@ -6,6 +6,7 @@
 //! call's row reads are at most the bound's coefficient of the row count
 //! times the rows. The flow loops walk the `FLOW_WAYS` ways of one bucket,
 //! the same on every table size.
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
 

@@ -7,6 +7,7 @@
 //! `TcpWork/Loops/Assemble*.lean` count `len` rounds). Each table call reads
 //! its rows with one callback, the `storage` step of `Runs.first_hole` and
 //! `Runs.add_at`.
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
 
