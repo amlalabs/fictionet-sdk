@@ -31,6 +31,7 @@ import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -124,10 +125,14 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         cases oc with
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
+          split at hcl
+          · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            cases hprep
+          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            cases hprep
         | some p =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep
@@ -140,8 +145,11 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
             have hmax : U64.max = 18446744073709551615 := U64.max_eq
             have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
             rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold
-          exact choose_rows_cold_loop_tw mem hRows (effNow s now) count.val s2 s3 (effNow s now) count at0
-            0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0) hcold' p.1 p.2 rfl
+          exact choose_rows_cold_loop_tw mem hRows (effNow s now) (runsLaw laws)
+            (TcpLayerStepClock.effNow_lt_far s now rel.clock_inv.clock_lt_far) count.val s2 s3 (effNow s now)
+            count at0 0#usize (some p) (by simp) (fun h0 => hat0_lt (by omega)) heff2 (huv0 at0)
+            (fun j r hj _ hr => TcpLayerTopTimersQuiet.quietRowWf_of_rel rel2 (slotSome_of_count hs2_cnt hj hr))
+            hcold' p.1 p.2 rfl
       · have hdo_f : ((s2.deferred_mask &&& DEFERRED_OWED) != 0#u8) = false := Bool.eq_false_iff.mpr hdo
         simp only [hdo_f, Bool.false_eq_true, ↓reduceIte] at hcl
         obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl

@@ -50,7 +50,7 @@ def ip.timestamp_breaks
           if b
           then _root_.Counted.C.pure false
           else let i ← _root_.Counted.lift (flags >>> 4#i32)
-               _root_.Counted.C.pure (i = 15#u8)
+               _root_.Counted.C.pure (decide (i = 15#u8))
         else
           let i ← _root_.Counted.lift (lift (UScalar.cast .U16 pointer))
           let i1 ← _root_.Counted.lift (i - 5#u16)
@@ -69,7 +69,7 @@ def ip.timestamp_breaks
               let i3 ← _root_.Counted.lift (i2 + entry)
               let i4 ← _root_.Counted.lift (i3 - 1#u16)
               let i5 ← _root_.Counted.lift (lift (UScalar.cast .U16 size))
-              _root_.Counted.C.pure (i4 > i5)
+              _root_.Counted.C.pure (decide (i4 > i5))
           else _root_.Counted.C.pure true
 
 theorem ip.timestamp_entry.up (flags : Std.U8)  :

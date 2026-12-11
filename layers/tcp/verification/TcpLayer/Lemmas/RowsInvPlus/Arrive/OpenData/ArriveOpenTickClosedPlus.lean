@@ -210,7 +210,7 @@ theorem finish_after_closing_tick_listener_plus
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (offerRead : OfferTimestampsRead laws)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -359,7 +359,7 @@ theorem finish_open_after_closing_tick_plus
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (offerRead : OfferTimestampsRead laws)
     (four : HasFourTuple row.state)
     (unicast : DestinationUnicast b)
@@ -466,7 +466,7 @@ theorem arrive_open_tick_closed_plus
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (offerRead : OfferTimestampsRead laws)
     (openRow : IsOpenDataState row.state)
     (unicast : DestinationUnicast b)

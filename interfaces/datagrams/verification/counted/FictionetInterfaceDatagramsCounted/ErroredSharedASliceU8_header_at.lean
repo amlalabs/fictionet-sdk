@@ -33,7 +33,7 @@ def ErroredSharedASliceU8.ipv6
   let i ← ErroredSharedASliceU8.header_at self
   let i1 ← octet self.packet i
   let i2 ← _root_.Counted.lift (i1 >>> 4#i32)
-  _root_.Counted.C.pure (i2 = 6#u8)
+  _root_.Counted.C.pure (decide (i2 = 6#u8))
 
 def ErroredSharedASliceU8.source
   (self : Errored (Slice Std.U8)) :

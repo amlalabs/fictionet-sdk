@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 /-! # Carried SYN-RECEIVED arrival, SYN,ACK sent, no timer due, crossing SYN,ACK awaited
 
@@ -129,7 +130,7 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hsent : row.send.iss.val < row.send.max.val)
     (_sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hawaited : row.incarnation.send_cold.crossing = .Awaited)
@@ -318,7 +319,7 @@ theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨sent, wake, awaited⟩ := cond
   have rel := H.toRel
-  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotal now H)
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,

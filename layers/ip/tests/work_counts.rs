@@ -135,3 +135,116 @@ fn empty_slot_scan_reads_each_slot_once() {
         assert_eq!(calls, n, "one read per empty slot at size {n}");
     }
 }
+
+#[test]
+fn configured_payload_queries_use_cached_limits() {
+    for n in SIZES {
+        let ip = layer(n);
+        let ((receive, send), calls) = counted(|| ip.max_sizes4(0, (0, 0xc000_0201, 0)));
+        assert_eq!((receive, send), (1480, 1480));
+        assert_eq!(calls, 0);
+        let ((receive, send), calls) =
+            counted(|| ip.max_sizes6(0x2001_0db8_0000_0000_0000_0000_0000_0001));
+        assert!(receive >= send);
+        assert_eq!(send, 1460);
+        assert_eq!(calls, 0);
+    }
+}
+
+#[test]
+fn configured_table_views_read_once() {
+    for n in SIZES {
+        let ip = layer(n);
+        assert_eq!(counted(|| ip.host.mtu6()), (1500, 0));
+        assert_eq!(counted(|| ip.host.addresses4().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.addresses6().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.routes4().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.routes6().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.pmtu6_entries().len()), (n, 1));
+    }
+}
+
+#[test]
+fn acquiring_configuration_does_not_access_storage() {
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.set_acquiring4(true)), ((), 0));
+        assert_eq!(counted(|| ip.set_acquiring4(false)), ((), 0));
+    }
+}
+
+#[test]
+fn configured_route_and_clock_updates_do_not_access_storage() {
+    use fictionet_interface_packets::LinkParameters;
+
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.clear_routes4()), ((), 0));
+        assert_eq!(counted(|| ip.host.clear_routes6()), ((), 0));
+        assert_eq!(counted(|| ip.host.set_now(10)), ((), 0));
+        assert_eq!(counted(|| ip.host.tick(20)), (20, 0));
+        assert_eq!(counted(|| ip.host.path_mtu_clock(30)), ((), 0));
+        assert_eq!(
+            counted(|| ip.host.link_parameters(LinkParameters {
+                link_mtu: 1400,
+                cur_hop_limit: 64,
+            })),
+            ((), 0)
+        );
+        assert_eq!(counted(|| ip.host.mtu6()), (1400, 0));
+    }
+}
+
+#[test]
+fn configured_address_and_route_installation_at_two_sizes() {
+    let addr4 = Cidr4 {
+        address: 0xc000_0201,
+        prefix: 24,
+    };
+    let addr6 = Cidr6 {
+        address: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let route4 = Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: 0xc000_0202,
+        expires_at: u64::MAX,
+    };
+    let route6 = Route6 {
+        prefix: 0x2001_0db8_0001_0000_0000_0000_0000_0000,
+        prefix_len: 64,
+        gateway: 0x2001_0db8_0000_0000_0000_0000_0000_0002,
+        expires_at: u64::MAX,
+    };
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.add4(addr4)), (true, 1));
+        assert_eq!(counted(|| ip.host.add6(addr6)), (true, 1));
+        assert_eq!(counted(|| ip.host.add_route4(route4)), (true, 1));
+        assert_eq!(counted(|| ip.host.add_route6(route6)), (true, 1));
+        assert_eq!(counted(|| ip.host.addresses4() == [addr4]), (true, 1));
+        assert_eq!(counted(|| ip.host.addresses6() == [addr6]), (true, 1));
+        assert_eq!(counted(|| ip.host.routes4() == [route4]), (true, 1));
+        assert_eq!(counted(|| ip.host.routes6() == [route6]), (true, 1));
+        assert_eq!(counted(|| ip.host.holds4(addr4.address)), (true, 1));
+        assert_eq!(counted(|| ip.host.holds6(addr6.address)), (true, 1));
+    }
+}
+
+#[test]
+fn configured_group_membership_at_two_sizes() {
+    let group4 = 0xef01_0203;
+    let group6 = 0xff02_0000_0000_0000_0000_0000_0000_1234;
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.join_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.join_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.leave_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.leave_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group4(group4)), (false, 0));
+        assert_eq!(counted(|| ip.host.has_group6(group6)), (false, 0));
+    }
+}
