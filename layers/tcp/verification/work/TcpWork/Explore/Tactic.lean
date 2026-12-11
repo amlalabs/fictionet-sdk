@@ -817,4 +817,14 @@ elab "explore_def " id:ident : command => do
       ReducibilityHints.abbrev DefinitionSafety.safe [kname]))
 elab "explore_keep " h:ident : tactic => explore true h.getId
 
+/-- `explore_unfold`: unfold every bound `f.K` in the goal (and the bounds
+of the calls it sums), down to arithmetic over its sizes. -/
+elab "explore_unfold" : tactic => do
+  let g ← getMainGoal
+  let g' ← g.withContext do
+    let tgt ← instantiateMVars (← g.getType)
+    let tgt' ← deltaExpand tgt fun n => match n with | .str _ "K" => true | _ => false
+    g.replaceTargetDefEq tgt'
+  replaceMainGoal [g']
+
 end fictionet_layer_tcp.Counted.Explore
