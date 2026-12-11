@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Segment.Out.SegmentOutRfc
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf

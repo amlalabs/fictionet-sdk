@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Emit.Send.Urg.Wire
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
-import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore

@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.PathRetry.SentRow
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
-import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
+import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
 import TcpLayer.Lemmas.Data.Proc.Pos
 
