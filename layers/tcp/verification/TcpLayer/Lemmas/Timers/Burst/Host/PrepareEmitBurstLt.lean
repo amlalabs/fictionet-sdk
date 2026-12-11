@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.ClearDeferredBurstLt
 import TcpLayer.Lemmas.Timers.Burst.ResetChosenProgress
 import TcpLayer.Lemmas.Timers.Burst.WriteChosenRetryBurstLt
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
