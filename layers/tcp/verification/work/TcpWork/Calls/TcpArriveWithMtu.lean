@@ -20,8 +20,9 @@ theorem Tcp.arrive_with_mtu.work {M Bf Rn Rw Ow : Type}
       (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32)
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
+    (hL : belowLen below ≤ L) :
     Bounded (Tcp.arrive_with_mtu memoryMemoryInst self now below mtu)
       (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 3600) := by
   have dlen := DatagramsWork.datagram_run_len

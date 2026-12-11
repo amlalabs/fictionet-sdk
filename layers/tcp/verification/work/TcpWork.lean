@@ -79,6 +79,9 @@ import TcpWork.Calls.TcpArriveSlow
 import TcpWork.Calls.TcpArriveWithMtu
 import TcpWork.Calls.TcpReport
 import TcpWork.Calls.TcpTake
+import TcpWork.Calls.TcpTakeCookieAck
+import TcpWork.Calls.TcpTakeFastAckState
+import TcpWork.Calls.CookieTcpConfirmCookie
 import TcpWork.Calls.TcpTakeFast
 import TcpWork.Calls.TcpTakeGeneral
 import TcpWork.Calls.TcpTakeGeneralLookedParts
@@ -87,7 +90,6 @@ import TcpWork.Calls.TcpTakeGeneralLookedHandTail
 import TcpWork.Calls.TcpTakeGeneralLooked
 import TcpWork.Calls.TcpTakeGeneralWithMtu
 import TcpWork.Calls.TcpTakeScanned
-import TcpWork.Calls.TcpTakeUnmarkedWithMtu
 import TcpWork.Calls.TcpTakeWithCe
 import TcpWork.Calls.TcpTakeWithMtu
 import TcpWork.Calls.TcpTakesArrive

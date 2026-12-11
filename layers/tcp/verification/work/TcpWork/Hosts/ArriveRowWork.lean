@@ -13,7 +13,8 @@ An arrival runs, on the row it is for, the row step (`arrive_row_with`,
 `arrive_row_with_mtu`), SND.UNA's advance on the header-predicted path, and
 for a SYN cookie's completing ACK the listener's accept and ISS seat. Their
 work is the arrive-row and calls lanes'; here it is a premise, each bounded by
-`K` on a row satisfying `P`. `P` reads only a row's tables (`parts`), and the
+`K` on a row satisfying `P`, the row step's for a segment of at most `L`
+octets. `P` reads only a row's tables (`parts`), and the
 row-level steps an arrival runs before the row step (the tick, the end of
 TIME-WAIT, the accept and the seat, as the translation runs them) keep it.
 The flight of a row satisfying `P` has at most `F` groups. -/
@@ -28,18 +29,18 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The row-level work and facts an arrival takes as given (see the module doc). -/
 structure ArriveRowWork (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
-    (F K : Nat) : Prop where
+    (F K L : Nat) : Prop where
   flight_le : ∀ row, P row → row.flight.len.val ≤ F
   parts : ∀ row row' : conn.Conn Bf Rn, row'.recv_buffer = row.recv_buffer →
     row'.send_buffer = row.send_buffer → row'.early = row.early → row'.sacked = row.sacked →
     row'.flight = row.flight → P row → P row'
   row : ∀ row key decoded seg bytes network source_port destination_port ce tw_offers now,
-    P row → Bounded (arrive_row_with
+    P row → bytes.length ≤ L → Bounded (arrive_row_with
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row key decoded seg bytes network source_port destination_port ce tw_offers now) K
   row_mtu : ∀ row key decoded seg bytes network source_port destination_port ce tw_offers now mtu,
-    P row → Bounded (arrive_row_with_mtu
+    P row → bytes.length ≤ L → Bounded (arrive_row_with_mtu
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row key decoded seg bytes network source_port destination_port ce tw_offers now mtu) K

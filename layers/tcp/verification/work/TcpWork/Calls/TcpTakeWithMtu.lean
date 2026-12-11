@@ -1,9 +1,9 @@
-import TcpWork.Calls.TcpTakeWithCe
+import TcpWork.Calls.TcpTakeCookieAck
 
 /-! # The work of `Tcp.take_with_mtu`
 
-`take_with_ce`, `take_unmarked_with_mtu` or the general path, by the
-device MTU, the segment's flags and whether a cookie was sent. -/
+`take_with_ce`, `take_cookie_ack` or the general path, by the device MTU,
+the segment's flags and whether a cookie was sent. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -18,8 +18,9 @@ theorem Tcp.take_with_mtu.work {M Bf Rn Rw Ow : Type}
     (ce : Bool) (now : Std.U64) (mtu : Std.U32)
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
+    (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_with_mtu memoryMemoryInst self network bytes syns ce now mtu)
       (11 * bytes.length + 20 * n.val + 4 * K + 3400) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n

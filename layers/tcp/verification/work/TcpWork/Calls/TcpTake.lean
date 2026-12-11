@@ -1,8 +1,11 @@
-import TcpWork.Calls.TcpTakeUnmarkedWithMtu
+import TcpWork.Calls.TcpTakeScanned
+import TcpWork.Calls.TcpFindFiled
 
 /-! # The work of `Tcp.take`
 
-`take_unmarked_with_mtu` with the standalone MSS defaults. -/
+The clock stepped, the header read; a header-predicted segment's row looked
+for at place 0 and in the flow table, then taken there or by the scan
+(`take_scanned`); any other segment by the general path. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -16,8 +19,9 @@ theorem Tcp.take.work {M Bf Rn Rw Ow : Type}
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
     (now : Std.U64) (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
+    (hL : bytes.length ≤ L) :
     Bounded (Tcp.take memoryMemoryInst self network bytes syns now)
       (11 * bytes.length + 20 * n.val + 4 * K + 3200) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n

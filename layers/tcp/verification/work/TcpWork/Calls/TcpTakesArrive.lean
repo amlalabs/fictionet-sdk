@@ -20,8 +20,9 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
       (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
+    (hL : belowLen below ≤ L) :
     Bounded (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       memoryMemoryInst self now below)
       (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 3700) := by

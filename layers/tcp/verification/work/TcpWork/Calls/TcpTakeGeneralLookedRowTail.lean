@@ -24,10 +24,11 @@ theorem Tcp.take_general_looked.rowTail.work {M Bf Rn Rw Ow : Type}
     (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K)
-    {network bytes ce now mtu decoded seg o seg_ts_present seg_ts_ecr self2 tw_offers at1 x}
-    (hh : RowsHeld memoryMemoryInst P n (Prod.fst x)) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L)
+    {bytes : Slice Std.U8} {network ce now mtu decoded seg o seg_ts_present seg_ts_ecr self2 tw_offers at1 x}
+    (hh : RowsHeld memoryMemoryInst P n (Prod.fst x))
+    (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_general_looked.rowTail (memoryMemoryInst := memoryMemoryInst)
       (network := network) (bytes := bytes) (ce := ce) (now := now) (mtu := mtu)
       (decoded := decoded) (seg := seg) (o := o) (seg_ts_present := seg_ts_present)

@@ -17,8 +17,9 @@ theorem Tcp.take_with_ce.work {M Bf Rn Rw Ow : Type}
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
     (ce : Bool) (now : Std.U64) (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
+    (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now)
       (11 * bytes.length + 20 * n.val + 4 * K + 3300) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n

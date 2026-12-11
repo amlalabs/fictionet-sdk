@@ -25,17 +25,18 @@ theorem Tcp.take_general_looked.handTail.work {M Bf Rn Rw Ow : Type}
     (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
     (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
-    (rw : ArriveRowWork memoryMemoryInst P F K)
-    {network bytes ce now mtu decoded seg o seg_ts_present seg_ts_ecr at2 x}
-    {self2 : Tcp M Bf Rn Rw Ow} (hh : RowsHeld memoryMemoryInst P n self2.rows) :
+    {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
+    (rw : ArriveRowWork memoryMemoryInst P F K L)
+    {bytes : Slice Std.U8} {network ce now mtu decoded seg o seg_ts_present seg_ts_ecr at2 x}
+    {self2 : Tcp M Bf Rn Rw Ow} (hh : RowsHeld memoryMemoryInst P n self2.rows)
+    (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_general_looked.handTail (memoryMemoryInst := memoryMemoryInst)
       (network := network) (bytes := bytes) (ce := ce) (now := now) (mtu := mtu)
       (decoded := decoded) (seg := seg) (o := o) (seg_ts_present := seg_ts_present)
       (seg_ts_ecr := seg_ts_ecr) (at2 := at2) (self2 := self2) x)
       (Tcp.take_general_looked.handTailWork K) := by
   have r_vac := @rule_vacant _ _ _ _ _ memoryMemoryInst P n laws
-  have r_wend := @rule_write_end _ _ _ _ _ memoryMemoryInst P n F K laws rw
+  have r_wend := @rule_write_end _ _ _ _ _ memoryMemoryInst P n F K L laws rw
   obtain ⟨tw_offers, handed⟩ := x
   rw [Tcp.take_general_looked.handTail.eq]
   unfold Tcp.take_general_looked.handTailWork
