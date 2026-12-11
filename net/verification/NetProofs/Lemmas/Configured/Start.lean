@@ -1,4 +1,6 @@
 import NetProofs.Lemmas.Configured.Defs
+import NetProofs.Lemmas.Configured.LinkInitialFields
+import StackProofs.Lemmas.IpLimits
 
 /-! # The stack `net` configures: IP at the start
 
@@ -16,12 +18,14 @@ namespace NetConfigured
 
 /-- What `Stack::new` and `set_loopback` leave, by name: IP made by
 `Ip::new` (`ip0`) and finished by `Ip::configured`. -/
-structure StartIp (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
+structure StartIp {R MB : Usize} (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
     (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources)
-    (st₀ : Stack) (ip0 : NetTopCore.ArrayIp) : Prop where
-  new : fictionet_layer_ip.Ip.new NetTopCore.IpMem (NetTopCore.stackIpConfig mtu loopback)
-    NetTopCore.stackIpLimits NetTopCore.stackIpArenas = ok (some ip0)
-  configured : fictionet_layer_ip.Ip.configured NetTopCore.IpMem ip0 = ok st₀.ip
+    (st₀ : Stack R MB) (ip0 : StackEffect.StackIp R MB)
+    (limits : fictionet_layer_ip.memory.Limits) : Prop where
+  computedLimits : StackDifftest.configuredIpLimits R MB = ok limits
+  new : fictionet_layer_ip.Ip.new (StackEffect.stackMem R MB) (NetTopCore.stackIpConfig mtu loopback)
+    limits (StackEffect.stackIpArenas R MB) = ok (some ip0)
+  configured : fictionet_layer_ip.Ip.configured (StackEffect.stackMem R MB) ip0 = ok st₀.ip
   v4_len : ip0.host.v4_len = 0#usize
   v6_len : ip0.host.v6_len = 0#usize
   config : ip0.host.config = NetTopCore.stackIpConfig mtu loopback
