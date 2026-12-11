@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.TopCore
+import NetProofs.Lemmas.Configured.ConstructorReadback
 import LinkLayer.Effect.New
 
 /-! # The stack `net` builds, before `configure`
@@ -19,15 +19,13 @@ namespace NetConfigured
 `configure` reads. -/
 theorem start_link {R MB : Usize} {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
     {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack R MB}
-    (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
+    (_mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀)) :
     st₀.last_now = 0#u64 ∧ st₀.link.now = 0#u64 ∧ st₀.link.neighbours_used = 0#usize ∧
       st₀.link.addresses_len = 0#usize ∧ st₀.link.broadcasts_capacity = 4#usize := by
-  obtain ⟨before, create, finish⟩ := NetTopCore.netStackNew_loopback created
-  subst st₀
-  obtain ⟨⟨_, -, linkNew⟩, -, lastNow, -⟩ :=
-    NetTopCore.stack_new_parts medium address mtu sources before mtuLo mtuHi create
+  obtain ⟨link, lastNow, _⟩ :=
+    NetTopCore.net_stack_new_readback_parts medium address mtu loopback sources st₀ created
+  obtain ⟨_, _, linkNew⟩ := link
   match LinkEffect.link_new_to_run _ _ _ _ _ _ _ _ linkNew with
   | .created (fields := fields) .. =>
     refine ⟨lastNow, fields.nowEq, fields.neighboursUsedEq, fields.addressesLenEq, ?_⟩
