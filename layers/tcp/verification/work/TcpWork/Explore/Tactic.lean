@@ -368,7 +368,12 @@ partial def scan (withCost : Bool) (e : Expr) : StateT (Expr × KVec) MetaM Unit
       scan withCost fn
       for a in args do scan withCost a
   | .const n _ =>
-    if n == ``Counted.tick then add (mkNatLit 1)
+    if n == ``Counted.tick || n == ``Counted.storage then add (mkNatLit 1); return
+    -- A twin with no arguments (a constant): the walk reads it as a call.
+    if ← isTwin n then
+      if withCost then add (← callCost n #[])
+      let δ ← deltaOf n #[]
+      modify fun (s, d) => (s, d + δ)
   | _ => return
 
 def natLe (a b : Expr) : MetaM Expr := mkAppM ``LE.le #[a, b]
