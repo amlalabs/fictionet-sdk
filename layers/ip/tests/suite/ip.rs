@@ -1056,6 +1056,58 @@ fn ipv6_walks_its_extension_headers() {
 /// The layer takes its arenas once and refuses any smaller than the
 /// layout of its limits; the reassembly arena is `slot_bytes` of the data
 /// a slot holds, a whole number of eight-octet blocks, for each slot.
+/// Whether `Ip::new`, the configured constructor, makes a layer on a link
+/// of `mtu` with `limits`.
+fn made(mtu: usize, limits: Limits) -> bool {
+    Ip::new(Config::new(mtu), &limits, heap(&limits)).is_some()
+}
+
+/// Limits that reassemble a datagram of a link of `mtu` and keep an ICMP
+/// message of it.
+fn fits(mtu: usize) -> Limits {
+    Limits::new(mtu, fictionet_layer_ip::reassembly_data(mtu))
+}
+
+/// The configured constructor takes a 1500- and a 9000-octet link.
+#[test]
+fn the_configured_constructor_takes_1500_and_9000() {
+    assert!(made(1500, fits(1500)));
+    assert!(made(9000, fits(9000)));
+}
+
+/// An ICMP message past 65,535 octets, the 16-bit Total Length of a
+/// datagram (RFC 791 section 3.1), is refused, as `Ip::build` refuses it.
+#[test]
+fn the_configured_constructor_refuses_a_message_past_the_ip_length() {
+    assert!(!made(
+        1500,
+        Limits::new(65_536, fictionet_layer_ip::reassembly_data(1500))
+    ));
+}
+
+/// An MTU past 65,535 octets (RFC 791 section 3.1) is refused, as
+/// `Ip::build` refuses it.
+#[test]
+fn the_configured_constructor_refuses_an_mtu_past_the_ip_length() {
+    assert!(!made(
+        65_536,
+        Limits::new(65_536, fictionet_layer_ip::reassembly_data(9000))
+    ));
+}
+
+/// No reassembly slot is refused (RFC 1122 section 3.3.2: "The IP layer
+/// MUST implement reassembly"), as `Ip::build` refuses it.
+#[test]
+fn the_configured_constructor_refuses_no_reassembly_slot() {
+    assert!(!made(
+        1500,
+        Limits {
+            slots: 0,
+            ..fits(1500)
+        }
+    ));
+}
+
 #[test]
 fn arenas_smaller_than_the_layout_are_refused() {
     let limits = Limits {
@@ -1076,7 +1128,7 @@ fn arenas_smaller_than_the_layout_are_refused() {
         3 * fictionet_layer_ip::slot_bytes(1000)
     );
     assert_eq!(need.messages_bytes, 2 * 1280);
-    let make = |a: Arenas<Heap>| Ip::new(Config::new(1500), &limits, a).is_some();
+    let make = |a: Arenas<Heap>| Ip::new(Config::new(1000), &limits, a).is_some();
     assert!(make(heap(&limits)));
     let short = [
         |a: &mut Arenas<Heap>| {

@@ -31,7 +31,8 @@ mod v6;
 
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
 pub use memory::{
-    Arenas, Layout, Limits, Memory, data_in, emtu_r, layout, reassembles, reassembly_data,
+    Arenas, Layout, Limits, Memory, data_in, emtu_r, layout, limits_valid, reassembles,
+    reassembly_data,
 };
 pub use multicast::{
     GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
@@ -1548,11 +1549,16 @@ pub struct Ip<M: Memory> {
 
 impl<M: Memory> Ip<M> {
     /// The layer on `config` for `limits`, on the arenas `arenas`; `None`
-    /// when an arena is smaller than `layout(limits)` says. The stack supplies
-    /// the MTU validated by the link layer. [`Self::build`] validates the host
+    /// when the limits do not suit the link's MTU ([`limits_valid`], the
+    /// check [`Self::build`] makes) or an arena is smaller than
+    /// `layout(limits)` says. The stack supplies the MTU validated by the
+    /// link layer. [`Self::build`] validates the rest of the host
     /// configuration, including the RFC 1122 MTU floor.
     #[must_use]
     pub fn new(config: Config, limits: &Limits, arenas: Arenas<M>) -> Option<Self> {
+        if !limits_valid(limits, config.mtu) {
+            return None;
+        }
         let need = layout(limits);
         if !arenas.fit(&need) {
             return None;
@@ -1687,15 +1693,10 @@ impl<M: Memory> Ip<M> {
         if (config.mtu < min_mtu) | (config.mtu > LENGTH_MAX) {
             return None;
         }
-        if (limits.messages == 0) | (limits.messages > usize::MAX / 2) {
-            return None;
-        }
-        if (limits.message_bytes < config.mtu) | (limits.message_bytes > LENGTH_MAX) {
-            return None;
-        }
-        // RFC 1122 section 3.3.2: "The IP layer MUST implement reassembly
-        // of IP datagrams", up to EMTU_R, at least 576 and the link MTU.
-        if !reassembles(limits, config.mtu) {
+        // The ICMP messages fit a datagram, and RFC 1122 section 3.3.2:
+        // "The IP layer MUST implement reassembly of IP datagrams", up to
+        // EMTU_R, at least 576 and the link MTU. `Self::new` checks the same.
+        if !limits_valid(limits, config.mtu) {
             return None;
         }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {

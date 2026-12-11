@@ -23,7 +23,7 @@ use fictionet_layer_ip::{
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, data_in, reassembles, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, data_in, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -276,17 +276,15 @@ fn link_layer(
 /// Builds the stack's IP layer on fixed-size arrays with zero heap
 /// allocation, each slot holding the data its share of `R` octets holds and
 /// each ICMP message its share of `MB`; `None` when that cannot reassemble a
-/// datagram of the link's MTU or keep an ICMP message of it (RFC 1122
-/// section 3.3.2, the checks `Ip::build` makes).
+/// datagram of the link's MTU or keep an ICMP message of it, or a share is
+/// past what a datagram carries (RFC 1122 section 3.3.2, RFC 791 section
+/// 3.1: `limits_valid`, which `Ip::new` checks as `Ip::build` does).
 #[allow(
     clippy::large_stack_arrays,
     reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
 )]
 fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R, MB>>> {
     let limits = IpLimits::new(MB / QUEUE, data_in(R, SLOTS));
-    if !reassembles(&limits, mtu) | (limits.message_bytes < mtu) {
-        return None;
-    }
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
@@ -1432,6 +1430,17 @@ mod tests {
             for mtu in [9001, 9005, 65535] {
                 assert!(configured::<R9, M9>(medium, mtu).is_none(), "{mtu}");
             }
+        }
+    }
+
+    /// An ICMP message arena whose share per message is past 65,535
+    /// octets, the 16-bit Total Length of a datagram (RFC 791 section 3.1),
+    /// is refused, as `Ip::build` refuses it.
+    #[test]
+    fn a_message_share_past_the_ip_length_is_refused() {
+        const PAST: usize = 2 * 65_536;
+        for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
+            assert!(configured::<STANDARD_REASSEMBLY, PAST>(medium, 1500).is_none());
         }
     }
 

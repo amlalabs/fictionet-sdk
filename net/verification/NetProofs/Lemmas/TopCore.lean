@@ -139,7 +139,7 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (loopback : Bool
     rw [IpEffect.LENGTH_MAX_eq]; rfl
   obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout stackIpLimits = ok lay := by
     cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
-    | created layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
+    | created _ layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
   have hdm : lay.data_max.val = 8984 := by
     obtain ⟨_, run⟩ := (IpEffect.layout_effect _ _).mp hlay
     rw [run.data_max_val]
@@ -300,10 +300,7 @@ theorem stack_new_parts
           rfl
         have hcfg_eq : fictionet_layer_ip.Config.new mtu = ok (stackIpConfig mtu false) := rfl
         rw [StackDifftest.REASSEMBLY_DATA_eq, Std.bind_ok, hlim_eq, Std.bind_ok] at hipl
-        obtain ⟨reassembles, _, hipl⟩ := bind_eq_ok_elim hipl
-        rcases reassembles with _ | _
-        · simp at hipl
-        simp only [↓reduceIte] at hipl
+        simp only at hipl
         rw [hcfg_eq, Std.bind_ok] at hipl
         change fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
           ok (some ip) at hipl

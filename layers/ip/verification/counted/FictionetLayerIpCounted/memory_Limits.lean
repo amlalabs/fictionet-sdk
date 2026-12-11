@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIpCounted.memory_Arenas
 public import FictionetLayerIpCounted.memory_Layout
+public import FictionetLayerIpCounted.memory_emtu_r
 public import FictionetLayerIpCounted.multicast_NO_GROUP4
 public import FictionetLayerIpCounted.reasm_HEAD
 public import CoreProofs.Lemmas.CountedBound
@@ -45,6 +46,32 @@ def memory.layout (limits : memory.Limits) :
       path_mtu_entries := limits.path_mtu_entries
     }
 
+def memory.reassembles
+  (limits : memory.Limits) (mtu : Std.Usize) :
+  C Bool
+  := counted_do
+  _root_.Counted.tick.{0}
+  let l ← memory.layout limits
+  let i ← _root_.Counted.lift (l.data_max + v4.HEADER)
+  let i1 ← memory.emtu_r mtu
+  _root_.Counted.C.pure ((limits.slots != 0#usize) && (i >= i1))
+
+def memory.limits_valid
+  (limits : memory.Limits) (mtu : Std.Usize) :
+  C Bool
+  := counted_do
+  _root_.Counted.tick.{0}
+  if mtu > LENGTH_MAX
+  then _root_.Counted.C.pure false
+  else
+    let i ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
+    if (limits.messages = 0#usize) || (limits.messages > i)
+    then _root_.Counted.C.pure false
+    else
+      if (limits.message_bytes < mtu) || (limits.message_bytes > LENGTH_MAX)
+      then _root_.Counted.C.pure false
+      else memory.reassembles limits mtu
+
 def Ip.new
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -62,30 +89,37 @@ def Ip.new
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  let need ← memory.layout limits
-  let b ← memory.Arenas.fit memoryMemoryInst arenas need
+  let b ← memory.limits_valid limits config.mtu
   if b
   then
-    let owed ←
-      icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes need
-    let host ←
-      Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
-        arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
-    let r ←
-      reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots need
-    _root_.Counted.C.pure (some
-      {
-        host :=
-          {
-            host
-              with
-              path_mtu_entries := need.path_mtu_entries,
-              address_limits := (need.addresses4, need.addresses6),
-              route_limits := (need.routes4, need.routes6)
-          },
-        reasm := r,
-        deferred_at := core.num.U64.MAX
-      })
+    let need ← memory.layout limits
+    let b1 ← memory.Arenas.fit memoryMemoryInst arenas need
+    if b1
+    then
+      let owed ←
+        icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
+          need
+      let host ←
+        Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
+          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
+          arenas.path_mtu6)
+      let r ←
+        reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
+          need
+      _root_.Counted.C.pure (some
+        {
+          host :=
+            {
+              host
+                with
+                path_mtu_entries := need.path_mtu_entries,
+                address_limits := (need.addresses4, need.addresses6),
+                route_limits := (need.routes4, need.routes6)
+            },
+          reasm := r,
+          deferred_at := core.num.U64.MAX
+        })
+    else _root_.Counted.C.pure none
   else _root_.Counted.C.pure none
 
 theorem memory.layout.up (limits : memory.Limits)  :
@@ -104,6 +138,46 @@ theorem memory.layout.erase (limits : memory.Limits)  :
     Erases (fictionet_layer_ip.memory.layout limits) (memory.layout limits) :=
   Erases.of (memory.layout.up limits) (memory.layout.down limits)
 
+theorem memory.reassembles.up
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Up (fictionet_layer_ip.memory.reassembles limits mtu) (memory.reassembles limits mtu) := by
+  have := @fictionet_layer_ip.Counted.memory.layout.up
+  have := @fictionet_layer_ip.Counted.memory.emtu_r.up
+  unfold fictionet_layer_ip.memory.reassembles memory.reassembles
+  count_walk
+
+theorem memory.reassembles.down
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Down (fictionet_layer_ip.memory.reassembles limits mtu) (memory.reassembles limits mtu) := by
+  have := @fictionet_layer_ip.Counted.memory.layout.down
+  have := @fictionet_layer_ip.Counted.memory.emtu_r.down
+  unfold fictionet_layer_ip.memory.reassembles memory.reassembles
+  count_walk
+
+theorem memory.reassembles.erase
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Erases (fictionet_layer_ip.memory.reassembles limits mtu) (memory.reassembles limits mtu) :=
+  Erases.of (memory.reassembles.up limits mtu) (memory.reassembles.down limits mtu)
+
+theorem memory.limits_valid.up
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Up (fictionet_layer_ip.memory.limits_valid limits mtu) (memory.limits_valid limits mtu) := by
+  have := @fictionet_layer_ip.Counted.memory.reassembles.up
+  unfold fictionet_layer_ip.memory.limits_valid memory.limits_valid
+  count_walk
+
+theorem memory.limits_valid.down
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Down (fictionet_layer_ip.memory.limits_valid limits mtu) (memory.limits_valid limits mtu) := by
+  have := @fictionet_layer_ip.Counted.memory.reassembles.down
+  unfold fictionet_layer_ip.memory.limits_valid memory.limits_valid
+  count_walk
+
+theorem memory.limits_valid.erase
+  (limits : memory.Limits) (mtu : Std.Usize)  :
+    Erases (fictionet_layer_ip.memory.limits_valid limits mtu) (memory.limits_valid limits mtu) :=
+  Erases.of (memory.limits_valid.up limits mtu) (memory.limits_valid.down limits mtu)
+
 theorem Ip.new.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -117,6 +191,7 @@ theorem Ip.new.up
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Up (fictionet_layer_ip.Ip.new memoryMemoryInst config limits arenas) (Ip.new memoryMemoryInst config limits arenas) := by
+  have := @fictionet_layer_ip.Counted.memory.limits_valid.up
   have := @fictionet_layer_ip.Counted.memory.layout.up
   have := @fictionet_layer_ip.Counted.memory.Arenas.fit.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.new.up
@@ -138,6 +213,7 @@ theorem Ip.new.down
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
     Down (fictionet_layer_ip.Ip.new memoryMemoryInst config limits arenas) (Ip.new memoryMemoryInst config limits arenas) := by
+  have := @fictionet_layer_ip.Counted.memory.limits_valid.down
   have := @fictionet_layer_ip.Counted.memory.layout.down
   have := @fictionet_layer_ip.Counted.memory.Arenas.fit.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.new.down
@@ -164,3 +240,5 @@ theorem Ip.new.erase
 end fictionet_layer_ip.Counted
 
 counted_cost fictionet_layer_ip.Counted.memory.layout
+counted_cost fictionet_layer_ip.Counted.memory.reassembles
+counted_cost fictionet_layer_ip.Counted.memory.limits_valid

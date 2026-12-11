@@ -15,7 +15,6 @@ public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.memory_Limits
-public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.Ip_configured
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -208,41 +207,32 @@ def Ip.build
     if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
     then ok none
     else
-      let i3 ← core.num.Usize.MAX / 2#usize
-      if (limits.messages = 0#usize) || (limits.messages > i3)
-      then ok none
-      else
-        if (limits.message_bytes < config.mtu) || (limits.message_bytes >
-          LENGTH_MAX)
+      let b1 ← memory.limits_valid limits config.mtu
+      if b1
+      then
+        if config.any_ip
         then ok none
         else
-          let b1 ← memory.reassembles limits config.mtu
-          if b1
+          let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
+          if b2
           then
-            if config.any_ip
-            then ok none
-            else
-              let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
-              if b2
-              then
-                let o ← Ip.new memoryMemoryInst config limits arenas
-                match o with
-                | none => ok none
-                | some ip =>
-                  let (ip1, ok1) ←
-                    Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
-                  let (ip2, ok2) ←
-                    Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
-                  let (ip3, ok3) ←
-                    Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
-                  let (ip4, ok4) ←
-                    Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
-                  if ok4
-                  then
-                    let ip5 ← Ip.configured memoryMemoryInst ip4
-                    ok (some ip5)
-                  else ok none
+            let o ← Ip.new memoryMemoryInst config limits arenas
+            match o with
+            | none => ok none
+            | some ip =>
+              let (ip1, ok1) ←
+                Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
+              let (ip2, ok2) ←
+                Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
+              let (ip3, ok3) ←
+                Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
+              let (ip4, ok4) ←
+                Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
+              if ok4
+              then let ip5 ← Ip.configured memoryMemoryInst ip4
+                   ok (some ip5)
               else ok none
           else ok none
+      else ok none
 
 end fictionet_layer_ip
