@@ -8,10 +8,11 @@ set_option autoImplicit false
 namespace StackEffect
 
 theorem new_eq
+  (R MB : Usize)
   (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
   (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
   (initial_now_ms : Std.U64) :
-    Stack.new medium address mtu sources initial_now_ms = (
+    Stack.new R MB medium address mtu sources initial_now_ms = (
   do
     let i ← fictionet_layer_link.MAX_DEVICE_MTU
     let i1 ← lift (UScalar.cast .Usize i)
@@ -23,7 +24,7 @@ theorem new_eq
       match o with
       | none => ok none
       | some link =>
-        let o1 ← ip_layer mtu
+        let o1 ← ip_layer R MB mtu
         match o1 with
         | none => ok none
         | some ip =>
