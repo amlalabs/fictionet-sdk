@@ -88,6 +88,7 @@ theorem iface_reach_joined_real
       s₀.upper.first.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.first.deferred_mask = 0#u8)
+    (hTcpClock : s₀.upper.first.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
     (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.first.rows = ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
       tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.first.rows i = ok (some row) →
@@ -172,7 +173,7 @@ theorem iface_reach_joined_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
       s₀.lower.lower startLink)
-    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed startUdp run
+    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed startUdp run
 
 /-- **Headline Theorem (right-nested stack shape, unconditional)**:
 Applies `Machines.Calls.stack_reach_joined` directly to the four unconditional
@@ -241,6 +242,7 @@ theorem stack_reach_joined_real
       places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.upper.first.deferred_mask = 0#u8)
+    (hTcpClock : s₀.upper.upper.first.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
     (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.upper.first.rows =
       ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
@@ -310,7 +312,7 @@ theorem stack_reach_joined_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
       s₀.lower startLink)
-    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed startUdp run
+    startIp hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed startUdp run
 
 end Unconditional
 

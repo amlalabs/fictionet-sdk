@@ -967,6 +967,7 @@ theorem iface_reach_joined_of_link_real
       s₀.upper.first.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.first.deferred_mask = 0#u8)
+    (hTcpClock : s₀.upper.first.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
     (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.first.rows = ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
       tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₀.upper.first.rows i = ok (some row) →
@@ -1047,7 +1048,7 @@ theorem iface_reach_joined_of_link_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
     (TcpLayerTop.tcp_meets_rfc tcpMem cfgOf secret tolPpm tcpCfg s₀.upper.first nTcp
-      hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed)
+      hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed)
     startUdp run
 
 /-- Right-nested stack join specialized to `IpLayerTop.ip_meets_rfc`,
@@ -1132,6 +1133,7 @@ theorem stack_reach_joined_of_link_real
       places.length + places.length ≤ Usize.max)
     (hTcpRep : s₀.upper.upper.first.reports_owed = false)
     (hTcpDef : s₀.upper.upper.first.deferred_mask = 0#u8)
+    (hTcpClock : s₀.upper.upper.first.clock.val < fictionet_layer_tcp.seq.FAR.val - 1)
     (hTcpN : tcpMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s₀.upper.upper.first.rows =
       ok nTcp)
     (hTcpClosed : ∀ i row, i.val < nTcp.val →
@@ -1197,7 +1199,7 @@ theorem stack_reach_joined_of_link_real
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
     (TcpLayerTop.tcp_meets_rfc tcpMem cfgOf secret tolPpm tcpCfg s₀.upper.upper.first nTcp
-      hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpN hTcpClosed)
+      hOwed hTcpRows hTcpLen hTcpCap hTcpRep hTcpDef hTcpClock hTcpN hTcpClosed)
     startUdp run
 
 /-- Interface-shaped join specialized to `IpLayerTop.ip_meets_rfc`,

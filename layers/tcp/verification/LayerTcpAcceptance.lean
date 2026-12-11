@@ -4608,7 +4608,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
       simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
       subst hp
       exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩,
-    rfl, rfl, rfl,
+    rfl, rfl, (by simp [topHost, testHost, seq.FAR_val]), rfl,
     fun i _ hi => by simp at hi,
     trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
@@ -4627,7 +4627,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
         subst hp
         exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩)
-      rfl rfl rfl
+      rfl rfl (by simp [topHost, testHost, seq.FAR_val]) rfl
       (fun i _ hi => by simp at hi)
     -- Step 1: deliver a valid 20-byte IPv4 ACK in CLOSED; the mutant silently drops it.
     let b1 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))

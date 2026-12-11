@@ -1592,6 +1592,7 @@ structure NetStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     tcp₀.owed_start.val < places.length ∧ places.length + places.length ≤ Usize.max
   tcp_reports_false : tcp₀.reports_owed = false
   tcp_deferred_zero : tcp₀.deferred_mask = 0#u8
+  tcp_clock_below : tcp₀.clock.val < fictionet_layer_tcp.seq.FAR.val - 1
   tcp_count : tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count tcp₀.rows = ok tn
   tcp_closed : ∀ i row, i.val < tn.val →
     tmem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp₀.rows i = ok (some row) →
@@ -1663,7 +1664,7 @@ theorem net_meets_rfc_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
       (lawfulOwed_of_sliceLawful tmem hinit.tcp_owed_lawful)
       hinit.tcp_rows_lawful
       hinit.tcp_owed_empty hinit.tcp_owed_cap hinit.tcp_reports_false
-      hinit.tcp_deferred_zero hinit.tcp_count hinit.tcp_closed
+      hinit.tcp_deferred_zero hinit.tcp_clock_below hinit.tcp_count hinit.tcp_closed
   have m₃ := meetsRfc_sizedDown_of_down (szD := fun rq n => n = rq.payload.val)
     m₃_raw max_payload_le_usize_max_tcp
     (fun rq octets o h => by
