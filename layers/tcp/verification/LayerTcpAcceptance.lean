@@ -1393,7 +1393,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 14004026288603226685)
+  (pin := 6537426520478988432)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -3030,7 +3030,7 @@ def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 9221827321789721442)
+  (pin := 2882945357432515214)
 
 
 end SeveralListeners
@@ -3847,7 +3847,7 @@ theorem keyedTop_overflow :
   (refutes := fun claim => by
     have h := (claim (mem := topMem) topHost rfl v4 dummyDecoded ackSegR .Taken 0#u64 0#u32 0#usize).1
     cases Library.ok_inj h)
-  (pin := 15346945001711628697)
+  (pin := 5189522171159973807)
 
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
