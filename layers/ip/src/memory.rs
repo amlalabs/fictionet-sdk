@@ -192,10 +192,32 @@ pub const fn data_in(bytes: usize, slots: usize) -> usize {
 ///
 /// At least one slot, and data room for a datagram of `EMTU_R` octets with
 /// the shortest header (RFC 1122 section 3.3.2).
-/// [`Ip::build`](crate::Ip::build) refuses limits that do not.
+/// [`limits_valid`] refuses limits that do not.
 #[must_use]
 pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {
     (limits.slots != 0) & (layout(limits).data_max + crate::v4::HEADER >= emtu_r(mtu))
+}
+
+/// Whether `limits` suit a link of `mtu`: the one check of the limits
+/// [`Ip::new`](crate::Ip::new) and [`Ip::build`](crate::Ip::build) make.
+///
+/// The MTU and each ICMP message are at most [`LENGTH_MAX`](crate::LENGTH_MAX)
+/// octets, the 16-bit Total Length of a datagram (RFC 791 section 3.1); an
+/// ICMP message holds a datagram of the link's MTU; at least one message is
+/// kept and at most half of `usize::MAX`; and the limits [`reassembles`] on
+/// the link (RFC 1122 section 3.3.2).
+#[must_use]
+pub const fn limits_valid(limits: &Limits, mtu: usize) -> bool {
+    if mtu > crate::LENGTH_MAX {
+        return false;
+    }
+    if (limits.messages == 0) | (limits.messages > usize::MAX / 2) {
+        return false;
+    }
+    if (limits.message_bytes < mtu) | (limits.message_bytes > crate::LENGTH_MAX) {
+        return false;
+    }
+    reassembles(limits, mtu)
 }
 
 /// One value of each arena of `M`, handed to the layer once, when it is
