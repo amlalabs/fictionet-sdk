@@ -102,7 +102,7 @@ theorem ArriveRowWork.seat_run (rw : ArriveRowWork mem P F K L) {row row' : conn
 
 /-- The ACK of our SYN, taken or not, on a row satisfying `P`: the row it
 gives satisfies `P`, and so does any row with that row's tables. -/
-theorem ArriveRowWork.ack_ite_parts (rw : ArriveRowWork mem P F K L) {b : Prop} [Decidable b]
+theorem ArriveRowWork.ack_ite_parts (rw : ArriveRowWork mem P F K L) {b : Prop} {d : Decidable b}
     {row x y : conn.Conn Bf Rn} {seg_seq : Std.U32} {window : Std.U16} {ack : Std.U64} {c : Nat}
     (h : (if b then arrive.Conn.ack_of_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
