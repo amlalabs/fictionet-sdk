@@ -46,7 +46,7 @@ theorem backoff_idle_weight {B E : Type}
         else ok s1) = ok out) :
     rowWeight now.val out ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady out) := by
   have floor := rto_expiry_floor hcfg hbnd hmin expired
-      have pos := rto_ms_pos iR iM eR eM _ _ floor rtoRun
+  have pos := rto_ms_pos iR iM eR eM _ _ floor rtoRun
   have retry := reachedAt_sat_add_pos now _ pos
   obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail
     iR iM eR eM (TcpEffect.backoffArmed (rtoBase row) now syn t rto) out now rfl finish
@@ -63,7 +63,7 @@ theorem backoff_idle_weight {B E : Type}
   have ackCases := hda.timer_cases
   rw [TcpEffect.arm_idle_eq] at armed
   obtain rfl := ok_inj armed
-  refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl) rfl rfl⟩
+  refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl)⟩
   refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) idle ?_ retry hreach ?_
   · show reachedAt ackAt now.val ≤ _
     rcases ackCases with hfar | hsame
@@ -71,7 +71,7 @@ theorem backoff_idle_weight {B E : Type}
       rw [this, reachedAt_far]; exact Nat.zero_le _
     · have : ackAt = row.incarnation.timers.ack := hsame
       rw [this]
-  · refine le_trans (fpBody_backoff_le rfl rfl rfl rfl rfl rfl retry) ?_
+  · refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl retry) ?_
     omega
 
 /-- **A timeout with nothing outstanding does not raise a row's weight.** -/
@@ -94,10 +94,10 @@ theorem rto_waiting_weight {B E : Type}
     have floor := rto_expiry_floor hcfg hbnd hmin expired
     have pos := rto_ms_pos iR iM eR eM _ _ floor rtoRun
     have hretx := reachedAt_sat_add_pos now _ pos
-    refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl) rfl rfl⟩
+    refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl)⟩
     refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) (le_refl _) (le_refl _) hretx
       hreach ?_
-    refine le_trans (fpBody_backoff_le rfl rfl rfl rfl rfl rfl hretx) ?_
+    refine le_trans (fpBody_backoff_le (row := row) rfl rfl rfl rfl rfl rfl hretx) ?_
     omega
   | idle_quiet expired rtoRun _ arm1 kaNot =>
     refine backoff_idle_weight iR iM eR eM now row _ hcfg hbnd hmin hcap cached hreach expired

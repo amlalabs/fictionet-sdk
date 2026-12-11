@@ -142,13 +142,15 @@ theorem offerTail_silent_le
       by_cases hasFrame : finalCode = 1#u8
       · simp only [hasFrame, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨len1, _, h⟩ := bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨a, b, c⟩ := conclude _ rfl rfl rfl rfl rfl
+        obtain ⟨rfl, hs1⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨a, b, c⟩ := conclude s1 (by rw [← hs1]) (by rw [← hs1]) (by rw [← hs1])
+          (by rw [← hs1]) (by rw [← hs1])
         exact ⟨a, b, fun hc => by cases hc⟩
       · have noFrame : (finalCode != 1#u8) = true := by simp [hasFrame]
         simp only [noFrame, ↓reduceIte] at h
-        obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
-        obtain ⟨a, b, c⟩ := conclude _ rfl rfl rfl rfl rfl
+        obtain ⟨rfl, hs1⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨a, b, c⟩ := conclude s1 (by rw [← hs1]) (by rw [← hs1]) (by rw [← hs1])
+          (by rw [← hs1]) (by rw [← hs1])
         exact ⟨a, b, fun _ => c⟩
   · obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     exact ⟨le_of_eq (nhSilent_eq_of_rows ((writeBack row).1.trans hcnt.symm) sameRow rfl rfl rfl rfl),

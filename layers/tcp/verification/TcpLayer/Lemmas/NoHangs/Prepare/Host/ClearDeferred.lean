@@ -31,15 +31,21 @@ theorem rowSilent_walkRow {Bf Rn : Type} (e : Nat) (b : Bool) (row : conn.Conn B
   simp only [Bool.false_and, or_true, ↓reduceIte]
   rfl
 
-theorem rowPre_walkRow {Bf Rn : Type}
-    {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    {lwE : PoolProofs.Lawful eR eM} {clk : U64} (b : Bool) {row : conn.Conn Bf Rn}
+theorem rowPre_walkRow
+    {lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst} {clk : U64} (b : Bool) {row : conn.Conn Bf Rn}
     (h : RowPre lwE clk row) : RowPre lwE clk (walkRow b row) := by
-  refine ⟨?_, ?_⟩
-  · exact TcpLayerTopTimersQuiet.walkRow_preserves_quiet_wf clk b row h.1
-  · obtain ⟨o, c, heq⟩ := walkRow_eq b row
-    rw [heq]
-    exact h.2.of_same rfl rfl rfl (Or.inr rfl) rfl rfl
+  refine ⟨TcpLayerTopTimersQuiet.walkRow_preserves_quiet_wf mem clk b row h.1, ?_⟩
+  obtain ⟨o, c, heq⟩ := walkRow_eq b row
+  rw [heq]
+  exact h.2.of_same rfl rfl rfl (Or.inr rfl)
+
+/-- The head's bit reads the ring's length and whether the head is marked. -/
+theorem headBit_congr_iff {e : Nat} {s t : Tcp M Bf Rn Rw Ow} (ho : t.owed_len = s.owed_len)
+    (hd : owedDeferredAt e t ↔ owedDeferredAt e s) : headBit e t = headBit e s := by
+  have hp : owedDeferredAt e t = owedDeferredAt e s := propext hd
+  unfold headBit
+  rw [ho, hp]
 
 /-- `effAt` is below `FAR` while the clock is. -/
 theorem effAt_lt_far (now : U64) (s : Tcp M Bf Rn Rw Ow) (hfar : s.clock.val < seq.FAR.val) :
@@ -74,11 +80,9 @@ theorem clear_deferred_silent_eq
   have hm1 : marksAt (effAt now s) (cleared s t') = false := by
     unfold marksAt; simp only [decide_eq_false_iff_not]; show seq.FAR.val ≠ _; omega
   have hhead : headBit (effAt now s) (cleared s t') = headBit (effAt now s) s := by
-    unfold headBit owedDeferredAt
-    have h1 : ¬ (seq.FAR.val = effAt now s) := by omega
-    have h2 : ¬ (s.deferred_at.val = effAt now s) := hne
-    show (if 0 < s.owed_len.val ∧ ¬ (seq.FAR.val = effAt now s ∧ _) then 1 else 0) = _
-    simp only [h1, h2, false_and, not_false_eq_true, and_true]
+    have h1 : ¬ ((cleared s t').deferred_at.val = effAt now s) := by
+      show ¬ (seq.FAR.val = effAt now s); omega
+    exact headBit_congr_iff rfl ⟨fun d => absurd d.1 h1, fun d => absurd d.1 hne⟩
   /- Slot by slot, the cleared table holds the walk's clear of the old row. -/
   have slots : ∀ u : Usize, u.val < n.val → ∃ o o',
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows u = ok o ∧
@@ -116,8 +120,7 @@ theorem clear_deferred_silent_eq
   · rw [nhSilent_eq, nhSilent_eq, heff, hhead, hm0]
     have hrows : (cleared s t').rows = t' := rfl
     rw [hrows, hm1, hsum]
-    rfl
   · obtain ⟨r, ⟨_, hn0, _, hr0⟩, rfl⟩ := (hrows' i row).1 ⟨n, hcnt', hi, hr⟩
-    exact rowPre_walkRow b (hwf i r hi hr0)
+    exact rowPre_walkRow (mem := mem) b (hwf i r hi hr0)
 
 end TcpLayerNoHangs

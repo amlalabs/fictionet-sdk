@@ -56,10 +56,10 @@ theorem idle_due_true_weight {B E : Type}
     cases (TcpEffect.idle_due_effect iR iM eR eM row now _).mp h with
     | rearm _ _ _ _ rearm =>
       cases rearm with
-      | keepAliveClosed _ ka => exact keep_alive_due_true_shape iR iM eR eM now row row' ka
+      | keepAliveClosed _ ka => have k := keep_alive_due_true_shape iR iM eR eM now _ row' ka; exact k
     | answered _ _ _ _ rearm =>
       cases rearm with
-      | keepAliveClosed _ ka => exact keep_alive_due_true_shape iR iM eR eM now _ row' ka
+      | keepAliveClosed _ ka => have k := keep_alive_due_true_shape iR iM eR eM now _ row' ka; exact k
     | close _ _ _ _ _ _ _ _ _ closeRow =>
       obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
       exact ⟨c5, c6, c1⟩
@@ -87,7 +87,7 @@ theorem tick_weight {B E : Type}
   have closedSeat : row'.incarnation.state = .Closed → SeatReady row' := fun hc =>
     SeatReady.of_state ⟨(by rw [hc]; intro h; cases h), (by rw [hc]; intro h; cases h)⟩
   cases (TcpEffect.tick_effect iR iM eR eM row now row').mp h with
-  | quiet => exact ⟨le_refl _, fun hs => hs.of_same rfl rfl rfl (Or.inr rfl) rfl rfl⟩
+  | quiet => exact ⟨le_refl _, fun hs => hs.of_same rfl rfl rfl (Or.inr rfl)⟩
   | time_wait_close _ _ close =>
     obtain ⟨c1, _, c3, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' close
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
@@ -105,11 +105,14 @@ theorem tick_weight {B E : Type}
     rw [rowWeight_closed now.val c5 c6]
     omega
   | idle_closed _ _ _ idle =>
-    obtain ⟨w, hc⟩ := idle_due_true_weight iR iM eR eM now _ row' hlive idle
+    obtain ⟨w, hc⟩ := idle_due_true_weight iR iM eR eM now (TcpEffect.tickOwedRow row now) row'
+      hlive idle
     exact ⟨w, fun _ => closedSeat hc⟩
   | @timers self1 self2 _ _ _ _ idle retrans tail =>
-    obtain ⟨core1, w1⟩ := idle_due_false_weight iR iM eR eM now _ self1 hka_le hidle idle
-    obtain ⟨_, _, open_⟩ := idle_due_burst iR iM eR eM now _ self1 false hka_le hidle idle
+    obtain ⟨core1, w1⟩ := idle_due_false_weight iR iM eR eM now (TcpEffect.tickOwedRow row now)
+      self1 hka_le hidle idle
+    obtain ⟨_, _, open_⟩ := idle_due_burst iR iM eR eM now (TcpEffect.tickOwedRow row now) self1
+      false hka_le hidle idle
     obtain ⟨_, hrtt, hcfgEq, _, _, _, _, _, _, _, _, cached⟩ := open_ rfl
     have hcap1 (cap : Nat)
         (configured : (RttProofs.config self1.rtt_config).maximum = some cap) :

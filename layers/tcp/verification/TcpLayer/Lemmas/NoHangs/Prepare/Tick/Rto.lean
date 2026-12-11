@@ -24,7 +24,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 open TcpLayerTopTimersBurstSent (timerReached_sat_add_pos)
 
 set_option autoImplicit false
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
