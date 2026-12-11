@@ -1549,7 +1549,8 @@ theorem tcp_meets_rfc {Secret : Type}
                 show (TcpLayerStepClock.effNow s now).val < 18446744073709551614
                 omega
               let s3 : Tcp M Bf Rn Rw Ow :=
-                { s1 with prepared := .Nothing, deferred_mask := DEFERRED_OWED,
+                { s1 with
+                  prepared := .Nothing, deferred_mask := DEFERRED_OWED,
                   deferred_at := TcpLayerStepClock.effNow s now }
               have hdef_call : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
                   mem s1 now = ok s3 := by
