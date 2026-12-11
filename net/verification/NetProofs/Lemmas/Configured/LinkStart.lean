@@ -17,11 +17,11 @@ namespace NetConfigured
 
 /-- The stack `net` builds: its clock and the parts of its link that
 `configure` reads. -/
-theorem start_link {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
-    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack}
+theorem start_link {R MB : Usize} {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
+    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack R MB}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀)) :
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀)) :
     st₀.last_now = 0#u64 ∧ st₀.link.now = 0#u64 ∧ st₀.link.neighbours_used = 0#usize ∧
       st₀.link.addresses_len = 0#usize ∧ st₀.link.broadcasts_capacity = 4#usize := by
   unfold NetTopCore.netStackNew at created

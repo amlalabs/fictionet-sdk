@@ -1,5 +1,7 @@
 import NetProofs.Lemmas.Configured.Defs
 import NetProofs.Lemmas.Configured.StartState
+import NetProofs.Lemmas.TopCore
+import IpLayer.Lemmas.Build.Loopback
 
 /-! # The stack `net` configures: IP at the start
 
@@ -15,12 +17,12 @@ set_option autoImplicit false
 
 namespace NetConfigured
 
-theorem start_ip {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
-    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack}
+theorem start_ip {R MB : Usize} {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
+    {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack R MB}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀)) :
-    ∃ ip0, StartIp medium address mtu loopback sources st₀ ip0 := by
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀)) :
+    ∃ ip0 limits, StartIp medium address mtu loopback sources st₀ ip0 limits := by
   unfold NetTopCore.netStackNew at created
   obtain ⟨made, create, finish⟩ := Library.bind_ok_inv created
   cases made with
