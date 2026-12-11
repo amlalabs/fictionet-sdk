@@ -1,4 +1,7 @@
 import NetProofs.Lemmas.Configured.Defs
+import StackProofs.Effect.Stack.Configure
+import LinkLayer.Inv.State.Memory
+import Library
 
 /-! # One accepted `Stack::configure`, call by call
 
@@ -19,8 +22,8 @@ namespace NetConfigured
 /-- The calls of one accepted `Stack::configure`, by name. -/
 structure ConfigureRun {R MB : Usize} (st₀ : Stack R MB) (addrs4 : Std.Array Cidr4 8#usize) (n4 : Usize)
     (addrs6 : Std.Array Cidr6 8#usize) (n6 : Usize) (routing : Routing) (st : Stack R MB)
-    (len4 len6 : Usize) (l1 : NetTopCore.ArrayLink) (host : StackHost R MB) (l2 : NetTopCore.ArrayLink)
-    (bcasts : Std.Array U32 4#usize) (count : Usize) (s2 : Slice U32) (l3 l4 l5 : NetTopCore.ArrayLink)
+    (len4 len6 : Usize) (l1 : LinkLayerState.ArrayLink) (host : StackHost R MB) (l2 : LinkLayerState.ArrayLink)
+    (bcasts : Std.Array U32 4#usize) (count : Usize) (s2 : Slice U32) (l3 l4 l5 : LinkLayerState.ArrayLink)
     (host1 : StackHost R MB) (i45 : StackEffect.StackIp R MB) (self1 self2 : Stack R MB) : Prop where
   count4 : address_count n4 = ok len4
   count6 : address_count n6 = ok len6
@@ -34,7 +37,7 @@ structure ConfigureRun {R MB : Usize} (st₀ : Stack R MB) (addrs4 : Std.Array C
     (Std.Array.repeat 4#usize 0#u32) 0#usize 0#usize = ok (host, l2, bcasts, count)
   bslice : core.array.Array.index (core.ops.index.IndexSlice
     (core.slice.index.SliceIndexRangeToUsizeSlice U32)) bcasts { «end» := count } = ok s2
-  broadcasts : fictionet_layer_link.Link.set_ipv4_broadcasts NetTopCore.LinkMem l2 s2 = ok l3
+  broadcasts : fictionet_layer_link.Link.set_ipv4_broadcasts LinkLayerState.Mem l2 s2 = ok l3
   loop2 : Stack.configure_loop2 addrs6 st₀.last_now len6 l3 0#usize = ok l4
   loop3 : Stack.configure_loop3 addrs6 st₀.last_now len6 l4 0#usize = ok (l5.medium,
     l5.receive_limit, l5.device_mtu, l5.address, l5.addresses, l5.addresses_len, l5.ipv4_broadcasts,
