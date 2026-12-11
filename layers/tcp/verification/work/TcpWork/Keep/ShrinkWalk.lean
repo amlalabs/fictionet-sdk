@@ -69,7 +69,8 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
       let k := if (swBind? lhs).isSome then "bind" else if br then "branch"
         else if lhs.isAppOfArity ``Aeneas.Std.Result.ok 2 then "ok" else if lhs.isLet then "let"
         else s!"call {lhs.getAppFn.constName?}"
-      IO.eprintln s!"sw step {n} goals {(← getGoals).length} {k} hb {← IO.getNumHeartbeats}"
+      let txt := (toString (← ppExpr lhs)).take 400
+      IO.eprintln s!"sw step {n} goals {(← getGoals).length} {k} hb {← IO.getNumHeartbeats} name {d.userName}: {txt}"
     if let some (m, α) := swBind? lhs then
       let part := mkIdent (Name.mkSimple s!"sw_c{n}p")
       let v := mkIdent (Name.mkSimple s!"sw_v{n}")
