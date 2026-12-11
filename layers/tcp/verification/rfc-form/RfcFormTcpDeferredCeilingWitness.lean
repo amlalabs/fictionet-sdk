@@ -40,7 +40,7 @@ theorem deferred_crossing_makes_nothing_down
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h)
     (k' : Kept (form Message cfgOf secret tolPpm cfg cookies) rd (l ++ es) (h ++ [Machines.Calls.Ev.deferred t])) :
     es.flatMap CallsEv.down = [] := by
-  have hd : Machines.Calls.downs (h ++ [Machines.Calls.Ev.deferred t]) = downs h := by simp [Machines.Calls.downs]
+  have hd : Machines.Calls.downs (h ++ [Machines.Calls.Ev.deferred t]) = Machines.Calls.downs h := by simp [Machines.Calls.downs]
   have before : (Machines.Calls.downs h).length = (l.flatMap CallsEv.down).length := k.down.length_eq
   have after : (Machines.Calls.downs (h ++ [Machines.Calls.Ev.deferred t])).length =
       ((l ++ es).flatMap CallsEv.down).length := k'.down.length_eq
