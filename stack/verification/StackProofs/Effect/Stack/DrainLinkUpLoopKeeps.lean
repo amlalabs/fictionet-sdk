@@ -1,3 +1,4 @@
+import StackProofs.Lemmas.StackMemory
 import FictionetStack.Groups.Stack_drain_link_up_loop
 import CoreProofs.Lemmas.Loop.Admissible
 import Library
@@ -17,7 +18,7 @@ namespace StackEffect
 
 /-- A property of the link that every `pull(now)` keeps holds of the link
 `drain_link_up_loop` answers. -/
-theorem drain_link_up_loop_keeps (now : U64)
+theorem drain_link_up_loop_keeps {R MB : Usize} (now : U64)
     (P : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array U32 4#usize)
       (Array fictionet_layer_link.Neighbour 8#usize) (Array fictionet_layer_link.nd.Own 4#usize)
       (Array fictionet_layer_link.nd.Neighbour6 8#usize) (Array fictionet_layer_link.nd.Router6 2#usize)
@@ -27,11 +28,11 @@ theorem drain_link_up_loop_keeps (now : U64)
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         l now = ok (p, l') → P l') :
-    ∀ l i b done (res : _ × _ × Bool), Stack.drain_link_up_loop l i b now done = ok res →
+    ∀ l (i : StackIp R MB) b done (res : _ × StackIp R MB × Bool), Stack.drain_link_up_loop l i b now done = ok res →
       P l → P res.1 := by
-  apply Stack.drain_link_up_loop.fixpoint_induct
-    (motive := fun f => ∀ l i b done (res : _ × _ × Bool), f l i b done = ok res → P l → P res.1)
-  · exact Loop.answers_admissible4 (fun l _ _ _ (res : _ × _ × Bool) => P l → P res.1)
+  apply Stack.drain_link_up_loop.fixpoint_induct (R := R) (MB := MB)
+    (motive := fun f => ∀ l (i : StackIp R MB) b done (res : _ × StackIp R MB × Bool), f l i b done = ok res → P l → P res.1)
+  · exact Loop.answers_admissible4 (fun l _ _ _ (res : _ × StackIp R MB × Bool) => P l → P res.1)
   · intro f ih l i b done res run held
     dsimp only at run
     split at run
