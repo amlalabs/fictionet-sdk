@@ -138,10 +138,10 @@ public import FictionetLayerIp.Groups.reasm_UNKNOWN
 public import FictionetLayerIp.Groups.reasm_Slot_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.memory_Arenas
+public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
-public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4

@@ -3,11 +3,14 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.memory_Layout
+public import FictionetLayerIp.Groups.LENGTH_MAX
+public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.memory_Arenas
+public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -71,6 +74,32 @@ def memory.layout (limits : memory.Limits) : Result memory.Layout := do
       path_mtu_entries := limits.path_mtu_entries
     }
 
+/-- [fictionet_layer_ip::memory::reassembles]:
+    Source: 'layers/ip/src/memory.rs'
+    Visibility: public -/
+def memory.reassembles
+  (limits : memory.Limits) (mtu : Std.Usize) : Result Bool := do
+  let l ← memory.layout limits
+  let i ← l.data_max + v4.HEADER
+  let i1 ← memory.emtu_r mtu
+  ok ((limits.slots != 0#usize) && (i >= i1))
+
+/-- [fictionet_layer_ip::memory::limits_valid]:
+    Source: 'layers/ip/src/memory.rs'
+    Visibility: public -/
+def memory.limits_valid
+  (limits : memory.Limits) (mtu : Std.Usize) : Result Bool := do
+  if mtu > LENGTH_MAX
+  then ok false
+  else
+    let i ← core.num.Usize.MAX / 2#usize
+    if (limits.messages = 0#usize) || (limits.messages > i)
+    then ok false
+    else
+      if (limits.message_bytes < mtu) || (limits.message_bytes > LENGTH_MAX)
+      then ok false
+      else memory.reassembles limits mtu
+
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::new]:
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -90,30 +119,37 @@ def Ip.new
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  let need ← memory.layout limits
-  let b ← memory.Arenas.fit memoryMemoryInst arenas need
+  let b ← memory.limits_valid limits config.mtu
   if b
   then
-    let owed ←
-      icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes need
-    let host ←
-      Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
-        arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
-    let r ←
-      reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots need
-    ok (some
-      {
-        host :=
-          {
-            host
-              with
-              path_mtu_entries := need.path_mtu_entries,
-              address_limits := (need.addresses4, need.addresses6),
-              route_limits := (need.routes4, need.routes6)
-          },
-        reasm := r,
-        deferred_at := core.num.U64.MAX
-      })
+    let need ← memory.layout limits
+    let b1 ← memory.Arenas.fit memoryMemoryInst arenas need
+    if b1
+    then
+      let owed ←
+        icmp.Icmp.new memoryMemoryInst arenas.messages arenas.message_bytes
+          need
+      let host ←
+        Host.new memoryMemoryInst config arenas.addresses4 arenas.addresses6
+          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4,
+          arenas.path_mtu6)
+      let r ←
+        reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots
+          need
+      ok (some
+        {
+          host :=
+            {
+              host
+                with
+                path_mtu_entries := need.path_mtu_entries,
+                address_limits := (need.addresses4, need.addresses6),
+                route_limits := (need.routes4, need.routes6)
+            },
+          reasm := r,
+          deferred_at := core.num.U64.MAX
+        })
+    else ok none
   else ok none
 
 end fictionet_layer_ip

@@ -4,7 +4,6 @@ public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIpCounted.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIpCounted.Ip_configured
 public import FictionetLayerIpCounted.memory_Limits
-public import FictionetLayerIpCounted.memory_emtu_r
 public import FictionetLayerIpCounted.mld_ALL_NODES
 public import FictionetLayerIpCounted.multicast_is_reportable_group4
 public import CoreProofs.Lemmas.CountedBound
@@ -176,42 +175,33 @@ def Ip.build
     if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
     then _root_.Counted.C.pure none
     else
-      let i3 ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
-      if (limits.messages = 0#usize) || (limits.messages > i3)
-      then _root_.Counted.C.pure none
-      else
-        if (limits.message_bytes < config.mtu) || (limits.message_bytes >
-          LENGTH_MAX)
+      let b1 ← memory.limits_valid limits config.mtu
+      if b1
+      then
+        if config.any_ip
         then _root_.Counted.C.pure none
         else
-          let b1 ← memory.reassembles limits config.mtu
-          if b1
+          let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
+          if b2
           then
-            if config.any_ip
-            then _root_.Counted.C.pure none
-            else
-              let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
-              if b2
-              then
-                let o ← Ip.new memoryMemoryInst config limits arenas
-                match o with
-                | none => _root_.Counted.C.pure none
-                | some ip =>
-                  let (ip1, ok1) ←
-                    Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
-                  let (ip2, ok2) ←
-                    Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
-                  let (ip3, ok3) ←
-                    Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
-                  let (ip4, ok4) ←
-                    Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
-                  if ok4
-                  then
-                    let ip5 ← Ip.configured memoryMemoryInst ip4
-                    _root_.Counted.C.pure (some ip5)
-                  else _root_.Counted.C.pure none
+            let o ← Ip.new memoryMemoryInst config limits arenas
+            match o with
+            | none => _root_.Counted.C.pure none
+            | some ip =>
+              let (ip1, ok1) ←
+                Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
+              let (ip2, ok2) ←
+                Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
+              let (ip3, ok3) ←
+                Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
+              let (ip4, ok4) ←
+                Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
+              if ok4
+              then let ip5 ← Ip.configured memoryMemoryInst ip4
+                   _root_.Counted.C.pure (some ip5)
               else _root_.Counted.C.pure none
           else _root_.Counted.C.pure none
+      else _root_.Counted.C.pure none
 
 theorem Ip.build_loop0.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -524,7 +514,7 @@ theorem Ip.build.up
   (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) (groups4 : Slice Std.U32)
   (groups6 : Slice Std.U128)  :
     Up (fictionet_layer_ip.Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6) (Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6) := by
-  have := @fictionet_layer_ip.Counted.memory.reassembles.up
+  have := @fictionet_layer_ip.Counted.memory.limits_valid.up
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.up
   have := @fictionet_layer_ip.Counted.Ip.new.up
   have := @fictionet_layer_ip.Counted.Ip.build_loop0.up
@@ -550,7 +540,7 @@ theorem Ip.build.down
   (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) (groups4 : Slice Std.U32)
   (groups6 : Slice Std.U128)  :
     Down (fictionet_layer_ip.Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6) (Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6) := by
-  have := @fictionet_layer_ip.Counted.memory.reassembles.down
+  have := @fictionet_layer_ip.Counted.memory.limits_valid.down
   have := @fictionet_layer_ip.Counted.Ip.addrs_valid.down
   have := @fictionet_layer_ip.Counted.Ip.new.down
   have := @fictionet_layer_ip.Counted.Ip.build_loop0.down

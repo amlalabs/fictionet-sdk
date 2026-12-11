@@ -14,7 +14,6 @@ public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.icmp_QUEUE
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.memory_data_in
-public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_SLOTS
@@ -57,35 +56,31 @@ def ip_layer
   let i ← MB / fictionet_layer_ip.icmp.QUEUE
   let i1 ← fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS
   let limits ← fictionet_layer_ip.memory.Limits.new i i1
-  let b ← fictionet_layer_ip.memory.reassembles limits mtu
-  if (¬ b) || (limits.message_bytes < mtu)
-  then ok none
-  else
-    let a := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
-    let a1 := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
-    let a2 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
-    let a3 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
-    let a4 := Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-    let a5 := Array.repeat R 0#u8
-    let a6 := Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
-    let a7 := Array.repeat MB 0#u8
-    let a8 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
-    let a9 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
-    let c ← fictionet_layer_ip.Config.new mtu
-    fictionet_layer_ip.Ip.new
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) c limits
-      {
-        addresses4 := a,
-        addresses6 := a1,
-        routes4 := a2,
-        routes6 := a3,
-        slots := a4,
-        reassembly := a5,
-        messages := a6,
-        message_bytes := a7,
-        path_mtu4 := a8,
-        path_mtu6 := a9
-      }
+  let a := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
+  let a1 := Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
+  let a2 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
+  let a3 := Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
+  let a4 := Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
+  let a5 := Array.repeat R 0#u8
+  let a6 := Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
+  let a7 := Array.repeat MB 0#u8
+  let a8 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
+  let a9 := Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6
+  let c ← fictionet_layer_ip.Config.new mtu
+  fictionet_layer_ip.Ip.new
+    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+    R MB) c limits
+    {
+      addresses4 := a,
+      addresses6 := a1,
+      routes4 := a2,
+      routes6 := a3,
+      slots := a4,
+      reassembly := a5,
+      messages := a6,
+      message_bytes := a7,
+      path_mtu4 := a8,
+      path_mtu6 := a9
+    }
 
 end fictionet_stack
