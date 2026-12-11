@@ -1,5 +1,7 @@
 import FictionetStack.Groups.Stack_configure_loop0
 import StackProofs.Lemmas.EffectSupport
+import IpLayer.Effect.New
+import IpLayer.Lemmas.LimitsValid
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
@@ -50,18 +52,22 @@ theorem ip_layer_some_limits {R MB mtu : Usize} {ip : StackIp R MB}
   obtain ⟨data, hdata, run⟩ := run
   rw [StackDifftest.do_eq_ok_iff] at run
   obtain ⟨limits, hlimits, run⟩ := run
+  simp only at run
   rw [StackDifftest.do_eq_ok_iff] at run
-  obtain ⟨fits, hfits, run⟩ := run
-  cases fits with
-  | false => simp at run
-  | true =>
-    by_cases h : limits.message_bytes < mtu
-    · simp [h] at run
-    · simp [h] at run
-      rw [StackDifftest.do_eq_ok_iff] at run
-      obtain ⟨config, hconfig, run⟩ := run
-      exact ⟨message, data, limits, config, hmessage, hdata, hlimits, hfits, h, hconfig,
-        by simpa [stackIpArenas, stackMem] using run⟩
+  obtain ⟨config, hconfig, run⟩ := run
+  have hnew : fictionet_layer_ip.Ip.new (stackMem R MB) config limits (stackIpArenas R MB) =
+      ok (some ip) := by simpa [stackIpArenas, stackMem] using run
+  have hmtu : config.mtu = mtu := by
+    unfold fictionet_layer_ip.Config.new at hconfig
+    obtain rfl := Result.ok_injective hconfig
+    rfl
+  cases IpEffect.ip_new_to_run _ _ _ _ _ hnew with
+  | created valid =>
+    rw [hmtu] at valid
+    obtain ⟨_, _, _, lok⟩ := IpLayerLimitsValid.limits_valid_true.mp valid
+    have hlo := lok.msgBytesLo
+    exact ⟨message, data, limits, config, hmessage, hdata, hlimits, lok.reassemblesCall,
+      by scalar_tac, hconfig, hnew⟩
 
 theorem new_eq
   (R MB : Usize)

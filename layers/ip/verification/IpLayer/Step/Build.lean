@@ -148,8 +148,9 @@ theorem ip_build_spec
   have newRun := (IpEffect.ip_new_effect mem config limits arenas (some ip0)).mp new
   generalize hmade : (some ip0 : Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) = made at newRun
   cases newRun with
-  | unfit _ _ => cases hmade
-  | @created need owed hostState reasmState ip layoutCall fit icmpNew hostNew reasmNew hostEq
+  | invalid _ => cases hmade
+  | unfit _ _ _ => cases hmade
+  | @created need owed hostState reasmState ip _ layoutCall fit icmpNew hostNew reasmNew hostEq
       reasmEq =>
   have hip : ip0 = ip := Option.some.inj hmade
   rw [← hip] at hostEq reasmEq

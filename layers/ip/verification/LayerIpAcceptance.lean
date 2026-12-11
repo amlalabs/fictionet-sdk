@@ -294,17 +294,13 @@ theorem ip_starts_net_default :
     (Usize.div_spec (x := core.num.Usize.MAX) (y := 2#usize) (by decide))
   have hmaxSz : core.num.Usize.MAX.val = Usize.max := by
     unfold core.num.Usize.MAX; simp only [UScalar.ofNatCore_val_eq]
-  have hmsg_ok : ((hostLimits.messages = 0#usize) || (hostLimits.messages > halfSz)) = false := by
+  have hmsgLe : hostLimits.messages ≤ halfSz := by
     have h4g : 4294967295 ≤ Usize.max := by scalar_tac
     have h2v : (2#usize).val = 2 := rfl
     have hle2 : 2 ≤ halfSz.val := by rw [hhalfSzv, hmaxSz, h2v]; omega
     have hm2v : hostLimits.messages.val = 2 := rfl
-    have hgt : ¬ (hostLimits.messages > halfSz) := by
-      intro h; have : halfSz.val < hostLimits.messages.val := h; omega
-    simp only [hgt, decide_false, Bool.or_false]; unfold hostLimits; decide
-  rw [hhalfSz, bind_ok]; simp only [hmsg_ok, Bool.false_eq_true, ↓reduceIte]
-  have hmb_ok : ((hostLimits.message_bytes < hostCfg.mtu) || (hostLimits.message_bytes > LENGTH_MAX)) = false := by
-    unfold hostLimits hostCfg LENGTH_MAX; decide
+    show hostLimits.messages.val ≤ halfSz.val
+    omega
   have hany_f : hostCfg.any_ip = false := rfl
   let need : memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 4#usize, routes6 := 4#usize,
@@ -349,22 +345,21 @@ theorem ip_starts_net_default :
         messagesEq := rfl
         messageBytesEq := rfl
         pathMtuEntriesEq := rfl }⟩
-  have hgt576 : hostCfg.mtu > 576#usize := by unfold hostCfg; decide
   have hhdr20 : v4.HEADER = 20#usize := by unfold v4.HEADER fictionet_proto_ip.ipv4.HEADER_MIN; rfl
   have hadd1284 : (1264#usize : Usize) + 20#usize = ok 1284#usize := by
     obtain ⟨x, hx, hxv⟩ := IpLayerWire.ok_of_spec (Usize.add_spec (x := 1264#usize) (y := 20#usize) (by scalar_tac))
     rw [hx]; congr 1; exact UScalar.eq_of_val_eq (by rw [hxv]; rfl)
-  have hchk : (decide (hostLimits.slots = 0#usize) || decide ((1284#usize : Usize) < hostCfg.mtu)) = false := by
-    unfold hostLimits hostCfg; decide
   have hadd1284' : need.data_max + 20#usize = ok 1284#usize := hadd1284
-  have hre : memory.reassembles hostLimits hostCfg.mtu = ok true := by
-    have hemtu : memory.emtu_r hostCfg.mtu = ok hostCfg.mtu := by
-      rw [IpLayerReassembles.emtu_r_eq]; simp only [hgt576, ↓reduceIte]
-    rw [IpLayerReassembles.reassembles_of_layout hlay (by rw [hhdr20]; exact hadd1284') hemtu,
-      IpLayerReassembles.reassembles_bool, hchk]
-    rfl
-  simp only [hre, bind_ok, ↓reduceIte]
-  simp only [hmb_ok, hany_f, Bool.false_eq_true, ↓reduceIte, host_addrs_valid, bind_ok]
+  have hlv : memory.limits_valid hostLimits hostCfg.mtu = ok true := by
+    have hmtuV : hostCfg.mtu.val = 1280 := by unfold hostCfg; rfl
+    have hfits : (IpEffect.buildEmtuR hostCfg.mtu).val ≤ (1284#usize : Usize).val := by
+      rw [IpEffect.buildEmtuR_val, hmtuV]; decide
+    exact IpEffect.limits_valid_of_fields (by unfold hostCfg LENGTH_MAX; decide) hhalfSz
+      (by unfold hostLimits; decide) hmsgLe (by unfold hostLimits hostCfg; decide)
+      (by unfold hostLimits LENGTH_MAX; decide) hlay (by rw [hhdr20]; exact hadd1284') (by unfold hostLimits; decide)
+      hfits
+  rw [hlv, bind_ok]
+  simp only [↓reduceIte, hany_f, Bool.false_eq_true, host_addrs_valid, bind_ok]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧
       ip0.host.config = hostCfg ∧
@@ -426,6 +421,8 @@ theorem ip_starts_net_default :
       exact ⟨r0, hr0⟩
     obtain ⟨r0, hr0⟩ := hreasm
     rw [IpEffect.ip_new_eq]
+    rw [hlv, bind_ok]
+    simp only [↓reduceIte]
     rw [hlay, bind_ok, hfit, bind_ok]
     simp only [↓reduceIte]
     rw [howed, bind_ok, hh0, bind_ok, hr0, bind_ok]

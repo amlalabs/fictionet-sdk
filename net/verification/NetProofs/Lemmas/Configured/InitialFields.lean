@@ -33,7 +33,7 @@ theorem ip_new_initial_fields {R MB : Usize} {limits : fictionet_layer_ip.memory
     ip.host.last4 = (0#u32, none) ∧ ip.host.last4_until = core.num.U64.MAX ∧
     ip.host.last6 = (0#u128, 0#u128, none) ∧ ip.host.last6_until = core.num.U64.MAX := by
   cases (IpEffect.ip_new_effect (StackEffect.stackMem R MB) _ _ _ _).mp hnew with
-  | created _ _ icmpNew hostNew _ hostEq _ =>
+  | created _ _ _ icmpNew hostNew _ hostEq _ =>
     obtain ⟨_, host⟩ := (IpEffect.host_new_effect (StackEffect.stackMem R MB) _ _ _ _ _ _ _ _).mp hostNew
     obtain ⟨_, owed⟩ := (IpEffect.icmp_new_effect (StackEffect.stackMem R MB) _ _ _ _).mp icmpNew
     rw [hostEq, host.outEq]

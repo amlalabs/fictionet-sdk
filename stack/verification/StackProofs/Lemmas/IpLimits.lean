@@ -40,6 +40,23 @@ theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.Stac
   refine ⟨limits, config, ?_, post⟩
   simp only [configuredIpLimits, hmessage, Std.bind_ok, hdata, hlimits]
 
+/-- A successful IP constructor passed `limits_valid` on its computed limits
+and the link's MTU: the check `Ip::build` makes. -/
+theorem configuredIpLimits_valid_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
+    (run : ip_layer R MB mtu = ok (some ip)) :
+    ∃ limits,
+      configuredIpLimits R MB = ok limits ∧
+      fictionet_layer_ip.memory.limits_valid limits mtu = ok true := by
+  obtain ⟨limits, config, computed, _, _, configured, created⟩ := configuredIpLimits_of_ip_layer run
+  have hmtu : config.mtu = mtu := by
+    unfold fictionet_layer_ip.Config.new at configured
+    obtain rfl := Result.ok_injective configured
+    rfl
+  cases IpEffect.ip_new_to_run _ _ _ _ _ created with
+  | created valid =>
+    rw [hmtu] at valid
+    exact ⟨limits, computed, valid⟩
+
 /-- A successful constructor reads back its computed layout and stores its
 configuration and table limits in the host. -/
 theorem configuredIpLayout_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
@@ -58,7 +75,7 @@ theorem configuredIpLayout_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.Stac
     refine match IpEffect.ip_new_to_run (StackEffect.stackMem R MB) config limits
       (StackEffect.stackIpArenas R MB) (some ip) created with
     | .created (layout := layout) (owed := owed) (hostState := host)
-        layoutCall _ _ newHost _ hostEq _ _ => ?_
+        _ layoutCall _ _ newHost _ hostEq _ _ => ?_
     let arenas := StackEffect.stackIpArenas R MB
     obtain ⟨witness, hostRun⟩ := IpEffect.host_new_to_run (StackEffect.stackMem R MB) config
       arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed

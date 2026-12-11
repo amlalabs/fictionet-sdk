@@ -3,8 +3,11 @@ import CodecMeaning
 
 /-! # `Ip::new`, the one place proofs read it
 
-`new` sizes the arenas from the limits with `memory.layout` and checks them
-with `memory.Arenas.fit`. When they are too small it answers `none`;
+`new` first checks the limits against the configured MTU with
+`memory.limits_valid`, the check `Ip::build` makes, and answers `none` when
+they do not suit it. It then sizes the arenas from the limits with
+`memory.layout` and checks them with `memory.Arenas.fit`. When they are too
+small it answers `none`;
 otherwise it makes the ICMP ring (`icmp.Icmp.new`), the host (`Host.new`)
 and the reassembly table (`reasm.Reassembly.new`) and answers the layer
 holding the host and the table.
@@ -25,20 +28,23 @@ theorem ip_new_eq
     (config : Config) (limits : memory.Limits)
     (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Ip.new mem config limits arenas = (do
-      let need ← memory.layout limits
-      let fits ← memory.Arenas.fit mem arenas need
-      if fits then
-        let owed ← icmp.Icmp.new mem arenas.messages arenas.message_bytes need
-        let host ← Host.new mem config arenas.addresses4 arenas.addresses6
-          arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
-        let reasm ← reasm.Reassembly.new mem arenas.reassembly arenas.slots need
-        ok (some {
-          host := { host with
-            path_mtu_entries := need.path_mtu_entries
-            address_limits := (need.addresses4, need.addresses6)
-            route_limits := (need.routes4, need.routes6) }
-          reasm
-          deferred_at := core.num.U64.MAX })
+      let valid ← memory.limits_valid limits config.mtu
+      if valid then
+        let need ← memory.layout limits
+        let fits ← memory.Arenas.fit mem arenas need
+        if fits then
+          let owed ← icmp.Icmp.new mem arenas.messages arenas.message_bytes need
+          let host ← Host.new mem config arenas.addresses4 arenas.addresses6
+            arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
+          let reasm ← reasm.Reassembly.new mem arenas.reassembly arenas.slots need
+          ok (some {
+            host := { host with
+              path_mtu_entries := need.path_mtu_entries
+              address_limits := (need.addresses4, need.addresses6)
+              route_limits := (need.routes4, need.routes6) }
+            reasm
+            deferred_at := core.num.U64.MAX })
+        else ok none
       else ok none) := by
   unfold Ip.new
   rfl
@@ -50,8 +56,12 @@ inductive IpNewRun
     (config : Config) (limits : memory.Limits)
     (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
     Option (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) → Prop
+  /-- The limits do not suit the configured MTU. -/
+  | invalid (bad : memory.limits_valid limits config.mtu = ok false) :
+      IpNewRun mem config limits arenas none
   /-- The arenas are too small for the layout. -/
   | unfit {layout : memory.Layout}
+      (valid : memory.limits_valid limits config.mtu = ok true)
       (layoutCall : memory.layout limits = ok layout)
       (fit : memory.Arenas.fit mem arenas layout = ok false) :
       IpNewRun mem config limits arenas none
@@ -61,6 +71,7 @@ inductive IpNewRun
       {hostState : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {reasmState : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
       {ip : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+      (valid : memory.limits_valid limits config.mtu = ok true)
       (layoutCall : memory.layout limits = ok layout)
       (fit : memory.Arenas.fit mem arenas layout = ok true)
       (icmpNew : icmp.Icmp.new mem arenas.messages arenas.message_bytes layout = ok owed)
@@ -84,20 +95,28 @@ theorem ip_new_to_run
     (h : Ip.new mem config limits arenas = ok res) :
     IpNewRun mem config limits arenas res := by
   rw [ip_new_eq] at h
+  obtain ⟨valid, hvalid, h⟩ := CodecMeaning.bind_eq_ok h
+  cases valid with
+  | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
+    subst h
+    exact .invalid hvalid
+  | true =>
+  simp only [↓reduceIte] at h
   obtain ⟨layout, hlay, h⟩ := CodecMeaning.bind_eq_ok h
   obtain ⟨fit, hfit, h⟩ := CodecMeaning.bind_eq_ok h
   cases fit with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at h
     subst h
-    exact .unfit hlay hfit
+    exact .unfit hvalid hlay hfit
   | true =>
     simp only [↓reduceIte] at h
     obtain ⟨owed, howed, h⟩ := CodecMeaning.bind_eq_ok h
     obtain ⟨hostState, hhost, h⟩ := CodecMeaning.bind_eq_ok h
     obtain ⟨reasmState, hreasm, h⟩ := CodecMeaning.bind_eq_ok h
     obtain rfl := Result.ok_injective h
-    exact .created hlay hfit howed hhost hreasm rfl rfl rfl
+    exact .created hvalid hlay hfit howed hhost hreasm rfl rfl rfl
 
 theorem ip_new_of_run
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -109,10 +128,12 @@ theorem ip_new_of_run
     Ip.new mem config limits arenas = ok res := by
   rw [ip_new_eq]
   cases r with
-  | unfit hlay hfit =>
-    simp [hlay, hfit]
-  | @created layout owed hostState reasmState ip hlay hfit howed hhost hreasm hh hr hd =>
-    simp only [hlay, hfit, ↓reduceIte, howed, hhost, hreasm, Std.bind_ok,
+  | invalid hbad =>
+    simp [hbad]
+  | unfit hvalid hlay hfit =>
+    simp [hvalid, hlay, hfit]
+  | @created layout owed hostState reasmState ip hvalid hlay hfit howed hhost hreasm hh hr hd =>
+    simp only [hvalid, hlay, hfit, ↓reduceIte, howed, hhost, hreasm, Std.bind_ok,
       ok.injEq, Option.some.injEq]
     cases ip
     dsimp only at hh hr hd

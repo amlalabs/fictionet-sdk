@@ -171,7 +171,7 @@ theorem ip_of_run {R MB : Usize} {limits : fictionet_layer_ip.memory.Limits}
   /- The checks -/
   obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout limits = ok lay := by
     cases (IpEffect.ip_new_effect (NetTopCore.IpMem R MB) _ _ _ _).mp newB' with
-    | created layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
+    | created _ layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
   obtain ⟨cw, checks⟩ := build_checks loopback routing.gateway4 routing.gateway6 s6 mtuLo
     (fun he => by
       rw [hs6v] at he
