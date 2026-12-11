@@ -42,7 +42,6 @@ theorem advance_una_K_le (R F : Nat) :
     fictionet_layer_tcp.Counted.arrive.Conn.advance_una.K 0 R F 0 ≤ advanceUnaBound R F := by
   unfold advanceUnaBound
   explore_unfold
-  try cost_norm
   scalar_tac
 
 variable {M Bf Rn Rw Ow : Type}
@@ -68,10 +67,10 @@ theorem arrive_row_work (mem : memory.Memory M Bf Rn Rw Ow) (R E F S V L : Nat) 
       (by have := advance_una_K_le R F; unfold arriveRowStepsBound; omega)
   accept row mss ws sp seg ends now mtu _ :=
     (fictionet_layer_tcp.Counted.user.Conn.accept_syn_with_mtu.work _ _ _ _ row mss ws sp seg
-      ends now mtu 0 0 0 0).mono (by unfold arriveRowStepsBound; explore_unfold; (try cost_norm); scalar_tac)
+      ends now mtu 0 0 0 0).mono (by unfold arriveRowStepsBound; explore_unfold; scalar_tac)
   seat row iss _ :=
     (fictionet_layer_tcp.Counted.user.Conn.seat_iss.work _ _ _ _ row iss).mono
-      (by unfold arriveRowStepsBound; explore_unfold; (try cost_norm); scalar_tac)
+      (by unfold arriveRowStepsBound; cost_norm; scalar_tac)
   tick_keeps row now row' h hr := by
     obtain ⟨c, hc⟩ := (fictionet_layer_tcp.Counted.output.Conn.tick.erase _ _ _ _ row now row').mp hr
     exact h.of_grows (fictionet_layer_tcp.Counted.output.Conn.tick.keeps _ _ _ _ row now row' c hc)
