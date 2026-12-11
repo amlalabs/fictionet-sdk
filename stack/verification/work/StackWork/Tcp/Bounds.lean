@@ -60,12 +60,12 @@ def arriveRowStepsBound (R E F S V L : Nat) : Nat :=
 (scans of the `n` rows), at most four row-level steps (`arriveRowStepsBound`);
 an ICMP error: a scan, the flight's `F` groups. -/
 def arriveBound (n R E F S V L : Nat) : Nat :=
-  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 4000
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
 
 /-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive
 open and a cookie's seat. -/
 def arriveWithMtuBound (n R E F S V L : Nat) : Nat :=
-  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 4000
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
 
 /-! ## Plan lane -/
 

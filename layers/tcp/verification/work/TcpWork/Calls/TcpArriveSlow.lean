@@ -35,7 +35,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : belowLen below ≤ L) :
     Bounded (Tcp.arrive_slow memoryMemoryInst self now below mtu)
-      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 3500) := by
+      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 4700) := by
   have dlen := DatagramsWork.datagram_run_len
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
   cases below with

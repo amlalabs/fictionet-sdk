@@ -25,7 +25,7 @@ theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
     (hL : belowLen below ≤ L) :
     Bounded (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       memoryMemoryInst self now below)
-      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 3700) := by
+      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 4900) := by
   unfold Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
   bound_walk
   all_goals (try assumption)

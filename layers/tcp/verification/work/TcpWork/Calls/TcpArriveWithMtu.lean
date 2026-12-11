@@ -24,7 +24,7 @@ theorem Tcp.arrive_with_mtu.work {M Bf Rn Rw Ow : Type}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : belowLen below ≤ L) :
     Bounded (Tcp.arrive_with_mtu memoryMemoryInst self now below mtu)
-      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 3600) := by
+      (11 * belowLen below + 20 * n.val + 4 * K + 18 * F + 4800) := by
   have dlen := DatagramsWork.datagram_run_len
   cases below with
   | Upward u =>

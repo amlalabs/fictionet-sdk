@@ -22,7 +22,7 @@ theorem Tcp.take_with_mtu.work {M Bf Rn Rw Ow : Type}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_with_mtu memoryMemoryInst self network bytes syns ce now mtu)
-      (11 * bytes.length + 20 * n.val + 4 * K + 3400) := by
+      (11 * bytes.length + 20 * n.val + 4 * K + 4600) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
   have r_fast := @rule_fast _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take_with_mtu

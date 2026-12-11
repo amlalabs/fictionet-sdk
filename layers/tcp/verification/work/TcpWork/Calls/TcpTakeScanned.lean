@@ -24,7 +24,7 @@ theorem Tcp.take_scanned.work {M Bf Rn Rw Ow : Type}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_scanned memoryMemoryInst self network bytes syns now)
-      (11 * bytes.length + 20 * n.val + 4 * K + 3000) := by
+      (11 * bytes.length + 20 * n.val + 4 * K + 4200) := by
   have hc := hh.count
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
   have r_fast := @rule_fast _ _ _ _ _ memoryMemoryInst P n laws

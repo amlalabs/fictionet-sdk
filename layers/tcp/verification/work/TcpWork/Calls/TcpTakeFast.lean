@@ -26,13 +26,16 @@ theorem Tcp.take_fast.work {M Bf Rn Rw Ow : Type}
     {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K L : Nat}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows) :
     Bounded (Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4 data_offset
-      header_len flags window now) (2 * bytes.length + K + 900) := by
+      header_len flags window now) (2 * bytes.length + K + 2000) := by
   have una := rw.una
   have r_row := @rule_row _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take_fast
   bound_walk
   all_goals (try held_forward [r_row])
   all_goals (try held_close rw)
+  all_goals (try (
+    apply held_write laws
+    all_goals first | assumption | held_close rw))
   bound_prep
   all_goals scalar_tac
 

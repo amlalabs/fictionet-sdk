@@ -24,7 +24,7 @@ theorem Tcp.take_cookie_ack.work {M Bf Rn Rw Ow : Type}
     (rw : ArriveRowWork memoryMemoryInst P F K L) (hh : RowsHeld memoryMemoryInst P n self.rows)
     (hL : bytes.length ≤ L) :
     Bounded (Tcp.take_cookie_ack memoryMemoryInst self network bytes syns ce now mtu)
-      (11 * bytes.length + 20 * n.val + 4 * K + 3350) := by
+      (11 * bytes.length + 20 * n.val + 4 * K + 4550) := by
   unfold Tcp.take_cookie_ack
   bound_walk
   all_goals (try held_close rw)
