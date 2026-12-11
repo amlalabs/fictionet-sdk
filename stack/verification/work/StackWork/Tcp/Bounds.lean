@@ -15,6 +15,14 @@ per octet copied. -/
 
 namespace StackWork.Tcp
 
+/-! ## Arrive-host lane -/
+
+/-- `arrive`: the segment decoded (`L` octets), its row found (three scans of the `n` rows), the
+row-level steps (`K` each, four at most); an ICMP error: a scan, the flight's `F` groups. -/
+def arriveBound (n F L K : Nat) : Nat := 20 * n + 12 * L + 4 * K + 18 * F + 4000
+
+/-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive open. -/
+def arriveWithMtuBound (n F L K : Nat) : Nat := 20 * n + 12 * L + 4 * K + 18 * F + 4000
 /-! ## Plan lane -/
 
 /-- The calls that do nothing but answer: `header`, `want`, `wrap`, `release`,
