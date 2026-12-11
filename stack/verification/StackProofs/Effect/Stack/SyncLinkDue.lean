@@ -7,7 +7,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem sync_link_due_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem sync_link_due_eq (self : Stack R MB) :
     Stack.sync_link_due self = (
   do
     if self.link.due < self.link.arp_due

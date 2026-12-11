@@ -11,8 +11,10 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 theorem clamped_now_eq
-  (self : Stack) (raw_now_ms : Std.U64) :
+  (self : Stack R MB) (raw_now_ms : Std.U64) :
     Stack.clamped_now self raw_now_ms = (
   do
     if raw_now_ms < self.last_now
