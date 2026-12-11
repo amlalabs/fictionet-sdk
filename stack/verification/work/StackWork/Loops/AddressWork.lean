@@ -53,14 +53,14 @@ theorem select_source4_loop_rounds_le (addrs : Slice fictionet_layer_ip.Cidr4)
       bound_done
     · bound_done
 
-abbrev AddressHost := fictionet_layer_ip.Host fictionet_stack.IpArena
+abbrev AddressHost (R MB : Usize) := fictionet_layer_ip.Host (fictionet_stack.IpArena R MB)
     (Array fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Array fictionet_layer_ip.reasm.Slot 4#usize) (Array U8 7280#usize)
-    (Array fictionet_layer_ip.icmp.Message 2#usize) (Array U8 3000#usize)
+    (Array fictionet_layer_ip.reasm.Slot 4#usize) (Array U8 R)
+    (Array fictionet_layer_ip.icmp.Message 2#usize) (Array U8 MB)
     (Array fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6 61#usize)
 
-theorem Stack.all_addresses_loop_rounds_le (host : AddressHost)
+theorem Stack.all_addresses_loop_rounds_le {R MB : Usize} (host : AddressHost R MB)
     (v4 : Array U32 4#usize) (v6 : Array U128 4#usize) (at_ : Usize) :
     Bounded (Stack.all_addresses_loop host v4 v6 at_)
       (fictionet_layer_udp.memory.ADDRESSES.val - at_.val) := by
@@ -106,7 +106,7 @@ theorem select_source4_work (addrs : Slice fictionet_layer_ip.Cidr4)
       (show ((Slice.len addrs).val - (0#usize).val) * 2 ≤ len.val * 2 by omega)
     bound_done
 
-theorem Stack.all_addresses_work (self : Stack) :
+theorem Stack.all_addresses_work {R MB : Usize} (self : Stack R MB) :
     Bounded (Stack.all_addresses self) 5 := by
   unfold Stack.all_addresses
   have loop := Stack.all_addresses_loop_rounds_le self.ip.host
