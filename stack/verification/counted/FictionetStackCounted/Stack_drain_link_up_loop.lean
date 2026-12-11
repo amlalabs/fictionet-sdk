@@ -18,6 +18,7 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def Stack.drain_link_up_loop
+  {R : Std.Usize} {MB : Std.Usize}
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -25,12 +26,12 @@ def Stack.drain_link_up_loop
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool) :
   C ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -40,12 +41,12 @@ def Stack.drain_link_up_loop
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
-    (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-    (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    (fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × Bool)
   := counted_do
@@ -69,8 +70,9 @@ def Stack.drain_link_up_loop
       Stack.drain_link_up_loop l1 i b now true
 partial_fixpoint
 
-def Stack.drain_link_up (self : Stack) :
-  C Stack
+def Stack.drain_link_up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  C (Stack R MB)
   := counted_do
   _root_.Counted.tick.{0}
   let (l, i, b) ←
@@ -79,6 +81,7 @@ def Stack.drain_link_up (self : Stack) :
   Stack.sync_link_due { self with link := l, ip := i, link_failed := b }
 
 theorem Stack.drain_link_up_loop.up
+  {R : Std.Usize} {MB : Std.Usize}
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -86,12 +89,12 @@ theorem Stack.drain_link_up_loop.up
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool)  :
     Up (fictionet_stack.Stack.drain_link_up_loop l i b now done1) (Stack.drain_link_up_loop l i b now done1) := by
@@ -113,6 +116,7 @@ theorem Stack.drain_link_up_loop.up
     count_walk
 
 theorem Stack.drain_link_up_loop.down
+  {R : Std.Usize} {MB : Std.Usize}
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -120,12 +124,12 @@ theorem Stack.drain_link_up_loop.down
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool)  :
     Down (fictionet_stack.Stack.drain_link_up_loop l i b now done1) (Stack.drain_link_up_loop l i b now done1) := by
@@ -147,6 +151,7 @@ theorem Stack.drain_link_up_loop.down
     count_walk
 
 theorem Stack.drain_link_up_loop.erase
+  {R : Std.Usize} {MB : Std.Usize}
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -154,32 +159,35 @@ theorem Stack.drain_link_up_loop.erase
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool)  :
     Erases (fictionet_stack.Stack.drain_link_up_loop l i b now done1) (Stack.drain_link_up_loop l i b now done1) :=
   Erases.of (Stack.drain_link_up_loop.up l i b now done1) (Stack.drain_link_up_loop.down l i b now done1)
 
-theorem Stack.drain_link_up.up (self : Stack)  :
+theorem Stack.drain_link_up.up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Up (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) := by
   have := @fictionet_stack.Counted.Stack.drain_link_up_loop.up
   have := @fictionet_stack.Counted.Stack.sync_link_due.up
   unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
   count_walk
 
-theorem Stack.drain_link_up.down (self : Stack)  :
+theorem Stack.drain_link_up.down
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Down (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) := by
   have := @fictionet_stack.Counted.Stack.drain_link_up_loop.down
   have := @fictionet_stack.Counted.Stack.sync_link_due.down
   unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
   count_walk
 
-theorem Stack.drain_link_up.erase (self : Stack)  :
+theorem Stack.drain_link_up.erase
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Erases (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) :=
   Erases.of (Stack.drain_link_up.up self) (Stack.drain_link_up.down self)
 

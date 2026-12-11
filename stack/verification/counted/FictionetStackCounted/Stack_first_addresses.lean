@@ -13,7 +13,8 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_stack.Counted
 
-def Stack.first_addresses (self : Stack) :
+def Stack.first_addresses
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   C (Std.U32 × Std.U128)
   := counted_do
   _root_.Counted.tick.{0}
@@ -28,17 +29,20 @@ def Stack.first_addresses (self : Stack) :
        _root_.Counted.C.pure (v4, c.address)
   else _root_.Counted.C.pure (v4, 0#u128)
 
-theorem Stack.first_addresses.up (self : Stack)  :
+theorem Stack.first_addresses.up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Up (fictionet_stack.Stack.first_addresses self) (Stack.first_addresses self) := by
   unfold fictionet_stack.Stack.first_addresses Stack.first_addresses
   count_walk
 
-theorem Stack.first_addresses.down (self : Stack)  :
+theorem Stack.first_addresses.down
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Down (fictionet_stack.Stack.first_addresses self) (Stack.first_addresses self) := by
   unfold fictionet_stack.Stack.first_addresses Stack.first_addresses
   count_walk
 
-theorem Stack.first_addresses.erase (self : Stack)  :
+theorem Stack.first_addresses.erase
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Erases (fictionet_stack.Stack.first_addresses self) (Stack.first_addresses self) :=
   Erases.of (Stack.first_addresses.up self) (Stack.first_addresses.down self)
 

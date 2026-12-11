@@ -13,25 +13,29 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_stack.Counted
 
-def Stack.sync_link_due (self : Stack) :
-  C Stack
+def Stack.sync_link_due
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  C (Stack R MB)
   := counted_do
   _root_.Counted.tick.{0}
   if self.link.due < self.link.arp_due
   then _root_.Counted.C.pure { self with link_due := self.link.due }
   else _root_.Counted.C.pure { self with link_due := self.link.arp_due }
 
-theorem Stack.sync_link_due.up (self : Stack)  :
+theorem Stack.sync_link_due.up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Up (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
   unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
   count_walk
 
-theorem Stack.sync_link_due.down (self : Stack)  :
+theorem Stack.sync_link_due.down
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Down (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) := by
   unfold fictionet_stack.Stack.sync_link_due Stack.sync_link_due
   count_walk
 
-theorem Stack.sync_link_due.erase (self : Stack)  :
+theorem Stack.sync_link_due.erase
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Erases (fictionet_stack.Stack.sync_link_due self) (Stack.sync_link_due self) :=
   Erases.of (Stack.sync_link_due.up self) (Stack.sync_link_due.down self)
 

@@ -51,8 +51,8 @@ def ethernet.payload
         _root_.Counted.C.pure (core.result.Result.Ok (ethernet.Payload.Typed length_type
           { start, «end» := available }))
 
-def ethernet.decode
-  (bytes : Slice Std.U8) :
+def ethernet.decode_up_to
+  (bytes : Slice Std.U8) (longest : Std.Usize) :
   C (core.result.Result ethernet.Frame ethernet.Error)
   := counted_do
   _root_.Counted.tick.{0}
@@ -61,7 +61,7 @@ def ethernet.decode
   then _root_.Counted.C.pure (core.result.Result.Err ethernet.Error.TooShort)
   else
     let i1 := Slice.len bytes
-    if i1 > 1996#usize
+    if i1 > longest
     then _root_.Counted.C.pure (core.result.Result.Err ethernet.Error.TooLong)
     else
       let r ← ethernet.header bytes
@@ -141,32 +141,32 @@ theorem ethernet.payload.erase
     Erases (fictionet_proto_link.ethernet.payload length_type tagged available) (ethernet.payload length_type tagged available) :=
   Erases.of (ethernet.payload.up length_type tagged available) (ethernet.payload.down length_type tagged available)
 
-theorem ethernet.decode.up
-  (bytes : Slice Std.U8)  :
-    Up (fictionet_proto_link.ethernet.decode bytes) (ethernet.decode bytes) := by
+theorem ethernet.decode_up_to.up
+  (bytes : Slice Std.U8) (longest : Std.Usize)  :
+    Up (fictionet_proto_link.ethernet.decode_up_to bytes longest) (ethernet.decode_up_to bytes longest) := by
   have := @fictionet_proto_link.Counted.ethernet.header.up
   have := @fictionet_pz.Counted.byteorder.U16.get.up
   have := @fictionet_proto_link.Counted.ethernet.tag.up
   have := @fictionet_proto_link.Counted.ethernet.payload.up
-  unfold fictionet_proto_link.ethernet.decode ethernet.decode
+  unfold fictionet_proto_link.ethernet.decode_up_to ethernet.decode_up_to
   count_walk
 
-theorem ethernet.decode.down
-  (bytes : Slice Std.U8)  :
-    Down (fictionet_proto_link.ethernet.decode bytes) (ethernet.decode bytes) := by
+theorem ethernet.decode_up_to.down
+  (bytes : Slice Std.U8) (longest : Std.Usize)  :
+    Down (fictionet_proto_link.ethernet.decode_up_to bytes longest) (ethernet.decode_up_to bytes longest) := by
   have := @fictionet_proto_link.Counted.ethernet.header.down
   have := @fictionet_pz.Counted.byteorder.U16.get.down
   have := @fictionet_proto_link.Counted.ethernet.tag.down
   have := @fictionet_proto_link.Counted.ethernet.payload.down
-  unfold fictionet_proto_link.ethernet.decode ethernet.decode
+  unfold fictionet_proto_link.ethernet.decode_up_to ethernet.decode_up_to
   count_walk
 
-theorem ethernet.decode.erase
-  (bytes : Slice Std.U8)  :
-    Erases (fictionet_proto_link.ethernet.decode bytes) (ethernet.decode bytes) :=
-  Erases.of (ethernet.decode.up bytes) (ethernet.decode.down bytes)
+theorem ethernet.decode_up_to.erase
+  (bytes : Slice Std.U8) (longest : Std.Usize)  :
+    Erases (fictionet_proto_link.ethernet.decode_up_to bytes longest) (ethernet.decode_up_to bytes longest) :=
+  Erases.of (ethernet.decode_up_to.up bytes longest) (ethernet.decode_up_to.down bytes longest)
 
 end fictionet_proto_link.Counted
 
 counted_cost fictionet_proto_link.Counted.ethernet.payload
-counted_cost fictionet_proto_link.Counted.ethernet.decode
+counted_cost fictionet_proto_link.Counted.ethernet.decode_up_to

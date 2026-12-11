@@ -14,21 +14,22 @@ set_option linter.unreachableTactic false
 namespace fictionet_stack.Counted
 
 def Stack.all_addresses_loop
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  {R : Std.Usize} {MB : Std.Usize}
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize) :
-  C ((fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
+  C ((fictionet_layer_ip.Host (IpArena R MB) (Array
+    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × (Array Std.U32 4#usize) × (Array Std.U128 4#usize))
   := counted_do
@@ -55,7 +56,7 @@ def Stack.all_addresses_loop
 partial_fixpoint
 
 def Stack.all_addresses
-  (self : Stack) :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   C (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize))
   := counted_do
@@ -67,12 +68,13 @@ def Stack.all_addresses
   _root_.Counted.C.pure { v4 := v41, v6 := v61, any_ip := host.config.any_ip }
 
 theorem Stack.all_addresses_loop.up
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  {R : Std.Usize} {MB : Std.Usize}
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize)  :
@@ -92,12 +94,13 @@ theorem Stack.all_addresses_loop.up
     count_walk
 
 theorem Stack.all_addresses_loop.down
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  {R : Std.Usize} {MB : Std.Usize}
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize)  :
@@ -117,12 +120,13 @@ theorem Stack.all_addresses_loop.down
     count_walk
 
 theorem Stack.all_addresses_loop.erase
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  {R : Std.Usize} {MB : Std.Usize}
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (v4 : Array Std.U32 4#usize) (v6 : Array Std.U128 4#usize)
   («at» : Std.Usize)  :
@@ -130,21 +134,21 @@ theorem Stack.all_addresses_loop.erase
   Erases.of (Stack.all_addresses_loop.up host v4 v6 «at») (Stack.all_addresses_loop.down host v4 v6 «at»)
 
 theorem Stack.all_addresses.up
-  (self : Stack)  :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Up (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
   have := @fictionet_stack.Counted.Stack.all_addresses_loop.up
   unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
   count_walk
 
 theorem Stack.all_addresses.down
-  (self : Stack)  :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Down (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
   have := @fictionet_stack.Counted.Stack.all_addresses_loop.down
   unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
   count_walk
 
 theorem Stack.all_addresses.erase
-  (self : Stack)  :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)  :
     Erases (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) :=
   Erases.of (Stack.all_addresses.up self) (Stack.all_addresses.down self)
 
