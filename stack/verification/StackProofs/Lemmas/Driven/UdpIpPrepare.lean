@@ -24,6 +24,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- The link refuses, for good, a frame to a next hop of a family it does
 not carry. -/
 theorem link_header_unsupported {s : LinkState} {dest : fictionet_core.addresses.Address}
@@ -67,7 +69,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -78,7 +80,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -88,12 +90,12 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`prepare_udp_ip` keeps the parts grown.** -/
 theorem udp_ip_prepare_grown
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (hf : IpHeaderFacts Rel₂) (pc : PullClears umem Rel₄) (ko : IpKeepsOwn)
-    {st : Stack} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    (hf : IpHeaderFacts Rel₂) (pc : PullClears umem Rel₄) (ko : IpKeepsOwn R MB)
+    {st : Stack R MB} {up : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip up.tcp up.udp H)
-    {step : tx.UdpIpStep} {st' : Stack} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {step : tx.UdpIpStep} {st' : Stack R MB} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_ip umem st up.udp = ok (step, st', udp')) :
     ∃ H', Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st'.link st'.ip up.tcp udp' H' ∧
       Quietly H H' ∧ st' = { st with ip := st'.ip } ∧ IpOwnKept st.ip st'.ip st.last_now := by
@@ -121,7 +123,7 @@ theorem udp_ip_prepare_grown
     rw [ha] at ho₂
     obtain rfl := (Result.ok_injective ho₂).symm
     -- the refusal of UDP's unit for good, IP's and the link's logs given
-    have refused : ∀ (why : Refusal) (ip₂ : IpState) (l₂' : List E₂) (e₂ : List (IpEv Q₂ A₂))
+    have refused : ∀ (why : Refusal) (ip₂ : IpState R MB) (l₂' : List E₂) (e₂ : List (IpEv Q₂ A₂))
         (link₂ : LinkState) (l₁' : List E₁) (e₁ : List (LinkEv _ _)),
         Rel₂ ip₂ l₂' (h₂ ++ e₂) → Stamped r₂ (middles g) st.last_now l₂' → ip₂ = st.ip →
         Rel₁ link₂ l₁' (h₁ ++ e₁) → Stamped r₁ (bottoms g) st.last_now l₁' → link₂ = st.link →
@@ -165,7 +167,7 @@ theorem udp_ip_prepare_grown
         obtain ⟨ip', es₂, hw, i₂', at₂, on₂⟩ := m₂.want st.last_now hd.requested i₂
         obtain ⟨u₂, es', hdf, i₄₂, at'', on''⟩ := deferC
         have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            (StackEffect.stackMem R MB)
             st.ip st.last_now hd.requested = ok ip' := hw
         have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
             umem u₁ st.last_now = ok u₂ := hdf
@@ -201,7 +203,7 @@ theorem udp_ip_prepare_grown
         obtain ⟨ip', es₂, hw, i₂', at₂, on₂⟩ := m₂.want st.last_now hd.requested i₂
         obtain ⟨u₂, es', hdf, i₄₂, at'', on''⟩ := deferC
         have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            (StackEffect.stackMem R MB)
             st.ip st.last_now hd.requested = ok ip' := hw
         have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
             umem u₁ st.last_now = ok u₂ := hdf

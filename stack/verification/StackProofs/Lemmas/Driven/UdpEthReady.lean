@@ -18,6 +18,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -41,7 +43,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -52,7 +54,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -61,14 +63,14 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- **What a planned Ethernet emit stands on**, from the unit. -/
 theorem udp_eth_unit_emit
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    {st : Stack} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
+    {st : Stack R MB} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
     {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip tcp u H)
     {hd₀ : fictionet_core.layer.Header IpReq} {u₁' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hpr : (udpTakes umem).LayerInst.prepare u st.last_now = ok (some hd₀, u₁'))
-    {plan : tx.EthPlan} {st₁ : Stack} {u₁ : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {plan : tx.EthPlan} {st₁ : Stack R MB} {u₁ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_eth_unit umem st u₁' st.last_now hd₀ = ok (.Emit plan, st₁, u₁)) :
     ∃ (l₁ : List E₁) (l₂ : List E₂) (l₃ : List E₃) (L₄ : List E₄) (h₁ : List (LinkEv _ _))
       (h₂ : List (IpEv Q₂ A₂)) (hp : List (PairLog Q₃ X₃ _ _)) (h₃ : List (TcpEv Q₃ X₃))
@@ -83,7 +85,7 @@ theorem udp_eth_unit_emit
         r₄.At (r₄.clock L₄ st.last_now) es' ∧
         OnTime r₄ L₄ es' (r₄.clock L₄ st.last_now) (r₄.clock L₄ st.last_now)) ∧
       sz₂ hd.requested hd.len.val ∧
-      ipTakes.LayerInst.header st.ip hd.requested = ok (.Now ipHd) ∧
+      (ipTakes R MB).LayerInst.header st.ip hd.requested = ok (.Now ipHd) ∧
       fictionet_layer_link.Link.send_to
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         st.link ipHd.requested = ok (.Now mac, st₁.link) ∧
@@ -98,7 +100,7 @@ theorem udp_eth_unit_emit
   obtain ⟨-, szd, on, emitC, -, -⟩ := clSome hd₀ rfl
   obtain ⟨a, ha, -, -, -⟩ := m₂.header hd₀.requested i₂
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (StackEffect.stackMem R MB)
       st.ip hd₀.requested = ok a := ha
   rw [StackEffect.Tx.prepare_udp_eth_unit_eq, ha', bind_ok] at hc
   cases a with
@@ -162,12 +164,12 @@ theorem udp_eth_unit_emit
 
 /-- **What a planned Ethernet emit stands on**, from `prepare_udp_eth`. -/
 theorem udp_eth_prepare_emit
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    {st : Stack} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
+    {st : Stack R MB} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
     {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip tcp u H)
-    {plan : tx.EthPlan} {st₁ : Stack} {u₁ : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {plan : tx.EthPlan} {st₁ : Stack R MB} {u₁ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_eth umem st u = ok (.Emit plan, st₁, u₁)) :
     ∃ (l₁ : List E₁) (l₂ : List E₂) (l₃ : List E₃) (L₄ : List E₄) (h₁ : List (LinkEv _ _))
       (h₂ : List (IpEv Q₂ A₂)) (hp : List (PairLog Q₃ X₃ _ _)) (h₃ : List (TcpEv Q₃ X₃))
@@ -182,7 +184,7 @@ theorem udp_eth_prepare_emit
         r₄.At (r₄.clock L₄ st.last_now) es' ∧
         OnTime r₄ L₄ es' (r₄.clock L₄ st.last_now) (r₄.clock L₄ st.last_now)) ∧
       sz₂ hd.requested hd.len.val ∧
-      ipTakes.LayerInst.header st.ip hd.requested = ok (.Now ipHd) ∧
+      (ipTakes R MB).LayerInst.header st.ip hd.requested = ok (.Now ipHd) ∧
       fictionet_layer_link.Link.send_to
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
         st.link ipHd.requested = ok (.Now mac, st₁.link) ∧

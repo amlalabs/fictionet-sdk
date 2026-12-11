@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ Q₄ X₄ : Type}
   {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D₂}
   {rd₁ : Reading B₁ U₁ W₁ D₁ (Took Frame Refusal)
@@ -30,12 +32,12 @@ variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ 
   {rd₂ : Reading B₂ U₂ W₂ D₂ (Took ToIp Refusal) (Told IpUp A₂ Refusal)
     (Asked IpReq (fictionet_core.layer.PairRefusal IpUp Unreachable) Q₂)
     (Item LinkReq fictionet_interface_packets.Taken)}
-  {ipApi : Api IpState Q₂ A₂}
+  {ipApi : Api (IpState R MB) Q₂ A₂}
   {b₁ b₂ : Nat} {back : Device → Frame → Prop} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
   {bk₂ : Unreachable → IpUp → Prop} {sz₀ : Device → Nat → Prop} {sz₁ : LinkReq → Nat → Prop}
   {sz₂ : IpReq → Nat → Prop}
   {Rel₁ : LinkState → List E₁ → List LinkH → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
 
 /-- **`prepare_link` from a related link and IP.** The link and IP keep their
 relations within the call, joined as before; what `Own` reads moves only as
@@ -44,9 +46,9 @@ link deadline the link's earliest; and a plan is of a frame the link's
 `emit` writes, of the plan's length, with no padding. -/
 theorem prepare_link_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan Rel₁)
-    {st st₁ : Stack} {plan : Option tx.LinkPlan} (run : tx.Stack.prepare_link st = ok (plan, st₁))
+    {st st₁ : Stack R MB} {plan : Option tx.LinkPlan} (run : tx.Stack.prepare_link st = ok (plan, st₁))
     {g₁ : List E₁} {g₂ : List E₂} {l₁ : List E₁} {l₂ : List E₂} {h₁ : List LinkH}
     {h₂ : List (IpEv Q₂ A₂)} {hp : List (TransEv Q₃ X₃ Q₄ X₄)} {h₃ : List (TcpEv Q₃ X₃)}
     {h₄ : List (UdpEv Q₄ X₄)} {H : List (DrivenEv Q₃ X₃ Q₄ X₄)}
@@ -134,9 +136,9 @@ theorem prepare_link_keeps
 /-- **`prepare_link` returns** from a related link and IP. -/
 theorem prepare_link_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ends : PullsEnd Rel₁)
-    {st : Stack} {l₁ : List E₁} {h₁ : List LinkH} {l₂ : List E₂} {h₂ : List (IpEv Q₂ A₂)}
+    {st : Stack R MB} {l₁ : List E₁} {h₁ : List LinkH} {l₂ : List E₂} {h₂ : List (IpEv Q₂ A₂)}
     (rel₁ : Rel₁ st.link l₁ h₁) (rel₂ : Rel₂ st.ip l₂ h₂) : ∃ r, tx.Stack.prepare_link st = ok r := by
   rw [StackEffect.Tx.prepare_link_eq]
   obtain ⟨out, s', es, e, rel₁', -⟩ := hl.prepare st.last_now rel₁

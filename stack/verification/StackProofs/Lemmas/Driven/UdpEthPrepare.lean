@@ -19,6 +19,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -42,7 +44,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -53,7 +55,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : IpState R MB → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -63,14 +65,14 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`prepare_udp_eth` keeps the parts grown.** -/
 theorem udp_eth_prepare_grown
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn) (lk : LinkKeepsOwn) (l2 : BridgeL2)
+    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn R MB) (lk : LinkKeepsOwn) (l2 : BridgeL2)
     (sk : SendToKeeps Rel₁)
-    {st : Stack} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
+    {st : Stack R MB} {tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
     {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st.link st.ip tcp u H)
-    {step : tx.UdpEthStep} {st' : Stack} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {step : tx.UdpEthStep} {st' : Stack R MB} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_eth umem st u = ok (step, st', udp')) :
     ∃ H', Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g st.last_now st'.link st'.ip tcp udp' H' ∧
       Quietly H H' ∧ PlanKept st st' := by
@@ -81,7 +83,7 @@ theorem udp_eth_prepare_grown
       umem u st.last_now = ok (o, u₁) := hpr
   rw [StackEffect.Tx.prepare_udp_eth_eq, hpr', bind_ok] at hc
   simp only [Aeneas.Std.uncurry] at hc
-  have same : ∀ st₂ : Stack, st₂.link = st.link → st₂.ip = st.ip → st₂.last_now = st.last_now →
+  have same : ∀ st₂ : Stack R MB, st₂.link = st.link → st₂.ip = st.ip → st₂.last_now = st.last_now →
       st₂.link_due = st.link_due → PlanKept st st₂ := by
     intro st₂ el ei en ed
     refine ⟨en, by rw [el]; exact LinkOwnKept.refl _ _, by rw [ei]; exact IpOwnKept.refl _ _, ?_⟩
