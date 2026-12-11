@@ -1,0 +1,138 @@
+import LinkLayer.Effect.New
+import LinkLayer.Effect.NoNeighbour
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Memory
+import LinkLayer.Lemmas.Arp.Ring
+import LinkLayer.Lemmas.StationSend
+import LinkLayer.Record.Keeps
+import LinkLayer.Effect.ArpKept
+
+/-! # IPv4 neighbour-hint coherence: the invariant and its start
+
+`NeighbourCacheCoherent` / `LinkCoherent`: the reachable-state invariant
+linking `neighbours_used` and `neighbour_hint` to the neighbour slice, which
+gives the `hint_ok` premise of `LinkStationSend.wrap_sends`; `StateInv`
+implies it, steps that keep the ARP table keep it, and `Link::new`
+establishes it (`link_new_coherent`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_link
+open LinkEffect
+open LinkLayerState
+
+set_option autoImplicit false
+
+namespace LinkLayerArp
+
+attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
+
+/-! ## Part 2: Minimal reachable-state coherence invariant -/
+
+/-- Minimal reachable-state coherence of `Link.neighbours_used` and
+`Link.neighbour_hint` against the neighbour slice `v`:
+
+1. `used_le`: `neighbours_used ≤ v.length`.
+2. `tail_empty`: every slot at or beyond `neighbours_used` is `NO_NEIGHBOUR`
+   (`kept = Empty ∧ until = 0`).
+3. `hint_valid`: whenever `neighbour_hint.until ≠ 0`, `neighbour_hint.at` lies
+   below `neighbours_used` and matches a `Resolved` row in `v`. -/
+structure NeighbourCacheCoherent
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (s : Link M A N O N6 R6 D6 Ow OU) (v : Slice Neighbour) : Prop where
+  used_le : s.neighbours_used.val ≤ v.length
+  tail_empty : ∀ j, s.neighbours_used.val ≤ j → j < v.length →
+    ∀ n, v.val[j]? = some n → n.kept = .Empty ∧ n.until = 0#u64
+  hint_valid : s.neighbour_hint.until ≠ 0#u64 →
+    s.neighbour_hint.at.val < s.neighbours_used.val ∧
+    ∃ n, v.val[s.neighbour_hint.at.val]? = some n ∧
+      n.kept = .Resolved ∧ n.address = s.neighbour_hint.address ∧
+      n.link = s.neighbour_hint.link ∧ n.until = s.neighbour_hint.until
+
+/-- `NeighbourCacheCoherent` specialized to `ArrayLink`. -/
+abbrev LinkCoherent (s : ArrayLink) : Prop :=
+  NeighbourCacheCoherent s s.neighbours.to_slice
+
+/-- `NeighbourCacheCoherent` directly discharges the single added `hint_ok`
+premise of `LinkStationSend.wrap_sends`. -/
+theorem NeighbourCacheCoherent.hint_ok
+    {M A N O N6 R6 D6 Ow OU : Type}
+    {s : Link M A N O N6 R6 D6 Ow OU} {v : Slice Neighbour}
+    (coh : NeighbourCacheCoherent s v) :
+    s.neighbour_hint.until ≠ 0#u64 →
+      ∃ n, v.val[s.neighbour_hint.at.val]? = some n ∧ n.kept = .Resolved ∧
+        n.address = s.neighbour_hint.address ∧ n.link = s.neighbour_hint.link ∧
+        n.until = s.neighbour_hint.until :=
+  fun hnz => (coh.hint_valid hnz).2
+
+/-- `StateInv` implies `LinkCoherent`. -/
+theorem LinkCoherent.of_stateInv {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) : LinkCoherent s where
+  used_le := by
+    simp only [Slice.length, Array.val_to_slice, s.neighbours.property]
+    exact inv.nb_used_bound.1
+  tail_empty := fun j hge hlt n hn => by
+    simp only [Slice.length, Array.val_to_slice, s.neighbours.property] at hlt
+    simp only [Array.val_to_slice] at hn
+    exact inv.nb_used_bound.2 j hge hlt n hn
+  hint_valid := fun hnz => by
+    obtain ⟨hlt, n, hget, row⟩ := inv.nb_hint_valid hnz
+    exact ⟨hlt, n, by simpa [Array.val_to_slice] using hget, row⟩
+
+theorem LinkCoherent.of_unchanged {s s' : ArrayLink}
+    (coh : LinkCoherent s) (h : ArpCacheUnchanged s s') : LinkCoherent s' where
+  used_le := by rw [h.1, h.2.1]; exact coh.used_le
+  tail_empty := by rw [h.1, h.2.1]; exact coh.tail_empty
+  hint_valid := by rw [h.1, h.2.1, h.2.2]; exact coh.hint_valid
+
+/-- `LinkCoherent` is kept by a step that keeps the ARP table, its used
+prefix and its hint (`LinkRecord.Keeps`). -/
+theorem LinkCoherent.of_keeps {cs : List LinkRecord.Part} {s s' : ArrayLink}
+    (coh : LinkCoherent s) (h : LinkRecord.Keeps cs s s')
+    (h1 : LinkRecord.Part.neighbours ∉ cs := by decide)
+    (h2 : LinkRecord.Part.neighboursUsed ∉ cs := by decide)
+    (h3 : LinkRecord.Part.neighbourHint ∉ cs := by decide) : LinkCoherent s' :=
+  coh.of_unchanged ⟨h.neighbours h1, h.neighbours_used h2, h.neighbour_hint h3⟩
+
+theorem slice_len_8 (s : ArrayLink) : s.neighbours.to_slice.length = 8 := by
+  simp [Slice.length, Array.val_to_slice, s.neighbours.property]
+
+theorem slice_getElem_eq_array (s : ArrayLink) (i : Nat) :
+    s.neighbours.to_slice.val[i]? = s.neighbours.val[i]? := by
+  simp [Array.val_to_slice]
+
+/-! ## Part 3: Establishment by `Link::new` -/
+
+/-- `Link::new` establishes `LinkCoherent` for every constructed link. -/
+theorem link_new_coherent (config : memory.Config) (arenas : ArrayArenas)
+    (medium : Medium) (address : Std.Array U8 6#usize)
+    (sources : Sources) (deviceMtu : U32) (s : ArrayLink)
+    (h : Link.new Mem config arenas medium address sources deviceMtu = ok (some s)) :
+    LinkCoherent s := by
+  match (link_new_effect Mem config arenas medium address sources deviceMtu (some s)).mp h with
+  | .created (nbFilled := nbFilled) (nbMut := nbMut) (nbFill := nbFill) (fields := fields) .. =>
+    rw [mem_nb_mut, array_as_mut_eq, ok.injEq, Prod.mk.injEq] at nbMut
+    obtain ⟨rfl, rfl⟩ := nbMut
+    have hfill : nbFilled.val = List.replicate 8 NO_NEIGHBOUR := by
+      obtain ⟨sFilled, hsFilled, -, hmem_f⟩ := LinkStationSend.ok_of_spec
+        (core.slice.Slice.fill.spec Neighbour.Insts.CoreCloneClone
+          arenas.neighbours.to_slice NO_NEIGHBOUR (nb_clone_eq _))
+      rw [hsFilled, ok.injEq] at nbFill
+      subst nbFill
+      have hlen8 : arenas.neighbours.to_slice.length = 8 := by
+        simp [Slice.length, Array.val_to_slice, arenas.neighbours.property]
+      simpa [hlen8] using hmem_f
+    have hnb_val : s.neighbours.val = List.replicate 8 NO_NEIGHBOUR := by
+      rw [fields.neighboursEq]
+      exact arrayMutBack_val arenas.neighbours nbFilled (by rw [hfill]; rfl) |>.trans hfill
+    refine ⟨?_, ?_, ?_⟩
+    · rw [fields.neighboursUsedEq, slice_len_8]; decide
+    · intro j _ _ n hn
+      rw [slice_getElem_eq_array, hnb_val] at hn
+      have hmem := List.mem_of_getElem? hn
+      obtain ⟨-, rfl⟩ := List.mem_replicate.mp hmem
+      exact ⟨no_neighbour_kept, no_neighbour_until⟩
+    · intro hnz
+      rw [fields.neighbourHintEq] at hnz
+      exact absurd empty_hint_until hnz
+
+end LinkLayerArp
