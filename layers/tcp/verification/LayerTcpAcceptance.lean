@@ -4036,6 +4036,7 @@ private theorem eraseFirstAbort_len {nm : Nat} {abs : List (Nat × TcpProtoSpec.
 private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedState)
     (l : List (TcpProtoSpec.HostCalls.CallsEv Msg))
     (hdown : l.flatMap TcpProtoSpec.HostCalls.CallsEv.down = [])
+    (hnodrop : ∀ e ∈ l, ∀ t, e ≠ .droppedReply t)
     (st' : TcpProtoSpec.HostCalls.OwedState)
     (hq : TcpProtoSpec.HostCalls.owedFrom st l = some st') :
     st.replies.length + st.aborts.length ≤ st'.replies.length + st'.aborts.length ∧
@@ -4057,7 +4058,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
     | none => rw [hs] at hq; cases hq
     | some st1 =>
       rw [hs] at hq
-      obtain ⟨hle1, hmem1⟩ := ih st1 hd_rest hq
+      obtain ⟨hle1, hmem1⟩ := ih st1 hd_rest (fun x hx => hnodrop x (List.mem_cons_of_mem _ hx)) hq
       have hq1_ge : st.replies.length + st.aborts.length ≤ st1.replies.length + st1.aborts.length := by
         cases e with
         | host he =>
@@ -4125,6 +4126,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | upperRefusal _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs]
+        | droppedReply t => exact absurd rfl (hnodrop _ List.mem_cons_self t)
       refine ⟨Nat.le_trans hq1_ge hle1, fun x hx => ?_⟩
       rcases List.mem_cons.mp hx with rfl | hrest
       · cases x with
@@ -4606,7 +4608,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
       simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
       subst hp
       exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩,
-    rfl, rfl, rfl,
+    rfl, rfl, (by simp [topHost, testHost, seq.FAR_val]), rfl,
     fun i _ hi => by simp at hi,
     trivial⟩)
   (mutant Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple :=
@@ -4625,7 +4627,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         simp only [topMem, asRefOwed, topHost, testHost, sl1, Result.ok.injEq] at hp
         subst hp
         exact ⟨by simp [topHost, testHost, Slice.length], by simp [Slice.length]; scalar_tac⟩)
-      rfl rfl rfl
+      rfl rfl (by simp [topHost, testHost, seq.FAR_val]) rfl
       (fun i _ hi => by simp at hi)
     -- Step 1: deliver a valid 20-byte IPv4 ACK in CLOSED; the mutant silently drops it.
     let b1 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
@@ -4719,7 +4721,19 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
       rfl
     obtain ⟨pre, e, post, hsplit, hfe, hpre_bel, -⟩ := flatMap_singleton_exists hbel_one
     obtain ⟨⟨cs, hreads, -⟩, hq0, -⟩ := hfin
-    obtain ⟨-, hno_owe⟩ := owedFrom_ge_len TcpProtoSpec.HostCalls.OwedState.empty (es1 ++ es2) hdown_nil TcpProtoSpec.HostCalls.OwedState.empty hq0
+    have hnodrop : ∀ e ∈ es1 ++ es2, ∀ t, e ≠ .droppedReply t := by
+      rintro e he t rfl
+      have hceil := TcpProtoSpec.HostCalls.owedFrom_droppedReply_at_ceiling hq0 he
+      have hat1' := hat1
+      have hat2' := hat2
+      rw [hclk0] at hat1'
+      rw [hclk1] at hat2'
+      have h0 : t = 0 := by
+        rcases List.mem_append.mp he with h1 | h2
+        · exact hat1' _ h1 t rfl
+        · exact hat2' _ h2 t rfl
+      omega
+    obtain ⟨-, hno_owe⟩ := owedFrom_ge_len TcpProtoSpec.HostCalls.OwedState.empty (es1 ++ es2) hdown_nil hnodrop TcpProtoSpec.HostCalls.OwedState.empty hq0
     have he_mem : e ∈ es1 ++ es2 := by rw [hsplit]; simp
     have he_not_owe := hno_owe e he_mem
     cases e with
@@ -4745,6 +4759,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     | localSetting _ _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | clockTick _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | upperRefusal _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
+    | droppedReply _ => simp [TcpProtoSpec.HostCalls.CallsEv.below] at hfe
     | host hev =>
       have htl : TcpProtoSpec.HostCalls.toHostLog (es1 ++ es2) =
           TcpProtoSpec.HostCalls.toHostLog pre ++ hev :: TcpProtoSpec.HostCalls.toHostLog post := by
@@ -4926,7 +4941,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
             TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
-  (pin := 14378718211545082771)
+  (pin := 1455443427645105057)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

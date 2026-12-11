@@ -28,6 +28,8 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
+import TcpLayer.Lemmas.Timers.Reset.DroppedResetRel
+import TcpLayer.Lemmas.RowsInvPlus.Host.Common
 import TcpLayer.Lemmas.Generation.Emit
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
@@ -80,6 +82,15 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  by_cases hbelow : (effNow s now).val < seq.FAR.val - 1
+  swap
+  · obtain ⟨s'', hdef, hRel'', hAt, hOn, hrows, hgen, hclk, hsame, hback⟩ :=
+      TcpLayerTopTimersReset.dropped_reset_rel now H.toRel hp howed_pos (by omega)
+    refine ⟨s'', _, hdef, ?_, hAt, hOn⟩
+    exact TcpLayerTopRowsInvPlusHost.tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' (by rw [hrows])
+      (TcpLayerTopRowsInvPlusHost.slotSome_iff_of_rows (by rw [hrows]) (fun _ => by rw [hrows]))
+      hsame (by rw [hclk, effNow_val]; exact Nat.le_max_right _ _)
+      (fun _ _ hx => List.mem_append_left _ hx) hback hgen
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨_, hs1_rows, hs1_clk, _, _, hR1, hRows1, hnb1, hdue1, hAt, hOn⟩ :=
     step_clock_rel_with_reads_plus now H.toRel hR hRows hnb hdue
@@ -91,10 +102,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       deferred_mask := s.deferred_mask ||| DEFERRED_OWED,
       deferred_at := effNow s now }
   have hdef_eq : (tcpTakes mem).LayerInst.deferred s now = ok s'' :=
-    TcpLayerTopTimersChosen.deferred_chosen_reset mem s now hp
-  obtain ⟨s''_0, es_0, hdef0, hRel0, _, _⟩ :=
-    TcpLayerTopTimersReset.deferred_reset_rel now H.toRel hp howed_pos hdef_at
-  obtain rfl := ok_inj (hdef0.symm.trans hdef_eq)
+    TcpLayerTopTimersChosen.deferred_chosen_reset mem s now hp hbelow
   -- `s''` shares `rows`, `clock`, and `reports_owed` with `s1 = stepped s now`, and `es` is `step_clock`'s log.
   obtain ⟨hRows'', hnb'', hdue''⟩ :=
     tcpWitness_congr (a := s1) (b := s'') rfl rfl rfl hRows1 hnb1 hdue1
@@ -286,7 +294,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hrec_bk := TcpLayerTopTimersReset.recoverable_back_of_equiv_own
       (l := l) (ev := ev) (ev' := .sendReply (effNow s now).val arr seg bs)
       ⟨rfl, rfl⟩ rfl rfl (by rw [← hci.clock_eq]; exact hclk_le) rfl
-      (fun st => by cases st.replies with | nil => rfl | cons x _ => cases x <;> rfl)
+      (fun st _ => by cases st.replies with | nil => rfl | cons x _ => cases x <;> rfl)
       (fun _ => rfl) (fun _ _ => ⟨(by intro h0; dsimp [ev] at h0; cases h0), (by intro h0; cases h0)⟩)
     have hStep := recordsStep_same_host_same_rows (s' := { s_tk with prepared := .Nothing })
       hR hRows hnb hdue f1 (by change s.clock.val ≤ s_tk.clock.val; rw [f2]; exact hclk_le)
@@ -358,7 +366,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hrec_bk := TcpLayerTopTimersReset.recoverable_back_of_equiv_own
       (l := l) (ev := ev) (ev' := .sendConnReply (effNow s now).val src' dst' tx more)
       ⟨rfl, rfl⟩ rfl rfl (by rw [← hci.clock_eq]; exact hclk_le) rfl
-      (fun st => by cases st.replies with | nil => rfl | cons x _ => cases x <;> rfl)
+      (fun st _ => by cases st.replies with | nil => rfl | cons x _ => cases x <;> rfl)
       (fun _ => rfl) (fun _ _ => ⟨(by intro h0; dsimp [ev] at h0; cases h0), (by intro h0; cases h0)⟩)
     have hStep := recordsStep_same_host_same_rows (s' := { s_tk with prepared := .Nothing })
       hR hRows hnb hdue f1 (by change s.clock.val ≤ s_tk.clock.val; rw [f2]; exact hclk_le)

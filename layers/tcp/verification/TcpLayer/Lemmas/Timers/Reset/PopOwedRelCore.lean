@@ -76,7 +76,7 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     (ht : ev.time = some t) (ht' : ev'.time = some t)
     (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t)
     (hhost : toHostLog [ev'] = toHostLog [ev])
-    (howed : ∀ st, owedStep st ev' = owedStep st ev)
+    (howed : ∀ st, owedState l = some st → owedStep st ev' = owedStep st ev)
     (hrep : ∀ prs, reportsStep prs ev' = reportsStep prs ev)
     (hnodef : ∀ t0 nm, ev ≠ .deferred t0 nm ∧ ev' ≠ .deferred t0 nm)
     (hrec : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
@@ -105,9 +105,9 @@ theorem recoverable_back_of_equiv_own {receiveBytes : Usize} {key : Std.Array U8
     have : l ++ ev' :: ext = l ++ [ev'] ++ ext := by simp
     rw [this]; unfold owedState
     rw [owedFrom_append, owedFrom_append, owedFrom_append, owedFrom_append]
-    cases owedFrom OwedState.empty l with
+    cases hl : owedFrom OwedState.empty l with
     | none => rfl
-    | some st => simp only [Option.bind_some, owedFrom, howed st]
+    | some st => simp only [Option.bind_some, owedFrom, howed st hl]
   have hprs_eq : pendingReports (l ++ ev' :: ext) = pendingReports ((l ++ [ev]) ++ ext) := by
     have : l ++ ev' :: ext = l ++ [ev'] ++ ext := by simp
     rw [this]; unfold pendingReports

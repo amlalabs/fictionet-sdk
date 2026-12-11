@@ -32,6 +32,11 @@ reads `HostForm.form` for a layer of calls:
 * `unsentReply` / `unsentConnReply`: IP answered the oldest queued reset's
   SEND with a refusal (`StackBoundary.SendRefusal`, RFC 1122 §3.4); pop it
   from `OwedState.replies`.
+* `droppedReply`: the layer below answered `Sending::Later` for the oldest
+  queued reset at the clock's ceiling (`2^64 - 2`), where no later time comes
+  to send it; pop it from `OwedState.replies`. `owedStep` refuses it at any
+  other time, so every `Allowed` log drops a reply only at the ceiling
+  (`allowed_droppedReply_at_ceiling`).
 * `unsentSeg`: IP answered a connection segment's SEND with a refusal
   (RFC 1122 §3.4); records the segment as `.sent` in `toHostLog` (lost on the
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
@@ -128,6 +133,11 @@ inductive CallsEv (Message : Type) where
   (RFC 1122 §3.4). -/
   | unsentConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
       (reason : StackBoundary.SendRefusal)
+  /-- The oldest queued reply (CLOSED/LISTEN or connection `<RST>`) dropped
+  at the clock's ceiling after the layer below answered `Sending::Later` for
+  it (`Tcp::deferred_chosen` at `now >= FAR - 1`): no later time comes to
+  send it. `owedStep` takes it only at `t = 2^64 - 2`, the ceiling. -/
+  | droppedReply (t : Nat)
   /-- A connection segment whose SEND IP refused (`Layer::unsent`, RFC 1122 §3.4):
   logged as `.sent` in `toHostLog` so RTO retransmits it. -/
   | unsentSeg (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
@@ -193,6 +203,7 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .unsentReply .. :: rest => toHostLog rest
   | .sendConnReply .. :: rest => toHostLog rest
   | .unsentConnReply .. :: rest => toHostLog rest
+  | .droppedReply _ :: rest => toHostLog rest
   | .unsentSeg nm pair tx more _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
   | .deferred .. :: rest => toHostLog rest
@@ -251,8 +262,10 @@ def eraseFirstAbort (nm : Nat) : List (Nat × QueuedReply) → List (Nat × Queu
 
 /-- Step the two-stage pending reset state across one call-layer event. Returns
 `none` if a bundled reply appears inside `.host`, if `flushAbort` names no
-pending abort reset, or if `sendReply`/`unsentReply`/`sendConnReply`/`unsentConnReply`
-does not match the oldest queued entry of `st.replies`. -/
+pending abort reset, if `sendReply`/`unsentReply`/`sendConnReply`/`unsentConnReply`
+does not match the oldest queued entry of `st.replies`, or if `droppedReply`
+finds no queued entry or comes at a time other than the clock's ceiling
+`2^64 - 2`. -/
 def owedStep (st : OwedState) : CallsEv Message → Option OwedState
   | .host e => if noDeferredReply e then some st else none
   | .closedOwe _ a r bs => some { st with replies := st.replies ++ [.reply a r bs] }
@@ -301,6 +314,12 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
         some { st with replies := rest }
       else none
     | _ => none
+  | .droppedReply t =>
+    if t = 18446744073709551614 then
+      match st.replies with
+      | _ :: rest => some { st with replies := rest }
+      | [] => none
+    else none
   | .unsentSeg .. => some st
   | .deferred .. => some st
   | .queueReport .. => some st
@@ -500,6 +519,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unsentReply _ _ _ _ reason => [.sendError reason]
   | .sendConnReply .. => []
   | .unsentConnReply _ _ _ _ _ reason => [.sendError reason]
+  | .droppedReply _ => []
   | .unsentSeg _ _ _ _ reason => [.sendError reason]
   | .deferred .. => []
   | .queueReport .. => []
@@ -550,7 +570,7 @@ def CallsEv.time : CallsEv Message → Option Nat
   | .unsentSeg _ _ tx _ _ => some tx.t
   | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
-  | .sendConnReply t .. | .unsentConnReply t .. | .deferred t ..
+  | .sendConnReply t .. | .unsentConnReply t .. | .droppedReply t | .deferred t ..
   | .queueReport _ t _ | .negativeAdvice _ _ t | .pullReport t ..
   | .unmatchedIcmp t .. | .unmatchedPath t .. | .hostRefused t .. | .localSetting t ..
   | .release t ..
@@ -978,6 +998,31 @@ theorem form_finished_allowed {log : List (CallsEv Message)}
     (form Message cfgOf secret tolPpm cfg).Allowed log := by
   obtain ⟨⟨cs, hreads, -, -⟩, howed, hprs, hnd, hicmp, hch⟩ := h
   exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
+
+/-- A log whose pending reset state steps through has every `droppedReply` at
+the clock's ceiling `2^64 - 2`. -/
+theorem owedFrom_droppedReply_at_ceiling {st st' : OwedState} {log : List (CallsEv Message)}
+    (h : owedFrom st log = some st') {t : Nat} (hm : CallsEv.droppedReply t ∈ log) :
+    t = 18446744073709551614 := by
+  induction log generalizing st with
+  | nil => cases hm
+  | cons e rest ih =>
+    simp only [owedFrom] at h
+    rcases List.mem_cons.mp hm with rfl | hm'
+    · by_contra hne
+      simp [owedStep, hne] at h
+    · cases hs : owedStep st e with
+      | none => simp [hs] at h
+      | some st1 => rw [hs] at h; exact ih h hm'
+
+/-- Every `Allowed` log drops a queued reply only at the clock's ceiling:
+`∀ t, CallsEv.droppedReply t ∈ log → t = 2^64 - 2`. -/
+theorem allowed_droppedReply_at_ceiling {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
+    (h : (form Message cfgOf secret tolPpm cfg cookies).Allowed log) :
+    ∀ t, CallsEv.droppedReply t ∈ log → t = 18446744073709551614 := by
+  obtain ⟨-, ⟨st, hst⟩, -⟩ := h
+  intro t hm
+  exact owedFrom_droppedReply_at_ceiling hst hm
 
 /-- The empty log is `Allowed`. -/
 theorem form_allowed_nil {cookies : Option Cookie.Tag} :
