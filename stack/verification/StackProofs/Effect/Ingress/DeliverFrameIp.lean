@@ -56,6 +56,6 @@ theorem deliver_frame_ip_eq
             then Stack.deliver_frame_slow UpperInst self upper frame
             else ok (self, upper)
         else ok (self, upper)
-    ) : Result (Stack × U)) := rfl
+    ) : Result (Stack R MB × U)) := rfl
 
 end StackEffect

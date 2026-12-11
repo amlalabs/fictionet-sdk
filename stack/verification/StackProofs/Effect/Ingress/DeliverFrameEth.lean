@@ -72,6 +72,6 @@ theorem deliver_frame_eth_eq
           else Stack.deliver_frame_slow UpperInst self upper frame
         else Stack.deliver_frame_slow UpperInst self upper frame
       else Stack.deliver_frame_slow UpperInst self upper frame
-    ) : Result (Stack × U)) := rfl
+    ) : Result (Stack R MB × U)) := rfl
 
 end StackEffect

@@ -102,6 +102,6 @@ theorem deliver_frame_eq
           else ok { self with link := link1, ip }
         let self2 ← Stack.sync_link_due self1
         ok (self2, upper1)
-    ) : Result (Stack × U)) := rfl
+    ) : Result (Stack R MB × U)) := rfl
 
 end StackEffect
