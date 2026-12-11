@@ -42,13 +42,13 @@ theorem configured_ip_prepare_work (self : StackDriven.IpState) (now : U64) :
     rw [← hs]
     exact (Array.length_to_slice a).le
 
-theorem configured_ip_unsent_work (self : StackDriven.IpState) (now : U64)
+theorem configured_ip_unsent_work {R MB : Usize} (self : StackDriven.IpState R MB) (now : U64)
     (why : fictionet_interface_datagrams.SendRefusal) :
     Bounded (fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-      configuredIpMem self now why)
+      (StackEffect.stackMem R MB) self now why)
       fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost :=
   fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.work
-    configuredIpMem self now why
+    (StackEffect.stackMem R MB) self now why
 
 /-- The related-state preparation composition uses the actual stack storage
     certificate and its constant unsent certificate. Only the uniform
