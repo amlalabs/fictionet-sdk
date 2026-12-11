@@ -7,7 +7,9 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
-theorem has_ip_owed_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem has_ip_owed_eq (self : Stack R MB) :
     tx.Stack.has_ip_owed self = (do
   if self.ip.host.icmp.len > 0#usize
   then let b ← tx.Stack.ip_head_waits_on_link self

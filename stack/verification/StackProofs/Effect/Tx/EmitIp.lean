@@ -11,8 +11,10 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem emit_ip_eq
-  (self : Stack) (plan : tx.IpOnlyPlan) (out : Slice Std.U8) :
+  (self : Stack R MB) (plan : tx.IpOnlyPlan) (out : Slice Std.U8) :
     tx.Stack.emit_ip self plan out = (do
   let i := Slice.len out
   if ((plan.link_len <= plan.total) && (plan.total <= plan.frame_len)) &&
@@ -24,7 +26,7 @@ theorem emit_ip_eq
         { start := plan.link_len, «end» := plan.total }
     let (i1, s1) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         self.ip self.last_now s
     let out1 := index_mut_back s1
     let (s2, index_mut_back1) ←

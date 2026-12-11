@@ -7,8 +7,10 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem tx_ip_header_eq
-  (self : Stack) (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
+  (self : Stack R MB) (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
     tx.Stack.tx_ip_header self request = (do
   let carried ←
     fictionet_layer_link.Link.supports_family
@@ -16,7 +18,7 @@ theorem tx_ip_header_eq
       self.link request.destination
   let answer ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       self.ip { request with options := () }
   if carried
   then ok answer
