@@ -19,8 +19,8 @@ namespace NetConfigured
 
 /-- The drain of a link that owes IP only address reports, before its
 timers are due, leaves IP as it is. -/
-theorem drain_addresses (now : U64) :
-    ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackDifftest.StackIp) (failed : Bool) res,
+theorem drain_addresses {R MB : Usize} (now : U64) :
+    ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackDifftest.StackIp R MB) (failed : Bool) res,
       l.owed_up_len.val = n → l.owed_up_start.val < 32 → l.now.val < l.due.val →
       now.val < l.due.val → max now.val l.now.val < l.arp_due.val → UpAddresses l →
       Stack.drain_link_up_loop l ip failed now false = ok res → res.2.1 = ip := by
