@@ -1,5 +1,6 @@
 import FictionetStack.Groups.Stack_configure_loop0
 import FictionetStack.Groups.Stack_set_loopback
+import Library
 
 /-! # Native stack initialization for the facade -/
 
@@ -20,5 +21,21 @@ def netStackNew (R MB : Usize) (medium : fictionet_layer_link.Medium) (address :
   | some initialized =>
     let stack ← Stack.set_loopback initialized loopback
     ok (some stack)
+
+/-- The facade constructor keeps both successful native initialization calls. -/
+theorem netStackNew_some {R MB mtu : Usize} {medium : fictionet_layer_link.Medium}
+    {address : Std.Array U8 6#usize} {loopback : Bool} {sources : fictionet_layer_link.Sources}
+    {st : Stack R MB} (run : netStackNew R MB medium address mtu loopback sources = ok (some st)) :
+    ∃ initialized, Stack.new R MB medium address mtu sources 0#u64 = ok (some initialized) ∧
+      Stack.set_loopback initialized loopback = ok st := by
+  unfold netStackNew at run
+  obtain ⟨created, hcreated, run⟩ := Library.bind_ok_inv run
+  cases created with
+  | none => simp at run
+  | some initialized =>
+    obtain ⟨st', hloopback, run⟩ := Library.bind_ok_inv run
+    have h : st' = st := Option.some.inj (Library.ok_inj run)
+    subst st'
+    exact ⟨initialized, hcreated, hloopback⟩
 
 end NetTopCore
