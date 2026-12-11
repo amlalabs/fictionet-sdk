@@ -1,4 +1,5 @@
 import NetProofs.Lemmas.Configured.Add6
+import Library
 import StackProofs.Effect.Stack.Configure6
 import StackProofs.Effect.Stack.Configure6Loop
 
@@ -94,8 +95,8 @@ theorem configure6_took {R MB : Usize} {s s' : Stack R MB} (run : Stack.configur
       s'.ip = { s.ip with host := { h6 with config := { h6.config with gateway6 := gw }, last6 := (0#u128, 0#u128, none), last6_until := core.num.U64.MAX } } ∧
       s'.link = s.link ∧ s'.last_now = s.last_now := by
   rw [StackEffect.configure6_eq] at run
-  obtain ⟨host, hloop, run⟩ := TcpLayerArrive.bind_ok_inv run
-  obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨host, hloop, run⟩ := Library.bind_ok_inv run
+  obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := Library.bind_ok_inv run
   obtain ⟨l6, all, reported⟩ := configure6_loop_took s.addrs6 s.addrs6_len s.link _ 0#usize _ host rfl hloop
   have shape := all.frame
   have hicmp : host.icmp.len = 0#usize := by rw [shape]; exact empty
@@ -104,18 +105,18 @@ theorem configure6_took {R MB : Usize} {s s' : Stack R MB} (run : Stack.configur
         fictionet_layer_link.nd.Nd.default_router LinkLayerState.Mem s.link.nd = ok gateway) := by
     by_cases hg : s.gateway6 = 0#u128
     · simp only [hg, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hgateway
-      obtain ⟨d, hd, hret⟩ := TcpLayerArrive.bind_ok_inv hgateway
+      obtain ⟨d, hd, hret⟩ := Library.bind_ok_inv hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hret)
       exact ⟨hl.symm, fun hne => absurd hg hne, fun _ => he ▸ hd⟩
     · have hne : (s.gateway6 != 0#u128) = true := by simpa using hg
       simp only [hne, ↓reduceIte] at hgateway
       obtain ⟨hl, he⟩ := Prod.mk.inj (Result.ok_injective hgateway)
       exact ⟨hl.symm, fun _ => he.symm, fun h0 => absurd h0 hg⟩
-  obtain ⟨host1, hhost1, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨host1, hhost1, run⟩ := Library.bind_ok_inv run
   simp only [hicmp, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Result.ok.injEq] at hhost1
   subst hhost1
-  obtain ⟨⟨v4s, v6s⟩, _, run⟩ := TcpLayerArrive.bind_ok_inv run
-  iterate 23 obtain ⟨_, _, run⟩ := TcpLayerArrive.bind_ok_inv run
+  obtain ⟨⟨v4s, v6s⟩, _, run⟩ := Library.bind_ok_inv run
+  iterate 23 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
   have out := TcpLayerArrive.ok_inj run
   rw [← out]
   obtain ⟨rfl, gwne, gw0⟩ := hgw
