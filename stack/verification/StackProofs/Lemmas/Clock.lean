@@ -21,6 +21,8 @@ set_option autoImplicit false
 
 namespace StackClock
 
+variable {R MB : Usize}
+
 /-- Maximum of two unsigned 64-bit millisecond timestamps. -/
 def maxU64 (a b : U64) : U64 :=
   if a < b then b else a
@@ -51,14 +53,14 @@ private theorem maxU64_eq_right_of_le (a b : U64) (h : a.val ≤ b.val) :
     exact UScalar.eq_of_val_eq (by omega)
 
 /-- `Stack.clamped_now` always succeeds and returns `max(raw_now_ms, s.last_now)`. -/
-theorem clamped_now_eq (s : Stack) (raw : U64) :
+theorem clamped_now_eq (s : Stack R MB) (raw : U64) :
     Stack.clamped_now s raw = ok (maxU64 raw s.last_now) := by
   rw [StackEffect.clamped_now_eq]
   unfold maxU64
   by_cases h : raw < s.last_now <;> simp [h]
 
 /-- `Stack.clamped_now` never returns a timestamp earlier than `s.last_now` or `raw`. -/
-theorem clamped_now_bounds (s : Stack) (raw : U64) :
+theorem clamped_now_bounds (s : Stack R MB) (raw : U64) :
     ∃ now, Stack.clamped_now s raw = ok now ∧
       s.last_now.val ≤ now.val ∧ raw.val ≤ now.val :=
   ⟨maxU64 raw s.last_now, clamped_now_eq s raw,
@@ -68,7 +70,7 @@ theorem clamped_now_bounds (s : Stack) (raw : U64) :
     `max(raw_now_ms, s.last_now)`, and ticks `s.ip.host.now` whenever
     either IPv4 or IPv6 has a learned path MTU (leaving `s.ip` untouched
     when neither has learned a path MTU). -/
-theorem advance_clock_spec (s : Stack) (raw : U64) :
+theorem advance_clock_spec (s : Stack R MB) (raw : U64) :
     ∃ h1,
       Stack.advance_clock s raw =
         ok (maxU64 raw s.last_now,
@@ -106,7 +108,7 @@ theorem advance_clock_spec (s : Stack) (raw : U64) :
 
 /-- Calling `Stack.advance_clock` with a timestamp `raw ≤ s.last_now` when
     neither path MTU cache is active leaves `s` unchanged and returns `s.last_now`. -/
-theorem advance_clock_backwards (s : Stack) (raw : U64) (h : raw.val ≤ s.last_now.val)
+theorem advance_clock_backwards (s : Stack R MB) (raw : U64) (h : raw.val ≤ s.last_now.val)
     (h4 : s.ip.host.has_pmtu4 = false) (h6 : s.ip.host.has_pmtu6 = false) :
     Stack.advance_clock s raw = ok (s.last_now, s) := by
   obtain ⟨h1, hrun, _, hidle, _⟩ := advance_clock_spec s raw
@@ -114,23 +116,23 @@ theorem advance_clock_backwards (s : Stack) (raw : U64) (h : raw.val ≤ s.last_
   exact hrun
 
 /-- Calling `Stack.advance_clock` twice with any timestamps never regresses `last_now`. -/
-theorem advance_clock_monotone (s : Stack) (r1 r2 : U64) :
+theorem advance_clock_monotone (s : Stack R MB) (r1 r2 : U64) :
     ∃ n1 s1 n2 s2,
       Stack.advance_clock s r1 = ok (n1, s1) ∧
       Stack.advance_clock s1 r2 = ok (n2, s2) ∧
       s.last_now.val ≤ n1.val ∧ n1.val ≤ n2.val ∧
       s1.last_now = n1 ∧ s2.last_now = n2 := by
   obtain ⟨h1, hr1, _, _, _⟩ := advance_clock_spec s r1
-  set s1 : Stack := { s with last_now := maxU64 r1 s.last_now, ip := { s.ip with host := h1 } }
+  set s1 : Stack R MB := { s with last_now := maxU64 r1 s.last_now, ip := { s.ip with host := h1 } }
   obtain ⟨h2, hr2, _, _, _⟩ := advance_clock_spec s1 r2
-  set s2 : Stack := { s1 with last_now := maxU64 r2 s1.last_now, ip := { s1.ip with host := h2 } }
+  set s2 : Stack R MB := { s1 with last_now := maxU64 r2 s1.last_now, ip := { s1.ip with host := h2 } }
   exact ⟨maxU64 r1 s.last_now, s1, maxU64 r2 s1.last_now, s2, hr1, hr2,
     maxU64_ge_right r1 s.last_now, maxU64_ge_right r2 s1.last_now, rfl, rfl⟩
 
 /-- Whenever `Stack.lower_wake s` succeeds, `Stack.next_poll_ms` never panics
     for any `raw_now_ms` (including backwards timestamps) and any `transport_wake`,
     and any returned deadline is at least `max(raw_now_ms, s.last_now)`. -/
-theorem next_poll_ms_spec (s : Stack) (raw transport_wake lower : U64)
+theorem next_poll_ms_spec (s : Stack R MB) (raw transport_wake lower : U64)
     (hlower : Stack.lower_wake s = ok lower) :
     ∃ res, Stack.next_poll_ms s raw transport_wake = ok res ∧
       ∀ deadline, res = some deadline →
@@ -160,7 +162,7 @@ theorem next_poll_ms_spec (s : Stack) (raw transport_wake lower : U64)
 
 /-- Whenever `Stack.lower_wake s` succeeds, `Stack.poll_delay_ms` never panics
     for any `raw_now_ms` (including backwards timestamps) and any `transport_wake`. -/
-theorem poll_delay_ms_total (s : Stack) (raw transport_wake lower : U64)
+theorem poll_delay_ms_total (s : Stack R MB) (raw transport_wake lower : U64)
     (hlower : Stack.lower_wake s = ok lower) :
     ∃ delay, Stack.poll_delay_ms s raw transport_wake = ok delay := by
   obtain ⟨res, hnext, _⟩ := next_poll_ms_spec s raw transport_wake lower hlower
