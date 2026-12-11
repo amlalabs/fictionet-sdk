@@ -27,6 +27,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -50,10 +52,10 @@ stack's outer sides. -/
 def Grown (r₁ : Rfc E₁ B₁ U₁ W₁ D₁) (r₂ : Rfc E₂ B₂ U₂ W₂ D₂) (r₃ : Rfc E₃ B₃ U₃ W₃ D₃)
     (r₄ : Rfc E₄ B₄ U₄ W₄ D₄)
     (Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop)
-    (Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop)
+    (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop)
     (Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop)
     (Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop)
-    (g : List (Part E₁ E₂ E₃ E₄)) (T : U64) (link : LinkState) (ip : IpState)
+    (g : List (Part E₁ E₂ E₃ E₄)) (T : U64) (link : LinkState) (ip : (IpState R MB))
     (tcp : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) (udp : fictionet_layer_udp.Udp UX UM UP UR UAD)
     (H : List (DrivenEv Q₃ X₃ Q₄ X₄)) : Prop :=
   ∃ l₁ l₂ l₃ l₄ h₁ h₂ hp h₃ h₄,
@@ -66,12 +68,12 @@ section
 variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D₂} {r₃ : Rfc E₃ B₃ U₃ W₃ D₃}
   {r₄ : Rfc E₄ B₄ U₄ W₄ D₄}
   {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop}
 
 /-- A related state is grown, with nothing added; its own facts hold. -/
-theorem Grown.start {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+theorem Grown.start {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (T : U64) (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g T s.stack.link s.stack.ip s.up.tcp s.up.udp H ∧ Own s := by
   obtain ⟨h₁, h₂, hp, h₃, h₄, i₁, i₂, i₃, i₄, j, o⟩ := hr
@@ -80,7 +82,7 @@ theorem Grown.start {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E�
 
 /-- **The end of a call.** A grown state whose own facts hold is within the
 stack's calls at `T`. -/
-theorem Grown.finish {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+theorem Grown.finish {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {T : U64} {H : List (DrivenEv Q₃ X₃ Q₄ X₄)}
     (hg : Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g T s.stack.link s.stack.ip s.up.tcp s.up.udp H)
     (o : Own s) : StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g T s H := by

@@ -54,7 +54,7 @@ variable {E₁ E₂ Q₂ A₂ B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ Q₃ X₃ 
 /-- `deliver_link_up_notice` answering `true`: IP's `arrive` answered
 `Done`. -/
 theorem arrive_of_deliver {i i₁ : (IpState R MB)} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (h : deliver_link_up_notice i now x = ok (true, i₁)) : ipTakes.arrive i now x = ok (.Done, i₁) := by
+    (h : deliver_link_up_notice i now x = ok (true, i₁)) : (ipTakes R MB).arrive i now x = ok (.Done, i₁) := by
   rw [StackEffect.deliver_link_up_notice_eq] at h
   obtain ⟨⟨a, i'⟩, ha, h⟩ := Library.bind_ok_inv h
   cases a with
@@ -68,7 +68,7 @@ theorem arrive_of_deliver {i i₁ : (IpState R MB)} {now : U64} {x : fictionet_i
 /-- IP's `arrive` answering `Done`: `deliver_link_up_notice` answers
 `true`. -/
 theorem deliver_of_arrive {i i₁ : (IpState R MB)} {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
-    (h : ipTakes.arrive i now x = ok (.Done, i₁)) : deliver_link_up_notice i now x = ok (true, i₁) := by
+    (h : (ipTakes R MB).arrive i now x = ok (.Done, i₁)) : deliver_link_up_notice i now x = ok (true, i₁) := by
   rw [StackEffect.deliver_link_up_notice_eq]
   have h' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
       (ipMem R MB) i now x = ok (.Done, i₁) := h
@@ -78,7 +78,7 @@ theorem deliver_of_arrive {i i₁ : (IpState R MB)} {now : U64} {x : fictionet_i
 /-- **The link and IP along a run of `drain_link_up`'s loop.** -/
 theorem drain_run_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) {T : U64}
     (P : LinkState → List E₁ → List LinkH → Prop)
     (hP : ∀ {s l h p s' es}, P s l h → Rel₁ s l h → linkTakes.pull s T = ok (p, s') →
@@ -124,7 +124,7 @@ theorem drain_run_keeps
 /-- **`drain_link_up`'s loop returns** from related link and IP. -/
 theorem drain_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (ends : PullsEnd Rel₁) (T : U64) :
     ∀ {l : LinkState} {i : (IpState R MB)} {l₁ : List E₁} {h₁ : List LinkH} {l₂ : List E₂}
       {h₂ : List (IpEv Q₂ A₂)} (b : Bool), Rel₁ l l₁ h₁ → Rel₂ i l₂ h₂ →
