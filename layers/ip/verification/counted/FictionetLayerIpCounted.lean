@@ -3,6 +3,8 @@ module
 public import FictionetLayerIpCounted.ALL_ROUTERS6
 public import FictionetLayerIpCounted.Host_add_route4
 public import FictionetLayerIpCounted.Host_add_route6
+public import FictionetLayerIpCounted.Host_addresses4
+public import FictionetLayerIpCounted.Host_addresses6
 public import FictionetLayerIpCounted.Host_clear_routes4
 public import FictionetLayerIpCounted.Host_clear_routes6
 public import FictionetLayerIpCounted.Host_has_group4
@@ -61,6 +63,8 @@ public import FictionetLayerIpCounted.multicast_NO_GROUP4
 public import FictionetLayerIpCounted.multicast_has_group4_loop
 public import FictionetLayerIpCounted.multicast_has_group6_loop
 public import FictionetLayerIpCounted.multicast_is_reportable_group4
+public import FictionetLayerIpCounted.multicast_leave_group4_loop
+public import FictionetLayerIpCounted.multicast_leave_group6_loop
 public import FictionetLayerIpCounted.reasm_HEAD
 public import FictionetLayerIpCounted.reasm_Placed
 public import FictionetLayerIpCounted.reasm_Reassembly_abandon
