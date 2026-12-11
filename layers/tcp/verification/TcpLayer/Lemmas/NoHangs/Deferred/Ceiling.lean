@@ -1,0 +1,31 @@
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Timers.Chosen
+
+/-! # At the clock's ceiling a deferred head reset is an unsent one
+
+`deferred_eq_unsent_ceiling`: when the segment `prepare` offered is the owed
+head reset and the time the move runs at (`effNow s now`) is at the clock's
+ceiling, `deferred` is `unsent` with any refusal: no later time comes to wait
+for, so the reply is dropped (#442, `deferred_chosen_reset_ceiling`). -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv
+open TcpLayerStepClock (effNow)
+
+set_option autoImplicit false
+
+namespace TcpLayerNoHangs
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+
+theorem deferred_eq_unsent_ceiling {s : Tcp M Bf Rn Rw Ow} {now : U64}
+    (f : fictionet_interface_datagrams.SendRefusal)
+    (hp : s.prepared = .Reset) (ceil : ¬ (effNow s now).val < seq.FAR.val - 1) :
+    (tcpTakes mem).LayerInst.deferred s now = (tcpTakes mem).LayerInst.unsent s now f := by
+  change Tcp.deferred_chosen mem s now = Tcp.unsent_chosen mem s now
+  exact TcpLayerTopTimersChosen.deferred_chosen_reset_ceiling mem s now hp (by omega)
+
+#print axioms deferred_eq_unsent_ceiling
+
+end TcpLayerNoHangs
