@@ -20,7 +20,6 @@ namespace NetConfigured
 theorem start_ip {R MB : Usize} {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
     {mtu : Usize} {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ : Stack R MB}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀)) :
     ∃ ip0 limits, StartIp medium address mtu loopback sources st₀ ip0 limits := by
   obtain ⟨before, create, finish⟩ := NetTopCore.netStackNew_loopback created

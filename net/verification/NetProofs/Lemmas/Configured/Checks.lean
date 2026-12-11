@@ -1,4 +1,6 @@
 import NetProofs.Lemmas.Configured.Defs
+import NetProofs.Lemmas.Configured.StartState
+import IpLayer.Effect.Build
 
 /-! # The checks `Ip::build` makes, on `net`'s configuration
 
@@ -17,14 +19,17 @@ private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m 
     ∃ v, m = ok v ∧ P v := by
   cases m <;> simp_all
 
-theorem build_checks {mtu : Usize} (loopback : Bool) (gateway4 : U32) (gateway6 : U128)
-    (addrs6 : Slice Cidr6) {lay : memory.Layout}
+theorem build_checks {R MB mtu : Usize} (loopback : Bool) (gateway4 : U32) (gateway6 : U128)
+    (addrs6 : Slice Cidr6) {lay : memory.Layout} {limits : memory.Limits}
+    {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize}
+    {sources : fictionet_layer_link.Sources} {st₀ : fictionet_stack.Stack R MB}
+    {ip0 : StackEffect.StackIp R MB}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
-    (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
     (six : addrs6.val ≠ [] → 1280 ≤ mtu.val)
-    (hlay : memory.layout NetTopCore.stackIpLimits = ok lay) :
+    (start : StartIp medium address mtu loopback sources st₀ ip0 limits)
+    (hlay : memory.layout limits = ok lay) :
     ∃ w, IpEffect.BuildChecksOk (stackIpConfigWith mtu loopback gateway4 gateway6)
-      NetTopCore.stackIpLimits addrs6 lay w := by
+      limits addrs6 lay w := by
   have hlo : 576 ≤ mtu.val := by
     unfold FictionetSpec.Ip.ipv4MinReassembly at mtuLo
     exact mtuLo
