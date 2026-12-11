@@ -379,6 +379,29 @@ theorem Down.ite {α : Type u} {p : Prop} [Decidable p] {a b : Result α} {t u :
   · simp only [h, ↓reduceIte]; exact ha h
   · simp only [h, ↓reduceIte]; exact hb h
 
+/-! A bind after an `if` goes into its branches, at the head of one side
+only: the walk uses these when the other side does not bind the same `if`. -/
+
+theorem Up.bind_ite_left {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : Result α}
+    {k : α → Result β} {t : C β} (h : Up (if p then Std.bind a k else Std.bind b k) t) :
+    Up (Std.bind (if p then a else b) k) t := by
+  rw [result_bind_ite']; exact h
+
+theorem Down.bind_ite_left {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : Result α}
+    {k : α → Result β} {t : C β} (h : Down (if p then Std.bind a k else Std.bind b k) t) :
+    Down (Std.bind (if p then a else b) k) t := by
+  rw [result_bind_ite']; exact h
+
+theorem Up.bind_ite_right {α : Type u} {β : Type v} {p : Prop} [Decidable p] {m : Result β}
+    {a b : C α} {u : α → C β} (h : Up m (if p then C.bind a u else C.bind b u)) :
+    Up m (C.bind (if p then a else b) u) := by
+  rw [c_bind_ite]; exact h
+
+theorem Down.bind_ite_right {α : Type u} {β : Type v} {p : Prop} [Decidable p] {m : Result β}
+    {a b : C α} {u : α → C β} (h : Down m (if p then C.bind a u else C.bind b u)) :
+    Down m (C.bind (if p then a else b) u) := by
+  rw [c_bind_ite]; exact h
+
 /-! ## Loops: the partial correctness the fixpoint inductions use -/
 
 unseal Result
@@ -545,6 +568,79 @@ example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → C Nat)
   intros
   exact True.intro
 
+/-! ## Simplifying near the head
+
+The walk takes a body one action at a time, so it needs only the head of each
+side simplified; the rest is simplified when the walk reaches it. A `simp`
+over a whole long body nests a few calls per level of the body and runs out of
+recursion depth on a long function. `count_simp` and `count_dsimp` are `simp`
+and `dsimp` that do not enter a long lambda (a bind's continuation, a match
+arm), and `countFind?` searches the same part of a term; their recursion depth
+is bounded by the head's nesting, not by the length of the body. -/
+
+/-- The depth (`Expr.approxDepth`) past which a lambda is a body's rest. -/
+meta def countShallow : UInt32 := 64
+
+/-- A lambda the simplifications near the head leave alone. -/
+meta def countDeep (e : Lean.Expr) : Bool := e.isLambda && e.approxDepth > countShallow
+
+open Lean Meta Simp in
+/-- Simp methods that leave a long lambda as it is. -/
+meta def countMethods (m : Methods) : Methods :=
+  { m with
+    pre := fun e => if countDeep e then return .done { expr := e } else m.pre e
+    dpre := fun e => if countDeep e then return .done e else m.dpre e }
+
+open Lean in
+/-- `Expr.find?` that does not enter a long lambda. -/
+meta partial def countFind? (p : Expr → Bool) (e : Expr) : Option Expr :=
+  if p e then some e else
+  match e with
+  | .app f a => (countFind? p f).orElse fun _ => countFind? p a
+  | .lam _ t b _ => if countDeep e then none else
+      (countFind? p t).orElse fun _ => countFind? p b
+  | .forallE _ t b _ => (countFind? p t).orElse fun _ => countFind? p b
+  | .letE _ t v b _ => ((countFind? p t).orElse fun _ => countFind? p v).orElse
+      fun _ => countFind? p b
+  | .mdata _ b => countFind? p b
+  | .proj _ _ b => countFind? p b
+  | _ => none
+
+open Lean Meta Elab Tactic in
+/-- `count_simp simp only [...]`: the `simp` call on the goal, near the head. -/
+elab "count_simp " s:tactic : tactic => withMainContext do
+  unless s.raw.isOfKind ``Lean.Parser.Tactic.simp do throwError "count_simp: not a simp call"
+  let { ctx, simprocs, dischargeWrapper, .. } ← mkSimpContext s (eraseLocal := false)
+  dischargeWrapper.with fun discharge? => do
+    let g ← getMainGoal
+    let tgt ← instantiateMVars (← g.getType)
+    let methods := match discharge? with
+      | none => Simp.mkDefaultMethodsCore simprocs
+      | some d => Simp.mkMethods simprocs d (wellBehavedDischarge := false)
+    let (r, _) ← Simp.main tgt ctx (methods := countMethods methods)
+    if r.expr.isTrue then
+      g.assign (← mkOfEqTrue (← r.getProof))
+      replaceMainGoal []
+    else
+      let g' ← applySimpResultToTarget g tgt r
+      if g' == g then throwError "count_simp: no progress"
+      replaceMainGoal [g']
+
+open Lean Meta Elab Tactic in
+/-- `count_dsimp dsimp only [...]`: the `dsimp` call on the goal, near the head. -/
+elab "count_dsimp " s:tactic : tactic => withMainContext do
+  unless s.raw.isOfKind ``Lean.Parser.Tactic.dsimp do throwError "count_dsimp: not a dsimp call"
+  let { ctx, simprocs, .. } ← mkSimpContext s (eraseLocal := false) (kind := .dsimp)
+  let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  let (e, _) ← Simp.dsimpMain tgt ctx (methods := countMethods (Simp.mkDefaultMethodsCore simprocs))
+  if e.isTrue then
+    g.assign (mkConst ``True.intro)
+    replaceMainGoal []
+  else
+    if e == tgt then throwError "count_dsimp: no progress"
+    replaceMainGoal [← g.replaceTargetDefEq e]
+
 open Lean Meta Elab Tactic in
 /-- A plain `Result` action lifted with count 0. Refuses a translated
 function (a name under a `fictionet_` namespace): that call must go through
@@ -608,11 +704,11 @@ elab "count_cases" : tactic => withMainContext do
   let env ← getEnv
   -- A `match`, or a pattern `let (a, b) := p` (elaborated as `Function.uncurry f p`).
   let isUncurry (e : Expr) : Bool := e.isAppOfArity ``Function.uncurry 5
-  let some m := tgt.find? (fun e =>
+  let some m := countFind? (fun e =>
       if isUncurry e then !e.getAppArgs[4]!.hasLooseBVars else
       match isMatcherAppCore? env e with
       | some info => !(e.getAppArgs[info.getFirstDiscrPos]?.getD e).hasLooseBVars
-      | none => false)
+      | none => false) tgt
     | throwError "count_cases: no match in the goal"
   let (d, matcher?) ← if isUncurry m then pure (m.getAppArgs[4]!, none) else do
     let some info := isMatcherAppCore? env m | throwError "count_cases: not a matcher"
@@ -628,12 +724,12 @@ elab "count_cases" : tactic => withMainContext do
     let mut out := []
     for sg in subgoals.toList do
       setGoals [sg.mvarId]
-      try evalTactic (← `(tactic| simp only [Aeneas.Std.uncurry_apply_pair, Function.uncurry_apply_pair])) catch _ => pure ()
-      try evalTactic (← `(tactic| dsimp only)) catch _ => pure ()
+      try evalTactic (← `(tactic| count_simp simp only [Aeneas.Std.uncurry_apply_pair, Function.uncurry_apply_pair])) catch _ => pure ()
+      try evalTactic (← `(tactic| count_dsimp dsimp only)) catch _ => pure ()
       for g' in (← getGoals) do
         let t ← instantiateMVars (← g'.getType)
         if let some matcher := matcher? then
-          if (t.find? (fun e => e.isAppOf matcher)).isSome then return none
+          if (countFind? (fun e => e.isAppOf matcher) t).isSome then return none
       out := out ++ (← getGoals)
     return some out
   match (← try byCases catch _ => pure none) with
@@ -641,8 +737,8 @@ elab "count_cases" : tactic => withMainContext do
   | none =>
     s.restore
     setGoals [g]
-    evalTactic (← `(tactic| split <;> (try (simp only [*] at ⊢)) <;> (try split) <;>
-      (try contradiction) <;> (try (simp only [*] at ⊢))))
+    evalTactic (← `(tactic| split <;> (try (count_simp simp only [*])) <;> (try split) <;>
+      (try contradiction) <;> (try (count_simp simp only [*]))))
     setGoals ((← getGoals) ++ rest)
 
 open Lean Meta Elab Tactic in
@@ -670,8 +766,8 @@ elab "count_pair" : tactic => withMainContext do
     let mut out := []
     for sg in subgoals.toList do
       setGoals [sg.mvarId]
-      try evalTactic (← `(tactic| simp only [Aeneas.Std.uncurry_apply_pair, Function.uncurry_apply_pair])) catch _ => pure ()
-      try evalTactic (← `(tactic| dsimp only)) catch _ => pure ()
+      try evalTactic (← `(tactic| count_simp simp only [Aeneas.Std.uncurry_apply_pair, Function.uncurry_apply_pair])) catch _ => pure ()
+      try evalTactic (← `(tactic| count_dsimp dsimp only)) catch _ => pure ()
       out := out ++ (← getGoals)
     setGoals (out ++ rest)
     return
@@ -679,15 +775,25 @@ elab "count_pair" : tactic => withMainContext do
 
 open Lean Meta Elab Tactic in
 /-- Split on the condition of the first `if` in the goal, and reduce every
-`if` on it on both sides. -/
+`if` on it near the head of both sides. A condition an earlier split already
+decided (a hypothesis states it or its negation) is reduced without a split. -/
 elab "count_ite" : tactic => withMainContext do
   let tgt ← instantiateMVars (← getMainTarget)
-  let some e := tgt.find? (fun e => (e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5) &&
-      !e.getAppArgs[1]!.hasLooseBVars)
+  let some e := countFind? (fun e => (e.isAppOfArity ``ite 5 || e.isAppOfArity ``dite 5) &&
+      !e.getAppArgs[1]!.hasLooseBVars) tgt
     | throwError "count_ite: no if in the goal"
-  let c ← Lean.Elab.Term.exprToSyntax e.getAppArgs[1]!
+  let cond := e.getAppArgs[1]!
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let ty ← instantiateMVars d.type
+    if ty == cond || ty == mkNot cond then
+      let h ← Lean.Elab.Term.exprToSyntax (mkFVar d.fvarId)
+      evalTactic (← `(tactic| count_simp simp only [$h:term, ↓reduceIte, ↓reduceDIte,
+        eq_self_iff_true, Bool.true_eq_false, Bool.false_eq_true]))
+      return
+  let c ← Lean.Elab.Term.exprToSyntax cond
   evalTactic (← `(tactic| by_cases countedH : $c <;>
-    simp only [countedH, ↓reduceIte, ↓reduceDIte, eq_self_iff_true, Bool.true_eq_false,
+    count_simp simp only [countedH, ↓reduceIte, ↓reduceDIte, eq_self_iff_true, Bool.true_eq_false,
       Bool.false_eq_true]))
 
 open Lean Meta Elab Tactic in
@@ -710,38 +816,110 @@ elab "count_direct_bind" : tactic => withMainContext do
   setGoals (cont :: rest)
   evalTactic (← `(tactic| intro; beta_reduce))
 
-/-- One step of the side-by-side walk. -/
-macro "count_step" : tactic => `(tactic| first
-  | count_hyp
-  | count_direct_bind
-  | count_pair
-  | with_reducible apply Counted.Up.tick | with_reducible apply Counted.Down.tick
-  | (with_reducible apply Counted.Up.loop; intro; beta_reduce)
-  | (with_reducible apply Counted.Down.loop; intro; beta_reduce)
-  | with_reducible apply Counted.Up.pure | with_reducible apply Counted.Down.pure
-  | with_reducible apply Counted.Up.storage | with_reducible apply Counted.Down.storage
-  | with_reducible apply Counted.Up.copy_from_slice
-  | with_reducible apply Counted.Down.copy_from_slice
-  | with_reducible apply Counted.Up.fill | with_reducible apply Counted.Down.fill
-  | count_lift
-  | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
-      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_ite,
-      Counted.c_bind_pure, Counted.c_bind_pure_value])
-  | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Up.ite <;> intro)
-  | (with_reducible apply Counted.Down.ite <;> intro)
-  | (dsimp only)
-  | (simp only [Counted.uncurry_proj])
-  | count_cases
-  | count_ite)
+open Lean Meta Elab Tactic in
+/-- The head constant of `e` when no reducible unfolding can change it: not
+reducible and not a projection (a class method such as `Bind.bind`). -/
+meta def rigidHead (e : Expr) : MetaM (Option Name) := do
+  let .const n _ := (← instantiateMVars e).cleanupAnnotations.getAppFn | return none
+  if (← getReducibilityStatus n) == .reducible then return none
+  if (← getEnv).isProjectionFn n then return none
+  return some n
 
-/-- Walk an original body and its twin side by side. -/
-macro "count_walk" : tactic => `(tactic| repeat' count_step)
+open Lean Meta Elab Tactic in
+/-- `with_reducible apply l`, refused at once when a side of the goal and the
+same side of `l`'s conclusion have different rigid heads, which reducible
+unification cannot match. On a large body, trying each lemma against the
+whole goal costs more than the walk itself. -/
+elab "count_apply " l:ident : tactic => withMainContext do
+  let tgt := (← instantiateMVars (← getMainTarget)).cleanupAnnotations
+  let c ← mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo l)
+  let (_, _, concl) ← forallMetaTelescope (← inferType c)
+  let concl := concl.cleanupAnnotations
+  let a := tgt.getAppArgs
+  let b := concl.getAppArgs
+  if let (some x, some y) := (← rigidHead tgt, ← rigidHead concl) then
+    if x != y || a.size != b.size then throwError "count_apply: {l} does not apply"
+    for i in [0:a.size] do
+      if let (some p, some q) := (← rigidHead a[i]!, ← rigidHead b[i]!) then
+        if p != q then throwError "count_apply: {l} does not apply"
+  evalTactic (← `(tactic| with_reducible apply $l))
+
+open Lean Elab Tactic in
+/-- One step of the side-by-side walk: the first of these that applies. They
+are tried in a loop rather than through `first`, whose nesting grows with each
+alternative, so that a `simp` over a long body keeps its recursion depth. -/
+elab "count_step" : tactic => do
+  let steps : Array (TSyntax `tactic) := #[
+    ← `(tactic| count_hyp),
+    ← `(tactic| count_direct_bind),
+    ← `(tactic| count_pair),
+    ← `(tactic| with_reducible count_apply Counted.Up.tick),
+    ← `(tactic| with_reducible count_apply Counted.Down.tick),
+    ← `(tactic| (with_reducible count_apply Counted.Up.loop; intro; beta_reduce)),
+    ← `(tactic| (with_reducible count_apply Counted.Down.loop; intro; beta_reduce)),
+    ← `(tactic| with_reducible count_apply Counted.Up.pure),
+    ← `(tactic| with_reducible count_apply Counted.Down.pure),
+    ← `(tactic| with_reducible count_apply Counted.Up.storage),
+    ← `(tactic| with_reducible count_apply Counted.Down.storage),
+    ← `(tactic| with_reducible count_apply Counted.Up.copy_from_slice),
+    ← `(tactic| with_reducible count_apply Counted.Down.copy_from_slice),
+    ← `(tactic| with_reducible count_apply Counted.Up.fill),
+    ← `(tactic| with_reducible count_apply Counted.Down.fill),
+    ← `(tactic| count_lift),
+    ← `(tactic| (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)),
+    ← `(tactic| (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)),
+    ← `(tactic| (count_simp simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq,
+      Std.bind_assoc, Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure,
+      Counted.c_bind_pure_value])),
+    ← `(tactic| (with_reducible count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Up.ite <;> intro)),
+    ← `(tactic| (with_reducible count_apply Counted.Down.ite <;> intro)),
+    ← `(tactic| (count_dsimp dsimp only)),
+    ← `(tactic| (count_simp simp only [Counted.uncurry_proj])),
+    -- A bind after an `if` goes into its branches only at the head of a
+    -- side whose shape differs from the other's; where both bind the same
+    -- `if`, `bind` above pairs them once, rather than walking the rest of
+    -- the body once per branch.
+    ← `(tactic| with_reducible count_apply Counted.Up.bind_ite_left),
+    ← `(tactic| with_reducible count_apply Counted.Down.bind_ite_left),
+    ← `(tactic| with_reducible count_apply Counted.Up.bind_ite_right),
+    ← `(tactic| with_reducible count_apply Counted.Down.bind_ite_right),
+    ← `(tactic| count_cases),
+    ← `(tactic| count_ite)]
+  for step in steps do
+    let s ← saveState
+    try
+      evalTactic step
+      return
+    catch _ => s.restore
+  throwError "count_step: no step applies"
+
+open Lean Elab Tactic in
+/-- Walk an original body and its twin side by side: `count_step` on each
+goal and then on the goals it leaves, as `repeat'` does, but over a work
+list, so a long body does not nest one call per step. -/
+elab "count_walk" : tactic => do
+  let step ← `(tactic| count_step)
+  let mut work := (← getGoals)
+  let mut stuck : Array MVarId := #[]
+  let mut fuel := 100000
+  while !work.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    let g := work.head!
+    work := work.tail
+    if ← g.isAssigned then continue
+    let s ← saveState
+    setGoals [g]
+    try
+      evalTactic step
+      work := (← getGoals) ++ work
+    catch _ =>
+      s.restore
+      stuck := stuck.push g
+  setGoals (stuck.toList ++ work)
 
 -- An original action may return its value through a redundant bind, while
 -- the elaborated counted action returns it directly.
