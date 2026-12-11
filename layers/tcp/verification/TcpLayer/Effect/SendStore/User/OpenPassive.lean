@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.user_Conn_open_passive_refusal
+import TcpLayer.Effect.User.OpenPassive
 import TcpLayer.Effect.SendStore.Arrive.ListenAgain
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 import TcpLayer.Effect.SendStore.User.ResetSettings
@@ -7,7 +7,7 @@ import TcpLayer.Effect.SendStore.User.ResetSettings
 /-! # `user::Conn::open_passive` keeps the send buffer's storage
 
 A run of `user.Conn.open_passive` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `open_passive_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +31,6 @@ theorem «fictionet_layer_tcp.user.Conn.open_passive»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.open_passive coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self port bound generation = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.user.Conn.open_passive at h
-  store_walk
+  store_read _root_.TcpEffect.open_passive_effect
 
 end TcpSendStore

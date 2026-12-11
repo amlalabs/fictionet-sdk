@@ -1,12 +1,12 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.congestion_cubic_on_ece
+import TcpLayer.Effect.Arrive.HandleEce
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 import TcpLayer.Effect.SendStore.Conn.SetRetransmit
 
 /-! # `arrive::Conn::handle_ece` keeps the send buffer's storage
 
 A run of `arrive.Conn.handle_ece` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `handle_ece_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.handle_ece»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.handle_ece coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.handle_ece at h
-  store_walk
+  store_read _root_.TcpEffect.handle_ece_effect
 
 end TcpSendStore

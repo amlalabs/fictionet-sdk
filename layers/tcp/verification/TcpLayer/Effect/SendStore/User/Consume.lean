@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.user_Conn_consume_cold
+import TcpLayer.Effect.User.Consume
 import TcpLayer.Effect.SendStore.Ring.Clear
 import TcpLayer.Effect.SendStore.Ring.Consume
 import TcpLayer.Effect.SendStore.User.ConsumeCold
@@ -7,7 +7,7 @@ import TcpLayer.Effect.SendStore.User.ConsumeCold
 /-! # `user::Conn::consume` keeps the send buffer's storage
 
 A run of `user.Conn.consume` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn_consume_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,7 +28,6 @@ theorem «fictionet_layer_tcp.user.Conn.consume»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.consume coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self count = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.user.Conn.consume at h
-  store_walk
+  store_read _root_.TcpEffect.conn_consume_effect
 
 end TcpSendStore

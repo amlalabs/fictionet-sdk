@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_R1_RETRANSMISSIONS
+import TcpLayer.Effect.Arrive.RetryPassiveSyn
 import TcpLayer.Effect.SendStore.Conn.InvalidAckPaced
 
 /-! # `arrive::Conn::retry_passive_syn` keeps the send buffer's storage
 
 A run of `arrive.Conn.retry_passive_syn` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `retry_passive_syn_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,7 +30,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.retry_passive_syn»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.retry_passive_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg lifted_seq paws unsent = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.retry_passive_syn at h
-  store_walk
+  store_read _root_.TcpEffect.retry_passive_syn_effect
 
 end TcpSendStore

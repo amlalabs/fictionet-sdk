@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.user_Conn_release_nagle
+import TcpLayer.Effect.User.SetNagle
 import TcpLayer.Effect.SendStore.User.ReleaseNagle
 
 /-! # `user::Conn::set_nagle` keeps the send buffer's storage
 
 A run of `user.Conn.set_nagle` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `set_nagle_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.user.Conn.set_nagle»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.set_nagle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self enabled = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.user.Conn.set_nagle at h
-  store_walk
+  store_read _root_.TcpEffect.set_nagle_eq
 
 end TcpSendStore

@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_advance_una
+import TcpLayer.Effect.Arrive.ArriveOpen
 import TcpLayer.Effect.SendStore.Arrive.AdvanceUna
 import TcpLayer.Effect.SendStore.Arrive.ArriveOpenGeneral
 import TcpLayer.Effect.SendStore.Arrive.Reset
@@ -10,7 +10,7 @@ import TcpLayer.Effect.SendStore.Arrive.UpdateWindow
 /-! # `arrive::Conn::arrive_open` keeps the send buffer's storage
 
 A run of `arrive.Conn.arrive_open` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `arrive_open_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +33,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.arrive_open»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.arrive_open at h
-  store_walk
+  store_read _root_.TcpEffect.arrive_open_eq
 
 end TcpSendStore

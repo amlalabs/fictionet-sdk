@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.output_Conn_arm_deferred_first
+import TcpLayer.Effect.Output.ArmDeferredFirst
 import TcpLayer.Effect.SendStore.Conn.SetRetransmit
 
 /-! # `output::Conn::arm_deferred_first` keeps the send buffer's storage
 
 A run of `output.Conn.arm_deferred_first` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `arm_deferred_first_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +27,6 @@ theorem «fictionet_layer_tcp.output.Conn.arm_deferred_first»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.arm_deferred_first coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self plan now = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.output.Conn.arm_deferred_first at h
-  store_walk
+  store_read _root_.TcpEffect.arm_deferred_first_effect
 
 end TcpSendStore

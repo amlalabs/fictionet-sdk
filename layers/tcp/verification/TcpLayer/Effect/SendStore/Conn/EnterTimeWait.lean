@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_MSL_MS
+import TcpLayer.Effect.Conn.EnterTimeWait
 
 /-! # `conn::Conn::enter_time_wait` keeps the send buffer's storage
 
 A run of `conn.Conn.enter_time_wait` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.enter_time_wait_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.conn.Conn.enter_time_wait»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.enter_time_wait coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.enter_time_wait at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.enter_time_wait_eq
 
 end TcpSendStore

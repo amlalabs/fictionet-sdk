@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_syn_offer_unsettled
+import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.SendStore.Alive.SetFinTimeout
 import TcpLayer.Effect.SendStore.Alive.SetKeepAlive
 import TcpLayer.Effect.SendStore.Alive.SetKeepAliveIntvl
@@ -19,7 +19,7 @@ import TcpLayer.Effect.SendStore.User.SetNagle
 /-! # `conn::Conn::apply_setting` keeps the send buffer's storage
 
 A run of `conn.Conn.apply_setting` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.apply_setting_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -40,7 +40,6 @@ theorem «fictionet_layer_tcp.conn.Conn.apply_setting»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.apply_setting coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self setting = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.apply_setting at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.apply_setting_effect
 
 end TcpSendStore

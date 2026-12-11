@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.congestion_MIN_RTT_THRESH
+import TcpLayer.Effect.Arrive.ObserveRtt
 
 /-! # `arrive::Conn::observe_rtt` keeps the send buffer's storage
 
 A run of `arrive.Conn.observe_rtt` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `observe_rtt_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.observe_rtt»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.observe_rtt coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self observation = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.observe_rtt at h
-  store_walk
+  store_read _root_.TcpEffect.observe_rtt_effect
 
 end TcpSendStore

@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_crossing_syn_ack_arrived
+import TcpLayer.Effect.Arrive.CrossingSynAckArrived
 
 /-! # `arrive::Conn::crossing_syn_ack_arrived` keeps the send buffer's storage
 
 A run of `arrive.Conn.crossing_syn_ack_arrived` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `crossing_syn_ack_arrived_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.crossing_syn_ack_arrived»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.crossing_syn_ack_arrived coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.crossing_syn_ack_arrived at h
-  store_walk
+  store_read _root_.TcpEffect.crossing_syn_ack_arrived_effect
 
 end TcpSendStore

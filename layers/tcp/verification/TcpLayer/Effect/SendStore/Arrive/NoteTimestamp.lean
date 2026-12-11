@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_note_timestamp
+import TcpLayer.Effect.Arrive.NoteTimestamp
 
 /-! # `arrive::Conn::note_timestamp` keeps the send buffer's storage
 
 A run of `arrive.Conn.note_timestamp` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `note_timestamp_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.note_timestamp»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.note_timestamp coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.note_timestamp at h
-  store_walk
+  store_read _root_.TcpEffect.note_timestamp_effect
 
 end TcpSendStore

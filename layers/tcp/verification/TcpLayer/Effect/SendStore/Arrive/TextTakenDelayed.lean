@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_set_ack
+import TcpLayer.Effect.Arrive.TextTakenDelayed
 import TcpLayer.Effect.SendStore.Conn.SetAck
 
 /-! # `arrive::Conn::text_taken_delayed` keeps the send buffer's storage
 
 A run of `arrive.Conn.text_taken_delayed` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `text_taken_delayed_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.text_taken_delayed»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.text_taken_delayed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.text_taken_delayed at h
-  store_walk
+  store_read _root_.TcpEffect.text_taken_delayed_effect
 
 end TcpSendStore

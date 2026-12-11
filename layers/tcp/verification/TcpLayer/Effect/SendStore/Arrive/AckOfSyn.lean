@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_ack_of_syn
+import TcpLayer.Effect.Arrive.AckOfSyn
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 
 /-! # `arrive::Conn::ack_of_syn` keeps the send buffer's storage
 
 A run of `arrive.Conn.ack_of_syn` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `ack_of_syn_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,7 +28,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.ack_of_syn»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.ack_of_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg_seq window ack = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.ack_of_syn at h
-  store_walk
+  store_read _root_.TcpEffect.ack_of_syn_effect
 
 end TcpSendStore

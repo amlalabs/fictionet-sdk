@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.output_Conn_resent
+import TcpLayer.Effect.Output.Resent
 
 /-! # `output::Conn::resent` keeps the send buffer's storage
 
 A run of `output.Conn.resent` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `resent_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +27,6 @@ theorem «fictionet_layer_tcp.output.Conn.resent»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.resent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self start text prev_max = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.output.Conn.resent at h
-  store_walk
+  store_read _root_.TcpEffect.resent_effect
 
 end TcpSendStore

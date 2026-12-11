@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.alive_Conn_start_keeping
+import TcpLayer.Effect.Alive.StartKeeping
 
 /-! # `alive::Conn::start_keeping` keeps the send buffer's storage
 
 A run of `alive.Conn.start_keeping` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `start_keeping_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,7 +24,6 @@ theorem «fictionet_layer_tcp.alive.Conn.start_keeping»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.start_keeping coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.alive.Conn.start_keeping at h
-  store_walk
+  store_read _root_.TcpEffect.start_keeping_eq
 
 end TcpSendStore

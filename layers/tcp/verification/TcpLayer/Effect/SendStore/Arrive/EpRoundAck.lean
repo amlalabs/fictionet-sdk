@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_ep_round_ack
+import TcpLayer.Effect.Arrive.EpRoundAck
 import TcpLayer.Effect.SendStore.Arrive.EpRoundCheck
 
 /-! # `arrive::Conn::ep_round_ack` keeps the send buffer's storage
 
 A run of `arrive.Conn.ep_round_ack` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `ep_round_ack_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.ep_round_ack»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.ep_round_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.ep_round_ack at h
-  store_walk
+  store_read _root_.TcpEffect.ep_round_ack_eq
 
 end TcpSendStore

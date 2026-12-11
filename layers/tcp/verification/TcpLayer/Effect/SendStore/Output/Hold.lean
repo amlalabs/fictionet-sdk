@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
+import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.SendStore.Output.ArmPersist
 
 /-! # `output::Conn::hold` keeps the send buffer's storage
 
 A run of `output.Conn.hold` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `hold_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.output.Conn.hold»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.hold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.output.Conn.hold at h
-  store_walk
+  store_read _root_.TcpEffect.hold_effect
 
 end TcpSendStore

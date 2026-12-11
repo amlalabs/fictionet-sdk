@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.user_Conn_consume_window_update
+import TcpLayer.Effect.User.ConsumeWindowUpdate
 
 /-! # `user::Conn::consume_window_update` keeps the send buffer's storage
 
 A run of `user.Conn.consume_window_update` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `consume_window_update_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.user.Conn.consume_window_update»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.user.Conn.consume_window_update coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self offered = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.user.Conn.consume_window_update at h
-  store_walk
+  store_read _root_.TcpEffect.consume_window_update_effect
 
 end TcpSendStore

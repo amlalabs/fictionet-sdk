@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_reset_closed_in_place
+import TcpLayer.Effect.Conn.ResetClosedInPlace
 import TcpLayer.Effect.SendStore.Ring.Clear
 
 /-! # `conn::Conn::reset_closed_in_place` keeps the send buffer's storage
 
 A run of `conn.Conn.reset_closed_in_place` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.reset_closed_in_place_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.conn.Conn.reset_closed_in_place»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.reset_closed_in_place coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.reset_closed_in_place at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.reset_closed_in_place_eq
 
 end TcpSendStore

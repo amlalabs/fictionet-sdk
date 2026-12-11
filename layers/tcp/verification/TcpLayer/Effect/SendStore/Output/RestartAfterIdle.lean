@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.output_Conn_restart_after_idle
+import TcpLayer.Effect.Output.RestartAfterIdle
 
 /-! # `output::Conn::restart_after_idle` keeps the send buffer's storage
 
 A run of `output.Conn.restart_after_idle` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `restart_after_idle_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.output.Conn.restart_after_idle»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.output.Conn.restart_after_idle coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.output.Conn.restart_after_idle at h
-  store_walk
+  store_read _root_.TcpEffect.restart_after_idle_effect
 
 end TcpSendStore

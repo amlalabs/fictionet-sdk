@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_probes
+import TcpLayer.Effect.Alive.SetKeepAliveProbes
 
 /-! # `alive::Conn::set_keep_alive_probes` keeps the send buffer's storage
 
 A run of `alive.Conn.set_keep_alive_probes` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `set_keep_alive_probes_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -25,7 +25,6 @@ theorem «fictionet_layer_tcp.alive.Conn.set_keep_alive_probes»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.set_keep_alive_probes coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self probes = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.alive.Conn.set_keep_alive_probes at h
-  store_walk
+  store_read _root_.TcpEffect.set_keep_alive_probes_eq
 
 end TcpSendStore

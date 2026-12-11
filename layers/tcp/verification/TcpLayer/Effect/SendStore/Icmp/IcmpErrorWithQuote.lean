@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
+import TcpLayer.Effect.Icmp.IcmpErrorWithQuote
 import TcpLayer.Effect.SendStore.Icmp.PathMtu
 
 /-! # `icmp::Conn::icmp_error_with_quote` keeps the send buffer's storage
 
 A run of `icmp.Conn.icmp_error_with_quote` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `icmp_error_with_quote_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +31,6 @@ theorem «fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote at h
-  store_walk
+  store_read _root_.TcpEffect.icmp_error_with_quote_effect
 
 end TcpSendStore

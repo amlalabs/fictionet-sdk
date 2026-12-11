@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_set_congestion_control
+import TcpLayer.Effect.Conn.SetCongestionControl
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 
 /-! # `conn::Conn::set_congestion_control` keeps the send buffer's storage
 
 A run of `conn.Conn.set_congestion_control` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.set_congestion_control_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.conn.Conn.set_congestion_control»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.set_congestion_control coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self algorithm = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.set_congestion_control at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.set_congestion_control_effect
 
 end TcpSendStore

@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_offer_syn_window
+import TcpLayer.Effect.Arrive.OfferSynWindow
 
 /-! # `arrive::Conn::offer_syn_window` keeps the send buffer's storage
 
 A run of `arrive.Conn.offer_syn_window` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `offer_syn_window_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,7 +24,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.offer_syn_window»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.offer_syn_window coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.offer_syn_window at h
-  store_walk
+  store_read _root_.TcpEffect.offer_syn_window_effect
 
 end TcpSendStore

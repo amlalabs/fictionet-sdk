@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_ep_round_ack
+import TcpLayer.Effect.Arrive.RecoveryAck
 import TcpLayer.Effect.SendStore.Arrive.EpRoundAck
 import TcpLayer.Effect.SendStore.Arrive.FinishFastRecovery
 import TcpLayer.Effect.SendStore.Arrive.RecoveryAcked
@@ -8,7 +8,7 @@ import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 /-! # `arrive::Conn::recovery_ack` keeps the send buffer's storage
 
 A run of `arrive.Conn.recovery_ack` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `recovery_ack_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -30,7 +30,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.recovery_ack»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.recovery_ack coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self acked ack = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.recovery_ack at h
-  store_walk
+  store_read _root_.TcpEffect.recovery_ack_effect
 
 end TcpSendStore

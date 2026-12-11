@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
+import TcpLayer.Effect.Icmp.HardIcmpClose
 import TcpLayer.Effect.SendStore.Arrive.CloseRow
 import TcpLayer.Effect.SendStore.Arrive.PassiveBackToListen
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
@@ -8,7 +8,7 @@ import TcpLayer.Effect.SendStore.Ring.Clear
 /-! # `icmp::Conn::hard_icmp_close` keeps the send buffer's storage
 
 A run of `icmp.Conn.hard_icmp_close` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `hard_icmp_close_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,7 +28,6 @@ theorem «fictionet_layer_tcp.icmp.Conn.hard_icmp_close»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.icmp.Conn.hard_icmp_close coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.icmp.Conn.hard_icmp_close at h
-  store_walk
+  store_read _root_.TcpLayerHardIcmpClose.hard_icmp_close_effect
 
 end TcpSendStore

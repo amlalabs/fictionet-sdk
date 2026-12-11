@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+import TcpLayer.Effect.Arrive.CheckRetransR1R2
 
 /-! # `arrive::Conn::check_retrans_r1_r2` keeps the send buffer's storage
 
 A run of `arrive.Conn.check_retrans_r1_r2` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `check_retrans_r1_r2_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.check_retrans_r1_r2 at h
-  store_walk
+  store_read _root_.TcpEffect.check_retrans_r1_r2_effect
 
 end TcpSendStore

@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.PLAN_AGAIN
+import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.SendStore.Arrive.RetransmissionAllowed
 import TcpLayer.Effect.SendStore.Output.Hold
 import TcpLayer.Effect.SendStore.Output.RestartAfterIdle
@@ -8,7 +8,7 @@ import TcpLayer.Effect.SendStore.Lib.SeatSynIss
 /-! # `plan_row` keeps the send buffer's storage
 
 A run of `plan_row` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `plan_row_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +33,6 @@ theorem «fictionet_layer_tcp.plan_row»
     {x2 : output.Built}
     (h : _root_.fictionet_layer_tcp.plan_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key built now = ok (x0, r, x2)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.plan_row at h
-  store_walk
+  store_read _root_.TcpEffect.plan_row_eq
 
 end TcpSendStore

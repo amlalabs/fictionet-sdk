@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
+import TcpLayer.Effect.Arrive.HoldEarly
 import TcpLayer.Effect.SendStore.Arrive.RecordSackRecent
 import TcpLayer.Effect.SendStore.Arrive.WriteUncovered
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
@@ -7,7 +7,7 @@ import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 /-! # `arrive::Conn::hold_early` keeps the send buffer's storage
 
 A run of `arrive.Conn.hold_early` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `hold_early_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -31,7 +31,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.hold_early»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» text bytes position = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.hold_early at h
-  store_walk
+  store_read _root_.TcpEffect.hold_early_effect
 
 end TcpSendStore

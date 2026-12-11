@@ -1,12 +1,12 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.alive_Conn_forget_keep_alive
+import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.SendStore.Alive.ArmIdle
 import TcpLayer.Effect.SendStore.Alive.ForgetKeepAlive
 
 /-! # `alive::Conn::heard` keeps the send buffer's storage
 
 A run of `alive.Conn.heard` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `heard_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +27,6 @@ theorem «fictionet_layer_tcp.alive.Conn.heard»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.alive.Conn.heard coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self now = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.alive.Conn.heard at h
-  store_walk
+  store_read _root_.TcpLayerHeard.heard_effect
 
 end TcpSendStore

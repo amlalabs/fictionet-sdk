@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_note_urgent
+import TcpLayer.Effect.Arrive.NoteUrgent
 import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 
 /-! # `arrive::Conn::note_urgent` keeps the send buffer's storage
 
 A run of `arrive.Conn.note_urgent` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `note_urgent_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +27,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.note_urgent»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.note_urgent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg base = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.note_urgent at h
-  store_walk
+  store_read _root_.TcpEffect.note_urgent_effect
 
 end TcpSendStore

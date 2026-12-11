@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_end_limited_credit
+import TcpLayer.Effect.Conn.EndLimitedCredit
 
 /-! # `conn::Conn::end_limited_credit` keeps the send buffer's storage
 
 A run of `conn.Conn.end_limited_credit` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.end_limited_credit_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,7 +24,6 @@ theorem «fictionet_layer_tcp.conn.Conn.end_limited_credit»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.end_limited_credit coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.end_limited_credit at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.end_limited_credit_eq
 
 end TcpSendStore

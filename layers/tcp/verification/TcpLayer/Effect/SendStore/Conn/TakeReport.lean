@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Conn_refresh_has_report
+import TcpLayer.Effect.Conn.TakeReport
 import TcpLayer.Effect.SendStore.Conn.RefreshHasReport
 
 /-! # `conn::Conn::take_report` keeps the send buffer's storage
 
 A run of `conn.Conn.take_report` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `conn.Conn.take_report_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -26,7 +26,6 @@ theorem «fictionet_layer_tcp.conn.Conn.take_report»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.conn.Conn.take_report coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.conn.Conn.take_report at h
-  store_walk
+  store_read _root_.fictionet_layer_tcp.conn.Conn.take_report_effect
 
 end TcpSendStore

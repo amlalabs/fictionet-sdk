@@ -1,10 +1,10 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.conn_Timers_NONE
+import TcpLayer.Effect.Arrive.CloseRow
 
 /-! # `arrive::Conn::close_row` keeps the send buffer's storage
 
 A run of `arrive.Conn.close_row` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `close_row_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,7 +24,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.close_row»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.close_row coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.close_row at h
-  store_walk
+  store_read _root_.TcpEffect.close_row_eq
 
 end TcpSendStore

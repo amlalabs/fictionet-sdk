@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_write_uncovered_loop
+import TcpLayer.Effect.Arrive.TakeText
 import TcpLayer.Effect.SendStore.Arrive.HoldEarly
 import TcpLayer.Effect.SendStore.Arrive.JoinEarlyHeld
 import TcpLayer.Effect.SendStore.Arrive.TextTaken
@@ -9,7 +9,7 @@ import TcpLayer.Effect.SendStore.Ring.Extend
 /-! # `arrive::Conn::take_text` keeps the send buffer's storage
 
 A run of `arrive.Conn.take_text` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `take_text_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -33,7 +33,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.take_text»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.take_text coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes position = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.take_text at h
-  store_walk
+  store_read _root_.TcpEffect.take_text_eq
 
 end TcpSendStore

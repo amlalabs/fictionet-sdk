@@ -1,11 +1,11 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.arrive_Conn_check_retrans_r1_r2
+import TcpLayer.Effect.Arrive.RetransmissionAllowed
 import TcpLayer.Effect.SendStore.Arrive.CheckRetransR1R2
 
 /-! # `arrive::Conn::retransmission_allowed` keeps the send buffer's storage
 
 A run of `arrive.Conn.retransmission_allowed` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `retransmission_allowed_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -28,7 +28,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.retransmission_allowed»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.retransmission_allowed coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self flags now = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.retransmission_allowed at h
-  store_walk
+  store_read _root_.TcpEffect.retransmission_allowed_effect
 
 end TcpSendStore

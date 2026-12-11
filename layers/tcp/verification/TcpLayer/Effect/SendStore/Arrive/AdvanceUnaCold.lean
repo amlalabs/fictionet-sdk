@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.congestion_icbrt_loop
+import TcpLayer.Effect.Arrive.AdvanceUnaCold
 import TcpLayer.Effect.SendStore.Arrive.AdvanceUnaCubic
 import TcpLayer.Effect.SendStore.Arrive.EpRoundAck
 import TcpLayer.Effect.SendStore.Arrive.FinishFastRecovery
@@ -11,7 +11,7 @@ import TcpLayer.Effect.SendStore.Conn.RefreshColdMask
 /-! # `arrive::Conn::advance_una_cold` keeps the send buffer's storage
 
 A run of `arrive.Conn.advance_una_cold` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `advance_una_cold_effect` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +36,6 @@ theorem «fictionet_layer_tcp.arrive.Conn.advance_una_cold»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una ack acked stamps ece_block = ok r) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive.Conn.advance_una_cold at h
-  store_walk
+  store_read _root_.TcpEffect.advance_una_cold_effect
 
 end TcpSendStore

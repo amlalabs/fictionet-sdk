@@ -1,5 +1,5 @@
 import TcpLayer.Effect.SendStore.Walk
-import FictionetLayerTcp.Groups.seat_syn_iss
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.SendStore.Arrive.ArriveOpenWith
 import TcpLayer.Effect.SendStore.Arrive.ArriveSynSent
 import TcpLayer.Effect.SendStore.Lib.Listen
@@ -10,7 +10,7 @@ import TcpLayer.Effect.SendStore.Lib.SeatSynIss
 /-! # `arrive_row_with_mtu` keeps the send buffer's storage
 
 A run of `arrive_row_with_mtu` on the row `self` answers a row whose send buffer has the
-storage of `self`'s (`Walk.lean`). -/
+storage of `self`'s, read through `arrive_row_with_mtu_eq` (`Walk.lean`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,7 +42,6 @@ theorem «fictionet_layer_tcp.arrive_row_with_mtu»
     {r : conn.Conn B E}
     (h : _root_.fictionet_layer_tcp.arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self key decoded seg bytes network source_port destination_port ce tw_offers now mtu = ok (x0, r)) :
     r.send_buffer.storage = self.send_buffer.storage := by
-  unfold _root_.fictionet_layer_tcp.arrive_row_with_mtu at h
-  store_walk
+  store_read _root_.TcpEffect.arrive_row_with_mtu_eq
 
 end TcpSendStore
