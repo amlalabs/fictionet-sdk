@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le

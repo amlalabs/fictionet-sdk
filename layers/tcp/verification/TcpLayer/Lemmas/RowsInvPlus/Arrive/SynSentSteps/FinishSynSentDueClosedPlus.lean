@@ -36,7 +36,8 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
-import TcpLayer.Lemmas.Handshake.SynSent.Due.ArriveSynSentDue
+import TcpLayer.Lemmas.Handshake.SynSent.Due.DueClosedCase
+import TcpLayer.Lemmas.Handshake.SynSent.Due.OpenTickObl
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ObserveListenerIgnoredSegmentWith

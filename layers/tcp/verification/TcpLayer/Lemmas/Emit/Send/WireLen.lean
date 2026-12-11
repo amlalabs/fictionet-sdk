@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.SackEcn.FillSackRfc
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Segment.Fin.PlanResendFinSpan
-import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
+import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RowReadsAfterEmitOfCore
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff

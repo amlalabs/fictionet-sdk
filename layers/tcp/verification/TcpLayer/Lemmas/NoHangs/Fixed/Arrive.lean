@@ -1,0 +1,98 @@
+import TcpLayer.Lemmas.NoHangs.Fixed.General
+import TcpLayer.Lemmas.NoHangs.Fixed.Fast
+import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.File
+import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Effect.SendStore.Icmp.HardIcmpClose
+import TcpLayer.Effect.SendStore.Icmp.IcmpErrorWithQuote
+
+/-! # `arrive` keeps the arena counts
+
+The trait's `arrive` steps the clock, then gives a transport datagram to
+`take_with_ce` or `take` and an ICMP error to `report`. `take` tries the
+header-predicted path on the row the flow table names (`take_fast`), else
+scans (`take_scanned`, which files the flow), else takes the general path
+(`take_general_looked`). `report` writes back the row it reads; `file` writes
+the flow table alone. Each keeps `Fixed`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerNoHangs
+
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {s₁ : Tcp M Bf Rn Rw Ow}
+
+/-- `file` writes the flow table alone. -/
+theorem file_fixed {s s' : Tcp M Bf Rn Rw Ow} {at' bucket : Usize}
+    (h : Tcp.file mem s at' bucket = ok s') (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.file_flows_of_run mem s at' bucket h]
+  exact hq.of_frame rfl rfl rfl
+
+theorem report_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {e : fictionet_interface_datagrams.Errored (Slice U8)}
+    (h : Tcp.report mem s e = ok s') (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.report_eq] at h
+  fixed_walk
+
+theorem take_scanned_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
+    {a : Arrived} (h : Tcp.take_scanned mem s n bytes syns now = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.take_scanned_eq] at h
+  fixed_walk_with with_reducible (first
+    | exact take_general_looked_fixed laws h hq
+    | (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
+       first
+       | have hq := take_fast_fixed laws hb hq
+       | have hq := file_fixed hb hq))
+
+theorem take_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
+    {a : Arrived} (h : Tcp.take mem s n bytes syns now = ok (a, s')) (hq : Fixed mem s₁ s) :
+    Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.take_eq] at h
+  fixed_walk_with with_reducible (first
+    | exact take_general_looked_fixed laws h hq
+    | exact take_scanned_fixed laws h hq
+    | (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
+       first
+       | have hq := step_clock_fixed hb hq
+       | have hq := take_fast_fixed laws hb hq))
+
+theorem take_with_ce_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+    {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now : U64} {a : Arrived} (h : Tcp.take_with_ce mem s n bytes syns ce now = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpLayerTakeWithCe.take_with_ce_eq] at h
+  split at h
+  · exact take_general_fixed laws h hq
+  · exact take_fixed laws h hq
+
+/-- **The trait's `arrive` keeps the arena counts.** -/
+theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    {b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))}
+    {a : fictionet_core.layer.Arrival
+      (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
+        fictionet_interface_streams.tcp.TcpError)
+      (fictionet_interface_datagrams.PortUnreachable
+        (fictionet_interface_datagrams.Datagram (Slice U8)))}
+    (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      mem s now b = ok (a, s'))
+    (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.takes_arrive_eq] at h
+  fixed_walk_with with_reducible
+    (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
+     first
+     | have hq := step_clock_fixed hb hq
+     | have hq := report_fixed laws hb hq
+     | have hq := take_with_ce_fixed laws hb hq
+     | have hq := take_fixed laws hb hq)
+
+end TcpLayerNoHangs

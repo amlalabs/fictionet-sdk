@@ -63,7 +63,7 @@ private theorem choose_len_row_deferred_facts
     (s1.deferred_mask ≠ 0#u8 → s1.deferred_at = effNow s now) ∧
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       c.state ≠ .Closed ∧
-      (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
+      (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
   by_cases hcond : ((s.owed_len > 0#usize) || (s.deferred_mask != 0#u8)) = true
@@ -189,7 +189,7 @@ theorem prepare_row_deferred_facts
     (s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now) ∧
     ∃ c, SlotSome mem s' at_ c ∧
       c.state ≠ .Closed ∧
-      (effNow s' now).val ≤ c.now.val ∧ SynSeated c := by
+      (effNow s' now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =

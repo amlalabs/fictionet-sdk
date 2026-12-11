@@ -19,7 +19,8 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
-import TcpLayer.Lemmas.Handshake.SynSent.Compose.ConnectedSynSentOfProcess
+import TcpLayer.Lemmas.Handshake.SynSent.Compose.UnsentQuietAck
+import TcpLayer.Lemmas.Handshake.SynSent.Compose.ZeroMssTaken
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ConnectedSynSentOfRemainder
 import TcpLayer.Lemmas.Handshake.SynSent.Process.SynSentRemainderOf

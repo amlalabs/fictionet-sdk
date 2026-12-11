@@ -413,9 +413,10 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         body.to_string()
     } else {
         // A constant can translate to a Result expression without a do
-        // block. A direct `ok` returns its pure value; a closed scalar
-        // expression is a primitive action. Other named Result actions
-        // still need twins and must not be lifted here.
+        // block. A direct `ok` returns its pure value; a scalar expression
+        // over literals and pure constants (`seq.FAR / 4#u64`) is a
+        // primitive action. A bare name is another Result action, which
+        // needs its own twin and must not be lifted here.
         let expression = body.trim();
         if loop_ || !binders.trim().is_empty() || expression.is_empty() {
             return None;
@@ -972,6 +973,26 @@ fn hoist_line(line: &str, names: &mut Vec<(String, String)>) -> String {
     out + rest
 }
 
+/// A loop branch whose code starts on its header line, after the header
+/// word at `p`: the header word, the tick, then the branch's code moved from
+/// its column after the header word to column 4; its further lines at or
+/// past that column move with it, so they stay in its sequence.
+fn tick_inline_branch(out: &mut Vec<String>, branch: &[&str], p: usize) {
+    let header = branch[0];
+    out.push(header[..p].to_string());
+    out.push("    _root_.Counted.tick".to_string());
+    out.push(format!("    {}", header[p..].trim()));
+    let column = p + (header[p..].len() - header[p..].trim_start().len());
+    for l in &branch[1..] {
+        let li = l.len() - l.trim_start().len();
+        if li >= column {
+            out.push(format!("{}{}", " ".repeat(li - column + 4), l.trim_start()));
+        } else {
+            out.push((*l).to_string());
+        }
+    }
+}
+
 /// The body of a loop with the tick at the start of each branch of its
 /// first top-level `if` or `match` that calls the loop again; `None` when the
 /// body has neither shape.
@@ -1033,9 +1054,8 @@ fn tick_rounds(body: &str, name: &str) -> Option<String> {
         };
         match split {
             Some(p) if !header[p..].trim().is_empty() => {
-                out.push(header[..p].to_string());
-                out.push("    _root_.Counted.tick".to_string());
-                out.push(format!("    {}", header[p..].trim()));
+                tick_inline_branch(&mut out, branch, p);
+                continue;
             }
             _ => {
                 out.push(header.to_string());

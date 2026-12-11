@@ -1,0 +1,200 @@
+//! Work counts of the write lane's calls: the layer's `emit` and `unsent`,
+//! and `Tcp::too_large_chosen`, each on two sizes, their storage callbacks
+//! against Rust copies of `emitBound`, `unsentBound` and
+//! `tooLargeChosenBound` in `stack/verification/work/StackWork/Tcp/Bounds.lean`.
+//!
+//! A counting host's row 0 is connected to a peer, sends more text than one
+//! segment holds, and every segment it sends is lost: its flight table
+//! records them, and after the retransmission timer the host chooses a
+//! retransmission. The calls are counted on that segment, and `emit` also on
+//! an owed reset.
+#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+
+use fictionet_core::layer::Layer;
+use fictionet_interface_datagrams::SendRefusal;
+use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+
+use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
+use crate::common::{A_TO_B, B_TO_A, F_ACK, Opens, made, prepare, pull, row_send};
+use crate::{Arenas, Bound, Conn, Ends, NO_RESET, Run, State, Syns, Tcp, layout};
+
+/// `emitBound F R E L`.
+fn emit_bound(f: usize, r: usize, e: usize, l: usize) -> usize {
+    EMIT + 30 * f + 3 * r + 8 * e + 100 * l
+}
+
+/// `unsentBound F R`.
+fn unsent_bound(f: usize, r: usize) -> usize {
+    UNSENT + 30 * f + 3 * r
+}
+
+/// `tooLargeChosenBound F R`.
+fn too_large_chosen_bound(f: usize, r: usize) -> usize {
+    TOO_LARGE + 30 * f + 3 * r
+}
+
+const EMIT: usize = 21000;
+const UNSENT: usize = 10000;
+const TOO_LARGE: usize = 10000;
+
+/// The sizes a case is made with: the host's, and its rows' flight places.
+#[derive(Clone, Copy)]
+struct Case {
+    sizes: Sizes,
+    flight: usize,
+}
+
+fn small() -> Case {
+    Case {
+        sizes: Sizes::rows(4),
+        flight: 8,
+    }
+}
+
+fn large() -> Case {
+    let mut sizes = Sizes::rows(32);
+    sizes.bytes = 65536;
+    sizes.runs = crate::runs_for(65536);
+    Case { sizes, flight: 64 }
+}
+
+/// The places the bounds name: `F` flight groups, `R` scoreboard runs, `E`
+/// early runs.
+fn places(case: Case) -> (usize, usize, usize) {
+    let need = layout(&case.sizes.config());
+    (case.flight, need.runs, need.early)
+}
+
+/// A counting host of the case's sizes whose rows each have a flight table.
+fn counting_host(case: Case) -> Host {
+    let config = case.sizes.config();
+    let need = layout(&config);
+    let rows = (0..need.rows)
+        .map(|_| {
+            Some(Conn::closed_with_flight(
+                Bytes(vec![0; need.receive_bytes]),
+                Bytes(vec![0; need.send_bytes]),
+                Runs(vec![Run::EMPTY; need.early]),
+                Runs(vec![Run::EMPTY; need.runs]),
+                Runs(vec![Run::EMPTY; case.flight]),
+            ))
+        })
+        .collect();
+    let arenas = Arenas {
+        rows: CountRows(rows),
+        owed: OwedRing(vec![NO_RESET; need.owed]),
+    };
+    Tcp::new(&config, arenas, [3; 32]).expect("the arenas fit the layout")
+}
+
+/// Row 0 of a counting host connected to a peer's listener on port 80, both
+/// ESTABLISHED at time 1.
+fn connected(case: Case) -> (Host, crate::common::Host) {
+    let mut a = counting_host(case);
+    let mut b = made(case.sizes.bytes, 2);
+    b.listen(0, 80, Bound::Any).expect("a free row");
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect(0, ends, 1).expect("a free row");
+    let mut out = vec![0u8; 70000];
+    for _ in 0..100 {
+        let mut moved = false;
+        while let Some((n, _)) = pull(&mut a, &mut out, 1) {
+            let _ = b.take(&A_TO_B, &out[..n], Syns::Taken, 1);
+            moved = true;
+        }
+        while let Some((n, _)) = pull(&mut b, &mut out, 1) {
+            let _ = a.take(&B_TO_A, &out[..n], Syns::Taken, 1);
+            moved = true;
+        }
+        if !moved {
+            break;
+        }
+    }
+    let row = a.rows.0[0].as_ref().expect("row 0");
+    assert_eq!(row.incarnation.state, State::Established);
+    (a, b)
+}
+
+/// The host's text sent and lost: as much as its send buffer holds, every
+/// segment it sends at time 2 dropped. Then, past the retransmission timer,
+/// the segment it chooses (a retransmission): its length.
+fn retransmission(a: &mut Host) -> usize {
+    let text = vec![7u8; 1 << 20];
+    let sent = row_send(a, 0, &text).expect("a SEND");
+    assert!(sent > 0);
+    let mut out = vec![0u8; 70000];
+    let mut lost = 0;
+    while pull(a, &mut out, 2).is_some() {
+        lost += 1;
+    }
+    assert!(lost > 0, "text sent");
+    std::println!("write: {lost} segments lost");
+    let (len, _) = prepare(a, 5_000).expect("a retransmission");
+    len
+}
+
+/// An ACK from the peer to a port of the host no row has.
+fn stray() -> Vec<u8> {
+    let out = Outgoing {
+        source_port: 999,
+        destination_port: 4444,
+        sequence: 5,
+        acknowledgment: 77,
+        flags: F_ACK,
+        window: 1000,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    let header = segment::encode(&B_TO_A, &out, &[]).expect("fits");
+    header.bytes[..header.len as usize].to_vec()
+}
+
+#[test]
+fn emit_writes_a_retransmission_and_a_reset() {
+    let one = |case: Case| {
+        let (mut a, _b) = connected(case);
+        let len = retransmission(&mut a);
+        let mut out = vec![0u8; len];
+        let (c, ()) = counted(|| Layer::emit(&mut a, 5_000, &mut out[..]));
+        // A segment for a port no row has: the host owes a reset and writes it.
+        let _ = a.take(&B_TO_A, &stray(), Syns::Taken, 5_000);
+        let (reset_len, _) = prepare(&mut a, 5_000).expect("a reset");
+        let mut reset = vec![0u8; reset_len];
+        let (c1, ()) = counted(|| Layer::emit(&mut a, 5_000, &mut reset[..]));
+        let (f, r, e) = places(case);
+        std::println!(
+            "emit: {len} octets: {c} callbacks, reset {reset_len} octets: {c1} callbacks"
+        );
+        assert!(c1 <= emit_bound(f, r, e, reset_len));
+        (c, emit_bound(f, r, e, len))
+    };
+    check("emit", one(small()), one(large()));
+}
+
+#[test]
+fn unsent_drops_a_retransmission() {
+    let one = |case: Case| {
+        let (mut a, _b) = connected(case);
+        retransmission(&mut a);
+        let (c, ()) = counted(|| Layer::unsent(&mut a, 5_000, SendRefusal::NoRoute));
+        let (f, r, _) = places(case);
+        (c, unsent_bound(f, r))
+    };
+    check("unsent", one(small()), one(large()));
+}
+
+#[test]
+fn too_large_chosen_lowers_the_segment_size() {
+    let one = |case: Case| {
+        let (mut a, _b) = connected(case);
+        retransmission(&mut a);
+        let (c, ()) = counted(|| a.too_large_chosen(5_000, 600));
+        let (f, r, _) = places(case);
+        (c, too_large_chosen_bound(f, r))
+    };
+    check("too_large_chosen", one(small()), one(large()));
+}

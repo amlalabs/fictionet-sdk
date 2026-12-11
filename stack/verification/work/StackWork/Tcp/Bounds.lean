@@ -1,0 +1,197 @@
+/-! # The work bounds of TCP's calls
+
+Each bound is numerals over the sizes it names, and nothing else:
+
+* `n`: the rows (the row table's `count`);
+* `O`: the places of the owed ring;
+* `R`, `E`: the places of a row's scoreboard and of its table of early runs;
+* `E`: the places of a row's table of early runs (`R` names the scoreboard's);
+* `F`: the places of a row's flight table;
+* `S`, `V`: the octets of a row's send and receive buffers;
+* `L`: the octets of the segment or buffer the call is given.
+
+A call's work is counted by its counted twin (`cargo xtask counted`): one
+step per translated call, per loop round and per caller callback, and one
+per octet copied. -/
+
+namespace StackWork.Tcp
+
+/-! ## Arrive-row lane -/
+
+/-- `arrive_row_with`, `arrive_row_with_mtu`: the row step of an arrival, on
+a row of `R` scoreboard runs, `E` early runs and `F` flight groups and a
+segment of `L` octets. The counted bound sums every branch of the step: the
+state's eight arms that call `arrive_open_with`, a SYN-SENT arrival
+(`arrive_syn_sent`), a listener's SYN (`listen`, `listen_with_mtu`, `1071`)
+and the step's own steps; a call may add one early run (the text it holds)
+and four scoreboard runs (its SACK blocks), so the calls read `E + 1` runs
+and `R + 4`. Each term:
+* `3112 * R`: in each of the eight arms the ACK walks the scoreboard (its
+  SACK blocks ingested, the duplicate ACK and recovery checks, the runs
+  below SND.UNA pruned), `389` a run;
+* `1353 * E`: the text taken in order joins the held early runs and holds
+  out-of-order text among them, `165` a run in each arm, `33` in a SYN-SENT
+  arrival;
+* `144 * F`: the acknowledged flight groups discarded, `18` a group in each
+  arm;
+* `303 * L` and `82 * E * L`: the segment's text written into the receive
+  buffer, around each early run it overlaps (one copy of at most `L` octets
+  for each run, and one more);
+* `54454`: the fixed steps, the sizes' growth (`E + 1`, `R + 4`) included.
+
+The buffers' sizes (`S`, `V`) do not enter: the step copies only the
+segment's text. -/
+def arriveRowBound (R E F _S _V L : Nat) : Nat :=
+  54454 + 3112 * R + 1353 * E + 144 * F + 303 * L + 82 * E * L
+
+/-! ## Arrive-host lane -/
+
+/-- SND.UNA's advance on a row (`arrive.Conn.advance_una`): walks of its `R`
+scoreboard runs and its `F` flight groups. -/
+def advanceUnaBound (R F : Nat) : Nat := 323 + 29 * R + 3 * F
+
+/-- Each row-level step of an arrival: the row step (`arriveRowBound`),
+SND.UNA's advance on the header-predicted path (`advanceUnaBound`), and a SYN
+cookie's accept and ISS seat (at most `200`). -/
+def arriveRowStepsBound (R E F S V L : Nat) : Nat :=
+  arriveRowBound R E F S V L + advanceUnaBound R F + 200
+
+/-- `arrive`: the segment decoded and checked (its `L` octets), its row found
+(scans of the `n` rows), at most four row-level steps (`arriveRowStepsBound`);
+an ICMP error: a scan, the flight's `F` groups. -/
+def arriveBound (n R E F S V L : Nat) : Nat :=
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
+
+/-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive
+open and a cookie's seat. -/
+def arriveWithMtuBound (n R E F S V L : Nat) : Nat :=
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 5000
+
+/-! ## Plan lane -/
+
+/-- The calls that do nothing but answer: `header`, `want`, `wrap`, `release`,
+`held`, `held_refused`, `refused`. -/
+def answerBound : Nat := 1
+
+/-- `deferred`: the clock stepped and the chosen row marked deferred, a fixed
+number of steps. -/
+def deferredBound : Nat := 15
+
+/-- `Tcp.single_row_idle_wake`: the count and the one row read. -/
+def singleRowIdleWakeBound : Nat := 3
+
+/-- `unblocked`: every row's deferral mark cleared, one walk over the `n` rows. -/
+def unblockedBound (n : Nat) : Nat := 2 * n + 4
+
+/-- `pull`: the clock stepped and one walk over the `n` rows for a report. -/
+def pullBound (n : Nat) : Nat := 5 * n + 6
+
+/-- One row's `output.Conn.plan`: a fixed number of steps, walks over its `R`
+SACKed runs, and the path-retry walk: at most `S + 3` rounds (SND.MAX lies
+within the send buffer's `S` octets, SYN and FIN of SND.UNA), each over the
+`F` flight groups and the `R` runs. -/
+def planBound (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
+
+/-- `wake`: one walk over the `n` rows, a row that owes a segment planned once
+(`planBound`), and one more walk at the clock's ceiling. -/
+def wakeBound (n R F S : Nat) : Nat := 12 + n * (2 + planBound R F S) + 3 * n
+
+/-! ## Calls lane -/
+
+/-- `new`: the configuration checked, the arenas checked (one scan of the
+`n` rows, two window shifts a row) and every row reset (a second scan). -/
+def newBound (n : Nat) : Nat := 57 * n + 20
+
+/-- `host_call`, `host_call_with_mtu`: the clock stepped, then one request;
+the largest is an active open, which scans the `n` rows for a connection
+with the same ends and the owed ring's `O` places for a reset owed to them,
+or a setting that hashes the ends again. -/
+def hostCallBound (n O : Nat) : Nat := 3 * n + 3 * O + 350
+
+/-- `seat`: the row's buffers checked, the row reset and put in its place. -/
+def seatBound : Nat := 20
+
+/-- `unseat`: the row taken out of its place. -/
+def unseatBound : Nat := 9
+
+/-- `set_cookie_key`: the cookie codecs set. -/
+def setCookieKeyBound : Nat := 3
+
+/-- `send_room`: the row's send room read. -/
+def sendRoomBound : Nat := 8
+
+/-- `readable`: the row's received octets read. -/
+def readableBound : Nat := 8
+
+/-- `status`: the row's status read. -/
+def statusBound : Nat := 10
+
+/-- `close_at`: a CLOSE on one row. -/
+def closeAtBound : Nat := 30
+
+/-- `abort_at`: an ABORT on one row. -/
+def abortAtBound : Nat := 139
+
+/-- `row_ready`: one row read. -/
+def rowReadyBound : Nat := 2
+
+/-- `row_state`: one row read. -/
+def rowStateBound : Nat := 3
+
+/-- `row_may_send`: one row read. -/
+def rowMaySendBound : Nat := 2
+
+/-- `row_may_recv`: one row read. -/
+def rowMayRecvBound : Nat := 2
+
+/-- `row_can_send`: one row read. -/
+def rowCanSendBound : Nat := 4
+
+/-- `write_send_at`: the row checked and the `L` octets of data written into
+its send buffer, in at most two pieces. -/
+def writeSendAtBound (L : Nat) : Nat := 2 * L + 20
+
+/-- `read_recv_at`: the row checked and its received octets copied into the
+caller's buffer of `L` octets, in at most two pieces, and consumed. -/
+def readRecvAtBound (L : Nat) : Nat := 2 * L + 40
+
+/-! ## Write lane -/
+
+/-- `emit`: the segment `prepare` chose written into `out` (`L` octets): an owed
+reset, or the row's segment with its SACK blocks (the `E` early runs) and its
+text copied from the send buffer, then the row updated as sent: a
+retransmission or repair in the flight table (its `F` groups), a resend
+checked against the scoreboard (its `R` runs), the new text recorded. -/
+def emitBound (F R E L : Nat) : Nat := 21000 + 30 * F + 3 * R + 8 * E + 100 * L
+
+/-- `unsent`: the segment `prepare` chose dropped: an owed reset, or the row
+updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
+def unsentBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+
+/-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
+path's, then, unless that shrank it, the segment dropped as unsent. -/
+def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+
+/-! ## Prepare lane -/
+
+/-- One row's `plan_row`: a first SYN's ISS seated (its SipHash over the
+four-tuple at most `309` steps), one plan (`planBound`) and at most one
+build, whose header writes each of the `E` early runs (`8 * E`); the rest of
+its fixed steps, the build's included, at most `436`. -/
+def planRowBound (R E F S : Nat) : Nat := 436 + planBound R F S + 8 * E
+
+/-- One `Tcp.offer`: the row read, ticked unless deferred (`121` steps),
+planned at most twice (a restart after idle plans again) or its owed reset
+moved (`10`). -/
+def offerBound (R E F S : Nat) : Nat := 137 + 2 * planRowBound R E F S
+
+/-- `Tcp.choose_len`: the clock and the deferred rows cleared (a walk over
+the `n` rows), then a walk over the `n` rows offering each at most twice (a
+row offered once to move its owed reset, then again for its own segment). -/
+def chooseLenBound (n R E F S : Nat) : Nat := 12 + 2 * n + n * (1 + 2 * offerBound R E F S)
+
+/-- `prepare`: one step, `Tcp.choose_len`, and the request of the reset or
+the row chosen. -/
+def prepareBound (n R E F S : Nat) : Nat := 9 + chooseLenBound n R E F S
+
+end StackWork.Tcp
