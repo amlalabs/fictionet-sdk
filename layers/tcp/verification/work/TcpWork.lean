@@ -196,14 +196,6 @@ import TcpWork.Keep.PlanRow
 import TcpWork.Keep.OfferReset
 import TcpWork.Keep.ClearDeferred
 import TcpWork.Keep.Offer
-import TcpWork.Core.SiphashSiphash24Loop0
-import TcpWork.Core.SiphashSiphash24Loop1
-import TcpWork.Core.SiphashSiphash24
-import TcpWork.Core.EndpointsPutAddressLoop0
-import TcpWork.Core.EndpointsPutAddressLoop1
-import TcpWork.Core.EndpointsPutAddress
-import TcpWork.Core.EndpointsEndpoint4tupleHash
-import TcpWork.Core.EndpointsIsnHash
 import TcpWork.Calls.PlanRow
 import TcpWork.Calls.TcpOfferAfterTick
 import TcpWork.Calls.TcpOffer

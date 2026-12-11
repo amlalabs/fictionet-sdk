@@ -1,4 +1,5 @@
 import CoreProofs.Lemmas.CountedBound
+import TcpWork.RunInv
 
 /-! # Taking a large counted run apart
 
@@ -18,20 +19,6 @@ open Aeneas Aeneas.Std Result
 namespace Counted
 
 universe u v w
-
-theorem run_ite_inv {α : Type u} {p : Prop} [Decidable p] {a b : C α} {x : α} {c : Nat}
-    (h : (if p then a else b).run = ok (x, c)) :
-    (p ∧ a.run = ok (x, c)) ∨ (¬p ∧ b.run = ok (x, c)) := by
-  by_cases hp : p
-  · exact Or.inl ⟨hp, by simpa only [hp, ↓reduceIte] using h⟩
-  · exact Or.inr ⟨hp, by simpa only [hp, ↓reduceIte] using h⟩
-
-theorem run_dite_inv {α : Type u} {p : Prop} [Decidable p] {a : p → C α} {b : ¬p → C α}
-    {x : α} {c : Nat} (h : (if hp : p then a hp else b hp).run = ok (x, c)) :
-    (∃ hp : p, (a hp).run = ok (x, c)) ∨ (∃ hp : ¬p, (b hp).run = ok (x, c)) := by
-  by_cases hp : p
-  · exact Or.inl ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
-  · exact Or.inr ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
 
 theorem run_bind_ite_inv {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : C α}
     {k : α → C β} {x : β} {c : Nat} (h : (C.bind (if p then a else b) k).run = ok (x, c)) :

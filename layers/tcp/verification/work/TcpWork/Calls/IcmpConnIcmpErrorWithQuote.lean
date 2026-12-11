@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem icmp.Conn.path_mtu_flight {B E : Type}
+theorem icmp.Conn.path_mtu_flight_eq {B E : Type}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
     (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
@@ -49,7 +49,7 @@ theorem icmp.Conn.icmp_error_with_quote.work {B E : Type}
     unfold icmp.Conn.icmp_error_with_quote
     bound_walk
     all_goals
-      rw [icmp.Conn.path_mtu_flight _ _ _ _ _ _ _ _ _ _
+      rw [icmp.Conn.path_mtu_flight_eq _ _ _ _ _ _ _ _ _ _
         ‹(icmp.Conn.path_mtu _ _ _ _ _ _ _ _).run = ok _›]
       exact flight.Flight.begin_retry.work _ _ _ _ _ _ _
   case hle => bound_le

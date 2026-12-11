@@ -1,6 +1,7 @@
 import FictionetLayerTcp.Groups.assemble_Runs
 import FictionetLayerTcp.Groups.flight_PacketRun
 import CoreProofs.Lemmas.CountedBound
+import TcpWork.RunInv
 
 /-! # What a row step keeps of its tables' sizes, and the runs a walk reads
 
@@ -78,23 +79,6 @@ theorem run_tick' {a : PUnit.{u+1}} {c : Nat} (h : (Counted.tick.{u}).run = ok (
 theorem run_copy' {T : Type u} {i : core.marker.Copy T} {s src r : Slice T} {c : Nat}
     (h : (Counted.copy_from_slice i s src).run = ok (r, c)) : c ≤ 1 + src.length :=
   (Bounded.copy_from_slice i s src).run_le h
-
-theorem run_ite_inv {α : Type u} {p : Prop} [Decidable p] {a b : C α} {r : Result (α × Nat)}
-    (h : (if p then a else b).run = r) : (p ∧ a.run = r) ∨ (¬p ∧ b.run = r) := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceIte] at h
-    exact Or.inl ⟨hp, h⟩
-  · simp only [hp, ↓reduceIte] at h
-    exact Or.inr ⟨hp, h⟩
-
-theorem run_dite_inv {α : Type u} {p : Prop} [Decidable p] {a : p → C α} {b : ¬p → C α}
-    {r : Result (α × Nat)} (h : (if hp : p then a hp else b hp).run = r) :
-    (∃ hp : p, (a hp).run = r) ∨ (∃ hp : ¬p, (b hp).run = r) := by
-  by_cases hp : p
-  · simp only [hp, ↓reduceDIte] at h
-    exact Or.inl ⟨hp, h⟩
-  · simp only [hp, ↓reduceDIte] at h
-    exact Or.inr ⟨hp, h⟩
 
 theorem Bounded.of_run {α : Type u} {t : C α} {K : Nat}
     (h : ∀ r c, t.run = ok (r, c) → c ≤ K) : Bounded t K := by
