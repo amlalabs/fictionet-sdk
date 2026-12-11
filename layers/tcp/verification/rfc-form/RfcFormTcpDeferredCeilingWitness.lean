@@ -36,35 +36,35 @@ variable {Message Secret : Type} {Bl Ab Rq Ur Rd Rf Q A N : Type}
 
 /-- After a `.deferred` crossing, the call's events make no output down. -/
 theorem deferred_crossing_makes_nothing_down
-    {l es : List (CallsEv Message)} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {t : Nat}
+    {l es : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t : Nat}
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h)
-    (k' : Kept (form Message cfgOf secret tolPpm cfg cookies) rd (l ++ es) (h ++ [.deferred t])) :
+    (k' : Kept (form Message cfgOf secret tolPpm cfg cookies) rd (l ++ es) (h ++ [Machines.Calls.Ev.deferred t])) :
     es.flatMap CallsEv.down = [] := by
-  have hd : downs (h ++ [Ev.deferred t]) = downs h := by simp [downs]
-  have before : (downs h).length = (l.flatMap CallsEv.down).length := k.down.length_eq
-  have after : (downs (h ++ [Ev.deferred t])).length =
+  have hd : Machines.Calls.downs (h ++ [Machines.Calls.Ev.deferred t]) = downs h := by simp [Machines.Calls.downs]
+  have before : (Machines.Calls.downs h).length = (l.flatMap CallsEv.down).length := k.down.length_eq
+  have after : (Machines.Calls.downs (h ++ [Machines.Calls.Ev.deferred t])).length =
       ((l ++ es).flatMap CallsEv.down).length := k'.down.length_eq
   rw [hd, List.flatMap_append, List.length_append, ← before] at after
   exact List.eq_nil_of_length_eq_zero (by omega)
 
 /-- `Kept` refuses the unsent reply logged after a `.deferred` crossing. -/
 theorem deferred_crossing_refuses_unsentReply
-    {l : List (CallsEv Message)} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
+    {l : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
     (a : Arriving) (reply : Segment) (bytes : Bytes) (reason : StackBoundary.SendRefusal)
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h) :
     ¬ Kept (form Message cfgOf secret tolPpm cfg cookies) rd
-      (l ++ [.unsentReply t' a reply bytes reason]) (h ++ [.deferred t]) := by
+      (l ++ [.unsentReply t' a reply bytes reason]) (h ++ [Machines.Calls.Ev.deferred t]) := by
   intro k'
   have none := deferred_crossing_makes_nothing_down cfgOf secret tolPpm cfg cookies rd k k'
   simp [CallsEv.down] at none
 
 /-- `Kept` refuses the reply sent after a `.deferred` crossing too. -/
 theorem deferred_crossing_refuses_sendReply
-    {l : List (CallsEv Message)} {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
+    {l : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
     (a : Arriving) (reply : Segment) (bytes : Bytes)
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h) :
     ¬ Kept (form Message cfgOf secret tolPpm cfg cookies) rd
-      (l ++ [.sendReply t' a reply bytes]) (h ++ [.deferred t]) := by
+      (l ++ [.sendReply t' a reply bytes]) (h ++ [Machines.Calls.Ev.deferred t]) := by
   intro k'
   have none := deferred_crossing_makes_nothing_down cfgOf secret tolPpm cfg cookies rd k k'
   simp [CallsEv.down] at none
@@ -86,20 +86,20 @@ theorem owedStep_takes_head_only_with_down (st st' : OwedState) (e : CallsEv Mes
     · simp at step
     · simp only [Option.some.injEq] at step
       subst step
-      simp at hlen
+      (try simp at hlen) <;> omega
   case host =>
     exfalso
     simp only [owedStep] at step
     split at step
     · simp only [Option.some.injEq] at step
       subst step
-      simp at hlen
+      (try simp at hlen) <;> omega
     · simp at step
   all_goals
     exfalso
     simp only [owedStep, Option.some.injEq] at step
     subst step
-    simp at hlen
+    (try simp at hlen) <;> omega
 
 end TcpProtoSpec.HostCalls.DeferredCeilingWitness
 
