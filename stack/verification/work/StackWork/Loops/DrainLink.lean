@@ -50,7 +50,7 @@ theorem Stack.drain_link_up_loop_work {RA MB : Usize}
       cases pulled with
       | Up record =>
         obtain ⟨holdsNext, dec⟩ := decreases l record next c holds run
-        have IH : ∀ ip b done, Bounded (Stack.drain_link_up_loop next ip b now done)
+        have IH : ∀ (ip : StackDriven.IpState RA MB) b done, Bounded (Stack.drain_link_up_loop next ip b now done)
             (rank l * R) := by
           intro ip b done
           apply (ih _ dec next ip b done holdsNext rfl).mono
