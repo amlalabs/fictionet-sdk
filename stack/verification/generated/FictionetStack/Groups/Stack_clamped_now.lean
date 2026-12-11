@@ -21,25 +21,29 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::clamped_now]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::clamped_now]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.clamped_now
-  (self : Stack) (raw_now_ms : Std.U64) : Result Std.U64 := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64) :
+  Result Std.U64
+  := do
   if raw_now_ms < self.last_now
   then ok self.last_now
   else ok raw_now_ms
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::advance_clock]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::advance_clock]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.advance_clock
-  (self : Stack) (raw_now_ms : Std.U64) : Result (Std.U64 × Stack) := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64) :
+  Result (Std.U64 × (Stack R MB))
+  := do
   let now ← Stack.clamped_now self raw_now_ms
   let h ←
     fictionet_layer_ip.Host.path_mtu_clock
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip.host now
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip.host now
   ok (now, { self with last_now := now, ip := { self.ip with host := h } })
 
 end fictionet_stack

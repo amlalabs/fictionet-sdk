@@ -25,12 +25,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_ip
-  (self : Stack) (plan : tx.IpOnlyPlan) (out : Slice Std.U8) :
-  Result (Stack × (Slice Std.U8))
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (plan : tx.IpOnlyPlan)
+  (out : Slice Std.U8) :
+  Result ((Stack R MB) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if ((plan.link_len <= plan.total) && (plan.total <= plan.frame_len)) &&
@@ -42,8 +43,8 @@ def tx.Stack.emit_ip
         { start := plan.link_len, «end» := plan.total }
     let (i1, s1) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now s
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now s
     let out1 := index_mut_back s1
     let (s2, index_mut_back1) ←
       core.slice.index.Slice.index_mut

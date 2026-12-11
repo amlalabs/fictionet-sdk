@@ -27,11 +27,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::tx_ip_header]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::tx_ip_header]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.tx_ip_header
-  (self : Stack) (request : fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
   := do
@@ -41,8 +41,8 @@ def tx.Stack.tx_ip_header
       self.link request.destination
   let answer ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip { request with options := () }
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip { request with options := () }
   if carried
   then ok answer
   else

@@ -43,11 +43,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]: loop 0:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Stack.drain_link_up_loop
+  {R : Std.Usize} {MB : Std.Usize}
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -55,12 +56,12 @@ def Stack.drain_link_up_loop
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (i : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-  (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool) :
   Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -70,12 +71,12 @@ def Stack.drain_link_up_loop
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
-    (fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-    (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    (fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × Bool)
   := do
@@ -98,10 +99,13 @@ def Stack.drain_link_up_loop
       Stack.drain_link_up_loop l1 i b now true
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::drain_link_up]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.drain_link_up (self : Stack) : Result Stack := do
+def Stack.drain_link_up
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Stack R MB)
+  := do
   let (l, i, b) ←
     Stack.drain_link_up_loop self.link self.ip self.link_failed self.last_now
       false

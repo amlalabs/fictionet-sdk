@@ -20,10 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::sync6]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync6]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.sync6 (self : Stack) : Result (Bool × Stack) := do
+def Stack.sync6
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Bool × (Stack R MB))
+  := do
   if self.link.nd.generation = self.generation
   then ok (false, self)
   else let self1 ← Stack.configure6 self

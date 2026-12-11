@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::link_failed]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::link_failed]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.impl.link_failed (self : Stack) : Result Bool := do
+def Stack.impl.link_failed
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   ok self.link_failed
 
 end fictionet_stack

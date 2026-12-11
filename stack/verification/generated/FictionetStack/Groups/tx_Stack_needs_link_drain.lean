@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::needs_link_drain]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::needs_link_drain]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.needs_link_drain (self : Stack) : Result Bool := do
+def tx.Stack.needs_link_drain
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   ok ((self.link.owed_len > 0#usize) || (self.last_now >= self.link_due))
 
 end fictionet_stack

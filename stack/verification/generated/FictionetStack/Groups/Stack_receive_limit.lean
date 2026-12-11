@@ -21,10 +21,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::receive_limit]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::receive_limit]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.receive_limit (self : Stack) : Result Std.Usize := do
+def Stack.receive_limit
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Std.Usize := do
   fictionet_layer_link.Link.impl.receive_limit
     fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
     self.link

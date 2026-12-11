@@ -15,8 +15,11 @@ public import FictionetStack.Groups.facade_UdpLayout
 public import FictionetStack.Groups.facade_ScanBounds
 public import FictionetStack.Groups.facade_ClampedTurns
 public import FictionetStack.Groups.facade_SlotBounds
-public import FictionetStack.Groups.MTU_MAX
-public import FictionetStack.Groups.MESSAGE_BYTES
+public import FictionetStack.Groups.reassembly_arena
+public import FictionetStack.Groups.message_arena
+public import FictionetStack.Groups.arena_mtu
+public import FictionetStack.Groups.STANDARD_REASSEMBLY
+public import FictionetStack.Groups.STANDARD_MESSAGES
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
 public import FictionetStack.Groups.Routing

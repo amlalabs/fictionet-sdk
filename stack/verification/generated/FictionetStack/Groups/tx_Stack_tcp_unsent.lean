@@ -33,13 +33,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::tcp_unsent]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::tcp_unsent]:
     Source: 'stack/src/tx.rs' -/
 def tx.Stack.tcp_unsent
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (now : Std.U64)
   (why : fictionet_interface_datagrams.SendRefusal)
@@ -62,18 +62,18 @@ def tx.Stack.tcp_unsent
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
       fictionet_layer_tcpmemoryMemoryInst tcp now why
 
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_tcp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_tcp_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_tcp_ip
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) :
-  Result (tx.TcpIpStep × Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer
-    Clause0_Runs Clause0_Rows Clause0_Owed))
+  Result (tx.TcpIpStep × (Stack R MB) × (fictionet_layer_tcp.Tcp M
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := do
   let (o, tcp1) ←
     fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -91,8 +91,8 @@ def tx.Stack.prepare_tcp_ip
     | fictionet_core.layer.Sending.Later =>
       let i ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          self.ip self.last_now unit.requested
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+          R MB) self.ip self.last_now unit.requested
       let tcp2 ←
         fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           fictionet_layer_tcpmemoryMemoryInst tcp1 self.last_now

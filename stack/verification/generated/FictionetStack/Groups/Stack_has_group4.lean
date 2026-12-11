@@ -21,12 +21,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::has_group4]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::has_group4]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.has_group4 (self : Stack) (group : Std.U32) : Result Bool := do
+def Stack.has_group4
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (group : Std.U32) :
+  Result Bool
+  := do
   fictionet_layer_ip.Host.has_group4
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-    self.ip.host group
+    (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+    R MB) self.ip.host group
 
 end fictionet_stack

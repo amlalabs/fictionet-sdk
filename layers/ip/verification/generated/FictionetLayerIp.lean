@@ -229,6 +229,7 @@ public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreMarkerStructuralPa
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.memory_reassembly_data
+public import FictionetLayerIp.Groups.memory_data_in
 public import FictionetLayerIp.Groups.mld_QUERY_TYPE
 public import FictionetLayerIp.Groups.mld_QUERY_MIN_LEN
 public import FictionetLayerIp.Groups.mld_REPORT_HEADER_LEN

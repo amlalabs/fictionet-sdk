@@ -24,11 +24,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_link]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_link]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_link
-  (self : Stack) : Result ((Option tx.LinkPlan) × Stack) := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result ((Option tx.LinkPlan) × (Stack R MB))
+  := do
   let (next, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

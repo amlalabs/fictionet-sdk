@@ -23,11 +23,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::udp_max_sizes]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::udp_max_sizes]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.udp_max_sizes
-  (self : Stack) («local» : fictionet_core.addresses.Address)
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) (tos : Std.U8) :
   Result (Std.Usize × Std.Usize)
   := do
@@ -41,8 +42,8 @@ def Stack.udp_max_sizes
     let i ← lift (core.num.U32.from_be_bytes bytes)
     let (receive, send) ←
       fictionet_layer_ip.Ip.max_sizes4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now (source, i, tos)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now (source, i, tos)
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)
     ok (i1, i2)
@@ -50,8 +51,8 @@ def Stack.udp_max_sizes
     let i ← lift (core.num.U128.from_be_bytes bytes)
     let (receive, send) ←
       fictionet_layer_ip.Ip.max_sizes6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip i
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip i
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)
     ok (i1, i2)

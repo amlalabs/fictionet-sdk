@@ -25,11 +25,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::path_mtu]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::path_mtu]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.path_mtu
-  (self : Stack) (destination : fictionet_core.addresses.Address) :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (destination : fictionet_core.addresses.Address) :
   Result Std.U32
   := do
   match destination with
@@ -37,16 +38,16 @@ def Stack.path_mtu
     let i ← lift (core.num.U32.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip.host i
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER)
     i1 + i2
   | fictionet_core.addresses.Address.V6 d =>
     let i ← lift (core.num.U128.from_be_bytes d)
     let i1 ←
       fictionet_layer_ip.Host.payload_max6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip.host i
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip.host i
     let i2 ← lift (UScalar.cast .U32 fictionet_layer_ip.v6.HEADER)
     i1 + i2
 

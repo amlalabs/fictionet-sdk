@@ -19,10 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::sources]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sources]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.impl.sources (self : Stack) : Result (Std.U32 × Std.U128) := do
+def Stack.impl.sources
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Std.U32 × Std.U128)
+  := do
   ok self.sources
 
 end fictionet_stack

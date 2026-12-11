@@ -41,7 +41,7 @@ namespace fictionet_stack
 /-- [fictionet_stack::Stack]
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-structure Stack where
+structure Stack (R : Std.Usize) (MB : Std.Usize) where
   last_now : Std.U64
   link_due : Std.U64
   config_gen : Std.U64
@@ -60,12 +60,12 @@ structure Stack where
     fictionet_layer_link.nd.Router6 2#usize) (Array
     fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
     8#usize) (Array fictionet_layer_link.OwedUp 32#usize)
-  ip : fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
-    (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  ip : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)
   link_failed : Bool

@@ -30,18 +30,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::prepare_udp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_udp_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.prepare_udp_ip
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
+  : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Stack R MB)
   (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
   Clause0_Addresses) :
-  Result (tx.UdpIpStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
-    Clause0_Payload Clause0_Rows Clause0_Addresses))
+  Result (tx.UdpIpStep × (Stack R MB) × (fictionet_layer_udp.Udp M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
   let (o, udp1) ←
     fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
@@ -59,8 +60,8 @@ def tx.Stack.prepare_udp_ip
     | fictionet_core.layer.Sending.Later =>
       let i ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          self.ip self.last_now unit.requested
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+          R MB) self.ip self.last_now unit.requested
       let udp2 ←
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           fictionet_layer_udpmemoryMemoryInst udp1 self.last_now

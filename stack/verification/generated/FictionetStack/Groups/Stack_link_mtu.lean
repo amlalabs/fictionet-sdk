@@ -21,10 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::link_mtu]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::link_mtu]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.link_mtu (self : Stack) : Result (Std.U32 × Std.U32) := do
+def Stack.link_mtu
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Std.U32 × Std.U32)
+  := do
   let (v4, v6) := self.ip.host.payload_max
   let i ← lift (UScalar.cast .U32 fictionet_layer_ip.v4.HEADER)
   let i1 ← v4 + i

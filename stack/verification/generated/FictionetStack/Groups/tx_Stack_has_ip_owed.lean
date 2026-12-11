@@ -20,10 +20,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::has_ip_owed]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::has_ip_owed]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.has_ip_owed (self : Stack) : Result Bool := do
+def tx.Stack.has_ip_owed
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   if self.ip.host.icmp.len > 0#usize
   then let b ← tx.Stack.ip_head_waits_on_link self
        ok (¬ b)

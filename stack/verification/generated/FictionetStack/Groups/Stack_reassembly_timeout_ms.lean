@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::reassembly_timeout_ms]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::reassembly_timeout_ms]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.reassembly_timeout_ms (self : Stack) : Result Std.U64 := do
+def Stack.reassembly_timeout_ms
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Std.U64 := do
   ok self.ip.host.config.reassembly_timeout_ms
 
 end fictionet_stack

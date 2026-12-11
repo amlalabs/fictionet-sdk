@@ -21,14 +21,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::needs_ip_drain]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::needs_ip_drain]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.needs_ip_drain (self : Stack) : Result Bool := do
+def tx.Stack.needs_ip_drain
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip.reasm
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip.reasm
   ok (((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
     (self.ip.host.want_wake <= self.last_now))
 

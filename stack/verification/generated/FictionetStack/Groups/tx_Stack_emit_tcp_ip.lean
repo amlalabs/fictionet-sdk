@@ -25,18 +25,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_tcp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_tcp_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_ip
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (plan : tx.IpPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  Result ((Stack R MB) × (fictionet_layer_tcp.Tcp M Clause0_Buffer
+    Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (plan.hdr_len <= plan.total) && (plan.total <= i)
@@ -55,8 +55,8 @@ def tx.Stack.emit_tcp_ip
         { «end» := plan.total }
     let (i1, s3) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now plan.request s2
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now plan.request s2
     let out2 := index_mut_back1 s3
     ok ({ self with ip := i1 }, tcp1, out2)
   else ok (self, tcp, out)

@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::last_now]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::last_now]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.impl.last_now (self : Stack) : Result Std.U64 := do
+def Stack.impl.last_now
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Std.U64 := do
   ok self.last_now
 
 end fictionet_stack

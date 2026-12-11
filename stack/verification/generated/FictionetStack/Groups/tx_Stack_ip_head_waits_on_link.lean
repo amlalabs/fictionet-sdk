@@ -29,14 +29,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::ip_head_waits_on_link]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::ip_head_waits_on_link]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.ip_head_waits_on_link (self : Stack) : Result Bool := do
+def tx.Stack.ip_head_waits_on_link
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   let o ←
     fictionet_layer_ip.icmp.Icmp.front
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip.host.icmp
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip.host.icmp
   match o with
   | none => ok false
   | some head =>
@@ -59,18 +60,19 @@ def tx.Stack.ip_head_waits_on_link (self : Stack) : Result Bool := do
           self.link head.requested.next_hop
       | fictionet_core.layer.Sending.Never _ => ok false
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::lower_wake]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::lower_wake]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.lower_wake (self : Stack) : Result Std.U64 := do
+def Stack.lower_wake
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Std.U64 := do
   let a ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link
   let b ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip
   let b1 ←
     if b = 0#u64
     then
@@ -80,8 +82,8 @@ def Stack.lower_wake (self : Stack) : Result Std.U64 := do
       then
         let rw ←
           fictionet_layer_ip.reasm.Reassembly.wake
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-            self.ip.reasm
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+            R MB) self.ip.reasm
         if self.ip.host.want_wake < rw
         then ok self.ip.host.want_wake
         else ok rw
@@ -91,11 +93,12 @@ def Stack.lower_wake (self : Stack) : Result Std.U64 := do
   then ok a
   else ok b1
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::next_poll_ms]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::next_poll_ms]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.next_poll_ms
-  (self : Stack) (raw_now_ms : Std.U64) (transport_wake : Std.U64) :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64)
+  (transport_wake : Std.U64) :
   Result (Option Std.U64)
   := do
   let now ← Stack.clamped_now self raw_now_ms
@@ -109,11 +112,12 @@ def Stack.next_poll_ms
        then ok (some now)
        else ok (some «at»)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::poll_delay_ms]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_delay_ms]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.poll_delay_ms
-  (self : Stack) (raw_now_ms : Std.U64) (transport_wake : Std.U64) :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64)
+  (transport_wake : Std.U64) :
   Result (Option Std.U64)
   := do
   let now ← Stack.clamped_now self raw_now_ms

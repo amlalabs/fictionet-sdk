@@ -19,9 +19,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::sync_link_due]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::sync_link_due]:
     Source: 'stack/src/lib.rs' -/
-def Stack.sync_link_due (self : Stack) : Result Stack := do
+def Stack.sync_link_due
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Stack R MB)
+  := do
   if self.link.due < self.link.arp_due
   then ok { self with link_due := self.link.due }
   else ok { self with link_due := self.link.arp_due }

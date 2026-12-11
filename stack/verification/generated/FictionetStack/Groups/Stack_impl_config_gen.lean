@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::config_gen]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::config_gen]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.impl.config_gen (self : Stack) : Result Std.U64 := do
+def Stack.impl.config_gen
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Std.U64 := do
   ok self.config_gen
 
 end fictionet_stack

@@ -36,7 +36,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_short_eth]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_short_eth]: loop 0:
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.deliver_short_eth_loop
@@ -53,12 +53,12 @@ def Stack.deliver_short_eth_loop
   else ok padded
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_short_eth]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_short_eth]:
     Source: 'stack/src/lib.rs' -/
 def Stack.deliver_short_eth
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack R MB) × U)
   := do
   let padded := Array.repeat 60#usize 0#u8
   let padded1 ← Stack.deliver_short_eth_loop frame padded 0#usize
@@ -100,13 +100,13 @@ def Stack.deliver_short_eth
   let self2 ← Stack.sync_link_due self1
   ok (self2, upper1)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack R MB) × U)
   := do
   let (m, b) ←
     match self.link.medium with
@@ -192,22 +192,22 @@ def Stack.deliver_frame
     let self2 ← Stack.sync_link_due self1
     ok (self2, upper1)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_slow]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_slow]:
     Source: 'stack/src/lib.rs' -/
 def Stack.deliver_frame_slow
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack R MB) × U)
   := do
   Stack.deliver_frame UpperInst self upper frame
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_ip]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_ip]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_ip
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack R MB) × U)
   := do
   let b ← core.slice.Slice.is_empty frame
   if b
@@ -243,13 +243,13 @@ def Stack.deliver_frame_ip
         else ok (self, upper)
     else ok (self, upper)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::deliver_frame_eth]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::deliver_frame_eth]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.deliver_frame_eth
-  {U : Type _} (UpperInst : Upper U) (self : Stack) (upper : U)
-  (frame : Slice Std.U8) :
-  Result (Stack × U)
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (frame : Slice Std.U8) :
+  Result ((Stack R MB) × U)
   := do
   let i := Slice.len frame
   if i >= fictionet_layer_link.MIN_FRAME

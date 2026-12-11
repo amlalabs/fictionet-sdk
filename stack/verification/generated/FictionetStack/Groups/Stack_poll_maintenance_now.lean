@@ -25,20 +25,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::poll_maintenance_now]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_maintenance_now]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.poll_maintenance_now (self : Stack) : Result Stack := do
+def Stack.poll_maintenance_now
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Stack R MB)
+  := do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip.reasm
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip.reasm
   let i1 ←
     if i <= self.last_now
     then
       fictionet_layer_ip.Ip.expire
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now
     else ok self.ip
   let self1 ←
     if (self.link.owed_up_len > 0#usize) || (self.last_now >= self.link.due)
@@ -47,11 +50,13 @@ def Stack.poll_maintenance_now (self : Stack) : Result Stack := do
   let (_, self2) ← Stack.sync6 self1
   ok self2
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::poll_maintenance]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_maintenance]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.poll_maintenance
-  (self : Stack) (raw_now_ms : Std.U64) : Result (Std.U64 × Stack) := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (raw_now_ms : Std.U64) :
+  Result (Std.U64 × (Stack R MB))
+  := do
   let (now, self1) ← Stack.advance_clock self raw_now_ms
   let self2 ← Stack.poll_maintenance_now self1
   ok (now, self2)

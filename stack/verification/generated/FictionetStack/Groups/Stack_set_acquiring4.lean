@@ -22,22 +22,25 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::set_acquiring4]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::set_acquiring4]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.set_acquiring4 (self : Stack) (acquiring : Bool) : Result Stack := do
+def Stack.set_acquiring4
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (acquiring : Bool) :
+  Result (Stack R MB)
+  := do
   match self.link.medium with
   | fictionet_layer_link.Medium.Ethernet =>
     let i ←
       fictionet_layer_ip.Ip.set_acquiring4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip (acquiring && true)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip (acquiring && true)
     ok { self with ip := i }
   | fictionet_layer_link.Medium.Ip =>
     let i ←
       fictionet_layer_ip.Ip.set_acquiring4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip (acquiring && false)
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip (acquiring && false)
     ok { self with ip := i }
 
 end fictionet_stack

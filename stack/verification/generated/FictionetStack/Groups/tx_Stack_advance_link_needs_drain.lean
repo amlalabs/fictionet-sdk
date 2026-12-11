@@ -21,11 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::advance_link_needs_drain]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::advance_link_needs_drain]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.advance_link_needs_drain
-  (self : Stack) : Result (Bool × Stack) := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Bool × (Stack R MB))
+  := do
   let l ←
     fictionet_layer_link.Link.advance
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

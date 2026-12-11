@@ -22,12 +22,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::learn_neighbour4]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::learn_neighbour4]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.learn_neighbour4
-  (self : Stack) (address : Std.U32) (link : Array Std.U8 6#usize) :
-  Result Stack
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (address : Std.U32)
+  (link : Array Std.U8 6#usize) :
+  Result (Stack R MB)
   := do
   let (_, l) ←
     fictionet_layer_link.Link.learn

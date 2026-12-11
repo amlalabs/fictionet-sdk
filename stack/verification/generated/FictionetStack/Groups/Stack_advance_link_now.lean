@@ -21,10 +21,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::advance_link_now]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::advance_link_now]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.advance_link_now (self : Stack) : Result Stack := do
+def Stack.advance_link_now
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Stack R MB)
+  := do
   let l ←
     fictionet_layer_link.Link.advance
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

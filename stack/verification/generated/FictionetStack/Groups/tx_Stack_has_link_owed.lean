@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::has_link_owed]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::has_link_owed]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
-def tx.Stack.has_link_owed (self : Stack) : Result Bool := do
+def tx.Stack.has_link_owed
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   ok (self.link.owed_len > 0#usize)
 
 end fictionet_stack

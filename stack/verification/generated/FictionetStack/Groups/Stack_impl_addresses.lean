@@ -20,11 +20,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::addresses]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::addresses]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.impl.addresses
-  (self : Stack) :
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
     Std.U128 4#usize))
   := do

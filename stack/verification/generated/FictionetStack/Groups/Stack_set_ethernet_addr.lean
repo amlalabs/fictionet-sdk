@@ -20,12 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::set_ethernet_addr]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::set_ethernet_addr]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.set_ethernet_addr
-  (self : Stack) (address : Array Std.U8 6#usize) :
-  Result (Bool × Stack)
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (address : Array Std.U8 6#usize) :
+  Result (Bool × (Stack R MB))
   := do
   let b ←
     match self.link.medium with

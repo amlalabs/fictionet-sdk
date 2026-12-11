@@ -19,10 +19,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::set_loopback]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::set_loopback]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.set_loopback (self : Stack) (loopback : Bool) : Result Stack := do
+def Stack.set_loopback
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (loopback : Bool) :
+  Result (Stack R MB)
+  := do
   ok
     {
       self

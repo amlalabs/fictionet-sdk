@@ -22,21 +22,23 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::join_group6]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::join_group6]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.join_group6
-  (self : Stack) (group : Std.U128) : Result (Bool × Stack) := do
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (group : Std.U128) :
+  Result (Bool × (Stack R MB))
+  := do
   let (b, h) ←
     fictionet_layer_ip.Host.join_group6
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      self.ip.host group
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) self.ip.host group
   if b
   then
     let (_, h1) ←
       fictionet_layer_ip.Host.emit_mld_report
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        h group true
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) h group true
     ok (true, { self with ip := { self.ip with host := h1 } })
   else ok (false, { self with ip := { self.ip with host := h } })
 

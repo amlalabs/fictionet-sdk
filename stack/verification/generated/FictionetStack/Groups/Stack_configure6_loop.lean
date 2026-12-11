@@ -49,11 +49,12 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure6]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure6]: loop 0:
     Source: 'stack/src/lib.rs' -/
 @[rust_loop]
 def Stack.configure6_loop
-  (a : Array fictionet_layer_ip.Cidr6 8#usize) (i : Std.Usize)
+  {R : Std.Usize} {MB : Std.Usize} (a : Array fictionet_layer_ip.Cidr6 8#usize)
+  (i : Std.Usize)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
   Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
   fictionet_layer_link.nd.Own 4#usize) (Array
@@ -61,20 +62,20 @@ def Stack.configure6_loop
   fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize))
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (i1 : Std.Usize) :
-  Result (fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
+  Result (fictionet_layer_ip.Host (IpArena R MB) (Array
+    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize))
   := do
@@ -101,8 +102,8 @@ def Stack.configure6_loop
         do
         let (_, host2) ←
           fictionet_layer_ip.Host.add6
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-            host cidr
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+            R MB) host cidr
         ok host2
       else ok host
     let i2 ← i1 + 1#usize
@@ -110,9 +111,12 @@ def Stack.configure6_loop
   else ok host
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure6]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure6]:
     Source: 'stack/src/lib.rs' -/
-def Stack.configure6 (self : Stack) : Result Stack := do
+def Stack.configure6
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result (Stack R MB)
+  := do
   let host ←
     Stack.configure6_loop self.addrs6 self.addrs6_len self.link
       { self.ip.host with v6_len := 0#usize } 0#usize
@@ -130,7 +134,8 @@ def Stack.configure6 (self : Stack) : Result Stack := do
     if host.icmp.len != 0#usize
     then
       fictionet_layer_ip.Host.revalidate_owed6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB)
         {
           host
             with

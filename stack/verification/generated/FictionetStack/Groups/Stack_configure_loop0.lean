@@ -65,7 +65,7 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure]: loop 0:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 0:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -112,18 +112,19 @@ def Stack.configure_loop0
       link.prior_deferral)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure]: loop 1:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 1:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
 def Stack.configure_loop1
+  {R : Std.Usize} {MB : Std.Usize}
   (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Std.Usize)
-  (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  (host : fictionet_layer_ip.Host (IpArena R MB) (Array
+  fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+  (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize))
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -134,12 +135,12 @@ def Stack.configure_loop1
   8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
   fictionet_layer_link.OwedUp 32#usize)) (broadcasts : Array Std.U32 4#usize)
   (broadcast_count : Std.Usize) (i : Std.Usize) :
-  Result ((fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
-    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
-    fictionet_layer_ip.routes.Route4 8#usize) (Array
+  Result ((fictionet_layer_ip.Host (IpArena R MB) (Array
+    fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
+    (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
-    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × (fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
     (Array Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize)
@@ -155,8 +156,8 @@ def Stack.configure_loop1
     let cidr ← Array.index_usize addrs4 i
     let (added, host1) ←
       fictionet_layer_ip.Host.add4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        host cidr
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) host cidr
     let (host2, broadcasts1, broadcast_count1, cidr1) ←
       if added
       then
@@ -193,7 +194,7 @@ def Stack.configure_loop1
   else ok (host, link, broadcasts, broadcast_count)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure]: loop 2:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 2:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -228,7 +229,7 @@ def Stack.configure_loop2
   else ok link
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure]: loop 3:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]: loop 3:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 @[rust_loop]
@@ -292,14 +293,15 @@ def Stack.configure_loop3
       link.last_deferral, link.prior_deferral)
 partial_fixpoint
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::configure]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.configure
-  (self : Stack) (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize)
-  (addrs4_len : Std.Usize) (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize)
-  (addrs6_len : Std.Usize) (routing : Routing) :
-  Result (Bool × Stack)
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB)
+  (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (addrs4_len : Std.Usize)
+  (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (addrs6_len : Std.Usize)
+  (routing : Routing) :
+  Result (Bool × (Stack R MB))
   := do
   let len4 ← address_count addrs4_len
   let len6 ← address_count addrs6_len
@@ -313,8 +315,8 @@ def Stack.configure
       addrs6 { «end» := len6 }
   let b ←
     fictionet_layer_ip.Ip.addrs_valid
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-      s s1
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+      R MB) s s1
   if b
   then
     let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
@@ -373,8 +375,8 @@ def Stack.configure
         } routing
     let i45 ←
       fictionet_layer_ip.Ip.configured
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        { self.ip with host := host1 }
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) { self.ip with host := host1 }
     let self1 ←
       Stack.configure6
         {
@@ -448,14 +450,14 @@ def Stack.configure
     ok (true, self3)
   else ok (false, self)
 
-/-- [fictionet_stack::{fictionet_stack::Stack}::new]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::new]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
 def Stack.new
-  (medium : fictionet_layer_link.Medium) (address : Array Std.U8 6#usize)
-  (mtu : Std.Usize) (sources : fictionet_layer_link.Sources)
-  (initial_now_ms : Std.U64) :
-  Result (Option Stack)
+  (R : Std.Usize) (MB : Std.Usize) (medium : fictionet_layer_link.Medium)
+  (address : Array Std.U8 6#usize) (mtu : Std.Usize)
+  (sources : fictionet_layer_link.Sources) (initial_now_ms : Std.U64) :
+  Result (Option (Stack R MB))
   := do
   let i ← fictionet_layer_link.MAX_DEVICE_MTU
   let i1 ← lift (UScalar.cast .Usize i)
@@ -467,7 +469,7 @@ def Stack.new
     match o with
     | none => ok none
     | some link =>
-      let o1 ← ip_layer mtu
+      let o1 ← ip_layer R MB mtu
       match o1 with
       | none => ok none
       | some ip =>

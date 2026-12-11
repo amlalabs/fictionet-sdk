@@ -20,10 +20,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::medium]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::medium]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.medium (self : Stack) : Result fictionet_layer_link.Medium := do
+def Stack.medium
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
+  Result fictionet_layer_link.Medium
+  := do
   ok self.link.medium
 
 end fictionet_stack

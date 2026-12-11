@@ -30,18 +30,18 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_tcp_eth]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_tcp_eth]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_tcp_eth
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (fictionet_layer_tcpmemoryMemoryInst :
-  fictionet_layer_tcp.memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows
-  Clause0_Owed) (self : Stack)
+  : Type _} {Clause0_Owed : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_tcpmemoryMemoryInst : fictionet_layer_tcp.memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Stack R MB)
   (tcp : fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (plan : tx.EthPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_tcp.Tcp M Clause0_Buffer Clause0_Runs
-    Clause0_Rows Clause0_Owed) × (Slice Std.U8))
+  Result ((Stack R MB) × (fictionet_layer_tcp.Tcp M Clause0_Buffer
+    Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (((fictionet_layer_link.HEADER <= plan.hdr_len) && (plan.hdr_len <=
@@ -65,8 +65,8 @@ def tx.Stack.emit_tcp_eth
         { start := fictionet_layer_link.HEADER, «end» := plan.total }
     let (i1, s3) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now plan.ip_request s2
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now plan.ip_request s2
     let (self1, out3) ←
       match plan.link_request.next_hop with
       | fictionet_core.addresses.Address.V4 _ =>

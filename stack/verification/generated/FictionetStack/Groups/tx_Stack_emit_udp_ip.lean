@@ -25,18 +25,19 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_udp_ip]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_udp_ip]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_udp_ip
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
-  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
-  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
+  : Type _} {Clause0_Addresses : Type _} {R : Std.Usize} {MB : Std.Usize}
+  (fictionet_layer_udpmemoryMemoryInst : fictionet_layer_udp.memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Stack R MB)
   (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
   Clause0_Addresses) (plan : tx.IpPlan) (out : Slice Std.U8) :
-  Result (Stack × (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload
-    Clause0_Rows Clause0_Addresses) × (Slice Std.U8))
+  Result ((Stack R MB) × (fictionet_layer_udp.Udp M Clause0_Meta
+    Clause0_Payload Clause0_Rows Clause0_Addresses) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (plan.hdr_len <= plan.total) && (plan.total <= i)
@@ -55,8 +56,8 @@ def tx.Stack.emit_udp_ip
         { «end» := plan.total }
     let (i1, s3) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        self.ip self.last_now plan.request s2
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip self.last_now plan.request s2
     let out2 := index_mut_back1 s3
     ok ({ self with ip := i1 }, udp1, out2)
   else ok (self, udp, out)

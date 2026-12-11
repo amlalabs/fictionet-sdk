@@ -23,12 +23,13 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::tx::{fictionet_stack::Stack}::emit_link]:
+/-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::emit_link]:
     Source: 'stack/src/tx.rs'
     Visibility: public -/
 def tx.Stack.emit_link
-  (self : Stack) (plan : tx.LinkPlan) (out : Slice Std.U8) :
-  Result (Stack × (Slice Std.U8))
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (plan : tx.LinkPlan)
+  (out : Slice Std.U8) :
+  Result ((Stack R MB) × (Slice Std.U8))
   := do
   let i := Slice.len out
   if (plan.len <= plan.frame_len) && (plan.frame_len <= i)

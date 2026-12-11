@@ -20,10 +20,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::is_ip_medium]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::is_ip_medium]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.is_ip_medium (self : Stack) : Result Bool := do
+def Stack.is_ip_medium
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   match self.link.medium with
   | fictionet_layer_link.Medium.Ethernet => ok false
   | fictionet_layer_link.Medium.Ip => ok true

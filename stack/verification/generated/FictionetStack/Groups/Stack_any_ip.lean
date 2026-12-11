@@ -19,10 +19,11 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_stack
-/-- [fictionet_stack::{fictionet_stack::Stack}::any_ip]:
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::any_ip]:
     Source: 'stack/src/lib.rs'
     Visibility: public -/
-def Stack.any_ip (self : Stack) : Result Bool := do
+def Stack.any_ip
+  {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
   ok self.ip.host.config.any_ip
 
 end fictionet_stack
