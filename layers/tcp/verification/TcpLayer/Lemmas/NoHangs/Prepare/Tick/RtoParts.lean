@@ -83,14 +83,21 @@ theorem reachedAt_sat_add_pos (now d : U64) (hd : 0 < d.val) :
     reachedAt (core.num.U64.saturating_add now d) now.val = 0 :=
   timerReached_sat_add_pos now d hd
 
+/-- `cursorRto` of a row whose mark is read as clear. -/
+theorem cursorRto_false {Bf Rn : Type} (e : Nat) (row : conn.Conn Bf Rn) :
+    cursorRto e false row =
+      min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+        reachedAt row.incarnation.timers.retransmit e *
+          min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT := rfl
+
 theorem cursorRto_le_of_unreached {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hsend : row'.incarnation.send = row.incarnation.send)
     (hr : reachedAt row'.incarnation.timers.retransmit e = 0) :
     cursorRto e false row' ≤ cursorRto e false row := by
-  unfold cursorRto
-  rw [hsend, hr]
-  simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
-  omega
+  have hu : row'.incarnation.send.una = row.incarnation.send.una := congrArg (·.una) hsend
+  have hn : row'.incarnation.send.next = row.incarnation.send.next := congrArg (·.next) hsend
+  rw [cursorRto_false, cursorRto_false, hu, hn, hr, Nat.zero_mul, Nat.add_zero]
+  exact Nat.le_add_right _ _
 
 theorem cursorRto_reached {Bf Rn : Type} {e : Nat} {row : conn.Conn Bf Rn}
     (hr : reachedAt row.incarnation.timers.retransmit e = 1) :
@@ -148,9 +155,8 @@ theorem fpBody_rearmed_le {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hr1 : reachedAt row.incarnation.timers.retransmit e = 1) :
     fpBody e false row' ≤ fpBody e false row + 7 := by
   have hc' : cursorRto e false row' = FLIGHT := by
-    unfold cursorRto; rw [huna, hnext, hrt]
-    simp only [Bool.false_eq_true, ↓reduceIte, Nat.zero_mul, Nat.add_zero]
-    omega
+    rw [cursorRto_false, huna, hnext, hrt, Nat.zero_mul, Nat.add_zero, Nat.add_sub_cancel_left,
+      Nat.min_self]
   have hc := cursorRto_reached hr1
   have hr := resendPart_le_one hres
   have hp := repairPart_cancelled hrep
