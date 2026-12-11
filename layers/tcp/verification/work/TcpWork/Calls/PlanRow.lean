@@ -47,24 +47,39 @@ theorem output.Conn.plan.rowWork (i1 : core.convert.AsRef B (Slice Std.U8))
   · unfold planWorkOf
     omega
 
-set_option warningAsError false in -- WIP
 theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     (i2 : core.convert.AsMut B (Slice Std.U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (key : Array Std.U8 32#usize) (built : output.Built) (now : Std.U64) {R E' F S : Nat}
     (hrow : RowWork R E' F S row) :
     Bounded (plan_row i1 i2 i3 i4 row key built now) (planRowWorkOf R E' F S) := by
-  sorry /- WIP:
+  -- The plan reads a row that shrinks from `row`; the steps before a build
+  -- keep it shrinking (their `keep` lemmas, read by the walk's saturation).
+  have hplan : ∀ r, Shrinks row r → Bounded (output.Conn.plan i1 i2 i3 i4 r) (planWorkOf R F S) :=
+    fun r hs => output.Conn.plan.rowWork i1 i2 i3 i4 r (hrow.shrink hs)
+  have hseat : ∀ (b : Bool) (r : conn.Conn B E) (c : Nat),
+      (if b = true then seat_syn_iss i1 i2 i3 i4 row key now
+        else _root_.Counted.C.pure row).run = ok (r, c) → Shrinks row r := by
+    intro b r c h
+    cases b
+    · obtain ⟨rfl, -⟩ := _root_.Counted.run_pure_value_ok h
+      exact Shrinks.refl _
+    · exact seat_syn_iss.keep h
+  have hrestart : ∀ (s : conn.Conn B E) n p c,
+      (output.Conn.restart_after_idle i1 i2 i3 i4 s n).run = ok (p, c) → Shrinks s p.2 :=
+    fun _ _ _ _ h => output.Conn.restart_after_idle.keep h
+  have hallowed : ∀ (s : conn.Conn B E) f n p c,
+      (arrive.Conn.retransmission_allowed i1 i2 i3 i4 s f n).run = ok (p, c) → Shrinks s p.2 :=
+    fun _ _ _ _ _ h => arrive.Conn.retransmission_allowed.keep h
+  have hhold : ∀ (s : conn.Conn B E) n out c,
+      (output.Conn.hold i1 i2 i3 i4 s n).run = ok (out, c) → Shrinks s out :=
+    fun _ _ _ _ h => output.Conn.hold.keep h
   unfold planRowWorkOf
-  have hplan := fun r => output.Conn.plan.rowWork i1 i2 i3 i4 (R := R) (E' := E') (F := F) (S := S) r
   unfold plan_row
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢
   bound_walk
   bound_prep
-  all_goals keep_walk_all
-  all_goals keep_saturate
-  all_goals keep_states
   all_goals keep_unfold
-  all_goals first | omega | scalar_tac -/
+  all_goals first | omega | scalar_tac
 
 end fictionet_layer_tcp.Counted
