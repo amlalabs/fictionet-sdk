@@ -10,15 +10,15 @@ set_option autoImplicit false
 
 namespace fictionet_stack.Counted
 
-private abbrev ipMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+private abbrev ipMem (R MB : Usize) :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
-theorem Stack.configure_loop1_work
+theorem Stack.configure_loop1_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr4 8#usize) (limit : Usize)
-    (host : AddressHost) (link : ArrayLink) (broadcasts : Array U32 4#usize)
+    (host : AddressHost R MB) (link : ArrayLink) (broadcasts : Array U32 4#usize)
     (broadcastCount at_ : Usize) (addWork requestWork : Nat)
-    (addCost : ∀ (host : AddressHost) (cidr : fictionet_layer_ip.Cidr4),
-      Bounded (fictionet_layer_ip.Counted.Host.add4 ipMem host cidr) addWork)
+    (addCost : ∀ (host : AddressHost R MB) (cidr : fictionet_layer_ip.Cidr4),
+      Bounded (fictionet_layer_ip.Counted.Host.add4 (ipMem R MB) host cidr) addWork)
     (requestCost : ∀ (link : ArrayLink) (address : U32), Bounded
       (fictionet_layer_link.Counted.Link.address4 Mem link
         (fictionet_interface_packets.Address4Request.Install address)) requestWork) :

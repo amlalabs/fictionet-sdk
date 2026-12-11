@@ -16,9 +16,9 @@ namespace fictionet_stack.Counted
 private abbrev linkMem :=
   fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
-theorem Stack.configure6_loop_work
+theorem Stack.configure6_loop_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize)
-    (limit : Usize) (link : LinkLayerState.ArrayLink) (host : AddressHost)
+    (limit : Usize) (link : LinkLayerState.ArrayLink) (host : AddressHost R MB)
     (at_ : Usize) (reportWork : Nat)
     (reportCost : ∀ address, Bounded
       (fictionet_layer_link.Counted.discovery.Link.report linkMem link address) reportWork) :
@@ -38,16 +38,16 @@ theorem Stack.configure6_loop_work
       clear ih
       have remaining : limit.val - at_.val = (limit.val - nxt.val) + 1 := by scalar_tac
       rw [remaining, Nat.add_mul, Nat.one_mul]
-      have addCost (h : AddressHost) (cidr : fictionet_layer_ip.Cidr6) :=
+      have addCost (h : AddressHost R MB) (cidr : fictionet_layer_ip.Cidr6) :=
         fictionet_layer_ip.Counted.Host.add6.work
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           h cidr
       bound_done_split
     · bound_done
 
-theorem Stack.configure6_loop_configured_work
+theorem Stack.configure6_loop_configured_work {R MB : Usize}
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize)
-    (limit : Usize) (link : LinkLayerState.ArrayLink) (host : AddressHost)
+    (limit : Usize) (link : LinkLayerState.ArrayLink) (host : AddressHost R MB)
     (at_ : Usize) :
     Bounded (Stack.configure6_loop addrs limit link host at_)
       ((limit.val - at_.val) * 15) :=
