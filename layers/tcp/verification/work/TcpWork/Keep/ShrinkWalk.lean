@@ -92,6 +92,18 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
           catch _ => s.restore
         evalTactic (← `(tactic| clear $part:ident))
       return true
+    -- An `if`: by its condition, the branch put in place at the head only
+    -- (`split` would rewrite the condition all through the rest of the run).
+    if lhs.isAppOfArity ``ite 5 || lhs.isAppOfArity ``dite 5 then
+      let cS ← Term.exprToSyntax (lhs.getArg! 1)
+      let hc := mkIdent (Name.mkSimple s!"sw_i{n}")
+      if lhs.isAppOfArity ``ite 5 then
+        evalTactic (← `(tactic| (by_cases $hc:ident : $cS) <;>
+          first | rw [if_pos $hc:ident] at $h:ident | rw [if_neg $hc:ident] at $h:ident))
+      else
+        evalTactic (← `(tactic| (by_cases $hc:ident : $cS) <;>
+          first | rw [dif_pos $hc:ident] at $h:ident | rw [dif_neg $hc:ident] at $h:ident))
+      return true
     if ← swBranch lhs then
       evalTactic (← `(tactic| split at $h:ident))
       return true
