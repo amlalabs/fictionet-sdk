@@ -1,5 +1,8 @@
 import NetProofs.Lemmas.Configured.Defs
 import IpLayer.Effect.Host.Add4
+import IpLayer.Effect.Build
+import LinkLayer.Inv.State.Memory
+import Library
 
 /-! # `Host::add4` on the stack's IP host
 

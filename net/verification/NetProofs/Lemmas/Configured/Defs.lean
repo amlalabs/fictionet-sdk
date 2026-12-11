@@ -1,4 +1,4 @@
-import NetProofs.Lemmas.TopCore
+import NetProofs.Lemmas.Configured.InitialFields
 import StackProofs.Lemmas.StackMemory
 
 /-! # The stack as `net` configures it at the start: the names
