@@ -74,8 +74,12 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
     if let some (m, α) := swBind? lhs then
       let part := mkIdent (Name.mkSimple s!"sw_c{n}p")
       let v := mkIdent (Name.mkSimple s!"sw_v{n}")
-      evalTactic (← `(tactic| obtain ⟨$v:ident, $part:ident, $h:ident⟩ :=
+      let rest := mkIdent (Name.mkSimple s!"sw_c{n}r")
+      evalTactic (← `(tactic| obtain ⟨$v:ident, $part:ident, $rest:ident⟩ :=
         Library.bind_ok_inv $h:ident))
+      evalTactic (← `(tactic| clear $h:ident))
+      let h := rest
+      let c := Name.mkSimple s!"sw_c{n}r"
       if dbg then
         withMainContext do
           for d' in (← getLCtx) do
@@ -114,7 +118,7 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
       evalTactic (← `(tactic| clear $h:ident))
       try evalTactic (← `(tactic| subst $e:ident)) catch _ => pure ()
       return true
-    if lhs.isLet then
+    if lhs.isLet || lhs.isAppOf ``letFun then
       evalTactic (← `(tactic| dsimp only at $h:ident))
       return true
     -- A call: read by the first lemma that takes it, else kept for later
