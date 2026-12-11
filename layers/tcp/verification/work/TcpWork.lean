@@ -126,7 +126,6 @@ import TcpWork.Calls.FlightCountNonEmpty
 import TcpWork.Calls.FlightWriteParts
 import TcpWork.Calls.FlightShiftGroups
 import TcpWork.Calls.FlightLen
-import TcpWork.Calls.FlightFlightDiscardAckedGroups
 import TcpWork.Calls.FlightFlightReplaceGroups
 import TcpWork.Calls.FlightFlightReplacePacket
 import TcpWork.Calls.FlightFlightAppendGroup
