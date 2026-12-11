@@ -11,8 +11,8 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
-theorem emit_link_eq
-  (self : Stack) (plan : tx.LinkPlan) (out : Slice Std.U8) :
+theorem emit_link_eq {R MB : Usize}
+  (self : Stack R MB) (plan : tx.LinkPlan) (out : Slice Std.U8) :
     tx.Stack.emit_link self plan out = (do
   let i := Slice.len out
   if (plan.len <= plan.frame_len) && (plan.frame_len <= i)
