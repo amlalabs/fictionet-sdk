@@ -48,10 +48,12 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- When actual Link preparation has no upward notice to drain, native
 prepare_link keeps the complete IP state while installing the selected
 Link state and refreshing its deadline. -/
-theorem prepare_link_empty_up_plan_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
+theorem prepare_link_empty_up_plan_frame (s next : Stack R MB) (link : LinkLayerState.ArrayLink)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (plan : Option tx.LinkPlan)
     (prepared : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -79,7 +81,7 @@ theorem prepare_link_empty_up_plan_frame (s next : Stack) (link : LinkLayerState
   split at synced_eq <;>
     (obtain rfl := Result.ok_injective synced_eq; exact ⟨rfl, rfl, rfl, shape⟩)
 
-theorem prepare_link_empty_up_result_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
+theorem prepare_link_empty_up_result_frame (s next : Stack R MB) (link : LinkLayerState.ArrayLink)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (plan : Option tx.LinkPlan)
     (prepared : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -94,7 +96,7 @@ theorem prepare_link_empty_up_result_frame (s next : Stack) (link : LinkLayerSta
   rw [shape]
   cases header <;> simp
 
-theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.ArrayLink)
+theorem prepare_link_empty_up_frame (s next : Stack R MB) (link : LinkLayerState.ArrayLink)
     (header : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (plan : Option tx.LinkPlan)
     (prepared : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -109,7 +111,7 @@ theorem prepare_link_empty_up_frame (s next : Stack) (link : LinkLayerState.Arra
 retains the whole IP FIFO and exposes an empty upward queue for the next
 native callback. The effective clock includes the old Link clock. -/
 theorem prepare_link_before_due_queue_frame {c : _root_.Link.Calls.Config}
-    (s prepared : Stack) (q : _root_.Link.Calls.State) (plan : Option tx.LinkPlan)
+    (s prepared : Stack R MB) (q : _root_.Link.Calls.State) (plan : Option tx.LinkPlan)
     (inv : LinkLayerState.StateInv c s.link q)
     (early : max s.last_now.val s.link.now.val < min s.link.due.val s.link.arp_due.val)
     (empty : s.link.owed_up_len = 0#usize)
@@ -131,8 +133,10 @@ open Aeneas Aeneas.Std Result ControlFlow Error
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem prepare_link_eq
-  (self : Stack) :
+  (self : Stack R MB) :
     tx.Stack.prepare_link self = (do
   let (next, l) ←
     fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
