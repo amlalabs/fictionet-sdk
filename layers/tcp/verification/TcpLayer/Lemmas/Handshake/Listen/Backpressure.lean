@@ -125,7 +125,7 @@ theorem arrive_listen_reset_full_of_guard_with
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
@@ -173,7 +173,8 @@ theorem arrive_listen_reset_full_of_guard_with
     obtain rfl := Option.some.inj (ok_inj (rowRun.symm.trans read))
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find rowRun (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -242,7 +243,7 @@ theorem arrive_listen_reset_full_of_guard_with
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   -- The confirm hook on the listener: a confirming <ACK> it seats, or the host as it was.
   obtain quietRun | ⟨seated, addresses, data, synsRead, unicast⟩ :
-      cookie.Tcp.open_cookie_listener mem next slot net decoded sg sy eff 0#u32 = ok next ∨
+      fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem next slot net decoded sg sy eff 0#u32 = ok next ∨
         (TcpLayerCookieListenSplit.SeatedRun mem next slot net decoded sg sy eff ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
@@ -354,7 +355,7 @@ theorem arrive_listen_reset_full_of_guard
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
@@ -400,7 +401,7 @@ theorem arrive_listen_reset_full
     (ce : Bool) (input : SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)

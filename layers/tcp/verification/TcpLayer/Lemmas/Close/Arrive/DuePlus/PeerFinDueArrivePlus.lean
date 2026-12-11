@@ -278,7 +278,7 @@ tick directly to `PeerFinKeptPlusArm`. -/
 theorem peerFin_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
     (kept : PeerFinKeptPlusArm mem laws config key cookieKey)
     (b : Bl)
@@ -300,7 +300,8 @@ theorem peerFin_due_arrive_plus
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
     startTarget, publicRun⟩ :=
     phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
-      selected.target (.inr ⟨openRow, rfl⟩) unicast
+      selected.target (.inr ⟨openRow, rfl⟩)
+      (fun h => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
   have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧

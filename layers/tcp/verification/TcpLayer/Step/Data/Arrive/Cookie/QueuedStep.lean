@@ -222,6 +222,7 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
   let he : HostEv Msg := .cookie t arr (r, bs)
   refine ⟨r, bs, ?_⟩
   obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopHandshakeArriveDispatch.step_host_reply_owe (s' := s2b) (xs := xs)
+    (hs'_am := by show s2.cookie_ack_mtu = s.cookie_ack_mtu; rw [hshape]; exact hcsa0.2)
     now eff ev he arr r bs item hRel heff rfl (fun _ _ hc => by simp [he] at hc) rfl rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)
     (fun cs hreads hrows => by
@@ -252,7 +253,7 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       fun j => by
         show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
         rw [hshape]; exact hrow0 j,
-      rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl⟩
   exact ⟨tcpTopRel_of_rowsEquiv heq2 hRel', hAt, hOT⟩
 
 /-- The second no-row exit, for the sites where the tick closed the row the

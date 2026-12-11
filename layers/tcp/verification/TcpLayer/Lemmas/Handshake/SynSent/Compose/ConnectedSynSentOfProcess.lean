@@ -69,6 +69,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Tier1.TakeGeneralResetQueueFull
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -114,7 +115,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (owe : OwesPrepare (tcpTakes mem) s now)
+    (owe : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -161,7 +162,8 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -286,7 +288,7 @@ theorem synSent_unsent_quiet_ack_arriveObl
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (owe : OwesPrepare (tcpTakes mem) s now)
+    (owe : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
@@ -327,7 +329,7 @@ theorem arrive_synSent_zeroMss_full_reset_with
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -379,7 +381,8 @@ theorem arrive_synSent_zeroMss_full_reset_with
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -551,7 +554,7 @@ theorem arrive_synSent_zeroMss_full_reset
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -723,7 +726,8 @@ theorem arrive_synSent_crossing_taken
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -856,7 +860,8 @@ private theorem synAck_native_after_est
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -1471,12 +1476,12 @@ theorem connected_synSent_of_process
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+  have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopRel mem laws config key cookieKey after l' h →
-      0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
+      0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)) :=
     fun {after _} hRel hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         (effNow s now) hRel hpos (prepareTotal (effNow s now) hRel)

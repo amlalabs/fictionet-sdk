@@ -76,7 +76,7 @@ def icmp.Icmp.front_fitting_loop
         let i1 ← path_payload6 pmtu6 link f.destination now expiry_ms
         let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
         let i3 ← _root_.Counted.lift (i2 + 40#usize)
-        _root_.Counted.C.pure (i <= i3)
+        _root_.Counted.C.pure (decide (i <= i3))
     if fits
     then
       let o1 ← icmp.Icmp.front memoryMemoryInst self

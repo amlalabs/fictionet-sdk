@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -272,7 +273,8 @@ theorem unsent_replyRst_step_rel
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n' }))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp
@@ -343,7 +345,7 @@ theorem unsent_replyRst_step_rel
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
     ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold hack tsval] at hitem
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hmatch'
-  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (ow := row.owes)
+  have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (hs'_am := hs'_am) (ow := row.owes)
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact
     (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
@@ -447,11 +449,11 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
-  have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
+  obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
     (fun h0 => by cases h0) howe
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
-    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s sfT now proto dg haddr hnet_of
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
       hunicast
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
@@ -527,7 +529,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
   have hipf := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
   have hstep := unsent_replyRst_step_rel
-    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
+    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2)
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
@@ -541,7 +543,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
 
 /-- The taken step supplies the public arrival obligation. -/
 theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
@@ -637,7 +639,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwr : Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -678,7 +680,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
   have hfull3 : s3'.owed_len = Slice.len ((owedLaw laws).view s3'.owed) := hfull
   obtain ⟨o, howe, hview⟩ := owe_with_ts_full laws s3' hfull3 ends (.Reset 0#u32) (row.tos &&& 252#u8)
     row.hop_limit present (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
-  have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
+  obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
     (.Reset 0#u32) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2
     { s3' with owed := o } (fun h0 => by cases h0) howe
   have harr := htake_arr _ _ htake
@@ -687,7 +689,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
     have hv := congrArg UScalar.val hfull
     rw [Slice.len_val, F.owed_len, F.owed] at hv
     exact hv
-  have howes_prep : OwesPrepare (tcpTakes mem) s now :=
+  have howes_prep : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     hprep (by rw [hlen_eq]; exact hclk.owed_cap_pos)
   -- Only the control path reads the segment: an <ACK> with no RST in SYN-RECEIVED.
   have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
@@ -739,7 +741,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hp] at this; cases this
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := eff } s3' at_ c1' :=
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-      key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, turn := F.turn, deferred_mask := F.deferred_mask,
+      key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.back_count c1', other := F.back_other c1',
       at_row := F.back_at c1' }
   have hRel3 := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump hRel1 hslot hup
@@ -747,7 +749,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel4 := TcpLayerTopHandshakeArriveDispatch.tcpTopRel_of_owed_view_eq
     (s0 := { s3' with owed := o }) (s := s3') hview rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) hRel3
-  exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev], hRel4, hAt, hOT⟩⟩
+  exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev], (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hRel4)), hAt, hOT⟩⟩
 
 #print axioms tsSync_unsent
 #print axioms challengeArrivalOk_off

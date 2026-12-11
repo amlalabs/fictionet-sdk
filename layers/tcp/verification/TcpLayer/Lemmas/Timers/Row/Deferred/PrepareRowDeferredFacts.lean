@@ -104,10 +104,14 @@ private theorem choose_len_row_deferred_facts
         cases oc with
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          cases hprep
+          split at hcl
+          · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            cases hprep
+          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            cases hprep
         | some p =>
           obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain rfl := Prepared.Row.inj hprep

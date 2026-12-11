@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -190,12 +191,12 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
       c' = owing { row with now := eff } ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, hrow.eq⟩
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair act false rs.queued none
-  have H := synRecv_nonProcess_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2)
+  have H := synRecv_nonProcess_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
     (x := openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled)
     (m := segIn.ip)
@@ -240,7 +241,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hece', Bool.or_false]
     exact (hm.ecn_sync hft).2.2.2.1
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened unsent row -/
 
@@ -298,12 +299,12 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair .reset false rs.queued none
-  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2)
+  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
     (x := openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       .reset false rs.queued none)
     (m := segIn.ip)
@@ -328,7 +329,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened sent row -/
 
@@ -389,13 +390,13 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
   -- The take writes the closed row back.
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
       hnet_pair .reset false rs.queued none
-  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2)
+  obtain ⟨hR1, hAt, hOT⟩ := synRecv_reset_step_plus (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
     (x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .reset false
       rs.queued none)
     (m := segIn.ip)
@@ -420,7 +421,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 set_option linter.unusedSimpArgs false in
 /-- **Carried replyRst on a sent row**: `arrive_replyRst_synRecv_arm` through
@@ -528,11 +529,11 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
-  have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
+  obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
     (fun h0 => by cases h0) howe
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
-    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s sfT now proto dg haddr hnet_of
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake) hunicast
   -- The host after the reset is queued.
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
@@ -631,7 +632,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hipf := TcpLayerTopDataReclaim.abortRstMore_ipFields tcpEndpointConfig
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
   have hstep := synRecv_connRst_step_plus
-    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2)
+    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2)
     (s' := s4) (x := x) (m := segIn.ip) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
@@ -645,7 +646,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
 
 #print axioms unsent_arm_nonProc_taken_plus
 #print axioms synRecv_arm_replyRst_taken_plus

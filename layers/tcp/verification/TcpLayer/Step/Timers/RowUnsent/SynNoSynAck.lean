@@ -37,6 +37,7 @@ import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 
 /-! # TcpLayerTopTimersRowUnsent: a planned SYN row carries no SYN,ACK -/
 
@@ -529,42 +530,15 @@ private theorem prepare_syn_no_syn_ack
       ∀ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) →
       c.incarnation.state = .SynSent →
       ¬ ((s1.built.plan.flags &&& arrive.ACK) ≠ 0#u8 ∧ (s1.built.plan.flags &&& arrive.SYN) ≠ 0#u8) := by
-    intro fuel
-    induction fuel with
-    | zero =>
-      intro sx s1 eff count r0 seen ridx len _ hloop
-      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-      have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-      simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
-    | succ fuel ih =>
-      intro sx s1 eff count r0 seen ridx len hfuel hloop c hc hcs
-      rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-      by_cases hlt : seen.val < count.val
-      · have hlt' : seen < count := hlt
-        simp only [hlt', ↓reduceIte] at hloop
-        obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-        cases o0 with
-        | none =>
-          obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-          have hseen1v : seen1.val = seen.val + 1 := TcpLayerScoreboard.add_ok seen 1#usize seen1 hseen1
-          obtain ⟨at1, _, hloop⟩ := bind_ok_inv hloop
-          split at hloop
-          · exact ih s2 s1 eff count 0#usize seen1 ridx len (by omega) hloop c hc hcs
-          · exact ih s2 s1 eff count at1 seen1 ridx len (by omega) hloop c hc hcs
-        | some len0 =>
-          cases hp2 : s2.prepared with
-          | Nothing | Reset => simp only [hp2] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
-          | Row j =>
-            simp only [hp2] at hloop
-            obtain ⟨hpeq, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpeq)
-            obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows sx s2 r0 eff len0 hoff
-            rcases hs2 with hr | ⟨hrow_eq, _⟩
-            · rw [hp2] at hr; cases hr
-            · rw [hp2] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
-              exact hoffer sx s2 j len0 eff hoff hp2 c hc hcs
-      · have hge : ¬ (seen < count) := hlt
-        simp only [hge, ↓reduceIte] at hloop; cases (Prod.mk.inj (ok_inj hloop)).1
+    intro fuel sx s1 eff count r0 seen ridx len hfuel hloop c hc hcs
+    obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) eff count
+      (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel sx s1 r0 seen _ hfuel trivial hloop
+    obtain ⟨hp2, s0, a0, -, -, hoff⟩ := hans ridx len rfl
+    obtain ⟨_, _, hs2⟩ := TcpLayerTopTimersProgress.offer_some_facts mem hRows s0 s1 a0 eff len hoff
+    rcases hs2 with hr | ⟨hrow_eq, _⟩
+    · rw [hp2] at hr; cases hr
+    · rw [hp2] at hrow_eq; obtain rfl := Prepared.Row.inj hrow_eq
+      exact hoffer s0 s1 _ len eff hoff hp2 c hc hcs
   have hloop0 : ∀ (fuel : Nat) (sx s1 : Tcp M Bf Rn Rw Ow) (count start r0 len : Usize),
       start.val < count.val → r0.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start r0 ≤ fuel →
@@ -653,9 +627,12 @@ private theorem prepare_syn_no_syn_ack
               cases oc with
               | none =>
                 obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
-                obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
+                split at hcl
+                · obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
+                · obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+                  obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+                  obtain ⟨_, -, hcl⟩ := bind_ok_inv hcl
+                  obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl); cases hsp
               | some p =>
                 rcases p with ⟨ridx, len'⟩
                 obtain ⟨hopt, rfl⟩ := Prod.mk.inj (ok_inj hcl)

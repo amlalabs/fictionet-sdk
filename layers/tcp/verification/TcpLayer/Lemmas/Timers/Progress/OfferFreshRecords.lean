@@ -363,7 +363,7 @@ theorem offer_fresh_records
     laws.rows.2.1 (stepped s now).rows i row back mutableAtClock nextRow
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
     refine { clock := (stepped_clock s now).symm
-             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, cookies := ?_, turn := ?_
+             owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_
              deferred_mask := ?_, deferred_at := ?_, count := sameCount
              other := ?_, at_row := ?_ }
     all_goals first
@@ -408,7 +408,12 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       SlotSome mem s' j row →
       ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
       planOf mem row = ok p →
-      ¬ Hot row p ∧ max s.clock.val (callTime now) < row.timers.wake.val) :
+      (¬ Hot row p ∨
+        (row.owes = true ∧ row.reset ≠ conn.Reset.None ∧ p = output.Planned.Nothing ∧
+          (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
+          ∃ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s'.owed = ok sl ∧
+            sl.length ≤ s'.owed_len.val)) ∧
+      max s.clock.val (callTime now) < row.timers.wake.val) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
@@ -420,6 +425,10 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   obtain ⟨_, hcnt', _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
   obtain ⟨hclk'_le, howed', hdef_clk', _, _⟩ := hnone rfl
+  -- A reply still owed is the head reply held at this time: the deferral is set.
+  have owed0_of_mask : s'.deferred_mask = 0#u8 → s'.owed_len = 0#usize := fun hdm =>
+    howed'.resolve_right (fun ⟨_, hm, _⟩ => hm (by
+      rw [hdm]; rewrite [DEFERRED_OWED_eq]; decide))
   have hrclk : r.clock l now = max s.clock.val (callTime now) := by
     unfold Machines.Rfc.clock
     rw [← hRel.clock_inv.clock_eq]
@@ -441,7 +450,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     change Tcp.earliest mem s' = ok w at hwake
     by_cases hdm : s'.deferred_mask = 0#u8
     · -- Non-deferred path
-      have heq_walk := earliest_spec mem s' count howed' hdm hcnt'
+      have heq_walk := earliest_spec mem s' count (owed0_of_mask hdm) hdm hcnt'
       rw [heq_walk] at hwake
       have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), (0#usize).val ≤ j.val → j.val < count.val →
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
@@ -457,7 +466,9 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
         obtain ⟨j, row, p, _, hj, hr, hp, hhot'⟩ := hhot
         have hnd : ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row := by
           rw [hdm_rows_f]; intro hc; cases hc.1
-        exact (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 hhot'
+        rcases (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 with hn | ⟨_, _, _, hm, _⟩
+        · exact hn hhot'
+        · exact hm (by rw [hdm]; rewrite [DEFERRED_OWED_eq]; decide)
       · rw [hend] at hwake
         unfold TcpLayerTopTimersWake.walkEnd at hwake
         have hclk'_half : ¬ (seq.FAR.val / 2 ≤ s'.clock.val) := by omega
@@ -475,7 +486,9 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       have hdm_b : (s'.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
       simp only [TcpEffect.Tcp.earliest_eq] at hwake
       have how_f : ((s'.owed_len > 0#usize) && ((s'.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
-        simp [howed']
+        rcases howed' with h0 | ⟨_, hm, _⟩
+        · simp [h0]
+        · simp [hm]
       simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake
       obtain ⟨w1, hw1, hspec⟩ := earliest_deferred_spec mem laws.rows s' count hcnt'
         (fun j row hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
@@ -504,7 +517,18 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           (by simp) (fun j row _ hj hr => hplan_s' j row ⟨count, hcnt', hj, hr⟩)
         rcases hloop with ⟨hhot, _⟩ | ⟨_, m0, _, hm_fl, hend⟩
         · obtain ⟨j, row, p, _, hj, hr, hnd, hp, hhot'⟩ := hhot
-          exact (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 hhot'.hot
+          rcases (hquiet j row p ⟨count, hcnt', hj, hr⟩ hnd hp).1 with hn | ⟨_, _, hpn, _, sl, hsl, hle⟩
+          · exact hn hhot'.hot
+          · -- A CLOSED row whose reset waits on the full ring asks the deferred walk nothing.
+            obtain ⟨_, hfree | hplan⟩ := hhot'
+            · have hlt : s'.owed_len < Slice.len ((owedLaw laws).view s'.owed) := of_decide_eq_true hfree.2
+              have hview := (owedLaw laws).as_ref s'.owed
+              rw [hsl] at hview
+              obtain rfl := ok_inj hview
+              have hlt' : s'.owed_len.val < (Slice.len ((owedLaw laws).view s'.owed)).val := hlt
+              rw [Slice.len_val] at hlt'
+              omega
+            · exact hplan hpn
         · change TcpLayerHostWalks.dwalk mem s' far1
             ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count seq.FAR 0#usize = ok 0#u64 at hw1
           rw [hend] at hw1
@@ -517,8 +541,16 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
                 exact Nat.succ_le_of_lt hgt)
             omega
           unfold TcpLayerTopTimersWakeStep.dwalkEnd TcpLayerTopTimersWake.walkEnd at hw1
-          have ho_f : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = false := by simp [howed']
           have hclk'_half : ¬ (seq.FAR.val / 2 ≤ s'.clock.val) := by omega
+          by_cases ho : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = true
+          · -- The held head reply with no row wake: the wake is FAR - 1, not 0.
+            simp only [ho, ↓reduceIte] at hw1
+            have hv := congrArg UScalar.val (ok_inj hw1)
+            have h0 : (0#u64 : U64).val = 0 := rfl
+            have := seq.FAR_val
+            omega
+          have ho_f : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = false := by
+            simpa only [Bool.not_eq_true] using ho
           simp only [ho_f, Bool.false_eq_true, hclk'_half, and_false, ↓reduceIte] at hw1
           have hm0_zero := ok_inj hw1
           have : m0.val = 0 := congrArg UScalar.val hm0_zero
@@ -551,7 +583,7 @@ theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
             rw [hw0]; have hle : w.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
             have hne : w.val ≠ seq.FAR.val := fun he => hw_ne_far (UScalar.eq_of_val_eq he)
             omega
-          have := hhit3 howed' hdm0 j0 row0 hj0 hrow0 hwf (by rw [hw0, hwc]; exact Nat.le_max_right _ _)
+          have := hhit3 (owed0_of_mask hdm0) hdm0 j0 row0 hj0 hrow0 hwf (by rw [hw0, hwc]; exact Nat.le_max_right _ _)
           omega
         · have := hdef3 hdm0; omega
     have hs3_le_far : s3.clock.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac

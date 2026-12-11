@@ -534,14 +534,11 @@ private theorem plan_row_deferred_eq (row row3 : conn.Conn Bf Rn)
   congrArg (fun mask : U8 => mask.val &&& conn.COLD_DEFERRED.val)
     (plan_row_readback mem row row3 key built built' now res hplan).2.1
 
-/-- `offerTail` returning `none` (nothing owed on the host, room for it) keeps
-`COLD_DEFERRED` on the row it planned. -/
+/-- `offerTail` returning `none` keeps `COLD_DEFERRED` on the row it planned. -/
 theorem offerTail_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row row' : conn.Conn Bf Rn)
     (back0 : Option (conn.Conn Bf Rn) → Rw)
-    (howed : s.owed_len = 0#usize)
-    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back0))
     (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
@@ -555,16 +552,20 @@ theorem offerTail_none_preserves_deferred
         exact ⟨(Prod.mk.inj (ok_inj hrst)).1.symm, (Prod.mk.inj (ok_inj hrst)).2.symm⟩
     cases b1_rst with
     | false =>
-      exfalso
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       simp only [TcpEffect.Tcp.offer_reset_eq] at h
-      obtain ⟨sl, hsl, h⟩ := bind_ok_inv h
-      have hpos : 0 < sl.length := hcap sl hsl
-      have hnot_ge : ¬ (s.owed_len >= Slice.len sl) := by
-        rw [howed]; intro hge
-        have : (Slice.len sl).val ≤ (0#usize).val := hge
-        rw [Slice.len_val] at this; have : (0#usize).val = 0 := rfl; omega
-      simp only [hnot_ge, ↓reduceIte] at h
+      obtain ⟨sl, _, h⟩ := bind_ok_inv h
+      by_cases hfull : s.owed_len >= Slice.len sl
+      · -- The owed ring is full: `offer_reset` hands back the state it was given, so the
+        -- row at `at_` is the read row with its own reset, and its cold mask is the read one.
+        simp only [hfull, ↓reduceIte] at h
+        obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
+        obtain ⟨_, hreadR⟩ := hRows.2.1 s.rows at_ row back0 hmut { row with reset := r_rst }
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+          (back0 (some { row with reset := r_rst })) at_ = ok (some row') at hrow'
+        rw [hreadR at_] at hrow'; simp at hrow'; subst hrow'; exact hdef
+      exfalso
+      simp only [hfull, ↓reduceIte] at h
       obtain ⟨⟨_, s_st⟩, hst, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
       have hst_rows : s_st.rows = back0 (some { row with reset := r_rst }) := by
         rw [TcpLayerStepClock.step_clock_clockAt] at hst; obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hst)
@@ -632,8 +633,6 @@ theorem offerTail_none_preserves_deferred
 theorem offer_after_tick_none_preserves_deferred
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row row' : conn.Conn Bf Rn)
-    (howed : s0.owed_len = 0#usize)
-    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s0.owed = ok sl → 0 < sl.length)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row))
     (hrow' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row'))
     (hdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0)
@@ -650,7 +649,7 @@ theorem offer_after_tick_none_preserves_deferred
   rw [TcpLayerTopTimersProgress.offer_after_tick_of_deferred_row mem opened hdef opened'] at h
   exact offerTail_none_preserves_deferred mem hRows
     { s0 with rows := back (some row), clock := eff } s1 at_ now row row' back'
-    howed hcap opened' hrow' hdef h
+    opened' hrow' hdef h
 
 end QuietHost
 end TcpLayerTopTimersQuiet

@@ -288,6 +288,10 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
       rw [h])
+    (hs'_am := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookie_ack_mtu = after.cookie_ack_mtu
+      rw [h])
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -536,7 +540,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have lengths := congrArg UScalar.val full
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -602,6 +606,10 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
+      rw [h])
+    (hs'_am := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show final.cookie_ack_mtu = after.cookie_ack_mtu
       rw [h])
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
@@ -886,7 +894,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       readRow listens]
     rw [usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)

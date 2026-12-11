@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -360,7 +361,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey)) 
   have hreply := crossing.reply_none
   subst hreply
   -- The take writes the final row back.
-  have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, -, -, -, -⟩ :=
@@ -368,7 +369,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey)) 
       hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
   have hrepEq : c'.reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT⟩ :=
-    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation) (hs'_ck := F.cookies2)
+    TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (rest := []) (urg := none) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
       (handoffIssued := fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft (by
         obtain ⟨ack, -, past, within⟩ := crossing.covers
         have past' : row.send.iss.val < ack.val := past
@@ -407,7 +408,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey)) 
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
       hok
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 theorem synRecv_crossing_arm (stepOk : (SynRecvCrossingStepOk cookieKey)) :
     (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey) := by

@@ -26,7 +26,7 @@ def icmp.same_hop
     | fictionet_core.addresses.Address.V4 y =>
       let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes x))
       let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes y))
-      _root_.Counted.C.pure (i = i1)
+      _root_.Counted.C.pure (decide (i = i1))
     | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
   | fictionet_core.addresses.Address.V6 x =>
     match b with
@@ -34,7 +34,7 @@ def icmp.same_hop
     | fictionet_core.addresses.Address.V6 y =>
       let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes x))
       let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes y))
-      _root_.Counted.C.pure (i = i1)
+      _root_.Counted.C.pure (decide (i = i1))
 
 theorem icmp.same_hop.up
   (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)

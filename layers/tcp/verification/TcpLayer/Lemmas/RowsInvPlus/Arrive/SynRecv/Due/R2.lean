@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 /-! # The carried SYN-RECEIVED arrival after an R2 give-up tick
 
@@ -207,6 +208,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         rw [hsr]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (fun _ => hwake))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now
@@ -334,7 +336,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (outcome : SynRecvDueTickOutcome row (effNow s now) closed current)
     (hcl : current.state = .Closed) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
+  have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
   have closedTrue : closed = true := by

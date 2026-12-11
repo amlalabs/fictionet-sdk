@@ -47,7 +47,7 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
@@ -89,7 +89,7 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   obtain ⟨eff, s0, hclk, heq0, -⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
+    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
@@ -121,7 +121,7 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     obtain rfl := ok_inj (hsg.symm.trans g')
     obtain ⟨o', os', ol', -, -, -, -, -, -, -, -, -, cnt', row', -, ck', csa'⟩ := e'
     exact TcpLayerCookieCongr.overflow_some_congr (cnt'.trans hcnt0.symm)
-      (fun j => (row' j).trans (hrow0 j).symm) (ck'.trans hck0.symm) (csa'.trans hcsa0.symm)
+      (fun j => (row' j).trans (hrow0 j).symm) (ck'.trans hck0.symm) (csa'.1.trans hcsa0.1.symm)
       (o'.trans ho0.symm) (os'.trans hos0.symm) (ol'.trans hol0.symm) hx
   rcases TcpLayerCookieCongr.overflow_cases (laws := laws) hov with
     ⟨hr, hs2⟩ | hr | ⟨hr, hs2⟩ | ⟨hr, -, -⟩

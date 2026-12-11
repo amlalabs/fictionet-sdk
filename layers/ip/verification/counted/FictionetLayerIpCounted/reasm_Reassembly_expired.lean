@@ -41,7 +41,7 @@ def reasm.Reassembly.expired
     | reasm.Phase.Held => _root_.Counted.C.pure false
   if used && (slot.first <= now)
   then let i ← _root_.Counted.lift (now - slot.first)
-       _root_.Counted.C.pure (i >= slot.timeout_ms)
+       _root_.Counted.C.pure (decide (i >= slot.timeout_ms))
   else _root_.Counted.C.pure false
 
 theorem reasm.Reassembly.expired.up

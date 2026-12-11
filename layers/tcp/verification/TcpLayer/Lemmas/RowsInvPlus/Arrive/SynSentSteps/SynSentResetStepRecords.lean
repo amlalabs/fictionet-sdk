@@ -161,7 +161,8 @@ theorem synSent_drop_step_records
       ok (some { row with now := n', owes := true }))
     (hnow' : n'.val ≤ s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -171,7 +172,7 @@ theorem synSent_drop_step_records
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
   intro r t nm ev
-  obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (n' := n')
+  obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (s' := s') (n' := n')
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 openTcb hdrop hrec hecho hts hverd hinv hqd hrtt
     hactok hce hiw hxt hb hfits hretRoute hdispatch hchallenge hs'_clk hs'_owed hs'_start hs'_len
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hnow' hnow_ge
@@ -456,7 +457,8 @@ theorem synSent_reset_step_records
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -467,7 +469,7 @@ theorem synSent_reset_step_records
     OnTime r l [ev1, ev2] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
   intro r t nm ev1 ev2
-  obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (hs'_ck := hs'_ck) (s' := s')
+  obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (s' := s')
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0 hreset hrst hrec hecho hts hverd hinv
     hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch hchallenge hs'_clk hs'_owed hs'_start
     hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hnow'

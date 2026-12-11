@@ -210,13 +210,14 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
+    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have heq0_full := heq0
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
+  have ham0 := hcsa0.2
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -270,6 +271,8 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have hs2_ck : s2.cookies = s.cookies := by
     obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
+  have hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by
+    obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact ham0
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Closed, s2) := by
@@ -392,7 +395,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, by rw [hs2_rows]; exact hcnt0,
-       fun j => by rw [hs2_rows]; exact hrow0_eq j, rfl, rfl, rfl⟩
+       fun j => by rw [hs2_rows]; exact hrow0_eq j, rfl, rfl, rfl, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
@@ -648,7 +651,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
@@ -682,7 +685,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
+    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -705,7 +708,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   have hfull0 : s0.owed_len = Slice.len ((owedLaw laws).view s0.owed) := by
     apply UScalar.eq_of_val_eq
     rw [Slice.len_val, hol0, ho0]; exact hfull
-  have howes_prep : OwesPrepare (tcpTakes mem) s now :=
+  have howes_prep : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     hprep (by rw [hfull]; exact hRel.clock_inv.owed_cap_pos)
   obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
   have hph_hdr : TcpProtoSpec.parseHeader segIn.bytes = seg.header := by

@@ -38,7 +38,7 @@ def datagram.verify
     let sum ← _root_.Counted.lift (i3 + i6)
     let i7 ← fictionet_codec.Counted.checksum.Internet.of_total sum
     let i8 ← fictionet_codec.Counted.checksum.Internet.value i7
-    _root_.Counted.C.pure (i8 = 0#u16)
+    _root_.Counted.C.pure (decide (i8 = 0#u16))
 
 theorem datagram.verify.up
   (addresses : datagram.Addresses) (octets : Slice Std.U8)  :

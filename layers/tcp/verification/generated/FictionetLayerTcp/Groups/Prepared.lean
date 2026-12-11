@@ -42,6 +42,7 @@ structure Tcp (M : Type _) (Clause0_Buffer : Type _) (Clause0_Runs : Type _)
   key : Array Std.U8 32#usize
   cookies : Option cookie.CookieCodec
   cookie_sent_at : Option Std.U64
+  cookie_ack_mtu : Std.U32
   generation : Std.U64
   turn : Std.Usize
   prepared : Prepared

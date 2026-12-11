@@ -99,10 +99,11 @@ theorem peerFin_public_take_general
     .inr ⟨openRow, rfl⟩
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
+      (fun h _ => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have started : TcpTopRel mem laws config key cookieKey start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩ rel
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem same net _ _ find

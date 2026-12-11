@@ -25,7 +25,7 @@ def v6.multicast (address : Std.U128) :
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (address >>> 120#i32)
-  _root_.Counted.C.pure (i = 255#u128)
+  _root_.Counted.C.pure (decide (i = 255#u128))
 
 def v6.report
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

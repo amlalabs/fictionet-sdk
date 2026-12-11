@@ -108,7 +108,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem arrive_synSent_process_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
@@ -175,7 +175,7 @@ theorem arrive_synSent_due_sent_plus_obl
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
-      0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
+      0 < s0.owed_len.val → (OwesPrepare (tcpTakes mem) s0 now0 ∨ HeldBack (tcpTakes mem) s0 now0))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
@@ -218,6 +218,7 @@ theorem arrive_synSent_due_sent_plus_obl
         obtain ⟨_, _, _, r1⟩ := hsj; obtain ⟨_, _, _, r2⟩ := hslot
         rw [r1] at r2; obtain rfl := Option.some.inj (ok_inj r2)
         rw [hss]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hss]))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now; rw [hstep_s] at hs1; exact (Prod.mk.inj (ok_inj hs1)).1
@@ -385,7 +386,7 @@ theorem arrive_synSent_plus
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv} (now0 : U64),
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
-      0 < s0.owed_len.val → OwesPrepare (tcpTakes mem) s0 now0)
+      0 < s0.owed_len.val → (OwesPrepare (tcpTakes mem) s0 now0 ∨ HeldBack (tcpTakes mem) s0 now0))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))

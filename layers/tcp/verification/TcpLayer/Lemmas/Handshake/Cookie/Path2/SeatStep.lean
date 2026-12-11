@@ -125,7 +125,8 @@ structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn)
 
 /-- The confirm hook seated the connection the cookie stood for on slot `at_`
-of `s` at `eff` (mtu 0): the fields of `OpenCookieListenerRun.seated`. The hook
+of `s` at `eff` (mtu 0, so at the MTU `confirmMtu s 0` names): the fields of
+`OpenCookieListenerRun.seated`. The hook
 leaves `{ s with rows := back (some (cookieSynAckSent seatedRow sent)) }`. -/
 inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (net : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -138,15 +139,15 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
       (state : row2.incarnation.state = .Listen)
       (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some peerMss))
-      (route : TcpEffect.deviceMss ends.network 0#u32 ≠ 0#u64)
+      (route : TcpEffect.deviceMss ends.network (TcpEffect.confirmMtu s 0#u32) ≠ 0#u64)
       (admitted : syn_ignored_at syns net = ok false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (some listener, back))
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-        fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff 0#u32 =
-          ok accepted)
+        fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff
+          (TcpEffect.confirmMtu s 0#u32) = ok accepted)
       (room : conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieEdged accepted) = ok free)

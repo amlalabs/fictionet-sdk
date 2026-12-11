@@ -168,7 +168,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     obtain rfl := (Prod.mk.inj (ok_inj (stepAfter.symm.trans c'))).1
     obtain rfl := ok_inj (hsg.symm.trans g')
     obtain ⟨o', os', ol', -, -, -, -, -, -, -, -, -, cnt', row', -, ck', csa'⟩ := e'
-    exact TcpLayerCookieCongr.overflow_some_congr (b := after) cnt' row' ck' csa' o' os' ol' hx
+    exact TcpLayerCookieCongr.overflow_some_congr (b := after) cnt' row' ck' csa'.1 o' os' ol' hx
   rcases TcpLayerCookieCongr.overflow_cases (laws := laws) hov with
     ⟨hr, hs2⟩ | hr | ⟨hr, -⟩ | ⟨hr, hview, hshape⟩
   · -- No answer: CLOSED with room, else `Untaken`.

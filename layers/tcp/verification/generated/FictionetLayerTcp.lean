@@ -407,11 +407,11 @@ public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
+public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.syn_source_unspecified
-public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.flight_PacketRun_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.flight_PacketRun_single
@@ -486,6 +486,7 @@ public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS

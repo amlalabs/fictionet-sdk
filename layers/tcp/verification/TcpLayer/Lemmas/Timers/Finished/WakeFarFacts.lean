@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestNearMax
@@ -565,7 +566,60 @@ theorem wake_far_facts
   have hcl := prepare_none_inv mem laws.rows s s' now count hcnt hRel.clock_inv.clock_lt_far hprep
   obtain ⟨_, hcnt', _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
-  obtain ⟨_, howed0, _, _, _⟩ := hnone rfl
+  obtain ⟨_, howed0', hdef_clk', _, _⟩ := hnone rfl
+  -- A host still holding its head reply at this time wakes at `FAR - 1` (or sooner), never at FAR.
+  have howed0 : s'.owed_len = 0#usize := by
+    rcases howed0' with h0 | ⟨hpos, hm, _⟩
+    · exact h0
+    · exfalso
+      have hdm : s'.deferred_mask ≠ 0#u8 := fun h0 => hm (by rw [h0]; rewrite [DEFERRED_OWED_eq]; decide)
+      obtain ⟨_, hda⟩ := hdef_clk' hdm
+      have hwake' := hwake
+      change Tcp.earliest mem s' = ok seq.FAR at hwake'
+      simp only [TcpEffect.Tcp.earliest_eq] at hwake'
+      have how_f : ((s'.owed_len > 0#usize) && ((s'.deferred_mask &&& DEFERRED_OWED) = 0#u8)) = false := by
+        simp [hm]
+      have hdm_b : (s'.deferred_mask != 0#u8) = true := bne_iff_ne.mpr hdm
+      simp only [lift, bind_ok, how_f, Bool.false_eq_true, ↓reduceIte, hdm_b] at hwake'
+      simp only [TcpEffect.Tcp.earliest_deferred_eq] at hwake'
+      have hclk_ne_f : (s'.clock != s'.deferred_at) = false := by
+        rw [hda]; exact bne_self_eq_false _
+      simp only [hclk_ne_f, Bool.false_eq_true, ↓reduceIte, lift, bind_ok] at hwake'
+      obtain ⟨far1, hfar1, hfar1v⟩ := ok_of_spec (UScalar.sub_spec (x := seq.FAR) (y := 1#u64)
+        (by rw [seq.FAR_val]; decide))
+      have hfar1v' : far1.val = seq.FAR.val - 1 := by simp at hfar1v; exact hfar1v.1
+      rw [hfar1, bind_ok] at hwake'
+      obtain ⟨floor, _, hwake'⟩ := bind_ok_inv hwake'
+      rw [(owedLaw laws).as_ref s'.owed, bind_ok, hcnt', bind_ok] at hwake'
+      change dwalk mem s' far1 ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor
+        (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count seq.FAR 0#usize =
+          ok seq.FAR at hwake'
+      have hplan0 : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
+          ∃ p, planOf mem row = ok p :=
+        fun j row hj hrow => planOf_total mem laws config key hRows' ⟨count, hcnt', hj, hrow⟩
+      rcases earliest_deferred_loop_spec mem laws.rows s' far1
+          ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) floor
+          (decide (s'.owed_len < Slice.len ((owedLaw laws).view s'.owed))) count.val count 0#usize seq.FAR
+          (by simp) (fun j' r' _ hj' hr' => hplan0 j' r' hj' hr') with ⟨_, h0⟩ | ⟨_, m0, _, _, hend⟩
+      · rw [h0] at hwake'
+        have h0eq : (0#u64).val = seq.FAR.val := congrArg UScalar.val (ok_inj hwake')
+        have h0v : (0#u64).val = 0 := rfl
+        rw [seq.FAR_val] at h0eq; omega
+      · rw [hend] at hwake'
+        unfold dwalkEnd TcpLayerTopTimersWake.walkEnd at hwake'
+        by_cases ho : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = true
+        · simp only [ho, ↓reduceIte] at hwake'
+          have hv := congrArg UScalar.val (ok_inj hwake')
+          have := seq.FAR_val
+          omega
+        · have hm0 : m0 ≠ seq.FAR := fun he => ho (by
+            have hp : s'.owed_len > 0#usize := hpos
+            simp [he, hp])
+          have ho_f : ((s'.owed_len > 0#usize) && (m0 = seq.FAR)) = false := by simpa using ho
+          simp only [ho_f, Bool.false_eq_true, ↓reduceIte, hm0, Bool.false_and, Bool.and_false,
+            decide_false, false_and] at hwake'
+          exact hm0 (ok_inj hwake')
   have hplan_all : ∀ (j : Usize) (row : conn.Conn Bf Rn), j.val < count.val →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j = ok (some row) →
       ∃ p, planOf mem row = ok p :=
@@ -678,8 +732,10 @@ theorem wake_far_facts
         · intro p hp hhot
           have q := prepare_none_quiet mem now hRel hprep j row ⟨count, hcnt', hj, hr⟩ hnd_row
           have howes := hhot.1
-          rw [q.1] at howes
-          exact Bool.false_ne_true howes
+          rcases q.1 with hq1 | ⟨_, _, hpos', _⟩
+          · rw [hq1] at howes
+            exact Bool.false_ne_true howes
+          · simp [howed0] at hpos'
   refine ⟨howed0, fun i row hslot => ?_⟩
   obtain ⟨n, hn, hilt, hrow⟩ := hslot
   rw [hcnt'] at hn; obtain rfl := ok_inj hn
@@ -711,7 +767,9 @@ theorem wake_far_facts
     intro hlive hrd
     have hq := prepare_none_quiet mem now hRel hprep i row ⟨count, hcnt', hilt, hrow⟩ hnd_row
     rcases hrd with how | hdef
-    · rw [hq.1] at how; cases how
+    · rcases hq.1 with hq1 | ⟨_, _, hpos', _⟩
+      · rw [hq1] at how; cases how
+      · simp [howed0] at hpos'
     · exact hdef (hno_def i row ⟨count, hcnt', hilt, hrow⟩)
   exact
     { wake := hwake_row, retransmit := hret_far, ack := hack_far, time_wait := htw_far,

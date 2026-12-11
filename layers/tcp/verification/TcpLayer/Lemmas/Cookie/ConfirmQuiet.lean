@@ -31,7 +31,7 @@ theorem open_cookie_listener_quiet {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {sg : arrive.Seg} {syns : Syns} {now : U64} {mtu : U32} {row : conn.Conn Bf Rn}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (quiet : ConfirmQuiet s row sg) :
-    cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now mtu = ok s := by
+    fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ network decoded sg syns now mtu = ok s := by
   apply TcpEffect.open_cookie_listener_of_run
   cases key : s.cookies with
   | none => exact .noKey key

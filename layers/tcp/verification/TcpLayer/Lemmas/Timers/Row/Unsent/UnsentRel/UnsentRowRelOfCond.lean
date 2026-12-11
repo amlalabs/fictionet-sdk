@@ -127,7 +127,8 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc)
     (hcond : UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
     (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption)
-    (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption) :
+    (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption)
+    (hs_am : s''.cookie_ack_mtu = s'.cookie_ack_mtu := by first | rfl | assumption) :
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
     TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) [ev] ∧

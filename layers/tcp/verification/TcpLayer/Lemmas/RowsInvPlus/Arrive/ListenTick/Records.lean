@@ -89,7 +89,7 @@ theorem listen_tick_records
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : arrive.Seg} {sy : Syns} {ce : Bool}
     {slot : Usize} {current : conn.Conn Bf Rn}
-    (hprepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -399,6 +399,10 @@ theorem listen_tick_records
             obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
             show final.cookies = after.cookies
             rw [h])
+          (hs'_am := by
+            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+            show final.cookie_ack_mtu = after.cookie_ack_mtu
+            rw [h])
           eff eff ev he arriving reply replyBytes item hRel_after effective
           rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ h0 => by simp [ev] at h0)
@@ -634,6 +638,10 @@ theorem listen_tick_records
             (hs'_ck := by
               obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
               show final.cookies = after.cookies
+              rw [h])
+            (hs'_am := by
+              obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+              show final.cookie_ack_mtu = after.cookie_ack_mtu
               rw [h])
             eff eff ev he arriving reply replyBytes item hRel_after effective
             rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)

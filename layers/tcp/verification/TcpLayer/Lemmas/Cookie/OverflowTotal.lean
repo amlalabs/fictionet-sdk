@@ -11,6 +11,7 @@ import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Lemmas.Queue.QueueOwedExact
 import Endpoints
 import StorageLaws
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # `cookie_overflow` always answers
 
@@ -64,7 +65,7 @@ theorem validate_total (codec : cookie.CookieCodec) (ends : conn.Ends) (isn toke
 theorem cookie_of_total {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends)
     (seg : arrive.Seg) (now : U64) :
     ∃ r, cookie.Tcp.cookie_of mem s ends seg now = ok r := by
-  cases sent : s.cookie_sent_at with
+  cases sent : s.cookieSentAt with
   | none => exact ⟨_, (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr (.noCookieSent sent)⟩
   | some at_ =>
     by_cases flags : TcpEffect.Cookie.ackOnly seg = arrive.ACK

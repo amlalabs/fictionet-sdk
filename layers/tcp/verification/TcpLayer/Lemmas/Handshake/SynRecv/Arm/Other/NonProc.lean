@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -149,7 +150,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
       c' = owing { row with now := eff } ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, hrow.eq⟩
   -- The take writes the row back.
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
@@ -161,6 +162,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hst]
   have hF_gen := F.generation
   have hF_ck := F.cookies2
+  have hF_am := F.cookie_ack_mtu2
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (hdrop_ack := fun drop _ _ flag => hsilent drop flag)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon
@@ -224,7 +226,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hece', Bool.or_false]
       exact (hm.ecn_sync hft).2.2.2.1
   obtain ⟨hR1, hAt, hOT⟩ := H
-  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
+  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
   · intro h0; cases h0
   · intro _ h0; cases h0
 

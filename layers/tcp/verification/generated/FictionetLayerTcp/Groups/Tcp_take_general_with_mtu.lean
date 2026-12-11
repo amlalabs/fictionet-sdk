@@ -13,7 +13,7 @@ public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
-public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -78,6 +78,37 @@ def Tcp.take_with_ce
   then Tcp.take_general memoryMemoryInst self network bytes syns true now
   else Tcp.take memoryMemoryInst self network bytes syns now
 
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_cookie_ack]:
+    Source: 'layers/tcp/src/lib.rs' -/
+def Tcp.take_cookie_ack
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
+  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) :
+  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
+    Clause0_Owed))
+  := do
+  if mtu = 0#u32
+  then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+  else
+    let i ← Slice.index_usize bytes 13#usize
+    let i1 ← lift (arrive.ACK ||| arrive.RST)
+    let i2 ← lift (i &&& i1)
+    if i2 != arrive.ACK
+    then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
+    else
+      if ce
+      then
+        Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
+          now mtu
+      else
+        let (arrived, self1) ←
+          Tcp.take memoryMemoryInst { self with cookie_ack_mtu := mtu } network
+            bytes syns now
+        ok (arrived, { self1 with cookie_ack_mtu := 0#u32 })
+
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_mtu]:
     Source: 'layers/tcp/src/lib.rs' -/
 def Tcp.take_with_mtu
@@ -104,18 +135,8 @@ def Tcp.take_with_mtu
         if b
         then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
         else
-          let i3 ← lift (arrive.ACK ||| arrive.RST)
-          let i4 ← lift (i1 &&& i3)
-          if i4 != arrive.ACK
-          then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
-          else
-            if ce
-            then
-              Tcp.take_general_with_mtu memoryMemoryInst self network bytes
-                syns ce now mtu
-            else
-              Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes
-                syns now mtu
+          Tcp.take_cookie_ack memoryMemoryInst self network bytes syns ce now
+            mtu
       else
         Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
           now mtu

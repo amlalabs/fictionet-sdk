@@ -300,7 +300,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerCalls.take_dispatch_rfc
-statement 378163497
+statement 1045259442
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec AddressesRoutes AddressesRoutes.thisNetwork4 269072063244187191
 framework Pool PoolProofs.Lawful 18166132196017193502
@@ -1319,7 +1319,7 @@ spec TcpWireSpec TcpProtoSpec.wrongLength.match_1 924399071903100163
 spec TcpWireSpec TcpProtoSpec.instReprNetwork.repr.match_1 12326392417445592968
 
 theorem TcpLayerDispatch.cookie_absent_rfc
-statement 618282173
+statement 1972734000
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168
 spec TcpWireSpec TcpProtoSpec.Bytes 12941251537485941222
@@ -1379,7 +1379,7 @@ spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.bucket._proof_1 8141993631747126080
 spec TcpProtoSpec.Cookie TcpProtoSpec.Cookie.mssTable.match_1 17951103086411456401
 
 theorem TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
-statement 3544063195
+statement 1439697957
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec TcpProtoSpec TcpProtoSpec.Arrival 16480120939635424168

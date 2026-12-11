@@ -102,7 +102,7 @@ def ipv6.chain_complete_loop
       let i ← ipv6.upper_size RecognizesInst p next «at» «end»
       let i1 ← _root_.Counted.lift («end» - «at»)
       let i2 ← _root_.Counted.lift (lift (UScalar.cast .U64 i1))
-      _root_.Counted.C.pure (i <= i2)
+      _root_.Counted.C.pure (decide (i <= i2))
 partial_fixpoint
 
 def ipv6.chain_complete

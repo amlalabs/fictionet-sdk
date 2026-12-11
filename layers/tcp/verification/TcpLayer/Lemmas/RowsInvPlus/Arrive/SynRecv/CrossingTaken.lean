@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -456,7 +457,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   obtain ⟨hgen', hends', hst', hnow', hrep', hretr', -, hdef', -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingArm.crossing_final_frame crossing.row hfin
   have hst'' : (finalRow row eff k).state = .SynReceived := by rw [hst']; exact hsr
-  have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, -, -, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows
@@ -464,7 +465,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have hrepEq : (finalRow row eff k).reports.pending = row.reports.pending := by rw [hrep']
   obtain ⟨hR1, hAt, hOT, hstepRec⟩ :=
     TcpLayerTopRowsInvPlusProc.arrive_process_step_records (rest := []) (urg := none) (hs'_gen := F.generation)
-      (hs'_ck := F.cookies2)
+      (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
       (handoffIssued := Or.inr fun _ => TcpLayerTopDataGeneralProcHost.iss_issued_of_sent hm hft hsent)
       (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst'']; intro h0; cases h0))
       (cs' := Function.update cs (slotRecordId at_ row)
@@ -503,7 +504,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       (TcpLayerTopHandshakeSynRecvCrossingRetry.crossing_retry (hRows.slot_wf at_ row hslot).flight
         hft env.una_iss (hreads.synrecv_max hsr) env.fin
         (by show RxAction.replyAck ≠ .process; decide))
-  exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 

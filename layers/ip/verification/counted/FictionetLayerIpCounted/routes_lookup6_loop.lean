@@ -2,7 +2,12 @@
 module
 public import FictionetLayerIp.Groups.routes_lookup6_loop
 public import FictionetCoreCounted.addresses_Address
+public import FictionetLayerIpCounted.Host_holds6_loop
+public import FictionetLayerIpCounted.icmp_Icmp_message_bytes
+public import FictionetLayerIpCounted.icmp_Icmp_move_message_loop
+public import FictionetLayerIpCounted.icmp_Icmp_place
 public import FictionetLayerIpCounted.mask6
+public import FictionetProtoIpCounted.ipv6_Fixed
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -143,6 +148,192 @@ def Host.next_hop6_at
           self.v6)
       Host.next_hop6_at_loop memoryMemoryInst self.config self.v6_len
         self.routes6_len self.routes6 destination now addresses 0#usize
+
+def Host.revalidated_owed_hop
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
+  (old : fictionet_core.addresses.Address) (now : Std.U64) :
+  C (Option fictionet_core.addresses.Address)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let b ←
+    match old with
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure true
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
+  if b
+  then _root_.Counted.C.pure (some old)
+  else
+    let s ← icmp.Icmp.message_bytes memoryMemoryInst self.icmp «at»
+    let o ← fictionet_proto_ip.Counted.ipv6.fixed s
+    match o with
+    | none => _root_.Counted.C.pure none
+    | some header =>
+      let unspecified_mld ←
+        if header.source = 0#u128
+        then _root_.Counted.C.pure (decide (header.destination = mld.ALL_MLDV2_ROUTERS))
+        else _root_.Counted.C.pure false
+      if unspecified_mld
+      then Host.next_hop6_at memoryMemoryInst self header.destination now
+      else
+        let b1 ← Host.holds6 memoryMemoryInst self header.source
+        if b1
+        then Host.next_hop6_at memoryMemoryInst self header.destination now
+        else _root_.Counted.C.pure none
+
+def Host.revalidate_owed6_loop
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.U32 × (Option Std.U32)))
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
+  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize) :
+  C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
+    Std.Usize × Std.Usize)
+  := counted_do
+  if index < i2.len
+  then
+    _root_.Counted.tick.{0}
+    let «from» ← icmp.Icmp.place memoryMemoryInst i2 index
+    let s ←
+      _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
+        i2.queue)
+    let message ← _root_.Counted.lift (Slice.index_usize s «from»)
+    let hop ←
+      Host.revalidated_owed_hop memoryMemoryInst
+        {
+          config := c,
+          v4 := t,
+          v4_len := i,
+          v6 := t1,
+          v6_len := i1,
+          last4 := p,
+          last6 := t2,
+          limit := l,
+          limit4 := l1,
+          icmp := i2,
+          payload_max := p1,
+          routes4_len := i3,
+          routes6_len := i4,
+          now := i5,
+          last4_until := i6,
+          last6_until := i7,
+          routes4 := t3,
+          routes6 := t4,
+          want_wake := i8,
+          redirect4_src := i9,
+          redirect4_dst := i10,
+          redirect4_tos := i11,
+          redirect4_set := b,
+          redirect4_gw := i12,
+          groups4_len := i13,
+          groups6_len := i14,
+          groups4 := a,
+          groups6 := a1,
+          pmtu6 := t5,
+          path_mtu_entries := p2,
+          has_pmtu4 := b1,
+          has_pmtu6 := b2,
+          link_mtu6 := i15,
+          acquiring4 := a2,
+          pmtu4 := t6,
+          address_limits := p3,
+          route_limits := p4
+        } «from» message.hop now
+    match hop with
+    | none =>
+      let index1 ← _root_.Counted.lift (index + 1#usize)
+      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
+        i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
+        a2 t6 p3 p4 now kept index1
+    | some hop1 =>
+      let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
+      let i16 ←
+        if kept != index
+        then icmp.Icmp.move_message memoryMemoryInst i2 «from» «to»
+        else _root_.Counted.C.pure i2
+      let (s1, as_mut_back) ←
+        _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
+          i16.queue)
+      let (m, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 «to»)
+      let kept1 ← _root_.Counted.lift (kept + 1#usize)
+      let index1 ← _root_.Counted.lift (index + 1#usize)
+      let s2 := index_mut_back { m with hop := hop1 }
+      let t7 := as_mut_back s2
+      Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
+        { i16 with queue := t7 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
+        i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept1 index1
+  else _root_.Counted.C.pure (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
+partial_fixpoint
+
+def Host.revalidate_owed6
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) :
+  C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let now1 ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.max now self.now))
+  let (t, t1, i, i1, i2, kept) ←
+    Host.revalidate_owed6_loop memoryMemoryInst self.config self.v4 self.v4_len
+      self.v6 self.v6_len self.last4 self.last6 self.limit self.limit4
+      self.icmp self.payload_max self.routes4_len self.routes6_len self.now
+      self.last4_until self.last6_until self.routes4 self.routes6
+      self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
+      self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
+      self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
+      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4
+      self.address_limits self.route_limits now1 0#usize 0#usize
+  _root_.Counted.C.pure
+    {
+      self
+        with
+        icmp :=
+          {
+            queue := t,
+            bytes := t1,
+            count := i,
+            size := i1,
+            start := i2,
+            len := kept
+          }
+    }
 
 theorem routes.lookup6_loop.up
   (table : Slice routes.Route6) (destination : Std.U128) (now : Std.U64)
@@ -338,5 +529,226 @@ theorem Host.next_hop6_at.erase
   (destination : Std.U128) (now : Std.U64)  :
     Erases (fictionet_layer_ip.Host.next_hop6_at memoryMemoryInst self destination now) (Host.next_hop6_at memoryMemoryInst self destination now) :=
   Erases.of (Host.next_hop6_at.up memoryMemoryInst self destination now) (Host.next_hop6_at.down memoryMemoryInst self destination now)
+
+theorem Host.revalidated_owed_hop.up
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
+  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
+    Up (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self «at» old now) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.up
+  have := @fictionet_proto_ip.Counted.ipv6.fixed.up
+  have := @fictionet_layer_ip.Counted.Host.next_hop6_at.up
+  have := @fictionet_layer_ip.Counted.Host.holds6.up
+  unfold fictionet_layer_ip.Host.revalidated_owed_hop Host.revalidated_owed_hop
+  count_walk
+
+theorem Host.revalidated_owed_hop.down
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
+  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
+    Down (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self «at» old now) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.message_bytes.down
+  have := @fictionet_proto_ip.Counted.ipv6.fixed.down
+  have := @fictionet_layer_ip.Counted.Host.next_hop6_at.down
+  have := @fictionet_layer_ip.Counted.Host.holds6.down
+  unfold fictionet_layer_ip.Host.revalidated_owed_hop Host.revalidated_owed_hop
+  count_walk
+
+theorem Host.revalidated_owed_hop.erase
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
+  (old : fictionet_core.addresses.Address) (now : Std.U64)  :
+    Erases (fictionet_layer_ip.Host.revalidated_owed_hop memoryMemoryInst self «at» old now) (Host.revalidated_owed_hop memoryMemoryInst self «at» old now) :=
+  Erases.of (Host.revalidated_owed_hop.up memoryMemoryInst self «at» old now) (Host.revalidated_owed_hop.down memoryMemoryInst self «at» old now)
+
+theorem Host.revalidate_owed6_loop.up
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.U32 × (Option Std.U32)))
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
+  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize)  :
+    Up (fictionet_layer_ip.Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) (Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.place.up
+  have := @fictionet_layer_ip.Counted.Host.revalidated_owed_hop.up
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.up
+  apply (up_iff_okThen _ _).mpr
+  revert i2 kept index
+  apply fictionet_layer_ip.Host.revalidate_owed6_loop.fixpoint_induct (motive := fun countedF => ∀ i2 kept index,
+    OkThen (countedF i2 kept index) (fun countedR => ∃ countedC, (Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+    apply okThen_func_admissible
+  · intro recF recIh
+    have ih' := fun i2 kept index => (up_iff_okThen (recF i2 kept index) _).mpr (recIh i2 kept index)
+    intro i2 kept index
+    apply (up_iff_okThen _ _).mp
+    beta_reduce
+    first | rw [Host.revalidate_owed6_loop] | rw [Host.revalidate_owed6_loop.eq_def]
+    count_walk
+
+theorem Host.revalidate_owed6_loop.down
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.U32 × (Option Std.U32)))
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
+  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize)  :
+    Down (fictionet_layer_ip.Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) (Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) := by
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.place.down
+  have := @fictionet_layer_ip.Counted.Host.revalidated_owed_hop.down
+  have := @fictionet_layer_ip.Counted.icmp.Icmp.move_message.down
+  apply (down_iff_okThen _ _).mpr
+  revert i2 kept index
+  apply Host.revalidate_owed6_loop.fixpoint_induct (motive := fun countedG => ∀ i2 kept index,
+    OkThen (countedG i2 kept index).run (fun countedP => fictionet_layer_ip.Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+    apply okThen_run_func_admissible
+  · intro recG recIh
+    have ih' := fun i2 kept index => (down_iff_okThen _ (recG i2 kept index)).mpr (recIh i2 kept index)
+    intro i2 kept index
+    apply (down_iff_okThen _ _).mp
+    beta_reduce
+    first | rw [fictionet_layer_ip.Host.revalidate_owed6_loop] | rw [fictionet_layer_ip.Host.revalidate_owed6_loop.eq_def]
+    count_walk
+
+theorem Host.revalidate_owed6_loop.erase
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (t : Clause0_Addresses4) (i : Std.Usize)
+  (t1 : Clause0_Addresses6) (i1 : Std.Usize)
+  (p : (Std.U32 × (Option Std.U32)))
+  (t2 : (Std.U128 × Std.U128 × (Option Std.U128))) (l : icmp.Limit)
+  (l1 : icmp.Limit)
+  (i2 : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (p1 : (Std.U32 × Std.U32)) (i3 : Std.Usize) (i4 : Std.Usize) (i5 : Std.U64)
+  (i6 : Std.U64) (i7 : Std.U64) (t3 : Clause0_Routes4) (t4 : Clause0_Routes6)
+  (i8 : Std.U64) (i9 : Std.U32) (i10 : Std.U32) (i11 : Std.U8) (b : Bool)
+  (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
+  (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
+  (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
+  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize)  :
+    Erases (fictionet_layer_ip.Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) (Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) :=
+  Erases.of (Host.revalidate_owed6_loop.up memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index) (Host.revalidate_owed6_loop.down memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 now kept index)
+
+theorem Host.revalidate_owed6.up
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
+    Up (fictionet_layer_ip.Host.revalidate_owed6 memoryMemoryInst self now) (Host.revalidate_owed6 memoryMemoryInst self now) := by
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6_loop.up
+  unfold fictionet_layer_ip.Host.revalidate_owed6 Host.revalidate_owed6
+  count_walk
+
+theorem Host.revalidate_owed6.down
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
+    Down (fictionet_layer_ip.Host.revalidate_owed6 memoryMemoryInst self now) (Host.revalidate_owed6 memoryMemoryInst self now) := by
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6_loop.down
+  unfold fictionet_layer_ip.Host.revalidate_owed6 Host.revalidate_owed6
+  count_walk
+
+theorem Host.revalidate_owed6.erase
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)  :
+    Erases (fictionet_layer_ip.Host.revalidate_owed6 memoryMemoryInst self now) (Host.revalidate_owed6 memoryMemoryInst self now) :=
+  Erases.of (Host.revalidate_owed6.up memoryMemoryInst self now) (Host.revalidate_owed6.down memoryMemoryInst self now)
 
 end fictionet_layer_ip.Counted

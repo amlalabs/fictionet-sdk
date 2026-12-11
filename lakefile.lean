@@ -415,7 +415,7 @@ input_file layerIpAcceptancePins where
   srcDir := "layers/ip/verification/rfc-form"
   roots := #[`RfcFormIp, `RfcFormIpHost, `RfcFormIpReading, `IpHostAuditR3Witnesses,
     `IpHostClassWitnesses, `IpHostUnreachableWitnesses, `IpHostHeldTooBigWitnesses,
-    `IpHostPmtuAgingWitnesses, `RfcFormRouter]
+    `IpHostPmtuAgingWitnesses, `IpHostEvictWitnesses, `RfcFormRouter]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
@@ -1657,3 +1657,18 @@ target lemmas : Unit := do
     let list := root.buildDir / "lemmas-work" / s!"{name}.list"
     jobs := jobs.push (← withRegisterJob s!"{name}:lemmas" (readGroup exe outs inTree list))
   return Job.mixArray jobs "lemmas"
+
+@[default_target] lean_lib FictionetLayerLinkCounted where
+  srcDir := "layers/link/verification/counted"
+
+@[default_target] lean_lib FictionetProtoLinkCounted where
+  srcDir := "protocols/link/verification/counted"
+
+@[default_target] lean_lib FictionetStackCounted where
+  srcDir := "stack/verification/counted"
+
+@[default_target] lean_lib layerLinkWork where
+  srcDir := "layers/link/verification/work"
+  roots := #[`LinkWork]
+  globs := #[.andSubmodules `LinkWork]
+  plugins := #[`@fictionet/FragileLint:shared]

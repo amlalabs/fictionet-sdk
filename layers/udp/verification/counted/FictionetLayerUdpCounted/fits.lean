@@ -23,7 +23,7 @@ def fits
   if len > i
   then _root_.Counted.C.pure false
   else let i1 ← _root_.Counted.lift (HEADER + len)
-       _root_.Counted.C.pure (i1 <= size_max)
+       _root_.Counted.C.pure (decide (i1 <= size_max))
 
 def fits_family
   (remote : fictionet_core.addresses.Address) (len : Std.Usize)
