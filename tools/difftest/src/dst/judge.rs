@@ -951,8 +951,9 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
 /// Whether the reassembly of UDP item `i` may have been given up before its
 /// timeout to make room: while it was unfinished, a fragment of another
 /// datagram arrived that would start a new reassembly when every slot of the
-/// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to
-/// `fictionet_stack::REASSEMBLY_DATA` octets; a piece past that takes no
+/// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to the
+/// data octets its reassembly arena gives a slot, `data_in` of the arena
+/// the difftest configures for a 9000-octet MTU; a piece past that takes no
 /// slot) held an unfinished one (#438). An evicted reassembly did not time
 /// out, so it owes no Time Exceeded (RFC 792 code 1, RFC 1122 3.3.2 tie it
 /// to the timer). The fragments the stack under test received are replayed
@@ -962,7 +963,10 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
 fn may_be_evicted(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
     let id = udp_fragment_id(s, i);
     let id = if v6 { id } else { id & 0xffff };
-    let data_max = fictionet_stack::REASSEMBLY_DATA;
+    let data_max = fictionet_layer_ip::data_in(
+        fictionet_stack::reassembly_arena(9000),
+        fictionet_layer_ip::SLOTS,
+    );
     let mut buffers: Vec<((std::net::IpAddr, std::net::IpAddr, u32), Buffer)> = Vec::new();
     let mut mine: Option<(std::net::IpAddr, std::net::IpAddr, u32)> = None;
     for &(at, src, dst, x, offset, len, more) in &out.fragments_in {

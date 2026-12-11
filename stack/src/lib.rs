@@ -1450,7 +1450,10 @@ mod tests {
                     "R {R} MB {MB} mtu {mtu}"
                 );
                 if let Some(ip) = made {
-                    #[allow(clippy::cast_possible_truncation, reason = "mtu is at most 65,535 here")]
+                    #[allow(
+                        clippy::cast_possible_truncation,
+                        reason = "mtu is at most 65,535 here"
+                    )]
                     let expected = (mtu.saturating_sub(20) as u32, mtu.saturating_sub(40) as u32);
                     assert_eq!(ip.host.payload_max, expected, "R {R} MB {MB} mtu {mtu}");
                 }
