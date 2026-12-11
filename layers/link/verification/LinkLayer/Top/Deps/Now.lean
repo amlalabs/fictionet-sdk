@@ -277,12 +277,12 @@ theorem emit_dad_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   unfold LinkLayerWakeProgress.linkBurst
   rw [hcore_eq, hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2]; omega
 
-theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem emit_ns_drop {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (out out' : Slice U8)
     (hplace : place.val < 8) (n : nd.Neighbour6)
     (hn : s.nd.cache.val[place.val]? = some n) (hready : LinkLayerNdWire.nsReadyPred s s.now n)
     (hemit : discovery.Link.emit_ns Mem s s.now place out = ok (s', out')) :
-    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
+    LinkLayerWakeProgress.EmitDrop s s' := by
   have hcache8 : s.nd.cache.val.length = 8 := s.nd.cache.property
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   obtain ⟨hn_nz, hn_want, -⟩ := hready
@@ -364,13 +364,51 @@ theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       LinkLayerWakeProgress.arpBurst s' = LinkLayerWakeProgress.arpBurst s := by
     unfold LinkLayerWakeProgress.dadUnsentCount LinkLayerWakeProgress.rsBurst LinkLayerWakeProgress.arpBurst
     rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
-  unfold LinkLayerWakeProgress.linkBurst
-  rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
+  have hns_lt : LinkLayerWakeProgress.nsSum s' < LinkLayerWakeProgress.nsSum s := by
+    unfold LinkLayerWakeProgress.nsSum
+    rw [hcache'_val]
+    have hsm := sum_map_set_local (fun m => LinkLayerWakeProgress.nsOfWeight (LinkLayerProgress.cacheSlotWeight m))
+      s.nd.cache.val place.val n' (by omega)
+    rw [hget_c] at hsm
+    have hg_lt : LinkLayerWakeProgress.nsOfWeight (LinkLayerProgress.cacheSlotWeight n') <
+        LinkLayerWakeProgress.nsOfWeight (LinkLayerProgress.cacheSlotWeight n) := by
+      have hgk := LinkLayerWakeProgress.nsOfWeight_sent_lt n.sent.val hsent_lt3
+      unfold LinkLayerProgress.cacheSlotWeight
+      have hnz_b : (n.address == 0#u128) = false := beq_false_of_ne hn_nz
+      have hn'_a : n'.address = n.address := by dsimp only [n']; rw [heneq]
+      have hn'_r : n'.entry.reach = n.entry.reach := by dsimp only [n']; rw [heneq]
+      have hn'_f : n'.failed = n.failed := by dsimp only [n']; rw [heneq]
+      rw [hn'_a, hnz_b, hn'_r, hn'_f, hlive]; simp only [Bool.false_eq_true, ↓reduceIte]
+      rcases hreach_ip with hr | hr <;> rw [hr]
+      · cases hwn : n.want_ns with
+        | Nothing => exact absurd hwn hn_want
+        | Multicast | Unicast => dsimp only [n']; simp only [hi1_val]; simpa using hgk
+      · cases hwn : n.want_ns with
+        | Nothing => exact absurd hwn hn_want
+        | Multicast | Unicast => dsimp only [n']; simp only [hi1_val]; simpa using hgk
+    omega
+  have hcore_rest : LinkLayerWakeProgress.arpBurst s' = LinkLayerWakeProgress.arpBurst s ∧
+      ∀ f, LinkLayerWakeProgress.ownSum f s' = LinkLayerWakeProgress.ownSum f s := by
+    unfold LinkLayerWakeProgress.arpBurst LinkLayerWakeProgress.ownSum
+    rw [← hs'_eq]; exact ⟨rfl, fun _ => rfl⟩
+  refine ⟨?_, ?_, hcore_rest.2, by rw [← hs'_eq]⟩
+  · unfold LinkLayerWakeProgress.linkBurst
+    rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
+  · unfold LinkLayerWakeProgress.tightCore
+    rw [hrest_eq.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
 
-theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
+theorem emit_ns_burst_lt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (place : Usize) (out out' : Slice U8)
+    (hplace : place.val < 8) (n : nd.Neighbour6)
+    (hn : s.nd.cache.val[place.val]? = some n) (hready : LinkLayerNdWire.nsReadyPred s s.now n)
+    (hemit : discovery.Link.emit_ns Mem s s.now place out = ok (s', out')) :
+    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s :=
+  (emit_ns_drop inv place out out' hplace n hn hready hemit).burst_lt
+
+theorem emit_rs_drop {s s' : ArrayLink} (out out' : Slice U8)
     (hready : LinkLayerNdWire.rsReadyPred s s.now)
     (hemit : discovery.Link.emit_rs Mem s s.now out = ok (s', out')) :
-    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
+    LinkLayerWakeProgress.EmitDrop s s' := by
   obtain ⟨hsol_ne, hsol_lt3, -⟩ := hready
   unfold discovery.Link.emit_rs at hemit
   obtain ⟨_, -, hemit⟩ := bind_ok_elim hemit
@@ -403,13 +441,26 @@ theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
       LinkLayerWakeProgress.arpBurst s' = LinkLayerWakeProgress.arpBurst s := by
     unfold LinkLayerWakeProgress.dadUnsentCount LinkLayerWakeProgress.arpBurst
     rw [← hs'_eq]; exact ⟨rfl, rfl, rfl⟩
-  unfold LinkLayerWakeProgress.linkBurst
-  rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2]; omega
+  have hrest2 : LinkLayerWakeProgress.nsSum s' = LinkLayerWakeProgress.nsSum s ∧
+      ∀ f, LinkLayerWakeProgress.ownSum f s' = LinkLayerWakeProgress.ownSum f s := by
+    unfold LinkLayerWakeProgress.nsSum LinkLayerWakeProgress.ownSum
+    rw [← hs'_eq]; exact ⟨rfl, fun _ => rfl⟩
+  refine ⟨?_, ?_, hrest2.2, by rw [← hs'_eq]⟩
+  · unfold LinkLayerWakeProgress.linkBurst
+    rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2]; omega
+  · unfold LinkLayerWakeProgress.tightCore
+    rw [hrest_eq.1, hrest_eq.2.2, hrest2.1]; omega
 
-theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8)
+theorem emit_rs_burst_lt {s s' : ArrayLink} (out out' : Slice U8)
+    (hready : LinkLayerNdWire.rsReadyPred s s.now)
+    (hemit : discovery.Link.emit_rs Mem s s.now out = ok (s', out')) :
+    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s :=
+  (emit_rs_drop out out' hready hemit).burst_lt
+
+theorem write_request_drop {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8)
     (hwanted : fictionet_layer_link.Link.wanted Mem s s.now = ok idx) (hidx_lt : idx.val < 8)
     (hwr : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')) :
-    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s := by
+    LinkLayerWakeProgress.EmitDrop s s' := by
   obtain ⟨idx', wanted_post⟩ := wanted_spec s s.now
   have hidx' := wanted_post.run
   have hok := wanted_post.found
@@ -469,8 +520,22 @@ theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slic
       LinkLayerWakeProgress.knownNdCount LinkLayerWakeProgress.dadUnsentCount
       LinkLayerWakeProgress.rsBurst
     rw [← hs'_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
-  unfold LinkLayerWakeProgress.linkBurst
-  rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
+  have hrest2 : LinkLayerWakeProgress.nsSum s' = LinkLayerWakeProgress.nsSum s ∧
+      ∀ f, LinkLayerWakeProgress.ownSum f s' = LinkLayerWakeProgress.ownSum f s := by
+    unfold LinkLayerWakeProgress.nsSum LinkLayerWakeProgress.ownSum
+    rw [← hs'_eq]; exact ⟨rfl, fun _ => rfl⟩
+  refine ⟨?_, ?_, hrest2.2, by rw [← hs'_eq]⟩
+  · unfold LinkLayerWakeProgress.linkBurst
+    rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2.1, hrest_eq.2.2.2]; omega
+  · unfold LinkLayerWakeProgress.tightCore
+    rw [hrest_eq.2.1, hrest_eq.2.2.2, hrest2.1]; omega
+
+theorem write_request_burst_lt {s s' : ArrayLink} (idx : Usize) (out out' : Slice U8)
+    (hwanted : fictionet_layer_link.Link.wanted Mem s s.now = ok idx) (hidx_lt : idx.val < 8)
+    (hwr : fictionet_layer_link.Link.write_request Mem s out = ok (s', out')) :
+    LinkLayerWakeProgress.linkBurst s' < LinkLayerWakeProgress.linkBurst s :=
+  (write_request_drop idx out out' hwanted hidx_lt hwr).burst_lt
+
 
 /-- Postcondition for a device-refused send in `header` `.Now`. -/
 structure HeaderNowDeviceRefusedPost (c : _root_.Link.Calls.Config) (s : ArrayLink)

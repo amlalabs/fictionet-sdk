@@ -186,6 +186,12 @@ fn work_lean(ip: &Ip<Heap>, now: u64) -> u64 {
     2 * (2 * used(ip) + ip.host.icmp.len as u64) + u64::from(ip.deferred_at != eff(ip, now))
 }
 
+/// The measure every silent move lowers (`IpLayerNoHangs.silentMeasure`):
+/// `used + owed + [deferred_at ≠ eff]`, at most `slots + messages + 1`.
+fn silent_lean(ip: &Ip<Heap>, now: u64) -> u64 {
+    used(ip) + ip.host.icmp.len as u64 + u64::from(ip.deferred_at != eff(ip, now))
+}
+
 fn rank_lean(ip: &Ip<Heap>) -> u64 {
     let want = match ip.host.want_wake {
         0 => 2,
@@ -213,7 +219,7 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
         x % n
     };
     let mut ip = built(messages);
-    let ticks = 2 * (ip.host.icmp.count as u64 + ip.reasm.count as u64) + 1;
+    let ticks = ip.host.icmp.count as u64 + ip.reasm.count as u64 + 1;
     let (mut worst, mut moves, mut wakes_checked) = (0u64, 0u64, 0u64);
     let mut now = 0u64;
     let mut id = 0u16;
@@ -271,6 +277,7 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
             assert!(moves < 10_000_000, "no end at one time");
             let (before, rank_before) = (work(&ip, now), rank(&ip));
             let (before_l, rank_before_l) = (work_lean(&ip, now), rank_lean(&ip));
+            let silent_before = silent_lean(&ip, now);
             let due_here = ip.wake() <= now;
             let m = if let Some(h) = ip.prepare(now) {
                 match rnd(3) {
@@ -317,6 +324,12 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
                 work_lean(&ip, now) < before_l,
                 "a move kept 2 * ipBurst + [not deferred]"
             );
+            if m != Move::Sent {
+                assert!(
+                    silent_lean(&ip, now) < silent_before,
+                    "a silent move kept the silent measure"
+                );
+            }
             if m == Move::Sent {
                 silent = 0;
                 due = ip.wake() <= now;
@@ -438,4 +451,134 @@ fn the_reassembly_rank_falls_when_ips_clock_is_past_half() {
     ip.want(now, &later6());
     assert!(ip.prepare(now).is_none());
     assert!(ip.wake() > now);
+}
+
+/// The silent moves at `now` until IP sends or rests, the layer below
+/// answering by `policy` (0: always "never", 1: always "later", 2: at
+/// random, 3: "never" with one "later" at random). IP is moved on to its
+/// rest either way.
+fn silent_run(ip: &mut Ip<Heap>, now: u64, policy: u64, rnd: &mut impl FnMut(u64) -> u64) -> u64 {
+    let (mut silent, mut worst) = (0u64, 0u64);
+    for _ in 0..100_000 {
+        if let Some(h) = ip.prepare(now) {
+            let answer = match policy {
+                0 => 0,
+                1 => 1,
+                2 => rnd(3),
+                _ => u64::from(rnd(8) == 0),
+            };
+            match answer {
+                0 => {
+                    ip.unsent(now, SendRefusal::NoRoute);
+                    silent += 1;
+                }
+                1 => {
+                    ip.deferred(now);
+                    silent += 1;
+                }
+                _ => {
+                    let mut out = vec![0u8; h.len];
+                    ip.emit(now, &mut out);
+                    silent = 0;
+                }
+            }
+            worst = worst.max(silent);
+        } else {
+            assert!(matches!(ip.pull(now), Pulled::Nothing));
+            if ip.wake() <= now {
+                silent += 1;
+                worst = worst.max(silent);
+                continue;
+            }
+            break;
+        }
+    }
+    worst
+}
+
+/// The longest silent run at one time with every reassembly slot open
+/// (first fragments, so each owes a Time Exceeded when it runs out), the
+/// ICMP queue full of echo replies, and the layer below refusing or
+/// deferring, against `ipTicks = slots + messages + 1`.
+#[test]
+fn worst_silent_run_with_full_slots_and_queue() {
+    for messages in [1usize, 2, 4, 8] {
+        let mut worst = 0u64;
+        let mut by_policy = [0u64; 4];
+        for seed in 1..=400u64 {
+            let mut x: u64 = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
+            let mut rnd = move |n: u64| {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x % n
+            };
+            let mut ip = built(messages);
+            let ticks = ip.reasm.count as u64 + ip.host.icmp.count as u64 + 1;
+            let mut now = rnd(1000);
+            let mut id = 0u16;
+            for _ in 0..40 {
+                // Open more reassemblies than there are slots, v4 and v6,
+                // and ask for more echo replies than the queue holds.
+                for _ in 0..(2 * ip.reasm.count + rnd(3) as usize) {
+                    id = id.wrapping_add(1);
+                    let p = if rnd(2) == 0 {
+                        v4(17, id, 0, true, &[7; 16])
+                    } else {
+                        frag6(u32::from(id), 0, true, &[5; 16])
+                    };
+                    let bytes: &[u8] = &p;
+                    let input = if bytes[0] >> 4 == 4 {
+                        ToIp::Packet(IpInput::Ipv4 {
+                            bytes,
+                            link: LinkCast::Unicast,
+                        })
+                    } else {
+                        ToIp::Packet(IpInput::Ipv6 {
+                            bytes,
+                            multicast: false,
+                        })
+                    };
+                    let _ = ip.arrive(now, input);
+                    if ip.held().is_some() {
+                        ip.release(now, None);
+                    }
+                }
+                // The slots run out together.
+                now += 60_000 + rnd(3);
+                for _ in 0..(2 * ip.host.icmp.count + rnd(3) as usize) {
+                    let _ = ip.arrive(
+                        now,
+                        ToIp::Packet(IpInput::Ipv4 {
+                            bytes: &echo4(),
+                            link: LinkCast::Unicast,
+                        }),
+                    );
+                    if ip.held().is_some() {
+                        ip.release(now, None);
+                    }
+                }
+                if rnd(3) == 0 {
+                    ip.want(now, &later6());
+                }
+                if rnd(2) == 0 {
+                    ip.unblocked();
+                }
+                let policy = rnd(4);
+                let w = silent_run(&mut ip, now, policy, &mut rnd);
+                assert!(w <= ticks, "{w} silent moves (bound {ticks})");
+                by_policy[policy as usize] = by_policy[policy as usize].max(w);
+                worst = worst.max(w);
+                now += 1 + rnd(5);
+            }
+        }
+        println!(
+            "slots 4, messages {messages}: ipTicks {}, worst silent run {worst} (never {}, later {}, random {}, never+one later {})",
+            4 + messages + 1,
+            by_policy[0],
+            by_policy[1],
+            by_policy[2],
+            by_policy[3]
+        );
+    }
 }

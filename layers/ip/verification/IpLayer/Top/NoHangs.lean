@@ -7,8 +7,8 @@ import IpLayer.Top.NoHangs.Rel
 `ip_no_hangs`: on the hypotheses of `ip_meets_rfc`, a relation `Ip.build`'s
 state is related by, the meeting of `rfc/ip` word for word as
 `ip_meets_rfc` states it, and on the states it relates
-`Machines.Calls.NoHangs` with `ipTicks` silent moves at one time: twice the
-reassembly slots and the ICMP places `Ip.build` set, doubled, and one
+`Machines.Calls.NoHangs` with `ipTicks` silent moves at one time: the
+reassembly slots and the ICMP places `Ip.build` set, and one
 (`Top/NoHangs/Rel.lean`). The relation is `IpRelCore` with its runs from
 a start with those counts: every spec step keeps them
 (`IpLayerRuns.runs_counts`), so every related state has them. -/
@@ -27,7 +27,7 @@ open scoped Classical
 /-- IP's bound on silent moves at one time: from the reassembly slots and the
 ICMP places of the IP `Ip.build` made. -/
 def ipTicks (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Nat :=
-  2 * (2 * s₀.reasm.count.val + s₀.host.icmp.count.val) + 1
+  s₀.reasm.count.val + s₀.host.icmp.count.val + 1
 
 /-- **IP does not hang.** For every lawful storage instance and every
 configuration `Ip.build` accepts: a relation `Ip.build`'s state is related

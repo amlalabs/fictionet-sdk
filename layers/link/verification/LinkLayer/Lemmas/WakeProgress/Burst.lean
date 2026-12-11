@@ -57,6 +57,72 @@ strictly decreasing on every `emit` / `unsent` branch (`owed`, DAD NS, cache NS,
 def linkBurst (s : ArrayLink) : Nat :=
   coreWakeRank s + s.owed_len.val + dadUnsentCount s + rsBurst s + arpBurst s
 
+/-- Neighbor Solicitations a Neighbor Cache row of weight `w`
+(`cacheSlotWeight`) can still send with no input: 3 from 16 up (a row
+resolving or probing with none sent, or one `Reachable` or in `Delay`,
+which may come to probe), 2 from 12, 1 from 8, else none. -/
+def nsOfWeight (w : Nat) : Nat :=
+  if 16 ≤ w then 3 else if 12 ≤ w then 2 else if 8 ≤ w then 1 else 0
+
+theorem nsOfWeight_mono {a b : Nat} (h : a ≤ b) : nsOfWeight a ≤ nsOfWeight b := by
+  unfold nsOfWeight
+  split_ifs <;> omega
+
+theorem nsOfWeight_le (w : Nat) : nsOfWeight w ≤ 3 := by
+  unfold nsOfWeight
+  split_ifs <;> omega
+
+/-- Neighbor Solicitations the Neighbor Cache can still send with no input. -/
+def nsSum (s : ArrayLink) : Nat :=
+  (s.nd.cache.val.map fun n => nsOfWeight (cacheSlotWeight n)).sum
+
+/-- A sum over a list no entry of which grew, place by place, did not grow. -/
+theorem sum_map_le_of_places {α : Type} (f : α → Nat) (l : List α) :
+    ∀ (l' : List α), l'.length = l.length →
+      (∀ (j : Nat) x y, l[j]? = some x → l'[j]? = some y → f y ≤ f x) →
+      (l'.map f).sum ≤ (l.map f).sum := by
+  induction l with
+  | nil =>
+    intro l' h _
+    rw [List.length_nil, List.length_eq_zero_iff] at h
+    subst h; exact le_refl _
+  | cons x xs ih =>
+    intro l' h hp
+    cases l' with
+    | nil => simp at h
+    | cons y ys =>
+      simp only [List.map_cons, List.sum_cons]
+      have h0 := hp 0 x y rfl rfl
+      have ht := ih ys (by simpa using h)
+        (fun j a b ha hb => hp (j + 1) a b (by simpa using ha) (by simpa using hb))
+      omega
+
+/-- `nsSum` did not grow if no row of the cache grew in weight. -/
+theorem nsSum_le_of_rows {a b : ArrayLink}
+    (h : ∀ j < 8, ∀ x y, a.nd.cache.val[j]? = some x → b.nd.cache.val[j]? = some y →
+      cacheSlotWeight y ≤ cacheSlotWeight x) : nsSum b ≤ nsSum a := by
+  have la : a.nd.cache.val.length = 8 := a.nd.cache.property
+  have lb : b.nd.cache.val.length = 8 := b.nd.cache.property
+  unfold nsSum
+  refine sum_map_le_of_places _ _ _ (by rw [la, lb]) (fun j x y hx hy => ?_)
+  have hj : j < 8 := by
+    have := (List.getElem?_eq_some_iff.mp hx).1
+    omega
+  exact nsOfWeight_mono (h j hj x y hx hy)
+
+/-- The frames the link can still offer at one time with no input, the
+tentative addresses aside: frames owed, ARP requests left, Router
+Solicitations left and Neighbor Solicitations left. -/
+def tightCore (s : ArrayLink) : Nat :=
+  s.owed_len.val + arpBurst s + rsBurst s + nsSum s
+
+/-- A Neighbor Solicitation sent from a row with `k < 3` sent takes one off
+what the row can still send. -/
+theorem nsOfWeight_sent_lt (k : Nat) (hk : k < 3) :
+    nsOfWeight (4 * (4 - (k + 1)) + 2) < nsOfWeight (4 * (4 - k)) := by
+  unfold nsOfWeight
+  split_ifs <;> omega
+
 theorem linkBurst_advance_eq (s : ArrayLink) (now' : U64) :
     linkBurst { s with now := now' } = linkBurst s := rfl
 
@@ -217,6 +283,14 @@ def TentOnly (f : nd.Own → Nat) : Prop :=
 `ownSum dadRetryWeight`. -/
 def ownSum (f : nd.Own → Nat) (s : ArrayLink) : Nat :=
   ((s.nd.own.val.take s.nd.own_len.val).map f).sum
+
+/-- What sending or dropping one frame the link made does to the measures:
+`linkBurst` and `tightCore` fall, the own addresses are kept. -/
+structure EmitDrop (s s' : ArrayLink) : Prop where
+  burst_lt : linkBurst s' < linkBurst s
+  core_lt : tightCore s' < tightCore s
+  own_eq : ∀ f, ownSum f s' = ownSum f s
+  now_eq : s'.now = s.now
 
 theorem dadRetryWeight_tentOnly : TentOnly dadRetryWeight := by
   intro o h
@@ -387,12 +461,22 @@ private theorem ownSum_timers_loop0_le {c : _root_.Link.Calls.Config} (f : nd.Ow
       simp only [hst, Std.bind_ok, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hat1] at hlp
       exact ih inv at1 (by omega) (by omega) hlp
 
-/-- `discovery.Link.timers` never increases `linkBurst`. -/
-theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+/-- What `discovery.Link.timers` and `prune_owed` do to the parts of the
+measures of the work at one time: none of them grows, and the ARP table is
+kept. -/
+structure TimersParts (s s' : ArrayLink) : Prop where
+  burst_le : linkBurst s' ≤ linkBurst s
+  core_le : coreWakeRank s' ≤ coreWakeRank s
+  owed_le : s'.owed_len.val ≤ s.owed_len.val
+  own_le : ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s
+  rs_le : rsBurst s' ≤ rsBurst s
+  arp_eq : arpBurst s' = arpBurst s
+  ns_le : nsSum s' ≤ nsSum s
+
+/-- `discovery.Link.timers` never increases the parts of the measures. -/
+theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
-    (htm : discovery.Link.timers Mem s s.now = ok s') :
-    linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-      ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s := by
+    (htm : discovery.Link.timers Mem s s.now = ok s') : TimersParts s s' := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
   have hl0 := timers_loop0_rank_post_post.run
@@ -410,6 +494,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hol2 := timers_loop1_rank_post_post.owed_len_le
   have hcore2 := timers_loop1_rank_post_post.rank_le
   have inv2 := timers_loop1_rank_post_post.inv
+  have hrows2 := timers_loop1_rank_post_post.rows_le
   have hs2_now : s2.now = s.now := by rw [hs2_eq, hs1_now]
   obtain ⟨n3, _, q3, timers_loop2_rank_post_post⟩ := timers_loop2_rank_post inv2
   have hl2 := timers_loop2_rank_post_post.run
@@ -508,32 +593,52 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       rw [hn3_eq, hs2_eq]
     have := hdr1 f hf
     omega
-  exact ⟨by unfold linkBurst; omega, by omega, hol_all, hdr_all⟩
+  have hns_all : nsSum s_out ≤ nsSum s := by
+    have e1 : s_out.nd.cache = s2.nd.cache := by
+      change n3.cache = _
+      rw [hn3_eq]
+    have e2 : nsSum s1 = nsSum s := by unfold nsSum; rw [hs1_eq]
+    have le2 : nsSum s2 ≤ nsSum s1 :=
+      nsSum_le_of_rows fun j hj x y hx hy => hrows2 j (by simp) hj x y hx hy
+    have e3 : nsSum s_out = nsSum s2 := by unfold nsSum; rw [e1]
+    omega
+  exact { burst_le := by unfold linkBurst; omega, core_le := by omega, owed_le := hol_all,
+          own_le := hdr_all, rs_le := hrs_all, arp_eq := harp_all, ns_le := hns_all }
 
-/-- `discovery.Link.prune_owed` never increases `linkBurst`. -/
-theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+/-- `discovery.Link.timers` never increases `linkBurst`. -/
+theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
+    (htm : discovery.Link.timers Mem s s.now = ok s') :
+    linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
+      ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s :=
+  have parts := timers_parts inv hdue htm
+  ⟨parts.burst_le, parts.core_le, parts.owed_le, parts.own_le⟩
+
+/-- `discovery.Link.prune_owed` never increases the parts of the measures. -/
+theorem prune_owed_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
-    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
-    linkBurst s' ≤ linkBurst s ∧ ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s := by
+    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') : TimersParts s s' := by
   have hst0 : ∃ s1 q1,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
-      s1.now = s.now ∧ linkBurst s1 ≤ linkBurst s ∧ (∀ f, TentOnly f → ownSum f s1 ≤ ownSum f s) ∧
-      StateInv c s1 q1 := by
+      s1.now = s.now ∧ TimersParts s s1 ∧ StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv hdue
       have htm := timers_post.run
       have hnow1 := timers_post.now_eq
       have inv1 := timers_post.inv
-      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, (linkBurst_timers_le inv hdue htm).1,
-        (linkBurst_timers_le inv hdue htm).2.2.2, inv1⟩
-    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, le_refl _, fun _ _ => le_refl _, inv⟩
-  obtain ⟨s1, q1, hs1_exec, hnow1, hb1, hdr1, inv1⟩ := hst0
+      exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, timers_parts inv hdue htm, inv1⟩
+    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl,
+        { burst_le := le_refl _, core_le := le_refl _, owed_le := le_refl _,
+          own_le := fun _ _ => le_refl _, rs_le := le_refl _, arp_eq := rfl, ns_le := le_refl _ }, inv⟩
+  obtain ⟨s1, q1, hs1_exec, hnow1, parts1, inv1⟩ := hst0
+  have hb1 := parts1.burst_le
+  have hdr1 := parts1.own_le
   obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := expire_anycast_owed_spec inv1
   have hexp := expire_anycast_owed_post.run
   have hs2_eq := expire_anycast_owed_post.frame
   obtain ⟨-, hcore2_le, -⟩ := expire_anycast_owed_rank_post s1 inv1.owed_start_lt inv1.owed_len_le hexp
+  have olen := expire_anycast_owed_post.owed_len_le
   have hb2 : linkBurst s2 ≤ linkBurst s1 := by
-    have olen := expire_anycast_owed_post.owed_len_le
     have hdu : dadUnsentCount s2 = dadUnsentCount s1 := by unfold dadUnsentCount; rw [hs2_eq]
     have hrs : rsBurst s2 = rsBurst s1 := by unfold rsBurst; rw [hs2_eq]
     have harp : arpBurst s2 = arpBurst s1 := by unfold arpBurst; rw [hs2_eq]
@@ -545,6 +650,24 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
   subst hpr
   have hdr21 : ∀ f, ownSum f s2 = ownSum f s1 := by
     intro f; unfold ownSum; rw [hs2_eq]
-  exact ⟨by omega, fun f hf => by have := hdr1 f hf; rw [hdr21 f]; exact this⟩
+  have hrs2 : rsBurst s2 = rsBurst s1 := by unfold rsBurst; rw [hs2_eq]
+  have harp2 : arpBurst s2 = arpBurst s1 := by unfold arpBurst; rw [hs2_eq]
+  have hns2 : nsSum s2 = nsSum s1 := by unfold nsSum; rw [hs2_eq]
+  have hrs1 := parts1.rs_le
+  have harp1 := parts1.arp_eq
+  have hns1 := parts1.ns_le
+  have hol1 := parts1.owed_le
+  have hcore1 := parts1.core_le
+  exact { burst_le := by omega, core_le := by omega,
+          own_le := fun f hf => by have := hdr1 f hf; rw [hdr21 f]; exact this,
+          owed_le := by omega, rs_le := by omega, arp_eq := harp2.trans harp1, ns_le := by omega }
+
+/-- `discovery.Link.prune_owed` never increases `linkBurst`. -/
+theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
+    linkBurst s' ≤ linkBurst s ∧ ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s :=
+  have parts := prune_owed_parts inv hpr
+  ⟨parts.burst_le, parts.own_le⟩
 
 end LinkLayerWakeProgress

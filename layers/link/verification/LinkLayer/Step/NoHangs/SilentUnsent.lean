@@ -1,21 +1,17 @@
 import LinkLayer.Lemmas.NoHangs.Defs
 import LinkLayer.Lemmas.NoHangs.Held
-import LinkLayer.Lemmas.NoHangs.PrefixOwn
-import LinkLayer.Lemmas.NoHangs.Unrefused
-import LinkLayer.Top.Deps.Wake
-import LinkLayer.Top.Deps.SilentAtRuns
+import LinkLayer.Lemmas.NoHangs.Tight
+import LinkLayer.Top.Deps.WakeTight
 import LinkLayer.Top.Nd.Bridge
 
-/-! # Every `unsent` at one time lowers the silent measure
+/-! # Every `unsent` at one time lowers what the link can still offer
 
-`silentMeasure now s = 5 * linkBurst s + unrefused tentative addresses`.
-`MeetsRfc.progress` already has that an `unsent` lowers `linkBurst`, or
-refuses the ready DAD solicitation (`LinkLayerTop.prepare_some_burst_lt`).
-A fall of `linkBurst` outweighs the at most 4 unrefused addresses. A
-refusal keeps `linkBurst` from the link `prepare` left (no higher than
-before, `prepare_some_burst_lt` third conjunct), the prefix of `prepare`
-does not raise the unrefused count (`settle_ownSum_le`), and the refusal
-takes the refused address out of it (`dad_refused_unrefused`). -/
+`tightMeasure now s` is `tightAt` at the clock a call at `now` moves the
+link to: the frames owed, the ARP, Router and Neighbor Solicitations left,
+and the tentative addresses whose solicitation was not refused at that
+clock. `prepare` then `unsent` lowers it and leaves the link at that clock
+(`LinkLayerTop.prepare_some_unsent_tight_lt`), so the next call at `now`
+reads the same clock (`advancedNow_twice`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerWakeProgress
@@ -24,34 +20,20 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-/-- **`unsent` lowers the silent measure.** -/
-theorem unsent_measure_lt {s s₁ s' : ArrayLink} {now : U64}
+/-- **`unsent` lowers what the link can still offer at one time.** -/
+theorem unsent_tight_lt {s s₁ s' : ArrayLink} {now : U64}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     {f : fictionet_interface_datagrams.SendRefusal}
     (g : NhGround s) (hp : linkLayer.prepare s now = ok (some hd, s₁))
     (hu : linkLayer.unsent s₁ now f = ok s') :
-    silentMeasure now s' < silentMeasure now s := by
+    tightMeasure now s' < tightMeasure now s := by
   obtain ⟨c, q, inv, hsol, -⟩ := g
-  have pb := LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp
-  rcases pb.2.1 f s' hu with hlt | ⟨-, -, s1, s2, q', idx, o, settle, inv', hidx, ho, hst, hsent,
-      hpass, hrun⟩
-  · have := ownSum_unrefused_le (LinkEffect.advancedNow s'.now now) s'
-    unfold silentMeasure
-    omega
-  · obtain ⟨hlb, -⟩ := LinkLayerTop.dad_refused_burst inv' idx hidx o ho hst hsent hpass hrun
-    have hle := pb.2.2.1
-    obtain ⟨hcount, hnow'⟩ := dad_refused_unrefused inv' idx hidx o ho hst hsent hpass hrun
-    have k := LinkLayerDeferred.settle_keeps inv settle
-    have a := settle.advance
-    rw [LinkEffect.advance_eq, ok.injEq] at a
-    have e : s₁.now = LinkEffect.advancedNow s.now now := by rw [k.now_eq, ← a]; rfl
-    have hT : LinkEffect.advancedNow s'.now now = s₁.now := by
-      rw [hnow', e, advancedNow_twice]
-    have hpre := settle_ownSum_le inv settle (unrefusedAt s₁.now) (unrefusedAt_tentOnly _)
-    unfold silentMeasure
-    rw [hT, ← e]
-    omega
+  obtain ⟨hlt, hnow⟩ :=
+    LinkLayerTop.prepare_some_unsent_tight_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp f hu
+  unfold tightMeasure
+  rw [hnow, advancedNow_twice]
+  exact hlt
 
-#print axioms unsent_measure_lt
+#print axioms unsent_tight_lt
 
 end LinkNoHangs

@@ -26,6 +26,9 @@
 //!   which `emit` and `unsent` lower and nothing raises; whether the layer
 //!   below deferred at the clock, which `deferred` sets; then `pullsLeft`,
 //!   which a pull that hands up lowers (`LinkDriven.pullsLeft_lowers`).
+//! * the silent measure, `tight_measure` (`LinkNoHangs.tightMeasure`):
+//!   what the link can still offer at the call's clock, which every
+//!   `unsent` lowers; at most 63, so at most 64 silent moves at one time.
 //!
 //! The second test calls the link at the times it asks to be woken with a
 //! layer below that takes every frame, so the quiet due rests
@@ -220,20 +223,6 @@ fn link_burst(l: &Link<Arrays>) -> u128 {
     core_wake_rank(l) + l.owed_len as u128 + unsent + rs + arp
 }
 
-/// `LinkNoHangs.silentMeasure`: `5 * linkBurst` plus the tentative
-/// addresses whose solicitation was not refused at the clock a call at
-/// `now` moves the link to. Every `unsent` at one time lowers it.
-fn silent_measure(l: &Link<Arrays>, now: u64) -> u128 {
-    let t = at_clock(l, now).now;
-    let unrefused = l.nd.own[..l.nd.own_len]
-        .iter()
-        .filter(|o| {
-            matches!(o.state, OwnState::Tentative) && !matches!(o.refused, When::At(x) if x == t)
-        })
-        .count() as u128;
-    5 * link_burst(l) + unrefused
-}
-
 /// Whether the layer below deferred a frame at the clock a call at `now`
 /// moves the link to.
 fn deferred_at_clock(l: &Link<Arrays>, now: u64) -> bool {
@@ -416,7 +405,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
         let (burst_before, deferred_before, proof_rank_before) =
             (burst(l), deferred_at_clock(l, now), proof_rank(l));
-        let measure_before = silent_measure(l, now);
+        let measure_before = tight_measure(l, now);
         let pre = RestFacts::of(l);
         let m = if let Some(h) = l.prepare(now) {
             match if takes_all { 2 } else { rng.below(4) } {
@@ -519,11 +508,11 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                 format!("the proof's work did not fall ({m:?})"),
             );
         }
-        if m == Move::Unsent && silent_measure(l, now) >= measure_before {
+        if m == Move::Unsent && tight_measure(l, now) >= measure_before {
             note(
                 seen,
                 checked,
-                String::from("an unsent kept the silent measure"),
+                String::from("an unsent kept the tight measure"),
             );
         }
         if deferred_before && matches!(m, Move::Unsent | Move::Deferred | Move::Emitted) {
@@ -822,4 +811,349 @@ fn a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank() {
     assert_eq!((l.arp_due, l.next_arp()), (u64::MAX - 1, u64::MAX));
     assert_eq!((uncapped0, uncapped_rank(&l)), (2, 2));
     assert_eq!((rank0, proof_rank(&l)), (2, 0));
+}
+
+/// An ARP request for `ME4` from the peer `10.0.0.k` (owes a reply).
+fn arp_request(k: u8) -> vec::Vec<u8> {
+    let peer = [2, 0, 0, 0, 1, k];
+    let mut f = vec::Vec::new();
+    f.extend_from_slice(&[0xff; 6]);
+    f.extend_from_slice(&peer);
+    f.extend_from_slice(&0x0806u16.to_be_bytes());
+    f.extend_from_slice(&[0, 1, 8, 0, 6, 4]);
+    f.extend_from_slice(&1u16.to_be_bytes());
+    f.extend_from_slice(&peer);
+    f.extend_from_slice(&(0x0a00_0000 | u32::from(k)).to_be_bytes());
+    f.extend_from_slice(&[0; 6]);
+    f.extend_from_slice(&ME4.to_be_bytes());
+    f.resize(60, 0);
+    f
+}
+
+/// Fills every table that makes the link offer frames: four IPv6
+/// addresses (DAD), sixteen IPv4 and sixteen IPv6 hops wanted (ARP and
+/// Neighbor Cache solicitations, more than the eight places of each), and
+/// ARP requests and frames from the wire (frames owed).
+fn fill(l: &mut Link<Arrays>, now: u64, rng: &mut Rng) {
+    for k in 0..4u128 {
+        l.request(
+            now,
+            AddressRequest::Install {
+                address: ME6 + (k << 64),
+                anycast: false,
+                preferred_lifetime: None,
+                valid_lifetime: None,
+            },
+        );
+    }
+    for k in 2..18u8 {
+        let v4 = fictionet_interface_packets::Frame {
+            next_hop: fictionet_core::Address::v4(0x0a00_0000 | u32::from(k)),
+            bytes: 40,
+            tos: 0,
+        };
+        l.want(now, &v4);
+        let v6 = fictionet_interface_packets::Frame {
+            next_hop: fictionet_core::Address::v6(
+                0xfe80_0000_0000_0000_0000_0000_0000_0100 | u128::from(k),
+            ),
+            bytes: 40,
+            tos: 0,
+        };
+        l.want(now, &v6);
+    }
+    for k in 2..18u8 {
+        let f = arp_request(k);
+        let _ = l.arrive(now, Wire { bytes: &f });
+    }
+    for _ in 0..rng.below(12) {
+        let f = frame(rng);
+        let _ = l.arrive(now, Wire { bytes: &f });
+    }
+}
+
+/// The silent moves at `now` until the link sends or rests, the layer
+/// below answering by `policy` (0: always "never", 1: always "later",
+/// 2: at random, 3: "never" with one "later" at random). The link is
+/// moved on to its rest either way.
+fn silent_run(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, policy: u64) -> u64 {
+    let mut silent = 0u64;
+    let mut worst = 0u64;
+    for _ in 0..100_000 {
+        let m = if let Some(h) = l.prepare(now) {
+            let answer = match policy {
+                0 => 0,
+                1 => 1,
+                2 => rng.below(3),
+                _ => u64::from(rng.below(16) == 0),
+            };
+            match answer {
+                0 => {
+                    l.unsent(now, SendRefusal::NoRoute);
+                    Move::Unsent
+                }
+                1 => {
+                    l.deferred(now);
+                    Move::Deferred
+                }
+                _ => {
+                    let mut out = vec![0u8; h.len];
+                    l.emit(now, &mut out);
+                    Move::Emitted
+                }
+            }
+        } else {
+            match l.pull(now) {
+                Pulled::Nothing => Move::Rested,
+                Pulled::Taken => Move::Taken,
+                Pulled::Up(_) => Move::Up,
+            }
+        };
+        match m {
+            Move::Rested => {
+                // `NoHangs` counts the calls before `u64::MAX / 2`.
+                if l.wake() <= now && now < u64::MAX / 2 {
+                    silent += 1;
+                    worst = worst.max(silent);
+                    continue;
+                }
+                break;
+            }
+            Move::Emitted | Move::Up => silent = 0,
+            _ => {
+                silent += 1;
+                worst = worst.max(silent);
+            }
+        }
+    }
+    worst
+}
+
+/// The longest silent run at one time, measured with every table full and
+/// the layer below refusing or deferring what is offered, against
+/// `LinkNoHangs.silentTicks` (`63 + 1 = 64`).
+#[test]
+fn worst_silent_run_with_full_tables() {
+    let mut worst = 0u64;
+    let mut by_policy = [0u64; 4];
+    let mut runs = 0u64;
+    for start in [0, 1_000_000, u64::MAX - 200_000] {
+        for seed in 1..=300u64 {
+            let mut rng = Rng(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1);
+            let mut l = Link::new(
+                &Config::DEFAULT,
+                Arenas::arrays(),
+                Medium::Ethernet,
+                OURS,
+                sources(seed),
+                crate::MTU,
+            )
+            .unwrap();
+            l.address4(Address4Request::Install(ME4));
+            let mut now = start;
+            for round in 0..60 {
+                if round % 4 == 0 || rng.below(3) == 0 {
+                    fill(&mut l, now, &mut rng);
+                }
+                if rng.below(4) == 0 {
+                    l.unblocked();
+                }
+                let policy = rng.below(4);
+                // A link at the clock's end is counted when called before
+                // `u64::MAX / 2`.
+                let at = if now >= u64::MAX / 2 || rng.below(8) == 0 {
+                    rng.below(1 << 20)
+                } else {
+                    now
+                };
+                let w = silent_run(&mut l, at, &mut rng, policy);
+                runs += 1;
+                by_policy[policy as usize] = by_policy[policy as usize].max(w);
+                worst = worst.max(w);
+                let wake = l.wake();
+                now = if wake != u64::MAX && wake > now && rng.below(2) == 0 {
+                    wake
+                } else {
+                    now.saturating_add([1, 7, 999, 1000, 1001, 3000][rng.below(6) as usize])
+                };
+            }
+        }
+    }
+    std::println!(
+        "full tables: {runs} settles, worst silent run {worst} (never {}, later {}, random {}, never+one later {})",
+        by_policy[0],
+        by_policy[1],
+        by_policy[2],
+        by_policy[3]
+    );
+    assert!(worst <= 64);
+}
+
+/// Neighbor Solicitations a Neighbor Cache row can still send with no
+/// input: 3 less those sent while resolving or probing, 3 for a row that
+/// may come to probe (`Reachable`, `Delay`), none for a failed or `Stale`
+/// row (`LinkLayerWakeProgress.nsOfWeight` of the row's `cacheSlotWeight`).
+fn ns_left(n: &crate::nd::Neighbour6) -> u64 {
+    if n.address == 0 || n.failed {
+        return 0;
+    }
+    match n.entry.reach {
+        Reach::Incomplete | Reach::Probe => 3u64.saturating_sub(u64::from(n.sent)),
+        Reach::Reachable | Reach::Delay => 3,
+        Reach::Stale => 0,
+    }
+}
+
+/// `LinkNoHangs.tightMeasure`, what the link can still offer at the clock
+/// a call at `now` moves the link to: frames owed, tentative addresses
+/// whose solicitation was not refused at that clock, ARP requests left,
+/// Router Solicitations left, Neighbor Solicitations left.
+fn tight_measure(l: &Link<Arrays>, now: u64) -> u64 {
+    tight_parts(l, now).iter().sum()
+}
+
+/// The parts of `tight_measure`: frames owed, unrefused tentative
+/// addresses, ARP requests left, Router Solicitations left, Neighbor
+/// Solicitations left.
+fn tight_parts(l: &Link<Arrays>, now: u64) -> [u64; 5] {
+    let t = at_clock(l, now).now;
+    let unrefused = l.nd.own[..l.nd.own_len]
+        .iter()
+        .filter(|o| {
+            matches!(o.state, OwnState::Tentative) && !matches!(o.refused, When::At(x) if x == t)
+        })
+        .count() as u64;
+    let rs = if l.nd.solicit_at == u64::MAX {
+        0
+    } else {
+        3u64.saturating_sub(u64::from(l.nd.solicitations))
+    };
+    let arp: u64 = l
+        .neighbours
+        .iter()
+        .filter(|n| matches!(n.kept, Kept::Unresolved) && matches!(n.want, crate::Want::Yes))
+        .map(|n| 3u64.saturating_sub(u64::from(n.sent)))
+        .sum();
+    let ns: u64 = l.nd.cache.iter().map(ns_left).sum();
+    [l.owed_len as u64, unrefused, arp, rs, ns]
+}
+
+/// `LinkNoHangs.tightMeasure` natively: `prepare` raises none of its parts,
+/// every `unsent` lowers exactly one and raises none, no `deferred` (with
+/// its `prepare`) raises it, and it stays within `8 + 4 + 24 + 3 + 24 = 63`
+/// (`tightAt_le`).
+#[test]
+fn the_tight_silent_measure_falls() {
+    let mut bad: BTreeMap<String, u64> = BTreeMap::new();
+    let (mut most, mut unsents, mut worst) = (0u64, 0u64, 0u64);
+    for start in [0, 1_000_000, u64::MAX - 200_000] {
+        for seed in 1..=300u64 {
+            let mut rng = Rng(seed.wrapping_mul(0xd134_2543_de82_ef95) | 1);
+            let mut l = Link::new(
+                &Config::DEFAULT,
+                Arenas::arrays(),
+                Medium::Ethernet,
+                OURS,
+                sources(seed),
+                crate::MTU,
+            )
+            .unwrap();
+            l.address4(Address4Request::Install(ME4));
+            let mut now = start;
+            for round in 0..300 {
+                let w = l.wake();
+                now = if w != u64::MAX && w > now && rng.below(3) != 0 {
+                    w.min(now.saturating_add(5_000_000))
+                } else {
+                    now.saturating_add([0, 1, 7, 999, 1000, 1001, 5000][rng.below(7) as usize])
+                };
+                if round % 10 == 0 || rng.below(8) == 0 {
+                    fill(&mut l, now, &mut rng);
+                }
+                for _ in 0..rng.below(3) {
+                    match rng.below(6) {
+                        0 | 1 => l.want(now, &hop(&mut rng)),
+                        2 | 3 => {
+                            let f = frame(&mut rng);
+                            let _ = l.arrive(now, Wire { bytes: &f });
+                        }
+                        4 => l.unblocked(),
+                        _ => {
+                            let k = rng.below(4) as u128;
+                            l.request(now, AddressRequest::Withdraw(ME6 + (k << 64)));
+                        }
+                    }
+                }
+                let at = if now >= u64::MAX / 2 || rng.below(6) == 0 {
+                    rng.below(1 << 20)
+                } else {
+                    now
+                };
+                let checked = at < u64::MAX / 2;
+                let mut silent = 0u64;
+                for _ in 0..10_000 {
+                    let before = tight_measure(&l, at);
+                    let parts0 = tight_parts(&l, at);
+                    if checked {
+                        most = most.max(before);
+                    }
+                    let prepared = l.prepare(at);
+                    let parts1 = tight_parts(&l, at);
+                    for k in 0..5 {
+                        if checked && parts1[k] > parts0[k] {
+                            *bad.entry(format!("prepare raised part {k}")).or_default() += 1;
+                        }
+                    }
+                    if let Some(h) = prepared {
+                        match rng.below(5) {
+                            0..=2 => {
+                                l.unsent(at, SendRefusal::NoRoute);
+                                silent += 1;
+                                unsents += 1;
+                                let parts2 = tight_parts(&l, at);
+                                let fell = (0..5).filter(|&k| parts2[k] < parts1[k]).count();
+                                let rose = (0..5).filter(|&k| parts2[k] > parts1[k]).count();
+                                if checked && (fell != 1 || rose != 0) {
+                                    *bad.entry(format!(
+                                        "unsent moved parts {parts1:?} to {parts2:?}"
+                                    ))
+                                    .or_default() += 1;
+                                }
+                                if checked && tight_measure(&l, at) >= before {
+                                    *bad.entry(String::from("an unsent kept the tight measure"))
+                                        .or_default() += 1;
+                                }
+                            }
+                            3 => {
+                                l.deferred(at);
+                                silent += 1;
+                                if checked && tight_measure(&l, at) > before {
+                                    *bad.entry(String::from(
+                                        "a deferred raised the tight measure",
+                                    ))
+                                    .or_default() += 1;
+                                }
+                            }
+                            _ => {
+                                let mut out = vec![0u8; h.len];
+                                l.emit(at, &mut out);
+                                silent = 0;
+                            }
+                        }
+                        if checked {
+                            worst = worst.max(silent);
+                        }
+                    } else {
+                        let _ = l.pull(at);
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    std::println!(
+        "tight measure: most {most}, {unsents} unsents, worst silent run {worst}, failures {bad:?}"
+    );
+    assert!(bad.is_empty(), "{bad:?}");
+    assert!(most <= 63);
 }

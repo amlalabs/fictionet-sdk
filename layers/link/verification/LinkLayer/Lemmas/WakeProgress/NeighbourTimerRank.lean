@@ -46,6 +46,8 @@ structure NeighbourTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLi
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
   rank_le : coreWakeRank s' ≤ coreWakeRank s
   others_kept : (∀ j < 8, j ≠ place.val → s'.nd.cache.val[j]? = s.nd.cache.val[j]?)
+  /-- The row at `place` weighs no more than before. -/
+  row_le : ∀ n', s'.nd.cache.val[place.val]? = some n' → cacheSlotWeight n' ≤ cacheSlotWeight n
   cache_post : (∀ n', s'.nd.cache.val[place.val]? = some n' → n'.address ≠ 0#u128 →
       (s'.owed_up_len.val = 0 ∨ ResolutionCapacity s) → n'.failed = false →
       (n'.entry.reach = .Reachable → s.now.val < n'.since.val + s.nd.reachable_ms.val) ∧
@@ -113,6 +115,9 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
           others_kept := ?_, cache_post := ?_, rank_step := fun _ _ => strict,
           rank_eq := fun equal => (Nat.ne_of_lt strict equal).elim, inv := inv',
           cooldown := futureFailedAt_empty (by rw [rawCache, List.getElem?_set_self (by omega)]),
+          row_le := (fun _ h => by
+            rw [rawCache, List.getElem?_set_self (by omega), Option.some.injEq] at h
+            subst h; simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]),
           capacity := ?_ }⟩
     · intro j inside different
       rw [rawCache, List.getElem?_set_ne (Ne.symm different)]
@@ -166,7 +171,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [hrc, ok.injEq] at hnt; exact hnt.symm
     subst s'
     refine ⟨s, es, q',
-        { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+        { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+          row_le := (fun _ h => by rw [hn, Option.some.injEq] at h; subst h; exact le_refl _), owed_up_len_le := le_refl _,
           owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
           cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
           cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
@@ -230,6 +236,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             owed_len_le := hQueue,
             rank_le := by omega,
             others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+            row_le := (fun _ h => by
+              rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
             cache_post := ?_,
             rank_step := fun _ _ => hcore_lt,
             rank_eq := fun h => by omega,
@@ -252,7 +260,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
-          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+            row_le := (fun _ h => by rw [hn, Option.some.injEq] at h; subst h; exact le_refl _), owed_up_len_le := le_refl _,
             owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
             cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
             cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
@@ -323,6 +332,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             owed_len_le := hQueue,
             rank_le := by omega,
             others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+            row_le := (fun _ h => by
+              rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
             cache_post := ?_,
             rank_step := fun _ _ => hcore_lt,
             rank_eq := fun h => by omega,
@@ -352,7 +363,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
-          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+            row_le := (fun _ h => by rw [hn, Option.some.injEq] at h; subst h; exact le_refl _), owed_up_len_le := le_refl _,
             owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
             cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
             cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
@@ -442,6 +454,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               owed_len_le := hQueue,
               rank_le := by omega,
               others_kept := fun j hj hne => by rw [hc_eq, List.getElem?_set_ne (Ne.symm hne)],
+              row_le := (fun _ h => by
+                rw [hc_eq, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
               cache_post := ?_,
               rank_step := fun _ _ => hcore_lt,
               rank_eq := fun h => by omega,
@@ -512,6 +526,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             refine ⟨s', es, q',
                 { run := hnt, runs := hruns, silent := hsil, frame := hs'_eq,
                   owed_up_len_le := by omega, owed_len_le := queueLen, rank_le := core.le,
+                  row_le := (fun _ h => by
+                    rw [cache, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
                   others_kept := ?_, cache_post := ?_, rank_step := fun _ _ => core,
                   rank_eq := fun equal => (Nat.ne_of_lt core equal).elim, inv := inv',
                   cooldown := ?_, capacity := ?_ }⟩
@@ -537,6 +553,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             subst s'
             refine ⟨s, es, q',
                 { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+                  row_le := (fun _ h => by rw [hn, Option.some.injEq] at h; subst h; exact le_refl _),
                   owed_up_len_le := le_refl _, owed_len_le := le_refl _, rank_le := le_refl _,
                   others_kept := fun _ _ _ => rfl, cache_post := ?_, rank_step := ?_,
                   rank_eq := fun _ => rfl, inv := inv',
@@ -601,6 +618,10 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 owed_len_le := by rw [hs'_val],
                 rank_le := by omega,
                 others_kept := fun j hj hne => by rw [hs'_val]; dsimp only; rw [hc_val, List.getElem?_set_ne (Ne.symm hne)],
+                row_le := (fun _ h => by
+                  rw [hs'_val] at h; dsimp only at h
+                  rw [hc_val, List.getElem?_set_self (by omega), Option.some.injEq] at h
+                  subst h; simp [cacheSlotWeight, nd.NO_NEIGHBOUR6]),
                 cache_post := ?_,
                 rank_step := fun _ _ => hcore_lt,
                 rank_eq := fun h => by omega,
@@ -626,7 +647,8 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hnt; exact hnt.symm
       subst s'
       refine ⟨s, es, q',
-          { run := hnt, runs := hruns, silent := hsil, frame := rfl, owed_up_len_le := le_refl _,
+          { run := hnt, runs := hruns, silent := hsil, frame := rfl,
+            row_le := (fun _ h => by rw [hn, Option.some.injEq] at h; subst h; exact le_refl _), owed_up_len_le := le_refl _,
             owed_len_le := le_refl _, rank_le := le_refl _, others_kept := fun _ _ _ => rfl,
             cache_post := ?_, rank_step := ?_, rank_eq := fun _ => rfl, inv := inv',
             cooldown := futureFailedAt_unfailed hn hlive, capacity := id }⟩
@@ -679,5 +701,8 @@ structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   inv : StateInv c s' q'
   cooldown : (∀ j, place.val ≤ j → j < 8 → FutureFailedAt s' j s.now.val)
   capacity : (ResolutionCapacity s → ResolutionCapacity s')
+  /-- Each row from `place` on weighs no more than before. -/
+  rows_le : ∀ j, place.val ≤ j → j < 8 → ∀ a b, s.nd.cache.val[j]? = some a →
+    s'.nd.cache.val[j]? = some b → cacheSlotWeight b ≤ cacheSlotWeight a
 
 end LinkLayerWakeProgress
