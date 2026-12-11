@@ -973,6 +973,26 @@ fn hoist_line(line: &str, names: &mut Vec<(String, String)>) -> String {
     out + rest
 }
 
+/// A loop branch whose code starts on its header line, after the header
+/// word at `p`: the header word, the tick, then the branch's code moved from
+/// its column after the header word to column 4; its further lines at or
+/// past that column move with it, so they stay in its sequence.
+fn tick_inline_branch(out: &mut Vec<String>, branch: &[&str], p: usize) {
+    let header = branch[0];
+    out.push(header[..p].to_string());
+    out.push("    _root_.Counted.tick".to_string());
+    out.push(format!("    {}", header[p..].trim()));
+    let column = p + (header[p..].len() - header[p..].trim_start().len());
+    for l in &branch[1..] {
+        let li = l.len() - l.trim_start().len();
+        if li >= column {
+            out.push(format!("{}{}", " ".repeat(li - column + 4), l.trim_start()));
+        } else {
+            out.push((*l).to_string());
+        }
+    }
+}
+
 /// The body of a loop with the tick at the start of each branch of its
 /// first top-level `if` or `match` that calls the loop again; `None` when the
 /// body has neither shape.
@@ -1034,21 +1054,7 @@ fn tick_rounds(body: &str, name: &str) -> Option<String> {
         };
         match split {
             Some(p) if !header[p..].trim().is_empty() => {
-                out.push(header[..p].to_string());
-                out.push("    _root_.Counted.tick".to_string());
-                out.push(format!("    {}", header[p..].trim()));
-                // The branch's code moves from its column after the header
-                // word to column 4; its further lines at or past that
-                // column move with it, so they stay in its sequence.
-                let column = p + (header[p..].len() - header[p..].trim_start().len());
-                for l in &branch[1..] {
-                    let li = l.len() - l.trim_start().len();
-                    if li >= column {
-                        out.push(format!("{}{}", " ".repeat(li - column + 4), l.trim_start()));
-                    } else {
-                        out.push((*l).to_string());
-                    }
-                }
+                tick_inline_branch(&mut out, branch, p);
                 continue;
             }
             _ => {
