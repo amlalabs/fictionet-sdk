@@ -25,11 +25,11 @@ def Valid6 (e : Cidr6) : Prop :=
   e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1
 
 /-- What `Host::add6` does on the stack's IP host. -/
-theorem stack_add6 {h h1 : StackHost} {c : Cidr6} {b : Bool}
-    (run : Host.add6 NetTopCore.IpMem h c = ok (b, h1)) :
+theorem stack_add6 {R MB : Usize} {h h1 : StackHost R MB} {c : Cidr6} {b : Bool}
+    (run : Host.add6 (StackEffect.stackMem R MB) h c = ok (b, h1)) :
     h1 = { h with v6 := h1.v6, v6_len := h1.v6_len } ∧
-    (∀ k : StackHost, k.v6 = h.v6 → k.v6_len = h.v6_len → k.address_limits = h.address_limits →
-      Host.add6 NetTopCore.IpMem k c = ok (b, { k with v6 := h1.v6, v6_len := h1.v6_len })) ∧
+    (∀ k : StackHost R MB, k.v6 = h.v6 → k.v6_len = h.v6_len → k.address_limits = h.address_limits →
+      Host.add6 (StackEffect.stackMem R MB) k c = ok (b, { k with v6 := h1.v6, v6_len := h1.v6_len })) ∧
     (b = false → h1 = h) ∧
     (b = true → h1.v6_len.val = h.v6_len.val + 1 ∧
       h1.v6.val.take h1.v6_len.val = h.v6.val.take h.v6_len.val ++ [c] ∧ Valid6 c) := by
@@ -46,7 +46,7 @@ theorem stack_add6 {h h1 : StackHost} {c : Cidr6} {b : Bool}
     rw [← hk6, ← hkl]
   | true =>
     have hc : Valid6 c := by
-      obtain ⟨v, hv, post⟩ := ok_of_spec (IpLayerHost.addrs_valid_spec NetTopCore.IpMem
+      obtain ⟨v, hv, post⟩ := ok_of_spec (IpLayerHost.addrs_valid_spec (StackEffect.stackMem R MB)
         (Array.to_slice (Std.Array.empty Cidr4)) (Array.to_slice (Std.Array.make 1#usize [c])))
       rw [hvalid, ok.injEq] at hv
       exact (post hv.symm).2 c (by simp [Std.Array.val_to_slice])
@@ -97,14 +97,14 @@ theorem stack_add6 {h h1 : StackHost} {c : Cidr6} {b : Bool}
         exact take_set_succ _ _ _ (by simpa [Slice.length, Std.Array.val_to_slice] using hlt)
 
 /-- `Host::add6` takes every address of `cs` in turn, from `h` to `h'`. -/
-inductive TookAll6 : StackHost → List Cidr6 → StackHost → Prop
-  | nil {h : StackHost} : TookAll6 h [] h
-  | cons {h h1 h' : StackHost} {c : Cidr6} {cs : List Cidr6}
-      (add : Host.add6 NetTopCore.IpMem h c = ok (true, h1)) (rest : TookAll6 h1 cs h') :
+inductive TookAll6 {R MB : Usize} : StackHost R MB → List Cidr6 → StackHost R MB → Prop
+  | nil {h : StackHost R MB} : TookAll6 h [] h
+  | cons {h h1 h' : StackHost R MB} {c : Cidr6} {cs : List Cidr6}
+      (add : Host.add6 (StackEffect.stackMem R MB) h c = ok (true, h1)) (rest : TookAll6 h1 cs h') :
       TookAll6 h (c :: cs) h'
 
 /-- Taking IPv6 addresses changes only the IPv6 table and its length. -/
-theorem TookAll6.frame {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs h') :
+theorem TookAll6.frame {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr6} (all : TookAll6 h cs h') :
     h' = { h with v6 := h'.v6, v6_len := h'.v6_len } := by
   induction all with
   | nil => rfl
@@ -113,14 +113,14 @@ theorem TookAll6.frame {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs
     rw [(stack_add6 add).1]
 
 /-- `TookAll6.frame`, with the new table and length named. -/
-theorem TookAll6.frame_exists {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs h') :
+theorem TookAll6.frame_exists {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr6} (all : TookAll6 h cs h') :
     ∃ v n, h' = { h with v6 := v, v6_len := n } :=
   ⟨_, _, all.frame⟩
 
 /-- The same IPv6 addresses are taken on any host with the same table,
 length and limit. -/
-theorem TookAll6.transfer {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs h') :
-    ∀ (k : StackHost), k.v6 = h.v6 → k.v6_len = h.v6_len → k.address_limits = h.address_limits →
+theorem TookAll6.transfer {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr6} (all : TookAll6 h cs h') :
+    ∀ (k : StackHost R MB), k.v6 = h.v6 → k.v6_len = h.v6_len → k.address_limits = h.address_limits →
       TookAll6 k cs { k with v6 := h'.v6, v6_len := h'.v6_len } := by
   induction all with
   | nil =>
@@ -131,10 +131,10 @@ theorem TookAll6.transfer {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h
     intro k v6 len lim
     obtain ⟨shape, move, -, -⟩ := stack_add6 add
     refine .cons (move k v6 len lim) ?_
-    exact ih _ rfl rfl (lim.trans (congrArg (fun x : StackHost => x.address_limits) shape).symm)
+    exact ih _ rfl rfl (lim.trans (congrArg (fun x : StackHost R MB => x.address_limits) shape).symm)
 
 /-- The IPv6 addresses held after are those held before, then the ones taken. -/
-theorem TookAll6.held {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs h') :
+theorem TookAll6.held {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr6} (all : TookAll6 h cs h') :
     h'.v6.val.take h'.v6_len.val = h.v6.val.take h.v6_len.val ++ cs := by
   induction all with
   | nil => simp
@@ -144,7 +144,7 @@ theorem TookAll6.held {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs 
     simp
 
 /-- Every IPv6 address taken is valid. -/
-theorem TookAll6.valid {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs h') :
+theorem TookAll6.valid {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr6} (all : TookAll6 h cs h') :
     ∀ e ∈ cs, Valid6 e := by
   induction all with
   | nil => intro e he; simp at he
@@ -156,10 +156,10 @@ theorem TookAll6.valid {h h' : StackHost} {cs : List Cidr6} (all : TookAll6 h cs
 
 /-- `Ip::build`'s IPv6 loop over a slice takes, in order, the addresses
 taken one by one from the same place on. -/
-theorem TookAll6.buildRun (ip : NetTopCore.ArrayIp) (s : Slice Cidr6) :
-    ∀ (n : Nat) (i : Usize) (h h' : StackHost), s.length - i.val = n → i.val ≤ s.length →
+theorem TookAll6.buildRun {R MB : Usize} (ip : StackEffect.StackIp R MB) (s : Slice Cidr6) :
+    ∀ (n : Nat) (i : Usize) (h h' : StackHost R MB), s.length - i.val = n → i.val ≤ s.length →
       TookAll6 h (s.val.drop i.val) h' →
-      IpEffect.BuildAdd6Run NetTopCore.IpMem s { ip with host := h } true i { ip with host := h' } true := by
+      IpEffect.BuildAdd6Run (StackEffect.stackMem R MB) s { ip with host := h } true i { ip with host := h' } true := by
   intro n
   induction n with
   | zero =>

@@ -23,8 +23,8 @@ private theorem ok_of_spec {α : Type} {m : Result α} {P : α → Prop} (h : m 
   cases m <;> simp_all
 
 /-- The stack's IPv4 address table as a mutable slice. -/
-theorem mut4_eq (a : Std.Array Cidr4 4#usize) :
-    NetTopCore.IpMem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut a =
+theorem mut4_eq (R MB : Usize) (a : Std.Array Cidr4 4#usize) :
+    (StackEffect.stackMem R MB).coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut a =
       ok (a.to_slice, LinkLayerState.arrayMutBack a) := rfl
 
 /-- Writing a table's own slice back leaves it as it was. -/
@@ -56,17 +56,17 @@ theorem take_set_succ {α : Type} (l : List α) (n : Nat) (x : α) (hn : n < l.l
 address table and its length; it does the same on any host with the same
 table, length and limit; refusing, it changes nothing; taking, it appends
 the address to the addresses held, which pass `Ip::addrs_valid`. -/
-theorem stack_add4 {h h1 : StackHost} {c : Cidr4} {b : Bool}
-    (run : Host.add4 NetTopCore.IpMem h c = ok (b, h1)) :
+theorem stack_add4 {R MB : Usize} {h h1 : StackHost R MB} {c : Cidr4} {b : Bool}
+    (run : Host.add4 (StackEffect.stackMem R MB) h c = ok (b, h1)) :
     h1 = { h with v4 := h1.v4, v4_len := h1.v4_len } ∧
-    (∀ k : StackHost, k.v4 = h.v4 → k.v4_len = h.v4_len → k.address_limits = h.address_limits →
-      Host.add4 NetTopCore.IpMem k c = ok (b, { k with v4 := h1.v4, v4_len := h1.v4_len })) ∧
+    (∀ k : StackHost R MB, k.v4 = h.v4 → k.v4_len = h.v4_len → k.address_limits = h.address_limits →
+      Host.add4 (StackEffect.stackMem R MB) k c = ok (b, { k with v4 := h1.v4, v4_len := h1.v4_len })) ∧
     (b = false → h1 = h) ∧
     (b = true → h1.v4_len.val = h.v4_len.val + 1 ∧
       h1.v4.val.take h1.v4_len.val = h.v4.val.take h.v4_len.val ++ [c] ∧
       ∃ s : Slice Cidr4, s.val = h1.v4.val.take h1.v4_len.val ∧
-        Ip.addrs_valid NetTopCore.IpMem s (Array.to_slice (Std.Array.empty Cidr6)) = ok true) := by
-  rw [IpEffect.add4_eq, mut4_eq, bind_ok] at run
+        Ip.addrs_valid (StackEffect.stackMem R MB) s (Array.to_slice (Std.Array.empty Cidr6)) = ok true) := by
+  rw [IpEffect.add4_eq, mut4_eq R MB, bind_ok] at run
   change (if (decide (h.v4_len >= Slice.len h.v4.to_slice) ||
       decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _ at run
   by_cases full : ((h.v4_len >= Slice.len h.v4.to_slice) || (h.v4_len >= h.address_limits.fst)) = true
@@ -74,7 +74,7 @@ theorem stack_add4 {h h1 : StackHost} {c : Cidr4} {b : Bool}
     obtain ⟨rfl, rfl⟩ := run
     refine ⟨rfl, ?_, fun _ => by rw [back_self], fun hb => Bool.noConfusion hb⟩
     intro k hk4 hkl hkm
-    rw [IpEffect.add4_eq, mut4_eq, bind_ok, hk4, hkl, hkm]
+    rw [IpEffect.add4_eq, mut4_eq R MB, bind_ok, hk4, hkl, hkm]
     change (if (decide (h.v4_len >= Slice.len h.v4.to_slice) ||
         decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
     simp only [full, ↓reduceIte]
@@ -110,7 +110,7 @@ theorem stack_add4 {h h1 : StackHost} {c : Cidr4} {b : Bool}
       obtain ⟨rfl, rfl⟩ := run
       refine ⟨rfl, ?_, fun hb => Bool.noConfusion hb, fun _ => ⟨hi1v, ?_, held, ?_, hvalid⟩⟩
       · intro k hk4 hkl hkm
-        rw [IpEffect.add4_eq, mut4_eq, bind_ok, hk4, hkl, hkm]
+        rw [IpEffect.add4_eq, mut4_eq R MB, bind_ok, hk4, hkl, hkm]
         change (if (decide (h.v4_len >= Slice.len h.v4.to_slice) ||
             decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
         simp only [full, Bool.false_eq_true, ↓reduceIte]
@@ -136,7 +136,7 @@ theorem stack_add4 {h h1 : StackHost} {c : Cidr4} {b : Bool}
         simp [hkeptv]
       refine ⟨rfl, ?_, fun _ => by rw [hback, back_self], fun hb => Bool.noConfusion hb⟩
       intro k hk4 hkl hkm
-      rw [IpEffect.add4_eq, mut4_eq, bind_ok, hk4, hkl, hkm]
+      rw [IpEffect.add4_eq, mut4_eq R MB, bind_ok, hk4, hkl, hkm]
       change (if (decide (h.v4_len >= Slice.len h.v4.to_slice) ||
           decide (h.v4_len >= h.address_limits.fst)) = true then _ else _) = _
       simp only [full, Bool.false_eq_true, ↓reduceIte]
@@ -145,14 +145,14 @@ theorem stack_add4 {h h1 : StackHost} {c : Cidr4} {b : Bool}
       rw [hupd', bind_ok]
 
 /-- `Host::add4` takes every address of `cs` in turn, from `h` to `h'`. -/
-inductive TookAll : StackHost → List Cidr4 → StackHost → Prop
-  | nil {h : StackHost} : TookAll h [] h
-  | cons {h h1 h' : StackHost} {c : Cidr4} {cs : List Cidr4}
-      (add : Host.add4 NetTopCore.IpMem h c = ok (true, h1)) (rest : TookAll h1 cs h') :
+inductive TookAll {R MB : Usize} : StackHost R MB → List Cidr4 → StackHost R MB → Prop
+  | nil {h : StackHost R MB} : TookAll h [] h
+  | cons {h h1 h' : StackHost R MB} {c : Cidr4} {cs : List Cidr4}
+      (add : Host.add4 (StackEffect.stackMem R MB) h c = ok (true, h1)) (rest : TookAll h1 cs h') :
       TookAll h (c :: cs) h'
 
 /-- The addresses `Host::add4` took, one by one, from where it started. -/
-theorem Took.tookAll {h h' : StackHost} {cs taken : List Cidr4} (took : Took h cs h' taken) :
+theorem Took.tookAll {R MB : Usize} {h h' : StackHost R MB} {cs taken : List Cidr4} (took : Took h cs h' taken) :
     TookAll h taken h' := by
   induction took with
   | nil => exact .nil
@@ -163,7 +163,7 @@ theorem Took.tookAll {h h' : StackHost} {cs taken : List Cidr4} (took : Took h c
     exact ih
 
 /-- Taking addresses changes only the address table and its length. -/
-theorem TookAll.frame {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h') :
+theorem TookAll.frame {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr4} (all : TookAll h cs h') :
     h' = { h with v4 := h'.v4, v4_len := h'.v4_len } := by
   induction all with
   | nil => rfl
@@ -172,13 +172,13 @@ theorem TookAll.frame {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h
     rw [(stack_add4 add).1]
 
 /-- `TookAll.frame`, with the new table and length named. -/
-theorem TookAll.frame_exists {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h') :
+theorem TookAll.frame_exists {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr4} (all : TookAll h cs h') :
     ∃ v n, h' = { h with v4 := v, v4_len := n } :=
   ⟨_, _, all.frame⟩
 
 /-- The same addresses are taken on any host with the same table, length and limit. -/
-theorem TookAll.transfer {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h') :
-    ∀ (k : StackHost), k.v4 = h.v4 → k.v4_len = h.v4_len → k.address_limits = h.address_limits →
+theorem TookAll.transfer {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr4} (all : TookAll h cs h') :
+    ∀ (k : StackHost R MB), k.v4 = h.v4 → k.v4_len = h.v4_len → k.address_limits = h.address_limits →
       TookAll k cs { k with v4 := h'.v4, v4_len := h'.v4_len } := by
   induction all with
   | nil =>
@@ -189,10 +189,10 @@ theorem TookAll.transfer {h h' : StackHost} {cs : List Cidr4} (all : TookAll h c
     intro k v4 len lim
     obtain ⟨shape, move, -, -⟩ := stack_add4 add
     refine .cons (move k v4 len lim) ?_
-    exact ih _ rfl rfl (lim.trans (congrArg (fun x : StackHost => x.address_limits) shape).symm)
+    exact ih _ rfl rfl (lim.trans (congrArg (fun x : StackHost R MB => x.address_limits) shape).symm)
 
 /-- The addresses held after are those held before, then the ones taken. -/
-theorem TookAll.held {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h') :
+theorem TookAll.held {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr4} (all : TookAll h cs h') :
     h'.v4.val.take h'.v4_len.val = h.v4.val.take h.v4_len.val ++ cs := by
   induction all with
   | nil => simp
@@ -202,9 +202,9 @@ theorem TookAll.held {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h'
     simp
 
 /-- After the last address taken, the addresses held pass `Ip::addrs_valid`. -/
-theorem TookAll.valid {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h') :
+theorem TookAll.valid {R MB : Usize} {h h' : StackHost R MB} {cs : List Cidr4} (all : TookAll h cs h') :
     cs ≠ [] → ∃ s : Slice Cidr4, s.val = h'.v4.val.take h'.v4_len.val ∧
-      Ip.addrs_valid NetTopCore.IpMem s (Array.to_slice (Std.Array.empty Cidr6)) = ok true := by
+      Ip.addrs_valid (StackEffect.stackMem R MB) s (Array.to_slice (Std.Array.empty Cidr6)) = ok true := by
   induction all with
   | nil => intro some; exact absurd rfl some
   | @cons h h1 h' c cs add rest ih =>
@@ -217,10 +217,10 @@ theorem TookAll.valid {h h' : StackHost} {cs : List Cidr4} (all : TookAll h cs h
 
 /-- `Ip::build`'s IPv4 loop over a slice takes, in order, the addresses
 taken one by one from the same place on. -/
-theorem TookAll.buildRun (ip : NetTopCore.ArrayIp) (s : Slice Cidr4) :
-    ∀ (n : Nat) (i : Usize) (h h' : StackHost), s.length - i.val = n → i.val ≤ s.length →
+theorem TookAll.buildRun {R MB : Usize} (ip : StackEffect.StackIp R MB) (s : Slice Cidr4) :
+    ∀ (n : Nat) (i : Usize) (h h' : StackHost R MB), s.length - i.val = n → i.val ≤ s.length →
       TookAll h (s.val.drop i.val) h' →
-      IpEffect.BuildAdd4Run NetTopCore.IpMem s { ip with host := h } true i { ip with host := h' } true := by
+      IpEffect.BuildAdd4Run (StackEffect.stackMem R MB) s { ip with host := h } true i { ip with host := h' } true := by
   intro n
   induction n with
   | zero =>
