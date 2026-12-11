@@ -1,5 +1,6 @@
 import IpLayer.Effect.Configured
 import NetProofs.Lemmas.Configured.InitialFields
+import NetProofs.Lemmas.Configured.StackNew
 import NetProofs.Lemmas.Configured.LinkInitialFields
 import RfcFormTcpInPlace
 import FictionetStack
@@ -681,17 +682,6 @@ theorem stack_new_parts
         exact ⟨⟨larenas, hlarenas, hlink_new⟩,
           ip_build_of_ip_new_and_configured mtu false ip ip_cfg hmtu_lo hmtu_hi hipl hip_configured,
           rfl, ip, hipl, hip_configured⟩
-
-/-- The native initialization calls that supply the stack used by `Interface::new`. -/
-def netStackNew (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize)
-    (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) :
-    Result (Option Stack) := do
-  let created ← Stack.new medium address mtu sources 0#u64
-  match created with
-  | none => ok none
-  | some initialized =>
-    let stack ← Stack.set_loopback initialized loopback
-    ok (some stack)
 
 private theorem net_stack_new_parts
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize)
