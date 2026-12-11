@@ -38,14 +38,14 @@ namespace NetConfigured
 `Stack::configure` on a new stack leaves after its address calls: its IPv6
 default router is none, an IPv6 address it reports assigned means an MTU
 of at least 1280, and the drain of its notices leaves IP as it is. -/
-theorem configured_settles
+theorem configured_settles {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (_configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st)) :
     LinkSettles medium address mtu loopback sources st₀ st addrs4 n4 addrs6 n6 routing := by
   intro ip0 len4 len6 l1 host l2 bcasts count s2 l3 l4 l5 host1 i45 self1 self2 start run
@@ -123,14 +123,14 @@ theorem configured_ip
     (configured_settles mtuLo mtuHi created configured)
 
 /-- **The IPv4 addresses `configure` gave IP are the ones IP holds.** -/
-theorem configured_took
+theorem configured_took {R MB : Usize}
     {medium : fictionet_layer_link.Medium} {address : Std.Array U8 6#usize} {mtu : Usize}
-    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack}
+    {loopback : Bool} {sources : fictionet_layer_link.Sources} {st₀ st : Stack R MB}
     {addrs4 : Std.Array Cidr4 8#usize} {n4 : Usize}
     {addrs6 : Std.Array Cidr6 8#usize} {n6 : Usize} {routing : Routing}
     (mtuLo : FictionetSpec.Ip.ipv4MinReassembly ≤ mtu.val)
     (mtuHi : mtu.val ≤ fictionet_layer_ip.icmp.MESSAGE_MAX.val)
-    (created : NetTopCore.netStackNew medium address mtu loopback sources = ok (some st₀))
+    (created : NetTopCore.netStackNew R MB medium address mtu loopback sources = ok (some st₀))
     (configured : Stack.configure st₀ addrs4 n4 addrs6 n6 routing = ok (true, st))
     (noRoutes : routing.routes4_len = 0#usize ∧ routing.routes6_len = 0#usize) :
     ∃ hf, Took { st₀.ip.host with v4_len := 0#usize } (addrs4.val.take (min n4.val 8)) hf (held4 st) :=
