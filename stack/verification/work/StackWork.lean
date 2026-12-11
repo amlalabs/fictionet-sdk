@@ -19,6 +19,7 @@ import StackWork.Tcp.Facts.Owed
 import StackWork.Tcp.Facts.StepClock
 import StackWork.Tcp.New
 import StackWork.Tcp.HostCall.Bounded
+import StackWork.Tcp.HostCall
 import StackWork.Tcp.HostCallWithMtu
 import StackWork.Tcp.Seat
 import StackWork.Tcp.Unseat
@@ -45,7 +46,10 @@ import StackWork.Tcp.Wake.Bounded
 import StackWork.Tcp.Wake
 import StackWork.Tcp.Facts.RowReads
 import StackWork.Tcp.Emit.Bounded
+import StackWork.Tcp.Emit
 import StackWork.Tcp.Unsent.Bounded
+import StackWork.Tcp.Unsent
+import StackWork.Tcp.Facts.RowStep
 import StackWork.Tcp.TooLargeChosen
 
 import StackWork.Loops.AddressScan
