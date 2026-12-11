@@ -1,8 +1,14 @@
-import TcpWork.Explore.Tactic
 import FictionetLayerTcpCounted.arrive_Conn_listen_again
+import TcpWork.Explore.KeepWalk
+import TcpWork.Explore.Shrinks
 import TcpWork.Keeps.ArriveConnListenAgain
 
-/-! # What `arrive.Conn.passive_back_to_listen` keeps of the row's tables -/
+/-! # What `arrive.Conn.passive_back_to_listen` keeps of the row
+
+It goes back to LISTEN and reports what it abandoned. It grows no table and
+raises no open span: `arrive.Conn.passive_back_to_listen.keeps` reads it off
+the twin's run (`keep_walk`), and `shrinks_passive_back_to_listen` states it
+of the translated function. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -17,9 +23,18 @@ theorem arrive.Conn.passive_back_to_listen.keeps {B : Type _} {E : Type _} (core
   assemble.Run)) (self : conn.Conn B E)
     (out : conn.Conn B E) (c : Nat)
     (h : (arrive.Conn.passive_back_to_listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self).run = ok (out, c)) :
-    Grows self out 0 0 0 := by
-  have hbase : Base self := trivial
+    Shrinks self out := by
   unfold arrive.Conn.passive_back_to_listen at h
-  explore_keep h
+  keep_walk h
+
+variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
+  {i2 : core.convert.AsMut B (Slice Std.U8)} {i3 : core.convert.AsRef E (Slice assemble.Run)}
+  {i4 : core.convert.AsMut E (Slice assemble.Run)}
+
+theorem shrinks_passive_back_to_listen {self out : conn.Conn B E}
+    (h : _root_.fictionet_layer_tcp.arrive.Conn.passive_back_to_listen i1 i2 i3 i4 self = ok out) :
+    Shrinks self out := by
+  obtain ⟨c, hc⟩ := (arrive.Conn.passive_back_to_listen.erase i1 i2 i3 i4 self out).mp h
+  exact arrive.Conn.passive_back_to_listen.keeps _ _ _ _ self out c hc
 
 end fictionet_layer_tcp.Counted

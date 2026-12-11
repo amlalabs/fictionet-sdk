@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.user_invalid_remote
 import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.TcpHostSet
+import TcpWork.Keeps.TcpStepClock
 
 /-! # The work of `Tcp.host_call_with_mtu`
 
@@ -17,21 +18,6 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-/-- `step_clock` changes the clock only. -/
-theorem Tcp.step_clock.keeps {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _}
-    {Clause0_Rows : Type _} {Clause0_Owed : Type _} {memoryMemoryInst : memory.Memory M
-    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed}
-    {self self1 : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed}
-    {now now1 : Std.U64} {c : Nat}
-    (h : (fictionet_layer_tcp.Counted.Tcp.step_clock memoryMemoryInst self now).run = ok ((now1, self1), c)) :
-    self1.rows = self.rows ∧ self1.owed = self.owed := by
-  unfold Tcp.step_clock at h
-  run_walk h
-  all_goals
-    obtain ⟨hy, -⟩ := Counted.run_pure_ok ‹_›
-    simp only [Prod.mk.injEq] at hy
-    obtain ⟨-, rfl⟩ := hy
-    exact ⟨rfl, rfl⟩
 
 end fictionet_layer_tcp.Counted
 

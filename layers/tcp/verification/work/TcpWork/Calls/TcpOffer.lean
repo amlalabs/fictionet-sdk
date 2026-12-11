@@ -1,5 +1,5 @@
 import TcpWork.Calls.TcpOfferAfterTick
-import TcpWork.Keep.ShrinkWalk
+import TcpWork.Explore.ShrinkWalk
 
 /-! # Work of `Tcp.offer`
 
@@ -33,7 +33,7 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now).run = ok (p, c) →
       RowWork R E' F S p.2.1 :=
-    fun row key built now p c h hr => h.shrink (plan_row.keep hr)
+    fun row key built now p c h hr => h.shrink (plan_row.keeps hr)
   have hoat : ∀ (s : Tcp M Bf Rn Rw Ow) «at» now eff, RowsWork mem R E' F S s →
       Bounded (Tcp.offer_after_tick mem s «at» now eff) (offerAfterTickWorkOf R E' F S) :=
     fun s «at» now eff h => Tcp.offer_after_tick.work mem hRows s «at» now eff h

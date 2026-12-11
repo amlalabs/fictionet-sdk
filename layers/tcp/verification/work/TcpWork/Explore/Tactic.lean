@@ -1,4 +1,4 @@
-import TcpWork.Explore.Basic
+import TcpWork.Explore.Shrinks
 
 /-! # `explore_work h`, `explore_keep h`: every path of a twin's run
 
@@ -8,9 +8,9 @@ the rest of the run into its branches, `pure` into its value (`c = 0`), a
 lifted action into what it answered (`c = 0`), a callback into what it
 answered (`c = 1`), a step into `c = 1`. A call of another twin is read by
 that twin's lemmas: its `keeps` (what it does to the tables' sizes, a
-`Grows`) and its bound (`work`, `bounded`, or a loop's `_rounds_le`; a
-`work` bound's sizes are the walk's `Params` and its premises are proved by
-`omega` from what the walk knows).
+`Grows`, or a `Shrinks`: no table grown) and its bound (`work`, `bounded`,
+or a loop's `_rounds_le`; a `work` bound's sizes are the walk's `Params`
+and its premises are proved by `omega` from what the walk knows).
 
 A part of a bind that branches (an `if`, a `match`, or a block of its own)
 is walked on its own, once: the walk proves of its run a bound (the sum of
@@ -104,7 +104,8 @@ def isTwin (n : Name) : MetaM Bool := do
 /-- Unfold the sizes' predicates and every `f.cost` (to its numeral). -/
 def unfoldFacts (e : Expr) : MetaM Expr :=
   deltaExpand e fun n =>
-    n == ``fictionet_layer_tcp.Counted.Grows || n == ``fictionet_layer_tcp.Counted.RunsGrows ||
+    n == ``fictionet_layer_tcp.Counted.Grows || n == ``fictionet_layer_tcp.Counted.Shrinks ||
+      n == ``fictionet_layer_tcp.Counted.RunsGrows ||
       n == ``fictionet_layer_tcp.Counted.FlightGrows ||
       (match n with | .str _ "cost" => true | _ => false)
 
@@ -283,6 +284,8 @@ def deltaOf (n : Name) (args : Array Expr) : MetaM KVec := do
     return { e := ← num (ty.getArg! 2), s := ← num (ty.getArg! 3), f := ← num (ty.getArg! 4) }
   if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Grows 7 then
     return { e := ← num (ty.getArg! 4), s := ← num (ty.getArg! 5), f := ← num (ty.getArg! 6) }
+  -- A `Shrinks` grows no table.
+  if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Shrinks 4 then return {}
   if ty.isAppOfArity ``fictionet_layer_tcp.Counted.RunsGrows 4 then
     let k ← num (ty.getArg! 3)
     let fields := args.filterMap runsField?

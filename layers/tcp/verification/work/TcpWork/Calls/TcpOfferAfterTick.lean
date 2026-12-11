@@ -1,6 +1,8 @@
 import TcpWork.Calls.PlanRow
-import TcpWork.Keep.Offer
-import TcpWork.Keep.RowWorkClose
+import TcpWork.Keeps.TcpOfferAfterTick
+import TcpWork.Keeps.TickIfNotDeferred
+import TcpWork.Keeps.PlanRow
+import TcpWork.Explore.RowWorkClose
 
 /-! # Work of `Tcp.offer_after_tick`
 
@@ -35,7 +37,7 @@ theorem Tcp.offer_after_tick.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now).run = ok (p, c) →
       RowWork R E' F S p.2.1 :=
-    fun row key built now p c h hr => h.shrink (plan_row.keep hr)
+    fun row key built now p c h hr => h.shrink (plan_row.keeps hr)
   -- What the walk's saturation reads off the runs: the tick keeps the row it
   -- ticks shrinking, and the table written back is the same in both arms of
   -- the flags' `if`.
@@ -43,7 +45,7 @@ theorem Tcp.offer_after_tick.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize
       (tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst r n).run = ok (p, c) → Shrinks r p.2 :=
-    fun _ _ _ _ h => tick_if_not_deferred.keep h
+    fun _ _ _ _ h => tick_if_not_deferred.keeps h
   have htable : ∀ (rep : Bool) (x : Rw) (y : Bool) (v : Rw × Bool) (c : Nat),
       (if rep = true then _root_.Counted.C.pure (x, true)
         else _root_.Counted.C.pure (x, y)).run = ok (v, c) → v.1 = x := by

@@ -1,10 +1,12 @@
 import FictionetLayerTcpCounted.PLAN_AGAIN
 import TcpLayer.Effect.Tcp.PlanRow
-import TcpWork.Keep.SeatSynIss
-import TcpWork.Keep.Plan
-import TcpWork.Keep.ShrinkWalk
+import TcpWork.Explore.ShrinkWalk
+import TcpWork.Keeps.SeatSynIss
+import TcpWork.Keeps.OutputConnRestartAfterIdle
+import TcpWork.Keeps.ArriveConnRetransmissionAllowed
+import TcpWork.Keeps.OutputConnHold
 
-/-! # Planning a row
+/-! # What `plan_row` keeps of the row
 
 `plan_row` (`TcpEffect.plan_row_eq`) seats a first SYN's ISS, plans, and
 around the plan restarts after idle, checks R1/R2, holds or sets the persist
@@ -30,7 +32,7 @@ theorem shrinks_plan_row {row : conn.Conn B E} {key : Array Std.U8 32#usize}
   all_goals keep_unfold
   all_goals omega
 
-theorem plan_row.keep {row : conn.Conn B E} {key : Array Std.U8 32#usize} {built : output.Built}
+theorem plan_row.keeps {row : conn.Conn B E} {key : Array Std.U8 32#usize} {built : output.Built}
     {now : Std.U64} {p : Std.U8 × conn.Conn B E × output.Built} {c : Nat}
     (h : (plan_row i1 i2 i3 i4 row key built now).run = ok (p, c)) : Shrinks row p.2.1 :=
   shrinks_plan_row ((plan_row.erase i1 i2 i3 i4 row key built now p).mpr ⟨c, h⟩)

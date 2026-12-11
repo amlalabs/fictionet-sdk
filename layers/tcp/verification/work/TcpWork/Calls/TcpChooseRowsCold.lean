@@ -1,5 +1,6 @@
 import FictionetLayerTcpCounted.Tcp_choose_rows_cold_loop
 import TcpWork.Calls.TcpOffer
+import TcpWork.Keeps.TcpOffer
 import TcpWork.Loops.TcpChooseRowsColdLoop
 
 /-! # Work of `Tcp.choose_rows_cold`
@@ -7,7 +8,7 @@ import TcpWork.Loops.TcpChooseRowsColdLoop
 One step, the count, and the walk over the `n` rows
 (`Tcp.choose_rows_cold_loop_rounds_le`): at most two `Tcp.offer`s a row, each
 within `offerWorkOf` on a table whose rows have `RowWork`, which each offer
-keeps (`Tcp.offer.keep`). -/
+keeps (`Tcp.offer.keeps`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -28,7 +29,7 @@ theorem Tcp.choose_rows_cold.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n 
     intro «at»
     refine (Tcp.choose_rows_cold_loop_rounds_le mem self now n «at» 0#usize (offerWorkOf R E' F S)
       (RowsWork mem R E' F S) (fun s a h => Tcp.offer.work mem hRows s a now h)
-      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keep hRows hr)) (fun s q h => h) hW).mono ?_
+      (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (fun s q h => h) hW).mono ?_
     simp
   unfold Tcp.choose_rows_cold
   generalize Tcp.choose_rows_cold_loop mem = loopF at hloop ⊢

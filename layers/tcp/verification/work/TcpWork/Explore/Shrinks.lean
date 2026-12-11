@@ -1,5 +1,4 @@
-import FictionetLayerTcp.Groups.assemble_Runs
-import TcpWork.Keep.Walk
+import TcpWork.Explore.Basic
 
 /-! # What a row's plan reads, and the steps that only shrink it
 
@@ -9,8 +8,9 @@ length, and, in a synchronized state that plans with `plan_open`, how far
 SND.MAX lies past SND.UNA (`openSpan`). `RowWork R E F S` bounds them by the
 table places `R`, `E`, `F` and the send buffer's `S` octets (SND.MAX at most
 two past the buffer's text: the SYN and the FIN). `Shrinks a b` says the step
-from `a` to `b` raises none of the four: a step that keeps them, clears a
-table, or leaves the synchronized states. -/
+from `a` to `b` raises none of the four: it grows no table (`Grows a b 0 0 0`)
+and raises no open span. A step that keeps them, clears a table, or leaves the
+synchronized states shrinks; `Shrinks.grows` gives the `Grows` a walk reads. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -18,7 +18,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {B E : Type}
+variable {B E : Type _}
 
 /-- How far SND.MAX (`mx`) lies past SND.UNA (`una`) in a state that plans
 with `plan_open`, `0` in any other. -/
@@ -65,28 +65,31 @@ theorem spanOf_same (st : conn.State) (mx : Nat) : spanOf st mx mx = 0 := by
 def openSpan (row : conn.Conn B E) : Nat :=
   spanOf row.incarnation.state row.incarnation.send.max.val row.incarnation.send.una.val
 
-/-- The step from `a` to `b` raises none of the numbers a plan reads. -/
+/-- The step from `a` to `b` raises none of the numbers a plan reads: it
+grows no table and raises no open span. -/
 def Shrinks (a b : conn.Conn B E) : Prop :=
-  b.sacked.len.val ≤ a.sacked.len.val ∧ b.early.len.val ≤ a.early.len.val ∧
-    b.flight.len.val ≤ a.flight.len.val ∧ openSpan b ≤ openSpan a
+  Grows a b 0 0 0 ∧ openSpan b ≤ openSpan a
 
 /-- A row whose plan reads numbers within `R`, `E`, `F` places and `S` octets. -/
 def RowWork (R E' F S : Nat) (row : conn.Conn B E) : Prop :=
   row.sacked.len.val ≤ R ∧ row.early.len.val ≤ E' ∧ row.flight.len.val ≤ F ∧
     openSpan row ≤ S + 2
 
+/-- A step that shrinks grows no table. -/
+theorem Shrinks.grows {a b : conn.Conn B E} (h : Shrinks a b) : Grows a b 0 0 0 := h.1
+
 theorem Shrinks.refl (a : conn.Conn B E) : Shrinks a a := by
-  unfold Shrinks
+  unfold Shrinks Grows
   omega
 
 theorem Shrinks.trans {a b c : conn.Conn B E} (h1 : Shrinks a b) (h2 : Shrinks b c) :
     Shrinks a c := by
-  unfold Shrinks at *
+  unfold Shrinks Grows at *
   omega
 
 theorem RowWork.shrink {R E' F S : Nat} {a b : conn.Conn B E} (h : RowWork R E' F S a)
     (hs : Shrinks a b) : RowWork R E' F S b := by
-  unfold RowWork Shrinks at *
+  unfold RowWork Shrinks Grows at *
   omega
 
 /-- A row whose four numbers and state are another's shrinks from it. -/
@@ -95,7 +98,7 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
     (hst : b.incarnation.state = a.incarnation.state)
     (hm : b.incarnation.send.max = a.incarnation.send.max)
     (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
-  unfold Shrinks openSpan
+  unfold Shrinks Grows openSpan
   rw [hs, he, hf, hst, hm, hu]
   omega
 
@@ -104,7 +107,7 @@ does not plan with `plan_open` (here CLOSED), shrinks from it. -/
 theorem Shrinks.of_closed {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
     (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
     (hst : b.incarnation.state = .Closed) : Shrinks a b := by
-  unfold Shrinks openSpan
+  unfold Shrinks Grows openSpan
   rw [hst, spanOf_Closed]
   omega
 
@@ -112,7 +115,7 @@ theorem Shrinks.of_closed {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sac
 theorem Shrinks.of_listen {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
     (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
     (hst : b.incarnation.state = .Listen) : Shrinks a b := by
-  unfold Shrinks openSpan
+  unfold Shrinks Grows openSpan
   rw [hst, spanOf_Listen]
   omega
 
@@ -123,7 +126,7 @@ theorem Shrinks.of_le {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.
     (hst : b.incarnation.state = a.incarnation.state)
     (hm : b.incarnation.send.max = a.incarnation.send.max)
     (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
-  unfold Shrinks openSpan
+  unfold Shrinks Grows openSpan
   rw [hst, hm, hu]
   omega
 
@@ -132,7 +135,7 @@ shrinks from it: it has nothing outstanding. -/
 theorem Shrinks.of_seated {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
     (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
     (hm : b.incarnation.send.max = b.incarnation.send.una) : Shrinks a b := by
-  unfold Shrinks openSpan
+  unfold Shrinks Grows openSpan
   rw [hm, spanOf_same]
   omega
 
