@@ -14,13 +14,15 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 theorem deliver_link_up_notice_address
-    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (r : fictionet_interface_packets.AddressReport) :
     deliver_link_up_notice ip now (.Address r) = ok (true, ip) := by
   simp [deliver_link_up_notice,
@@ -51,11 +53,11 @@ private theorem payload_limits_exists (mtu : Usize) :
   exact ⟨(four, six), rfl⟩
 
 theorem deliver_link_up_notice_parameters
-    (ip : StackIp) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
+    (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
     ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
       ip'.host.want_wake = ip.host.want_wake := by
-  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+  let mem := (StackEffect.stackMem R MB)
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
       host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake := by
     unfold fictionet_layer_ip.Host.link_parameters
@@ -86,25 +88,25 @@ theorem deliver_link_up_notice_parameters
     run, mem]
 
 theorem deliver_link_up_notice_unreachable
-    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     (hicmp : ip.host.icmp.len = 0#usize) :
     deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip) := by
   -- With no ICMP message owed, dropping those owed to the unresolved hop changes nothing.
   have hloop : fictionet_layer_ip.icmp.Icmp.drop_to_loop
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (StackEffect.stackMem R MB)
       ip.host.icmp u.next_hop 0#usize 0#usize =
       ok (ip.host.icmp.queue, ip.host.icmp.bytes, ip.host.icmp.count, ip.host.icmp.size,
         ip.host.icmp.start, ip.host.icmp.len) := by
     rw [fictionet_layer_ip.icmp.Icmp.drop_to_loop]
     simp [hicmp]
   have hu : fictionet_layer_ip.Ip.unreachable
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (StackEffect.stackMem R MB)
       ip u.next_hop = ok ip := by
     unfold fictionet_layer_ip.Ip.unreachable fictionet_layer_ip.icmp.Icmp.drop_to
     rw [hloop]
@@ -117,23 +119,23 @@ open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- Delivering the actual unreachable notice filters just this next hop
 from the IP FIFO. A surviving head stays at the front. -/
 theorem deliver_link_up_notice_unreachable_filter
-    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (u : fictionet_interface_packets.AddressUnreachable (Slice U8))
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128}
     {q : Whole.State}
     (hinv : IpLayerSend.IpInv
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (StackEffect.stackMem R MB)
       c e4 e6 g4 g6 ip q) :
     let keep := IpLayerDropTo.Keep u.next_hop
     ∃ ip', deliver_link_up_notice ip now (.Unreachable u) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧
       IpLayerSend.IpInv
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (StackEffect.stackMem R MB)
         c e4 e6 g4 g6 ip' { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
@@ -151,21 +153,23 @@ end StackDifftest
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 /-- `deliver_link_up_notice`: IP's `arrive` of the notice, and whether IP
 answered `Done`. -/
 theorem deliver_link_up_notice_eq
-    (ip : fictionet_layer_ip.Ip IpArena (Std.Array fictionet_layer_ip.Cidr4 4#usize)
+    (ip : fictionet_layer_ip.Ip (IpArena R MB) (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
-      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
+      (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB)
       (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (now : U64) (record : fictionet_interface_packets.ToIp (Slice U8)) :
     deliver_link_up_notice ip now record = (do
       let (a, ip1) ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (StackEffect.stackMem R MB)
           ip now record
       match a with
       | .Done => ok (true, ip1)
