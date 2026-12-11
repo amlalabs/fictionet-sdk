@@ -65,7 +65,8 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
     replaceMainGoal [← g.rename d.fvarId c]
     let h := mkIdent c
     if dbg then
-      let k := if (swBind? lhs).isSome then "bind" else if (← swBranch lhs) then "branch"
+      let br ← swBranch lhs
+      let k := if (swBind? lhs).isSome then "bind" else if br then "branch"
         else if lhs.isAppOfArity ``Aeneas.Std.Result.ok 2 then "ok" else if lhs.isLet then "let"
         else s!"call {lhs.getAppFn.constName?}"
       IO.eprintln s!"sw step {n} goals {(← getGoals).length} {k} hb {← IO.getNumHeartbeats}"
