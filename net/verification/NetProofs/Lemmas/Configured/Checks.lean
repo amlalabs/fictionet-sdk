@@ -4,9 +4,9 @@ import IpLayer.Effect.Build
 
 /-! # The checks `Ip::build` makes, on `net`'s configuration
 
-On `Config::new(mtu)` with any loopback flag and gateways, the stack's
-limits, and an MTU from 576 to 1500 (at least 1280 when there are IPv6
-addresses), every check `Ip::build` makes before adding addresses passes. -/
+On `Config::new(mtu)` with any loopback flag and gateways, the limits
+read back from the accepted startup and the existing MTU validity facts
+are the inputs to the checks `Ip::build` makes before adding addresses. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip
