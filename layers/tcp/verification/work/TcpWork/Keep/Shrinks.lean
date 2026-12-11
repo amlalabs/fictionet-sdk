@@ -99,6 +99,43 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
   rw [hs, he, hf, hst, hm, hu]
   omega
 
+/-- A row whose three tables are no longer than another's, in a state that
+does not plan with `plan_open` (here CLOSED), shrinks from it. -/
+theorem Shrinks.of_closed {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = .Closed) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, spanOf_Closed]
+  omega
+
+/-- `Shrinks.of_closed` for a row in LISTEN. -/
+theorem Shrinks.of_listen {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = .Listen) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, spanOf_Listen]
+  omega
+
+/-- A row whose three tables are no longer than another's, with its state,
+SND.MAX and SND.UNA, shrinks from it. -/
+theorem Shrinks.of_le {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = a.incarnation.state)
+    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, hm, hu]
+  omega
+
+/-- A row with SND.MAX at SND.UNA, its three tables no longer than another's,
+shrinks from it: it has nothing outstanding. -/
+theorem Shrinks.of_seated {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hm : b.incarnation.send.max = b.incarnation.send.una) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hm, spanOf_same]
+  omega
+
 end fictionet_layer_tcp.Counted
 
 /-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
