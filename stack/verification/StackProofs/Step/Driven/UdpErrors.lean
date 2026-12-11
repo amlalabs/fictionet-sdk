@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₁ A₁ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -38,7 +40,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {u₄ : fictionet_interface_datagrams_with_ports.RecvError → UdpUp → Prop}
   {sz₂ : IpReq → Nat → Prop} {sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A₁) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -49,7 +51,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 stack's time returns. -/
 theorem udp_errors_returns
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ r, (udpTakes umem).pull s.up.udp s.stack.last_now = ok r := by
   obtain ⟨_, _, _, _, _, -, -, -, i₄, -, -⟩ := hr
@@ -62,7 +64,7 @@ clock, a record it hands up crosses the stack's top side, and no frame
 crosses below. -/
 theorem udp_errors_keeps
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
     {p : fictionet_core.layer.Pulled UdpUp} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : (udpTakes umem).pull s.up.udp s.stack.last_now = ok (p, udp')) :
