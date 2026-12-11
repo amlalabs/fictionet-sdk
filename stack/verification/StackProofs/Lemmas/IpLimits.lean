@@ -2,15 +2,13 @@ import FictionetStack
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.Reassembles
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Effect.Stack.New
 
-/-! # The IP limits `fictionet_stack::ip_layer` builds, and what they reassemble
+/-! # Configured IP limits
 
-`REASSEMBLY_DATA` is `memory::reassembly_data(MTU_MAX)`: the data of a
-9000-octet datagram with a 20-octet header, rounded up to whole eight-octet
-blocks, 8984 octets. The stack's limits (`ipLimits`) lay out four slots of
-`reasm::slot_bytes 8984 = 10235` octets, 40940 in all (`ipLayout`). With them
-`memory::reassembles` holds exactly for an MTU of at most 8984 + 20 = 9004
-octets (`ip_reassembles`). -/
+The configured limit computation reads the two storage dimensions. The
+concrete arithmetic lemmas below retain the previous configuration as a
+special case; they do not characterize an arbitrary configured stack. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -19,18 +17,37 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
-/-- `REASSEMBLY_DATA` is 8984 octets: `reassembly_data(MTU_MAX)` with `MTU_MAX = 9000`. -/
-theorem REASSEMBLY_DATA_eq : REASSEMBLY_DATA = ok 8984#usize := by
-  have hm : MTU_MAX = 9000#usize := by unfold MTU_MAX; rfl
-  obtain ⟨d, hd, hdv⟩ := IpLayerReassembles.reassembly_data_val MTU_MAX (by rw [hm]; decide)
-  unfold REASSEMBLY_DATA
+/-- The limit computation performed at the start of the IP constructor. -/
+def configuredIpLimits (R MB : Usize) : Result fictionet_layer_ip.memory.Limits := do
+  let message ← MB / fictionet_layer_ip.icmp.QUEUE
+  let data ← fictionet_layer_ip.memory.data_in R fictionet_layer_ip.reasm.SLOTS
+  fictionet_layer_ip.memory.Limits.new message data
+
+theorem configuredIpLimits_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.StackIp R MB}
+    (run : ip_layer R MB mtu = ok (some ip)) :
+    ∃ limits config,
+      configuredIpLimits R MB = ok limits ∧
+      fictionet_layer_ip.memory.reassembles limits mtu = ok true ∧
+      ¬ limits.message_bytes < mtu ∧
+      fictionet_layer_ip.Config.new mtu = ok config ∧
+      fictionet_layer_ip.Ip.new (StackEffect.stackMem R MB) config limits
+        (StackEffect.stackIpArenas R MB) = ok (some ip) := by
+  obtain ⟨message, data, rest⟩ := StackEffect.ip_layer_some_limits run
+  obtain ⟨limits, config, hmessage, remaining⟩ := rest
+  obtain ⟨hdata, hlimits, post⟩ := remaining
+  refine ⟨limits, config, ?_, post⟩
+  simp only [configuredIpLimits, hmessage, Std.bind_ok, hdata, hlimits]
+
+/-- The reassembly data calculation for the previous configuration. -/
+theorem REASSEMBLY_DATA_eq : fictionet_layer_ip.memory.reassembly_data 9000#usize = ok 8984#usize := by
+  obtain ⟨d, hd, hdv⟩ := IpLayerReassembles.reassembly_data_val 9000#usize (by decide)
   rw [hd]
   congr 1
   apply UScalar.eq_of_val_eq
-  rw [hdv, hm]
+  rw [hdv]
   rfl
 
-/-- The limits `ip_layer` passes to `Ip::new`. -/
+/-- Limits of the previous concrete configuration. -/
 def ipLimits : fictionet_layer_ip.memory.Limits :=
   { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
     slots := 4#usize, data_max := 8984#usize, messages := 2#usize, message_bytes := 1500#usize,
@@ -44,10 +61,9 @@ def ipLayout : fictionet_layer_ip.memory.Layout :=
     path_mtu_entries := (61#usize, 61#usize) }
 
 theorem ip_limits_new :
-    fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.icmp.MESSAGE_MAX 8984#usize = ok ipLimits := by
+    fictionet_layer_ip.memory.Limits.new 1500#usize 8984#usize = ok ipLimits := by
   unfold fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.ADDRESSES
     fictionet_layer_ip.routes.ROUTES fictionet_layer_ip.reasm.SLOTS fictionet_layer_ip.icmp.QUEUE
-    fictionet_layer_ip.icmp.MESSAGE_MAX
     fictionet_layer_ip.PMTU4_SLOTS fictionet_layer_ip.PMTU6_SLOTS ipLimits
   rfl
 
