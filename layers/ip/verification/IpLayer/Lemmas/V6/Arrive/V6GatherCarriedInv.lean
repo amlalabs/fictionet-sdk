@@ -31,11 +31,13 @@ theorem v6_gather_free_drop
       (qr0 : List (Key × Reassembly)) (hrinv0 : ReasmInv mem (hostOf c e4 e6 g4 g6) r0 qr0) (ss0 : Slice reasm.Slot)
       (bs0 : Slice U8) (hsl0 : ReasmSlices mem r0 ss0 bs0) (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
       (hvl0 : atIdx.val < ss0.val.length) (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = reasm.Phase.Gathering)
-      (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key)
+      (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key) (kr : Key)
+      (hkr : ∀ e ∈ List.filter (fun e => decide (e.1 ≠ kr)) q.reasm,
+        e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
       (hpw_rest :
         List.Pairwise (fun a b => a.1 ≠ b.1)
           (List.filter
-            (fun e => decide (e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))) q.reasm))
+            (fun e => decide (e.1 ≠ kr)) q.reasm))
       (hact_qr0 :
         ∀ i < r0.count.val,
           ∀ (hilen : i < ss0.val.length),
@@ -50,12 +52,12 @@ theorem v6_gather_free_drop
             ((k0, q0) ∈ qr0 ↔
               (k0, q0) ∈
                 List.filter
-                  (fun e => decide (e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f)))
+                  (fun e => decide (e.1 ≠ kr))
                   q.reasm))
       (hhold_ne0 : r0.holding.val ≠ atIdx.val) :
       let eff := if now > s_o.host.now then now else s_o.host.now;
-      let k := Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f);
-      let qrRest := List.filter (fun e => decide (e.1 ≠ k)) q.reasm;
+      let _k := Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f);
+      let qrRest := List.filter (fun e => decide (e.1 ≠ kr)) q.reasm;
       let host_eff := { s.host with now := eff };
       ∀ (r_x : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
         ReasmWfExc mem r_x atIdx.val →
@@ -131,7 +133,7 @@ theorem v6_gather_free_drop
       exact ⟨q0, (hmem_rest_iff _ _ hkne).mp hm0, by
         rw [hdmx]; exact slotMatches_of_mem_eq hrinv0.wf.dataMaxAligned hblen_i hbsx_len (hbsx_ot i hne) hmt0⟩
     · intro k0 q0 hm0
-      have hkne : k0 ≠ k := of_decide_eq_true (List.mem_filter.mp hm0).2
+      have hkne : k0 ≠ k := hkr _ hm0
       obtain ⟨i, hi, hilen0, hact, hmt0⟩ := hqr_act0 k0 q0 ((hmem_rest_iff k0 q0 hkne).mpr hm0)
       have hne : i ≠ atIdx.val := by intro heq; subst heq; exact hkne (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
       have hilenx : i < ssx.val.length := by simp only [Slice.length] at hssx_len; omega
@@ -176,11 +178,13 @@ theorem v6_gather_reasm_inv
       (ss0 : Slice reasm.Slot) (bs0 : Slice U8) (hsl0 : ReasmSlices mem r0 ss0 bs0) (hcnt0_le : r0.count.val ≤ ss0.length)
       (hblen0 : r0.count.val * slotBytesNat r0.data_max.val ≤ bs0.length)
       (hvl0 : atIdx.val < ss0.val.length) (hgath0 : (ss0.val[atIdx.val]'hvl0).phase = reasm.Phase.Gathering)
-      (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key) (r_next : Reassembly)
+      (hkey0 : (ss0.val[atIdx.val]'hvl0).key = key) (r_next : Reassembly) (kr : Key)
+      (hkr : ∀ e ∈ List.filter (fun e => decide (e.1 ≠ kr)) q.reasm,
+        e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f))
       (hqr1_pw :
         List.Pairwise (fun a b => a.1 ≠ b.1)
           (List.filter
-              (fun e => decide (e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f)))
+              (fun e => decide (e.1 ≠ kr))
               q.reasm ++
             [(Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f), r_next)]))
       (hearl0 : r0.earliest.val = minWake (List.take r0.count.val ↑ss0))
@@ -198,10 +202,10 @@ theorem v6_gather_reasm_inv
             ((k0, q0) ∈ qr0 ↔
               (k0, q0) ∈
                 List.filter
-                  (fun e => decide (e.1 ≠ Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f)))
+                  (fun e => decide (e.1 ≠ kr))
                   q.reasm)) :
       let k := Key.v6 (source6 (wire ↑p)) (destination6 (wire ↑p)) (fragId (wire ↑p) ↑at_f);
-      let qrRest := List.filter (fun e => decide (e.1 ≠ k)) q.reasm;
+      let qrRest := List.filter (fun e => decide (e.1 ≠ kr)) q.reasm;
       let q1 :=
         { q with reasm := qrRest ++ [(k, r_next)] };
       ∀ (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (ssc : Slice reasm.Slot) (bsc : Slice U8),
@@ -276,7 +280,7 @@ theorem v6_gather_reasm_inv
   · intro k0 q0 hm0
     simp only [q1, List.mem_append, List.mem_singleton] at hm0
     rcases hm0 with hm_r | hpair
-    · have hkne : k0 ≠ k := of_decide_eq_true (List.mem_filter.mp hm_r).2
+    · have hkne : k0 ≠ k := hkr _ hm_r
       obtain ⟨i, hi, hilen0, hact, hmt0⟩ := hqr_act0 k0 q0 ((hmem_rest_iff k0 q0 hkne).mpr hm_r)
       have hine : i ≠ atIdx.val := by intro heq; subst heq; exact hkne (hmt0.keyEq.trans (by rw [hkey0, hkey_eq]))
       have hilenc : i < ssc.val.length := by simp only [Slice.length] at hsscl; omega

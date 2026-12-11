@@ -147,7 +147,7 @@ theorem cookie_overflow_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.s
 theorem open_cookie_listener_queue {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {n : fictionet_proto_tcp.segment.Network} {d : fictionet_proto_tcp.segment.Decoded}
     {sg : arrive.Seg} {syns : Syns} {now : U64} {mtu : U32} (hq : HostOk lw s)
-    (h : cookie.Tcp.open_cookie_listener mem s at' n d sg syns now mtu = ok s') : HostOk lw s' := by
+    (h : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at' n d sg syns now mtu = ok s') : HostOk lw s' := by
   cases (TcpEffect.open_cookie_listener_effect mem s at' n d sg syns now mtu s').mp h <;> exact hq
 
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
@@ -321,7 +321,7 @@ theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8
 theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {now : U64} {a : Arrived}
     {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
-    (h : Tcp.take_scanned mem s0 n bytes syns now 0#u32 = ok (a, s')) : HostOk lw s' := by
+    (h : Tcp.take_scanned mem s0 n bytes syns now = ok (a, s')) : HostOk lw s' := by
   rw [TcpEffect.Tcp.take_scanned_eq] at h
   iterate 17 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨o, _, h⟩ := bind_ok_inv h

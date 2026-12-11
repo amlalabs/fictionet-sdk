@@ -1276,7 +1276,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   have from_general : Tcp.take_general mem sClk network bytes syns false
       (TcpLayerStepClock.effNow s now) = ok (arrived, s') → _ :=
     take_fast_from_general lw rowsLawful bufLawful s s' rs count dgram network bytes syns now arrived hcnt hlen hrow admitted hsyns
-  unfold Tcp.take Tcp.take_unmarked_with_mtu at htake
+  unfold Tcp.take at htake
   rw [hsc, bind_ok] at htake
   dsimp only at htake
   have hite_cases : ∀ {α : Type} {p : Prop} [Decidable p] {a b : Result α} {r : α},

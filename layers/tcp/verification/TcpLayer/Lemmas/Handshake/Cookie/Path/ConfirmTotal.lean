@@ -12,6 +12,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Effect.Cookie.SentAt
 
 /-!
 # `open_cookie_listener` always answers
@@ -23,7 +24,8 @@ the rebuilt <SYN>, `room` of a row holding nothing yet, `seat_iss` at
 SEG.ACK-1 (no urgent data on a row that has sent nothing) and ISS + 1.
 
 `open_cookie_listener_total`: on a host with lawful storage, at mtu 0 (the
-call `take_general` makes), `open_cookie_listener` answers some host.
+call `take_general` makes; a cookie is then seated at the MTU `confirmMtu`
+names), the confirm hook answers some host.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -67,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem cookie_of_total (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arrive.Seg) (now : U64) :
     ∃ r, cookie.Tcp.cookie_of mem s ends seg now = ok r := by
-  cases sent : s.cookie_sent_at with
+  cases sent : s.cookieSentAt with
   | none => exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr (.noCookieSent sent)⟩
   | some sentAt =>
     by_cases flags : ackOnly seg = arrive.ACK
@@ -89,7 +91,7 @@ host whenever the host's storage is lawful. -/
 theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (syns : Syns) (now : U64) :
-    ∃ s3, cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
+    ∃ s3, fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
   cases key : s.cookies with
   | none => exact ⟨s, open_cookie_listener_of_run mem (.noKey key)⟩
   | some codec =>
@@ -112,7 +114,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
       cases r with
       | none => exact ⟨s, open_cookie_listener_of_run mem (.noCookie key bits read state readEnds cookie)⟩
       | some peerMss =>
-        by_cases route : deviceMss ends.network 0#u32 = 0#u64
+        by_cases route : deviceMss ends.network (confirmMtu s 0#u32) = 0#u64
         · exact ⟨s, open_cookie_listener_of_run mem
             (.noRoute key bits read state readEnds cookie route)⟩
         obtain ⟨ignored, readIgnored⟩ := TcpLayerHost.syn_ignored_at_total syns network
@@ -122,16 +124,10 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (.synIgnored key bits read state readEnds cookie route readIgnored)⟩
         obtain ⟨accepted, ⟨acc, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
             -, -, -, rbl, -⟩, -, cold, -⟩ :=
-          TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) row (some peerMss)
-            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now
-        have acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst row (some peerMss) none
-            fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now 0#u32 = ok accepted := by
-          unfold user.Conn.accept_syn at acc
-          exact acc
+            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now (confirmMtu s 0#u32)
         obtain ⟨held, heldOk, -⟩ := TcpLayerAcceptable.ok_of_spec
           (UScalar.sub_spec (x := Slice.len ((TcpLayerTopInv.bufLaw laws).view
             (cookieEdged accepted).recv_buffer.storage)) (y := (cookieEdged accepted).recv_buffer.len)
@@ -163,7 +159,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (cookieAckOwed accepted (UScalar.cast .U64 held))) start).incarnation.send.iss)
             (y := 1#u64) (by show start.val + 1 ≤ _; scalar_tac))
         exact ⟨_, open_cookie_listener_of_run mem
-          (.seated key bits read state readEnds cookie route readIgnored write acceptSyn room seatIss
+          (.seated key bits read state readEnds cookie route readIgnored write acc room seatIss
             synAckEnd)⟩
 
 end TcpLayerCookieConfirmTotal

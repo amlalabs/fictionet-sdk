@@ -317,6 +317,7 @@ theorem rel_of_slot_update_in_cs_plus
     · clock_same
       case key => exact hup.key_eq
       case cookies => exact hup.cookies
+      case cookieAckMtu => exact hup.cookie_ack_mtu
       case clock => exact hup.clock
       case clockLe => rw [hup.clock]
       case owed => exact hup.owed

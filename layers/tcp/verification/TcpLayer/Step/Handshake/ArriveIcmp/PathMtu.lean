@@ -130,7 +130,8 @@ theorem arrive_icmp_path_mtu_cong {mem : memory.Memory M Bf Rn Rw Ow}
             incarnation.send_cold := { row.send_cold with path_mss := pmss } })
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   let row' : conn.Conn Bf Rn :=
     { row with

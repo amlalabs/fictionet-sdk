@@ -186,6 +186,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   relation's cookie key, none without one (RFC 4987 3.6): only `set_cookie_key`
   writes `cookies`, and it is called once, on the new host, before any call. -/
   cookie_key_sync : s.cookies = tcpCodecs cookieKey
+  /-- The device MTU stashed for a cookie's seating is 0 between calls:
+  `Tcp::new` sets 0, and only `take_cookie_ack` writes it, around its call to
+  `take`, putting 0 back before it returns. -/
+  cookie_ack_mtu_zero : s.cookie_ack_mtu = 0#u32
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and

@@ -79,7 +79,8 @@ theorem host_send_live_refused
     (hres_err : ∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)
     (e : user.CallError) (hres : res = .Err e)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
+    (h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

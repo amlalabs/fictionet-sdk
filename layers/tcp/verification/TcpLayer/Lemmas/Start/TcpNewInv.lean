@@ -31,6 +31,7 @@ import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,7 +70,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
     TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey
         { s₀ with cookies := tcpCodecs cookieKey } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
-      s₀.cookie_sent_at = none := by
+      s₀.cookieSentAt = none := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
   let lwE := runsLaw laws
@@ -146,6 +147,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
                   exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
                 case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
                 case cookie_key_sync => rfl
+                case cookie_ack_mtu_zero => rfl
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,

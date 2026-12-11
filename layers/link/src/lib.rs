@@ -1453,7 +1453,7 @@ impl<M: Memory> Link<M> {
         Sending::Later
     }
 
-    /// The link's decision ([`Link::decide`], the one [`Layer::header`]
+    /// The link's decision (`Link::decide`, the one [`Layer::header`]
     /// answers) for an Ethernet frame carrying `request`, with the
     /// destination link address under `Now`: the fused stack plans the
     /// frame from it and writes it with [`Link::wrap_resolved`]. Remembers
@@ -2056,7 +2056,7 @@ impl<M: Memory> Layer for Link<M> {
     /// an IPv4 hop ARP cannot resolve because the interface has no IPv4
     /// address to ask from (RFC 826), or to an IPv6 hop Neighbor Discovery
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
-    /// The link's one decision, [`Link::decide`].
+    /// The link's one decision, `Link::decide`.
     #[allow(
         clippy::inline_always,
         reason = "the decision of every frame sent: part of the fused pass, not a call"

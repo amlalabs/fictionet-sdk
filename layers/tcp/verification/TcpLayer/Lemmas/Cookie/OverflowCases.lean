@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Cookie.OverflowTotal
 import TcpLayer.Lemmas.Cookie.OverflowNone
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # What `cookie_overflow` answers, for a step that found no row
 
@@ -47,7 +48,7 @@ theorem overflow_some_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b s2 : Tcp M 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.rows)
     (rows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j)
-    (cookies : a.cookies = b.cookies) (sentAt : a.cookie_sent_at = b.cookie_sent_at)
+    (cookies : a.cookies = b.cookies) (sentAt : a.cookieSentAt = b.cookieSentAt)
     (owed : a.owed = b.owed) (start : a.owed_start = b.owed_start) (len : a.owed_len = b.owed_len)
     (h : cookie.Tcp.cookie_overflow mem b network decoded seg now mtu = ok (some x, s2)) :
     ∃ s2', cookie.Tcp.cookie_overflow mem a network decoded seg now mtu = ok (some x, s2') := by

@@ -361,7 +361,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
   let clocked : Tcp M Bf Rn Rw Ow := { start with rows := first (some stepped) }
   obtain ⟨postCount, postRows⟩ := laws.rows.2.1 start.rows slot row first writeFirst stepped
   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem start clocked slot stepped := by
-    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl⟩
+    refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, postCount, ?_, ?_, rfl, rfl⟩
     · intro j different
       exact (postRows j).trans (ite_eq_right different)
     · exact (postRows slot).trans (ite_eq_left rfl)

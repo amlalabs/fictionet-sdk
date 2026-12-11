@@ -61,7 +61,7 @@ def ip.security_breaks
       let i2 ← _root_.Counted.lift (lift (UScalar.cast .U16 low))
       let i3 ← _root_.Counted.lift (lift (i1 ||| i2))
       let b1 ← ip.security_level i3
-      _root_.Counted.C.pure (¬ b1)
+      _root_.Counted.C.pure (Bool.not b1)
   else _root_.Counted.C.pure false
 
 def ip.option_breaks

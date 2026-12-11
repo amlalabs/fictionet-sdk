@@ -1,6 +1,7 @@
 import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpLayer.Lemmas.Cookie.SlotCongr
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
+import TcpLayer.Effect.Cookie.SentAt
 
 /-!
 # The confirm hook on hosts with the same rows, at any key
@@ -30,15 +31,17 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {network : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {now : U64}
     {mtu : U32}
-    (run : cookie.Tcp.open_cookie_listener mem b at_ network decoded sg syns now mtu = ok b') :
-    ∃ a', cookie.Tcp.open_cookie_listener mem a at_ network decoded sg syns now mtu = ok a' ∧
+    (run : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem b at_ network decoded sg syns now mtu = ok b') :
+    ∃ a', fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem a at_ network decoded sg syns now mtu = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   have cookies : a.cookies = b.cookies := hobs.cookies
-  have sentAt : a.cookie_sent_at = b.cookie_sent_at := hobs.cookie_sent_at
+  have sentAt : a.cookieSentAt = b.cookieSentAt := hobs.cookieSentAt
+  have cm : TcpEffect.confirmMtu a mtu = TcpEffect.confirmMtu b mtu := by
+    unfold TcpEffect.confirmMtu; rw [hobs.cookie_ack_mtu]
   have sameRow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j := hobs.row
   have quietA : TcpEffect.OpenCookieListenerRun mem a at_ network decoded sg syns now mtu a →
-      ∃ a', cookie.Tcp.open_cookie_listener mem a at_ network decoded sg syns now mtu = ok a' ∧
+      ∃ a', fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem a at_ network decoded sg syns now mtu = ok a' ∧
         TcpRowsEquiv mem a' b := fun r => ⟨a, TcpEffect.open_cookie_listener_of_run mem r, hobs⟩
   cases TcpEffect.open_cookie_listener_to_run mem run with
   | noKey key => exact quietA (.noKey (cookies.trans key))
@@ -51,10 +54,10 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
       (cookie_of_congr cookies sentAt cookie))
   | noRoute key bits slot state readEnds cookie route =>
     exact quietA (.noRoute (cookies.trans key) bits ((sameRow at_).trans slot) state readEnds
-      (cookie_of_congr cookies sentAt cookie) route)
+      (cookie_of_congr cookies sentAt cookie) (cm ▸ route))
   | synIgnored key bits slot state readEnds cookie route ignored =>
     exact quietA (.synIgnored (cookies.trans key) bits ((sameRow at_).trans slot) state readEnds
-      (cookie_of_congr cookies sentAt cookie) route ignored)
+      (cookie_of_congr cookies sentAt cookie) (cm ▸ route) ignored)
   | vacant key bits slot state readEnds cookie route admitted slotMut =>
     exfalso
     obtain ⟨o, back, read, write⟩ := laws.rows.1 b.rows at_
@@ -78,8 +81,8 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨countB, rowsB⟩ := laws.rows.2.1 b.rows at_ listener back slotMut written
     refine ⟨{ a with rows := backA (some written) },
       TcpEffect.open_cookie_listener_of_run mem (.seated (cookies.trans key) bits
-        ((sameRow at_).trans slot) state readEnds (cookie_of_congr cookies sentAt cookie) route
-        admitted writeA acceptSyn room seatIss synAckEnd),
+        ((sameRow at_).trans slot) state readEnds (cookie_of_congr cookies sentAt cookie) (cm ▸ route)
+        admitted writeA (cm ▸ acceptSyn) room seatIss synAckEnd),
       TcpLayerTopHandshakeSynRecvDue.tcpRowsEquiv_with_rows hobs
         (countA.trans (hobs.count.trans countB.symm)) fun j => ?_⟩
     rw [rowsA j, rowsB j]

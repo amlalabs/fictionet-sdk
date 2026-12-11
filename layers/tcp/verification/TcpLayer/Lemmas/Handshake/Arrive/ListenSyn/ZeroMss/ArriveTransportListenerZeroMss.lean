@@ -194,7 +194,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       rw [listen] at conflicting
       cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, -⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, ⟨-, startAckMtu⟩⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -280,6 +280,11 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       show next.cookies = host.cookies
       rw [h]
       exact tick.cookies.trans startCookies)
+    (hs'_am := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show next.cookie_ack_mtu = host.cookie_ack_mtu
+      rw [h]
+      exact tick.cookie_ack_mtu.trans startAckMtu)
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)

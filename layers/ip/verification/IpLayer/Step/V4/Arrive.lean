@@ -188,7 +188,10 @@ theorem v4_arrive_spec
               errors6 := he6x,
               outcome := Or.inr ⟨.recv4 (wire p.val) (castOf link) .none, q0, hst,
                 rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hs4x, he6x⟩⟩⟩ }⟩ }⟩
-        · refine ⟨.Done, s', {
+        · obtain ⟨ev1, hev1, hst1⟩ := htaken.step
+          obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
+            Whole.Frag4Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+          refine ⟨.Done, s', {
             run := harr_op,
             not_refused := trivial,
             limit_last := hlim',
@@ -197,13 +200,16 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               errors6 := he6x,
-              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, htaken.step,
-                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩, Or.inl ⟨rfl, rfl, ?_⟩⟩ }⟩ }⟩
+              outcome := Or.inr ⟨ev1, q1, hst1,
+                hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩, Or.inl ⟨rfl, hup1, ?_⟩⟩ }⟩ }⟩
           rcases htaken.after with ⟨hi, a1, b1⟩ | ⟨ev2, q2, hq⟩
           · exact Or.inl ⟨hi, a1.trans hs4x, b1.trans he6x⟩
           · exact Or.inr ⟨ev2, q2, hnow', hq.step, hq.below_nil, hq.above_nil, hq.up_nil, hq.down_nil,
               hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq.trans he6x⟩
-        · exact ⟨.Held, s', {
+        · obtain ⟨ev1, hev1, hst1⟩ := hheld.step
+          obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
+            Whole.Frag4Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+          exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,
             limit_last := hlim',
@@ -212,9 +218,9 @@ theorem v4_arrive_spec
               inv := hinv1,
               sent4 := hs4x,
               errors6 := he6x,
-              outcome := Or.inr ⟨.frag4 t (wire p.val) (castOf link), q1, hheld.step,
-                rfl, rfl, rfl, Or.inr ⟨rfl, hnow'⟩,
-                Or.inr (Or.inr ⟨rfl, hnow', rfl, hheld.data, hheld.sent4_eq.trans hs4x,
+              outcome := Or.inr ⟨ev1, q1, hst1,
+                hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩,
+                Or.inr (Or.inr ⟨rfl, hnow', hup1, hheld.data, hheld.sent4_eq.trans hs4x,
                   hheld.errors6_eq.trans he6x⟩)⟩ }⟩ }⟩
         · exact ⟨.Done, s', {
             run := harr_op,

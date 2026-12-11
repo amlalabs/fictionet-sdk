@@ -17,7 +17,11 @@ namespace TcpEffect
 
 /-- `Tcp::write_reset` as the translation writes it. -/
 theorem Tcp.write_reset_eq
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (out : Slice Std.U8) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (out : Slice Std.U8) :
     fictionet_layer_tcp.Tcp.write_reset memoryMemoryInst self out =
       ((do
       let (owed, self1) ← Tcp.take_owed memoryMemoryInst self
@@ -58,6 +62,7 @@ theorem Tcp.write_reset_eq
         then ok ({ self2 with cookie_sent_at := (some self2.clock) }, out1)
         else ok (self2, out1)
       else ok (self2, out1)
-      ) : Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))) := rfl
+      ) : Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
+    (Slice Std.U8))) := rfl
 
 end TcpEffect

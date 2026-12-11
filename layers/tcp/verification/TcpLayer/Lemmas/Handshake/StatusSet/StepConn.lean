@@ -315,7 +315,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
     (hretry : shape.retrans.retry_since = row.retrans.retry_since)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false

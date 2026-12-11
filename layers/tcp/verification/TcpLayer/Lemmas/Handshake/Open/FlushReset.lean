@@ -331,6 +331,9 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
             case cookieSentAt =>
               obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
               rfl
+            case cookieAckMtu =>
+              obtain ⟨_, _, _, rfl⟩ := TcpEffect.owe_with_ts_frame mem howe
+              rfl
           · clock_rest
             case clock_lt_far => rw [hfl_clk, heff]; exact hRel.clock_inv.max_call_lt_far now
             case owed_cap_pos => rw [hf_cap]; exact hRel.clock_inv.owed_cap_pos

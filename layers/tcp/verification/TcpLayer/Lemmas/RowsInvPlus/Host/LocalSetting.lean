@@ -44,7 +44,8 @@ theorem step_local_setting_bump_plus
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (hask : tcpSettingAsk setting = .setLocal)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -56,7 +57,7 @@ theorem step_local_setting_bump_plus
     rw [shape]
     exact rows.ts_offset_sync nm.row row hslot
   obtain ⟨rel, atTime, onTime, newReads, newRows, newNotBefore, newDue⟩ :=
-    TcpLayerTopHandshakeStatusSet.step_local_setting (hs'_ck := hs'_ck) now eff nm setting data row row'
+    TcpLayerTopHandshakeStatusSet.step_local_setting (hs'_ck := hs'_ck) (hs'_am := hs'_am) now eff nm setting data row row'
       H.toRel (cs := cs) ⟨reads, rows, notBefore, due⟩ heff hslot hgen hne_cl hfields
       hcnt_eq hrow_eq hwf offset hnow_ge hnow_le hask
       (by rw [shape]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)

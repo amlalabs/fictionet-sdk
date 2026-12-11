@@ -122,7 +122,7 @@ theorem timer_row_emit_plus
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨s'', out', row, row', hemit, hout'_len, hslot, hslot'', hcnt_eq, hother_eq,
     hwr, hsent, hcore, hs''_clk, hs''_key, hs''_owed, hs''_os, hs''_ol, hs''_dm, hs''_da,
-    hs''_ro, hs''_ao, _, hs''_ck, hs''_turn⟩ :=
+    hs''_ro, hs''_ao, _, hs''_ck, hs''_am, hs''_turn⟩ :=
     TcpLayerTopTimersRowEmit.emit_row_exec_spec now hd at_ out rel prep selected rel' hout
   have ⟨_, _, _, hr0_at⟩ := hslot0
   have ⟨_, _, _, hr_at⟩ := hslot

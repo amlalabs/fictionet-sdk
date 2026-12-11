@@ -32,7 +32,7 @@ def ip.route_breaks (size : Std.U8) (pointer : Std.U8) :
         else
           let b1 ← _root_.Counted.lift (core.num.U8.is_multiple_of pointer 4#u8)
           if b1
-          then _root_.Counted.C.pure (pointer > i)
+          then _root_.Counted.C.pure (decide (pointer > i))
           else _root_.Counted.C.pure true
     else _root_.Counted.C.pure true
 

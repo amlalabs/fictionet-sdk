@@ -335,7 +335,12 @@ pub struct Tcp<M: Memory> {
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
     cookies: Option<cookie::CookieCodec>,
+    /// The host clock when the last cookie SYN,ACK was written since the key
+    /// was set, if one was.
     cookie_sent_at: Option<u64>,
+    /// The device IP MTU a SYN cookie is confirmed at: zero, except while
+    /// `take_cookie_ack` takes a segment that may confirm one.
+    cookie_ack_mtu: u32,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row seated again in the same place.
@@ -670,6 +675,7 @@ impl<M: Memory> Tcp<M> {
             key,
             cookies: None,
             cookie_sent_at: None,
+            cookie_ack_mtu: 0,
             generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
@@ -1090,6 +1096,10 @@ impl<M: Memory> Tcp<M> {
     /// the header-predicted branch declines goes to the general path with
     /// that lookup (`Lookup`) and the clock already stepped, so neither is
     /// done twice.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -1097,23 +1107,6 @@ impl<M: Memory> Tcp<M> {
         bytes: &[u8],
         syns: Syns,
         now: u64,
-    ) -> Arrived {
-        self.take_unmarked_with_mtu(network, bytes, syns, now, 0)
-    }
-
-    /// As [`Tcp::take`], with the device IP MTU for a segment `take_general` takes
-    /// (zero selects the standalone MSS defaults).
-    #[allow(
-        clippy::too_many_lines,
-        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
-    )]
-    fn take_unmarked_with_mtu(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        now: u64,
-        mtu: u32,
     ) -> Arrived {
         #[cfg(test)]
         self.assert_flights();
@@ -1157,17 +1150,17 @@ impl<M: Memory> Tcp<M> {
                             syns,
                             false,
                             now,
-                            mtu,
+                            0,
                             Lookup::Found(at),
                         );
                     }
                     None => {
-                        return self.take_scanned(network, bytes, syns, now, mtu);
+                        return self.take_scanned(network, bytes, syns, now);
                     }
                 }
             }
         }
-        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Unlooked)
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Unlooked)
     }
 
     /// The header-predicted branch on the row at `at`, for a segment whose
@@ -1498,14 +1491,7 @@ impl<M: Memory> Tcp<M> {
     /// It reads the header words again from `bytes`, which `take` checked
     /// (at least 20 octets): passing them would keep them live in `take`.
     #[inline(never)]
-    fn take_scanned(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        now: u64,
-        mtu: u32,
-    ) -> Arrived {
+    fn take_scanned(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         let w0 = be32(bytes, 0);
         let source_port = (w0 >> 16) as u16;
         let destination_port = (w0 & 0xffff) as u16;
@@ -1518,15 +1504,7 @@ impl<M: Memory> Tcp<M> {
         let w4 = be32(bytes, 16);
         let header_len = data_offset * 4;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
-            return self.take_general_looked(
-                network,
-                bytes,
-                syns,
-                false,
-                now,
-                mtu,
-                Lookup::Missing,
-            );
+            return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
         };
         if let Some(taken) = self.take_fast(
             at,
@@ -1546,7 +1524,7 @@ impl<M: Memory> Tcp<M> {
             }
             return taken;
         }
-        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Found(at))
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Found(at))
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
@@ -1593,14 +1571,43 @@ impl<M: Memory> Tcp<M> {
             return self.take_with_ce(network, bytes, syns, ce, now);
         }
         if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
-            if self.cookie_sent_at.is_none() || bytes[13] & (ACK | RST) != ACK {
+            if self.cookie_sent_at.is_none() {
                 return self.take_with_ce(network, bytes, syns, ce, now);
             }
-            if !ce {
-                return self.take_unmarked_with_mtu(network, bytes, syns, now, mtu);
-            }
+            return self.take_cookie_ack(network, bytes, syns, ce, now, mtu);
         }
         self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
+    }
+
+    /// A segment without SYN once a cookie SYN,ACK has been sent. With ACK
+    /// and without RST it may confirm the cookie, which seats it at the
+    /// device MTU: `take` takes it with `mtu` in `cookie_ack_mtu`, which only
+    /// the cookie's seating reads. Every other segment is taken as without
+    /// the MTU.
+    #[allow(
+        clippy::inline_always,
+        reason = "the caller ignores what take answers, so take need not compute it"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn take_cookie_ack(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+    ) -> Arrived {
+        if mtu == 0 || bytes[13] & (ACK | RST) != ACK {
+            return self.take_with_ce(network, bytes, syns, ce, now);
+        }
+        if ce {
+            return self.take_general_with_mtu(network, bytes, syns, ce, now, mtu);
+        }
+        self.cookie_ack_mtu = mtu;
+        let arrived = self.take(network, bytes, syns, now);
+        self.cookie_ack_mtu = 0;
+        arrived
     }
 
     /// General RFC 9293 segment reception path for handshake, control,
@@ -1716,7 +1723,7 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        self.open_cookie_listener(at, network, decoded, &seg, syns, now, mtu);
+        self.confirm_cookie(at, network, decoded, &seg, syns, now, mtu);
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
         // the TIME-WAIT record ends. When no listener can take the SYN,
@@ -2820,7 +2827,7 @@ impl<M: Memory> Tcp<M> {
         &mut self.rows
     }
 
-    /// Takes the path error recorded by the last [`Tcp::report`], if any.
+    /// Takes the path error recorded by the last `Tcp::report`, if any.
     #[inline]
     #[must_use]
     pub const fn take_too_big(&mut self) -> Option<TooBig> {
@@ -3774,11 +3781,7 @@ impl<M: Memory> Tcp<M> {
                             Syns::Taken
                         };
                         let bytes = d.datagram();
-                        if mtu == 0 {
-                            let _ = self.take(&network, bytes, syns, now);
-                        } else {
-                            let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
-                        }
+                        let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
                         return Arrival::Done;
                     }
                 }

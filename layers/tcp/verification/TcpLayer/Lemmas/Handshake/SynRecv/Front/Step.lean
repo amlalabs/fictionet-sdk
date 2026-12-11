@@ -165,7 +165,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     hRel.host_queue net bytes syns ce now decoded hdec
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows' }
   have heq0 : TcpRowsEquiv mem s0 { s with clock := eff } :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl⟩
   have htk_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
       ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (arr, sf) ∧
@@ -180,7 +180,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       exact h1
   obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
-  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, -⟩ := heq0
+  obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, ⟨-, ham0⟩⟩ := heq0
   dsimp only at ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq
   have heff' : eff.val = max (callTime now) s.clock.val := by rw [heff, Nat.max_comm]
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff }) := by
@@ -366,6 +366,8 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
       generation := hgen0
       cookies0 := hck0
       cookies2 := hck0
+      cookie_ack_mtu0 := ham0
+      cookie_ack_mtu2 := ham0
       clock2 := rfl
       count2 := hcnt2
       at2 := hat2

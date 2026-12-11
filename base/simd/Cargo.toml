@@ -8,12 +8,17 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+readme = "README.md"
+keywords = ["simd", "byte-lanes", "embedded", "no-std"]
 # The Lean translation and proofs live in the repository, not in the package.
 exclude = ["verification/"]
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
 small = []
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

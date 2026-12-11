@@ -827,7 +827,9 @@ fn fragment<'a, M: Memory>(
 
 /// The slot gathering `key`'s fragments, opened with a deadline of
 /// `timeout_ms` from `now` when none is; the slots' count when there is no
-/// room, or the slot was given up.
+/// room, or the slot was given up. When every slot is in use, the
+/// incomplete datagram whose first fragment came earliest is given up to
+/// make room (`evict_for`).
 pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
     let found = gathered.find(key);
     if found < gathered.count {
@@ -836,6 +838,25 @@ pub fn slot_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout
         }
         return found;
     }
+    let at = gathered.open(*key, now, timeout_ms);
+    if at < gathered.count {
+        return at;
+    }
+    evict_for(gathered, key, now, timeout_ms)
+}
+
+/// Every slot is in use: the slot of the incomplete datagram whose first
+/// fragment came earliest (`oldest`) is given up and opened for `key`; the
+/// slots' count when no slot can be given up. Kept out of line: the common
+/// path of `slot_for` stays as short as before.
+#[cold]
+#[inline(never)]
+fn evict_for<M: Memory>(gathered: &mut Reasm<M>, key: &Key, now: u64, timeout_ms: u64) -> usize {
+    let oldest = gathered.oldest();
+    if oldest == gathered.count {
+        return gathered.count;
+    }
+    gathered.free(oldest);
     gathered.open(*key, now, timeout_ms)
 }
 

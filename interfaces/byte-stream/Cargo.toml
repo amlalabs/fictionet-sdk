@@ -8,8 +8,13 @@ license.workspace = true
 publish = true
 repository.workspace = true
 homepage.workspace = true
+readme = "README.md"
+keywords = ["byte-stream", "networking", "interface", "transport"]
 # The Lean translation and proofs live in the repository, not in the package.
 exclude = ["verification/"]
+
+[package.metadata.docs.rs]
+all-features = true
 
 [lints]
 workspace = true

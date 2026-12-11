@@ -41,6 +41,12 @@ theorem take_owed_cookies {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
   iterate 6 obtain ⟨_, -, h⟩ := bind_ok_inv h
   split at h <;> (obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)) <;> rfl
 
+theorem take_owed_cookie_ack_mtu {s s' : Tcp M Bf Rn Rw Ow} {o : Owed}
+    (h : Tcp.take_owed mem s = ok (o, s')) : s'.cookie_ack_mtu = s.cookie_ack_mtu := by
+  simp only [TcpEffect.Tcp.take_owed_eq] at h
+  iterate 6 obtain ⟨_, -, h⟩ := bind_ok_inv h
+  split at h <;> (obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj h)) <;> rfl
+
 theorem write_reset_generation {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
     (h : Tcp.write_reset mem s out = ok (s', out')) : s'.generation = s.generation := by
   obtain ⟨_, s1, h1, hs⟩ := TcpEffect.write_reset_frame h
@@ -51,6 +57,12 @@ theorem write_reset_cookies {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
     (h : Tcp.write_reset mem s out = ok (s', out')) : s'.cookies = s.cookies := by
   obtain ⟨_, s1, h1, hs⟩ := TcpEffect.write_reset_frame h
   have g := take_owed_cookies h1
+  rcases hs with rfl | rfl <;> exact g
+
+theorem write_reset_cookie_ack_mtu {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
+    (h : Tcp.write_reset mem s out = ok (s', out')) : s'.cookie_ack_mtu = s.cookie_ack_mtu := by
+  obtain ⟨_, s1, h1, hs⟩ := TcpEffect.write_reset_frame h
+  have g := take_owed_cookie_ack_mtu h1
   rcases hs with rfl | rfl <;> exact g
 
 theorem write_chosen_generation {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {out out' : Slice U8}

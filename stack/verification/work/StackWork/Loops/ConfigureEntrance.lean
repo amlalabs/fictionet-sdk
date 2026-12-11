@@ -1,0 +1,184 @@
+import StackWork.Loops.ConfiguredWithdraw
+import StackWork.Loops.ConfiguredFourWork
+import StackWork.Loops.ConfigureSixEntrance
+import StackWork.Loops.RouteWork
+import StackProofs.Effect.AddressCount
+import StackProofs.Top.Driven.Call
+import IpWork.Configured
+import IpWork.AddrsValid
+
+/-! # Work composition of stack address and route configuration -/
+
+open Aeneas Aeneas.Std Result Counted
+open LinkLayerState
+set_option autoImplicit false
+
+namespace fictionet_stack.Counted
+
+private abbrev ipMem :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+
+private noncomputable def deadlineWork : Nat :=
+  1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
+    8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
+      fictionet_layer_link.Counted.Link.ready_at.cost))
+
+private noncomputable def ipv4RoundWork : Nat :=
+  1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (8 + deadlineWork)
+
+private theorem address_count_le (input output : Usize) (cost : Nat)
+    (run : (address_count input).run = ok (output, cost)) : output.val ≤ 8 := by
+  have native := (address_count.erase input output).mpr ⟨cost, run⟩
+  rw [StackEffect.address_count_val native]
+  omega
+
+private theorem prefix_le {α : Type} (array : Array α 8#usize)
+    (limit : Usize) (rows : Slice α) (held : limit.val ≤ 8)
+    (run : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice α)) array { «end» := limit } = ok rows) :
+    (Slice.len rows).val ≤ 8 := by
+  change core.slice.index.SliceIndexRangeToUsizeSlice.index
+    { «end» := limit } array.to_slice = ok rows at run
+  have spec := core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+    { «end» := limit } array.to_slice (by
+      simp only [Slice.length, Array.val_to_slice, array.property]
+      scalar_tac)
+  obtain ⟨out, read, _, len⟩ := Library.ok_of_spec spec
+  rw [read] at run
+  have eq := Library.ok_inj run
+  subst rows
+  simpa only [Slice.len_val, len] using held
+
+theorem configured_address_validation_work
+    (a : Slice fictionet_layer_ip.Cidr4) (b : Slice fictionet_layer_ip.Cidr6)
+    (ha : (Slice.len a).val ≤ 8) (hb : (Slice.len b).val ≤ 8) :
+    Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) 153 := by
+  apply (fictionet_layer_ip.Counted.Ip.addrs_valid.work ipMem a b).mono
+  have four : ((Slice.len a).val - (0#usize).val) * (2 + (Slice.len a).val * 2) ≤
+      8 * (2 + 8 * 2) := by
+    apply Nat.mul_le_mul <;> omega
+  omega
+
+theorem Stack.configure_work (self : Stack)
+    (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
+    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
+    (V B R Q I C D : Nat)
+    (validCost : ∀ a b, (Slice.len a).val ≤ 8 → (Slice.len b).val ≤ 8 →
+      Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) V)
+    (broadcastCost : ∀ link rows, Bounded
+      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
+    (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request Mem link self.last_now
+        (.Install address false none none)) R)
+    (withdrawCost : ∀ link limit, limit.val ≤ 8 →
+      Bounded (Stack.configure_loop3 addrs6 self.last_now limit link 0#usize) Q)
+    (configuredCost : ∀ ip, Bounded (fictionet_layer_ip.Counted.Ip.configured ipMem ip) I)
+    (configureSixCost : ∀ s, s.addrs6_len.val ≤ 8 → Bounded (Stack.configure6 s) C)
+    (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
+    Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
+      (1 + (address_count.cost + (address_count.cost +
+        (V + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
+        (8 * ipv4RoundWork + (B + (8 * (1 + R) + (Q + (51 + (I + (C + (D +
+        Stack.sync_link_due.cost))))))))))))) := by
+  unfold Stack.configure
+  apply Bounded.bind_tick
+  apply Bounded.bind_dep (address_count.bounded len4)
+  intro count4 c4 read4
+  have h4 := address_count_le len4 count4 c4 read4
+  apply Bounded.bind_dep (address_count.bounded len6)
+  intro count6 c6 read6
+  have h6 := address_count_le len6 count6 c6 read6
+  have first := Stack.configure_ipv4_withdraw_work self.link
+  change Bounded _ (self.link.addresses_len.val * (1 + (13 + deadlineWork))) at first
+  have second : ∀ host link broadcasts count, Bounded
+      (Stack.configure_loop1 addrs4 count4 host link broadcasts count 0#usize)
+        (8 * ipv4RoundWork) := by
+    intro host link broadcasts count
+    apply (Stack.configure_loop1_fixed_work addrs4 count4 host link broadcasts count 0#usize).mono
+    change (count4.val - (0#usize).val) * ipv4RoundWork ≤ 8 * ipv4RoundWork
+    exact Nat.mul_le_mul_right _ (by omega)
+  have third : ∀ link, Bounded (Stack.configure_loop2 addrs6 self.last_now count6 link 0#usize)
+      (8 * (1 + R)) := by
+    intro link
+    apply (Stack.configure_loop2_work addrs6 self.last_now count6 link 0#usize R requestCost).mono
+    exact Nat.mul_le_mul_right _ (by omega)
+  apply Bounded.bind_lift
+  intro rows4 readRows4
+  apply Bounded.bind_lift
+  intro rows6 readRows6
+  apply Bounded.bind (validCost rows4 rows6
+    (prefix_le addrs4 count4 rows4 h4 readRows4) (prefix_le addrs6 count6 rows6 h6 readRows6))
+  intro accepted
+  bound_ite
+  · apply Bounded.bind first
+    rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
+      a5, i10, i11, i12, i13, i14, i15, w, w1, w2⟩
+    apply Bounded.bind (second _ _ _ _)
+    rintro ⟨host, link, broadcasts, count⟩
+    apply Bounded.bind_lift
+    intro broadcastRows _
+    apply Bounded.bind (broadcastCost link broadcastRows)
+    intro link1
+    apply Bounded.bind (third link1)
+    intro link2
+    apply Bounded.bind (withdrawCost link2 count6 h6)
+    rintro ⟨m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
+      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, a13,
+      e, i34, i35, w3, w4, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
+      i44, w5, w6, w7⟩
+    apply Bounded.bind (install_routes_work _ routing)
+    intro host1
+    apply Bounded.bind (configuredCost _)
+    intro ip
+    apply Bounded.bind (configureSixCost _ h6)
+    intro configured
+    apply Bounded.bind (Bounded.ite_same (fun _ => drainCost configured)
+      (fun _ => Bounded.pure_le configured D))
+    intro drained
+    apply Bounded.bind (K₂ := 0) (Stack.sync_link_due.bounded drained)
+    intro final
+    exact Bounded.pure _
+  · exact Bounded.pure_le _ _
+
+private noncomputable def configuredIpWork : Nat :=
+  3 + 61 + 2 * fictionet_layer_ip.Counted.payload_limits.cost + fictionet_layer_ip.Counted.Host.mtu6.cost
+
+theorem configured_ip_work (ip : StackDriven.IpState) :
+    Bounded (fictionet_layer_ip.Counted.Ip.configured ipMem ip) configuredIpWork := by
+  unfold configuredIpWork
+  apply fictionet_layer_ip.Counted.Ip.configured.work (n := 61)
+  intro rows back read
+  change Array.Insts.CoreConvertAsMutSlice.as_mut ip.host.pmtu4 = ok (rows, back) at read
+  rw [array_as_mut_eq] at read
+  have eq := (Library.ok_pair_inj read).1
+  subst rows
+  simp only [Slice.len_val, Slice.length, Array.val_to_slice, ip.host.pmtu4.property]
+  scalar_tac
+
+theorem Stack.configure_fixed_work (self : Stack)
+    (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
+    (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
+    (B R Q X D : Nat)
+    (broadcastCost : ∀ link rows, Bounded
+      (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
+    (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
+      (fictionet_layer_link.Counted.discovery.Link.request Mem link self.last_now
+        (.Install address false none none)) R)
+    (withdrawCost : ∀ link limit, limit.val ≤ 8 →
+      Bounded (Stack.configure_loop3 addrs6 self.last_now limit link 0#usize) Q)
+    (revalidateCost : ∀ host : AddressHost, ∀ now, Bounded
+      (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host now) X)
+    (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
+    Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
+      (1 + (address_count.cost + (address_count.cost +
+        (153 + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
+        (8 * ipv4RoundWork + (B + (8 * (1 + R) + (Q + (51 + (configuredIpWork +
+        ((40 + 8 * 15 + 38 + X) + (D + Stack.sync_link_due.cost))))))))))))) := by
+  apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153 B R Q
+    configuredIpWork (40 + 8 * 15 + 38 + X) D configured_address_validation_work broadcastCost requestCost withdrawCost
+    configured_ip_work ?_ drainCost
+  intro s held
+  apply (Stack.configure6_configured_router_work s X (fun host => revalidateCost host s.last_now)).mono
+  omega
+
+end fictionet_stack.Counted
