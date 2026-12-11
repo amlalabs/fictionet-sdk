@@ -177,7 +177,14 @@ partial def isScalarCmp (ty : Expr) : MetaM Bool := do
 /-- Simplify the arithmetic hypotheses and the goal (projections of the
 records the run built), then `omega` (or `scalar_tac`, which also reads the
 machine integers' literals and bounds). -/
-def omegaGoal (g : MVarId) : TacticM Bool := do
+def omegaGoal (g0 : MVarId) : TacticM Bool := do
+  -- On failure the goal is left as it was: the steps below assign `g0` (to
+  -- its simplified, cleared copy), and a caller keeps `g0` as a goal left.
+  let s ← saveState
+  let ok ← omegaGoalCore g0
+  unless ok do s.restore
+  return ok
+where omegaGoalCore (g : MVarId) : TacticM Bool := do
   let g ← g.withContext do
     let mut g := g
     let mut keep : Array (FVarId × Expr) := #[]
