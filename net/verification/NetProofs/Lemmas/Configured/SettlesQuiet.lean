@@ -1,5 +1,10 @@
 import NetProofs.Lemmas.Configured.LinkCalls
-import NetProofs.Lemmas.TopCore
+import NetProofs.Lemmas.Configured.LinkInitialFields
+import LinkLayer.Step.BareIp
+import LinkLayer.Effect.New
+import LinkLayer.Effect.NdNew
+import Library
+import FictionetStack.Groups.Stack
 import LinkLayer.Effect.Address4
 import LinkLayer.Effect.Discovery.RequestKeeps
 import LinkLayer.Step.Driven.Broadcasts.Native
