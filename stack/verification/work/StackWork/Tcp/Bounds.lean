@@ -16,14 +16,39 @@ per octet copied. -/
 
 namespace StackWork.Tcp
 
+/-! ## Arrive-row lane -/
+
+/-- One row step of an arrival (`arrive_row_with`, `arrive_row_with_mtu`) on a
+row of `R` scoreboard places, `E` early-run places, `F` flight places and
+send and receive buffers of `S` and `V` octets, for a segment of `L` octets.
+A stand-in of the form `work_counts/arrive_row.rs` checks, until the
+arrive-row lane's definition lands. -/
+def arriveRowBound (R E F _S _V L : Nat) : Nat :=
+  1000000 + 1000 * E + 1000 * R + 1000 * F + 1000 * L + 100 * E * L
+
 /-! ## Arrive-host lane -/
 
-/-- `arrive`: the segment decoded (`L` octets), its row found (three scans of the `n` rows), the
-row-level steps (`K` each, four at most); an ICMP error: a scan, the flight's `F` groups. -/
-def arriveBound (n F L K : Nat) : Nat := 20 * n + 12 * L + 4 * K + 18 * F + 4000
+/-- SND.UNA's advance on a row (`arrive.Conn.advance_una`): walks of its `R`
+scoreboard runs and its `F` flight groups. -/
+def advanceUnaBound (R F : Nat) : Nat := 323 + 29 * R + 3 * F
 
-/-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive open. -/
-def arriveWithMtuBound (n F L K : Nat) : Nat := 20 * n + 12 * L + 4 * K + 18 * F + 4000
+/-- Each row-level step of an arrival: the row step (`arriveRowBound`),
+SND.UNA's advance on the header-predicted path (`advanceUnaBound`), and a SYN
+cookie's accept and ISS seat (at most `200`). -/
+def arriveRowStepsBound (R E F S V L : Nat) : Nat :=
+  arriveRowBound R E F S V L + advanceUnaBound R F + 200
+
+/-- `arrive`: the segment decoded and checked (its `L` octets), its row found
+(scans of the `n` rows), at most four row-level steps (`arriveRowStepsBound`);
+an ICMP error: a scan, the flight's `F` groups. -/
+def arriveBound (n R E F S V L : Nat) : Nat :=
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 4000
+
+/-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive
+open and a cookie's seat. -/
+def arriveWithMtuBound (n R E F S V L : Nat) : Nat :=
+  20 * n + 12 * L + 4 * arriveRowStepsBound R E F S V L + 18 * F + 4000
+
 /-! ## Plan lane -/
 
 /-- The calls that do nothing but answer: `header`, `want`, `wrap`, `release`,

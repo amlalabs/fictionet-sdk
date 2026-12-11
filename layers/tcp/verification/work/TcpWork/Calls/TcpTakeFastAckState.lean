@@ -29,6 +29,7 @@ theorem Tcp.take_fast_ack_state.work {M Bf Rn Rw Ow : Type}
   bound_walk
   all_goals (try held_forward [r_row])
   all_goals (try held_close rw)
+  all_goals (try (refine rw.ack_ite_parts (by assumption) ?_ rfl rfl rfl rfl rfl; held_close rw))
   bound_prep
   all_goals scalar_tac
 

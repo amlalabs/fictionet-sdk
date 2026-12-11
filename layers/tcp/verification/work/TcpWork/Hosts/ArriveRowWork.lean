@@ -5,6 +5,7 @@ import FictionetLayerTcpCounted.user_Conn_seat_iss
 import FictionetLayerTcpCounted.output_Conn_backoff_waiting_first
 import FictionetLayerTcpCounted.conn_Conn_end_time_wait
 import FictionetLayerTcpCounted.Match
+import FictionetLayerTcpCounted.arrive_Conn_ack_of_syn
 import CoreProofs.Lemmas.CountedBound
 
 /-! # The row-level work an arrival takes as given
@@ -15,8 +16,9 @@ for a SYN cookie's completing ACK the listener's accept and ISS seat. Their
 work is the arrive-row and calls lanes'; here it is a premise, each bounded by
 `K` on a row satisfying `P`, the row step's for a segment of at most `L`
 octets. `P` reads only a row's tables (`parts`), and the
-row-level steps an arrival runs before the row step (the tick, the end of
-TIME-WAIT, the accept and the seat, as the translation runs them) keep it.
+row-level steps an arrival runs before the row step or SND.UNA's advance
+(the tick, the end of TIME-WAIT, the accept and the seat, the ACK of our SYN,
+as the translation runs them) keep it.
 The flight of a row satisfying `P` has at most `F` groups. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -74,5 +76,9 @@ structure ArriveRowWork (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row iss = ok row' → P row'
+  ack_keeps : ∀ row seg_seq window ack row', P row → fictionet_layer_tcp.arrive.Conn.ack_of_syn
+        mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+        row seg_seq window ack = ok row' → P row'
 
 end fictionet_layer_tcp.Counted
