@@ -1,5 +1,6 @@
 import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASlic_574c2b8d3bf1093c
 import TcpLayer.Effect.Tcp.ArriveSlow
+import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Result.BindCongrOk
 
 /-! # `Tcp::arrive`, the one place proofs read it
@@ -98,7 +99,7 @@ theorem Tcp.takes_arrive_eq
         ok (fictionet_core.layer.Arrival.Done, self1)
       ) : Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError) (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive Tcp.arrive_with_mtu
-  simp only [↓reduceIte]
+  simp only [TcpEffect.Tcp.take_with_mtu_zero_unmarked]
   cases below with
   | ProbeDue _ _ =>
     simp only [Tcp.arrive_slow_eq]

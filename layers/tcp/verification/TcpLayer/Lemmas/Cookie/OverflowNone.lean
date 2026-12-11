@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Cookie.SlotCongr
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # `cookie_overflow` answering nothing, on hosts that read the same
 
@@ -29,7 +30,7 @@ theorem overflow_none_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.rows)
     (rows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j)
-    (cookies : a.cookies = b.cookies) (sentAt : a.cookie_sent_at = b.cookie_sent_at)
+    (cookies : a.cookies = b.cookies) (sentAt : a.cookieSentAt = b.cookieSentAt)
     (h : cookie.Tcp.cookie_overflow mem b network decoded seg now mtu = ok (none, b)) :
     cookie.Tcp.cookie_overflow mem a network decoded seg now mtu = ok (none, a) := by
   refine (TcpEffect.Cookie.cookie_overflow_effect mem a network decoded seg now mtu _).mpr ?_
@@ -82,7 +83,7 @@ theorem overflowNone_of_one {mem : memory.Memory M Bf Rn Rw Ow} {s s0 : Tcp M Bf
   exact overflow_none_congr (heq'.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.1.symm)
     (fun j => (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm)
     (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm)
-    (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.symm) h
+    (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm) h
 
 /-- The clocked host of a call that found no row with the owed ring full:
 `cookie_overflow` answers nothing, or `Untaken` at a cookie (the ring full)

@@ -21,7 +21,6 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to
-public import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 public import FictionetLayerTcp.Groups.ce_of
 @[expose] public section
@@ -184,19 +183,11 @@ def Tcp.arrive_with_mtu
             let bytes ←
               fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
                 { d with link := lc }
-            if mtu = 0#u32
-            then
-              let (_, self1) ←
-                Tcp.take memoryMemoryInst self
-                  (fictionet_proto_tcp.segment.Network.V4 source destination)
-                  bytes syns now
-              ok (fictionet_core.layer.Arrival.Done, self1)
-            else
-              let (_, self1) ←
-                Tcp.take_with_mtu memoryMemoryInst self
-                  (fictionet_proto_tcp.segment.Network.V4 source destination)
-                  bytes syns false now mtu
-              ok (fictionet_core.layer.Arrival.Done, self1)
+            let (_, self1) ←
+              Tcp.take_with_mtu memoryMemoryInst self
+                (fictionet_proto_tcp.segment.Network.V4 source destination)
+                bytes syns false now mtu
+            ok (fictionet_core.layer.Arrival.Done, self1)
         else
           Tcp.arrive_slow memoryMemoryInst self now
             (fictionet_interface_datagrams.Up.Upward

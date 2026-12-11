@@ -302,7 +302,7 @@ theorem finish_open_due_listener_accept_plus
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens, usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -425,7 +425,7 @@ theorem finish_open_due_listener_accept_plus
     rw [hkeyB]
     exact (listener_row_reads bR bM eR eM row1 after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar (Nat.le_refl _)).trans listened
-  have quietB : cookie.Tcp.open_cookie_listener mem base2_ticked index net decoded seg sy clock 0#u32 =
+  have quietB : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem base2_ticked index net decoded seg sy clock 0#u32 =
       ok base2_ticked :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrowT
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
@@ -446,8 +446,8 @@ theorem finish_open_due_listener_accept_plus
     · have h1 := obsBase2.1
       dsimp only [sg2, base2_ticked, final]
       cases base2; cases after
-      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18
-      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18; rfl
+      injection h1 with _ e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18 e19
+      subst e2 e3 e4 e5 e6 e7 e8 e9 e10 e11 e12 e13 e14 e15 e16 e17 e18 e19; rfl
     · by_cases hj : j = index
       · subst hj
         rw [show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sg2.rows j = ok (some stamped) by

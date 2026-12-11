@@ -4,6 +4,7 @@ import TcpLayer.Effect.Cookie.CookieOf
 import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpProtoSpec.Cookie
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # When `cookie_overflow` answers what (RFC 4987 §3.6)
 
@@ -113,7 +114,7 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
     {seg : arrive.Seg} {now : U64} {r : Option U16}
     (run : cookie.Tcp.cookie_of mem s ends seg now = ok r) :
     r.isSome = true ↔
-      ∃ sentAt, s.cookie_sent_at = some sentAt ∧
+      ∃ sentAt, s.cookieSentAt = some sentAt ∧
         core.num.U64.saturating_sub now sentAt < 120000#u64 ∧
         seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK ∧
         ∃ mss, cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
@@ -121,14 +122,14 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
   cases (cookie_of_effect mem s ends seg now r).mp run with
   | noCookieSent never =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
-    intro t h; rw [never] at h; cases h
+    intro t h; rw [show s.cookieSentAt = none from never] at h; cases h
   | wrongFlags sent flags =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro t _ _ h; exact absurd h flags
   | tooOld sent flags old =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro t h fresh
-    rw [sent] at h
+    rw [show s.cookieSentAt = some _ from sent] at h
     obtain rfl := Option.some.inj h
     simp only [cookieAge, UScalar.le_equiv] at old
     simp only [UScalar.lt_equiv] at fresh

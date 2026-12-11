@@ -5,6 +5,7 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.syn_source_unspecified
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

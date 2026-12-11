@@ -399,6 +399,10 @@ theorem listen_tick_records
             obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
             show final.cookies = after.cookies
             rw [h])
+          (hs'_am := by
+            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+            show final.cookie_ack_mtu = after.cookie_ack_mtu
+            rw [h])
           eff eff ev he arriving reply replyBytes item hRel_after effective
           rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ h0 => by simp [ev] at h0)
@@ -634,6 +638,10 @@ theorem listen_tick_records
             (hs'_ck := by
               obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
               show final.cookies = after.cookies
+              rw [h])
+            (hs'_am := by
+              obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+              show final.cookie_ack_mtu = after.cookie_ack_mtu
               rw [h])
             eff eff ev he arriving reply replyBytes item hRel_after effective
             rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)

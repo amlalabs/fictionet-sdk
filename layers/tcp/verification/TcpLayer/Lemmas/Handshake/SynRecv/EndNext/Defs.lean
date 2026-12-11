@@ -97,6 +97,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   slot : SlotSome mem s at_ row
   host_generation : s'.generation = s.generation := by first | rfl | assumption
   host_cookies : s'.cookies = s.cookies := by first | rfl | assumption
+  host_cookie_ack_mtu : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption
   syn_recv : row.state = .SynReceived
   cs_nm : cs (slotRecordId at_ row) = init ++ [inc]
   match0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc

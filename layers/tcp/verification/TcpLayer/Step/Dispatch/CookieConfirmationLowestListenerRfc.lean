@@ -76,7 +76,8 @@ ends `ends`) that `Lookup.Dispatch` gives to the row `r` in LISTEN at `i`,
 with no row below `i` in LISTEN awaiting it, is looked up to row `i`
 (`Tcp.find_for`); and when it is a cookie confirmation on a host with a key
 (an <ACK> without SYN or RST that `cookie_of` reads a cookie from, over a
-route with room for a segment, whose rebuilt <SYN> TCP would not ignore at
+route with room for a segment at the device MTU it is seated at: `mtu`, or
+with none the MTU `take_cookie_ack` stashed in `cookie_ack_mtu`, whose rebuilt <SYN> TCP would not ignore at
 IP's verdicts `syns`: RFC 9293 §3.9.2.3, MUST-57 and MUST-63),
 `open_cookie_listener` on that row seats it
 there: the row `r` accepts the rebuilt <SYN> with the cookie's MSS, announces
@@ -105,9 +106,10 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
       s.cookies = some codec →
       sg.flags &&& ((arrive.SYN ||| arrive.ACK) ||| arrive.RST) = arrive.ACK →
       cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss) →
-      conn.device_mss ends.network mtu = ok route → route ≠ 0#u64 →
+      conn.device_mss ends.network (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok route →
+      route ≠ 0#u64 →
       syn_ignored_at syns net = ok false →
-      cookie.Tcp.open_cookie_listener mem s i net decoded sg syns now mtu = ok s' →
+      fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s i net decoded sg syns now mtu = ok s' →
       ∃ (back : Option (conn.Conn Bf Rn) → Rw) (accepted : conn.Conn Bf Rn) (ackOwed : Bool)
         (seatedRow : conn.Conn Bf Rn) (sent : U64),
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
@@ -123,7 +125,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
             urgent := 0#u16,
             «at» := 0#usize,
             text := 0#usize,
-            stamps := none } ends now mtu = ok accepted ∧
+            stamps := none } ends now (if mtu = 0#u32 then s.cookie_ack_mtu else mtu) = ok accepted ∧
         user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -178,6 +178,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨r, bs, ?_⟩
   obtain ⟨hRel', hAt, hOT, hreads', hrows', hnb', hdue'⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with (s' := s2b) (xs := xs)
+    (hs'_am := by show s2.cookie_ack_mtu = s.cookie_ack_mtu; rw [hshape]; exact hcsa0.2)
     now eff ev he arr r bs item hRel heff rfl (fun _ _ hc => by simp [he] at hc) rfl rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)
     (fun cs hreads hrows => by
@@ -208,7 +209,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
       fun j => by
         show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
         rw [hshape]; exact hrow0 j,
-      rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl⟩
   obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := tcpTopRel_of_rowsEquiv_with heq2 hRel' hrows' hnb' hdue'
   exact ⟨⟨hRel2, heq2.2.2.2.2.2.2.2.2.2.2.2.2.1, heq2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hreads', hrows2, hnb2,
     hdue2⟩, hAt, hOT⟩

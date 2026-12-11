@@ -159,6 +159,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption)
     (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
@@ -185,7 +186,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
-      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
+      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hlport := hlport) (hflight := hflight)
   exact ⟨rel, atTime, onTime⟩
 
 end TcpLayerTopDataArriveRfcCore

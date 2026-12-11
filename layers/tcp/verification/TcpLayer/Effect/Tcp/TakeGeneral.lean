@@ -3,6 +3,7 @@ import FictionetLayerTcp
 import TcpLayer.Effect.Result.BindCongrOk
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
+import TcpLayer.Effect.Cookie.OpenCookieListener
 
 /-! # `Tcp::take_general`, the one place proofs read it
 
@@ -13,7 +14,8 @@ With no row, a port kept by SYN cookies answers first (`cookie_overflow`: a
 cookie SYN,ACK queued, a confirmation held, or the owed ring full); when that
 gives no answer the segment is `Untaken` or owed a reset. With a row, a cookie
 confirmation for a listening row is seated on it first
-(`open_cookie_listener`); then the call
+(`cookie.Tcp.confirm_cookie`: `open_cookie_listener` when the host has a key and
+the segment is an ACK without SYN or RST); then the call
 checks for a TIME-WAIT hand-off to a listener (`time_wait_handoff`), refuses
 the segment when the reset ring is full and the target row (or listener SYN)
 would owe a reset, closes a handing-off TIME-WAIT row (`end_time_wait`), then
@@ -219,7 +221,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
   | row {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-      (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
+      (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at_ network bytes decoded sg ce eff r s') :
       Found s1 network bytes decoded sg syns ce eff look r s'
   | gone {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
@@ -263,7 +265,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
-      (confirm : cookie.Tcp.open_cookie_listener mem s2 at2 network decoded sg syns eff 0#u32 = ok s3)
+      (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at2 network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at2 network bytes decoded sg ce eff r s') :
       Found s1 network bytes decoded sg syns ce eff look r s'
 
@@ -910,7 +912,7 @@ theorem take_general_of_live_row {s clocked ticked confirmed final : Tcp M Bf Rn
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some at_))
     (tick : Tcp.tick_row_for_take mem clocked at_ clock = ok (false, ticked))
-    (confirm : cookie.Tcp.open_cookie_listener mem ticked at_ net decoded seg syns clock 0#u32 =
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked at_ net decoded seg syns clock 0#u32 =
       ok confirmed)
     (atRow : AtRow mem confirmed at_ net bytes decoded seg ce clock answer final) :
     Tcp.take_general mem s net bytes syns ce now = ok (answer, final) :=
@@ -1034,7 +1036,7 @@ local macro "row_eq_tail" : tactic => `(tactic| (
 
 /-- A take without TIME-WAIT hand-off whose found row stays after its tick and
 takes the segment (no reset refused) on the host `s3` that
-`open_cookie_listener` left: the whole result, failures included, is the row
+`cookie.Tcp.confirm_cookie` left: the whole result, failures included, is the row
 written back, its report flag raised, then its reply owed. -/
 theorem take_general_row_eq
     (s s1 s2 s3 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
@@ -1050,7 +1052,7 @@ theorem take_general_row_eq
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
     (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
       decoded.fields.destination_port sg decoded.options.mss 0#u32 =
         ok (twOffers, none))

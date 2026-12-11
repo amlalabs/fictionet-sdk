@@ -87,7 +87,8 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
@@ -95,7 +96,7 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) :=
-  arrive_toListen_listen_step_rel_cm (hs'_ck := hs'_ck) rs hrel hR hRows hNB hDue hslot hst hop hcs_nm hm hact hxt hb
+  arrive_toListen_listen_step_rel_cm (hs'_ck := hs'_ck) (hs'_am := hs'_am) rs hrel hR hRows hNB hDue hslot hst hop hcs_nm hm hact hxt hb
     hfits hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)

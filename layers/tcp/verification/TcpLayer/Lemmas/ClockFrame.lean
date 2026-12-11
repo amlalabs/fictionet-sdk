@@ -16,11 +16,12 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # The frame of `ClockInv`
 
 `ClockInv` reads the host's key, call log, clock, owed ring, turn, row table
-and deferred mark. `ClockPart` names those parts and `ClockPart.Same` says a
+deferred mark, cookie codec and the stashed cookie MTU. `ClockPart` names those parts and `ClockPart.Same` says a
 step keeps one; `ClockFld.reads` lists the parts each field of `ClockInv`
 reads. `ClockInv.frame` then gives the invariant after a step from the one
 before it, the parts the step keeps, and a proof of only the fields that read
@@ -46,7 +47,7 @@ variable {cookieKey : Option TcpCookieKey}
 read by the fields that only bound something by the clock. -/
 inductive ClockPart where
   | key | log | clock | clockLe | owed | owedLen | owedStart | turn | count | rows
-  | deferredMask | deferredAt | cookies | cookieSentAt
+  | deferredMask | deferredAt | cookies | cookieSentAt | cookieAckMtu
   deriving DecidableEq
 
 /-- The fields of `ClockInv`. -/
@@ -54,7 +55,7 @@ inductive ClockFld where
   | key_eq | non_decreasing | clock_eq | host_time_le
   | owed_cap_pos | owed_cap_ok | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
-  | clock_lt_far | cookie_key_sync
+  | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero
   deriving DecidableEq
 
 section
@@ -79,7 +80,8 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
   | .deferredMask => s'.deferred_mask = s.deferred_mask
   | .deferredAt => s'.deferred_at = s.deferred_at
   | .cookies => s'.cookies = s.cookies
-  | .cookieSentAt => s'.cookie_sent_at = s.cookie_sent_at
+  | .cookieSentAt => s'.cookieSentAt = s.cookieSentAt
+  | .cookieAckMtu => s'.cookie_ack_mtu = s.cookie_ack_mtu
 
 /-- The parts field `f` reads. -/
 def ClockFld.reads : ClockFld → List ClockPart
@@ -95,6 +97,7 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .row_now_le | .row_ecn_hold_clock | .row_fresh_isn => [.rows, .clockLe]
   | .clock_lt_far => [.clock]
   | .cookie_key_sync => [.cookies]
+  | .cookie_ack_mtu_zero => [.cookieAckMtu]
 
 variable (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   (cookieKey : Option TcpCookieKey)
@@ -117,6 +120,7 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .row_fresh_isn => ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
   | .clock_lt_far => s.clock.val < seq.FAR.val
   | .cookie_key_sync => s.cookies = tcpCodecs cookieKey
+  | .cookie_ack_mtu_zero => s.cookie_ack_mtu = 0#u32
 
 end
 
@@ -148,6 +152,7 @@ theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey s l) :
   | .row_fresh_isn => h.row_fresh_isn
   | .clock_lt_far => h.clock_lt_far
   | .cookie_key_sync => h.cookie_key_sync
+  | .cookie_ack_mtu_zero => h.cookie_ack_mtu_zero
 
 theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey s l) :
     ClockInv mem laws receiveBytes key cookieKey s l where
@@ -166,6 +171,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes k
   row_fresh_isn := h .row_fresh_isn
   clock_lt_far := h .clock_lt_far
   cookie_key_sync := h .cookie_key_sync
+  cookie_ack_mtu_zero := h .cookie_ack_mtu_zero
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s' l')
@@ -199,6 +205,7 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
   case row_fresh_isn => exact fun i row hslot => (h i row (slots hs.1 hslot)).clock_mono hs.2
   case clock_lt_far => rw [hs]; exact h
   case cookie_key_sync => rw [hs]; exact h
+  case cookie_ack_mtu_zero => rw [hs]; exact h
 
 /-- The frame theorem: a step that changes only the parts in `changed` keeps
 every field of `ClockInv` that reads none of them; the step proves the

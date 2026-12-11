@@ -119,6 +119,7 @@ def Tcp.new
               key,
               cookies := none,
               cookie_sent_at := none,
+              cookie_ack_mtu := 0#u32,
               generation := 0#u64,
               turn := 0#usize,
               prepared := Prepared.Nothing,
