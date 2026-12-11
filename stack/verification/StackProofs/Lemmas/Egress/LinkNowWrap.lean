@@ -46,9 +46,11 @@ set_option autoImplicit false
 
 namespace StackDifftest
 
+variable {R MB : Usize}
+
 /-- The current Link header supplies its actual suffix-preserving wrap writer. -/
 theorem link_now_wrap_leaf_with_rel {c : _root_.Link.Calls.Config}
-    (s : Stack) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+    (s : Stack R MB) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     {l h} (related : LinkLayerTop.TopRel c s.link l h)
     (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link plan.request = ok (.Now hd))
@@ -83,7 +85,7 @@ theorem link_now_wrap_leaf_with_rel {c : _root_.Link.Calls.Config}
     by simpa only [linkSpan] using postRel, stamped, onTime⟩
 
 theorem link_now_wrap_leaf {c : _root_.Link.Calls.Config}
-    (s : Stack) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
+    (s : Stack R MB) (plan : tx.IpOnlyPlan) (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     {l h} (related : LinkLayerTop.TopRel c s.link l h)
     (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
       LinkLayerState.Mem s.link plan.request = ok (.Now hd))
