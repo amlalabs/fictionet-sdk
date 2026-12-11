@@ -14,18 +14,20 @@ set_option autoImplicit false
 
 namespace StackEffect
 
+variable {R MB : Usize}
+
 /-- With no static route, `install_routes` leaves a host with empty route
 tables and clear next-hop caches as it is. -/
 theorem install_routes_empty_id
-    (h : fictionet_layer_ip.Host IpArena
+    (h : fictionet_layer_ip.Host (IpArena R MB)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-      (Std.Array U8 40940#usize)
+      (Std.Array U8 R)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-      (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
+      (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
       (Std.Array fictionet_layer_ip.Pmtu6 61#usize))
     (routing : Routing)
     (none4 : routing.routes4_len = 0#usize) (none6 : routing.routes6_len = 0#usize)
@@ -45,15 +47,15 @@ theorem install_routes_empty_id
 /-- What `install_routes` answered, with no static route, on a host with
 empty route tables and clear next-hop caches: the host as it was. -/
 theorem install_routes_empty_out
-    {h h' : fictionet_layer_ip.Host IpArena
+    {h h' : fictionet_layer_ip.Host (IpArena R MB)
       (Std.Array fictionet_layer_ip.Cidr4 4#usize)
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-      (Std.Array U8 40940#usize)
+      (Std.Array U8 R)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
-      (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
+      (Std.Array U8 MB) (Std.Array fictionet_layer_ip.PathMtu4 61#usize)
       (Std.Array fictionet_layer_ip.Pmtu6 61#usize)}
     {routing : Routing} (run : install_routes h routing = ok h')
     (none4 : routing.routes4_len = 0#usize) (none6 : routing.routes6_len = 0#usize)

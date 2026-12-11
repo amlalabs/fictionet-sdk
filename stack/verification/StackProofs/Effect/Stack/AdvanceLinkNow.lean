@@ -7,7 +7,9 @@ set_option autoImplicit false
 
 namespace StackEffect
 
-theorem advance_link_now_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem advance_link_now_eq (self : Stack R MB) :
     Stack.advance_link_now self = (
   do
     let l ←
