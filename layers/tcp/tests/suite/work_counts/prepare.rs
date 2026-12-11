@@ -1,18 +1,19 @@
 //! Work counts of `prepare` (`stack/verification/work/StackWork/Tcp/Prepare`),
 //! on two sizes, its storage callbacks against a Rust copy of `prepareBound`
 //! in `Bounds.lean`, in the states where it does its most work: every row
-//! owing a segment and due for a tick, the owed ring holding resets marked
-//! deferred (each row offered twice a round), and every row with a first SYN
-//! to send (its ISS chosen and seated).
+//! owing a segment and due for a tick; the head of the owed ring a reset
+//! deferred at this time and every row owing a reset, so the walk moves each
+//! row's reset onto the ring and offers the row again; and a walk over rows
+//! with nothing to send to a row whose first SYN is still to go (its ISS
+//! chosen and seated). `prepare` does not check the flights
+//! (`assert_flights`), so nothing is taken off its callbacks.
 #![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Layer;
 
 use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted};
 use crate::common::Opens;
-use crate::{
-    Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Run, Tcp, layout,
-};
+use crate::{Arenas, Bound, Conn, DEFERRED_OWED, Ends, NO_RESET, Owed, Reset, Run, Tcp, layout};
 use fictionet_proto_tcp::segment::Network;
 
 /// `planBound`.
@@ -84,7 +85,8 @@ fn large() -> (Sizes, usize) {
 fn listening_owing_due(h: &mut Host) {
     let n = h.rows.0.len();
     for at in 0..n {
-        h.listen(at, 1000 + at as u16, Bound::Any).expect("a free row");
+        h.listen(at, 1000 + at as u16, Bound::Any)
+            .expect("a free row");
         let row = h.rows.0[at].as_mut().expect("a row");
         row.owes = true;
         row.incarnation.timers.wake = 0;
@@ -107,41 +109,87 @@ fn owed_reset(at: usize) -> Owed {
     o
 }
 
-/// The owed ring full of resets, marked as deferred at the clock.
-fn owed_deferred(h: &mut Host) {
-    let places = h.owed.0.len();
-    for at in 0..places {
-        h.owed.0[at] = owed_reset(at);
+/// A reset owed on the row at `at` (an ABORT's), not yet moved to the ring.
+fn row_reset(at: usize) -> Reset {
+    let o = owed_reset(at);
+    Reset::Owed {
+        ends: o.ends,
+        seq: o.seq,
+        tos: 0,
+        hop_limit: None,
+        ts_present: false,
+        ts_val: 0,
+        ts_ecr: 0,
     }
-    h.owed_start = 0;
-    h.owed_len = places;
-    h.deferred_mask = DEFERRED_OWED;
-    h.deferred_at = h.clock;
 }
 
-/// Every row with an active OPEN, its first SYN still to go.
-fn connecting(h: &mut Host) {
+/// Every row listening, owing, due, and owing a reset of its own; the head of
+/// the owed ring a reset deferred at `NOW`, the ring's other places free.
+fn deferred_resets(h: &mut Host) {
+    listening_owing_due(h);
     let n = h.rows.0.len();
     for at in 0..n {
-        let ends = Ends {
-            network: Network::V4 {
-                source: 0x0a00_0002,
-                destination: 0x0a00_0063,
-            },
-            local_port: 2000 + at as u16,
-            remote_port: 80,
-        };
-        h.connect(at, ends, 5).expect("a free row");
+        h.rows.0[at].as_mut().expect("a row").reset = row_reset(at);
     }
+    h.owed.0[0] = owed_reset(n);
+    h.owed_start = 0;
+    h.owed_len = 1;
+    h.deferred_mask = DEFERRED_OWED;
+    h.deferred_at = NOW;
 }
 
-fn one(state: fn(&mut Host), (sizes, flight): (Sizes, usize), name: &str) -> (usize, usize) {
+/// Every row but the last listening, owing and due (each plans nothing); the
+/// last with an active OPEN, its first SYN still to go.
+fn walk_to_first_syn(h: &mut Host) {
+    let n = h.rows.0.len();
+    for at in 0..n - 1 {
+        h.listen(at, 1000 + at as u16, Bound::Any)
+            .expect("a free row");
+        let row = h.rows.0[at].as_mut().expect("a row");
+        row.owes = true;
+        row.incarnation.timers.wake = 0;
+    }
+    let ends = Ends {
+        network: Network::V4 {
+            source: 0x0a00_0002,
+            destination: 0x0a00_0063,
+        },
+        local_port: 2000,
+        remote_port: 80,
+    };
+    h.connect(n - 1, ends, 5).expect("a free row");
+    assert!(h.rows.0[n - 1].as_ref().expect("a row").syn_unsent());
+}
+
+/// The time `prepare` is called at; the host's clock is already there.
+const NOW: u64 = 20;
+
+/// The sizes with an owed ring of a place per row and one more.
+fn ring_per_row((mut sizes, flight): (Sizes, usize)) -> (Sizes, usize) {
+    sizes.owed = sizes.rows + 1;
+    (sizes, flight)
+}
+
+fn one(state: impl Fn(&mut Host), sizes: (Sizes, usize), name: &str, sent: bool) -> (usize, usize) {
+    one_then(state, sizes, name, sent, |_| true)
+}
+
+/// `prepare` at `NOW` on a host of the sizes in `state`: its callbacks and
+/// `prepareBound`; whether it chose a segment is `sent`, and `after` holds of
+/// the host it leaves.
+fn one_then(
+    state: impl Fn(&mut Host),
+    (sizes, flight): (Sizes, usize),
+    name: &str,
+    sent: bool,
+    after: impl Fn(&Host) -> bool,
+) -> (usize, usize) {
     let mut h = host_with_flight(sizes, flight);
-    h.clock = 10;
+    h.clock = NOW;
     state(&mut h);
-    let (fc, ()) = counted(|| h.assert_flights());
-    let (c, _) = counted(|| Layer::prepare(&mut h, 20));
-    let c = c.saturating_sub(fc);
+    let (c, header) = counted(|| Layer::prepare(&mut h, NOW));
+    assert_eq!(header.is_some(), sent, "prepare ({name}): a segment chosen");
+    assert!(after(&h), "prepare ({name}): the host it leaves");
     let (n, r, e, f, s) = named(sizes, flight);
     std::println!("prepare ({name}): rows {n}: {c} callbacks");
     (c, prepare_bound(n, r, e, f, s))
@@ -151,29 +199,38 @@ fn one(state: fn(&mut Host), (sizes, flight): (Sizes, usize), name: &str) -> (us
 fn prepare_ticks_and_offers_every_owing_row() {
     check(
         "prepare, rows owing and due",
-        one(listening_owing_due, small(), "rows owing and due"),
-        one(listening_owing_due, large(), "rows owing and due"),
+        one(listening_owing_due, small(), "rows owing and due", false),
+        one(listening_owing_due, large(), "rows owing and due", false),
     );
 }
 
 #[test]
 fn prepare_offers_every_row_twice_behind_deferred_resets() {
-    let both = |h: &mut Host| {
-        listening_owing_due(h);
-        owed_deferred(h);
-    };
+    let moved = |h: &Host| h.owed_len == h.rows.0.len() + 1;
     check(
         "prepare, deferred resets",
-        one(both, small(), "deferred resets"),
-        one(both, large(), "deferred resets"),
+        one_then(
+            deferred_resets,
+            ring_per_row(small()),
+            "deferred resets",
+            false,
+            moved,
+        ),
+        one_then(
+            deferred_resets,
+            ring_per_row(large()),
+            "deferred resets",
+            false,
+            moved,
+        ),
     );
 }
 
 #[test]
-fn prepare_seats_a_first_syn() {
+fn prepare_walks_to_a_first_syn() {
     check(
-        "prepare, first SYNs",
-        one(connecting, small(), "first SYNs"),
-        one(connecting, large(), "first SYNs"),
+        "prepare, first SYN",
+        one(walk_to_first_syn, small(), "first SYN", true),
+        one(walk_to_first_syn, large(), "first SYN", true),
     );
 }

@@ -1,16 +1,14 @@
 //! Work counts of the plan lane's calls (`stack/verification/work/StackWork/Tcp`):
-//! `unblocked`, `pull`, `wake`, `prepare` and the calls that take a fixed
-//! number of steps, each on two sizes, its storage callbacks against a Rust
-//! copy of its bound in `Bounds.lean`. A test build checks the flights
+//! `unblocked`, `pull`, `wake` and the calls that take a fixed number of
+//! steps (`prepare` is in `prepare.rs`), each on two sizes, its storage
+//! callbacks against a Rust copy of its bound in `Bounds.lean`. A test build checks the flights
 //! before some calls (`assert_flights`, not in the translation): its
 //! callbacks are taken off, as in `hosts.rs`.
 #![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::{Holds, Layer, Takes};
 
-use super::counting::{
-    Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted, host,
-};
+use super::counting::{Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted, host};
 use crate::common::Opens;
 use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp, layout};
 
@@ -66,7 +64,8 @@ fn host_with_flight(sizes: Sizes, flight: usize) -> Host {
 fn listening_owing(h: &mut Host) {
     let n = h.rows.0.len();
     for at in 0..n {
-        h.listen(at, 1000 + at as u16, Bound::Any).expect("a free row");
+        h.listen(at, 1000 + at as u16, Bound::Any)
+            .expect("a free row");
         h.rows.0[at].as_mut().expect("a row").owes = true;
     }
 }
@@ -129,22 +128,6 @@ fn wake_plans_every_owing_row() {
 }
 
 #[test]
-fn prepare_offers_every_owing_row() {
-    let one = |(sizes, flight): (Sizes, usize)| {
-        let mut h = host_with_flight(sizes, flight);
-        listening_owing(&mut h);
-        let (c, header) = counted(|| Layer::prepare(&mut h, 1));
-        assert!(header.is_none());
-        let n = layout(&sizes.config()).rows;
-        std::println!("prepare: rows {n}: {c} callbacks");
-        (c, n)
-    };
-    let (s, l) = (one(small()), one(large()));
-    // The callbacks per row of a walk that offers every row once.
-    std::println!("prepare: small {} on {} rows, large {} on {} rows", s.0, s.1, l.0, l.1);
-}
-
-#[test]
 fn fixed_calls_take_a_fixed_number_of_steps() {
     let one = |sizes: Sizes| {
         let mut h = host(sizes, 1);
@@ -164,7 +147,14 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
         // `header`, `want` and `wrap` take a `NoUnit`, which has no value: no
         // caller can make them.
         assert!(c2 <= 4 * ANSWER_BOUND);
-        (c + c1 + c2, DEFERRED_BOUND + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND)
+        (
+            c + c1 + c2,
+            DEFERRED_BOUND + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND,
+        )
     };
-    check("deferred, single_row_idle_wake, answers", one(small().0), one(large().0));
+    check(
+        "deferred, single_row_idle_wake, answers",
+        one(small().0),
+        one(large().0),
+    );
 }

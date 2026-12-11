@@ -36,15 +36,26 @@ theorem Tcp.offer_after_tick.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize
         mem.coreconvertAsMutSelf_RunsSliceRunInst row key built now).run = ok (p, c) →
       RowWork R E' F S p.2.1 :=
     fun row key built now p c h hr => h.shrink (plan_row.keep hr)
+  -- What the walk's saturation reads off the runs: the tick keeps the row it
+  -- ticks shrinking, and the table written back is the same in both arms of
+  -- the flags' `if`.
+  have htick : ∀ (r : conn.Conn Bf Rn) n p c,
+      (tick_if_not_deferred mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst r n).run = ok (p, c) → Shrinks r p.2 :=
+    fun _ _ _ _ h => tick_if_not_deferred.keep h
+  have htable : ∀ (rep : Bool) (x : Rw) (y : Bool) (v : Rw × Bool) (c : Nat),
+      (if rep = true then _root_.Counted.C.pure (x, true)
+        else _root_.Counted.C.pure (x, y)).run = ok (v, c) → v.1 = x := by
+    intro rep x y v c h
+    cases rep <;> (obtain ⟨rfl, -⟩ := _root_.Counted.run_pure_value_ok h; rfl)
   unfold Tcp.offer_after_tick offerAfterTickWorkOf
   generalize plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst = planRowF at hpr hk ⊢
   bound_walk
   bound_prep
-  all_goals keep_walk_all
-  all_goals keep_pairs
-  all_goals keep_saturate
+  all_goals (try subst_vars)
   all_goals first
     | scalar_tac
     | row_work_close hRows hW hk

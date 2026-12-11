@@ -1,4 +1,5 @@
 import TcpWork.Calls.TcpOfferAfterTick
+import TcpWork.Keep.ShrinkWalk
 
 /-! # Work of `Tcp.offer`
 
@@ -36,7 +37,7 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
   have hoat : ∀ (s : Tcp M Bf Rn Rw Ow) «at» now eff, RowsWork mem R E' F S s →
       Bounded (Tcp.offer_after_tick mem s «at» now eff) (offerAfterTickWorkOf R E' F S) :=
     fun s «at» now eff h => Tcp.offer_after_tick.work mem hRows s «at» now eff h
-  unfold Tcp.offer offerWorkOf offerAfterTickWorkOf
+  unfold Tcp.offer offerWorkOf
   generalize plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst = planRowF at hpr hk ⊢
@@ -44,12 +45,11 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
   generalize Tcp.offer_after_tick mem = oatF at hoat ⊢
   bound_walk
   bound_prep
-  all_goals keep_walk_all
-  all_goals keep_pairs
-  all_goals keep_saturate
+  all_goals (try subst_vars)
+  all_goals (try keep_state_subst)
   all_goals first
     | scalar_tac
     | row_work_close hRows hW hk
-    | exact TableWork.keeps hW (by table_chain hRows)
+    | exact TableWork.keeps hW (by table_chain hRows; all_goals (keep_unfold; omega))
 
 end fictionet_layer_tcp.Counted

@@ -177,6 +177,7 @@ import TcpWork.Calls.TcpTooLargeChosen
 import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalEmit
 import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalUnsent
 import TcpWork.Keep.Walk
+import TcpWork.Keep.ShrinkWalk
 import TcpWork.Keep.Shrinks
 import TcpWork.Keep.Rows
 import TcpWork.Keep.RowWorkClose

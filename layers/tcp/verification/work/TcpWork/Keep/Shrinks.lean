@@ -99,24 +99,47 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
   rw [hs, he, hf, hst, hm, hu]
   omega
 
+/-- A row whose three tables are no longer than another's, in a state that
+does not plan with `plan_open` (here CLOSED), shrinks from it. -/
+theorem Shrinks.of_closed {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = .Closed) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, spanOf_Closed]
+  omega
+
+/-- `Shrinks.of_closed` for a row in LISTEN. -/
+theorem Shrinks.of_listen {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = .Listen) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, spanOf_Listen]
+  omega
+
+/-- A row whose three tables are no longer than another's, with its state,
+SND.MAX and SND.UNA, shrinks from it. -/
+theorem Shrinks.of_le {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hst : b.incarnation.state = a.incarnation.state)
+    (hm : b.incarnation.send.max = a.incarnation.send.max)
+    (hu : b.incarnation.send.una = a.incarnation.send.una) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hst, hm, hu]
+  omega
+
+/-- A row with SND.MAX at SND.UNA, its three tables no longer than another's,
+shrinks from it: it has nothing outstanding. -/
+theorem Shrinks.of_seated {a b : conn.Conn B E} (hs : b.sacked.len.val ≤ a.sacked.len.val)
+    (he : b.early.len.val ≤ a.early.len.val) (hf : b.flight.len.val ≤ a.flight.len.val)
+    (hm : b.incarnation.send.max = b.incarnation.send.una) : Shrinks a b := by
+  unfold Shrinks openSpan
+  rw [hm, spanOf_same]
+  omega
+
 end fictionet_layer_tcp.Counted
 
-/-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
-run `h` apart: the answer of a final `pure` put in place, what the callees'
-`keep` lemmas say added, a state matched to itself named as the state
-(`keep_states`), and the four numbers of each row compared. -/
-syntax "keep_close " ident : tactic
-
-macro_rules
-  | `(tactic| keep_close $h:ident) => `(tactic| (
-    all_goals keep_pure $h:ident
-    keep_saturate
-    all_goals keep_states
-    all_goals first
-      | (keep_clear_runs; keep_unfold; omega)
-      | (keep_walk_parts
-         keep_saturate
-         all_goals keep_states
-         all_goals keep_clear_runs
-         all_goals keep_unfold
-         all_goals omega)))
+/-- `Shrinks a b` for a step that keeps the four numbers a plan reads, `a`
+and `b` read off the goal once the rest of the term has set them (the proof
+is elaborated last). -/
+macro "shrinks_frame" : term =>
+  `(by exact fictionet_layer_tcp.Counted.Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
