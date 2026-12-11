@@ -7,8 +7,10 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem advance_link_needs_drain_eq
-  (self : Stack) :
+  (self : Stack R MB) :
     tx.Stack.advance_link_needs_drain self = (do
   let l ←
     fictionet_layer_link.Link.advance

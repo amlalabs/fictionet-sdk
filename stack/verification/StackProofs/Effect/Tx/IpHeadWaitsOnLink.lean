@@ -7,11 +7,13 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
-theorem ip_head_waits_on_link_eq (self : Stack) :
+variable {R MB : Usize}
+
+theorem ip_head_waits_on_link_eq (self : Stack R MB) :
     tx.Stack.ip_head_waits_on_link self = (do
   let o ←
     fictionet_layer_ip.icmp.Icmp.front
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       self.ip.host.icmp
   match o with
   | none => ok false
