@@ -11,7 +11,10 @@ host or a table is taken apart the same way; a call is read by the first
 of the lemmas `lᵢ` that takes its run (a callee's frame: what it keeps of
 the row or the table), and a call no lemma takes is kept as it is (a row
 read for writing, for `table_chain`). Each path ends with the goal and the
-facts the lemmas gave. -/
+facts the lemmas gave.
+
+`keep_state_subst` puts a TCP state in place of the state a twin's `match`
+on it answers first. -/
 
 open Lean Meta Elab Tactic
 
@@ -55,7 +58,7 @@ def swBranch (t : Expr) : MetaM Bool := do
 
 /-- One step on the main goal: take apart the first chain hypothesis
 (`sw_c…`) that can be. Answers whether there was one. -/
-def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) : TacticM Bool := withMainContext do
+def swOne (lems : Array (Term × Option Name)) (n : Nat) : TacticM Bool := withMainContext do
   for d in (← getLCtx) do
     if d.isImplementationDetail then continue
     unless d.userName.eraseMacroScopes.toString.startsWith "sw_c" do continue
@@ -64,13 +67,6 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
     let c := Name.mkSimple s!"sw_c{n}"
     replaceMainGoal [← g.rename d.fvarId c]
     let h := mkIdent c
-    if dbg then
-      let br ← swBranch lhs
-      let k := if (swBind? lhs).isSome then "bind" else if br then "branch"
-        else if lhs.isAppOfArity ``Aeneas.Std.Result.ok 2 then "ok" else if lhs.isLet then "let"
-        else s!"call {lhs.getAppFn.constName?}"
-      let txt := (toString (← ppExpr lhs)).take 400
-      IO.eprintln s!"sw step {n} goals {(← getGoals).length} {k} hb {← IO.getNumHeartbeats} name {d.userName}: {txt}"
     if let some (m, α) := swBind? lhs then
       let part := mkIdent (Name.mkSimple s!"sw_c{n}p")
       let v := mkIdent (Name.mkSimple s!"sw_v{n}")
@@ -148,7 +144,7 @@ def swOne (lems : Array (Term × Option Name)) (n : Nat) (dbg : Bool := false) :
   return false
 
 /-- Take apart the chain hypotheses of every goal, as far as they go. -/
-def swWalk (lems : Array (Term × Option Name)) (dbg : Bool := false) : TacticM Unit := do
+def swWalk (lems : Array (Term × Option Name)) : TacticM Unit := do
   let mut fuel := 20000
   let mut todo ← getGoals
   let mut done : List MVarId := []
@@ -160,7 +156,7 @@ def swWalk (lems : Array (Term × Option Name)) (dbg : Bool := false) : TacticM 
     | g :: rest =>
       setGoals [g]
       n := n + 1
-      if ← swOne lems n dbg then
+      if ← swOne lems n then
         todo := (← getGoals) ++ rest
       else
         done := done ++ [g]
@@ -168,29 +164,26 @@ def swWalk (lems : Array (Term × Option Name)) (dbg : Bool := false) : TacticM 
   setGoals (done ++ todo)
 
 syntax "shrink_walk " ident " [" term,* "]" : tactic
-syntax "shrink_walk_dbg " ident " [" term,* "]" : tactic
 
-def swElab (h : Ident) (lems : Array Term) (dbg : Bool) : TacticM Unit := do
-    let g ← getMainGoal
-    let some d := (← g.getDecl).lctx.findFromUserName? h.getId |
-      throwError "shrink_walk: no hypothesis {h}"
-    replaceMainGoal [← g.rename d.fvarId `sw_c0]
-    let heads : Array (Term × Option Name) ← lems.mapM fun (l : Term) => withMainContext do
-      try
-        withoutModifyingState do
-          let e ← Term.elabTerm l none
-          Term.synthesizeSyntheticMVarsNoPostponing
-          let (args, _, _) ← forallMetaTelescopeReducing (← inferType e)
-          let some last := args.back? | return (l, none)
-          let some lhs ← swLhs? (← inferType last) | return (l, none)
-          return (l, lhs.getAppFn.constName?)
-      catch _ => return (l, none)
-    if dbg then IO.eprintln s!"sw heads {heads.map (·.2)}"
-    swWalk heads dbg
+def swElab (h : Ident) (lems : Array Term) : TacticM Unit := do
+  let g ← getMainGoal
+  let some d := (← g.getDecl).lctx.findFromUserName? h.getId |
+    throwError "shrink_walk: no hypothesis {h}"
+  replaceMainGoal [← g.rename d.fvarId `sw_c0]
+  let heads : Array (Term × Option Name) ← lems.mapM fun (l : Term) => withMainContext do
+    try
+      withoutModifyingState do
+        let e ← Term.elabTerm l none
+        Term.synthesizeSyntheticMVarsNoPostponing
+        let (args, _, _) ← forallMetaTelescopeReducing (← inferType e)
+        let some last := args.back? | return (l, none)
+        let some lhs ← swLhs? (← inferType last) | return (l, none)
+        return (l, lhs.getAppFn.constName?)
+    catch _ => return (l, none)
+  swWalk heads
 
 elab_rules : tactic
-  | `(tactic| shrink_walk $h:ident [$lems,*]) => swElab h lems.getElems false
-  | `(tactic| shrink_walk_dbg $h:ident [$lems,*]) => swElab h lems.getElems true
+  | `(tactic| shrink_walk $h:ident [$lems,*]) => swElab h lems.getElems
 
 /-- For each run of a `match` on a TCP state answering a pair whose first
 part is a state variable `x` (`let (x, b) ← match st with | X => pure (X, …)

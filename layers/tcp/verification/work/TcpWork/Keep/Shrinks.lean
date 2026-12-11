@@ -143,23 +143,3 @@ and `b` read off the goal once the rest of the term has set them (the proof
 is elaborated last). -/
 macro "shrinks_frame" : term =>
   `(by exact fictionet_layer_tcp.Counted.Shrinks.of_eq rfl rfl rfl rfl rfl rfl)
-
-/-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
-run `h` apart: the answer of a final `pure` put in place, what the callees'
-`keep` lemmas say added, a state matched to itself named as the state
-(`keep_states`), and the four numbers of each row compared. -/
-syntax "keep_close " ident : tactic
-
-macro_rules
-  | `(tactic| keep_close $h:ident) => `(tactic| (
-    all_goals keep_pure $h:ident
-    keep_saturate
-    all_goals keep_states
-    all_goals first
-      | (keep_clear_runs; keep_unfold; omega)
-      | (keep_walk_parts
-         keep_saturate
-         all_goals keep_states
-         all_goals keep_clear_runs
-         all_goals keep_unfold
-         all_goals omega)))
