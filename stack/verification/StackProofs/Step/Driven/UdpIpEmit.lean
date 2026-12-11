@@ -25,6 +25,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- Two addresses of one family are both carried by the link, or neither. -/
 theorem supports_same_family {s : LinkState} {a b : fictionet_core.addresses.Address}
     (fam : SameFamily a b) :
@@ -60,7 +62,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -71,7 +73,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -81,12 +83,12 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`udpIpEmit` keeps the relation**, on a bare IP link. -/
 theorem udp_ip_emit_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (hf : IpHeaderFacts Rel₂) (ko : IpKeepsOwn)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    (hf : IpHeaderFacts Rel₂) (ko : IpKeepsOwn R MB)
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (hmed : s.stack.link.medium = .Ip)
-    {st₁ st' : Stack} {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan}
+    {st₁ st' : (Stack R MB)} {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan}
     {out out' : Slice U8}
     (hp : tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
     (hlen : out.length = plan.total.val)
@@ -203,7 +205,7 @@ theorem udp_ip_emit_keeps
   obtain ⟨ip', pOut, es₂, hw, pOutLen, pOutDrop, szl, i₂', at₂, on₂⟩ :=
     wrapC s.stack.last_now pre (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.stack.ip s.stack.last_now hd.requested pre = ok (ip', pOut) := hw
   rw [idx₂, bind_ok] at he
   simp only [Aeneas.Std.uncurry, hw', bind_ok] at he
@@ -279,12 +281,12 @@ theorem udp_ip_emit_keeps
 /-- **`udpIpEmit` returns**: the emit on the prepare's plan and a buffer of
 the plan's length returns. -/
 theorem udp_ip_emit_returns
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (hf : IpHeaderFacts Rel₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {st₁ : Stack} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan}
+    {st₁ : (Stack R MB)} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan}
     {out : Slice U8}
     (hp : tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
     (hlen : out.length = plan.total.val)
@@ -390,7 +392,7 @@ theorem udp_ip_emit_returns
     exact szd
   obtain ⟨ip', pOut, es₂, hw, -⟩ := wrapC s.stack.last_now pre (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.stack.ip s.stack.last_now hd.requested pre = ok (ip', pOut) := hw
   rw [idx₂, bind_ok]
   simp only [Aeneas.Std.uncurry, hw', bind_ok]

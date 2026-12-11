@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 variable {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ Q₄ X₄ : Type}
 variable {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -32,12 +34,12 @@ variable {r₁ : Rfc E₁ B₁ U₁ W₁ D₁} {r₂ : Rfc E₂ B₂ U₂ W₂ D
   {rd₂ : Reading B₂ U₂ W₂ D₂ (Took ToIp Refusal) (Told IpUp A₂ Refusal)
     (Asked IpReq (fictionet_core.layer.PairRefusal IpUp Unreachable) Q₂)
     (Item LinkReq fictionet_interface_packets.Taken)}
-  {ipApi : Api IpState Q₂ A₂}
+  {ipApi : Api (IpState R MB) Q₂ A₂}
   {b₁ b₂ : Nat} {back : Device → Frame → Prop} {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
   {bk₂ : Unreachable → IpUp → Prop} {sz₀ : Device → Nat → Prop} {sz₁ : LinkReq → Nat → Prop}
   {sz₂ : IpReq → Nat → Prop}
 variable {Rel₁ : LinkState → List E₁ → List LinkH → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ → List (UdpEv Q₄ X₄) → Prop}
 
@@ -47,11 +49,11 @@ relation, each part's log grown by events at the clock it reads at the
 stack's time, and exactly the octets written go down. -/
 theorem ipEmit_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {st₁ st' : Stack} {plan : tx.IpOnlyPlan} {out out' : Slice U8}
+    {st₁ st' : (Stack R MB)} {plan : tx.IpOnlyPlan} {out out' : Slice U8}
     (prep : tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁))
     (hlen : out.length = plan.frame_len.val) (run : tx.Stack.emit_ip st₁ plan out = ok (st', out')) :
     ∃ H', StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g s.stack.last_now
@@ -153,11 +155,11 @@ packet (`EmitsAt`) and the link's `wrap` its header (the link's `header`
 answered `Now`), so `emit_ip_assemble` runs to its end. -/
 theorem ipEmit_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (hi : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {st₁ : Stack} {plan : tx.IpOnlyPlan}
+    {st₁ : (Stack R MB)} {plan : tx.IpOnlyPlan}
     (prep : tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁)) (out : Slice U8)
     (hlen : out.length = plan.frame_len.val) :
     ∃ r, tx.Stack.emit_ip st₁ plan out = ok r := by

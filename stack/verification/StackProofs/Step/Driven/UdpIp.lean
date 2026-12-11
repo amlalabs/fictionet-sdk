@@ -23,6 +23,8 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -46,7 +48,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -57,7 +59,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -67,12 +69,12 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`udpIp` keeps the relation.** -/
 theorem udp_ip_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (hf : IpHeaderFacts Rel₂) (pc : PullClears umem Rel₄) (ko : IpKeepsOwn)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    (hf : IpHeaderFacts Rel₂) (pc : PullClears umem Rel₄) (ko : IpKeepsOwn R MB)
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {step : tx.UdpIpStep} {st' : Stack} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {step : tx.UdpIpStep} {st' : (Stack R MB)} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (step, st', udp')) :
     ∃ H', StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g s.stack.last_now
         ⟨st', { s.up with udp := udp' }⟩ H' ∧ Crossed .quiet H H' := by
@@ -90,10 +92,10 @@ theorem udp_ip_keeps
 
 /-- **`udpIp` returns** from a related state. -/
 theorem udp_ip_returns
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (pc : PullClears umem Rel₄) (hb : b₂ + b₄ ≤ Usize.max)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ r, tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok r := by
   obtain ⟨h₁, h₂, hp, h₃, h₄, i₁, i₂, i₃, i₄, j, -⟩ := hr
@@ -127,7 +129,7 @@ theorem udp_ip_returns
       obtain ⟨ip', -, hw, -⟩ := m₂.want s.stack.last_now hd.requested i₂
       obtain ⟨u₂, -, hdf, -⟩ := deferC
       have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
           s.stack.ip s.stack.last_now hd.requested = ok ip' := hw
       have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           umem u₁ s.stack.last_now = ok u₂ := hdf

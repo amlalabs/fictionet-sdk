@@ -29,6 +29,8 @@ local notation "LKM" =>
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -52,7 +54,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -63,7 +65,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -73,12 +75,12 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`udpEthEmit` keeps the relation**, on Ethernet. -/
 theorem udp_eth_emit_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (hf : IpHeaderFacts Rel₂) (ko : IpKeepsOwn) (lk : LinkKeepsOwn) (l2 : BridgeL2)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    (hf : IpHeaderFacts Rel₂) (ko : IpKeepsOwn R MB) (lk : LinkKeepsOwn) (l2 : BridgeL2)
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (hmed : s.stack.link.medium = .Ethernet)
-    {st₁ st' : Stack} {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan}
+    {st₁ st' : (Stack R MB)} {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan}
     {out out' : Slice U8}
     (hp : tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
     (hlen : out.length = plan.frame_len.val)
@@ -153,7 +155,7 @@ theorem udp_eth_emit_keeps
   obtain ⟨ip', ipOut, es₂, hw, ipOutLen, ipOutDrop, szl, i₂', at₂, on₂⟩ :=
     wrapC s.stack.last_now ipIn (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.stack.ip s.stack.last_now hd.requested ipIn = ok (ip', ipOut) := hw
   rw [idx₂, bind_ok] at he
   simp only [Aeneas.Std.uncurry, eip, eipr, hw', bind_ok] at he
@@ -214,7 +216,7 @@ theorem udp_eth_emit_keeps
     rw [out3Val, List.length_append, lOutLen', hD, List.length_drop]
     omega
   -- what went down: the link's frame, padded to the least frame
-  have written : ∀ (X : Stack) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
+  have written : ∀ (X : (Stack R MB)) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
       (if plan.total < plan.frame_len then (do
         let (s6, index_mut_back3) ← core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeUsizeSlice U8) (back₃ lOut)
@@ -265,7 +267,7 @@ theorem udp_eth_emit_keeps
   rw [hlen₁, h14, preDrop] at i₁'
   obtain ⟨ep, j'⟩ := joins_unit_down j hd.requested bOut.val ipHd.requested ipOut.val hd₁.requested
     (pad hd₁.least.val lOut.val)
-  have grown : ∀ st₂ : Stack, st₂.link = link₂ → st₂.ip = ip' →
+  have grown : ∀ st₂ : (Stack R MB), st₂.link = link₂ → st₂.ip = ip' →
       Grown r₁ r₂ r₃ r₄ Rel₁ Rel₂ Rel₃ Rel₄ g s.stack.last_now st₂.link st₂.ip s.up.tcp u₂
         (H ++ [.down (.unit hd₁.requested (pad hd₁.least.val lOut.val))]) := by
     intro st₂ el ei
@@ -304,12 +306,12 @@ the plan's frame length returns, on Ethernet (`r₃` is any spec of the TCP
 part; the emit does not read it). -/
 theorem udp_eth_emit_returns
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (r₃ : Rfc E₃ B₃ U₃ W₃ D₃) (hf : IpHeaderFacts Rel₂) (l2 : BridgeL2)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) (hmed : s.stack.link.medium = .Ethernet)
-    {st₁ : Stack} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan}
+    {st₁ : (Stack R MB)} {udp₁ : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan}
     {out : Slice U8}
     (hp : tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁))
     (hlen : out.length = plan.frame_len.val)
@@ -382,7 +384,7 @@ theorem udp_eth_emit_returns
   obtain ⟨ip', ipOut, es₂, hw, ipOutLen, ipOutDrop, szl, i₂', at₂, on₂⟩ :=
     wrapC s.stack.last_now ipIn (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.stack.ip s.stack.last_now hd.requested ipIn = ok (ip', ipOut) := hw
   rw [idx₂, bind_ok]
   simp only [Aeneas.Std.uncurry, eip, eipr, hw', bind_ok]
@@ -439,7 +441,7 @@ theorem udp_eth_emit_returns
     change plan.total.val + ((back₂ ipOut).length - plan.total.val) = _
     rw [out2Len]
     omega
-  have pad : ∀ (X : Stack) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
+  have pad : ∀ (X : (Stack R MB)) (Y : fictionet_layer_udp.Udp UX UM UP UR UAD),
       ∃ r, (if plan.total < plan.frame_len then (do
         let (s6, index_mut_back3) ← core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeUsizeSlice U8) (back₃ lOut)

@@ -25,6 +25,8 @@ local notation "LKM" =>
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {E₁ E₂ E₃ E₄ Q₂ A₂ Q₃ X₃ : Type}
   {B₁ U₁ W₁ D₁ B₂ U₂ W₂ D₂ B₃ U₃ W₃ D₃ B₄ U₄ W₄ D₄ : Type}
@@ -48,7 +50,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
       (Asked fictionet_core.layer.NoUnit fictionet_interface_datagrams_with_ports.RecvError
         (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8))
       (Item IpReq Unreachable)}
-  {ipApi : Api IpState Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
+  {ipApi : Api (IpState R MB) Q₂ A₂} {tcpTakes : TcpTakes M Bf Rn Rw Ow}
   {tcpApi : Api (fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) Q₃ X₃}
   {b₁ b₂ b₃ b₄ : Nat} {back : Device → Frame → Prop}
   {bk₁ : fictionet_interface_packets.Taken → ToIp → Prop}
@@ -59,7 +61,7 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
   {sz₃ sz₄ : fictionet_core.layer.NoUnit → Nat → Prop}
   {Rel₁ : LinkState → List E₁ →
     List (LinkEv fictionet_interface_packets.LinkCall fictionet_interface_packets.LinkAnswer) → Prop}
-  {Rel₂ : IpState → List E₂ → List (IpEv Q₂ A₂) → Prop}
+  {Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop}
   {Rel₃ : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow → List E₃ → List (TcpEv Q₃ X₃) → Prop}
   {Rel₄ : fictionet_layer_udp.Udp UX UM UP UR UAD → List E₄ →
     List (UdpEv (fictionet_interface_datagrams_with_ports.ToUdp Usize (Slice U8) × Slice U8)
@@ -69,13 +71,13 @@ variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 /-- **`udpEth` keeps the relation.** -/
 theorem udp_eth_keeps
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
-    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn) (lk : LinkKeepsOwn) (l2 : BridgeL2)
+    (pc : PullClears umem Rel₄) (ko : IpKeepsOwn R MB) (lk : LinkKeepsOwn) (l2 : BridgeL2)
     (sk : SendToKeeps Rel₁)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
-    {step : tx.UdpEthStep} {st' : Stack} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
+    {step : tx.UdpEthStep} {st' : (Stack R MB)} {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hc : tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (step, st', udp')) :
     ∃ H', StackWithin r₁ r₂ r₃ r₄ (Rel Rel₁ Rel₂ Rel₃ Rel₄) g s.stack.last_now
         ⟨st', { s.up with udp := udp' }⟩ H' ∧ Crossed .quiet H H' := by
@@ -87,10 +89,10 @@ theorem udp_eth_keeps
 /-- `prepare_udp_eth_unit` returns from UDP, IP and the link related. -/
 theorem udp_eth_unit_returns
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (pc : PullClears umem Rel₄) (l2 : BridgeL2) (hb : 14 + b₂ + b₄ ≤ Usize.max)
-    {st : Stack} {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {l₁ : List E₁} {l₂ : List E₂}
+    {st : (Stack R MB)} {u : fictionet_layer_udp.Udp UX UM UP UR UAD} {l₁ : List E₁} {l₂ : List E₂}
     {l₄ g₄ : List E₄} {h₁ : List (LinkEv _ _)} {h₂ : List (IpEv Q₂ A₂)} {h₄ : List (UdpEv _ _)}
     (i₁ : Rel₁ st.link l₁ h₁) (i₂ : Rel₂ st.ip l₂ h₂) (i₄ : Rel₄ u l₄ h₄)
     (t₄ : Stamped r₄ g₄ st.last_now l₄)
@@ -103,7 +105,7 @@ theorem udp_eth_unit_returns
   obtain ⟨hlen, -, on, -, unsentC, deferC⟩ := clSome hd rfl
   obtain ⟨a, ha, nowC, -, -⟩ := m₂.header hd.requested i₂
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       st.ip hd.requested = ok a := ha
   rw [StackEffect.Tx.prepare_udp_eth_unit_eq, ha', bind_ok]
   have drain : ∀ why, ∃ u₃, (do
@@ -122,7 +124,7 @@ theorem udp_eth_unit_returns
     obtain ⟨ip', -, hw, -⟩ := m₂.want st.last_now hd.requested i₂
     obtain ⟨u₂, -, hdf, -⟩ := deferC
     have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         st.ip st.last_now hd.requested = ok ip' := hw
     have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         umem u₁ st.last_now = ok u₂ := hdf
@@ -171,10 +173,10 @@ theorem udp_eth_unit_returns
 /-- **`udpEth` returns** from a related state. -/
 theorem udp_eth_returns
     (m₁ : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
-    (m₂ : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (m₂ : Machines.Calls.MeetsRfc (ipTakes R MB) ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
     (m₄ : Machines.Calls.MeetsRfc (udpTakes umem) (udpApi umem) r₄ rd₄ b₄ bk₂ u₄ Rel₄ sz₄ sz₂)
     (pc : PullClears umem Rel₄) (l2 : BridgeL2) (hb : 14 + b₂ + b₄ ≤ Usize.max)
-    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
+    {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)} {H}
     (hr : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ r, tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok r := by
   obtain ⟨h₁, h₂, hp, h₃, h₄, i₁, i₂, i₃, i₄, j, -⟩ := hr
