@@ -1,6 +1,5 @@
-import NetProofs.Lemmas.Configured.Defs
 import NetProofs.Lemmas.Configured.StartState
-import NetProofs.Lemmas.TopCore
+import NetProofs.Lemmas.Configured.ConstructorReadback
 import IpLayer.Lemmas.Build.Loopback
 
 /-! # The stack `net` configures: IP at the start
@@ -24,16 +23,21 @@ theorem start_ip {R MB : Usize} {medium : fictionet_layer_link.Medium} {address 
     ∃ ip0 limits, StartIp medium address mtu loopback sources st₀ ip0 limits := by
   obtain ⟨before, create, finish⟩ := NetTopCore.netStackNew_loopback created
   subst st₀
-  obtain ⟨link, -, now, ip, formed, configured⟩ :=
-    NetTopCore.stack_new_parts medium address mtu sources before mtuLo mtuHi create
+  obtain ⟨link, now, ip, rest⟩ :=
+    NetTopCore.stack_new_readback_parts medium address mtu sources before create
+  obtain ⟨limits, computed, fits, rest⟩ := rest
+  obtain ⟨messageFits, formed, configured⟩ := rest
   obtain ⟨v4, v6, cfg, icmp, r4, r6, -, -, -, -⟩ := NetTopCore.ip_new_initial_fields mtu ip formed
-  have form := IpLayerBuild.ip_new_with_loopback NetTopCore.IpMem (NetTopCore.stackIpConfig mtu false)
-    NetTopCore.stackIpLimits NetTopCore.stackIpArenas ip loopback formed
+  have form := IpLayerBuild.ip_new_with_loopback (StackEffect.stackMem R MB) (NetTopCore.stackIpConfig mtu false)
+    limits (StackEffect.stackIpArenas R MB) ip loopback formed
   have same : { NetTopCore.stackIpConfig mtu false with loopback } = NetTopCore.stackIpConfig mtu loopback := rfl
   rw [same] at form
-  refine ⟨IpLayerBuild.withLoopback ip loopback,
-    { new := form
-      configured := IpLayerBuild.ip_configured_with_loopback NetTopCore.IpMem ip before.ip loopback configured
+  refine ⟨IpLayerBuild.withLoopback ip loopback, limits,
+    { computedLimits := computed
+      reassembles := fits
+      messageFits := messageFits
+      new := form
+      configured := IpLayerBuild.ip_configured_with_loopback (StackEffect.stackMem R MB) ip before.ip loopback configured
       v4_len := v4
       v6_len := v6
       config := ?_
