@@ -14,8 +14,10 @@ set_option autoImplicit false
 
 namespace StackDriven
 
+variable {R MB : Usize}
+
 /-- `sync6` answering `false` changed nothing. -/
-theorem sync6_false {st st' : Stack} (run : Stack.sync6 st = ok (false, st')) : st' = st := by
+theorem sync6_false {st st' : Stack R MB} (run : Stack.sync6 st = ok (false, st')) : st' = st := by
   rw [StackEffect.sync6_eq] at run
   by_cases hg : st.link.nd.generation = st.generation
   · simp only [hg, ↓reduceIte] at run
@@ -26,7 +28,7 @@ theorem sync6_false {st st' : Stack} (run : Stack.sync6 st = ok (false, st')) : 
 
 /-- `sync6` answering `true` found Neighbor Discovery moved, and ran
 `configure6`. -/
-theorem sync6_true {st st' : Stack} (run : Stack.sync6 st = ok (true, st')) :
+theorem sync6_true {st st' : Stack R MB} (run : Stack.sync6 st = ok (true, st')) :
     st.link.nd.generation ≠ st.generation ∧ Stack.configure6 st = ok st' := by
   rw [StackEffect.sync6_eq] at run
   by_cases hg : st.link.nd.generation = st.generation
@@ -39,7 +41,7 @@ theorem sync6_true {st st' : Stack} (run : Stack.sync6 st = ok (true, st')) :
 
 /-- `sync6` answers `false` exactly when the link's Neighbor Discovery
 generation is the one IP was configured at. -/
-theorem sync6_false_iff {st : Stack} :
+theorem sync6_false_iff {st : Stack R MB} :
     Stack.sync6 st = ok (false, st) ↔ st.link.nd.generation = st.generation := by
   rw [StackEffect.sync6_eq]
   by_cases hg : st.link.nd.generation = st.generation
@@ -50,7 +52,7 @@ theorem sync6_false_iff {st : Stack} :
     cases (Library.ok_pair_inj run).1
 
 /-- `sync6` returns from any stack whose `configure6` returns. -/
-theorem sync6_returns {st : Stack} (c6 : ∃ r, Stack.configure6 st = ok r) :
+theorem sync6_returns {st : Stack R MB} (c6 : ∃ r, Stack.configure6 st = ok r) :
     ∃ r, Stack.sync6 st = ok r := by
   by_cases hg : st.link.nd.generation = st.generation
   · exact ⟨_, sync6_false_iff.mpr hg⟩
