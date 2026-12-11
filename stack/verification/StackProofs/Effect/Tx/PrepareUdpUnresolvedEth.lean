@@ -10,11 +10,13 @@ set_option autoImplicit false
 
 namespace StackEffect.Tx
 
+variable {R MB : Usize}
+
 theorem prepare_udp_unresolved_eth_eq
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
   fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
-  Clause0_Addresses) (self : Stack)
+  Clause0_Addresses) (self : Stack R MB)
   (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
   Clause0_Addresses) (now : Std.U64)
   (request : fictionet_interface_packets.Frame Std.U32) :
