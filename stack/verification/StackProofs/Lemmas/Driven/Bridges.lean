@@ -66,7 +66,6 @@ variable {R MB : Usize}
 abbrev linkMem :=
   fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
 
-/-- IP's arenas, as the stack holds them. -/
 /-! ## Native fields `Own` reads -/
 
 /-- What a link call at `now` keeps of what `Own` reads: the medium, on the
@@ -103,7 +102,7 @@ only as `LinkKeeps` and `IpKeeps` allow, left the stack's clock and the
 upper's device MTU, and set the stack's link deadline to the link's
 earliest. -/
 theorem own_of_keeps {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
-    {s s' : State M Bf Rn Rw Ow UX UM UP UR UAD} (own : Own s)
+    {s s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (own : Own s)
     (lk : LinkKeeps s.stack.link s'.stack.link s.stack.last_now)
     (ik : IpKeeps s.stack.ip s'.stack.ip s.stack.last_now)
     (last : s'.stack.last_now = s.stack.last_now) (dev : s'.up.device_ip_mtu = s.up.device_ip_mtu)
@@ -265,7 +264,7 @@ theorem pulls_notices {Rel₁ : LinkState → List E₁ → List (LinkEv Q₁ A�
 
 /-- **Bridge: IP answers `Done` to each notice of the link.** -/
 def TakesNotices (Rel₂ : (IpState R MB) → List E₂ → List (IpEv Q₂ A₂) → Prop) : Prop :=
-  ∀ {s l h} (now : U64) {x a s'}, Rel₂ s l h → IsNotice x → ipTakes.arrive s now x = ok (a, s') →
+  ∀ {s l h} (now : U64) {x a s'}, Rel₂ s l h → IsNotice x → (ipTakes R MB).arrive s now x = ok (a, s') →
     a = .Done
 
 /-- **IP answers `Done` to each notice of the link**, from any state
