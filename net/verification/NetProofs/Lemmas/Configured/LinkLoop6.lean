@@ -78,8 +78,9 @@ theorem loop6_withdraw (meets : Meets R) (addrs6 : Std.Array fictionet_layer_ip.
     (fun _ _ _ held run => held_request_at meets held run) link at_ res run held
 
 /-- The drain of owed notices keeps `Held`. -/
-theorem drain_held (meets : Meets R) (now : U64) (l : LinkLayerState.ArrayLink) i b done
-    {res : LinkLayerState.ArrayLink × _ × Bool}
+theorem drain_held {RA MB : Usize} (meets : Meets R) (now : U64) (l : LinkLayerState.ArrayLink)
+    (i : StackEffect.StackIp RA MB) (b done : Bool)
+    {res : LinkLayerState.ArrayLink × StackEffect.StackIp RA MB × Bool}
     (run : Stack.drain_link_up_loop l i b now done = ok res) (held : Held R l) : Held R res.1 :=
   StackEffect.drain_link_up_loop_keeps now (Held R)
     (fun _ _ _ held run => held_pull meets held run) l i b done res run held
