@@ -36,7 +36,7 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
   have hoat : ∀ (s : Tcp M Bf Rn Rw Ow) «at» now eff, RowsWork mem R E' F S s →
       Bounded (Tcp.offer_after_tick mem s «at» now eff) (offerAfterTickWorkOf R E' F S) :=
     fun s «at» now eff h => Tcp.offer_after_tick.work mem hRows s «at» now eff h
-  unfold Tcp.offer offerWorkOf offerAfterTickWorkOf
+  unfold Tcp.offer offerWorkOf
   generalize plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst = planRowF at hpr hk ⊢
