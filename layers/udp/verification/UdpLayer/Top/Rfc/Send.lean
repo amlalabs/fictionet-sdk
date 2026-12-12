@@ -2,6 +2,7 @@ import UdpLayer.Lemmas.Rfc.Copy
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Effect.MetaOptions
 import UdpLayer.Effect.First
+import UdpLayer.Record.Build.IpSend
 
 /-! # The UDP layer's send against `rfc/udp`
 
@@ -106,7 +107,7 @@ what `emit` writes for it. -/
 structure SendGiven (b : Bootstrap) (n : Usize) (lay lay1 : Udp X M P R AD) (now : U64)
     (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) (i : Usize)
     (s : Socket M P) (met : Slice Meta) (pay : Slice U8) (m : Meta) (sp : U16) (sc : SourceCheck)
-    (tos : U8) (hl : Option U8) (df : Bool) : Prop where
+    (tos : U8) (hl : Option U8) (df : fictionet_interface_datagrams.DfMode) : Prop where
   /-- The row is below the count. -/
   below : i.val < n.val
   /-- It holds the socket. -/
@@ -125,8 +126,8 @@ structure SendGiven (b : Bootstrap) (n : Usize) (lay lay1 : Udp X M P R AD) (now
   tos : h.requested.tos = tos
   /-- The hop limit asked for. -/
   hop_limit : h.requested.hop_limit = hl
-  /-- Whether IP may fragment it. -/
-  dont_fragment : h.requested.dont_fragment = df
+  /-- The explicit fragment policy given to IP. -/
+  df_mode : h.requested.df_mode = df
   /-- The destination. -/
   destination : h.requested.destination = m.remote
   /-- Its source: the one `resolved` gives, or 0.0.0.0 under the bootstrap permission. -/
@@ -384,7 +385,7 @@ theorem send_rfc_core
     refine ⟨by show PROTOCOL.val = 17; simp only [PROTOCOL]; rfl,
       at', s, met, pay, m, sp, sc, tos, hl, df,
       { below := hatn, row := hs, nonempty := hne, metas := hmet,
-        payload := hpay, front := hmm, entry := hent, tos := rfl, hop_limit := rfl, dont_fragment := rfl,
+        payload := hpay, front := hmm, entry := hent, tos := rfl, hop_limit := rfl, df_mode := rfl,
         destination := rfl, source := hgoal, fits := ?_, length := ?_, emits := ⟨AA, ?_, ?_⟩ }⟩
     · intro f req h1 h2 h3 h4 h5 h6 hroute h7
       rw [hz4, hz6] at hfam
@@ -480,19 +481,19 @@ structure SendWitness (M P : Type) where
   tos : U8
   /-- Its hop limit. -/
   hop_limit : Option U8
-  /-- Whether IP may fragment it. -/
-  dont_fragment : Bool
+  /-- Its IPv4 Don't Fragment policy. -/
+  df_mode : fictionet_interface_datagrams.DfMode
 
 /-- `send_rfc_core`'s datagram arm, its values gathered in a `SendWitness`. -/
 theorem sendGiven_witness_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (now : U64)
     (h : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
     (∃ i s met pay m sp sc tos hl df, SendGiven mem b n self self1 now h i s met pay m sp sc tos hl df) ↔
-      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.dont_fragment := by
+      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.df_mode := by
   constructor
   · rintro ⟨i, s, met, pay, m, sp, sc, tos, hl, df, hg⟩
     exact ⟨{
       row := i, sock := s, metas := met, octets := pay, entry := m, src_port := sp, check := sc,
-      tos := tos, hop_limit := hl, dont_fragment := df }, hg⟩
+      tos := tos, hop_limit := hl, df_mode := df }, hg⟩
   · rintro ⟨w, hg⟩
     exact ⟨_, _, _, _, _, _, _, _, _, _, hg⟩
 
@@ -504,7 +505,7 @@ theorem send_arm_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (
       s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
       mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
       m.entry = .Outbound sp sc tos hl df ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
-      h.requested.dont_fragment = df ∧ h.requested.destination = m.remote ∧
+      h.requested.df_mode = df ∧ h.requested.destination = m.remote ∧
       ((resolved m.local self.source4 self.source6 = ok h.requested.source ∧
         (match (generalizing := false) h.requested.source with
           | .V4 u => (core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32) ∨
@@ -541,13 +542,13 @@ theorem send_arm_iff (b : Bootstrap) (n : Usize) (self self1 : Udp X M P R AD) (
               m.port.val, octs ((pay.val.drop m.offset.val).take m.len.val)⟩ 0))) ∧
           Udp.Encodes { addrs := A } ⟨sp.val, m.port.val,
             octs ((pay.val.drop m.offset.val).take m.len.val)⟩ (octs out'.val)) ↔
-      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.dont_fragment := by
+      ∃ w : SendWitness M P, SendGiven mem b n self self1 now h w.row w.sock w.metas w.octets w.entry w.src_port w.check w.tos w.hop_limit w.df_mode := by
   constructor
   · rintro ⟨i, s, met, pay, m, sp, sc, tos, hl, df, h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11,
       h12, h13, h14⟩
     refine ⟨{
       row := i, sock := s, metas := met, octets := pay, entry := m, src_port := sp, check := sc,
-      tos := tos, hop_limit := hl, dont_fragment := df },
+      tos := tos, hop_limit := hl, df_mode := df },
       ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, ?_, h12, h13, h14⟩⟩
     rcases h11 with hres | ⟨hs1, hs2, hs3, hs4, hacq, hs6⟩
     · exact Or.inl hres
@@ -612,7 +613,7 @@ theorem send_rfc (b : Bootstrap)
             s.tx.len ≠ 0#usize ∧ mem.coreconvertAsRefSelf_MetaSliceMetaInst.as_ref s.tx.meta = ok met ∧
             mem.coreconvertAsRefSelf_PayloadSliceU8Inst.as_ref s.tx.payload = ok pay ∧ met.val[s.tx.start.val]? = some m ∧
             m.entry = .Outbound sp sc tos hl df ∧ h.requested.tos = tos ∧ h.requested.hop_limit = hl ∧
-            h.requested.dont_fragment = df ∧ h.requested.destination = m.remote ∧
+            h.requested.df_mode = df ∧ h.requested.destination = m.remote ∧
             ((resolved m.local self.source4 self.source6 = ok h.requested.source ∧
               (match (generalizing := false) h.requested.source with
                 | .V4 u => (core.num.U32.from_be_bytes u = self.source4 ∧ self.source4 ≠ 0#u32) ∨

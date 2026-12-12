@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.LENGTH_MAX
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS

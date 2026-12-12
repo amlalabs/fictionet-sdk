@@ -12,7 +12,7 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_ecn
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_HEAD
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop

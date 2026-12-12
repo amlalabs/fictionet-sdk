@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.Config
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -74,6 +75,8 @@ structure Host (M : Type _) (Clause0_Addresses4 : Type _) (Clause0_Addresses6 :
   path_mtu_entries : (Std.Usize × Std.Usize)
   has_pmtu4 : Bool
   has_pmtu6 : Bool
+  ident4 : id4.Identifications
+  ident4_wake : Std.U64
   link_mtu6 : Std.U32
   acquiring4 : Acquiring
   pmtu4 : Clause0_PathMtu4

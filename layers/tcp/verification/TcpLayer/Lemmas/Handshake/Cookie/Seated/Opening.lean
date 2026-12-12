@@ -88,7 +88,7 @@ structure Opening {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem
   -- The pair and the agreement.
   pair : endsToPair ends = p
   network : HostForm.network p = some net
-  agreedMss : a.sendMss = peerMss.val
+  agreedMss : a.sendMss = flooredMss peerMss.val
   agreedRcv : a.rcvShift = 0
   agreedSnd : a.sndShift = 0
   agreedTs : a.tsOk = false

@@ -254,7 +254,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false) :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
@@ -288,7 +288,7 @@ theorem take_of_reach (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     fun canTake r1 row' tos hop harr hm => ?_⟩
   have room (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
-        Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
+        TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false := by
     cases wr with
     | false => exact ⟨hrw full, opening full⟩
     | true => exact absurd ⟨full, rfl⟩ canTake
@@ -354,7 +354,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     rw [hstate]
     intro h
     cases h
-  have noOpeningReset : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := by
+  have noOpeningReset : TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s2 at_ row2 sg
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]

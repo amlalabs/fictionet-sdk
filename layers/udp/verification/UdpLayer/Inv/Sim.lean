@@ -104,7 +104,7 @@ def sendOf (r : fictionet_interface_datagrams_with_ports.SendRequest (Slice U8))
     options := octs r.options.val
     ttl := r.ttl.map (fun t => ⟨t.bv⟩)
     tos := r.tos.map (fun t => ⟨t.bv⟩)
-    dontFragment := r.dont_fragment
+    dfMode := StackBoundary.DfMode.ofBool r.dont_fragment
     checksumOff := r.checksum_off }
 
 /-- The query a record asks. -/
@@ -201,8 +201,8 @@ structure SentUp (o : fictionet_interface_datagrams.IpSend Unit Unit)
   tos : o.tos.val = Udp.Host.sendTos req.tos
   /-- The hop limit. -/
   ttl : o.hop_limit.map (·.val) = req.ttl.map UInt8.toNat
-  /-- Whether IP may fragment it. -/
-  dont_fragment : o.dont_fragment = req.dontFragment
+  /-- The explicit fragment policy given to IP. -/
+  df_mode : Udp.Host.udpDfMode o.df_mode = req.dfMode
 
 /-- An answer to a call stands for this result of `rfc/udp`. -/
 def answerUp : An → Udp.Host.Up Msg → Prop
@@ -377,7 +377,7 @@ structure OutboundOk (c : Cfg) (m : Meta) (req : Udp.Host.SendRequest) (o : Outb
   /-- Its TTL. -/
   ttl : o.ttl.map (fun t => (⟨t.bv⟩ : UInt8)) = req.ttl
   /-- Its DF flag. -/
-  df : o.df = req.dontFragment
+  df : Udp.Host.udpDfMode o.df = req.dfMode
   /-- Its source: checked and resolved, or the bootstrap source. -/
   source : CheckedSource c m o.check ∨ BootSource c m req o.check
 

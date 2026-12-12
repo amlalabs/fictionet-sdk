@@ -1,15 +1,14 @@
-import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
+import FictionetLayerTcp.Groups.Tcp_syn_would_owe_reset
 
-/-! # `Tcp::listen_syn_would_owe_reset`, the one place proofs read it
+/-! # The SYN reset guard without a device MTU override
 
-A SYN opening a listener owes a reset when it leaves no send room. A fresh connection starts with a path allowance and default
-MSS larger than the Timestamps option. In SYN-SENT a SYN or SYN,ACK owes one
-when it leaves an effective send MSS of 0, the decision `arrive_syn_sent`
-makes (RFC 9293 section 3.7.1).
+In SYN-SENT a SYN or SYN,ACK owes a reset when it leaves an effective send
+MSS of 0, the decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1). A
+SYN opening a listener never owes one for its MSS option: the peer's MSS
+counts at least `MIN_SEND_MSS`, more than the Timestamps option; only a
+device IP MTU can leave no room (`Tcp.syn_would_owe_reset`).
 
-`Tcp.listen_syn_would_owe_reset_eq` states the call as the translation
-writes it. It is the only proof that unfolds
-`fictionet_layer_tcp.Tcp.listen_syn_would_owe_reset`.
+The zero MTU override makes the network argument irrelevant.
 -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -19,10 +18,24 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `Tcp::listen_syn_would_owe_reset` as the translation writes it. -/
+/-- The generated reset guard specialized to the ordinary receive path. -/
+def synResetWithoutDevice {M B E R O : Type}
+    (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
+    (slot : Usize) (seg : arrive.Seg) (mss : Option U16) : Result Bool :=
+  Tcp.syn_would_owe_reset mem self slot seg mss (.V4 0#u32 0#u32) 0#u32
+
+theorem syn_would_owe_reset_at_zero {M B E R O : Type}
+    (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
+    (slot : Usize) (seg : arrive.Seg) (mss : Option U16)
+    (net : fictionet_proto_tcp.segment.Network) :
+    Tcp.syn_would_owe_reset mem self slot seg mss net 0#u32 =
+      synResetWithoutDevice mem self slot seg mss := by
+  simp [synResetWithoutDevice, Tcp.syn_would_owe_reset]
+
+/-- The reset decision when a SYN is checked without a device override. -/
 theorem Tcp.listen_syn_would_owe_reset_eq
     {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) («at» : Std.Usize) (seg : arrive.Seg) (mss : Option Std.U16) :
-    fictionet_layer_tcp.Tcp.listen_syn_would_owe_reset memoryMemoryInst self «at» seg mss =
+    synResetWithoutDevice memoryMemoryInst self «at» seg mss =
       ((do
       let b ← arrive.has seg.flags arrive.SYN
       if b
@@ -62,43 +75,24 @@ theorem Tcp.listen_syn_would_owe_reset_eq
                   { row with incarnation := { row.incarnation with state := s } }
                   mss b3
               ok (i = 0#u64)
-            else
-              match mss with
-              | none => ok false
-              | some mss1 =>
-                let no_room ←
-                  if mss1 = 0#u16
-                  then ok true
-                  else
-                    do
-                    let i ← lift (core.convert.num.FromU64U16.from mss1)
-                    if i <= arrive.TIMESTAMPS_LEN
-                    then
-                      if row.settings.offer_timestamps
-                      then ok (core.option.Option.is_some seg.stamps)
-                      else ok false
-                    else ok false
-                if no_room
-                then
-                  let b3 ←
-                    match s with
-                    | conn.State.Closed => ok false
-                    | conn.State.Listen => ok true
-                    | conn.State.SynSent => ok false
-                    | conn.State.SynReceived => ok false
-                    | conn.State.Established => ok false
-                    | conn.State.FinWait1 => ok false
-                    | conn.State.FinWait2 => ok false
-                    | conn.State.CloseWait => ok false
-                    | conn.State.Closing => ok false
-                    | conn.State.LastAck => ok false
-                    | conn.State.TimeWait => ok false
-                  if b3
-                  then let b4 ← arrive.has seg.flags arrive.FIN
-                       ok (¬ b4)
-                  else ok false
-                else ok false
+            else ok false
       else ok false
-      ) : Result Bool) := rfl
+      ) : Result Bool) := by
+  unfold synResetWithoutDevice fictionet_layer_tcp.Tcp.syn_would_owe_reset
+  congr 1
+  funext syn
+  split
+  · congr 1
+    funext rst
+    split
+    · rfl
+    · congr 1
+      funext row
+      cases row with
+      | none => rfl
+      | some row =>
+        cases state : row.incarnation.state <;> simp [state]
+        rw [← state]
+  · rfl
 
 end TcpEffect

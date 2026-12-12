@@ -2,9 +2,9 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcpCounted.Match
-public import FictionetLayerTcpCounted.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_row_would_owe_reset
+public import FictionetLayerTcpCounted.Tcp_syn_would_owe_reset
 public import FictionetLayerTcpCounted.arrive_has
 public import FictionetLayerTcpCounted.arrive_reset_for
 public import FictionetLayerTcpCounted.arrive_seg_of
@@ -231,14 +231,8 @@ def Tcp.take_general_looked
               then _root_.Counted.C.pure (Arrived.Untaken, self2)
               else
                 let b3 ←
-                  if mtu = 0#u32
-                  then
-                    Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
-                      { seg with stamps := o } decoded.options.mss
-                  else
-                    Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
-                      self2 at1 { seg with stamps := o } decoded.options.mss
-                      network mtu
+                  Tcp.syn_would_owe_reset memoryMemoryInst self2 at1
+                    { seg with stamps := o } decoded.options.mss network mtu
                 if b3
                 then _root_.Counted.C.pure (Arrived.Untaken, self2)
                 else
@@ -615,14 +609,8 @@ def Tcp.take_general_looked
             then _root_.Counted.C.pure (Arrived.Untaken, self2)
             else
               let b3 ←
-                if mtu = 0#u32
-                then
-                  Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
-                    { seg with stamps := o } decoded.options.mss
-                else
-                  Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
-                    self2 at1 { seg with stamps := o } decoded.options.mss
-                    network mtu
+                Tcp.syn_would_owe_reset memoryMemoryInst self2 at1
+                  { seg with stamps := o } decoded.options.mss network mtu
               if b3
               then _root_.Counted.C.pure (Arrived.Untaken, self2)
               else
@@ -1024,8 +1012,7 @@ theorem Tcp.take_general_looked.up
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirm_cookie.up
   have := @fictionet_layer_tcp.Counted.Tcp.time_wait_handoff.up
   have := @fictionet_layer_tcp.Counted.Tcp.row_would_owe_reset.up
-  have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset.up
-  have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset_with_mtu.up
+  have := @fictionet_layer_tcp.Counted.Tcp.syn_would_owe_reset.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.up
   have := @fictionet_layer_tcp.Counted.arrive_row_with.up
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.up
@@ -1056,8 +1043,7 @@ theorem Tcp.take_general_looked.down
   have := @fictionet_layer_tcp.Counted.cookie.Tcp.confirm_cookie.down
   have := @fictionet_layer_tcp.Counted.Tcp.time_wait_handoff.down
   have := @fictionet_layer_tcp.Counted.Tcp.row_would_owe_reset.down
-  have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset.down
-  have := @fictionet_layer_tcp.Counted.Tcp.listen_syn_would_owe_reset_with_mtu.down
+  have := @fictionet_layer_tcp.Counted.Tcp.syn_would_owe_reset.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.end_time_wait.down
   have := @fictionet_layer_tcp.Counted.arrive_row_with.down
   have := @fictionet_layer_tcp.Counted.arrive_row_with_mtu.down

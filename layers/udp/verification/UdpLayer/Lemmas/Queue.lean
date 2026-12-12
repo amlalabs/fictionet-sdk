@@ -528,7 +528,7 @@ structure _root_.UdpLayerSim.Outbound where
   check : SourceCheck
   tos : U8
   ttl : Option U8
-  df : Bool
+  df : fictionet_interface_datagrams.DfMode
 
 /-- `m`'s entry is `Entry::Outbound` with the parts `o`, its source check not
 `SourceCheck::Unspecified`, and the entry `e` is it with the source check

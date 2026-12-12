@@ -2,8 +2,9 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.icmp_Icmp
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
@@ -78,6 +79,7 @@ def Host.new
   let p ← payload_limits config.mtu
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
+  let i2 ← id4.Identifications.new
   let (s2, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s3 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s2 NO_CIDR4
@@ -141,6 +143,8 @@ def Host.new
       path_mtu_entries := (i, i1),
       has_pmtu4 := false,
       has_pmtu6 := false,
+      ident4 := i2,
+      ident4_wake := 0#u64,
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
       pmtu4 := pmtu41,

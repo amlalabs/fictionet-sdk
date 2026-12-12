@@ -12,8 +12,9 @@ public import FictionetProtoIp.Groups.ipv6_Tail
 public import FictionetProtoIp.Groups.ipv6_extension
 public import FictionetLayerIp.Groups.icmp_Icmp
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_tick
@@ -81,25 +82,26 @@ def v6.Host.for_us6_loop
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
-  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
-  (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
+  (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
+  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
+  (p4 : (Std.Usize × Std.Usize)) (destination : Std.U128)
+  (addresses : Slice Cidr6) («at» : Std.Usize) :
   Result Bool
   := do
   if «at» < i1
   then
     let c1 ← Slice.index_usize addresses «at»
-    let i16 ← v6.solicited_node c1.address
-    if (c1.address = destination) || (i16 = destination)
+    let i18 ← v6.solicited_node c1.address
+    if (c1.address = destination) || (i18 = destination)
     then ok true
     else
       let at1 ← «at» + 1#usize
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4
-        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6
-        p3 p4 destination addresses at1
+        i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17
+        a2 t6 p3 p4 destination addresses at1
   else
-    let i16 ← destination >>> 120#i32
-    if i16 = 255#u128
+    let i18 ← destination >>> 120#i32
+    if i18 = 255#u128
     then
       let b3 ←
         Host.has_group6 memoryMemoryInst
@@ -136,7 +138,9 @@ def v6.Host.for_us6_loop
             path_mtu_entries := p2,
             has_pmtu4 := b1,
             has_pmtu6 := b2,
-            link_mtu6 := i15,
+            ident4 := i15,
+            ident4_wake := i16,
+            link_mtu6 := i17,
             acquiring4 := a2,
             pmtu4 := t6,
             address_limits := p3,
@@ -181,7 +185,9 @@ def v6.Host.for_us6_loop
               path_mtu_entries := p2,
               has_pmtu4 := b1,
               has_pmtu6 := b2,
-              link_mtu6 := i15,
+              ident4 := i15,
+              ident4_wake := i16,
+              link_mtu6 := i17,
               acquiring4 := a2,
               pmtu4 := t6,
               address_limits := p3,
@@ -225,7 +231,9 @@ def v6.Host.for_us6_loop
             path_mtu_entries := p2,
             has_pmtu4 := b1,
             has_pmtu6 := b2,
-            link_mtu6 := i15,
+            ident4 := i15,
+            ident4_wake := i16,
+            link_mtu6 := i17,
             acquiring4 := a2,
             pmtu4 := t6,
             address_limits := p3,
@@ -265,8 +273,9 @@ def v6.Host.for_us6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.link_mtu6 self.acquiring4 self.pmtu4
-      self.address_limits self.route_limits destination addresses 0#usize
+      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6
+      self.acquiring4 self.pmtu4 self.address_limits self.route_limits
+      destination addresses 0#usize
 
 /-- [fictionet_layer_ip::v6::arrive]:
     Source: 'layers/ip/src/v6.rs'

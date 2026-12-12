@@ -1,4 +1,5 @@
 import FictionetLayerTcp.Groups.user_invalid_remote
+import TcpLayer.Effect.Conn.DeviceMss
 
 /-! # `Tcp::host_open_active`, the one place proofs read it
 
@@ -12,6 +13,19 @@ open fictionet_layer_tcp
 set_option autoImplicit false
 
 namespace TcpEffect
+
+/-- With the standalone MTU `0`, the device leaves room for a segment: the
+open is never refused for want of room. -/
+private theorem device_mss_zero_ne (network : fictionet_proto_tcp.segment.Network) :
+    (deviceMss network 0#u32 = 0#u64) = False := by
+  have h := deviceMss_zero_gt_12 network
+  apply propext
+  constructor
+  · intro he
+    rw [he] at h
+    simp at h
+  · intro hf
+    exact hf.elim
 
 /-- `Tcp::host_open_active` as the translation writes it. -/
 theorem Tcp.host_open_active_eq
@@ -167,7 +181,8 @@ theorem Tcp.host_open_active_eq
                   ok (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
                     self)
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
-  simp only [fictionet_layer_tcp.Tcp.host_open_active, user.Conn.open_active_on_device, ↓reduceIte]
+  simp only [fictionet_layer_tcp.Tcp.host_open_active, user.Conn.open_active_on_device,
+    device_mss_eq, device_mss_zero_ne, bind_ok, ↓reduceIte]
   rfl
 
 end TcpEffect

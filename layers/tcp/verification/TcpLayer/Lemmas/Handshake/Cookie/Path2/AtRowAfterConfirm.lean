@@ -81,7 +81,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
       { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } at_ net
       decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32 _ read
       (by rw [synRecv]; nofun)
-    have noOpening : Tcp.listen_syn_would_owe_reset mem
+    have noOpening : TcpEffect.synResetWithoutDevice mem
         { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } at_ sg
         decoded.options.mss = ok false := by
       rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem _ at_ _ sg decoded.options.mss read

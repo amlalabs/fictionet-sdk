@@ -169,18 +169,18 @@ theorem tx_frag_neg_missing_mf_rejected :
   rw [hf] at hmf; cases hmf
 
 /-- Positive witness (RFC 6864 §4.2): sending an atomic (`DF = 1, ID = 0`)
-datagram when `req.dontFragment = false` satisfies `Ipv4Built`. -/
-theorem rfc6864_pos_built_atomic_when_req_df_false :
+datagram when `req.dfMode = .Want` satisfies `Ipv4Built`. -/
+theorem rfc6864_pos_built_atomic_when_want_unheld :
     Host.Ipv4Built rfc6864Cfg 0
       { ipv6 := false, source := [192, 0, 2, 1], destination := [192, 0, 2, 2],
-        protocol := 17, tos := 0, hopLimit := some 64, dontFragment := false,
+        protocol := 17, tos := 0, hopLimit := some 64, dfMode := .Want,
         options := [], payload := pay12, initializing := false, receiverLimit := none }
       atomicZeroId := by
   have henc : Ipv4Encodes atomicZeroId (mkV4Wire 0 true false 0 pay12) :=
     mkV4Wire_encodes 0 true false 0 pay12
       (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel) (by decide +kernel)
   refine ⟨rfl, rfl, rfl, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-    by decide +kernel, (fun h => by cases h), by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
     ⟨[], none, by unfold Host.requestOptions4; decide +kernel,
       ⟨(fun _ h => by cases h), by unfold atomicZeroId mkV4Dg; decide +kernel, (fun _ _ _ h _ => by cases h)⟩⟩,
     ⟨_, henc⟩, ?_⟩
@@ -192,16 +192,16 @@ theorem rfc6864_pos_built_atomic_when_req_df_false :
       by unfold v4IsLoopback atomicZeroId; decide +kernel⟩,
     fun h => by cases h⟩
 
-/-- Negative witness (RFC 1191 §6.1 / RFC 6864): when `req.dontFragment = true`,
+/-- Negative witness (RFC 1191 §6.1 / RFC 6864): when `req.dfMode = .Do`,
 clearing `DF = false` in the emitted datagram is rejected by `Ipv4Built`. -/
 theorem rfc6864_neg_built_df0_when_req_df_true :
     ¬ Host.Ipv4Built rfc6864Cfg 0
       { ipv6 := false, source := [192, 0, 2, 1], destination := [192, 0, 2, 2],
-        protocol := 17, tos := 0, hopLimit := some 64, dontFragment := true,
+        protocol := 17, tos := 0, hopLimit := some 64, dfMode := .Do,
         options := [], payload := pay12, initializing := false, receiverLimit := none }
       nonAtomicId7 := by
   intro h
-  have hdf := h.2.2.2.2.2.2.2.2.1 rfl
+  have hdf := h.2.2.2.2.2.2.2.2.1
   have hf : nonAtomicId7.header.df = false := by unfold nonAtomicId7; decide +kernel
   rw [hf] at hdf
   cases hdf

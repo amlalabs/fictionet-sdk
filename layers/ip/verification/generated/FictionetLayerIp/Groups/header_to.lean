@@ -3,15 +3,17 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.routes_lookup4_loop
+public import FictionetLayerIp.Groups.Host_send_df4
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -59,6 +61,50 @@ def header_to
           least := 0#usize
         })
 
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::header4]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Host.header4
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
+  (destination : Std.U32) (hop : Option fictionet_core.addresses.Address) :
+  Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
+    Std.U32) fictionet_interface_datagrams.SendRefusal)
+  := do
+  let i ← Host.payload_max4 memoryMemoryInst self destination
+  let header ← header_to send v4.HEADER i hop
+  let b ←
+    match header with
+    | fictionet_core.layer.Sending.Now _ => ok true
+    | fictionet_core.layer.Sending.Later => ok false
+    | fictionet_core.layer.Sending.Never _ => ok false
+  if b
+  then
+    let d ← Host.send_df4 memoryMemoryInst self send.df_mode destination
+    let b1 ← match d with
+               | Df.Set => ok false
+               | Df.Clear => ok true
+    if b1
+    then
+      let o ←
+        id4.Identifications.wait self.ident4
+          { source, destination, protocol := send.protocol } self.now
+      let b2 := core.option.Option.is_some o
+      if b2
+      then ok fictionet_core.layer.Sending.Later
+      else ok header
+    else ok header
+  else ok header
+
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::header_any_ip4]:
     Source: 'layers/ip/src/lib.rs' -/
 def Host.header_any_ip4
@@ -73,7 +119,7 @@ def Host.header_any_ip4
   (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
+  (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32) :
   Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
@@ -92,7 +138,6 @@ def Host.header_any_ip4
         do
         let a ← fictionet_core.addresses.Address.v4 nh
         ok (some a)
-    let i1 ← Host.payload_max4 memoryMemoryInst self destination
-    header_to send v4.HEADER i1 hop
+    Host.header4 memoryMemoryInst self send source destination hop
 
 end fictionet_layer_ip

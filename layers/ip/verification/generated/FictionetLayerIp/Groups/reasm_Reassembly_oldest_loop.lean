@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetLayerIp.Groups.reasm_Version
 public import FictionetLayerIp.Groups.reasm_Phase
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.reasm_same_key

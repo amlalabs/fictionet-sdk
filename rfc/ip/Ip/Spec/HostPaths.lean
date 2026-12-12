@@ -1,6 +1,4 @@
-import Ip.Spec.HostRules
-
-section
+import Ip.Spec.SendPolicy
 
 /-!
 # Routing, Path MTU and the transport interface at a host
@@ -66,12 +64,14 @@ RFC 1191 3:
 -/
 /-- A path's PMTU estimate, with the time a Too Big message was last received
 for it and the time the estimate was last raised (`none`: never). RFC 1191 3
-times increase attempts from both. -/
+times increase attempts from both. The IPv4 floor lock records a report
+below the floor, distinct from a report of exactly 552. -/
 structure PathEntry where
   key : PathKey
   pmtu : Nat
   tooBigAt : Option Nat
   increasedAt : Option Nat
+  floorHeld : Bool
   deriving DecidableEq
 
 /- RFC text (verbatim):
@@ -121,6 +121,12 @@ def HostPaths.route (st : HostPaths) (k : PathKey) : Option RouteEntry :=
 /-- The PMTU record for a path. -/
 def HostPaths.pathOf (st : HostPaths) (k : PathKey) : Option PathEntry :=
   st.paths.find? (fun e => decide (e.key = k))
+
+/- RFC text (verbatim):
+  None: this definition reads the local discovery policy for a path.
+-/
+def HostPaths.floorHeld (st : HostPaths) (k : PathKey) : Bool :=
+  ((st.pathOf k).map PathEntry.floorHeld).getD false
 
 /- RFC text (verbatim):
 RFC 8201 5.2:
@@ -239,21 +245,6 @@ the connected network is `Ipv4OffNetSizeRecommended`), and an IPv6 node at
 most 1280 octets (RFC 8201 1). -/
 def HostPaths.sendLimit (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Nat :=
   if discovers cfg k.ipv6 then st.estimate cfg k else if k.ipv6 then 1280 else cfg.mtu4
-
-/- RFC text (verbatim):
-RFC 1122 3.3.3:
-  In the absence of actual knowledge of the
-  minimum MTU along the path, the IP layer SHOULD use
-  EMTU_S <= 576 whenever the destination address is not on a
-  connected network, and otherwise use the connected network's
-  MTU.
--/
-/-- RFC 1122 3.3.3, a SHOULD for a host without Path MTU Discovery: a datagram
-of `size` octets to a destination off the connected networks is at most 576
-octets. -/
-def Ipv4OffNetSizeRecommended (cfg : HostConfig) (source destination : List UInt8)
-    (size : Nat) : Prop :=
-  cfg.discover4 = false → connected4 cfg source destination = false → size ≤ 576
 
 /-! ## The first hop (RFC 1122 3.3.1.1-3.3.1.5; RFC 4861 5.2) -/
 
@@ -559,8 +550,7 @@ RFC 1122 3.3.1.4:
 /-- A transmission through next hop `f.nextHop` failed at the link (RFC 1122
 3.3.1.4 DISCUSSION): when that hop is an IPv4 gateway (not the destination
 itself), it may be taken as negative advice about it. -/
-def LinkFailureReceived (st : HostPaths) (f : StackBoundary.LinkFailure) (st' : HostPaths) :
-    Prop :=
+def LinkFailureReceived (st : HostPaths) (f : StackBoundary.LinkFailure) (st' : HostPaths) : Prop :=
   st' = st ∨ (f.ipv6 = false ∧ f.nextHop ≠ f.destination ∧ GatewayAdvice st .negative f.nextHop st')
 
 /- RFC text (verbatim):
@@ -665,10 +655,6 @@ def PathUpdated (st : HostPaths) (e : PathEntry) (st' : HostPaths) : Prop :=
   st'.pathOf e.key = some e ∧ (∀ k, k ≠ e.key → st'.pathOf k = st.pathOf k) ∧
     st'.routes = st.routes ∧ st'.failed = st.failed ∧ st'.positive = st.positive
 
-/-- The RFC waiting interval starts when a report lowers the estimate. -/
-def pmtuDecreaseTime (before after now : Nat) (previous : Option Nat) : Option Nat :=
-  if after < before then some now else previous
-
 /- RFC text (verbatim):
 RFC 1191 3:
   When a host receives a Datagram Too Big message, it MUST reduce its
@@ -695,17 +681,19 @@ RFC 1191 6.3:
 /-- The state after an IPv4 host with Path MTU Discovery receives, at `now`, a
 Datagram Too Big (Destination Unreachable code 4) with Next-Hop MTU
 `reported`, quoting a datagram of path `k` with Total Length `quotedTotal` and
-header length `quotedHeader` octets. The path's estimate becomes one that
-`Ipv4PmtuAfterTooBig` allows (reduced, never raised, never below 68), and with
-no Next-Hop MTU (zero) the one the host's search gives (`HostConfig.oldMtu`,
-RFC 1191 5). The time is recorded for the five-minute rule. A host without
-discovery keeps its state. -/
+header length `quotedHeader` octets. A zero Next-Hop MTU selects the host's
+search before applying the floor. The record carries the lock for this path
+and the time of the error for the five-minute rule. A host without discovery
+keeps its state. -/
 def TooBigReceived4 (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
     (reported quotedTotal quotedHeader : Nat) (st' : HostPaths) : Prop :=
   if k.ipv6 = false ∧ cfg.discover4 = true then
-    ∃ after, Ipv4PmtuAfterTooBig (st.estimate cfg k) reported after ∧
-      (reported = 0 → after = cfg.oldMtu (st.estimate cfg k) quotedTotal quotedHeader) ∧
-      PathUpdated st ⟨k, after, some now, (st.pathOf k).bind PathEntry.increasedAt⟩ st'
+    ∃ after held, Ipv4PmtuAfterTooBig (st.estimate cfg k)
+      (ipv4MtuHint cfg (st.estimate cfg k) reported quotedTotal quotedHeader)
+      after (st.floorHeld k) held ∧
+      (reported = 0 → after = min (st.estimate cfg k)
+        (max 552 (cfg.oldMtu (st.estimate cfg k) quotedTotal quotedHeader))) ∧
+      PathUpdated st ⟨k, after, some now, (st.pathOf k).bind PathEntry.increasedAt, held⟩ st'
   else st' = st
 
 /- RFC text (verbatim):
@@ -747,7 +735,7 @@ def TooBigReceived6 (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey
     (sentByThisNode = false ∧ st' = st) ∨
       ∃ after, Ipv6PmtuAfterTooBig (st.estimate cfg k) reported after ∧
         PathUpdated st ⟨pmtuKey cfg k, after, some now,
-          (st.pmtuOf cfg k).bind PathEntry.increasedAt⟩ st'
+          (st.pmtuOf cfg k).bind PathEntry.increasedAt, false⟩ st'
   else st' = st
 
 /- RFC text (verbatim):
@@ -782,7 +770,7 @@ def PmtuRaised (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) (pm
     (st' : HostPaths) : Prop :=
   discovers cfg k.ipv6 = true ∧ IncreaseAllowed cfg st now k ∧ st.estimate cfg k < pmtu ∧
     pmtu ≤ firstHopMtu cfg k.ipv6 ∧
-    PathUpdated st ⟨pmtuKey cfg k, pmtu, (st.pmtuOf cfg k).bind PathEntry.tooBigAt, some now⟩ st'
+    PathUpdated st ⟨pmtuKey cfg k, pmtu, (st.pmtuOf cfg k).bind PathEntry.tooBigAt, some now, false⟩ st'
 
 /- RFC text (verbatim):
 RFC 1191 6.3:
@@ -881,19 +869,18 @@ RFC 1122 3.3.6:
   multicast address.
 -/
 def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
-    (toLinkBroadcast : Bool := req.toLinkBroadcast) : Prop :=
+    (toLinkBroadcast : Bool := req.toLinkBroadcast) (floorHeld : Bool := false) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
     d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
     d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧
     d.header.ttl.toNat = req.hopLimit.getD cfg.defaultTtl ∧
-    (req.dontFragment = true → d.header.df = true) ∧
+    d.header.df = req.df4 floorHeld ∧
     d.header.mf = false ∧ d.header.fragmentOffset.toNat = 0 ∧
     d.payload = req.payload ∧
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
     (∃ b, Ipv4Encodes d b) ∧
-    Ipv4HostMaySend (hostAddresses cfg) req.initializing true
-      toLinkBroadcast d
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing true toLinkBroadcast d
 
 /- RFC text (verbatim):
 RFC 1191 3.1:
@@ -907,8 +894,10 @@ cache records it (`CacheAfterSend`), and with Path MTU Discovery it is at most
 576 octets unless the receiver allows more (`Send.receiverLimit`; RFC 1191
 3.1). -/
 def Ipv4Sendable (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send)
-    (hop : List UInt8) (d : Ipv4Datagram) (st' : HostPaths) : Prop :=
-  Ipv4Built cfg clockMs req d ∧ FirstHop cfg st (sendKey req) hop ∧
+    (hop : List UInt8) (d : Ipv4Datagram) (st' : HostPaths)
+    (floorHeld : Bool := st.floorHeld (sendKey req)) : Prop :=
+  Ipv4Built cfg clockMs req d (floorHeld := floorHeld) ∧
+    FirstHop cfg st (sendKey req) hop ∧
     CacheAfterSend cfg st (sendKey req) hop st' ∧
     (cfg.discover4 = true → d.header.totalLength.toNat ≤ req.receiverLimit.getD 576)
 
@@ -975,9 +964,9 @@ state after.
 * Refused, with nothing changed, only when no datagram for the request could be
   sent whole: the request breaks a send rule, has no first hop, or is larger
   than EMTU_S (with DF set, or at a host that does not fragment). -/
-def Ipv4SendAtLimit (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) (mtu : Nat) :
-    Ipv4SendResult → HostPaths → Prop
-  | .sent hop wire, st' => ∃ d, Ipv4Sendable cfg st clockMs req hop d st' ∧
+def Ipv4SendAtLimit (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req : Send) (mtu : Nat)
+    (floorHeld : Bool := st.floorHeld (sendKey req)) : Ipv4SendResult → HostPaths → Prop
+  | .sent hop wire, st' => ∃ d, Ipv4Sendable cfg st clockMs req hop d st' floorHeld ∧
       ((d.header.totalLength.toNat ≤ mtu ∧ wire = [d]) ∨
        (cfg.discover4 = true ∧ d.header.df = true ∧
          mtu < d.header.totalLength.toNat ∧
@@ -986,7 +975,7 @@ def Ipv4SendAtLimit (cfg : HostConfig) (st : HostPaths) (now clockMs : Nat) (req
        (mtu < d.header.totalLength.toNat ∧
          Ipv4Fragmentation (mtu) d wire))
   | .refused, st' => st' = st ∧
-      ¬ ∃ hop d st'', Ipv4Sendable cfg st clockMs req hop d st'' ∧
+      ¬ ∃ hop d st'', Ipv4Sendable cfg st clockMs req hop d st'' floorHeld ∧
         d.header.totalLength.toNat ≤ mtu
   | .localError, st' => st' = st
 
@@ -1058,11 +1047,13 @@ def SendResultUp4 (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Sen
     Ipv4SendResult → StackBoundary.SendResult → Prop
   | .sent .., u => u = .sent
   | .refused, u =>
-    (u = .refused .arguments ∧ ¬ ∃ d, Ipv4Built cfg clockMs req d) ∨
+    (u = .refused .arguments ∧
+      ¬ ∃ d, Ipv4Built cfg clockMs req d (floorHeld := st.floorHeld (sendKey req))) ∨
     (u = .refused .noRoute ∧ ¬ ∃ hop, FirstHop cfg st (sendKey req) hop) ∨
     (u = .refused .tooLarge ∧
-      ((∃ d, Ipv4Built cfg clockMs req d) ∨
-        (20 + req.payload.length > 65535 ∧ ∃ d, Ipv4Built cfg clockMs { req with payload := [] } d)) ∧
+      ((∃ d, Ipv4Built cfg clockMs req d (floorHeld := st.floorHeld (sendKey req))) ∨
+        (20 + req.payload.length > 65535 ∧ ∃ d, Ipv4Built cfg clockMs { req with payload := [] } d
+          (floorHeld := st.floorHeld (sendKey req)))) ∧
       ∃ hop, FirstHop cfg st (sendKey req) hop)
   | .localError, u => u = .refused .localNetwork
 
@@ -1356,24 +1347,4 @@ def MaxSizes4 (cfg : HostConfig) (st : HostPaths) (k : PathKey) (localFragmentat
     if localFragmentation then st.sendLimit cfg k ≤ mmsS + 20 ∧ mmsS + 20 ≤ 65535
     else mmsS + 20 = st.sendLimit cfg k
 
-/- RFC text (verbatim):
-RFC 1122 3.2.1.7:
-  The IP layer MUST provide a means for the transport layer to
-  set the TTL field of every datagram that is sent.  When a
-  fixed TTL value is used, it MUST be configurable.  The
-  current suggested value will be published in the "Assigned
-  Numbers" RFC.
-
-RFC 1122 3.2.1.7:
-  A host MUST NOT send a datagram with a Time-to-Live (TTL)
-  value of zero.
--/
-/-- Configuring the fixed TTL a SEND without its own TTL uses (RFC 1122
-3.2.1.7): any value from 1 to 255 is taken; zero, which no datagram may carry,
-and values that do not fit the 8-bit field leave the configuration as it was. -/
-def DefaultTtlSet (cfg : HostConfig) (ttl : Nat) (cfg' : HostConfig) : Prop :=
-  if 0 < ttl ∧ ttl ≤ 255 then cfg' = { cfg with defaultTtl := ttl } else cfg' = cfg
-
 end FictionetSpec.Ip.Host
-
-end

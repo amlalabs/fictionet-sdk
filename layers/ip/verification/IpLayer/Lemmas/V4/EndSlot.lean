@@ -74,6 +74,7 @@ structure EndSlot4Post
   now_eq : h1.now.val = eff.val
   limit_last : h1.limit.last = s.host.limit.last
   want_wake : h1.want_wake = s.host.want_wake
+  ident4_wake : h1.ident4_wake = s.host.ident4_wake
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_len : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
   /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
@@ -212,6 +213,7 @@ theorem end_slot4_spec
       now_eq := ?_,
       limit_last := ?_,
       want_wake := hww1,
+      ident4_wake := hto.ident4_wake,
       icmp_count := hcnt_h1,
       icmp_len := hlen_h1,
       owe_size := hsz_owe,
@@ -267,6 +269,7 @@ theorem end_slot4_spec
       now_eq := rfl,
       limit_last := rfl,
       want_wake := rfl,
+      ident4_wake := rfl,
       icmp_count := rfl,
       icmp_len := (by show s.host.icmp.len.val ≤ s.host.icmp.len.val + 1; omega),
       owe_size := (fun _ h => by cases h),

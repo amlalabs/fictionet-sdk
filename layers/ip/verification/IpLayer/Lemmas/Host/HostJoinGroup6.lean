@@ -223,6 +223,8 @@ structure HostAdd4Post
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups4_eq : h'.groups4 = h.groups4
   groups6_eq : h'.groups6 = h.groups6
+  ident4_eq : h'.ident4 = h.ident4
+  ident4_wake_eq : h'.ident4_wake = h.ident4_wake
   acquiring4_eq : h'.acquiring4 = h.acquiring4
   /-- When the address was added, the address arena reads back with it appended. -/
   added : b = true → ∃ s4', mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h'.v4 = ok s4' ∧
@@ -244,7 +246,7 @@ theorem host_add4_spec
         last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
         routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
         path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
-        groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
+        groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl,
         added := fun hc => Bool.noConfusion hc }⟩
     rw [IpEffect.add4_eq, hmut, bind_ok]
     change (if (decide (h.v4_len >= Slice.len s4) ||
@@ -286,14 +288,14 @@ theorem host_add4_spec
           payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl,
           want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl,
           groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
-          acquiring4_eq := rfl, added := fun hc => Bool.noConfusion hc }⟩
+          ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, added := fun hc => Bool.noConfusion hc }⟩
     | true =>
       refine ⟨true, { h with v4 := back s4', v4_len := i1 },
           { run := by rw [hrun]; rfl, config_mtu := ⟨rfl, rfl⟩, v6_eq := rfl, v6_len_eq := rfl, last4_eq := rfl,
             last6_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, payload_max_eq := rfl,
             routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
             path_mtu_eq := rfl, redirect4_set_eq := rfl, redirect4_gw_eq := rfl, groups4_len_eq := rfl,
-            groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, acquiring4_eq := rfl,
+            groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl, ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl,
             added := fun _ => ⟨s4', hback s4' hlen', by show i1.val ≤ s4'.length; omega, ?_⟩ }⟩
       rw [hi1v, hval']
       have htake : (s4.val.set h.v4_len.val cidr).take (h.v4_len.val + 1) =
@@ -525,6 +527,8 @@ structure HostAdd6Post
   groups6_len_eq : h'.groups6_len = h.groups6_len
   groups4_eq : h'.groups4 = h.groups4
   groups6_eq : h'.groups6 = h.groups6
+  ident4_eq : h'.ident4 = h.ident4
+  ident4_wake_eq : h'.ident4_wake = h.ident4_wake
   acquiring4_eq : h'.acquiring4 = h.acquiring4
   /-- When the address was added, the address arena reads back with it appended. -/
   added : b = true → ∃ s6', mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref h'.v6 = ok s6' ∧
@@ -549,7 +553,7 @@ theorem host_add6_spec
       redirect4_set_eq := hframe.redirect4_set_eq, redirect4_gw_eq := hframe.redirect4_gw_eq,
       groups4_len_eq := hframe.groups4_len_eq, groups6_len_eq := hframe.groups6_len_eq,
       groups4_eq := hframe.groups4_eq, groups6_eq := hframe.groups6_eq,
-      acquiring4_eq := by simpa only using congrArg Host.acquiring4 hstatePost.shape,
+      ident4_eq := by simpa only using congrArg Host.ident4 hstatePost.shape, ident4_wake_eq := by simpa only using congrArg Host.ident4_wake hstatePost.shape, acquiring4_eq := by simpa only using congrArg Host.acquiring4 hstatePost.shape,
       added := hframe.added }⟩
 
 
@@ -592,6 +596,8 @@ structure HostJoinGroup4Post
   groups6_eq : h'.groups6 = h.groups6
   /-- At most 8 IPv4 groups are joined. -/
   groups4_len_le : h'.groups4_len.val ≤ 8
+  ident4_eq : h'.ident4 = h.ident4
+  ident4_wake_eq : h'.ident4_wake = h.ident4_wake
   acquiring4_eq : h'.acquiring4 = h.acquiring4
   /-- When the group was joined, it is a reportable group and the group list reads back with it
     appended. -/
@@ -698,7 +704,7 @@ theorem host_join_group4_spec
         icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
         redirect4_gw_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hi1_le,
-        acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
+        ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · unfold Host.join_group4
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group4 h.groups4.to_slice h.groups4_len group) _) = _
@@ -748,6 +754,8 @@ structure HostJoinGroup6Post
   groups4_eq : h'.groups4 = h.groups4
   /-- At most 8 IPv6 groups are joined. -/
   groups6_len_le : h'.groups6_len.val ≤ 8
+  ident4_eq : h'.ident4 = h.ident4
+  ident4_wake_eq : h'.ident4_wake = h.ident4_wake
   acquiring4_eq : h'.acquiring4 = h.acquiring4
   /-- When the group was joined, it is a reportable group and the group list reads back with it
     appended. -/
@@ -862,7 +870,7 @@ theorem host_join_group6_spec
         icmp_eq := rfl, payload_max_eq := rfl, routes4_len_eq := rfl, routes6_len_eq := rfl,
         now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl, redirect4_set_eq := rfl,
         redirect4_gw_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hi1_le,
-        acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
+        ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, joined := fun hb => ?_ }⟩
   · unfold Host.join_group6
     simp only [lift, Array.to_slice_mut, bind_ok]
     show (Std.bind (multicast.join_group6 h.groups6.to_slice h.groups6_len group) _) = _

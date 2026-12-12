@@ -1,3 +1,5 @@
+import Ip.Facts.Machines
+import IpLayer.Effect.Identification4
 import IpLayer.Inv.Owes
 import IpLayer.Inv.Limit
 import IpLayer.Inv.Reasm
@@ -147,7 +149,11 @@ structure IpInv0
   /-- The host clock is below `u64::MAX`. -/
   nowBelowMax : s.host.now.val < U64.max
   paths : PathsInv c (redirOf s.host) q.paths
-  sent4Atomic : ∀ p ∈ q.sent4, Ipv4Atomic p.2
+  ident4Valid : IpLayerId4.Valid s.host.ident4
+  ident4Clock : IpLayerId4.TableAt s.host.ident4 s.host.now.val (hostOf c e4 e6 g4 g6).mdl
+  ident4Deadline : s.host.ident4_wake.val ≤ s.host.now.val + (hostOf c e4 e6 g4 g6).mdl
+  sent4Ids : Ipv4IdHistory (hostOf c e4 e6 g4 g6).mdl s.host.now.val
+    (IpLayerId4.windows s.host.ident4) q.sent4
   heldNone : q.held = none
   /-- The host does not accept every address. -/
   anyIpOff : c.any_ip = false

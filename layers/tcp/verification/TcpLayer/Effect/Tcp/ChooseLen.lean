@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Tcp_choose_len_loop0
+import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 
 /-! Read the result of `Tcp.choose_len` through its translation. -/
 
@@ -58,7 +58,7 @@ theorem Tcp.choose_len_eq
             let start ← if self2.turn < count
                           then ok self2.turn
                           else ok 0#usize
-            Tcp.choose_len_loop0 memoryMemoryInst now1 self2 count start start
+            Tcp.chooseLenWalk₀ memoryMemoryInst now1 self2 count start start
           else ok (none, { self2 with prepared := Prepared.Nothing })
       else
         let count ←
@@ -69,8 +69,11 @@ theorem Tcp.choose_len_eq
           let start ← if self.turn < count
                         then ok self.turn
                         else ok 0#usize
-          Tcp.choose_len_loop1 memoryMemoryInst now1 self count start start
+          Tcp.chooseLenWalk₁ memoryMemoryInst now1 self count start start
         else ok (none, { self with prepared := Prepared.Nothing })
-      ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
+      ) : Result ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
+  simp only [fictionet_layer_tcp.Tcp.choose_len, Tcp.chooseLenWalk₀, Tcp.chooseLenWalk₁,
+    Tcp.chooseLenBoundary_self, Tcp.readChooseLen_eq]
+  rfl
 
 end TcpEffect

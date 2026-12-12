@@ -59,7 +59,7 @@ theorem send_of_owed_facts (o : Owed) :
               protocol := PROTOCOL
               tos := o.tos
               hop_limit := o.hop_limit
-              dont_fragment := true
+              df_mode := .Want
               options := ()
               payload := p32
               receiver_limit := none
@@ -74,7 +74,7 @@ theorem send_of_owed_facts (o : Owed) :
               protocol := PROTOCOL
               tos := o.tos
               hop_limit := o.hop_limit
-              dont_fragment := true
+              df_mode := .Want
               options := ()
               payload := p32
               receiver_limit := none

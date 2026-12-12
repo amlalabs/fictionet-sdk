@@ -90,7 +90,7 @@ theorem take_general_seated_spec (mem : memory.Memory M Bf Rn Rw Ow)
     rw [hstate]
     intro h
     cases h
-  have noOpeningReset : Tcp.listen_syn_would_owe_reset mem s3 at_ sg decoded.options.mss = ok false := by
+  have noOpeningReset : TcpEffect.synResetWithoutDevice mem s3 at_ sg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s3 at_ row3 sg
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]

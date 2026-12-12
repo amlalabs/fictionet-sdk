@@ -36,34 +36,39 @@ theorem Tcp.choose_len.work (self : Tcp M Bf Rn Rw Ow) (now : Std.U64) {n : Std.
   have hcold : ∀ (s : Tcp M Bf Rn Rw Ow) now, TableKeeps mem self.rows s.rows →
       Bounded (Tcp.choose_rows_cold mem s now) (2 + n.val * (1 + 2 * offerWorkOf R E' F S)) :=
     fun s now hk => Tcp.choose_rows_cold.work mem hRows s now (hk.1.trans hn) (hW.keeps hk)
+  have offerBound : 1 + offerWorkOf R E' F S ≤ 1 + 2 * offerWorkOf R E' F S := by omega
   have hl0 : ∀ (s : Tcp M Bf Rn Rw Ow) now cnt start «at», TableKeeps mem self.rows s.rows →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok cnt →
-      «at».val < cnt.val → start.val < cnt.val →
-      Bounded (Tcp.choose_len_loop0 mem now s cnt start «at»)
+      «at».val < cnt.val → start.val ≤ «at».val →
+      Bounded (Tcp.choose_len_loop0 mem now s start «at» cnt)
         (n.val * (1 + 2 * offerWorkOf R E' F S)) := by
     intro s now cnt start «at» hk hc hat hstart
     have e : cnt = n := by
       have := hc.symm.trans (hk.1.trans hn)
       simpa using this
     subst e
-    exact (Tcp.choose_len_loop0_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
+    have inside : ¬ «at».val < start.val := Nat.not_lt_of_ge hstart
+    simpa only [TcpEffect.Tcp.chooseLenBoundary, ite_eq_right inside] using
+      (Tcp.choose_len_loop0_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
       (RowsWork mem R E' F S) (fun s a h => Tcp.offer.work mem hRows s a now h)
       (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (hW.keeps hk) hat
-      hstart).mono (Nat.mul_le_mul_left _ (by omega))
+      (Nat.lt_of_le_of_lt hstart hat)).mono (Nat.mul_le_mul_left cnt.val offerBound)
   have hl1 : ∀ (s : Tcp M Bf Rn Rw Ow) now cnt start «at», TableKeeps mem self.rows s.rows →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok cnt →
-      «at».val < cnt.val → start.val < cnt.val →
-      Bounded (Tcp.choose_len_loop1 mem now s cnt start «at»)
+      «at».val < cnt.val → start.val ≤ «at».val →
+      Bounded (Tcp.choose_len_loop1 mem now s start «at» cnt)
         (n.val * (1 + 2 * offerWorkOf R E' F S)) := by
     intro s now cnt start «at» hk hc hat hstart
     have e : cnt = n := by
       have := hc.symm.trans (hk.1.trans hn)
       simpa using this
     subst e
-    exact (Tcp.choose_len_loop1_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
+    have inside : ¬ «at».val < start.val := Nat.not_lt_of_ge hstart
+    simpa only [TcpEffect.Tcp.chooseLenBoundary, ite_eq_right inside] using
+      (Tcp.choose_len_loop1_rounds_le mem now s cnt start «at» (offerWorkOf R E' F S)
       (RowsWork mem R E' F S) (fun s a h => Tcp.offer.work mem hRows s a now h)
       (fun s a p c h hr => RowsWork.table h (Tcp.offer.keeps hRows hr)) (hW.keeps hk) hat
-      hstart).mono (Nat.mul_le_mul_left _ (by omega))
+      (Nat.lt_of_le_of_lt hstart hat)).mono (Nat.mul_le_mul_left cnt.val offerBound)
   have hmcd : ∀ (s : Tcp M Bf Rn Rw Ow) now, TableKeeps mem self.rows s.rows →
       Bounded (Tcp.maybe_clear_deferred mem s now) (3 + 2 * n.val) :=
     fun s now hk => Tcp.maybe_clear_deferred.work mem s now n (hk.1.trans hn)

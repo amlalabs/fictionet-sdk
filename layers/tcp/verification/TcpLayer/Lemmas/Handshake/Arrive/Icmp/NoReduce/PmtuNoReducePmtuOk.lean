@@ -134,7 +134,8 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
   · have legal : fixedHeaderLen ≤ reported.val - rowIpHeader row := by
       unfold fixedHeaderLen; omega
     have noDecrease : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
-        ¬ (reported.val - rowIpHeader row < cfgPath rb' key' (rowIpVersion row) inc.proto) := by
+        ¬ (flooredLimit (reported.val - rowIpHeader row) <
+          cfgPath rb' key' (rowIpVersion row) inc.proto) := by
       intro rb' key'
       have hnil : cfgPath rb' key' (rowIpVersion row) [] = cfgPath rb key (rowIpVersion row) [] := by
         rw [cfgPath_nil, cfgPath_nil]
@@ -276,7 +277,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
       have legal : fixedHeaderLen ≤ mtu.val - rowIpHeader row := by
         rw [hip_eq]; unfold fixedHeaderLen
         cases v6 <;> simp at hfl ⊢ <;> omega
-      have hno_low : ¬ (mtu.val - (if v6 then 40 else 20) < current) := by
+      have hno_low : ¬ (flooredLimit (mtu.val - (if v6 then 40 else 20)) < current) := by
         rw [← hip_eq, hcur_eq]
         exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four liveRow write legal rb key).mpr hlt)
       exact ite_eq_right (fun h => hno_low h.2)
@@ -345,8 +346,9 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       | some (.legacy current alreadyBelowQuote) => _
       | none => _
     by_cases hguard : 4 ≤ (tcpErroredOf e).originalHeader.length ∧
-        0 < be16At (tcpErroredOf e).originalHeader 2 ∧ 48 < current
+        0 < be16At (tcpErroredOf e).originalHeader 2 ∧ minPathMtu4 - 20 < current
     · obtain ⟨hlen4, htot_pos, hcur48⟩ := hguard
+      unfold minPathMtu4 at hcur48
       have htot_val := totalRead hlen4
       have hihl_val := ihlRead hlen4
       have htot_ne : total ≠ 0#u16 := fun h0 => by
@@ -357,10 +359,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
         rw [rowFamily.2]; exact write
       have legal : fixedHeaderLen ≤ reported.val - rowIpHeader row := by
         rw [rowFamily.2]; unfold fixedHeaderLen; omega
-      have hno_low : ¬ (reported.val - 20 < current) := by
+      have hno_low : ¬ (flooredLimit (reported.val - 20) < current) := by
         rw [← rowFamily.2, hcur_eq]
         exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four liveRow write' legal rb key).mpr hlt)
-      have hcur_le_rep : current + 20 ≤ reported.val := by omega
+      have hcur_le_rep : current + 20 ≤ reported.val := by
+        unfold flooredLimit minPathMtu4 at hno_low; omega
       have h68_lt_rep : 68 < reported.val := by omega
       obtain ⟨_, hrep_lt_x, h1500_x⟩ := plateau_below_facts hplat
       have hlt_x : reported.val < (legacyPathMtuInput row total ihl).val := hrep_lt_x h68_lt_rep
@@ -459,11 +462,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       have hfb : (tcpErroredOf e).pathMtuFeedback inc.agreed inc.proto current =
           some (.legacy current (decide (current + 20 < quotedLength))) := by
         simp [IcmpError.pathMtuFeedback, protocol, hlen_ctrl, flight, ipv4, kindEq, codeEq, wire0,
-          hlen4, htot_pos, hcur48, guard, Option.bind, quotedLength, currentMtu, options]
+          hlen4, htot_pos, hcur48, guard, Option.bind, quotedLength, currentMtu, options, minSendMss, minPathMtu4]
       rw [hfb]
       exact Or.inr ⟨hbelow_true, fun _ _ h => by cases h⟩
     · have hrej : (tcpErroredOf e).originalHeader.length < 4 ∨
-          be16At (tcpErroredOf e).originalHeader 2 = 0 ∨ current ≤ 48 := by
+          be16At (tcpErroredOf e).originalHeader 2 = 0 ∨ current ≤ minPathMtu4 - 20 := by
         by_cases h1 : (tcpErroredOf e).originalHeader.length < 4
         · exact Or.inl h1
         · by_cases h2 : be16At (tcpErroredOf e).originalHeader 2 = 0

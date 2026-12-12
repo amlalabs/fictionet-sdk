@@ -6,8 +6,8 @@ import TcpWork.RunTree
 
 The segment `prepare` chose, refused as too large for the path: the chosen
 row's segment size lowered to the path's (`icmp.Conn.path_mtu`, which keeps
-its tables) and, unless that shrank it, the segment handled as unsent
-(`Tcp.unsent_chosen`). -/
+its tables) and the clock stepped if that shrank it, or else the segment
+handled as unsent (`Tcp.unsent_chosen`). -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -83,7 +83,12 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
       have flight := icmp.Conn.path_mtu_flight _ _ _ _ conn mtu 0#u16 0#u16 h4
       have sacked := icmp.Conn.path_mtu_sacked _ _ _ _ conn mtu 0#u16 0#u16 h4
       rcases Counted.run_ite_inv h5 with ⟨-, h6⟩ | ⟨-, h6⟩
-      · have := (Counted.run_pure_value_ok h6).2
+      · obtain ⟨x, c6, c7, h7, h8, e8⟩ := Counted.run_bind_inv_explicit h6
+        clear h6
+        have k7 := (Tcp.step_clock.bounded mem _ now).run_le h7
+        obtain ⟨_, _⟩ := x
+        dsimp only at h8
+        have := (Counted.run_pure_value_ok h8).2
         omega
       · have hF' := rows_written_le law read conn1 (fun x => x.flight.len.val) hF flight.le
         have hR' := rows_written_le law read conn1 (fun x => x.sacked.len.val) hR sacked.le

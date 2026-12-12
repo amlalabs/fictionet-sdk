@@ -2,6 +2,7 @@
 module
 public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIpCounted.icmp_Limit
+public import FictionetLayerIpCounted.id4_Tuple
 public import FictionetLayerIpCounted.v4_HEADER
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -47,6 +48,7 @@ def Host.new
   let p ← payload_limits config.mtu
   let a := Array.repeat countedLength8 multicast.NO_GROUP4
   let a1 := Array.repeat countedLength8 multicast.NO_GROUP6
+  let i2 ← id4.Identifications.new
   let (s2, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4)
   let s3 ← _root_.Counted.fill Cidr4.Insts.CoreCloneClone s2 NO_CIDR4
@@ -110,6 +112,8 @@ def Host.new
       path_mtu_entries := (i, i1),
       has_pmtu4 := false,
       has_pmtu6 := false,
+      ident4 := i2,
+      ident4_wake := 0#u64,
       link_mtu6 := 0#u32,
       acquiring4 := Acquiring.No,
       pmtu4 := pmtu41,
@@ -134,6 +138,7 @@ theorem Host.new.up
     Up (fictionet_layer_ip.Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) := by
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.up
   have := @fictionet_layer_ip.Counted.payload_limits.up
+  have := @fictionet_layer_ip.Counted.id4.Identifications.new.up
   unfold fictionet_layer_ip.Host.new Host.new
   count_walk
 
@@ -154,6 +159,7 @@ theorem Host.new.down
     Down (fictionet_layer_ip.Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus) := by
   have := @fictionet_layer_ip.Counted.icmp.Limit.new.down
   have := @fictionet_layer_ip.Counted.payload_limits.down
+  have := @fictionet_layer_ip.Counted.id4.Identifications.new.down
   unfold fictionet_layer_ip.Host.new Host.new
   count_walk
 

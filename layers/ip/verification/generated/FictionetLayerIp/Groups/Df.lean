@@ -28,6 +28,14 @@ set_option maxRecDepth 8192
 noncomputable section
 
 namespace fictionet_layer_ip
+/-- [fictionet_layer_ip::Df]
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive Df where
+| Set : Df
+| Clear : Df
+
 /-- [fictionet_layer_ip::PathMtu4]
     Source: 'layers/ip/src/lib.rs'
     Visibility: public -/
@@ -35,6 +43,7 @@ structure PathMtu4 where
   destination : Std.U32
   mtu : Std.U16
   set_at : Std.U64
+  df : Df
 
 /-- Trait declaration: [fictionet_layer_ip::memory::Memory]
     Source: 'layers/ip/src/memory.rs'

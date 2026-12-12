@@ -162,7 +162,10 @@ def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UI
   protocol := rq.protocol.val
   tos := rq.tos.val
   hopLimit := rq.hop_limit.map (·.val)
-  dontFragment := rq.dont_fragment
+  dfMode := match rq.df_mode with
+    | .Dont => .Dont
+    | .Want => .Want
+    | .Do => .Do
   options := []
   payload := pay
   initializing := rq.initializing

@@ -331,7 +331,8 @@ theorem seated_record
     rfl
   have hnil := TcpLayerTopRowPath.cfgPath_nil rb key net.version
   unfold TcpLayerTopRowPath.cfgPath at hnil
-  have hsend : sendMssNow net.version a [Event.received r, .sent s, .received y] = peerMss.val := by
+  have hsend : sendMssNow net.version a [Event.received r, .sent s, .received y] =
+      flooredMss peerMss.val := by
     unfold sendMssNow
     rw [TcpLayerCookieTrace.peerSyn_rsy sh]
     simp [op.agreedMss]
@@ -345,7 +346,7 @@ theorem seated_record
   · show c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net a T
     unfold smssCap effSndMss
     rw [hproj, hsend, hpath, hts, hfloor, hnil, hver, hc]
-    unfold fixedHeaderLen
+    unfold fixedHeaderLen flooredMss minSendMss
     revert capNative
     cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> intro h <;> omega
 

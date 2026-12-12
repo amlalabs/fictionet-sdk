@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want

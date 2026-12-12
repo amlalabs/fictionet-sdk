@@ -211,11 +211,11 @@ private def facts556 : SendFacts :=
 
 private def req548 : SendRequest :=
   { srcPort := 1234, source := some exHost, destination := exPeer, dstPort := 53,
-    data := List.replicate 548 0, dontFragment := true }
+    data := List.replicate 548 0, dfMode := .Do }
 
 private def req1400 : SendRequest :=
   { srcPort := 1234, source := some exHost, destination := exPeer, dstPort := 53,
-    data := List.replicate 1400 0, dontFragment := true }
+    data := List.replicate 1400 0, dfMode := .Do }
 
 /-- The receive port that sent 192.0.2.1:1234 -> 198.51.100.2:53. -/
 private def port1234 : ReceivePort := { address := none, port := 1234, remote := none }
@@ -383,7 +383,7 @@ theorem r3_m2_pos_padded_v4_and_routed_v6_fit :
   · simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
       routingHeaderLen, exSend, exPeer, exFacts, Address.isV4, headerLen, maxLength,
       List.length_replicate, List.isEmpty_nil, ↓reduceIte, Bool.true_or,
-      Bool.true_eq_false, Bool.false_eq_true, or_self, false_implies, and_true]
+      Bool.true_eq_false, reduceCtorEq, or_self, false_implies, and_true]
     omega
   · simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
       routingHeaderLen, exSend, exPeer, facts556, Address.isV4, headerLen, maxLength,

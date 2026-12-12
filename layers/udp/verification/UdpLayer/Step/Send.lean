@@ -199,7 +199,7 @@ theorem send_sim
         rw [UdpEffect.check_eq hsA, hscv]
       obtain ⟨t', bq, hqa⟩ :=
         queue_anywhere_loop_spec (X := X) mem hM hP hRows req.destination loc
-          req.dst_port (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data n n.val 0#usize s.rows
+          req.dst_port (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)) req.data n n.val 0#usize s.rows
           (by simp) (by simp) hs.count
           (fun i si _ hi hsi => by
             obtain ⟨es, met, pay, htq⟩ := (hg i si hi hsi).tx
@@ -216,8 +216,10 @@ theorem send_sim
             ok (.Sent (.Refused .BufferFull), { s with rows := t' }) := by
           unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
           cases ht' : req.tos with
-          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop]
-          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop]
+          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop,
+              UdpBuild.dfMode_result]
+          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop,
+              UdpBuild.dfMode_result]
         have href_bf : Udp.Host.RefusalAllowed (stepF)
             (sendOf req) .bufferFull := by
           rw [heffBusy]
@@ -292,20 +294,25 @@ theorem send_sim
         have hpush := hqat.push
         have hrow' := hqat.rows
         set o : fictionet_interface_datagrams.IpSend Unit Unit :=
-          (UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl req.dont_fragment () ()) with hodef
+          (UdpBuild.ipSend loc req.destination PROTOCOL tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment) () ()) with hodef
         have hans : answerUp (some (.Sent (.Sent o (some loc))), out)
             (.taken (sendOf req) (some (toAddress loc))) := by
-          refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, dont_fragment := rfl }⟩
+          refine ⟨sendOf req, { taken := rfl, destination := rfl, tos := ?_, ttl := ?_, df_mode := ?_ }⟩
           · cases h : req.tos <;> simp [hodef, htosdef, h, sendOf, Udp.Host.sendTos]
           · cases h : req.ttl <;> simp [hodef, h, sendOf]
+          · simp [hodef, sendOf, UdpBuild.explicitDfMode]
         have hup : ∀ i, handlePort (ups ++ [.answer (some (.Sent (.Sent o (some loc))), out)]) i =
             handlePort ups i := fun i => by rw [handlePort_append]
         have hsend : Udp.send mem s req =
             ok (.Sent (.Sent o (some loc)), { s with rows := t' }) := by
           unfold Udp.send; dsimp only; rw [hoptT, bind_ok, hbfit]
           cases ht' : req.tos with
-          | none => simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef]
-          | some t => simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef]
+          | none =>
+              simp [hracq, hrc, hs4, hs6, hsc, htos0 ht', Udp.queue_anywhere, hs.count, hloop, hodef,
+                UdpBuild.dfMode_result]
+          | some t =>
+              simp [hracq, hrc, hs4, hs6, hsc, htos1 t ht', Udp.queue_anywhere, hs.count, hloop, hodef,
+                UdpBuild.dfMode_result]
         have h0 := hg j s0 hjn hjs0
         obtain ⟨es0, met0, pay0, htq0⟩ := h0.tx
         have hv0 := htq0.view
@@ -313,7 +320,7 @@ theorem send_sim
         have hfa0 := htq0.sends
         have hover0 : pay0.length + req.data.length ≤ Usize.max := by have := hv0.fitsP; omega
         obtain ⟨b, q1, hpo⟩ := push_tx_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hM hP hv0 loc req.destination req.dst_port
-            (.Outbound req.src_port sc tos req.ttl req.dont_fragment) req.data hover0
+            (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)) req.data hover0
         have hpush1 := hpo.call
         have htrue1 := hpo.queued
         rw [hpush, Result.ok.injEq, Prod.mk.injEq] at hpush1
@@ -323,11 +330,11 @@ theorem send_sim
         have hv' := hpq.view
         have hkeep := hpq.keeps
         have hread := hpq.reads
-        have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) (.Outbound req.src_port sc tos req.ttl req.dont_fragment))
+        have hsendOf : SendOf c pay'.val (UdpBuild.queueMeta loc req.destination req.dst_port at' (Slice.len req.data) (.Outbound req.src_port sc tos req.ttl (UdpBuild.explicitDfMode req.dont_fragment)))
             (sendOf req, some (toAddress loc)) := by
           refine
-            { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := req.dont_fragment },
-                { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := rfl
+            { outbound := ⟨{ srcPort := req.src_port, check := sc, tos := tos, ttl := req.ttl, df := UdpBuild.explicitDfMode req.dont_fragment },
+                { entry := rfl, src_port := rfl, tos := ?_, ttl := ?_, df := by simp [sendOf, UdpBuild.explicitDfMode]
                   source := Or.inl
                     { specified := fun hU => by subst hU; exact check_not_unspecified c.s4 c.s6 c.addrs loc hscv,
                       resolved := hres,
@@ -367,13 +374,13 @@ theorem send_sim
                     protocol := Udp.protocolNumber.toNat
                     tos := Udp.Host.sendTos (sendOf req).tos
                     hopLimit := (sendOf req).ttl.map UInt8.toNat
-                    dontFragment := (sendOf req).dontFragment
+                    dfMode := (sendOf req).dfMode
                     initializing := false
                     options := []
                     payload := outBytes },
             UdpClause.sent_allowed_iff.mpr ⟨toAddress loc,
               { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt_nil.symm, hop_limit := rfl,
-                tos := rfl, dont_fragment := rfl, initializing := hinitF.symm, receiver_limit := rfl,
+                tos := rfl, df_mode := rfl, initializing := hinitF.symm, receiver_limit := rfl,
                 source := hssrc', reported_eq := (fun a ha => by rw [Option.some.injEq] at ha; exact ha.symm),
                 source_ok := hsrcOk, owns_port := (by rw [heffF]; rfl), fits := hsfits,
                 encoded := ⟨A, hipA, UdpClause.encodes_iff.mpr ⟨_,

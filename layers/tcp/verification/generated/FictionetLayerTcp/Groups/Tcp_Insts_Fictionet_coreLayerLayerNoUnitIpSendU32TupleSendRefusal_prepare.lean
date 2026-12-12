@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerTcp.Groups.conn_COLD_TX
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared

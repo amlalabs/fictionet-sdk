@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_NoUnit
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared

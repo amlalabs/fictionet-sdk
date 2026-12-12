@@ -84,48 +84,22 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept -/
 
-/-- The first decoded MSS is a wire option. If that option leaves no room
-under the listener's current Timestamp offer, the listener may reset the SYN. -/
+/-- A listener resetting a SYN for its MSS option: no SYN is rejected so, since
+the option counts at least `minSendMss` (`listenSynMssUsable_always`). -/
 theorem listen_zero_mss_reply_ok {B E : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (incoming : Arrival) (reply : Segment) (offer : Bool)
     (rejected : ¬ ListenSynMssUsable row decoded)
-    (options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
-    (offerRead : row.settings.offer_timestamps = offer)
-    (admitted : discardsSyn incoming = false)
-    (unicast : discardsBroadcast incoming = false)
-    (syn : incoming.segment.header.flags.syn = true)
-    (rst : incoming.segment.header.flags.rst = false)
-    (noFin : incoming.segment.header.flags.fin = false)
-    (reset : RstFormOk incoming.segment reply) :
+    (_options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
+    (_offerRead : row.settings.offer_timestamps = offer)
+    (_admitted : discardsSyn incoming = false)
+    (_unicast : discardsBroadcast incoming = false)
+    (_syn : incoming.segment.header.flags.syn = true)
+    (_rst : incoming.segment.header.flags.rst = false)
+    (_noFin : incoming.segment.header.flags.fin = false)
+    (_reset : RstFormOk incoming.segment reply) :
     ListenOk offer incoming (.reply reply) true := by
-  refine ⟨admitted, unicast, rst, Or.inr ⟨syn, Or.inr noFin, ?_⟩, reset⟩
-  have timestamps : decoded.options.timestamps.isSome = !incoming.segment.tsValues.isEmpty := by
-    have present := congrArg Option.isSome options.ts
-    simp only [Option.isSome_map] at present
-    change decoded.options.timestamps.isSome = incoming.segment.tsValues.head?.isSome at present
-    rw [present]
-    cases incoming.segment.tsValues <;> rfl
-  unfold ListenSynMssUsable at rejected
-  rw [offerRead, timestamps] at rejected
-  cases mss : decoded.options.mss with
-  | none =>
-    rw [mss] at rejected
-    exact (rejected rfl).elim
-  | some m =>
-    have firstMss := options.mss
-    rw [mss] at firstMss
-    have member : m.val ∈ incoming.segment.mssValues :=
-      List.mem_of_mem_head? firstMss.symm
-    unfold noSendRoom
-    apply List.any_eq_true.mpr
-    refine ⟨m.val, member, ?_⟩
-    change decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty)) = true
-    rw [mss] at rejected
-    change decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty)) ≠ false at rejected
-    cases read : decide (m.val + 20 ≤ synHdrSize (offer && !incoming.segment.tsValues.isEmpty))
-    · exact (rejected read).elim
-    · rfl
+  exact absurd (listenSynMssUsable_always row decoded) rejected
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -147,7 +121,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (listening : row.incarnation.state = .Listen) (passive : row.incarnation.opened = .Passive)
     (_ordinary : row.reopen.from_tw = false)
     (rejected : ¬ ListenSynMssUsable row decoded)
-    (stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
+    (_stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
     (flags : wire.header.flags = Flags.ofNat sg.flags.val)
     (sequence : wire.header.seq = UInt32.ofNat sg.seq.val)
     (text : sg.text.val = wire.data.length) (textBound : sg.text.val < 4294967296)
@@ -196,25 +170,8 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   have opened := TcpLayerTopHandshakeConnOps.accept_syn_opened bR bM eR eM (bufLaw laws)
     atClock accepted decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg ends eff acceptedRun
-  have zero : accepted.agreed.send_mss = 0#u64 := by
-    unfold ListenSynMssUsable at rejected
-    cases mss : decoded.options.mss with
-    | none =>
-      rw [mss] at rejected
-      exact (rejected rfl).elim
-    | some value =>
-      rw [mss] at rejected
-      change decide (value.val + 20 ≤
-        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)) ≠ false at rejected
-      have small : value.val + 20 ≤
-          synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome) := by
-        by_contra notSmall
-        exact rejected (decide_eq_false notSmall)
-      rw [mss] at acceptedRun
-      apply accept_syn_zero_of_header bR bM eR eM (bufLaw laws) atClock accepted value
-        decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening _ acceptedRun
-      rw [stamps, Option.isSome_map]
-      exact small
+  have zero : accepted.agreed.send_mss = 0#u64 :=
+    absurd (listenSynMssUsable_always row decoded) rejected
   have rstBit : (sg.flags &&& arrive.RST) = 0#u8 := by
     by_contra nonzero
     have flag := (flag_test_iff sg.flags arrive.RST 2 (by simp [arrive.RST_eq]) (by decide)).mp

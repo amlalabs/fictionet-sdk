@@ -74,7 +74,7 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
     (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
     (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
     (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
-    (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
+    (guard : TcpEffect.synResetWithoutDevice mem host slot sg d.options.mss = ok true)
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (hold : Holds cs (toHostLog log) nm (.listen listener))
     (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
@@ -97,7 +97,13 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
   cases mss : incoming.seg.mssValues.head? with
   | none => simp [mss, Option.any] at enabledMss
   | some m =>
-    exact ⟨m, rfl, by simpa [mss, Option.any] using enabledMss.2⟩
+    have floored : flooredMss m + 20 ≤
+        synHdrSize (tsUsedWith (tsForNewAt cs (toHostLog log) nm) incoming.seg) := by
+      simpa [mss, Option.any] using enabledMss.2
+    have raised : m ≤ flooredMss m := by
+      unfold flooredMss
+      exact Nat.le_max_left _ _
+    exact ⟨m, rfl, Nat.le_trans (Nat.add_le_add_right raised 20) floored⟩
 
 private theorem listener_would_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
@@ -144,7 +150,7 @@ theorem arrive_listen_reset_full_of_guard_with
         (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
-        Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
+        TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
@@ -271,7 +277,7 @@ theorem arrive_listen_reset_full_of_guard_with
       ∃ legacy,
         Tcp.row_would_owe_reset mem next slot sg = ok legacy ∧
         (legacy = false →
-          Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true) ∧
+          TcpEffect.synResetWithoutDevice mem next slot sg decoded.options.mss = ok true) ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
     rcases reason with ⟨rst, ack, -⟩ | cold
@@ -289,7 +295,7 @@ theorem arrive_listen_reset_full_of_guard_with
           rw [state] at synSent
           cases synSent) wire header inputBytes
     · obtain ⟨guard, control⟩ := cold sg segRead
-      have willReset : Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss =
+      have willReset : TcpEffect.synResetWithoutDevice mem next slot sg decoded.options.mss =
           ok true := by
         rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem next slot stepped sg
           decoded.options.mss update.at_row state]
@@ -374,7 +380,7 @@ theorem arrive_listen_reset_full_of_guard
         (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
-        Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
+        TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),

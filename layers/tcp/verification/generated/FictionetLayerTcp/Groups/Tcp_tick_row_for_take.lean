@@ -28,7 +28,7 @@ public import FictionetLayerTcp.Groups.Match
 public import FictionetLayerTcp.Groups.Tcp_owe_with_ts
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.seat_syn_iss
-public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
+public import FictionetLayerTcp.Groups.Tcp_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -248,14 +248,8 @@ def Tcp.take_general_looked
               then ok (Arrived.Untaken, self2)
               else
                 let b3 ←
-                  if mtu = 0#u32
-                  then
-                    Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
-                      { seg with stamps := o } decoded.options.mss
-                  else
-                    Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
-                      self2 at1 { seg with stamps := o } decoded.options.mss
-                      network mtu
+                  Tcp.syn_would_owe_reset memoryMemoryInst self2 at1
+                    { seg with stamps := o } decoded.options.mss network mtu
                 if b3
                 then ok (Arrived.Untaken, self2)
                 else
@@ -632,14 +626,8 @@ def Tcp.take_general_looked
             then ok (Arrived.Untaken, self2)
             else
               let b3 ←
-                if mtu = 0#u32
-                then
-                  Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
-                    { seg with stamps := o } decoded.options.mss
-                else
-                  Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
-                    self2 at1 { seg with stamps := o } decoded.options.mss
-                    network mtu
+                Tcp.syn_would_owe_reset memoryMemoryInst self2 at1
+                  { seg with stamps := o } decoded.options.mss network mtu
               if b3
               then ok (Arrived.Untaken, self2)
               else

@@ -180,56 +180,32 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (spec : Segment)
     (hpath : 12 < row.send_cold.path_mss.val)
     (hown : 12 < row.incarnation.agreed.receive_mss.val)
-    (optionsRep : TcpSegmentRfc.Rep decoded.options spec.options)
+    (_optionsRep : TcpSegmentRfc.Rep decoded.options spec.options)
     (zero : arrive.Conn.send_mss_for bR bM eR eM row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
     (∃ m, spec.mssValues.head? = some m ∧
       m + 20 ≤ synHdrSize (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec)) ∧
     noSendRoom (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) spec = true := by
+  exfalso
   have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM row decoded.options.mss
     (core.option.Option.is_some decoded.options.timestamps) 0#u64 zero
   change (0 : Nat) = _ at hval
   have hpath' : 12 < row.incarnation.send_cold.path_mss.val := hpath
-  have hts_eq : core.option.Option.is_some decoded.options.timestamps = !spec.tsValues.isEmpty := by
-    have hts : decoded.options.timestamps.map TcpSegmentRfc.tsPair = spec.tsValues.head? :=
-      optionsRep.ts
-    cases hd : decoded.options.timestamps <;> cases hv : spec.tsValues
-    · rfl
-    · rw [hd, hv] at hts; cases hts
-    · rw [hd, hv] at hts; cases hts
-    · rfl
+  have hopts : (if TcpLayerUser.connSynTimestampOffer row &&
+      core.option.Option.is_some decoded.options.timestamps then 12 else 0) ≤ 12 := by
+    split <;> omega
   cases hmss : decoded.options.mss with
   | none =>
-    exfalso
     rw [hmss] at hval
     have hpeer : 12 < TcpLayerTier1.peerSendMss row.incarnation.ends.network none := by
       cases row.incarnation.ends.network <;>
         simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
-    have hopts : (if TcpLayerUser.connSynTimestampOffer row &&
-        core.option.Option.is_some decoded.options.timestamps then 12 else 0) ≤ 12 := by
-      split <;> omega
     omega
   | some m =>
     rw [hmss] at hval
-    have hp : TcpLayerTier1.peerSendMss row.incarnation.ends.network (some m) = m.val := rfl
+    have hp : TcpLayerTier1.peerSendMss row.incarnation.ends.network (some m) = max m.val 48 := rfl
     rw [hp] at hval
-    have hopts : (if TcpLayerUser.connSynTimestampOffer row &&
-        core.option.Option.is_some decoded.options.timestamps then 12 else 0) ≤ 12 := by
-      split <;> omega
-    have hm_le : m.val ≤ (if TcpLayerUser.connSynTimestampOffer row &&
-        core.option.Option.is_some decoded.options.timestamps then 12 else 0) := by
-      omega
-    have hhead : spec.mssValues.head? = some m.val := by
-      have hm0 := optionsRep.mss
-      rw [hmss] at hm0
-      exact hm0.symm
-    have hhdr : m.val + 20 ≤ synHdrSize (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) := by
-      unfold synHdrSize tsUsedWith
-      rw [← hts_eq]
-      omega
-    refine ⟨⟨m.val, hhead, hhdr⟩, ?_⟩
-    unfold noSendRoom
-    exact List.any_eq_true.mpr ⟨m.val, List.mem_of_mem_head? hhead, decide_eq_true hhdr⟩
+    omega
 
 private theorem mem_withPrefixAux_split (p q : List Event) (x : Event) :
     ∀ acc, (acc ++ p, x) ∈ withPrefixAux acc (p ++ x :: q) := by

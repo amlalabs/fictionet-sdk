@@ -1,5 +1,6 @@
 theorem UdpLayerRfc.send_rfc
-statement 2442424030
+statement 3557756177
+spec StackBoundary StackBoundary.DfMode 14251006508061057766
 spec Udp.Spec.ProtoSpec Udp.Bytes 12941251537485941222
 spec Udp.Spec.ProtoSpec Udp.Datagram 11887519843924714422
 spec Udp.Spec.ProtoSpec Udp.Encodes 9533689926961468554
@@ -34,6 +35,9 @@ spec WirePrelude Wire.foldCarries 6305967951688485067
 spec WirePrelude Wire.internetChecksum 11295738508111644525
 spec WirePrelude Wire.onesSum 1502704709505938048
 spec WirePrelude Wire.words16 10815102886019134752
+spec StackBoundary StackBoundary.DfMode.Do 7793730469386245308
+spec StackBoundary StackBoundary.DfMode.Dont 7793730469386245308
+spec StackBoundary StackBoundary.DfMode.Want 7793730469386245308
 spec Udp.Spec.ProtoSpec Udp.Datagram.Fits 15482271955312289870
 spec Udp.Spec.ProtoSpec Udp.Datagram.data 11135491485149369788
 spec Udp.Spec.ProtoSpec Udp.Datagram.dstPort 11025867920834436162
@@ -42,8 +46,8 @@ spec Udp.Spec.ProtoSpec Udp.Datagram.srcPort 1015401954609049654
 spec Udp.Spec.HostSpec Udp.Host.Address 17484824338524975337
 spec Udp.Spec.HostSpec Udp.Host.InitializationSend 11669663781395150342
 spec Udp.Spec.HostSpec Udp.Host.SendFacts 4719406305466606893
-spec Udp.Spec.HostSpec Udp.Host.SendFits 17973562400062110000
-spec Udp.Spec.HostSpec Udp.Host.SendRequest 12837726101955971272
+spec Udp.Spec.HostSpec Udp.Host.SendFits 17289071076601824547
+spec Udp.Spec.HostSpec Udp.Host.SendRequest 6773562126561535772
 spec Udp.Spec.HostSpec Udp.Host.SourceOk 769974409340987174
 spec Udp.Spec.HostSpec Udp.Host.effectiveOptionLen 3232310687362275626
 spec Udp.Spec.HostSpec Udp.Host.lengthLimit 11294753851641678601
@@ -124,9 +128,9 @@ spec Udp.Spec.HostSpec Udp.Host.SendFacts.mmsS 17485277742377979926
 spec Udp.Spec.HostSpec Udp.Host.SendFacts.route 16331283910777587021
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.data 15520234807230712572
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.destination 4264266325671872167
-spec Udp.Spec.HostSpec Udp.Host.SendRequest.dontFragment 750252615018914695
+spec Udp.Spec.HostSpec Udp.Host.SendRequest.dfMode 5675917409471905431
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.dstPort 8832406009333205346
-spec Udp.Spec.HostSpec Udp.Host.SendRequest.mk 7826425877204176558
+spec Udp.Spec.HostSpec Udp.Host.SendRequest.mk 11826249166604370010
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.options 8063049974830586254
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.srcPort 1105744193962621902
 spec Udp.Spec.ProtoSpec Udp.IpAddrs.isV6.match_1 7531557963528084731
@@ -383,8 +387,9 @@ framework RfcRefines Machines.callTime 4795810085234508592
 spec StackBoundary StackBoundary.AddressFacts 1948774591167920401
 spec StackBoundary StackBoundary.Control 9844535428959501123
 spec StackBoundary StackBoundary.Datagram 15444022993841244797
+spec StackBoundary StackBoundary.DfMode 14251006508061057766
 spec StackBoundary StackBoundary.HostView 15109751157418517988
-spec StackBoundary StackBoundary.IpSend 2340755855051430549
+spec StackBoundary StackBoundary.IpSend 149632987741552553
 spec StackBoundary StackBoundary.LinkCast 11351226671165401011
 spec StackBoundary StackBoundary.Query 17498546429808197139
 spec StackBoundary StackBoundary.Received 6131416606510105453
@@ -521,15 +526,19 @@ spec StackBoundary StackBoundary.Datagram.options 9738006561731879046
 spec StackBoundary StackBoundary.Datagram.source 12834803001036911864
 spec StackBoundary StackBoundary.Datagram.specificDestination 9773181042050579388
 spec StackBoundary StackBoundary.Datagram.tos 13758163088633428097
+spec StackBoundary StackBoundary.DfMode.Do 7793730469386245308
+spec StackBoundary StackBoundary.DfMode.Dont 7793730469386245308
+spec StackBoundary StackBoundary.DfMode.Want 7793730469386245308
+spec StackBoundary StackBoundary.DfMode.ofBool 9745703750295755665
 spec StackBoundary StackBoundary.HostView.addresses 7954071533854204627
 spec StackBoundary StackBoundary.HostView.mk 6428888189054377497
 spec StackBoundary StackBoundary.HostView.services 13541194947185279014
 spec StackBoundary StackBoundary.IpSend.destination 12875244721165712067
-spec StackBoundary StackBoundary.IpSend.dontFragment 1802597860106790867
+spec StackBoundary StackBoundary.IpSend.dfMode 4908199919969459862
 spec StackBoundary StackBoundary.IpSend.hopLimit 2173058823565617835
 spec StackBoundary StackBoundary.IpSend.initializing 2439647403521068779
 spec StackBoundary StackBoundary.IpSend.ipv6 4874726461753623675
-spec StackBoundary StackBoundary.IpSend.mk 720187422421875403
+spec StackBoundary StackBoundary.IpSend.mk 15805920001754596791
 spec StackBoundary StackBoundary.IpSend.options 7793844041597177214
 spec StackBoundary StackBoundary.IpSend.payload 1076655817306937031
 spec StackBoundary StackBoundary.IpSend.protocol 4694121338399853637
@@ -642,13 +651,13 @@ spec Udp.Spec.HostSpec Udp.Host.Reply 335850893412161356
 spec Udp.Spec.HostSpec Udp.Host.Result 14614608856461470397
 framework RfcFormUdp Udp.Host.Run 3169511357122529671
 framework RfcFormUdp Udp.Host.RunStep 2969803634999939442
-spec Udp.Spec.HostSpec Udp.Host.SendAllowed 8049608078483612646
+spec Udp.Spec.HostSpec Udp.Host.SendAllowed 2548831218978186195
 spec Udp.Spec.HostSpec Udp.Host.SendErrorResult 13995901081069381327
 spec Udp.Spec.HostSpec Udp.Host.SendFacts 4719406305466606893
-spec Udp.Spec.HostSpec Udp.Host.SendFits 17973562400062110000
+spec Udp.Spec.HostSpec Udp.Host.SendFits 17289071076601824547
 spec Udp.Spec.HostSpec Udp.Host.SendOutcome 14492842255451984507
 spec Udp.Spec.HostSpec Udp.Host.SendRefusal 7752424695571784476
-spec Udp.Spec.HostSpec Udp.Host.SendRequest 12837726101955971272
+spec Udp.Spec.HostSpec Udp.Host.SendRequest 6773562126561535772
 spec Udp.Spec.HostSpec Udp.Host.SourceAnswerOk 6652416309074894254
 spec Udp.Spec.HostSpec Udp.Host.SourceFacts 12503823355692909048
 spec Udp.Spec.HostSpec Udp.Host.SourceOk 769974409340987174
@@ -681,6 +690,7 @@ framework RfcFormUdpReading Udp.Host.udpArrivalOf 10280348039545895873
 framework RfcFormUdpReading Udp.Host.udpBack 13428994928285220027
 framework RfcFormUdpReading Udp.Host.udpBindRefusalOf 3457735437896441038
 framework RfcFormUdpReading Udp.Host.udpBootstrapOf 12060682654233016372
+framework RfcFormUdpReading Udp.Host.udpDfMode 18130385451785837830
 framework RfcFormUdpReading Udp.Host.udpErroredOf 5501015368849417364
 framework RfcFormUdpReading Udp.Host.udpHandlePort 14755409789846672085
 framework RfcFormUdpReading Udp.Host.udpHostAddresses 11992688756519804066
@@ -693,7 +703,7 @@ framework RfcFormUdpReading Udp.Host.udpOcts 15551418349750046629
 framework RfcFormUdpReading Udp.Host.udpOptionsOf 6095353185210264671
 framework RfcFormUdpReading Udp.Host.udpPathNoticeOf 5470970935395406121
 framework RfcFormUdpReading Udp.Host.udpPortOfRec 15148915613027873302
-framework RfcFormUdpReading Udp.Host.udpReading 222139616187888966
+framework RfcFormUdpReading Udp.Host.udpReading 16173289793991456148
 framework RfcFormUdpReading Udp.Host.udpRemoteOf 16170770003617734097
 framework RfcFormUdpReading Udp.Host.udpSendRefusalOf 2015736116984921626
 framework RfcFormUdpReading Udp.Host.udpSlotCount 16856475628883068602
@@ -1087,9 +1097,9 @@ spec Udp.Spec.HostSpec Udp.Host.SendRefusal.sourceNotLocal 5097214882413079030
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.checksumOff 8182075029039243377
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.data 15520234807230712572
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.destination 4264266325671872167
-spec Udp.Spec.HostSpec Udp.Host.SendRequest.dontFragment 750252615018914695
+spec Udp.Spec.HostSpec Udp.Host.SendRequest.dfMode 5675917409471905431
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.dstPort 8832406009333205346
-spec Udp.Spec.HostSpec Udp.Host.SendRequest.mk 7826425877204176558
+spec Udp.Spec.HostSpec Udp.Host.SendRequest.mk 11826249166604370010
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.options 8063049974830586254
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.receiverLimit 17913184066118648477
 spec Udp.Spec.HostSpec Udp.Host.SendRequest.requireChecksum 307135395470892491
@@ -1156,6 +1166,7 @@ framework RfcFormUdpReading Udp.Host.udpArrivalOf.match_3 16030927290980363844
 framework RfcFormUdpReading Udp.Host.udpArrivalOf.match_5 4124741208145954443
 framework RfcFormUdpReading Udp.Host.udpBindRefusalOf.match_1 2249277259188261745
 framework RfcFormUdpReading Udp.Host.udpBootstrapOf.match_1 5851630656365348468
+framework RfcFormUdpReading Udp.Host.udpDfMode.match_1 12064670543604313476
 framework RfcFormUdpReading Udp.Host.udpErroredOf._proof_1 4743311792145194244
 framework RfcFormUdpReading Udp.Host.udpErroredOf._proof_2 4994537859694345448
 framework RfcFormUdpReading Udp.Host.udpErroredOf._proof_3 10894706135029892327

@@ -236,7 +236,7 @@ theorem icmpPathMtuOk_append_icmp {M : Type} {cfg : LocalConfig} {a : Agreed}
       match ie.pathMtuFeedback a p (pathLimit (cfg.pathVersion (if ie.ipv6 then .v6 else .v4)) p) with
       | some (.explicit limit) => tail[0]? = some (.wire (.pathMtuReduced t limit))
       | some (.legacy current alreadyBelowQuote) =>
-        (∃ limit, 48 ≤ limit ∧ limit < current ∧ tail[0]? = some (.wire (.pathMtuReduced t limit))) ∨
+        (∃ limit, minPathMtu4 - 20 ≤ limit ∧ limit < current ∧ tail[0]? = some (.wire (.pathMtuReduced t limit))) ∨
         (alreadyBelowQuote = true ∧ ∀ t' limit, tail[0]? ≠ some (.wire (.pathMtuReduced t' limit)))
       | none => ∀ t' limit, tail[0]? ≠ some (.wire (.pathMtuReduced t' limit))) :
     IcmpPathMtuOk cfg a (tr ++ .icmp t ie :: tail) := by

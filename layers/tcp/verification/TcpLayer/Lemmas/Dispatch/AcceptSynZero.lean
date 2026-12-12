@@ -302,35 +302,37 @@ private theorem start_sending_offer (x d : conn.Conn B E)
     rw [← ok_inj settleRun]
     exact unchanged
 
-/-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
-twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS
-option of 0, or of at most 12 when this end offers Timestamps and the segment
-carries them. -/
-theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
+/-- RFC 9293 section 3.7.1 on `send_mss_for`, with the send MSS floor: with
+a local MSS and a path MSS above the twelve octets of the Timestamps option,
+Eff.snd.MSS is never zero, since the peer's MSS option counts at least
+`MIN_SEND_MSS` (48) and the default is 536 or 1220. -/
+theorem send_mss_for_ne_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
     (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
     (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
-    (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0) :
-    ∃ m : U16, mss = some m ∧
-      (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) := by
+    (hpath : 12 < c.incarnation.send_cold.path_mss.val) : v.val ≠ 0 := by
   have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
   cases mss with
   | none =>
-    exfalso
     have hdef : 12 < TcpLayerTier1.peerSendMss c.incarnation.ends.network none := by
       cases c.incarnation.ends.network <;>
         simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     split at hv <;> omega
   | some m =>
-    refine ⟨m, rfl, ?_⟩
-    have hm : TcpLayerTier1.peerSendMss c.incarnation.ends.network (some m) = m.val := rfl
+    have hm : TcpLayerTier1.peerSendMss c.incarnation.ends.network (some m) = max m.val 48 := rfl
     rw [hm] at hv
-    by_cases hc : (connSynTimestampOffer c && b) = true
-    · simp only [hc, ↓reduceIte] at hv
-      right
-      simp only [Bool.and_eq_true] at hc
-      exact ⟨by omega, hc.1, hc.2⟩
-    · simp only [hc, Bool.false_eq_true, ↓reduceIte, Nat.sub_zero] at hv
-      left; omega
+    split at hv <;> omega
+
+/-- RFC 9293 section 3.7.1 on `send_mss_for`: with a path MSS above the
+twelve octets of the Timestamps option, Eff.snd.MSS is zero only for an MSS
+option of 0, or of at most 12 when this end offers Timestamps and the segment
+carries them; with the send MSS floor, never (`send_mss_for_ne_zero`). -/
+theorem send_mss_for_zero (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
+    (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
+    (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
+    (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0) :
+    ∃ m : U16, mss = some m ∧
+      (m.val = 0 ∨ (m.val ≤ 12 ∧ connSynTimestampOffer c = true ∧ b = true)) :=
+  absurd hzero (send_mss_for_ne_zero iR iM eR eM c mss b v h hrecv hpath)
 
 /-- `accept_syn` agrees a send MSS of zero only for a SYN whose MSS option is
 0, or at most 12 when the row offers Timestamps and the SYN carries them (RFC
@@ -376,6 +378,40 @@ theorem accept_syn_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_sc
     rw [hoff] at hrow
     exact Or.inr ⟨h12, hrow, hst⟩
 
+/-- With the send MSS floor `accept_syn` never agrees a send MSS of zero: the
+local MSS of a SYN taken without a device MTU and the path allowance it starts
+from are above the Timestamps option, and the peer's MSS option counts at
+least `MIN_SEND_MSS` (`send_mss_for_ne_zero`). -/
+theorem accept_syn_ne_zero (row row1 : conn.Conn B E) (mss : Option U16) (window_scale : Option U8)
+    (sack_permitted : fictionet_proto_tcp.segment.Permitted) (sg : arrive.Seg) (ends : conn.Ends)
+    (now : U64)
+    (h : user.Conn.accept_syn iR iM eR eM row mss window_scale sack_permitted sg ends now = ok row1) :
+    row1.agreed.send_mss ≠ 0#u64 := by
+  intro hzero
+  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at h
+  iterate 6 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨s1, hs1, h⟩ := bind_ok_inv h
+  iterate 5 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  obtain ⟨s2, hs2, h⟩ := bind_ok_inv h
+  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rename_i a ha
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨s3, hs3, h⟩ := bind_ok_inv h
+  obtain ⟨s4, hs4, h⟩ := bind_ok_inv h
+  obtain rfl := ok_inj h
+  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ _ hs3
+  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result iR iM eR eM _ _ hs4
+  have ha_mss : a.send_mss = s2.agreed.send_mss := by
+    split at ha <;> obtain rfl := ok_inj ha <;> rfl
+  have hfar : seq.FAR.val = 18446744073709551615 := by
+    simp only [seq.FAR_eq, core.num.U64.MAX, UScalar.val]; decide
+  have hmss := (TcpLayerTier1.agree_parts iR iM eR eM _ _ _ _ _ _ s2 hs2).1
+  obtain ⟨hpath, _⟩ := start_sending_path_and_offer iR iM eR eM _ _ hs1
+  exact send_mss_for_ne_zero iR iM eR eM _ mss _ _ hmss
+    (TcpEffect.deviceMss_gt_12 ends.network 0#u32 (Or.inl rfl))
+    (by show 12 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega)
+    (by have hz : (0#u64 : U64).val = 0 := rfl; rw [← ha_mss, ← hz, ← hzero])
+
 /-- The MSS option the decoder takes from a segment is one of its MSS options,
 and it takes a Timestamps option only from a segment that carries one
 (`TcpSegmentRfc.Rep`, `seg_of`). -/
@@ -403,25 +439,13 @@ read, with Timestamps counted when this end's offer is `ourTs`'s (RFC 9293
 section 3.7.1). -/
 theorem noSendRoom_of_send_mss_zero (c : conn.Conn B E) (d : fictionet_proto_tcp.segment.Decoded)
     (s : TcpProtoSpec.Segment) (len : Usize) (sg : arrive.Seg) (ourTs : Bool) (v : U64)
-    (hrep : TcpSegmentRfc.Rep d.options s.options) (hsg : arrive.seg_of d len = ok sg)
+    (_hrep : TcpSegmentRfc.Rep d.options s.options) (_hsg : arrive.seg_of d len = ok sg)
     (h : arrive.Conn.send_mss_for iR iM eR eM c d.options.mss sg.stamps.isSome = ok v)
     (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0)
-    (hours : connSynTimestampOffer c = true → ourTs = true) :
-    TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true := by
-  obtain ⟨hmss, hts⟩ := decoded_mss_ts d s len sg hrep hsg
-  obtain ⟨m, hm, hmv⟩ := send_mss_for_zero iR iM eR eM c _ _ v h hrecv hpath hzero
-  unfold TcpProtoSpec.noSendRoom
-  refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
-  unfold TcpProtoSpec.synHdrSize TcpProtoSpec.tsUsedWith
-  rcases hmv with h0 | ⟨h12, hoff, hst⟩
-  · split <;> omega
-  · have hne := hts hst
-    have hemp : s.tsValues.isEmpty = false := by
-      cases hl : s.tsValues with
-      | nil => exact absurd hl hne
-      | cons _ _ => rfl
-    rw [hemp, hours hoff]; simp only [Bool.not_false, Bool.and_self, ↓reduceIte]; omega
+    (_hours : connSynTimestampOffer c = true → ourTs = true) :
+    TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true :=
+  absurd hzero (send_mss_for_ne_zero iR iM eR eM c _ _ v h hrecv hpath)
 
 end ZeroSendMss
 end TcpLayerDispatch

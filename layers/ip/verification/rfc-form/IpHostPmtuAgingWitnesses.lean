@@ -7,8 +7,9 @@ RFC 1191 3: "An attempt to detect an increase (by sending a datagram larger
 than the current estimate) MUST NOT be done less than 5 minutes after a
 Datagram Too Big message has been received for the given destination". The
 host forgets a learned estimate (`Ev.age`, `Aged`) only once that holds of
-the time its bucket last got a Too Big (`Pmtu4Cache.learnAt`), and a report
-naming the estimate again restarts that time.
+the time recorded by `Pmtu4Cache.learnAt`. An equal report consistent with
+the current lock restarts that time. An equal report without a floor lock
+leaves the held floor and its recorded time in place.
 -/
 
 namespace FictionetSpec.Ip.Host.Whole.PmtuAgingWitnesses
@@ -46,6 +47,29 @@ theorem learned_at : learned.tooBigAt 3 = some 1000 := by decide +kernel
 theorem learned_holds : (learned.entry 3).isSome = true := by decide +kernel
 
 theorem renewed_at : renewed.tooBigAt 3 = some 200000 := by decide +kernel
+
+/-- A low report installs a floor lock only for its selected destination. -/
+theorem learned_floor4 :
+    let cache := (Pmtu4Cache.empty 4).learnAt 1500 dst 496 1500 20 1000
+    cache.limit 1500 dst = 552 ∧ cache.floorHeld dst = true ∧
+      cache.floorHeld (dst + 4) = false := by decide +kernel
+
+/-- The floor respects a smaller current link limit. -/
+theorem learned_small_link_floor4 :
+    let cache := (Pmtu4Cache.empty 4).learnAt 500 dst 508 1500 20 1000
+    cache.limit 500 dst = 500 ∧ cache.floorHeld dst = true := by decide +kernel
+
+/-- Equality with the floor cannot unlock or restart the held estimate's time. -/
+theorem equal_report_keeps_held_floor4 :
+    let cache := (Pmtu4Cache.empty 4).learnAt 1500 dst 496 1500 20 1000
+    let equal := cache.learnAt 1500 dst 552 1500 20 400000
+    equal.floorHeld dst = true ∧ equal.tooBigAt 3 = some 1000 := by decide +kernel
+
+/-- Expiring a bucket drops the lock with the estimate. -/
+theorem forget_floor4 :
+    let cache := (Pmtu4Cache.empty 4).learnAt 1500 dst 496 1500 20 1000
+    let forgotten := cache.keep forgetAll4
+    forgotten.limit 1500 dst = 1500 ∧ forgotten.floorHeld dst = false := by decide +kernel
 
 /-- Only bucket 3 ever got a time. -/
 theorem tooBigAt_cases (c : Pmtu4Cache) (now i : Nat) :

@@ -642,7 +642,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [hreq_eq]; exact hsrc_dst.1
     · rw [hreq_eq]; exact hsrc_dst.2
     · rw [hreq_eq]; rewrite [PROTOCOL_eq]; rfl
-    · rw [hreq_eq]
+    · rw [hreq_eq]; rfl
     · rw [hreq_eq]; exact htos_div
     · intro v hv; rw [hreq_eq] at hv; dsimp only at hv; simp only [rowSendMore, hv]
     · rw [hreq_eq]; exact hplen_val.trans hout'.symm

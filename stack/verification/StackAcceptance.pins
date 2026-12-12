@@ -1,5 +1,5 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 3277349600
+statement 610608996
 spec StackBoundary StackBoundary.LinkParameters 11333133111021486229
 spec StackBoundary StackBoundary.LinkParameters.mk 3731264875044951243
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
@@ -17,7 +17,7 @@ statement 3724297522
 spec Link.Spec.NdHost Link.Nd.Host.QueueCapacity 8735441651195157591
 
 theorem StackDifftest.needs_ip_drain_complete_rfc
-statement 4122174560
+statement 3679202826
 spec Ip.Spec.WireSpec FictionetSpec.Ip.ipv6MinMtu 17587227853999984808
 
 theorem StackDifftest.needs_link_drain_complete_rfc

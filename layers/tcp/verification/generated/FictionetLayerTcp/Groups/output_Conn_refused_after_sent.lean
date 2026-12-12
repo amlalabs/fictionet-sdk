@@ -237,7 +237,10 @@ def Tcp.too_large_chosen
       if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
       then
         let t := row_mut_back (some conn1)
-        ok { self with rows := t, prepared := Prepared.Nothing }
+        let (_, self1) ←
+          Tcp.step_clock memoryMemoryInst
+            { self with rows := t, prepared := Prepared.Nothing } now
+        ok self1
       else
         let t := row_mut_back (some conn1)
         Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now

@@ -50,7 +50,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
   donor_fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true
-  listener_room : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+  listener_room : Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 =
     ok false
   donor_end : conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -98,7 +98,7 @@ theorem time_wait_handoff_accepts {host : Tcp M B E R O} {donor listener : Usize
     (fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true)
-    (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+    (sendRoom : Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 =
       ok false) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
       seg decoded.options.mss 0#u32 = ok (next.settings.offer_timestamps, some listener) :=
@@ -148,7 +148,7 @@ theorem accepted_handoff (laws : TcpStorageLaws mem)
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref host.owed = ok owed)
     (room : host.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem host listener seg = ok false ∧
-      Tcp.listen_syn_would_owe_reset mem host listener seg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem host listener seg decoded.options.mss = ok false)
     (listenerWake : next.incarnation.timers.wake = seq.FAR)
     (listenerClock : next.now.val ≤ clock.val)
     (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
@@ -304,7 +304,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     cases TcpEffect.seg_of_to_run segment
     rfl
   have usableMss : decoded.options.mss.any (fun m => decide
-      (m.val + 20 ≤ TcpProtoSpec.synHdrSize
+      (TcpProtoSpec.flooredMss m.val + 20 ≤ TcpProtoSpec.synHdrSize
         (next.settings.offer_timestamps && seg.stamps.isSome))) = false := by
     rw [stamps, TcpEffect.segStamps, Option.isSome_map]
     exact usable
@@ -313,7 +313,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
   have resetFree : Tcp.row_would_owe_reset mem host listener seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem listenerRead listenerState noRst, noAck]
     simp
-  have room : Tcp.listen_syn_would_owe_reset mem host listener seg decoded.options.mss = ok false := by
+  have room : TcpEffect.synResetWithoutDevice mem host listener seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg decoded.options.mss
       listenerRead listenerState, usableMss, Bool.and_false, Bool.false_and]
   obtain ⟨closed, accepted, final, run⟩ := accepted_handoff mem laws donorRead donorState listenerRead

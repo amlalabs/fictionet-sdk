@@ -119,7 +119,7 @@ theorem no_opening_reset
       ok (some row, writeBack))
     (notListen : row.state ≠ .Listen) (notTimeWait : row.state ≠ .TimeWait)
     (notSynSent : row.state ≠ .SynSent) :
-    Tcp.listen_syn_would_owe_reset mem s at_ sg mss = ok false := by
+    TcpEffect.synResetWithoutDevice mem s at_ sg mss = ok false := by
   rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s at_ row sg mss
     (selected_row_read mem laws s at_ row writeBack selected) notSynSent]
   cases state : row.incarnation.state <;>
@@ -147,7 +147,7 @@ theorem takeOut_of_reach (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr :=
   TcpLayerTopHandshakeSynRecvTake.take_of_reach mem laws reach hmarks hmut notTimeWait hends hrw opening
 
@@ -175,7 +175,7 @@ theorem takeOut_of_open_tick (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr :=
   takeOut_of_reach mem laws
@@ -224,7 +224,7 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
@@ -261,7 +261,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
   have hrw (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := (room full).elim
   have opening (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
   exact takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
       (.kept hclk hdec hseg hign (.moved hfind htick next (TcpLayerCookieQuiet.open_cookie_listener_quiet mem
@@ -297,7 +297,7 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hopening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok opening)
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok opening)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends
       (wr || opening) present ecr := by
@@ -392,7 +392,7 @@ theorem take_general_after_tick_listen_ignore
     rcases ignore with reset | ⟨notReset, notAck, _⟩
     · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
     · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens notReset, notAck]; simp
-  have second : Tcp.listen_syn_would_owe_reset mem ticked index seg decoded.options.mss = ok false := by
+  have second : TcpEffect.synResetWithoutDevice mem ticked index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
       readRow listens]
     rcases ignore with reset | ⟨_, _, hdrop⟩
@@ -445,7 +445,7 @@ theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening

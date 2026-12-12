@@ -2,6 +2,7 @@ import FictionetLayerTcp
 import Library
 import ReceiveBufferProofs
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Effect.Icmp.FlooredPathMss
 
 /-! # `Conn::path_mtu`, the one place proofs read it
 
@@ -13,7 +14,8 @@ Total Length reports nothing (`PathReported.unquoted`). An MTU below the IP
 version's smallest (68 over IPv4, 1280 over IPv6), or one with no room for
 the IP and TCP headers and the options every segment carries, leaves the
 row as it was. Otherwise the path MSS and the send MSS are lowered to what
-the MTU leaves (lowered only; a lowered send MSS owes a segment), and the
+the MTU leaves, the path MSS never below what 552 leaves over IPv4 (512,
+`flooredPathMss`; lowered only; a lowered send MSS owes a segment), and the
 congestion state follows the new SMSS (`PathWindow`): kept when the SMSS is
 not lowered; before any data is sent (SYN-RECEIVED, or SND.UNA = ISS) the
 initial window of `Congestion::lowered_before_data`; after our SYN is
@@ -158,7 +160,7 @@ inductive PathMtuRun (self : conn.Conn B E) (mtu : U32) (total ihl : U16) : conn
       (reported : PathReported self mtu total ihl (some r))
       (atFloor : ¬ r < pathFloor self)
       (room : (pathIpLen self).val + 20 + (pathOptions self).val < r.val)
-      (rawMssVal : rawMss.val = r.val - (pathIpLen self).val - 20)
+      (rawMssVal : rawMss.val = max (r.val - (pathIpLen self).val - 20) 512)
       (mssVal : mss.val = rawMss.val - (pathOptions self).val)
       (window : PathWindow self mss c) :
       PathMtuRun self mtu total ihl (pathWritten self rawMss mss c)
@@ -210,7 +212,8 @@ private def keptAs (self : conn.Conn B E) (n : fictionet_proto_tcp.segment.Netwo
 private def writeTail (self : conn.Conn B E) (n : fictionet_proto_tcp.segment.Network)
     (s : conn.Stamps) (room ip options : U64) : Result (conn.Conn B E) := do
   let i2 ← room - ip
-  let raw_mss ← i2 - 20#u64
+  let i3 ← i2 - 20#u64
+  let raw_mss ← icmp.floored_path_mss i3
   let i3 ←
     if raw_mss < self.incarnation.send_cold.path_mss
     then ok raw_mss
@@ -381,7 +384,7 @@ private theorem writeTail_effect (self : conn.Conn B E) (r : U32) (result : conn
     writeTail self self.incarnation.ends.network self.incarnation.agreed.stamps
         (core.convert.num.FromU64U32.from r) (pathIpLen self) (pathOptions self) = ok result ↔
       ∃ rawMss mss : U64, ∃ c : congestion.Congestion,
-        rawMss.val = r.val - (pathIpLen self).val - 20 ∧
+        rawMss.val = max (r.val - (pathIpLen self).val - 20) 512 ∧
         mss.val = rawMss.val - (pathOptions self).val ∧
         PathWindow self mss c ∧ result = pathWritten self rawMss mss c := by
   have ipLe := pathIpLen_val_le self
@@ -390,11 +393,16 @@ private theorem writeTail_effect (self : conn.Conn B E) (r : U32) (result : conn
     core.convert.num.FromU64U32.from_val_eq r
   obtain ⟨i2, hi2, hi2v⟩ := Library.ok_of_spec (UScalar.sub_spec
     (x := core.convert.num.FromU64U32.from r) (y := pathIpLen self) (by scalar_tac))
-  obtain ⟨rawMss, hraw, hrawv⟩ := Library.ok_of_spec (UScalar.sub_spec
+  obtain ⟨i3, hi3, hi3v⟩ := Library.ok_of_spec (UScalar.sub_spec
     (x := i2) (y := 20#u64) (by scalar_tac))
+  have hraw : icmp.floored_path_mss i3 = ok (flooredPathMss i3) := floored_path_mss_eq i3
+  have rawRead : (flooredPathMss i3).val = max (r.val - (pathIpLen self).val - 20) 512 := by
+    rw [flooredPathMss_val]; scalar_tac
+  generalize flooredPathMss i3 = rawMss at hraw rawRead
   obtain ⟨mss, hmss, hmssv⟩ := Library.ok_of_spec (UScalar.sub_spec
-    (x := rawMss) (y := pathOptions self) (by scalar_tac))
-  have rawRead : rawMss.val = r.val - (pathIpLen self).val - 20 := by scalar_tac
+    (x := rawMss) (y := pathOptions self)
+    (by have : (pathOptions self).val ≤ rawMss.val := by omega
+        scalar_tac))
   have mssRead : mss.val = rawMss.val - (pathOptions self).val := by scalar_tac
   have pathMss : (if rawMss < self.incarnation.send_cold.path_mss then ok rawMss
       else ok self.incarnation.send_cold.path_mss : Result U64) =
@@ -412,7 +420,7 @@ private theorem writeTail_effect (self : conn.Conn B E) (r : U32) (result : conn
     unfold pathBeforeData
     cases self.incarnation.state <;> simp [synReceivedFlag]
   unfold writeTail
-  rw [hi2, bind_ok, hraw, bind_ok, pathMss, bind_ok, hmss, bind_ok, sendMss, bind_ok]
+  rw [hi2, bind_ok, hi3, bind_ok, hraw, bind_ok, pathMss, bind_ok, hmss, bind_ok, sendMss, bind_ok]
   simp only [uncurry_apply_pair, state_read, bind_ok]
   constructor
   · intro h
@@ -468,7 +476,7 @@ private theorem tail_effect (self : conn.Conn B E) (r : U32) (full : U64)
       (r.val ≤ (pathIpLen self).val + 20 + (pathOptions self).val ∧ result = self) ∨
       ((pathIpLen self).val + 20 + (pathOptions self).val < r.val ∧
         ∃ rawMss mss : U64, ∃ c : congestion.Congestion,
-          rawMss.val = r.val - (pathIpLen self).val - 20 ∧
+          rawMss.val = max (r.val - (pathIpLen self).val - 20) 512 ∧
           mss.val = rawMss.val - (pathOptions self).val ∧
           PathWindow self mss c ∧ result = pathWritten self rawMss mss c) := by
   have roomVal : (core.convert.num.FromU64U32.from r).val = r.val :=

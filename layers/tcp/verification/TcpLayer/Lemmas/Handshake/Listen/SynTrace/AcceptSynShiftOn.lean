@@ -236,7 +236,7 @@ theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Lis
 theorem sendMss_of_decode (v : IpVersion) (seg : Segment) (mss : Option U16)
     (hsyn : seg.isSyn = true)
     (hoc : OptionChoice seg.mssValues (mss.map (·.val))) :
-    SendMss v seg (match mss with | none => defaultSendMss v | some m => m.val) := by
+    SendMss v seg (match mss with | none => defaultSendMss v | some m => max m.val 48) := by
   refine ⟨hsyn, ?_⟩
   cases mss with
   | none =>
@@ -248,7 +248,13 @@ theorem sendMss_of_decode (v : IpVersion) (seg : Segment) (mss : Option U16)
     dsimp only at hoc ⊢
     cases hvs : seg.mssValues with
     | nil => rw [hvs] at hoc; simp [OptionChoice] at hoc
-    | cons a rest => rw [hvs] at hoc; simpa [OptionChoice] using hoc
+    | cons a rest =>
+      rw [hvs] at hoc
+      have hoc' : m.val = a ∨ m.val ∈ rest := by simpa [OptionChoice] using hoc
+      simp only [List.map_cons, List.mem_cons, List.mem_map]
+      rcases hoc' with h | h
+      · exact Or.inl (by rw [h]; rfl)
+      · exact Or.inr ⟨m.val, h, rfl⟩
 
 theorem optionChoice_tsVal_of_decode (seg : Segment)
     (ts : Option fictionet_proto_tcp.segment.Timestamps)

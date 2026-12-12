@@ -30,7 +30,7 @@ theorem send_of_with_eq
           protocol := PROTOCOL,
           tos,
           hop_limit,
-          dont_fragment := true,
+          df_mode := .Want,
           options := (),
           payload := i,
           receiver_limit := none,

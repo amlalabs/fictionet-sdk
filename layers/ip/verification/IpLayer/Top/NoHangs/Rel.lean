@@ -47,7 +47,8 @@ theorem activeSlots_le (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 theorem ipRank_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) :
-    ipRank mem s = ipBurst mem s + wantWeight s.host.want_wake := by
+    ipRank mem s = ipBurst mem s + wantWeight s.host.want_wake +
+      identificationWeight s.host.ident4_wake := by
   unfold ipRank ipBurst; omega
 
 /-- **IP does not hang** on the states related with runs from arena counts
@@ -143,9 +144,10 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       | @unsent s₁ _ hd f e u =>
         obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
         have hlt := unsent_burst_lt mem (why := f) hrq e u
-        have hwe := unsent_want_eq mem (now := now) (why := f) u
+        obtain ⟨hwe, keep⟩ := unsent_want_eq mem (now := now) (why := f) u
         have hwt := P.want_weight
-        rw [ipRank_eq, ipRank_eq, hwe]
+        have hid := P.id_weight_le
+        rw [ipRank_eq, ipRank_eq, hwe, keep]
         omega
       | @deferred s₁ _ hd e d =>
         obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e

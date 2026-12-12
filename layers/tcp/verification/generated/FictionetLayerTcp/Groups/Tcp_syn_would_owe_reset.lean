@@ -32,14 +32,15 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_syn_would_owe_reset]:
+/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::syn_would_owe_reset]:
     Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.listen_syn_would_owe_reset
+def Tcp.syn_would_owe_reset
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (seg : arrive.Seg) (mss : Option Std.U16) :
+  («at» : Std.Usize) (seg : arrive.Seg) (mss : Option Std.U16)
+  (network : fictionet_proto_tcp.segment.Network) (mtu : Std.U32) :
   Result Bool
   := do
   let b ← arrive.has seg.flags arrive.SYN
@@ -55,130 +56,44 @@ def Tcp.listen_syn_would_owe_reset
       match o with
       | none => ok false
       | some row =>
-        let (s, b2) ←
-          match row.incarnation.state with
-          | conn.State.Closed => ok (conn.State.Closed, false)
-          | conn.State.Listen => ok (conn.State.Listen, false)
-          | conn.State.SynSent => ok (conn.State.SynSent, true)
-          | conn.State.SynReceived => ok (conn.State.SynReceived, false)
-          | conn.State.Established => ok (conn.State.Established, false)
-          | conn.State.FinWait1 => ok (conn.State.FinWait1, false)
-          | conn.State.FinWait2 => ok (conn.State.FinWait2, false)
-          | conn.State.CloseWait => ok (conn.State.CloseWait, false)
-          | conn.State.Closing => ok (conn.State.Closing, false)
-          | conn.State.LastAck => ok (conn.State.LastAck, false)
-          | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-        if b2
-        then
-          let b3 := core.option.Option.is_some seg.stamps
+        match row.incarnation.state with
+        | conn.State.Closed => ok false
+        | conn.State.Listen =>
+          if mtu = 0#u32
+          then ok false
+          else
+            let b2 ← arrive.has seg.flags arrive.FIN
+            if b2
+            then ok false
+            else
+              let overhead ←
+                if row.settings.offer_timestamps
+                then
+                  let b3 := core.option.Option.is_some seg.stamps
+                  if b3
+                  then ok arrive.TIMESTAMPS_LEN
+                  else ok 0#u64
+                else ok 0#u64
+              let i ← conn.device_mss network mtu
+              ok (i <= overhead)
+        | conn.State.SynSent =>
+          let b2 := core.option.Option.is_some seg.stamps
           let i ←
             arrive.Conn.send_mss_for
               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { row with incarnation := { row.incarnation with state := s } }
-              mss b3
+              memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row mss b2
           ok (i = 0#u64)
-        else
-          match mss with
-          | none => ok false
-          | some mss1 =>
-            let no_room ←
-              if mss1 = 0#u16
-              then ok true
-              else
-                do
-                let i ← lift (core.convert.num.FromU64U16.from mss1)
-                if i <= arrive.TIMESTAMPS_LEN
-                then
-                  if row.settings.offer_timestamps
-                  then ok (core.option.Option.is_some seg.stamps)
-                  else ok false
-                else ok false
-            if no_room
-            then
-              let b3 ←
-                match s with
-                | conn.State.Closed => ok false
-                | conn.State.Listen => ok true
-                | conn.State.SynSent => ok false
-                | conn.State.SynReceived => ok false
-                | conn.State.Established => ok false
-                | conn.State.FinWait1 => ok false
-                | conn.State.FinWait2 => ok false
-                | conn.State.CloseWait => ok false
-                | conn.State.Closing => ok false
-                | conn.State.LastAck => ok false
-                | conn.State.TimeWait => ok false
-              if b3
-              then let b4 ← arrive.has seg.flags arrive.FIN
-                   ok (¬ b4)
-              else ok false
-            else ok false
+        | conn.State.SynReceived => ok false
+        | conn.State.Established => ok false
+        | conn.State.FinWait1 => ok false
+        | conn.State.FinWait2 => ok false
+        | conn.State.CloseWait => ok false
+        | conn.State.Closing => ok false
+        | conn.State.LastAck => ok false
+        | conn.State.TimeWait => ok false
   else ok false
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::listen_syn_would_owe_reset_with_mtu]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.listen_syn_would_owe_reset_with_mtu
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  («at» : Std.Usize) (seg : arrive.Seg) (mss : Option Std.U16)
-  (network : fictionet_proto_tcp.segment.Network) (mtu : Std.U32) :
-  Result Bool
-  := do
-  let b ← Tcp.listen_syn_would_owe_reset memoryMemoryInst self «at» seg mss
-  if b
-  then ok true
-  else
-    if mtu = 0#u32
-    then ok false
-    else
-      let b1 ← arrive.has seg.flags arrive.SYN
-      if b1
-      then
-        let b2 ← arrive.has seg.flags arrive.RST
-        if b2
-        then ok false
-        else
-          let o ←
-            memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-              self.rows «at»
-          match o with
-          | none => ok false
-          | some row =>
-            let overhead ←
-              if row.settings.offer_timestamps
-              then
-                let b3 := core.option.Option.is_some seg.stamps
-                if b3
-                then ok arrive.TIMESTAMPS_LEN
-                else ok 0#u64
-              else ok 0#u64
-            let i ← conn.device_mss network mtu
-            if i > overhead
-            then ok false
-            else
-              let b3 ←
-                match row.incarnation.state with
-                | conn.State.Closed => ok false
-                | conn.State.Listen => ok true
-                | conn.State.SynSent => ok false
-                | conn.State.SynReceived => ok false
-                | conn.State.Established => ok false
-                | conn.State.FinWait1 => ok false
-                | conn.State.FinWait2 => ok false
-                | conn.State.CloseWait => ok false
-                | conn.State.Closing => ok false
-                | conn.State.LastAck => ok false
-                | conn.State.TimeWait => ok false
-              if b3
-              then let b4 ← arrive.has seg.flags arrive.FIN
-                   ok (¬ b4)
-              else ok false
-      else ok false
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::time_wait_handoff]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -242,8 +157,8 @@ def Tcp.time_wait_handoff
             if b2
             then
               let b3 ←
-                Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst self
-                  listener seg mss network mtu
+                Tcp.syn_would_owe_reset memoryMemoryInst self listener seg mss
+                  network mtu
               if b3
               then ok (next.settings.offer_timestamps, none)
               else ok (next.settings.offer_timestamps, o1)

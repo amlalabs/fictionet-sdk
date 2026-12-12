@@ -1107,7 +1107,7 @@ private theorem dummy_ack_segment : arrive.seg_of dummyDecoded 20#usize = ok ack
       dummyDecoded ackSegR row.ends 0#u64 plainAckArr .None listenRow 20#usize (by decide) rfl
       ⟨rfl, rfl, rfl, rfl, by decide, rfl⟩ dummy_ack_segment rfl).2.1 (by decide) (by decide)
     exact absurd h.1 (by simp))
-  (pin := 10917545658442106769)
+  (pin := 4337443643961895016)
 
 theorem testHost_count : testMem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count testHost.rows = ok 1#usize := by
   simp only [testMem, sliceRows, testHost, ok.injEq]
@@ -1241,7 +1241,7 @@ private theorem syn_sent_no_unsent_echo :
     rw [ack_reset_for] at reset
     have impossible := TcpLayerArrive.ok_inj reset
     cases impossible)
-  (pin := 1948515097768064719)
+  (pin := 1697203370354500641)
 
 /-! ## Congestion control (`TcpLayerCongestion`) -/
 
@@ -2639,7 +2639,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 15197513648222958647)
+  (pin := 17171344273021974762)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -4941,7 +4941,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
             TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
-  (pin := 1455443427645105057)
+  (pin := 5696835628400883834)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:

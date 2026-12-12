@@ -4334,47 +4334,35 @@ theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed 
     | cases hnone
     | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
 
+private theorem abort_with_mss_rejected (m : UInt16) (ack : UInt32) :
+    ¬ AbortCloseOk net agreed (synSentAbortTr m ack) := by
+  intro h
+  obtain ⟨_, _, _, _, _, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
+    intro j hj e he
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩)
+  obtain ⟨_, _, _, _, _, _, room, _⟩ := hab
+  rw [noSendRoom_false] at room
+  cases room
+
 /-- **Negative (the floor):** a <SYN,ACK> with MSS 0 and an acceptable ACK
 leaves room (MSS 0 counts as `minSendMss`): answering it with a reset is no
 cause for the abort in response to it. -/
-theorem abort_cause_floor : ¬ AbortCloseOk net agreed (synSentAbortTr 0) := by
-  intro h
-  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
-    intro j hj e he
-    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
-    · exact Or.inl ⟨_, _, rfl⟩
-    · exact Or.inr ⟨_, _, rfl⟩)
-  have hj := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
-  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
+theorem abort_cause_floor : ¬ AbortCloseOk net agreed (synSentAbortTr 0) :=
+  abort_with_mss_rejected _ _
 
 /-- **Negative:** with MSS 536 there is no cause, and the abort violates
 `AbortCloseOk`. -/
-theorem abort_cause_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 536) := by
-  intro h
-  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
-    intro j hj e he
-    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
-    · exact Or.inl ⟨_, _, rfl⟩
-    · exact Or.inr ⟨_, _, rfl⟩)
-  have hj := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
-  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
+theorem abort_cause_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 536) :=
+  abort_with_mss_rejected _ _
 
 /-- **Negative (spoofed <SYN,ACK>):** in SYN-SENT a <SYN,ACK> with MSS 0
 whose ACK is not acceptable (SEG.ACK = 2000 > SND.NXT = 1001) gets a reset
 and is discarded, the connection staying in SYN-SENT (RFC 9293 §3.10.7.3);
 it is no cause for an abort. -/
-theorem abort_spoofed_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 0 (ack := 2000)) := by
-  intro h
-  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
-    intro j hj e he
-    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
-    · exact Or.inl ⟨_, _, rfl⟩
-    · exact Or.inr ⟨_, _, rfl⟩)
-  have hj := lt_of_inResponse hres
-  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
-  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
+theorem abort_spoofed_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 0 (ack := 2000)) :=
+  abort_with_mss_rejected _ _
 
 /-- **Negative (a later abort):** the zero-room <SYN,ACK> answered with a
 reset, then the real <SYN,ACK> with MSS 536 processed, then an abort: the

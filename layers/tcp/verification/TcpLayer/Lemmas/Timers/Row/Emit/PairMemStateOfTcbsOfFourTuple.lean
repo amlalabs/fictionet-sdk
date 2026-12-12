@@ -234,7 +234,7 @@ theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at0 at_ len : Usize),
       start.val < count.val → at0.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at0 ≤ fuel →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at0 = ok (some len, s1) →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at0 = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
@@ -245,7 +245,7 @@ theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
   | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
   | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at h
     obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     cases o with
     | none =>
@@ -269,7 +269,7 @@ theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at0 at_ len : Usize),
       start.val < count.val → at0.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at0 ≤ fuel →
-      Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at0 = ok (some len, s1) →
+      TcpEffect.Tcp.chooseLenWalk₁ mem (TcpLayerStepClock.clockAt now) s count start at0 = ok (some len, s1) →
       s1.prepared = Prepared.Row at_ →
       callTime now ≤ s1.clock.val ∧
         ∃ (r0 row : conn.Conn Bf Rn) (built0 : output.Built) (flags : U8),
@@ -280,7 +280,7 @@ theorem choose_len_loop1_origin {mem : memory.Memory M Bf Rn Rw Ow}
   | 0, _, _, _, count, start, at0, _, _, hs, ha, hfuel, _, _ => by
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha; omega
   | fuel + 1, s, s1, now, count, start, at0, at_, len, hs, ha, hfuel, h, hsel => by
-    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq _ _ _ _ _ _ hs ha] at h
     obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
     cases o with
     | none =>

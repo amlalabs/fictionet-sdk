@@ -71,6 +71,9 @@ theorem ipInv_with_now
         ip_frame_rest
         case limitLeNow => exact Nat.le_trans hinv.limitLeNow hge
         case nowBelowMax => exact hlt
+        case ident4Clock => exact hinv.ident4Clock.advance hge
+        case ident4Deadline => exact hinv.ident4Deadline.trans (Nat.add_le_add_right hge _)
+        case sent4Ids => exact hinv.sent4Ids.advance hge
         case agedLe => exact Nat.le_trans hinv.agedLe hge)
 
 end IpLayerV4

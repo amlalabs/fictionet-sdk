@@ -13,7 +13,7 @@ public import FictionetLayerIp.Groups.reasm_Phase
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Pmtu6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.memory_Layout
 public import FictionetLayerIp.Groups.icmp_Icmp_next
 public import FictionetLayerIp.Groups.icmp_Icmp_first
@@ -27,6 +27,9 @@ public import FictionetLayerIp.Groups.icmp_Icmp_on_path4
 public import FictionetLayerIp.Groups.icmp_BURST
 public import FictionetLayerIp.Groups.icmp_PER_SECOND
 public import FictionetLayerIp.Groups.icmp_Limit
+public import FictionetLayerIp.Groups.id4_SLOTS
+public import FictionetLayerIp.Groups.id4_IDS
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.igmp_PROTOCOL
 public import FictionetLayerIp.Groups.igmp_HEADER_LEN
 public import FictionetLayerIp.Groups.igmp_ALL_HOSTS
@@ -51,6 +54,10 @@ public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
+public import FictionetLayerIp.Groups.Df_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.Df_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerIp.Groups.Df_Insts_CoreCmpPartialEqDf_eq
+public import FictionetLayerIp.Groups.MIN_PMTU4
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU4
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
@@ -86,6 +93,7 @@ public import FictionetLayerIp.Groups.multicast_NO_GROUP4
 public import FictionetLayerIp.Groups.Host_mtu6
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_payload_max4
+public import FictionetLayerIp.Groups.Host_df4
 public import FictionetLayerIp.Groups.Host_pmtu6_entries
 public import FictionetLayerIp.Groups.Host_too_big6
 public import FictionetLayerIp.Groups.Host_tick
@@ -131,6 +139,10 @@ public import FictionetLayerIp.Groups.Host_next_hop6_v6
 public import FictionetLayerIp.Groups.Host_hop6
 public import FictionetLayerIp.Groups.v6_Host_own6_loop
 public import FictionetLayerIp.Groups.routes_is_unicast6
+public import FictionetLayerIp.Groups.Host_identification_lifetime
+public import FictionetLayerIp.Groups.Host_identification_wake
+public import FictionetLayerIp.Groups.Host_identification_retry_due
+public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.header_to
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.reasm_Reassembly

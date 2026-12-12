@@ -138,7 +138,7 @@ theorem takeOut_quiet (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false) :
     TcpLayerTopHandshakeTakeRow.TakeOut mem laws s0 net bytes sy ce eff eff decoded sg at_ s2 row2
       back ends wr present ecr :=
   TcpLayerTopHandshakeTakeRow.takeOut_of_reach mem laws
@@ -420,7 +420,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
         have noAck : (sg.flags &&& arrive.ACK) = 0#u8 := by
           by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this
         rw [TcpLayerRowWouldOweReset.listen_eq mem hrow_t hlis noRst, noAck]; simp
-    have opening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
+    have opening : TcpEffect.synResetWithoutDevice mem s0_ticked at_ sg decoded.options.mss =
         ok false := by
       have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ =
           ok (some row1) := by

@@ -3,15 +3,13 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.v6_HEADER
-public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.initialization4
 public import FictionetLayerIp.Groups.Acquiring
-public import FictionetLayerIp.Groups.Host_payload_max4
 public import FictionetLayerIp.Groups.routes_is_unicast4
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -148,11 +146,9 @@ def Host.header_for
                   do
                   let a ← fictionet_core.addresses.Address.v4 nh
                   ok (some a)
-              let i2 ←
-                Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
-                  destination
-              header_to { send with hop_limit := o, options := () } v4.HEADER
-                i2 hop1
+              Host.header4 memoryMemoryInst { self1 with last4 := p }
+                { send with hop_limit := o, options := () } source destination
+                hop1
           else
             ok (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -196,17 +192,15 @@ def Host.header_for
                   do
                   let a ← fictionet_core.addresses.Address.v4 nh
                   ok (some a)
-              let i2 ←
-                Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
-                  destination
-              header_to { send with hop_limit := o, options := () } v4.HEADER
-                i2 hop1
+              Host.header4 memoryMemoryInst { self1 with last4 := p }
+                { send with hop_limit := o, options := () } source destination
+                hop1
           else
             let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
             if b1
             then
               Host.header_any_ip4 memoryMemoryInst self1
-                { send with hop_limit := o, options := () } destination
+                { send with hop_limit := o, options := () } source destination
             else
               ok (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)

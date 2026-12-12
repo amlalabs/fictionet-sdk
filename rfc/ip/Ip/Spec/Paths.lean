@@ -92,7 +92,7 @@ def cacheSend (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt
 /-- A datagram the host may send whole for `req`, to a first hop it may use. -/
 def SendsWhole (cfg : HostConfig) (st : HostPaths) (clockMs : Nat) (req : Send)
     (d : Ipv4Datagram) : Prop :=
-  Ipv4Built cfg clockMs req d ∧
+  Ipv4Built cfg clockMs req d (floorHeld := st.floorHeld (sendKey req)) ∧
     (cfg.discover4 = true → d.header.totalLength.toNat ≤ req.receiverLimit.getD 576) ∧
     d.header.totalLength.toNat ≤ st.sendLimit cfg (sendKey req)
 
@@ -126,16 +126,17 @@ def linkFailureStep (st : HostPaths) (f : StackBoundary.LinkFailure) : HostPaths
   if f.ipv6 = false ∧ f.nextHop ≠ f.destination then advise st .negative f.nextHop else st
 
 /-- The estimate after a Datagram Too Big: the search `oldMtu` when the router
-reports no MTU, else the reported MTU (never below 68, never raised). -/
+reports no MTU, else the reported MTU, subject to the discovery floor. -/
 def after4 (cfg : HostConfig) (before reported total header : Nat) : Nat :=
-  if reported = 0 then cfg.oldMtu before total header else min before (max 68 reported)
+  min before (max 552 (ipv4MtuHint cfg before reported total header))
 
 /-- A Destination Unreachable with `code`; code 4 is a Datagram Too Big. -/
 def tooBig4Step (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
     (reported total header : Nat) : HostPaths :=
   if k.ipv6 = false ∧ cfg.discover4 = true then
     putPath st ⟨k, after4 cfg (st.estimate cfg k) reported total header, some now,
-      (st.pathOf k).bind PathEntry.increasedAt⟩
+      (st.pathOf k).bind PathEntry.increasedAt,
+      st.floorHeld k || decide (ipv4MtuHint cfg (st.estimate cfg k) reported total header < 552)⟩
   else st
 
 /-- A Packet Too Big: the estimate becomes at most the reported MTU. -/
@@ -143,7 +144,7 @@ def tooBig6Step (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey) (r
     HostPaths :=
   if k.ipv6 = true ∧ cfg.discover6 = true ∧ 1280 ≤ reported then
     putPath st ⟨pmtuKey cfg k, min (st.estimate cfg k) reported, some now,
-      (st.pmtuOf cfg k).bind PathEntry.increasedAt⟩
+      (st.pmtuOf cfg k).bind PathEntry.increasedAt, false⟩
   else st
 
 /-! ## Events, steps and reachable states -/
@@ -256,7 +257,7 @@ def udp (n : Nat) : List UInt8 :=
 /-- SEND of `n` UDP data octets to 198.51.100.7 with Don't Fragment set. -/
 def req (n : Nat) : Send :=
   { ipv6 := false, source := me4, destination := far, protocol := 17, tos := 0,
-    hopLimit := none, dontFragment := true, options := [], payload := udp n }
+    hopLimit := none, dfMode := .Do, options := [], payload := udp n }
 
 def k0 : PathKey := sendKey (req 0)
 
@@ -278,7 +279,7 @@ route cache records it. -/
 def st1 : HostPaths := putRoute st0 ⟨k0, gw1⟩
 
 /-- 2. A Datagram Too Big from a router reporting a next-hop MTU of 68
-lowers the path's estimate from 1500 to 68. -/
+lowers the path's estimate from 1500 to 552 and holds it there. -/
 def st2 : HostPaths := tooBig4Step cfg0 st1 1000 k0 68 76 20
 
 /-- 3. Negative advice about the path (ADVISE_DELIVPROB): its gateway is dead. -/

@@ -352,30 +352,21 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 R)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 MB)
       (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
-    { config := cfg
-      v4 := Std.Array.from_slice arenas.addresses4 a4_1, v4_len := 0#usize
-      v6 := Std.Array.from_slice arenas.addresses6 a6_1, v6_len := 0#usize
-      last4 := (0#u32, none), last6 := (0#u128, 0#u128, none)
-      limit := { tokens := 10#u64, last := 0#u64 }, limit4 := { tokens := 10#u64, last := 0#u64 }
-      icmp := owed, payload_max := (p4, p6)
-      routes4_len := 0#usize, routes6_len := 0#usize, now := 0#u64
-      last4_until := core.num.U64.MAX, last6_until := core.num.U64.MAX
-      routes4 := Std.Array.from_slice arenas.routes4 r4_1
-      routes6 := Std.Array.from_slice arenas.routes6 r6_1
-      want_wake := core.num.U64.MAX
-      redirect4_src := 0#u32, redirect4_dst := 0#u32, redirect4_tos := 0#u8
-      redirect4_set := false, redirect4_gw := 0#u32
-      groups4_len := 0#usize, groups6_len := 0#usize
-      groups4 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP4
-      groups6 := Std.Array.repeat 8#usize fictionet_layer_ip.multicast.NO_GROUP6
-      pmtu6 := Std.Array.from_slice arenas.path_mtu6 pm6_1
-      path_mtu_entries := (arenas.path_mtu4.to_slice.len, arenas.path_mtu6.to_slice.len)
-      has_pmtu4 := false
-      has_pmtu6 := false
-      link_mtu6 := 0#u32, acquiring4 := .No
-      pmtu4 := Std.Array.from_slice arenas.path_mtu4 pm4_1
-      address_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
-      route_limits := (core.num.Usize.MAX, core.num.Usize.MAX) }
+    IpEffect.hostNewState cfg owed
+      { limit := { tokens := 10#u64, last := 0#u64 }, payloadMax := (p4, p6)
+        v4Slice := arenas.addresses4.to_slice, v4Filled := a4_1
+        v4Back := fun s => Std.Array.from_slice arenas.addresses4 s
+        v6Slice := arenas.addresses6.to_slice, v6Filled := a6_1
+        v6Back := fun s => Std.Array.from_slice arenas.addresses6 s
+        rt4Slice := arenas.routes4.to_slice, rt4Filled := r4_1
+        rt4Back := fun s => Std.Array.from_slice arenas.routes4 s
+        rt6Slice := arenas.routes6.to_slice, rt6Filled := r6_1
+        rt6Back := fun s => Std.Array.from_slice arenas.routes6 s
+        pmtu4Read := arenas.path_mtu4.to_slice, pmtu6Read := arenas.path_mtu6.to_slice
+        pmtu4Slice := arenas.path_mtu4.to_slice, pmtu4Filled := pm4_1
+        pmtu4Back := fun s => Std.Array.from_slice arenas.path_mtu4 s
+        pmtu6Slice := arenas.path_mtu6.to_slice, pmtu6Filled := pm6_1
+        pmtu6Back := fun s => Std.Array.from_slice arenas.path_mtu6 s }
   have hhost_eq : fictionet_layer_ip.Host.new mem
       cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
         (arenas.path_mtu4, arenas.path_mtu6) = ok h0 := by
@@ -392,18 +383,19 @@ theorem ip_layer_some_of_limits_valid (R MB mtu message data : Usize)
       let s5 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route4.Insts.CoreCloneClone s4 fictionet_layer_ip.routes.NO_ROUTE4
       let (s6, b3) ← ok (arenas.routes6.to_slice, fun s => Std.Array.from_slice arenas.routes6 s)
       let s7 ← core.slice.Slice.fill fictionet_layer_ip.routes.Route6.Insts.CoreCloneClone s6 fictionet_layer_ip.routes.NO_ROUTE6
-      let (p4, b4) ← ok (arenas.path_mtu4.to_slice, fun s => Std.Array.from_slice arenas.path_mtu4 s)
-      let filled4 ← core.slice.Slice.fill fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone p4 fictionet_layer_ip.NO_PMTU4
-      let (p6, b5) ← ok (arenas.path_mtu6.to_slice, fun s => Std.Array.from_slice arenas.path_mtu6 s)
-      let filled6 ← core.slice.Slice.fill fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone p6 fictionet_layer_ip.NO_PMTU6
-      ok { h0 with
-        v4 := b0 s1
-        v6 := b1 s3
-        routes4 := b2 s5
-        routes6 := b3 s7
-        path_mtu_entries := (pmtu4Read.len, pmtu6Read.len)
-        pmtu4 := b4 filled4
-        pmtu6 := b5 filled6 }) = ok h0
+      let (q4, b4) ← ok (arenas.path_mtu4.to_slice, fun s => Std.Array.from_slice arenas.path_mtu4 s)
+      let filled4 ← core.slice.Slice.fill fictionet_layer_ip.PathMtu4.Insts.CoreCloneClone q4 fictionet_layer_ip.NO_PMTU4
+      let (q6, b5) ← ok (arenas.path_mtu6.to_slice, fun s => Std.Array.from_slice arenas.path_mtu6 s)
+      let filled6 ← core.slice.Slice.fill fictionet_layer_ip.Pmtu6.Insts.CoreCloneClone q6 fictionet_layer_ip.NO_PMTU6
+      ok (IpEffect.hostNewState cfg owed
+        { limit := { tokens := 10#u64, last := 0#u64 }, payloadMax := (p4, p6)
+          v4Slice := s, v4Filled := s1, v4Back := b0
+          v6Slice := s2, v6Filled := s3, v6Back := b1
+          rt4Slice := s4, rt4Filled := s5, rt4Back := b2
+          rt6Slice := s6, rt6Filled := s7, rt6Back := b3
+          pmtu4Read, pmtu6Read
+          pmtu4Slice := q4, pmtu4Filled := filled4, pmtu4Back := b4
+          pmtu6Slice := q6, pmtu6Filled := filled6, pmtu6Back := b5 })) = ok h0
     rw [Std.bind_ok, Std.bind_ok, bind_pair_ok rfl, hfill_a4, Std.bind_ok, bind_pair_ok rfl, hfill_a6, Std.bind_ok,
       bind_pair_ok rfl, hfill_r4, Std.bind_ok, bind_pair_ok rfl, hfill_r6, Std.bind_ok,
       bind_pair_ok rfl, hfill_pm4, Std.bind_ok, bind_pair_ok rfl, hfill_pm6, Std.bind_ok]

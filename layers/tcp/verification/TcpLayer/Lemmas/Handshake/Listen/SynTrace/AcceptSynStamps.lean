@@ -57,7 +57,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 private def optPeerMss (net : fictionet_proto_tcp.segment.Network) (mss : Option U16) : Nat :=
   match mss with
   | none => match net with | .V4 _ _ => 536 | .V6 _ _ => 1220
-  | some m => m.val
+  | some m => max m.val 48
 
 private def netMaxMss (net : fictionet_proto_tcp.segment.Network) : Nat :=
   match net with | .V4 _ _ => 1460 | .V6 _ _ => 1220
@@ -277,7 +277,7 @@ theorem accept_syn_with_estimator_spec {B E : Type}
     c'.recv_cold.urgent_signaled = false ∧
     c'.last_ack_sent = c'.recv.next ∧
     c'.agreed.send_mss.val ≤
-      min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => m.val)
+      min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => max m.val 48)
           (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (c'.agreed.stamps = .On →
@@ -635,7 +635,7 @@ theorem accept_syn_full_spec {B E : Type}
     c'.recv_cold.urgent_signaled = false ∧
     c'.last_ack_sent = c'.recv.next ∧
     c'.agreed.send_mss.val ≤
-      min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => m.val)
+      min (match mss with | none => (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) | some m => max m.val 48)
           (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match c'.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (c'.agreed.stamps = .On →

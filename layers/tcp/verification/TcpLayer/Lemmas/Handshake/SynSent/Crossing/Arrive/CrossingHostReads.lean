@@ -414,7 +414,7 @@ option (or the default, RFC 9293 section 3.7.1), the window shifts and the
 timestamps the native row agreed. -/
 def crossingAgreed {B E : Type} (mss : Option U16) (v : IpVersion) (after : conn.Conn B E) :
     Agreed :=
-  { sendMss := match mss with | none => defaultSendMss v | some m => m.val
+  { sendMss := match mss with | none => defaultSendMss v | some m => max m.val 48
     rcvShift := after.agreed.receive_shift.val
     sndShift := after.agreed.send_shift.val
     tsOk := match after.agreed.stamps with | .On => true | .Off => false

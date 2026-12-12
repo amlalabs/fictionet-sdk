@@ -801,7 +801,8 @@ end HostBurst
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A too-large refusal checks the selected row against the path MTU `pmtu`.
-A smaller MSS leaves that row ready for another preparation. -/
+A smaller MSS leaves that row ready for another preparation, with the clock
+stepped to `now`. -/
 theorem too_large_chosen_row_readback
     {mem : memory.Memory M Bf Rn Rw Ow} {s after : Tcp M Bf Rn Rw Ow}
     {now : U64} {pmtu : U32} {i : Usize} {row : conn.Conn Bf Rn}
@@ -813,8 +814,9 @@ theorem too_large_chosen_row_readback
       icmp.Conn.path_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row pmtu 0#u16 0#u16 = ok checked ∧
-      (if checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss then
-        ok { s with rows := back (some checked), prepared := .Nothing }
+      (if checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss then do
+        let (_, stepped) ← Tcp.step_clock mem { s with rows := back (some checked), prepared := .Nothing } now
+        ok stepped
       else Tcp.unsent_chosen mem { s with rows := back (some checked) } now) = ok after := by
   simp only [TcpEffect.Tcp.too_large_chosen_eq] at run
   rw [selected] at run

@@ -9,7 +9,7 @@ however IP learned it; RFC 9293 section 3.7.1: `MMS_S` is the path's MTU
 less the IP header). The row's send MSS is recomputed from `mtu`. When that
 lowers it, the segment is chosen again at the new size, as after
 `Sending::Later`: nothing of it was sent, so SND.NXT stays (RFC 9293 section
-3.3.1). Otherwise the refusal is taken as `unsent_chosen` takes it.
+3.3.1), and the clock is stepped to `now`. Otherwise the refusal is taken as `unsent_chosen` takes it.
 
 `Tcp.too_large_chosen_eq` states the call as the translation writes it. It
 is the only proof that unfolds `fictionet_layer_tcp.Tcp.too_large_chosen`.
@@ -49,7 +49,10 @@ theorem Tcp.too_large_chosen_eq
           if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
           then
             let t := row_mut_back (some conn1)
-            ok { self with rows := t, prepared := Prepared.Nothing }
+            let (_, self1) ←
+              Tcp.step_clock memoryMemoryInst
+                { self with rows := t, prepared := Prepared.Nothing } now
+            ok self1
           else
             let t := row_mut_back (some conn1)
             Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now

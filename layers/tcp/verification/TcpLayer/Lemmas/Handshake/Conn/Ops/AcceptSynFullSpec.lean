@@ -412,11 +412,11 @@ theorem agree_full_spec {B E : Type}
       dsimp only [peer, TcpEffect.sendMssPeer]
       cases c.ends.network <;> simp [conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
     | some m =>
-      dsimp only [peer, TcpEffect.sendMssPeer]
-      rw [UScalar.cast_val_eq]
+      dsimp only [peer]
+      simp only [TcpEffect.sendMssPeer_val]
       have hm := m.hBounds
-      simp only [UScalarTy.numBits] at hm ⊢
-      exact Nat.le_of_lt_succ (by rw [Nat.mod_eq_of_lt (by omega)]; omega)
+      simp only [UScalarTy.numBits] at hm
+      omega
   let ss : U8 := match ws with | none => 0#u8 | some sh => if sh > 14#u8 then 14#u8 else sh
   let rs : U8 := match ws with | none => 0#u8 | some _ => offered_shift
   let sc : conn.Scaling := match ws with | none => .Off | some _ => .On

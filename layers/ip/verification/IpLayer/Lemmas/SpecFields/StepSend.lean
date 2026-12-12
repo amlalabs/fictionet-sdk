@@ -26,7 +26,7 @@ structure StepSend4Facts (cfg : HostConfig) (q : State) (now clockMs : Nat) (req
     (r : Ipv4SendResult) (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult)
     (q' : State) (paths : HostPaths) : Prop where
   not_local_error : r ≠ .localError
-  send : Ipv4SendAtLimit cfg q.paths now clockMs req (sendLimit4 cfg q.paths q.pmtu4 req) r paths
+  send : SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req r paths
   hands_link : HandsLink4 cfg r frames
   result_up : SendResultUp4 cfg q.paths clockMs req r u
   ident_unique :

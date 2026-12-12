@@ -19,6 +19,15 @@ open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ip
   icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
   Ipv6Fragmentation Ipv6Parts natBytes)
 
+theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)
+    (k : PathKey) (hop : List UInt8) :
+    FirstHop (q.cfg6 cfg) st k hop ↔ FirstHop cfg st k hop := by
+  constructor <;> intro route <;> cases route
+  all_goals first
+    | exact .onLink (by assumption)
+    | exact .cached _ (by assumption) (by assumption) (by assumption)
+    | exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption)
+
 /-- The facts of `State.Initial`, by name. -/
 structure State.InitialFields (q : State) : Prop where
   paths_initial : q.paths.Initial

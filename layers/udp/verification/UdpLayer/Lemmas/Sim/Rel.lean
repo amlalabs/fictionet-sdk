@@ -53,8 +53,8 @@ structure UnitSend (rq : Rd) (octets : List U8) (o : Udp.Host.IpSend) : Prop whe
   tos : o.tos = rq.tos.val
   /-- The hop limit, if one was asked for. -/
   hop_limit : o.hopLimit = rq.hop_limit.map (·.val)
-  /-- Whether IP may fragment it. -/
-  dont_fragment : o.dontFragment = rq.dont_fragment
+  /-- The fragment policy given to IP. -/
+  df_mode : o.dfMode = Udp.Host.udpDfMode rq.df_mode
   /-- Whether it is an initialization send. -/
   initializing : o.initializing = rq.initializing
   /-- No receiver limit. -/
@@ -81,8 +81,8 @@ structure RequestSend (rq : Rd) (o : Udp.Host.IpSend) : Prop where
   tos : o.tos = rq.tos.val
   /-- The hop limit, if one was asked for. -/
   hop_limit : o.hopLimit = rq.hop_limit.map (·.val)
-  /-- Whether IP may fragment it. -/
-  dont_fragment : o.dontFragment = rq.dont_fragment
+  /-- The fragment policy given to IP. -/
+  df_mode : o.dfMode = Udp.Host.udpDfMode rq.df_mode
   /-- Whether it is an initialization send. -/
   initializing : o.initializing = rq.initializing
   /-- No receiver limit. -/

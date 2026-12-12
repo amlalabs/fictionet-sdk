@@ -188,7 +188,7 @@ theorem choose_len_loop0_silent_le (laws : TcpStorageLaws mem) :
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         RowPre (runsLaw laws) s.clock row) →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s1) →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s1) →
       nhSilent mem now s1 ≤ nhSilent mem now s := by
   intro fuel
   induction fuel with
@@ -198,7 +198,7 @@ theorem choose_len_loop0_silent_le (laws : TcpStorageLaws mem) :
     omega
   | succ fuel ih =>
     intro s s1 now count start at_ o hs ha hfuel hcnt huv hloop
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hs ha
     have hwf_at : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ =

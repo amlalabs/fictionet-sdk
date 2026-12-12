@@ -316,7 +316,7 @@ theorem finish_synSent_due_closed_case
         decoded.options.mss readRow listening
       let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+        decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
           TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
       by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
@@ -386,7 +386,7 @@ theorem finish_synSent_due_closed_case
               have test := TcpLayerArrive.has_fin seg.flags
               rw [TcpLayerHas.has_eq] at test
               exact (Result.ok_injective test).symm
-            have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+            have small : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
                 TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
               rw [stampsPresent]
               unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable

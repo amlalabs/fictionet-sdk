@@ -1,6 +1,7 @@
 import UdpLayer.Lemmas.Sim.Ready
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Rfc.OtherAddr
+import UdpLayer.Record.Build.IpSend
 
 /-! # Emit and unsent: the send handed to IP
 
@@ -192,7 +193,7 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
       protocol := Udp.protocolNumber.toNat
       tos := Udp.Host.sendTos req.tos
       hopLimit := req.ttl.map UInt8.toNat
-      dontFragment := req.dontFragment
+      dfMode := req.dfMode
       initializing := Udp.Host.InitializationSend effF (toAddress m.local) req.destination
       options := []
       payload := outBytes } with hodef
@@ -207,18 +208,19 @@ theorem sendable_ipSend {c : Cfg} {st : Udp.Host.State} {z4 z6 : Usize} {pay : L
     rw [hfam_dst]; cases m.remote <;> rfl
   have hssrc' : Udp.Host.sendSource effF req = some (toAddress m.local) := by
     rw [heffF]; exact hssrc
+  have hmode : req.dfMode = Udp.Host.udpDfMode ob.df := hdf.symm
   refine ⟨o, ?_, ?_, ?_⟩
   · rw [hodef, hout]; exact sendOf_allowed st.ports st.bootstrap hsend hA hsrcOk hsfits
   · exact {
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
-      tos := htos.symm, hop_limit := hhl_map, dont_fragment := hdf.symm, initializing := hinit_val,
+      tos := htos.symm, hop_limit := hhl_map, df_mode := hmode, initializing := hinit_val,
       receiver_limit := rfl, options := rfl, length := (by show l.val = outBytes.length; omega) }
   · intro raw hraw
     exact {
       ipv6 := hipv6, source := toAddress_octets' m.local,
       destination := (by simp only [o]; rw [← hdest, toAddress_octets']), protocol := hproto,
-      tos := htos.symm, hop_limit := hhl_map, dont_fragment := hdf.symm, initializing := hinit_val,
+      tos := htos.symm, hop_limit := hhl_map, df_mode := hmode, initializing := hinit_val,
       receiver_limit := rfl, options := rfl, payload := hraw.symm,
       length := (by show l.val = raw.length; rw [← octs_length, hraw]; omega) }
 

@@ -1,4 +1,5 @@
 import FictionetLayerIp.Groups.Host_payload_max4
+import FictionetLayerIp.Groups.Host_df4
 import IpLayer.Lemmas.Wire
 import CodecMeaning.Emit
 import Library
@@ -16,7 +17,7 @@ namespace IpLayerPmtu
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- An IPv4 bucket that has no estimate. -/
-def empty4 : PathMtu4 := ⟨0#u32, 0#u16, 0#u64⟩
+def empty4 : PathMtu4 := ⟨0#u32, 0#u16, 0#u64, .Set⟩
 
 /-- Whether an IPv4 cache bucket holds an unexpired estimate for `dst` at `now`
 under expiry duration `expiry`. -/
@@ -143,6 +144,67 @@ theorem payload_max4_native
         Bool.eq_false_iff.mpr fun ht => samePath (hcond_iff.mp ht)
       simp only [hcond, Bool.false_eq_true, ↓reduceIte, samePath]
       exact ⟨link, rfl, rfl⟩
+
+/-- The destination's estimate is locked only while its tagged bucket is held. -/
+def floorHeld4 (entries : Slice PathMtu4) (count : Nat) (dst : U32) (now expiry : U64) : Bool :=
+  let e := pathSlot4 entries count dst
+  if holds4 e dst now expiry then
+    match e.df with
+    | .Set => false
+    | .Clear => true
+  else false
+
+/-- The cache query used by a `Want` send agrees with the held floor tag. -/
+theorem df4_native
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (entries : Slice PathMtu4)
+    (cache : Pmtu4View mem h entries) (dst : U32) :
+    (if h.has_pmtu4 then Host.df4 mem h dst else ok Df.Set) =
+      ok (if floorHeld4 entries h.path_mtu_entries.1.val dst h.now h.config.path_mtu_expiry_ms.1
+          then Df.Clear else Df.Set) := by
+  cases learned : h.has_pmtu4 with
+  | false =>
+    have noEstimate := unlearned_slot _ _ dst (cache.empty learned)
+    have hnot : ¬ holds4 (pathSlot4 entries h.path_mtu_entries.1.val dst) dst
+        h.now h.config.path_mtu_expiry_ms.1 := fun held => held.1 noEstimate
+    simp [floorHeld4, hnot]
+  | true =>
+    have positive := cache.enabled learned
+    obtain ⟨i, hash, index⟩ := bucket4_spec dst h.path_mtu_entries.1 positive
+    have bound : i.val < h.path_mtu_entries.1.val := by
+      rw [index]
+      exact Nat.mod_lt _ positive
+    have inArena : i.val < entries.length := Nat.lt_of_lt_of_le bound cache.fits
+    obtain ⟨e, eRead, eVal⟩ := ok_of_spec (Slice.index_usize_spec entries i inArena)
+    have eSelected : e = pathSlot4 entries h.path_mtu_entries.1.val dst := by
+      rw [eVal, pathSlot4, ← index, List.getD_eq_getElem?_getD, List.getElem?_take_of_lt bound,
+        List.getElem?_eq_getElem inArena]
+      rfl
+    rcases capacities : h.path_mtu_entries with ⟨count, otherCount⟩
+    rcases expiries : h.config.path_mtu_expiry_ms with ⟨expiry, otherExpiry⟩
+    simp only [capacities] at hash positive eSelected
+    have count_ne : count ≠ 0#usize := by
+      intro eq
+      rw [eq] at positive
+      exact (Nat.lt_irrefl 0) positive
+    simp only [Host.df4, capacities, expiries, count_ne, ↓reduceIte, cache.read,
+      bind_ok, lift, hash, eRead, Std.uncurry_apply_pair, floorHeld4, ← eSelected]
+    have hsub := Library.u64_saturating_sub_val h.now e.set_at
+    have hlt_iff : core.num.U64.saturating_sub h.now e.set_at < expiry ↔
+        h.now.val - e.set_at.val < expiry.val := by
+      change (core.num.U64.saturating_sub h.now e.set_at).val < expiry.val ↔ _
+      rw [hsub]
+    have hcond_iff :
+        (((e.mtu != 0#u16) && decide (e.destination = dst)) &&
+          decide (core.num.U64.saturating_sub h.now e.set_at < expiry)) = true ↔
+          holds4 e dst h.now expiry := by
+      simp only [holds4, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, hlt_iff]
+      exact ⟨fun ⟨⟨h1, h2⟩, h3⟩ => ⟨h1, h2, h3⟩, fun ⟨h1, h2, h3⟩ => ⟨⟨h1, h2⟩, h3⟩⟩
+    by_cases held : holds4 e dst h.now expiry
+    · have hcond := hcond_iff.mpr held
+      cases e.df <;> simp only [hcond, held, ↓reduceIte, Bool.false_eq_true]
+    · have hcond := Bool.eq_false_iff.mpr fun ht => held (hcond_iff.mp ht)
+      simp only [hcond, held, Bool.false_eq_true, ↓reduceIte]
 
 /-- Any successful cache lookup is bounded by the link payload ceiling. -/
 theorem payload_max4_le {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}

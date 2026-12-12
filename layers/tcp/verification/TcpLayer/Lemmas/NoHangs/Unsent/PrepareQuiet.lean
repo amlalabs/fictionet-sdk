@@ -56,7 +56,7 @@ theorem choose_len_loop0_quiet
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         QuietRowWf (runsLaw laws) s.clock row) →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s1) →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s1) →
       ∀ ridx len, o = some len → s1.prepared = .Row ridx → RowQuietAt mem s1 ridx := by
   let lwE := runsLaw laws
   intro fuel
@@ -67,7 +67,7 @@ theorem choose_len_loop0_quiet
     omega
   | succ fuel ih =>
     intro s s1 now count start at_ o hs ha hfuel hcnt hfar huv hloop
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hs ha
     cases o0 with

@@ -251,7 +251,7 @@ theorem listen_tick_records
       rcases ignore with hr | ⟨hnr, hna, _⟩
       · exact TcpLayerRowWouldOweReset.reset_eq mem readRow hr
       · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow hlistens hnr, hna]; rfl
-    have howF : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss = ok false := by
+    have howF : TcpEffect.synResetWithoutDevice mem after slot seg decoded.options.mss = ok false := by
       rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after slot current seg decoded.options.mss
         readRow hlistens]
       rcases ignore with hr | ⟨_, _, hdrop⟩
@@ -306,7 +306,7 @@ theorem listen_tick_records
       decoded.options.mss readRow hlistens
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-      decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
         TcpProtoSpec.synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
@@ -463,7 +463,7 @@ theorem listen_tick_records
               decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends eff
           let stamped : conn.Conn Bf Rn :=
             { acceptedRow with incarnation.send_cold := { acceptedRow.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset acceptedRow offsetTs } }
-          have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+          have usableStampMss : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
               synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) = false := by
             rw [stampsPresent]; exact usable
           have nonzeroMss : acceptedRow.agreed.send_mss ≠ 0#u64 :=
@@ -481,7 +481,7 @@ theorem listen_tick_records
               decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime).trans listened
           have quietReset : Tcp.row_would_owe_reset mem after slot seg = ok false := by
             rw [wouldReset]; simp [noAck]
-          have quietOpening : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss =
+          have quietOpening : TcpEffect.synResetWithoutDevice mem after slot seg decoded.options.mss =
               ok false := by
             rw [opening, usableStampMss, Bool.and_false, Bool.false_and]
           have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (ce := ce) (wr := false) hs0_clk hdec hseg
@@ -551,7 +551,7 @@ theorem listen_tick_records
             (TcpLayerTopRowsInvPlusArrive.recordsStep_of_listenSynAccept rows0 hslot_after hlistens
               witness facts) atSuf onSuf
         · -- A SYN whose MSS leaves no room: a queued reset.
-          have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+          have small : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
               synHdrSize (current.settings.offer_timestamps && seg.stamps.isSome))) = true := by
             rw [stampsPresent]
             unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable

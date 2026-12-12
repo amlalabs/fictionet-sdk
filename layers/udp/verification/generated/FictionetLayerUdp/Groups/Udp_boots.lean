@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.HEADER
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Bootstrap

@@ -1,4 +1,4 @@
-import FictionetLayerTcpCounted.Tcp_listen_syn_would_owe_reset
+import FictionetLayerTcpCounted.Tcp_syn_would_owe_reset
 import TcpWork.Calls.TcpFindForWith
 
 /-! # The work of `Tcp.time_wait_handoff`
@@ -23,7 +23,7 @@ theorem Tcp.time_wait_handoff.work {M : Type _} {Clause0_Buffer : Type _} {Claus
     Bounded (Tcp.time_wait_handoff memoryMemoryInst self «at» network source_port destination_port
       seg mss mtu)
       (6 + arrive.has.cost + arrive.Conn.may_hand_off_time_wait.cost +
-        Tcp.listen_syn_would_owe_reset_with_mtu.cost + n.val * (2 + matches_peer.cost)) := by
+        Tcp.syn_would_owe_reset.cost + n.val * (2 + matches_peer.cost)) := by
   have scan := Tcp.find_for_with.work true memoryMemoryInst self network source_port
     destination_port hc
   unfold Tcp.time_wait_handoff

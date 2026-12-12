@@ -6,10 +6,8 @@ import IpLayer.Top.Routes.SelectSource4Loop
 import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
-import IpLayer.Effect.HostNew
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.Reassembles
-import IpLayer.Effect.New
 
 /-! # RFC acceptance: the IP layer
 
@@ -596,14 +594,19 @@ theorem ip_starts_net_default :
     obtain ⟨r, hr, rfl⟩ := IpLayerWire.ok_of_spec hs; exact hr
   exact ⟨ip5, hrest⟩
 
+private def fixtureSource := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]
+private def fixtureDestination := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 2#u8]
+private def fixtureHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32) :=
+  ⟨20#usize, ⟨.V4 (core.num.U32.to_be_bytes 3221225986#u32), 28#u32, 0#u8⟩, 0#usize⟩
+
 /-- Concrete IPv4 UDP send request: `192.0.2.1 -> 192.0.2.2`, 8-byte payload. -/
 private def testRq : fictionet_interface_datagrams.IpSend U32 Unit :=
-  { source := .V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8])
-    destination := .V4 (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 2#u8])
+  { source := .V4 fixtureSource
+    destination := .V4 fixtureDestination
     protocol := 17#u8
     tos := 0#u8
     hop_limit := none
-    dont_fragment := false
+    df_mode := .Dont
     options := ()
     payload := 8#u32
     receiver_limit := none
@@ -619,22 +622,19 @@ private theorem testRq_header
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s₀)) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem s₀ testRq =
-      ok (.Now ⟨20#usize,
-        { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32)
-          bytes := 28#u32
-          tos := 0#u8 }, 0#usize⟩) := by
-  have hlaws : IpLayerWire.MemLaws testMem := testMem_laws
-  obtain ⟨g4', g6', _, hinv0, _, _, _, _, _, _, _⟩ :=
-    IpLayerBuild.ip_build_spec testMem hlaws hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
+      ok (.Now fixtureHeader) := by
+  obtain ⟨_, _, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits
+    hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
+  have hinv0 := built.inv
   obtain ⟨s4, hs4, hs4le, hs4eq⟩ := hinv0.addr4
   have hs4_eq : s4 = s₀.host.v4 := by simpa [testMem, idAsRef] using hs4.symm
   subst hs4_eq
   have htake4 : s₀.host.v4.val.take s₀.host.v4_len.val = [hostV4] := by
     simpa [hostAddrs4, slOf, Slice.from_val] using hs4eq
-  have hsrc : core.num.U32.from_be_bytes (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]) = 3221225985#u32 := by
+  have hsrc : core.num.U32.from_be_bytes fixtureSource = 3221225985#u32 := by
     apply UScalar.eq_of_val_eq
     rw [IpLayerWire.u32_from_be_bytes_val]; decide
-  have hdst : core.num.U32.from_be_bytes (Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 2#u8]) = 3221225986#u32 := by
+  have hdst : core.num.U32.from_be_bytes fixtureDestination = 3221225986#u32 := by
     apply UScalar.eq_of_val_eq
     rw [IpLayerWire.u32_from_be_bytes_val]; decide
   have hholds : Host.holds4 testMem s₀.host 3221225985#u32 = ok true := by
@@ -699,19 +699,15 @@ private theorem testRq_header
   have h64 : (64#u8 : U8) ≠ 0#u8 := by decide
   have h192 : (192#u32 : U32) ≠ 0#u32 := by decide
   have h192_127 : (192#u32 : U32) ≠ 127#u32 := by decide
-  let source := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]
-  let destination := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 2#u8]
-  change core.num.U32.from_be_bytes source = 3221225985#u32 at hsrc
-  change core.num.U32.from_be_bytes destination = 3221225986#u32 at hdst
-  have cap' : Host.payload_max4 testMem s₀.host (core.num.U32.from_be_bytes destination) = ok pmax4 := by
+  have cap' : Host.payload_max4 testMem s₀.host (core.num.U32.from_be_bytes fixtureDestination) = ok pmax4 := by
     rw [hdst]
     exact cap
   have httl : IpEffect.ttl4 s₀.host testRq ≠ 0#u8 := by
     unfold IpEffect.ttl4
     rw [hinv0.cfgEq]
     exact h64
-  have hop : IpEffect.Hop4 testMem s₀.host 192#u32 (core.num.U32.from_be_bytes source)
-      (core.num.U32.from_be_bytes destination) testRq.tos (some 3221225986#u32) := by
+  have hop : IpEffect.Hop4 testMem s₀.host 192#u32 (core.num.U32.from_be_bytes fixtureSource)
+      (core.num.U32.from_be_bytes fixtureDestination) testRq.tos (some 3221225986#u32) := by
     rw [hsrc, hdst]
     cases hl4 : s₀.host.last4 with
     | mk ldst lopt =>
@@ -725,21 +721,19 @@ private theorem testRq_header
           exact .cached h192 (by simp only [IpEffect.cachedHop4, hl4, ↓reduceIte])
         · exact .lookup (.inr (by simp only [IpEffect.cachedHop4, hl4, hdeq, ↓reduceIte])) hnhop
   have header : header_to testRq v4.HEADER pmax4 (some (.V4 (core.num.U32.to_be_bytes 3221225986#u32))) =
-      ok (.Now ⟨20#usize,
-        { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32)
-          bytes := 28#u32
-          tos := 0#u8 }, 0#usize⟩) := by
+      ok (.Now fixtureHeader) := by
+    unfold fixtureHeader
     rw [← hv4h]
     exact (IpEffect.header_to_effect _ _ _ _ _).mpr (.now hpay_ok hlen hadd)
-  have route : IpEffect.Route4 testMem s₀.host testRq 192#u32 (core.num.U32.from_be_bytes source)
-      (core.num.U32.from_be_bytes destination) (.Now ⟨20#usize,
-        { next_hop := .V4 (core.num.U32.to_be_bytes 3221225986#u32)
-          bytes := 28#u32
-          tos := 0#u8 }, 0#usize⟩) :=
-    .routed (by rw [hdst]; exact hd24) h192 h192_127 hop (.some (IpLayerWire.addrOf_v4 _).1) cap' header
+  have route : IpEffect.Route4 testMem s₀.host testRq 192#u32 (core.num.U32.from_be_bytes fixtureSource)
+      (core.num.U32.from_be_bytes fixtureDestination) (.Now fixtureHeader) :=
+    .routed (by rw [hdst]; exact hd24) h192 h192_127 hop (.some (IpLayerWire.addrOf_v4 _).1)
+      (IpEffect.header4_now testMem cap' header (Or.inr ⟨by rw [IpEffect.send_df4_eq]; rfl, by
+        rw [built.ident4_empty, built.now_zero]
+        exact IpLayerId4.wait_new _⟩))
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   exact (IpEffect.header_for_effect testMem _ _ _).mpr
-    (.held (d := destination) (s := source) rfl rfl httl (by rw [hsrc]; exact hs24) h192
+    (.held (d := fixtureDestination) (s := fixtureSource) rfl rfl httl (by rw [hsrc]; exact hs24) h192
       (by rw [hsrc]; exact hholds) route)
 
 
@@ -783,6 +777,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     dsimp only at ho
     rw [testRq_header s₀ hs₀, ok.injEq] at ho
     subst ho
+    unfold fixtureHeader at hnow
     obtain ⟨_, _, hwrap, _⟩ := hnow _ rfl
     obtain ⟨s', out', es, hweq, _, _, _, hrel', _, _⟩ :=
       hwrap 0#u64 zeroBuf (by simp [zeroBuf, Slice.length]) (by simp [zeroBuf, Slice.length, testRq])
@@ -863,7 +858,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 17888254242303163772)
+  (pin := 12323612203230300909)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -925,6 +920,8 @@ private def mkTestHost (anyIp : Bool) (r6 : Slice routes.Route6) :
     path_mtu_entries := (61#usize, 61#usize)
     has_pmtu4 := false
     has_pmtu6 := false
+    ident4 := { entries := Std.Array.repeat 64#usize fictionet_layer_ip.id4.EMPTY }
+    ident4_wake := 0#u64
     link_mtu6 := 0#u32
     acquiring4 := .No
     pmtu4 := hostArenas.path_mtu4
@@ -1182,15 +1179,10 @@ private def firstValid4 (dst : U32) (cs : List Cidr4) : Option U32 :=
     · revert hca; decide)
   (pin := 13676436444473183721)
 
-/-! ## Atomic IPv4 sends and path MTU
+/-! ## IPv4 sends and path MTU
 
 The request fits the current path and has a concrete next hop. A wrap that
 leaves the output unencoded is rejected by the IPv4 version readback. -/
-
-private def fixtureSource := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 1#u8]
-private def fixtureDestination := Std.Array.make 4#usize [192#u8, 0#u8, 2#u8, 2#u8]
-private def fixtureHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32) :=
-  ⟨20#usize, ⟨.V4 (core.num.U32.to_be_bytes 3221225986#u32), 28#u32, 0#u8⟩, 0#usize⟩
 
 private theorem fixturePath
     (s : Ip Unit (Slice Cidr4) (Slice Cidr6) (Slice routes.Route4) (Slice routes.Route6)
@@ -1202,7 +1194,7 @@ private theorem fixturePath
       Ip.max_sizes4 testMem s 0#u64
         (core.num.U32.from_be_bytes fixtureSource, core.num.U32.from_be_bytes fixtureDestination,
           testRq.tos) = ok sizes := by
-  obtain ⟨_, _, _, inv, _, _, _, _, _, _, _⟩ :=
+  obtain ⟨_, _, _, inv, _, _, _, _, _, _, _, _⟩ :=
     IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits hostArenas
       hostAddrs4 hostAddrs6 emptyG4 emptyG6 s start
   have minLink : 576 ≤ s.host.config.mtu.val := by rw [inv.cfgEq]; decide
@@ -1240,7 +1232,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 7876931883514013618)
+  (pin := 9286965619024316597)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 

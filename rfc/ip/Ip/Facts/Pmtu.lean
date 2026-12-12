@@ -59,13 +59,24 @@ theorem plateauRun_ge (start : Nat) (quoted : Nat → Nat × Nat) (floor : 68 �
   | 0 => floor
   | _ + 1 => legacyMtu_ge _ _ _
 
-/-- Every step is one RFC 1191 3 allows for a message with no next-hop MTU
-(reported as zero): not raised, never below 68. -/
+/-- Applying the host's floor to any proposed estimate preserves the
+RFC bounds and records whether discovery must clear DF. -/
+theorem floor_step_allowed (before hint : Nat) (held : Bool) :
+    Ipv4PmtuAfterTooBig before hint (min before (max 552 hint))
+      held (held || decide (hint < 552)) := by
+  refine ⟨Nat.min_le_left _ _, ?_, ?_, ?_, rfl⟩ <;> omega
+
+/-- The search itself stays between 68 and the previous estimate. The
+host applies its discovery floor to that result after a zero report. -/
 theorem plateau_step_allowed (start : Nat) (quoted : Nat → Nat × Nat) (floor : 68 ≤ start)
     (n : Nat) :
-    Ipv4PmtuAfterTooBig (plateauRun start quoted n) 0 (plateauRun start quoted (n + 1)) := by
+    let before := plateauRun start quoted n
+    let hint := plateauRun start quoted (n + 1)
+    hint ≤ before ∧ 68 ≤ hint ∧
+      ∀ held, Ipv4PmtuAfterTooBig before hint (min before (max 552 hint))
+        held (held || decide (hint < 552)) := by
   have ge := plateauRun_ge start quoted floor n
-  refine ⟨legacyMtu_le _ _ _ ge, fun _ => legacyMtu_ge _ _ _, fun h => absurd rfl h⟩
+  exact ⟨legacyMtu_le _ _ _ ge, legacyMtu_ge _ _ _, floor_step_allowed _ _⟩
 
 /-- Each message lowers the estimate by at least one until it is 68. -/
 theorem plateauRun_descends (start : Nat) (quoted : Nat → Nat × Nat) (floor : 68 ≤ start) :

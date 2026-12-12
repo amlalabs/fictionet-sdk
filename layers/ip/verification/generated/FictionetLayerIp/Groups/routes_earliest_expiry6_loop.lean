@@ -3,15 +3,18 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_call_time
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetProtoIp.Groups.ipv4_put64
 public import FictionetProtoIp.Groups.ipv6_Outgoing
 public import FictionetLayerIp.Groups.routes_Route6
-public import FictionetLayerIp.Groups.PathMtu4
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop6_v6
+public import FictionetLayerIp.Groups.Host_identification_lifetime
+public import FictionetLayerIp.Groups.Host_send_df4
 public import FictionetLayerIp.Groups.reasm_Reassembly
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -195,18 +198,49 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
             { self.host with config := c, now := i } source destination
             request.tos
         else ok { self.host with config := c, now := i }
-      let (_, out1) ←
-        fictionet_proto_ip.ipv4.write out
-          {
-            tos := request.tos,
-            identification := 0#u16,
-            dont_fragment := true,
-            ttl := hops,
-            protocol := request.protocol,
-            source,
-            destination
-          }
-      ok ({ self with host }, out1)
+      let df ←
+        Host.send_df4 memoryMemoryInst host request.df_mode destination
+      match df with
+      | Df.Set =>
+        let (_, out1) ←
+          fictionet_proto_ip.ipv4.write out
+            {
+              tos := request.tos,
+              identification := 0#u16,
+              dont_fragment := true,
+              ttl := hops,
+              protocol := request.protocol,
+              source,
+              destination
+            }
+        ok ({ self with host }, out1)
+      | Df.Clear =>
+        let lifetime ← Host.identification_lifetime memoryMemoryInst host
+        let (o, i2) ←
+          id4.Identifications.take host.ident4
+            { source, destination, protocol := request.protocol } host.now
+            lifetime
+        match o with
+        | none =>
+          let b ← core.slice.Slice.is_empty out
+          if b
+          then ok ({ self with host := { host with ident4 := i2 } }, out)
+          else
+            let out1 ← Slice.update out 0#usize 0#u8
+            ok ({ self with host := { host with ident4 := i2 } }, out1)
+        | some id =>
+          let (_, out1) ←
+            fictionet_proto_ip.ipv4.write out
+              {
+                tos := request.tos,
+                identification := id,
+                dont_fragment := false,
+                ttl := hops,
+                protocol := request.protocol,
+                source,
+                destination
+              }
+          ok ({ self with host := { host with ident4 := i2 } }, out1)
     | fictionet_core.addresses.Address.V6 _ =>
       ok ({ self with host := { self.host with config := c, now := i } }, out)
   | fictionet_core.addresses.Address.V6 s =>

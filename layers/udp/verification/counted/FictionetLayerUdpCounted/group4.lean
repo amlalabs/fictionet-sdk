@@ -96,7 +96,7 @@ def Queue.check_sources_loop
     let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref t)
     let m ← _root_.Counted.lift (Slice.index_usize s slot)
     match m.entry with
-    | Entry.Outbound source_port source tos hop_limit dont_fragment =>
+    | Entry.Outbound source_port source tos hop_limit df_mode =>
       let b ←
         match source with
         | SourceCheck.Unchecked => _root_.Counted.C.pure false
@@ -119,8 +119,7 @@ def Queue.check_sources_loop
           {
             m1
               with
-              entry :=
-                (Entry.Outbound source_port sc tos hop_limit dont_fragment)
+              entry := (Entry.Outbound source_port sc tos hop_limit df_mode)
           }
       let t1 := as_mut_back s2
       Queue.check_sources_loop coreconvertAsRefMSliceMetaInst

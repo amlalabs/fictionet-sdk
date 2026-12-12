@@ -219,6 +219,16 @@ def udpPathNoticeOf (pn : fictionet_interface_datagrams.PathNotice) : Udp.Host.P
     tos := pn.tos.val
     mtu := pn.mtu.val }
 
+/-- Read the transport's fragment policy without losing the path-dependent mode. -/
+def udpDfMode : fictionet_interface_datagrams.DfMode → StackBoundary.DfMode
+  | .Dont => .Dont
+  | .Want => .Want
+  | .Do => .Do
+
+@[simp] theorem udpDfMode_ofBool (flag : Bool) :
+    udpDfMode (if flag then .Do else .Dont) = StackBoundary.DfMode.ofBool flag := by
+  cases flag <;> rfl
+
 /-- A translated IP `SendRefusal` read as `StackBoundary.SendRefusal`. -/
 def udpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
@@ -297,7 +307,7 @@ def udpReading :
             options := udpOcts r.options.val
             ttl := r.ttl.map (fun t : U8 => (⟨t.bv⟩ : UInt8))
             tos := r.tos.map (fun t : U8 => (⟨t.bv⟩ : UInt8))
-            dontFragment := r.dont_fragment
+            dfMode := StackBoundary.DfMode.ofBool r.dont_fragment
             checksumOff := r.checksum_off }
     | .call (.Query (.SrcAddr r t), _) => .query (.srcAddr (udpToAddress r) ⟨t.bv⟩)
     | .call (.Query (.MaxSizes l r t), _) =>
@@ -326,7 +336,7 @@ def udpReading :
         udpToAddress o.destination = req.destination ∧
         o.tos.val = Udp.Host.sendTos req.tos ∧
         o.hop_limit.map (·.val) = req.ttl.map UInt8.toNat ∧
-        o.dont_fragment = req.dontFragment
+        udpDfMode o.df_mode = req.dfMode
     | .answer (some (.Sent (.Refused r)), _) =>
         u = .result (.send (.refused (udpSendRefusalOf r)))
     | .answer (some (.Reply (.SrcAddr l)), _) =>
@@ -361,7 +371,7 @@ def udpReading :
         s.protocol = rq.protocol.val ∧
         s.tos = rq.tos.val ∧
         s.hopLimit = rq.hop_limit.map (·.val) ∧
-        s.dontFragment = rq.dont_fragment ∧
+        s.dfMode = udpDfMode rq.df_mode ∧
         s.initializing = rq.initializing ∧
         s.receiverLimit = none ∧
         s.options = [] ∧
@@ -374,7 +384,7 @@ def udpReading :
         s.protocol = rq.protocol.val ∧
         s.tos = rq.tos.val ∧
         s.hopLimit = rq.hop_limit.map (·.val) ∧
-        s.dontFragment = rq.dont_fragment ∧
+        s.dfMode = udpDfMode rq.df_mode ∧
         s.initializing = rq.initializing ∧
         s.receiverLimit = none ∧
         s.options = [] ∧

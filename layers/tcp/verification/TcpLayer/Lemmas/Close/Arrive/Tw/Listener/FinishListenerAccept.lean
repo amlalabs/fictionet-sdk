@@ -869,7 +869,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
     rw [stamps, Option.isSome_map]
-  have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+  have usableStampMss : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usable
@@ -889,7 +889,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       listens wakeFar localTime).trans listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
-  have quietOpening : Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false := by
+  have quietOpening : TcpEffect.synResetWithoutDevice mem after index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens]
     rw [usableStampMss, Bool.and_false, Bool.false_and]

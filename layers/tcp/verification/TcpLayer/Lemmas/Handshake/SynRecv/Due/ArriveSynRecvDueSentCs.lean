@@ -624,7 +624,7 @@ theorem finish_synRecv_due_closed_case_of_control
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey s l h)
     (hprepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (_offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -706,7 +706,7 @@ theorem finish_synRecv_due_closed_case_of_control
         decoded.options.mss readRow listening
       let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+        decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
           TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
       by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
@@ -754,38 +754,10 @@ theorem finish_synRecv_due_closed_case_of_control
             rcases flagged with h1 | h2
             · exact absurd h1 ackSet
             · exact h2
-          obtain ⟨_, _, _, _, _, _, _, stamps⟩ :=
-            TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg hseg
-          have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
-            rw [stamps, Option.isSome_map]
-          by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
-          · exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now eff proto dg
-              haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-              listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
-              hAt hOT hpublic_now
-          · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
-              have test := TcpLayerArrive.has_rst seg.flags
-              rw [TcpLayerHas.has_eq] at test
-              exact (Result.ok_injective test).symm
-            have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
-              have test := TcpLayerArrive.has_syn seg.flags
-              rw [TcpLayerHas.has_eq] at test
-              exact (Result.ok_injective test).symm
-            have finBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
-              have test := TcpLayerArrive.has_fin seg.flags
-              rw [TcpLayerHas.has_eq] at test
-              exact (Result.ok_injective test).symm
-            have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-                TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
-              rw [stampsPresent]
-              unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable
-              by_contra no; exact usable (Bool.eq_false_iff.mpr no)
-            have opens : open_ = true := by
-              simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]; rfl
-            exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now eff proto dg
-              haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-              listenerSlot listening noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
-              hafter_clk heff_clk hRel_after hAt hOT hpublic_now
+          exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now eff proto dg
+            haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
+            listenerSlot listening noRst noAck synSet noFin (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded) hafter_clk heff_clk hRel_after
+            hAt hOT hpublic_now
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=

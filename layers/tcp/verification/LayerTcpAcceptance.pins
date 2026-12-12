@@ -1641,9 +1641,11 @@ spec TcpWireSpec TcpProtoSpec.Segment 10202761128940263526
 spec TcpWireSpec TcpProtoSpec.TcpOption 17423789427543869417
 spec TcpProtoSpec TcpProtoSpec.discardsBroadcast 8183282722712341339
 spec TcpProtoSpec TcpProtoSpec.discardsSyn 8801332708832093820
+spec TcpProtoSpec TcpProtoSpec.flooredMss 16038790101615266670
 spec TcpWireSpec TcpProtoSpec.instDecidableEqSackBlock 17097656377204410499
 spec TcpWireSpec TcpProtoSpec.instDecidableEqTcpOption 669092372576133098
-spec TcpProtoSpec TcpProtoSpec.noSendRoom 392156389571321
+spec TcpProtoSpec TcpProtoSpec.minSendMss 2312242213561445523
+spec TcpProtoSpec TcpProtoSpec.noSendRoom 11932592932996540899
 spec TcpProtoSpec TcpProtoSpec.synHdrSize 7401884220331690049
 spec TcpProtoSpec TcpProtoSpec.tsUsedWith 13286916811683994615
 spec StackBoundary StackBoundary.Arrival.broadcastDestination 9978235230863314230
@@ -2526,6 +2528,7 @@ spec TcpProtoSpec TcpProtoSpec.demandedReply 4494984087428893840
 spec TcpProtoSpec TcpProtoSpec.effectiveRcvWnd 15840794545370819435
 spec TcpProtoSpec TcpProtoSpec.established 14708955726012238212
 spec TcpProtoSpec TcpProtoSpec.finSeqOf 942126693464344382
+spec TcpProtoSpec TcpProtoSpec.flooredMss 16038790101615266670
 spec TcpProtoSpec TcpProtoSpec.handshakeSeen 17804080989117055020
 spec TcpProtoSpec TcpProtoSpec.handshakeSynAckTest 4187366986177269208
 spec TcpWireSpec TcpProtoSpec.inRange32 2787420924815562637
@@ -2545,7 +2548,8 @@ spec TcpProtoSpec TcpProtoSpec.keepAliveForm 552796911466544530
 spec TcpProtoSpec TcpProtoSpec.lastTsVal 13282357821602281179
 spec TcpWireSpec TcpProtoSpec.le32 9997562477052910906
 spec TcpWireSpec TcpProtoSpec.lt32 3401581759191883089
-spec TcpProtoSpec TcpProtoSpec.noSendRoom 392156389571321
+spec TcpProtoSpec TcpProtoSpec.minSendMss 2312242213561445523
+spec TcpProtoSpec TcpProtoSpec.noSendRoom 11932592932996540899
 spec TcpProtoSpec TcpProtoSpec.ourFinAcked 12030678993959313935
 spec TcpProtoSpec TcpProtoSpec.ourFinSeq 12433086187827983225
 spec TcpProtoSpec TcpProtoSpec.ourSynAcked 12951779659653856049
@@ -3081,7 +3085,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.soft 11388808950305814526
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.type 17978153029132776077
 
 theorem TcpLayerTier1.ip_fields_rfc
-statement 2688877836
+statement 954966127
 spec AddressesRoutes AddressesRoutes.Address 3747170724010421218
 spec StackBoundary StackBoundary.Arrival 4774754915297068959
 spec StackBoundary StackBoundary.Control 9844535428959501123
@@ -3825,7 +3829,7 @@ spec TcpWireSpec TcpProtoSpec.HasError 4516247271126339927
 spec TcpWireSpec TcpProtoSpec.Header 281805933057889389
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError 15679372777722055951
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpOk 15836017052211569713
-spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpPathMtuOk 2395774635375675407
+spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpPathMtuOk 14705987607241206862
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IdleRestartStepOk 4603443532126013274
 spec TcpProtoSpec TcpProtoSpec.InWindowOkFlags 11983478064722535304
 spec TcpProtoSpec TcpProtoSpec.InWindowOkWith 10021437939798129342
@@ -3915,7 +3919,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.SendAfterCloseOk 4010480452702140236
 spec TcpProtoSpec.Endpoint TcpProtoSpec.SendDataOk 17206760410656885556
 spec TcpProtoSpec TcpProtoSpec.SendLocal 4991950576636889311
 spec TcpProtoSpec.Endpoint TcpProtoSpec.SendMore 11469005779003843839
-spec TcpProtoSpec TcpProtoSpec.SendMss 11751215644025054748
+spec TcpProtoSpec TcpProtoSpec.SendMss 11102669509534607327
 spec TcpProtoSpec TcpProtoSpec.SendOk 9317662832075878480
 spec TcpProtoSpec TcpProtoSpec.SendRules 5419113825063765519
 spec TcpProtoSpec TcpProtoSpec.SendSequenceOk 13092665789881455099
@@ -4030,6 +4034,8 @@ spec TcpProtoSpec TcpProtoSpec.finWait2 17579472054334793825
 spec TcpProtoSpec.Endpoint TcpProtoSpec.firstDataAcked 4462128769273689320
 spec TcpWireSpec TcpProtoSpec.fixedHeaderLen 4719347946796651432
 spec TcpProtoSpec.Endpoint TcpProtoSpec.flightSize 15191024491955959344
+spec TcpProtoSpec TcpProtoSpec.flooredLimit 7226381355271899702
+spec TcpProtoSpec TcpProtoSpec.flooredMss 16038790101615266670
 spec TcpProtoSpec TcpProtoSpec.handshakeSeen 17804080989117055020
 spec TcpProtoSpec TcpProtoSpec.handshakeSynAckTest 4187366986177269208
 spec TcpWireSpec TcpProtoSpec.headerLen 17526120648742713125
@@ -4104,8 +4110,10 @@ spec TcpWireSpec TcpProtoSpec.maxSegmentLen 11614601597504691380
 spec TcpWireSpec TcpProtoSpec.maxShift 17979311980876902178
 spec TcpProtoSpec.Endpoint TcpProtoSpec.maxSmssInRange 547310690270870153
 spec TcpProtoSpec.Endpoint TcpProtoSpec.mergeSackIntervals 16593577124000209029
+spec TcpProtoSpec TcpProtoSpec.minPathMtu4 2931591493584631758
 spec TcpProtoSpec.Endpoint TcpProtoSpec.minRttSample 9339415925228608214
 spec TcpProtoSpec.Endpoint TcpProtoSpec.minRttWindowCount 15786545141721426873
+spec TcpProtoSpec TcpProtoSpec.minSendMss 2312242213561445523
 spec TcpProtoSpec TcpProtoSpec.missingTs 8485734299202593398
 spec TcpProtoSpec TcpProtoSpec.mmsSFor 16441285614387019476
 spec TcpProtoSpec TcpProtoSpec.mslMs 16002547871419066090
@@ -4116,7 +4124,7 @@ spec TcpProtoSpec.Endpoint TcpProtoSpec.newOctets 5899061981064078091
 spec TcpProtoSpec.Endpoint TcpProtoSpec.newRenoRecoveryEnd 3875644870265976356
 spec TcpProtoSpec.Endpoint TcpProtoSpec.newSackInfo 9982300669758821819
 framework RfcFormTcp TcpProtoSpec.nextStart 11102349540678056254
-spec TcpProtoSpec TcpProtoSpec.noSendRoom 392156389571321
+spec TcpProtoSpec TcpProtoSpec.noSendRoom 11932592932996540899
 spec TcpProtoSpec.Endpoint TcpProtoSpec.occupies 1029229728552288316
 spec TcpProtoSpec.Endpoint TcpProtoSpec.octetAt 13470799603523256746
 spec TcpProtoSpec TcpProtoSpec.offeredEdge 8066037897463557148
@@ -4698,7 +4706,7 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.tsForNewAt 18249622894657394508
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.code 3041902562620414999
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.hard 6741790740703150369
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.ipv6 8672927377784496041
-spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.pathMtuFeedback 908797154025467632
+spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.pathMtuFeedback 16432905742984022828
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.quotedSeq 6598447669029083921
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.seqInFlight 3540900953456905182
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.soft 11388808950305814526

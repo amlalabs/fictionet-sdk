@@ -31,7 +31,6 @@ public import FictionetLayerTcpCounted.Tcp_flow_holds
 public import FictionetLayerTcpCounted.Tcp_flush_row_reset
 public import FictionetLayerTcpCounted.Tcp_host_close
 public import FictionetLayerTcpCounted.Tcp_host_set
-public import FictionetLayerTcpCounted.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_offer_reset
 public import FictionetLayerTcpCounted.Tcp_owe_with_ts
 public import FictionetLayerTcpCounted.Tcp_owed_matches_ends_loop
@@ -40,6 +39,7 @@ public import FictionetLayerTcpCounted.Tcp_row_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_seat
 public import FictionetLayerTcpCounted.Tcp_set_cookie_key
 public import FictionetLayerTcpCounted.Tcp_single_row_idle_wake
+public import FictionetLayerTcpCounted.Tcp_syn_would_owe_reset
 public import FictionetLayerTcpCounted.Tcp_take_general_with_mtu
 public import FictionetLayerTcpCounted.Tcp_take_owed
 public import FictionetLayerTcpCounted.Tcp_take_predicted_state_ack
@@ -168,6 +168,7 @@ public import FictionetLayerTcpCounted.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcpCounted.conn_INVALID_RATELIMIT_MS
 public import FictionetLayerTcpCounted.conn_Incarnation_EMPTY
 public import FictionetLayerTcpCounted.conn_Incarnation_flight_beyond_probe
+public import FictionetLayerTcpCounted.conn_MIN_SEND_MSS
 public import FictionetLayerTcpCounted.conn_MSL_MS
 public import FictionetLayerTcpCounted.conn_MSS_V6
 public import FictionetLayerTcpCounted.conn_R1_RETRANSMISSIONS
@@ -200,6 +201,7 @@ public import FictionetLayerTcpCounted.flight_write_parts_loop
 public import FictionetLayerTcpCounted.flow_of
 public import FictionetLayerTcpCounted.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
+public import FictionetLayerTcpCounted.icmp_MIN_PMTU_V4
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
 public import FictionetLayerTcpCounted.icmp_Reading
 public import FictionetLayerTcpCounted.icmp_plateau_below

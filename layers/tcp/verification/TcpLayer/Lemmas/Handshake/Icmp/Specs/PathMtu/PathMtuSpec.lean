@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Icmp.PathMtu
+import TcpLayer.Effect.Icmp.FlooredPathMss
 import TcpLayer.Effect.Congestion.LoweredAfterSyn
 import TcpLayer.Effect.Seq.Min64
 
@@ -120,11 +121,16 @@ private theorem path_mtu_run_exists {B E : Type} (row : conn.Conn B E) (mtu : U3
           core.convert.num.FromU64U32.from_val_eq r
         obtain ⟨i2, _, i2Val⟩ := ok_of_spec (UScalar.sub_spec
           (x := core.convert.num.FromU64U32.from r) (y := TcpEffect.pathIpLen row) (by scalar_tac))
-        obtain ⟨rawMss, _, rawRead⟩ := ok_of_spec (UScalar.sub_spec (x := i2) (y := 20#u64)
+        obtain ⟨i3, _, i3Read⟩ := ok_of_spec (UScalar.sub_spec (x := i2) (y := 20#u64)
           (by scalar_tac))
+        have rawVal : (TcpEffect.flooredPathMss i3).val =
+            max (r.val - (TcpEffect.pathIpLen row).val - 20) 512 := by
+          rw [TcpEffect.flooredPathMss_val]; scalar_tac
+        generalize TcpEffect.flooredPathMss i3 = rawMss at rawVal
         obtain ⟨mss, _, mssRead⟩ := ok_of_spec (UScalar.sub_spec (x := rawMss)
-          (y := TcpEffect.pathOptions row) (by scalar_tac))
-        have rawVal : rawMss.val = r.val - (TcpEffect.pathIpLen row).val - 20 := by scalar_tac
+          (y := TcpEffect.pathOptions row)
+          (by have : (TcpEffect.pathOptions row).val ≤ rawMss.val := by omega
+              scalar_tac))
         have mssVal : mss.val = rawMss.val - (TcpEffect.pathOptions row).val := by scalar_tac
         obtain ⟨c, window⟩ : ∃ c, TcpEffect.PathWindow row mss c := by
           by_cases lowered : mss < row.incarnation.congestion.mss
@@ -214,7 +220,7 @@ private theorem path_mtu_facts {B E : Type} {row after : conn.Conn B E} {mtu : U
       | plateau v4 zero => exact fun nonzero => (nonzero zero).elim
     · -- the write
       have cMss : c.mss.val = min row.congestion.mss.val
-          (r.val - (TcpEffect.pathIpLen row).val - 20 - (TcpEffect.pathOptions row).val) ∧
+          (max (r.val - (TcpEffect.pathIpLen row).val - 20) 512 - (TcpEffect.pathOptions row).val) ∧
           c = { row.congestion with mss := c.mss, cwnd := c.cwnd } := by
         cases window with
         | kept notBelow =>
@@ -340,6 +346,23 @@ theorem path_mtu_exact_spec {B E : Type}
     path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
   · exact ⟨after, run, Or.inl unchanged.1⟩
   · exact ⟨after, run, Or.inr ⟨reported, chosen, write⟩⟩
+
+/-- As `path_mtu_exact_spec`, with the reported MTU at least the IP version's
+headers and 48: the floor the native accepts (68 over IPv4, 1280 over IPv6). -/
+theorem path_mtu_exact_spec_floor {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (mtu : U32) (quoted_total_len quoted_ihl_bytes : U16) :
+    ∃ row', icmp.Conn.path_mtu bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes = ok row' ∧
+      (row' = row ∨ ∃ reported : U32, (mtu ≠ 0#u32 → reported = mtu) ∧
+        (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40) + 48 ≤ reported.val ∧
+        PathMtuWrite row row' reported.val
+          (match row.ends.network with | .V4 _ _ => 20 | .V6 _ _ => 40)
+          (match row.agreed.stamps with | .Off => 0 | .On => 12)) := by
+  obtain ⟨after, run, unchanged | ⟨reported, chosen, floor, write, _⟩⟩ :=
+    path_mtu_exact_with_floor bR bM eR eM row mtu quoted_total_len quoted_ihl_bytes
+  · exact ⟨after, run, Or.inl unchanged.1⟩
+  · exact ⟨after, run, Or.inr ⟨reported, chosen, floor, write⟩⟩
 
 /-- A native IPv4 zero-MTU write uses the plateau selected after quote correction. -/
 theorem path_mtu_legacy_plateau {B E : Type}

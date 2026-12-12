@@ -22,7 +22,7 @@ open FictionetSpec.Ip.Host.Witness
 def big6 : StackBoundary.Frame := ⟨[], 96 :: List.replicate 1299 0, 0⟩
 
 /-- Paths where a Packet Too Big lowered the PMTU of `big6`'s path to 1280. -/
-def lowered : HostPaths := ⟨[], [], [], [⟨key6 big6.bytes, 1280, some 5, none⟩]⟩
+def lowered : HostPaths := ⟨[], [], [], [⟨key6 big6.bytes, 1280, some 5, none, false⟩]⟩
 
 /-- `big6` owed, its path at 1280. -/
 def owedLowered : State :=

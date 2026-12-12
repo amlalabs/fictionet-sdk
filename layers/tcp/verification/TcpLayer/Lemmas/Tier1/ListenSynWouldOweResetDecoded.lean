@@ -77,20 +77,33 @@ theorem time_wait_donor_discard_silent {B E : Type}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The full-ring guard checks the negotiated MSS and the selected row's SYN
-admission, for a row outside SYN-SENT. -/
+admission, for a row outside SYN-SENT. The MSS counts at least `MIN_SEND_MSS`
+(`TcpProtoSpec.flooredMss`), so it always leaves room and the guard answers
+false. -/
 theorem opening_syn_would_owe_reset_spec
     (mem : memory.Memory M Bf Rn Rw Ow) (tcp : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (notSynSent : row.incarnation.state ≠ .SynSent) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (m.val + 20 ≤
+        mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
           TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
         (match row.incarnation.state with
           | .Listen => !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
           | _ => false)) := by
+  have roomy : mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
+      TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
+    cases mss with
+    | none => rfl
+    | some m =>
+      show decide (TcpProtoSpec.flooredMss m.val + 20 ≤
+        TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome)) = false
+      apply decide_eq_false
+      unfold TcpProtoSpec.flooredMss TcpProtoSpec.minSendMss TcpProtoSpec.synHdrSize
+      split <;> omega
+  rw [roomy]
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   simp only [has_syn, bind_ok]
   cases syn : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn with
@@ -101,36 +114,11 @@ theorem opening_syn_would_owe_reset_spec
     cases rst : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst with
     | true => simp
     | false =>
-      simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, Bool.not_false, Bool.true_and, selected, bind_ok,
+        Bool.false_and]
       cases state : row.incarnation.state
       case SynSent => exact absurd state notSynSent
-      all_goals
-        simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-        cases mss with
-        | none => simp [Option.any]
-        | some m =>
-          have widened : (core.convert.num.FromU64U16.from m).val = m.val := rfl
-          have small : core.convert.num.FromU64U16.from m ≤ arrive.TIMESTAMPS_LEN ↔ m.val ≤ 12 := by
-            simp [UScalar.le_equiv, widened, arrive.TIMESTAMPS_LEN_eq]
-          have allowance : m.val + 20 ≤
-              TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) ↔
-              m = 0#u16 ∨ (m.val ≤ 12 ∧ row.settings.offer_timestamps = true ∧ seg.stamps.isSome = true) := by
-            have zero : m.val = 0 ↔ m = 0#u16 :=
-              ⟨fun eq => UScalar.eq_of_val_eq eq, fun eq => congrArg UScalar.val eq⟩
-            cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-              simp [TcpProtoSpec.synHdrSize, ← zero]
-            all_goals omega
-          simp only [lift, bind_ok, small, Option.any, allowance]
-          by_cases zero : m = 0#u16
-          · simp only [zero, ↓reduceIte, bind_ok, true_or, decide_true,
-              Bool.true_and, has_fin]
-            all_goals cases (TcpProtoSpec.Flags.ofNat ↑seg.flags).fin <;> rfl
-          · simp only [zero, ↓reduceIte, false_or]
-            by_cases fits : m.val ≤ 12
-            · simp only [fits, ↓reduceIte, true_and]
-              cases row.settings.offer_timestamps <;> cases seg.stamps <;>
-                simp [bind_ok, has_fin]
-            · simp [fits, bind_ok]
+      all_goals simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
 /-- The listener's full-ring guard reads the explicit MSS and the
 timestamp overhead the incoming SYN would negotiate. -/
@@ -139,10 +127,10 @@ theorem listen_syn_would_owe_reset_spec
     (at_ : Usize) (row : conn.Conn Bf Rn) (seg : arrive.Seg) (mss : Option U16)
     (selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row tcp.rows at_ = ok (some row))
     (listening : row.incarnation.state = .Listen) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        mss.any (fun m => decide (m.val + 20 ≤
+        mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
           TcpProtoSpec.synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin) := by
   simpa only [listening] using
@@ -160,10 +148,10 @@ theorem listen_syn_would_owe_reset_decoded
     (stamps : sg.stamps = d.options.timestamps.map (fun t => (t.value, t.echo)))
     (hrep : TcpSegmentRfc.Rep d.options wire.options)
     (hflags : wire.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ sg d.options.mss =
+    TcpEffect.synResetWithoutDevice mem tcp at_ sg d.options.mss =
       ok (wire.header.flags.syn && !wire.header.flags.rst &&
         wire.mssValues.head?.any (fun m => decide
-          (m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire))) &&
+          (TcpProtoSpec.flooredMss m + 20 ≤ TcpProtoSpec.synHdrSize (TcpProtoSpec.tsUsedWith offer wire))) &&
         !wire.header.flags.fin) := by
   have stampPresent := congrArg Option.isSome hrep.ts
   simp only [Option.isSome_map] at stampPresent

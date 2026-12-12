@@ -38,7 +38,7 @@ theorem slotKey_inj {i j : Nat} (hi : i < 256 ^ 16) (hj : j < 256 ^ 16)
 
 /-- The record slot `i` holding `e` stands for: none while nothing is learned. -/
 def entryOf (i : Nat) (e : Pmtu6) : Option PathEntry :=
-  if e.mtu.val = 0 then none else some ⟨slotKey i, e.mtu.val, some e.too_big_at.val, none⟩
+  if e.mtu.val = 0 then none else some ⟨slotKey i, e.mtu.val, some e.too_big_at.val, none, false⟩
 
 /-- The records of the entries `t` from slot `j` on. -/
 def pmtuPathsFrom : Nat → List Pmtu6 → List PathEntry

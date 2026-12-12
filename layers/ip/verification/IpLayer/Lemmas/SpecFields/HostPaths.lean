@@ -42,7 +42,7 @@ theorem CacheAfterSendFields.spec {cfg : HostConfig} {st : HostPaths} {k : PathK
 
 /-- The facts of `Ipv4Built` (RFC 791 3.2 SEND, RFC 1122 3.2.1, 3.3.6), by name. -/
 structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
-    (toLinkBroadcast : Bool := req.toLinkBroadcast) : Prop where
+    (toLinkBroadcast : Bool := req.toLinkBroadcast) (floorHeld : Bool := false) : Prop where
   ipv4 : req.ipv6 = false
   source_len : req.source.length = 4
   destination_len : req.destination.length = 4
@@ -51,7 +51,7 @@ structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : I
   protocol_eq : d.header.protocol.toNat = req.protocol
   tos_eq : d.header.tos.toNat = req.tos
   ttl_eq : d.header.ttl.toNat = req.hopLimit.getD cfg.defaultTtl
-  df_honored : (req.dontFragment = true → d.header.df = true)
+  df_honored : d.header.df = req.df4 floorHeld
   mf_clear : d.header.mf = false
   offset_zero : d.header.fragmentOffset.toNat = 0
   payload_eq : d.payload = req.payload
@@ -63,9 +63,9 @@ structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : I
 
 /-- `Ipv4Built`, read by name. -/
 theorem Ipv4Built.fields {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ipv4Datagram}
-    {toLinkBroadcast : Bool}
-    (hview : Ipv4Built cfg clockMs req d toLinkBroadcast) :
-    Ipv4BuiltFields cfg clockMs req d toLinkBroadcast := by
+    {toLinkBroadcast floorHeld : Bool}
+    (hview : Ipv4Built cfg clockMs req d toLinkBroadcast floorHeld) :
+    Ipv4BuiltFields cfg clockMs req d toLinkBroadcast floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
       x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
       x_may_send⟩ := hview
@@ -75,9 +75,9 @@ theorem Ipv4Built.fields {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ip
 
 /-- `Ipv4Built`, from its named facts. -/
 theorem Ipv4BuiltFields.spec {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ipv4Datagram}
-    {toLinkBroadcast : Bool}
-    (hview : Ipv4BuiltFields cfg clockMs req d toLinkBroadcast) :
-    Ipv4Built cfg clockMs req d toLinkBroadcast := by
+    {toLinkBroadcast floorHeld : Bool}
+    (hview : Ipv4BuiltFields cfg clockMs req d toLinkBroadcast floorHeld) :
+    Ipv4Built cfg clockMs req d toLinkBroadcast floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
       x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
       x_may_send⟩ := hview
@@ -186,7 +186,7 @@ structure PmtuRaisedFields (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : 
   increase_allowed : IncreaseAllowed cfg st now k
   raises : st.estimate cfg k < pmtu
   le_first_hop : pmtu ≤ firstHopMtu cfg k.ipv6
-  updated : PathUpdated st ⟨pmtuKey cfg k, pmtu, (st.pmtuOf cfg k).bind PathEntry.tooBigAt, some now⟩ st'
+  updated : PathUpdated st ⟨pmtuKey cfg k, pmtu, (st.pmtuOf cfg k).bind PathEntry.tooBigAt, some now, false⟩ st'
 
 /-- `PmtuRaised`, read by name. -/
 theorem PmtuRaised.fields {cfg : HostConfig} {st : HostPaths} {now : Nat} {k : PathKey}

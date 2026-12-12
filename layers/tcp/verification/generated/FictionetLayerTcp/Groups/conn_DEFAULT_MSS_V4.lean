@@ -9,6 +9,7 @@ public import FictionetLayerTcp.Groups.seq_sub0
 public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -54,7 +55,9 @@ def arrive.Conn.send_mss_for
     | none => if v6
               then ok conn.DEFAULT_MSS_V6
               else ok conn.DEFAULT_MSS_V4
-    | some m => ok (UScalar.cast .U64 m)
+    | some m => do
+                let i ← lift (UScalar.cast .U64 m)
+                conn.floored_send_mss i
   let b ←
     conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst

@@ -66,12 +66,6 @@ open Machines
 
 namespace FictionetSpec.Ip.Host.Whole
 
-open FictionetSpec.Ip (Ipv4Datagram Icmp4Action Icmp6Action Icmp4ErrorContext Ipv4Arrival
-  Ipv6Arrival Icmp4ErrorResponse Icmp6ReportFor Icmp6RejectionReport Icmp4AllowedAction
-  Icmp6AllowedAction Icmp4Cause Icmp6Cause Ipv4Encodes Ipv6Encodes Ipv6Error ipv4Meaning
-  icmp4Meaning Ipv4IdentificationUnique Ipv6IdentificationUnique Ipv6Split
-  Ipv6Fragmentation Ipv6Parts natBytes)
-
 /-- The IPv4 path cache's configured buckets, their destination tags, and
 when each bucket's estimate last got a Datagram Too Big (RFC 1191 3: no
 increase "less than 5 minutes after a Datagram Too Big message has been
@@ -80,9 +74,10 @@ structure Pmtu4Cache where
   count : Nat
   entry : Nat → Option (BitVec 32 × Nat)
   tooBigAt : Nat → Option Nat := fun _ => none
+  floorHeldAt : Nat → Bool := fun _ => false
 
 /-- A cache that has no learned path MTUs yet. -/
-def Pmtu4Cache.empty (count : Nat) : Pmtu4Cache := ⟨count, fun _ => none, fun _ => none⟩
+def Pmtu4Cache.empty (count : Nat) : Pmtu4Cache := { count, entry := fun _ => none }
 
 /-- The bucket selected by an IPv4 destination. -/
 def Pmtu4Cache.slot (cache : Pmtu4Cache) (destination : BitVec 32) : Nat :=
@@ -95,11 +90,25 @@ def Pmtu4Cache.limit (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     | some (tag, mtu) => if tag = destination then min link mtu else link
     | none => link
 
-/-- A lower estimate replaces the old entry in its configured bucket. -/
+/-- The floor lock belongs to the destination currently occupying the selected bucket. -/
+def Pmtu4Cache.floorHeld (cache : Pmtu4Cache) (destination : BitVec 32) : Bool :=
+  let i := cache.slot destination
+  decide (cache.count ≠ 0) && (cache.entry i).any (fun e => e.1 == destination) && cache.floorHeldAt i
+
+/-- The value installed by a low report is capped by the current estimate. -/
+def Pmtu4Cache.candidate (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
+    (mtu : Nat) : Nat :=
+  if mtu < 552 then min (cache.limit link destination) 552 else mtu
+
+/-- Install an estimate or lock the current estimate. An equal report does not clear a lock. -/
 def Pmtu4Cache.lower (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     (mtu : Nat) : Pmtu4Cache :=
-  if cache.count ≠ 0 ∧ mtu < cache.limit link destination then
-    { cache with entry := fun i => if i = cache.slot destination then some (destination, mtu) else cache.entry i }
+  let current := cache.limit link destination
+  let candidate := cache.candidate link destination mtu
+  if cache.count ≠ 0 ∧ (candidate < current ∨ (candidate = current ∧ mtu < 552)) then
+    { cache with
+      entry := fun i => if i = cache.slot destination then some (destination, candidate) else cache.entry i
+      floorHeldAt := fun i => if i = cache.slot destination then decide (mtu < 552) else cache.floorHeldAt i }
   else cache
 
 /-- The abstract key for an IPv6 PMTU bucket. -/
@@ -121,8 +130,7 @@ def Pmtu4Cache.learn (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     let mtu := ([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
       (fun p => p < corrected)).getD 68
     cache.lower link destination mtu
-  else if reported < total then cache.lower link destination (max 68 reported)
-  else cache
+  else if reported < total then cache.lower link destination (max 68 reported) else cache
 
 /-- The MTU a validated Fragmentation Needed quote names for its destination
 (RFC 1191 5, 7), as `learn` reads it: the Next-Hop MTU, at least 68, when
@@ -136,27 +144,33 @@ def Pmtu4Cache.named (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     let corrected := if cache.limit link destination ≤ total then total - header else total
     some (([32000, 17914, 8166, 4352, 2002, 1492, 1006, 508, 296].find?
       (fun p => p < corrected)).getD 68)
-  else if reported < total then some (max 68 reported)
-  else none
+  else if reported < total then some (max 68 reported) else none
 
-/-- `learn` at `now`, keeping when the estimate last got a Datagram Too Big
-(RFC 1191 3): a report naming the destination's estimate or less restarts
-the time of the bucket that holds the destination's estimate after it. -/
+/-- A report reaches the current estimate unless it would clear a held floor at the same value. -/
+def Pmtu4Cache.reaches (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32) (mtu : Nat) : Bool :=
+  let candidate := cache.candidate link destination mtu
+  let current := cache.limit link destination
+  decide (candidate ≤ current) && !(decide (552 ≤ mtu ∧ candidate = current) && cache.floorHeld destination)
+
+/-- `learn` at `now`, keeping when the destination's estimate was last affected by a
+Datagram Too Big, including an equal report consistent with the current floor lock. -/
 def Pmtu4Cache.learnAt (cache : Pmtu4Cache) (link : Nat) (destination : BitVec 32)
     (reported total header now : Nat) : Pmtu4Cache :=
   let learned := cache.learn link destination reported total header
-  let reaches := fun m => decide (m ≤ cache.limit link destination)
   let named := cache.named link destination reported total header
   let at_ := fun i =>
     if cache.count ≠ 0 ∧ i = cache.slot destination ∧
-        (learned.entry i).any (fun e => e.1 == destination) = true ∧ named.any reaches = true
+        (learned.entry i).any (fun e => e.1 == destination) = true ∧
+          named.any (cache.reaches link destination) = true
     then some now else cache.tooBigAt i
   { learned with tooBigAt := at_ }
 
 /-- The cache with the buckets `keep` rejects emptied: those estimates are
 forgotten, and their destinations are back at the link's MTU (RFC 1191 6.3). -/
 def Pmtu4Cache.keep (cache : Pmtu4Cache) (keep : Nat → Bool) : Pmtu4Cache :=
-  { cache with entry := fun i => if keep i then cache.entry i else none }
+  { cache with
+    entry := fun i => if keep i then cache.entry i else none
+    floorHeldAt := fun i => keep i && cache.floorHeldAt i }
 
 /-- Apply the IPv4 maximum-size rule with the learned ceiling for this query.
 The configuration used by other steps is unchanged. -/
@@ -169,6 +183,21 @@ def MaxSizesWithPmtu4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache
 def sendLimit4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache) (req : Send) : Nat :=
   let limit := paths.sendLimit cfg (sendKey req)
   if cfg.discover4 then limit else cache.limit limit (addr4 req.destination)
+
+/-- Admission uses the size at the header check. At emission, an expired
+IPv4 estimate may be forgotten under the same timer rule as `Aged`.
+A refusal emits no header and uses the ordinary refusal rule. -/
+def SendAtCachedLimit4 (cfg : HostConfig) (paths : HostPaths) (cache : Pmtu4Cache)
+    (now clockMs : Nat) (req : Send) (r : Ipv4SendResult) (paths' : HostPaths) : Prop :=
+  let mtu := sendLimit4 cfg paths cache req
+  match r with
+  | .sent hop wire =>
+    ∃ keep4, (∀ i, keep4 i = false → (cache.entry i).isSome = true →
+        Ipv4PmtuIncreaseAllowed now (cache.tooBigAt i) none) ∧
+      Ipv4SendAtLimit cfg paths now clockMs req mtu
+        ((cache.keep keep4).floorHeld (addr4 req.destination)) (.sent hop wire) paths'
+  | other => Ipv4SendAtLimit cfg paths now clockMs req mtu
+      (paths.floorHeld (sendKey req)) other paths'
 
 /-- A verified Fragmentation Needed quote can update the path to the
 quoted destination. Other ICMP messages leave the transport size cache alone. -/
@@ -238,21 +267,6 @@ def State.cfg6 (cfg : HostConfig) (q : State) : HostConfig :=
   { cfg.withLinkMtu6 q.linkMtu6 with
     pmtuPath6 := if q.pmtu6Slots = 61 then cfg.pmtuPath6 else pmtuPath6For q.pmtu6Slots }
 
-theorem firstHop_cfg6 (q : State) (cfg : HostConfig) (st : HostPaths)
-    (k : PathKey) (hop : List UInt8) :
-    FirstHop (q.cfg6 cfg) st k hop ↔ FirstHop cfg st k hop := by
-  constructor
-  · intro route
-    cases route with
-    | onLink here => exact .onLink here
-    | cached entry remote found usable => exact .cached entry remote found usable
-    | byDefault => exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption)
-  · intro route
-    cases route with
-    | onLink here => exact .onLink here
-    | cached entry remote found usable => exact .cached entry remote found usable
-    | byDefault => exact .byDefault _ (by assumption) (by assumption) (by assumption) (by assumption)
-
 /-- A host starts with its paths' initial state, nothing owed, no error or
 packet sent, no open reassembly, and no held reassembled unit, with room to
 reassemble at least one datagram ("The IP layer MUST implement reassembly of IP
@@ -268,9 +282,7 @@ def State.Initial (q : State) : Prop :=
 ("the user addressed does not exist", RFC 791 3.3; "the designated transport
 protocol is not supported", RFC 1122 3.2.2.1), or the transport has no
 port for it (RFC 1122 4.1.3.1). -/
-inductive HandBack where
-  | noTransport
-  | noPort
+inductive HandBack where | noTransport | noPort
   deriving DecidableEq
 
 /-- What IP takes from below: a link-layer arrival/failure, a SEND refusal
@@ -1072,7 +1084,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = { q.owe q.paths owe with errors6 := q.errors6 ++ (owe.map (fun _ => now)).toList }
   | .send4 now clockMs req r frames u, q' =>
       r ≠ .localError ∧
-        ∃ paths, Ipv4SendAtLimit cfg q.paths now clockMs req (sendLimit4 cfg q.paths q.pmtu4 req) r paths ∧
+        ∃ paths, SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req r paths ∧
           HandsLink4 cfg r frames ∧
           SendResultUp4 cfg q.paths clockMs req r u ∧
           let added := match r with
@@ -1137,8 +1149,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ rest, q.owed = f :: rest ∧
           let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
           let k := if is6 then key6 f.bytes else key4 f.bytes
-          FirstHop cfg q.paths k f.nextHop ∧
-          q' = { q with owed := rest }
+          FirstHop cfg q.paths k f.nextHop ∧ q' = { q with owed := rest }
   | .outTooBig _ f, q' =>
         ∃ rest, q.owed = f :: rest ∧
           decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6) = true ∧
@@ -1416,11 +1427,9 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
   let base := Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link
-        | .evictReasm4 _ p link _ =>
-            [.input (.ipv4 p link)]
+        | .evictReasm4 _ p link _ => [.input (.ipv4 p link)]
         | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group ..
-        | .evictReasm6 _ p group .. =>
-            [.input (.ipv6 p group)]
+        | .evictReasm6 _ p group .. => [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
         | .linkUnreachable nh => [.unreachable nh]
         | .linkMtu l => [.linkParameters l]
@@ -1450,8 +1459,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | _ => [])
       (fun
         | .send4 _ _ _ _ frames _ | .send6 _ _ frames _ => frames.map .frame
-        | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos =>
-            [.request nh bytes tos]
+        | .send4Unsent _ _ _ _ nh bytes tos | .send6Unsent _ _ _ nh bytes tos => [.request nh bytes tos]
         | .out _ f => [.frame f]
         | .outUnsent f _ => [.request f.nextHop f.bytes.length f.tos]
         | _ => [])
@@ -1460,8 +1468,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
         | .out now .. | .outTooBig now .. | .frag4 now .. | .discardOverlap4 now ..
         | .evictReasm4 now .. | .evictReasm6 now ..
-        | .completeReasmIcmp4 now ..
-        | .expireReasm4 now ..
+        | .completeReasmIcmp4 now .. | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
         | .expireReasm6 now .. | .releaseHeld now .. | .raise now .. | .forget now ..
         | .pathTooBig now .. | .age now .. => some now

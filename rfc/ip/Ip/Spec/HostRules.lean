@@ -2416,8 +2416,8 @@ end Delivery
 len, Id, DF, opt), and the interface "MUST provide full access to all the
 mechanisms of the IP layer, including options, Type-of-Service, and
 Time-to-Live" (3.2.1.6, 3.2.1.7, 3.2.1.8). "Passing an Id parameter is
-optional", so the IP layer picks the Identification (`FreshId`). `dontFragment`
-is DF; IPv6 has no such flag and ignores it. IPv4 permits source fragmentation
+optional", so the IP layer picks the Identification (`FreshId`). `dfMode`
+selects DF; IPv6 has no such flag and ignores it. IPv4 permits source fragmentation
 when DF is clear; IPv6 source fragmentation is a separate permitted choice.
 The source is required: a transport without one asks
 GET_SRCADDR first (`Message.sourceFor`, RFC 1122 3.3.4.3). -/
@@ -2449,6 +2449,10 @@ abbrev tos (r : Send) := StackBoundary.IpSend.tos r
   None: this definition states no RFC rule (boundary accessor).
 -/
 abbrev hopLimit (r : Send) := StackBoundary.IpSend.hopLimit r
+/- RFC text (verbatim):
+  None: this definition states no RFC rule (boundary accessor).
+-/
+abbrev dfMode (r : Send) := StackBoundary.IpSend.dfMode r
 /- RFC text (verbatim):
   None: this definition states no RFC rule (boundary accessor).
 -/
@@ -3574,11 +3578,6 @@ def nodeAddresses (cfg : HostConfig) : FictionetSpec.Ip.Ipv6NodeAddresses where
   ownAnycast a := cfg.anycast6 (natBytes 16 a.toNat) = true
   memberOf a := cfg.groups6 (natBytes 16 a.toNat) = true
 
-section HostAcceptance
-
-open FictionetSpec.Ip (Ipv4DestinedForHost Ipv4SourceInvalid Ipv4HostAccepts Ipv4HostDelivery Ipv4IncompleteSourceRoute ipv4Meaning v4IsLimitedBroadcast v4IsZeroBroadcast v4IsMulticast v4IsLoopback v4IsClassE Ipv6DestinedForNode Ipv6SourceInvalid Ipv6HostDelivery)
-end HostAcceptance
-
 /-! ## Path MTU Discovery at a host (RFC 1191 3; RFC 8201 1, 3, 4)
 
 RFC 1191 3: "When a host receives a Datagram Too Big message, it MUST reduce
@@ -3662,17 +3661,16 @@ RFC 1191 3:
   part of a denial-of-service attack, or the result of having multiple
   paths to the destination.
 -/
-/-- RFC 1191 3: the estimate `after` a host with PMTU Discovery holds for the
-path a Datagram Too Big names, from the estimate `before` and the message's
-Next-Hop MTU `reported` (zero from an unmodified router). It is not raised, it
-is never below 68, and it is at most the reported MTU (or 68) when one is
-reported. With no reported MTU the RFC leaves the next estimate to the host
-("We do not specify the precise behavior of a host in this circumstance");
-the process must still converge (`Ipv4PmtuConverges`), so the host's search
-lowers every estimate above 68 (`HostConfig.Valid.oldMtuDescends`). -/
-def Ipv4PmtuAfterTooBig (before reported after : Nat) : Prop :=
+/-- The effective report is the Next-Hop MTU or, for a zero field, the
+host's old-router search result. A value below 552 holds this path at 552
+or its current estimate if smaller. Discovery then clears DF. An equal
+report cannot release a held path. As in RFC 1191 section 3, an error
+never raises the estimate or takes it below 68. -/
+def Ipv4PmtuAfterTooBig (before reported after : Nat) (heldBefore heldAfter : Bool) : Prop :=
   after ≤ before ∧ (68 ≤ before → 68 ≤ after) ∧
-  (reported ≠ 0 → after ≤ max 68 reported)
+  (reported < 552 → after = min before 552) ∧
+  (552 ≤ reported → after ≤ reported) ∧
+  heldAfter = (heldBefore || decide (reported < 552))
 
 /- RFC text (verbatim):
 RFC 1191 3:

@@ -300,7 +300,7 @@ theorem choose_len_loop0_reset_readback
     ∀ (fuel : Nat) (cur s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (len : Usize),
       start.val < count.val → at_.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) cur count start at_ = ok (some len, s') →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) cur count start at_ = ok (some len, s') →
       s'.prepared = .Reset →
       0 < s'.owed_len.val ∧
       s'.clock = effNow cur now ∧
@@ -317,7 +317,7 @@ theorem choose_len_loop0_reset_readback
     omega
   | succ fuel ih =>
     intro cur s' now count start at_ len hs ha hfuel hloop hreset
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop
     simp only [uncurry_apply_pair] at hloop
     cases o0 with

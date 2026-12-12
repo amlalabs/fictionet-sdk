@@ -57,7 +57,7 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
     (room : s2.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false ∧
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false)
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row, back))
     (lawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

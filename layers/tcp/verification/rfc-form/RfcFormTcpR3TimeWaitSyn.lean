@@ -429,8 +429,9 @@ theorem tw_stale_syn_host_no_listener_fallback :
   rw [tsTw_offer_true] at hbad
   cases hbad
 
-/-- **No-send-room non-handoff branch.** On a bare SYN leaving zero send room
-only when Timestamps are used (`mss := 12`, `noSendRoom true seg = true`), when
+/-- **No-send-room non-handoff branch.** On a bare SYN with an MSS option of
+12, which with the floor leaves send room whether or not Timestamps are used
+(`mss := 12` counts as `minSendMss`, `noSendRoom true seg = false`), when
 selected listener `0` offers `true` and the TIME-WAIT row offers `false`:
 - Unthrottled RFC 5961 Challenge ACK (`.replyAck`) has `isTwSynDrop = false`, so
   `TimestampOfferOkWith` checks the TIME-WAIT row's own offer (`false`), NOT
@@ -448,7 +449,7 @@ theorem tw_noSendRoom_non_handoff_branch :
     let incDrop := twDropInc false true synDrop
     let logDrop := twHostLog (some true) none false true synDrop
     let csDrop := twHostCs (some true) none false true synDrop
-    noSendRoom true synAck.seg = true ∧
+    noSendRoom true synAck.seg = false ∧
     noSendRoom false synAck.seg = false ∧
     TimestampOfferOkWith (hostStaleOffer logAck csAck 1 incAck) TcpAuditR3Witnesses.agreedTs (entries incAck.log) false ∧
     ActionOk cfg5961 TcpAuditR3Witnesses.agreedTs
@@ -459,7 +460,7 @@ theorem tw_noSendRoom_non_handoff_branch :
       (proj R1R2TimeWaitWitnesses.tsTwTr)
       { withOffer synDrop true with d := { (withOffer synDrop true).d with throttled := true } } := by
   intro cfg5961 synAck synDrop incAck logAck csAck incDrop logDrop csDrop
-  have hns_t : noSendRoom true synAck.seg = true := by decide +kernel
+  have hns_t : noSendRoom true synAck.seg = false := by decide +kernel
   have hns_f : noSendRoom false synAck.seg = false := by decide +kernel
   have hpre_names : (names (logDrop.take 10)).eraseDups = [0, 1] := by
     simp [logDrop, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, names]

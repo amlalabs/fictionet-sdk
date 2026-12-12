@@ -474,12 +474,12 @@ theorem arrive_listener_zero_mss_full_records
   obtain ⟨_, _, sgFlags, _, _, _, _, sgStamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg readSegment
   have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
-  have guard : Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true := by
+  have guard : TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
       sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
     unfold ListenSynMssUsable at rejected
     simp only [Bool.true_and, Bool.not_false, Bool.and_true]
-    cases evaluation : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+    cases evaluation : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
         synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
     · exact (rejected evaluation).elim
     · rfl

@@ -154,7 +154,7 @@ theorem r3_c1_pos_bind_then_send_no_deadlock : BindThenSend := by
   let o : IpSend :=
     { ipv6 := false, source := host4.octets, destination := peer4.octets,
       protocol := protocolNumber.toNat, tos := 0, hopLimit := none,
-      dontFragment := false, options := [], payload := layout dg ck,
+      dfMode := .Want, options := [], payload := layout dg ck,
       initializing := false, receiverLimit := none }
   have hfits : SendFits (dynamicOwnFacts.sendFacts [p53] [] req53) req53 := by
     simp only [SendFits, Datagram.Fits, lengthLimit, effectiveOptionLen, paddedOptionLen,
@@ -164,7 +164,7 @@ theorem r3_c1_pos_bind_then_send_no_deadlock : BindThenSend := by
   have hsent : SendAllowed (dynamicOwnFacts.sendFacts [p53] [] req53) req53 (.sent o (some host4)) :=
     UdpClause.sent_allowed_iff.2 ⟨host4,
       { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := rfl, hop_limit := rfl, tos := rfl,
-        dont_fragment := rfl, initializing := rfl, receiver_limit := rfl, source := rfl,
+        df_mode := rfl, initializing := rfl, receiver_limit := rfl, source := rfl,
         reported_eq := fun _ hb => (Option.some.inj hb).symm,
         source_ok := Or.inl ⟨List.mem_cons_self, by decide, by decide⟩,
         owns_port := by decide, fits := hfits,

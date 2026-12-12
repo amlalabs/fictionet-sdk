@@ -18,8 +18,7 @@ namespace fictionet_layer_tcp.Counted
 /-- The work of `handTail` past the row step's `K`. -/
 noncomputable abbrev Tcp.take_general_looked.handTailWork (K : Nat) : Nat :=
   Tcp.take_general_looked.rowTailWork K + 3 + Tcp.row_would_owe_reset.cost +
-    Tcp.listen_syn_would_owe_reset.cost + Tcp.listen_syn_would_owe_reset_with_mtu.cost +
-    conn.Conn.end_time_wait.cost
+    Tcp.syn_would_owe_reset.cost + conn.Conn.end_time_wait.cost
 
 theorem Tcp.take_general_looked.handTail.work {M Bf Rn Rw Ow : Type}
     (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)

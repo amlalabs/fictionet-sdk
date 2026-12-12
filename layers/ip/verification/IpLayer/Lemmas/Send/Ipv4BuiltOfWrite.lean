@@ -187,24 +187,6 @@ theorem hostOf_mdl_pos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     0 < (hostOf c e4 e6 g4 g6).mdl := by
   simp [hostOf, RfcFormIpReading.ipHostOf]
 
-theorem id_unique_of_atomic (mdl : Nat) (hmdl : 0 < mdl)
-    (sent4 : List (Nat × Ipv4Datagram)) (hat : ∀ p ∈ sent4, Ipv4Atomic p.2) :
-    Ipv4IdentificationUnique mdl sent4 := by
-  refine ⟨hmdl, ?_⟩
-  intro i j t1 t2 d1 d2 _ hi _ hna1
-  exact absurd (hat (t1, d1) (List.mem_of_getElem? hi)) hna1
-
-theorem id_unique_append_atomic (mdl t : Nat) (hmdl : 0 < mdl)
-    (sent4 : List (Nat × Ipv4Datagram)) (dg : Ipv4Datagram)
-    (hat : ∀ p ∈ sent4, Ipv4Atomic p.2) (hdg : Ipv4Atomic dg) :
-    Ipv4IdentificationUnique mdl (sent4 ++ [(t, dg)]) := by
-  apply id_unique_of_atomic mdl hmdl
-  intro p hp
-  simp only [List.mem_append, List.mem_singleton] at hp
-  rcases hp with hm | rfl
-  · exact hat p hm
-  · exact hdg
-
 /-- When `Host.cache_hop4` evicts an active IPv4 Redirect cache entry because a
 different `(src, dst, tos)` flow is sent while `icmp.len = 0`, `CacheAfterSend`
 allows dropping the old redirect from `st.routes` so `PathsInv c none st'` holds. -/
@@ -279,7 +261,7 @@ private structure OwedStep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 
   reasm_nil : q1.reasm = []
   held_none : q1.held = none
   paths_inv : PathsInv c redir q1.paths
-  sent4_atomic : ∀ p ∈ q1.sent4, Ipv4Atomic p.2
+  sent4_unique : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q1.sent4
 
 private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) :
@@ -288,7 +270,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time l →
       q.owed = fs → q.reasm = [] → q.held = none → PathsInv c redir q.paths →
-      (∀ p ∈ q.sent4, Ipv4Atomic p.2) →
+      Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl q.sent4 →
       (∀ f ∈ fs, OwedFrameOk c e4 e6 g4 g6 redir f) →
       ∃ ext q', DrainedOwed c e4 e6 g4 g6 t l ext q' := by
   intro fs
@@ -314,7 +296,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
                   { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
                     next_state := (by simp [his6, q1]) },
                 event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-                paths_inv := hpaths', sent4_atomic := hat }⟩
+                paths_inv := hpaths', sent4_unique := hat }⟩
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_left _ _)
           · simpa only [his6, ↓reduceIte] using Nat.le_trans hfit (Nat.min_le_right _ _)
         · -- RFC 8201 4: the frame outgrew its path; it is dropped.
@@ -322,31 +304,26 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
               { step := Whole.StepOutTooBigFacts.step (rest := rest)
                   { owed_head := hcons, is_ipv6 := his6, too_big := (by omega), state_eq := rfl },
                 event_eq := Or.inr rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-                paths_inv := hpaths, sent4_atomic := hat }⟩
+                paths_inv := hpaths, sent4_unique := hat }⟩
       · have his6_f : decide (f.bytes.length ≥ 40 ∧ byteAt f.bytes 0 / 16 = 6) = false :=
           Bool.eq_false_iff.mpr his6
         have hflen4 : f.bytes.length ≤ c.mtu.val := hflen
         obtain ⟨dg, hdg, hdf, hmf, hfo⟩ := (hfv4 his6_f).1
         have hdg_at : Ipv4Atomic dg := ⟨hdf, hmf, hfo⟩
         have huniq1 : Ipv4IdentificationUnique (hostOf c e4 e6 g4 g6).mdl (q.sent4 ++ [(t, dg)]) :=
-          id_unique_append_atomic _ t (hostOf_mdl_pos c e4 e6 g4 g6) q.sent4 dg hat hdg_at
+          hat.append_atomic t hdg_at
         let q1 : Whole.State := { q with owed := rest, paths := paths', sent4 := q.sent4 ++ [(t, dg)] }
         refine ⟨.out t f, q1,
             { step := Whole.StepOutFacts.step (rest := rest) (paths := paths')
                 { owed_head := hcons, fits_link := ?_, fits_path := ?_, first_hop := hfh, cache := hcache,
                   next_state := ?_ },
               event_eq := Or.inl rfl, owed_eq := rfl, reasm_nil := hreasm, held_none := hheld,
-              paths_inv := hpaths', sent4_atomic := ?_ }⟩
+              paths_inv := hpaths', sent4_unique := huniq1 }⟩
         · simp [his6_f, hostOf, RfcFormIpReading.ipHostOf, hflen4]
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
           rw [sendLimit_cfg6_v4]; exact hflen4
         · simp only [his6_f, Bool.false_eq_true, ↓reduceIte]
           exact ⟨dg, hdg, by simpa [hfo] using huniq1, by simp [q1, hfo]⟩
-        · intro p hp
-          simp only [q1, List.mem_append, List.mem_singleton] at hp
-          rcases hp with hm | rfl
-          · exact hat p hm
-          · exact hdg_at
     obtain ⟨ev, q1, hos⟩ := hstep_ex
     have hstep := hos.step
     have hev := hos.event_eq
@@ -354,7 +331,7 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     have hr1 := hos.reasm_nil
     have hh1 := hos.held_none
     have hp1 := hos.paths_inv
-    have hat1 := hos.sent4_atomic
+    have hat1 := hos.sent4_unique
     have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (l ++ [ev]) q1 := Machines.Rfc.Runs.snoc hrun hstep
     have hlog1 : Whole.OnTimeLog (hostOf c e4 e6 g4 g6) ipChoices
@@ -378,7 +355,8 @@ private theorem drain_owed (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       simp only [List.mem_cons] at he
       rcases he with rfl | hm
       · rcases hev with rfl | rfl <;>
-        · simp only [Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'
+        · change some t = some t' at ht'
+          injection ht' with ht'
           subst ht'; exact le_refl t
       · exact hd.time_ge e hm t' ht'
 
@@ -450,7 +428,7 @@ theorem recoverable_of_not_overdue
     · exact hadded_ok f h2
   obtain ⟨ext2, q2, hd2⟩ :=
     drain_owed c e4 e6 g4 g6 (redirOf s.host) D.q'.owed D.T (l ++ D.ext) D.q' hrun1 hlog1 rfl hreasm1 hheld1
-      (by rw [hpaths1]; exact hinv.paths) (by rw [hs4_1]; exact hinv.sent4Atomic) hok_all
+      (by rw [hpaths1]; exact hinv.paths) (by rw [hs4_1]; exact hinv.sent4Ids.unique) hok_all
   refine ⟨D.ext ++ ext2, ?_, ?_, Whole.WholeFinished.finished (q := q2)
     { runs := by simpa [List.append_assoc] using hd2.runs, owed_nil := hd2.owed_nil,
       reasm_nil := hd2.reasm_nil, held_none := hd2.held_none,
@@ -650,14 +628,16 @@ theorem initialization6_eq (rq r : fictionet_interface_datagrams.IpSend U32 Unit
       simp only [bind_ok, Bool.and_false, Bool.false_and]
       simp [hb]
 
-/-- `ipv4.write` of the request's header into `out` gives `out'`, whose first 20 octets encode the atomic
+/-- `ipv4.write` of the request's header into `out` gives `out'`, whose first 20 octets encode the
 IPv4 datagram `dg` the spec builds from the request and the payload after them. -/
 structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (s d : Std.Array U8 4#usize)
-    (out : Slice U8) (clockMs : Nat) (out' : Slice U8) (dg : Ipv4Datagram) : Prop where
+    (out : Slice U8) (clockMs : Nat) (out' : Slice U8) (dg : Ipv4Datagram)
+    (floorHeld : Bool := false) (identification : U16 := 0#u16) : Prop where
   write_eq : fictionet_proto_ip.ipv4.write out
-      { tos := rq.tos, identification := 0#u16, dont_fragment := true,
+      { tos := rq.tos, identification,
+        dont_fragment := (sendOf rq (wire (out.val.drop 20))).df4 floorHeld,
         ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
         source := core.num.U32.from_be_bytes s, destination := core.num.U32.from_be_bytes d } =
       ok (true, out')
@@ -666,11 +646,14 @@ structure Ipv4BuiltOfWrite (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
   encodes : Ipv4Encodes dg (wire out'.val)
   total_length : dg.header.totalLength.toNat = out.length
   tos_eq : dg.header.tos.toNat = rq.tos.val
-  atomic : Ipv4Atomic dg
+  identification_eq : dg.header.identification.toNat = identification.val
+  key_eq : Ipv4IdKey dg =
+    ((core.num.U32.from_be_bytes s).val, (core.num.U32.from_be_bytes d).val, rq.protocol.val)
+  atomic : (sendOf rq (wire (out.val.drop 20))).df4 floorHeld = true → Ipv4Atomic dg
   built : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg
+    (floorHeld := floorHeld)
 
-/-- When `ipv4.write` succeeds on `out` with `DF=1, ID=0` and the parameters of `rq`,
-the resulting atomic datagram satisfies `Ipv4Built`. -/
+/-- Writing the selected DF bit and identification into `out` builds an IPv4 datagram. -/
 theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (hok : ConfigOk c e4 e6 g4 g6)
@@ -685,10 +668,12 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       ((core.num.U32.from_be_bytes s).val / 2 ^ 24 ≠ 0 ∧
         e4.any (fun e => e.address == core.num.U32.from_be_bytes s) = true))
     (hdst_nz : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 0)
-    (hdst_nlb : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127) :
-    ∃ out' dg, Ipv4BuiltOfWrite c e4 e6 g4 g6 rq s d out clockMs out' dg := by
+    (hdst_nlb : (core.num.U32.from_be_bytes d).val / 2 ^ 24 ≠ 127)
+    (floorHeld : Bool := false) (identification : U16 := 0#u16) :
+    ∃ out' dg, Ipv4BuiltOfWrite c e4 e6 g4 g6 rq s d out clockMs out' dg floorHeld identification := by
   let o : fictionet_proto_ip.ipv4.Outgoing :=
-    { tos := rq.tos, identification := 0#u16, dont_fragment := true,
+    { tos := rq.tos, identification,
+        dont_fragment := (sendOf rq (wire (out.val.drop 20))).df4 floorHeld,
       ttl := rq.hop_limit.getD c.hop_limit, protocol := rq.protocol,
       source := core.num.U32.from_be_bytes s, destination := core.num.U32.from_be_bytes d }
   obtain ⟨⟨flag, out'⟩, hw, hspec⟩ := ok_of_spec (Ipv4Write.ipv4_header_write out o)
@@ -697,9 +682,9 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     | true => rfl
     | false => exact absurd ⟨h20, hmax⟩ hspec.2
   subst hflag
-  obtain ⟨_, _, hlen', hdrop_w, dg, henc, _, htot, htos, _, _, hdf, hmf, hfo, httl', hproto,
+  obtain ⟨_, _, hlen', hdrop_w, dg, henc, _, htot, htos, hid, _, hdf, hmf, hfo, httl', hproto,
     hsrc_n, hdst_n, hopts, hpay⟩ := hspec
-  dsimp only [o] at hsrc_n hdst_n httl' htos hproto hdf
+  dsimp only [o] at hsrc_n hdst_n httl' htos hproto hid hdf
   have hdrop_u8 : out'.val.drop 20 = out.val.drop 20 := by
     obtain ⟨⟨fl2, o2⟩, hw2, hfl2, _, t1, t0, i1, i0, f1, f0, c0, c1, S, D, hval2, _, _, _, hS, hD, _⟩ :=
       ok_of_spec (Ipv4Write.write_spec out o h20 hmax)
@@ -767,7 +752,8 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           rw [haddr] at h127; omega
       · unfold v4IsLoopback; rw [hdst_n]; omega
   obtain ⟨time, horig⟩ := originatedOptions_nil (addr4 (wire s.val)) clockMs
-  have hbuilt : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg := by
+  have hbuilt : Ipv4Built (hostOf c e4 e6 g4 g6) clockMs (sendOf rq (wire (out.val.drop 20))) dg
+      (floorHeld := floorHeld) := by
     have hs_len : (wire s.val).length = 4 := by rw [wire_length]; exact s.property
     have hd_len : (wire d.val).length = 4 := by rw [wire_length]; exact d.property
     refine Ipv4BuiltFields.spec
@@ -779,7 +765,7 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           protocol_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hproto]),
           tos_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, htos]),
           ttl_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, httl', httl_eq]),
-          df_honored := (fun _ => hdf), mf_clear := hmf, offset_zero := hfo,
+          df_honored := hdf, mf_clear := hmf, offset_zero := hfo,
           payload_eq := (by simp [sendOf, RfcFormIpReading.ipSendOf, hpay, wire_eq]),
           options := ⟨[], time, requestOptions4_nil,
         by simp [sendOf, RfcFormIpReading.ipSendOf, hsrc_eq, RfcFormIpReading.ipAddrOf, hopts]; exact horig⟩,
@@ -787,6 +773,8 @@ theorem ipv4_built_of_write (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           may_send := (by simp [sendOf, RfcFormIpReading.ipSendOf, hdst_eq]; exact hmay) }
   exact ⟨out', dg,
     { write_eq := hw, length_eq := hlen', drop_eq := hdrop_u8, encodes := henc, total_length := htot,
-      tos_eq := htos, atomic := ⟨hdf, hmf, hfo⟩, built := hbuilt }⟩
+      tos_eq := htos, identification_eq := hid,
+      key_eq := by simp only [Ipv4IdKey, hsrc_n, hdst_n, hproto, src32, dst32],
+      atomic := fun h => ⟨hdf.trans h, hmf, hfo⟩, built := hbuilt }⟩
 
 end IpLayerSend

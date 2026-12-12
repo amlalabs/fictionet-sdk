@@ -100,10 +100,11 @@ theorem ackRx_input {B E : Type} (c : conn.Conn B E) (t : Nat) (si : SegmentIn) 
 theorem ackRx_seg {B E : Type} (c : conn.Conn B E) (t : Nat) (si : SegmentIn) (x : Segment)
     (q : List UInt32) : (ackRx c t si x q).seg = x := rfl
 
-/-- The cookie connection's agreement: the cookie's MSS, no window scale, no
-Timestamps. -/
+/-- The cookie connection's agreement: the cookie's MSS (at least
+`minSendMss`, `flooredMss`), no window scale, no Timestamps. -/
 def seatAgreed (peerMss : Nat) : Agreed :=
-  { sendMss := peerMss, rcvShift := 0, sndShift := 0, tsOk := false, pawsEnabled := true }
+  { sendMss := flooredMss peerMss, rcvShift := 0, sndShift := 0, tsOk := false,
+    pawsEnabled := true }
 
 /-- What TCP hands IP with the rebuilt <SYN,ACK>: the settings of the
 listener's log `tr`, no source route, the pair's local address. -/

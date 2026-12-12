@@ -357,7 +357,7 @@ def tcpReading :
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
-        rq.dont_fragment = df ∧
+        rq.df_mode = (if df then .Want else .Dont) ∧
         rq.tos.val / 4 = more.diffserv ∧
         (∀ v, rq.hop_limit = some v → v.val = more.ttl) ∧
         ((rq.tos.val % 4 == 2) || (rq.tos.val % 4 == 1)) = ect ∧
@@ -372,7 +372,7 @@ def tcpReading :
         tcpToAddr rq.source = src ∧
         tcpToAddr rq.destination = dst ∧
         rq.protocol = 6#u8 ∧
-        rq.dont_fragment = df ∧
+        rq.df_mode = (if df then .Want else .Dont) ∧
         rq.tos.val / 4 = more.diffserv ∧
         (∀ v, rq.hop_limit = some v → v.val = more.ttl) ∧
         ((rq.tos.val % 4 == 2) || (rq.tos.val % 4 == 1)) = ect ∧

@@ -3,12 +3,14 @@ import Library
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.ReceiveMss
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Conn.FlooredSendMss
 import TcpLayer.Effect.Seq.Min64
 
 /-! # `Conn::send_mss_for`, the one place proofs read it
 
 `Conn::send_mss_for self mss stamps` computes the effective send MSS:
-the minimum of the peer's advertised MSS (or the network default `DEFAULT_MSS_V4`
+the minimum of the peer's advertised MSS raised to `MIN_SEND_MSS`, 48
+(`flooredSendMss`; or the network default `DEFAULT_MSS_V4`
 / `DEFAULT_MSS_V6` when `mss` is `none`), our stored local `receive_mss`, and `send_cold.path_mss`, minus `TIMESTAMPS_LEN` (clamped at `0` via
 `seq::sub0`) when `syn_timestamp_offer` is enabled and `stamps` is `true`.
 
@@ -26,15 +28,16 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- The peer's advertised send MSS, defaulting to `DEFAULT_MSS_V4` (536) or
-`DEFAULT_MSS_V6` (1220) when no MSS option is present. -/
+/-- The peer's advertised send MSS raised to `MIN_SEND_MSS` (48), defaulting
+to `DEFAULT_MSS_V4` (536) or `DEFAULT_MSS_V6` (1220) when no MSS option is
+present. -/
 def sendMssPeer (net : fictionet_proto_tcp.segment.Network) (mss : Option U16) : U64 :=
   match mss with
   | none =>
     match net with
     | .V4 _ _ => conn.DEFAULT_MSS_V4
     | .V6 _ _ => conn.DEFAULT_MSS_V6
-  | some m => UScalar.cast .U64 m
+  | some m => flooredSendMss (UScalar.cast .U64 m)
 
 /-- Whether the active SYN offers the Timestamps option. -/
 def sendMssTimestampOffer (self : conn.Conn B E) : Bool :=
@@ -90,7 +93,8 @@ theorem send_mss_for_eq (self : conn.Conn B E) (mss : Option U16) (stamps : Bool
   unfold arrive.Conn.send_mss_for sendMssFor
   cases self.incarnation.ends.network <;>
     cases mss <;>
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, sendMssPeer] <;>
+    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, sendMssPeer, lift,
+      floored_send_mss_eq] <;>
     rw [syn_timestamp_offer_row_eq, bind_ok, hopts, bind_ok, receive_mss_eq, bind_ok,
       min64_eq, bind_ok, min64_eq, bind_ok, seq_sub0_eq]
 
@@ -111,7 +115,7 @@ theorem sendMssPeer_val (net : fictionet_proto_tcp.segment.Network) (mss : Optio
     (sendMssPeer net mss).val =
       match mss with
       | none => match net with | .V4 _ _ => 536 | .V6 _ _ => 1220
-      | some m => m.val := by
+      | some m => max m.val 48 := by
   unfold sendMssPeer
   cases mss with
   | none =>
@@ -119,11 +123,11 @@ theorem sendMssPeer_val (net : fictionet_proto_tcp.segment.Network) (mss : Optio
     | V4 _ _ => exact conn.DEFAULT_MSS_V4_val
     | V6 _ _ => exact conn.DEFAULT_MSS_V6_val
   | some m =>
-    rw [UScalar.cast_val_eq]
+    rw [flooredSendMss_val, UScalar.cast_val_eq]
     simp only [UScalarTy.numBits]
     have hm := m.hBounds
     simp only [UScalarTy.numBits] at hm
-    exact Nat.mod_eq_of_lt (by omega)
+    rw [Nat.mod_eq_of_lt (by omega)]
 
 /-- `sendMssOptions` as a natural number. -/
 theorem sendMssOptions_val (self : conn.Conn B E) (stamps : Bool) :

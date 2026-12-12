@@ -43,14 +43,14 @@ theorem Ip.new.work
       ok (s, back) → (Slice.len s).val ≤ n) :
     Bounded (Ip.new memoryMemoryInst config limits arenas)
       (1 + memory.limits_valid.cost + memory.layout.cost + memory.Arenas.fit.cost + (3 + n) +
-        (15 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) +
+        (16 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) +
         (3 + n + limits.slots.val * (4 + limits.data_max.val))) := by
   have hIcmp : ∀ l, Bounded (icmp.Icmp.new memoryMemoryInst arenas.messages
       arenas.message_bytes l) (3 + n) :=
     fun l => icmp.Icmp.new.work memoryMemoryInst arenas.messages arenas.message_bytes l h6
   have hHost : ∀ owed, Bounded (Host.new memoryMemoryInst config arenas.addresses4
       arenas.addresses6 arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6))
-      (15 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) :=
+      (16 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) :=
     fun owed => Host.new.work memoryMemoryInst config arenas.addresses4 arenas.addresses6
       arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) h0 h1 h2 h3 h4 h5
   have hProduct : ∀ l c, (memory.layout limits).run = ok (l, c) →

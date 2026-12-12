@@ -45,7 +45,7 @@ private theorem v4_source_for_error4_loop_spec
           host.last6_until host.routes4 host.routes6 host.want_wake host.redirect4_src
           host.redirect4_dst host.redirect4_tos host.redirect4_set host.redirect4_gw
           host.groups4_len host.groups6_len host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6
-          host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src s4 k = ok from_ ∧
+          host.ident4 host.ident4_wake host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src s4 k = ok from_ ∧
         IsLocal4 e4 from_ ∧
         (hop4For c e4 (redirOf host) from_ src 0#u8 = none →
           ∀ e ∈ (s4.val.take host.v4_len.val).drop k.val,
@@ -147,6 +147,7 @@ structure TimedOut4Post
   limit : h'.limit = s.host.limit
   now_kept : h'.now = s.host.now
   want_wake : h'.want_wake = s.host.want_wake
+  ident4_wake : h'.ident4_wake = s.host.ident4_wake
   icmp_count : h'.icmp.count = s.host.icmp.count
   icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
   /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
@@ -167,6 +168,7 @@ private structure TimedOut4Sent
   limit : h'.limit = s.host.limit
   now_kept : h'.now = s.host.now
   want_wake : h'.want_wake = s.host.want_wake
+  ident4_wake : h'.ident4_wake = s.host.ident4_wake
   icmp_count : h'.icmp.count = s.host.icmp.count
   icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
@@ -249,6 +251,7 @@ theorem v4_timed_out_spec
       limit := rfl,
       now_kept := rfl,
       want_wake := rfl,
+      ident4_wake := rfl,
       icmp_count := rfl,
       icmp_len := by omega,
       owe_size := fun _ h => by cases h }⟩
@@ -543,6 +546,7 @@ theorem v4_timed_out_spec
         limit := rfl,
         now_kept := rfl,
         want_wake := rfl,
+        ident4_wake := rfl,
         icmp_count := rfl,
         icmp_len := by omega,
         owe_size := fun _ h => by cases h }⟩
@@ -594,6 +598,7 @@ theorem v4_timed_out_spec
         have hlim' := hsendp.limit
         have hnow' := hsendp.now
         have hww' := hsendp.want_wake
+        have hidw' := hsendp.ident4_wake
         have hcnt' := hsendp.icmp_count
         have hres := hsendp.outcome
         have htail_run :
@@ -628,6 +633,7 @@ theorem v4_timed_out_spec
                 limit := hlim'
                 now_kept := hnow'
                 want_wake := hww'
+                ident4_wake := hidw'
                 icmp_count := hcnt'
                 icmp_len := by omega
                 owe_size := fun _ h => by cases h }⟩
@@ -668,6 +674,7 @@ theorem v4_timed_out_spec
               limit := hlim'
               now_kept := hnow'
               want_wake := hww'
+              ident4_wake := hidw'
               icmp_count := hcnt'
               icmp_len := by omega
               owe_size := fun _ h => by cases h }⟩
@@ -784,6 +791,7 @@ theorem v4_timed_out_spec
               limit := hlim'
               now_kept := hnow'
               want_wake := hww'
+              ident4_wake := hidw'
               icmp_count := hcnt'
               icmp_len := by omega
               owe_size := fun x hx => by simp only [List.mem_singleton] at hx; subst hx; have := hquote_len.2; omega }⟩
@@ -833,6 +841,7 @@ theorem v4_timed_out_spec
             limit := rfl,
             now_kept := rfl,
             want_wake := rfl,
+            ident4_wake := rfl,
             icmp_count := rfl,
             icmp_len := by omega,
             owe_size := fun _ h => by cases h }⟩
@@ -857,6 +866,7 @@ theorem v4_timed_out_spec
           have hlim' := hsent.limit
           have hnow' := hsent.now_kept
           have hww' := hsent.want_wake
+          have hidw' := hsent.ident4_wake
           have hcnt' := hsent.icmp_count
           have hlen' := hsent.icmp_len
           have hsz' := hsent.owe_size
@@ -867,6 +877,7 @@ theorem v4_timed_out_spec
             limit := hlim',
             now_kept := hnow',
             want_wake := hww',
+            ident4_wake := hidw',
             icmp_count := hcnt',
             icmp_len := hlen',
             owe_size := hsz' }⟩
@@ -880,6 +891,7 @@ theorem v4_timed_out_spec
         have hlim' := hsent.limit
         have hnow' := hsent.now_kept
         have hww' := hsent.want_wake
+        have hidw' := hsent.ident4_wake
         have hcnt' := hsent.icmp_count
         have hlen' := hsent.icmp_len
         have hsz' := hsent.owe_size
@@ -890,6 +902,7 @@ theorem v4_timed_out_spec
           limit := hlim',
           now_kept := hnow',
           want_wake := hww',
+          ident4_wake := hidw',
           icmp_count := hcnt',
           icmp_len := hlen',
           owe_size := hsz' }⟩

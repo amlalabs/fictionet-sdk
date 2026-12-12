@@ -823,10 +823,11 @@ specifying the data, source and destination ports and addresses to be sent."
 * `ttl`, `tos`: RFC 1122 4.1.4: "An application-layer program MUST be able
   to set the TTL and TOS values as well as IP options for sending a UDP
   datagram". `none` leaves IP's default.
-* `dontFragment`: "The application interface to UDP MUST provide the full
+* `dfMode`: "The application interface to UDP MUST provide the full
   services of the IP/transport interface described in Section 3.4 of this
   document." (RFC 1122 4.1.4). RFC 1122 3.4: "SEND(src, dst, prot, TOS, TTL,
-  BufPTR, len, Id, DF, opt => result )".
+  BufPTR, len, Id, DF, opt => result )". The default `.Want` sets DF unless
+  the IPv4 path estimate is locked at the floor.
 * `checksumOff`: RFC 1122 4.1.3.4: "An application MAY optionally be able to
   control whether a UDP checksum will be generated, but it MUST default to
   checksumming on."
@@ -857,7 +858,7 @@ structure SendRequest where
   options : Bytes := []
   ttl : Option UInt8 := none
   tos : Option UInt8 := none
-  dontFragment : Bool := false
+  dfMode : StackBoundary.DfMode := .Want
   checksumOff : Bool := false
   requireChecksum : Bool := false
   receiverLimit : Option Nat := none
@@ -1027,8 +1028,8 @@ def effectiveOptionLen (f : SendFacts) (req : SendRequest) : Nat :=
 /-- The send's datagram fits: header plus data fit the UDP Length field and
 the IP length field (`lengthLimit`, accounting for 32-bit-padded IPv4 options
 and any IPv6 Routing header), IPv4 options fit the 4-bit IHL field (at most
-40 octets), and, without local fragmentation or when DF is set
-(`req.dontFragment = true`), header plus data plus effective option/extension
+40 octets), and, without local fragmentation or when the application requires DF
+(`req.dfMode = .Do`), header plus data plus effective option/extension
 length fit MMS_S.
 
 RFC 791 3.1 (Internet Header Format):
@@ -1061,7 +1062,7 @@ def SendFits (f : SendFacts) (req : SendRequest) : Prop :=
   (Datagram.mk req.srcPort req.dstPort req.data).Fits ∧
     (req.destination.isV4 = true → req.options.length ≤ 40) ∧
     headerLen + req.data.length ≤ lengthLimit req.destination.isV4 optLen ∧
-    ((f.localFragmentation = false ∨ req.dontFragment = true) →
+    ((f.localFragmentation = false ∨ req.dfMode = .Do) →
       headerLen + req.data.length + optLen ≤ f.mmsS)
 
 /-- Why UDP may refuse a send: sending it would break the rule named. No RFC
@@ -1178,7 +1179,7 @@ def SendAllowed (f : SendFacts) (req : SendRequest) : SendOutcome → Prop
       ∃ src, o.Addressed src req.destination ∧
         o.protocol = protocolNumber.toNat ∧ o.options = req.options ∧
         o.hopLimit = req.ttl.map UInt8.toNat ∧ o.tos = sendTos req.tos ∧
-        o.dontFragment = req.dontFragment ∧
+        o.dfMode = req.dfMode ∧
         o.initializing = InitializationSend f src req.destination ∧
         o.receiverLimit = req.receiverLimit ∧
         sendSource f req = some src ∧ (∀ a, reported = some a → a = src) ∧

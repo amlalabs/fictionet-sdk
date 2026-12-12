@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRefusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

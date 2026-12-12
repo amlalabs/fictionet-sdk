@@ -201,7 +201,7 @@ theorem choose_len_loop0_of_offer
     ∃ length after,
       (if count > 0#usize then
         let first := if s.turn < count then s.turn else 0#usize
-        Tcp.choose_len_loop0 mem now s count first first
+        TcpEffect.Tcp.chooseLenWalk₀ mem now s count first first
       else ok (none, { s with prepared := .Nothing })) =
         ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
       Ready length after := by
@@ -218,7 +218,7 @@ theorem choose_len_loop0_of_offer
           Ready none current → i.val < count.val →
           TcpEffect.Tcp.chooseLenRem count first i ≤ fuel →
           ∃ length after,
-            Tcp.choose_len_loop0 mem now current count first i =
+            TcpEffect.Tcp.chooseLenWalk₀ mem now current count first i =
               ok (length, if length.isSome then after else { after with prepared := .Nothing }) ∧
             Ready length after := by
       induction fuel with
@@ -231,7 +231,7 @@ theorem choose_len_loop0_of_offer
         have hrem_pos := TcpEffect.Tcp.chooseLenRem_pos hfirst_lt hi
         have iInside : i < count := hi
         obtain ⟨offered, middle, read, middleReady⟩ := offer current i sound iInside
-        rw [TcpEffect.Tcp.choose_len_loop0_eq]
+        rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hfirst_lt hi]
         simp only [read, bind_ok, uncurry_apply_pair]
         cases offered with
         | some len => exact ⟨some len, middle, rfl, middleReady⟩

@@ -5,8 +5,8 @@ public import FictionetInterfacePackets.Groups.AddressReport
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
-public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.Pmtu6
 public import FictionetLayerIp.Groups.icmp_Message
 public import FictionetLayerIp.Groups.reasm_Phase

@@ -1,5 +1,5 @@
 import Library
-import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
+import TcpLayer.Effect.Tcp.ListenSynWouldOweReset
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Row.StateRead
 
@@ -14,11 +14,9 @@ namespace TcpEffect
 theorem listen_syn_would_owe_reset_with_zero_mtu {M B E R O : Type}
     (mem : memory.Memory M B E R O) (host : Tcp M B E R O) (slot : Usize)
     (seg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network)
-    {refused : Bool} (decision : Tcp.listen_syn_would_owe_reset mem host slot seg mss = ok refused) :
-    Tcp.listen_syn_would_owe_reset_with_mtu mem host slot seg mss net 0#u32 = ok refused := by
-  unfold Tcp.listen_syn_would_owe_reset_with_mtu
-  rw [decision, bind_ok]
-  cases refused <;> simp
+    {refused : Bool} (decision : TcpEffect.synResetWithoutDevice mem host slot seg mss = ok refused) :
+    Tcp.syn_would_owe_reset mem host slot seg mss net 0#u32 = ok refused := by
+  rw [syn_would_owe_reset_at_zero, decision]
 
 /-- Read the listener's timestamp offer and accept the handoff only when
 the listener can take the SYN. The refusal leaves both rows untouched. -/
@@ -49,7 +47,7 @@ theorem time_wait_handoff_eq {M B E R O : Type}
                   mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                   previous seg offers
                 if fresh then
-                  let refuse ← Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg mss net mtu
+                  let refuse ← Tcp.syn_would_owe_reset mem host listener seg mss net mtu
                   if refuse then ok (offers, none) else ok (offers, some listener)
                 else ok (offers, none)
           | _ => ok (previous.settings.offer_timestamps, none)
@@ -105,7 +103,7 @@ theorem time_wait_handoff_listener_check {M B E R O : Type}
     (fresh : arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg next.settings.offer_timestamps = ok true)
-    (sendRoom : Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 =
+    (sendRoom : Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 =
       ok blocked) :
     Tcp.time_wait_handoff mem host donor net decoded.fields.source_port decoded.fields.destination_port
       seg decoded.options.mss 0#u32 =
@@ -132,7 +130,7 @@ theorem time_wait_handoff_selected {M B E R O : Type}
       arrive.Conn.may_hand_off_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst previous seg offers = ok true ∧
-      Tcp.listen_syn_would_owe_reset_with_mtu mem host listener seg decoded.options.mss net 0#u32 = ok false := by
+      Tcp.syn_would_owe_reset mem host listener seg decoded.options.mss net 0#u32 = ok false := by
   rw [time_wait_handoff_eq] at accepted
   split at accepted
   · simp only [donorRead, bind_ok, donorState] at accepted

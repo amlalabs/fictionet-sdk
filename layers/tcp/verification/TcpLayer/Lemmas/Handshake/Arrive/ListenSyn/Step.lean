@@ -69,10 +69,27 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 1: Stepping `Tcp.arrive` for `Listen + SYN → SynReceived` -/
 
+/-- The listener's MSS guard (`Tcp::listen_syn_would_owe_reset`) passes: the
+SYN's MSS option, taken at least `minSendMss` (`flooredMss`), leaves room past
+the header and the Timestamps option. -/
 def ListenSynMssUsable {B E : Type} (row : conn.Conn B E)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
-  decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+  decoded.options.mss.any (fun m => decide (flooredMss m.val + 20 ≤
     synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome))) = false
+
+/-- Every SYN passes the listener's MSS guard: a peer's MSS counts at least
+`minSendMss`, more than the Timestamps option. -/
+theorem listenSynMssUsable_always {B E : Type} (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded) : ListenSynMssUsable row decoded := by
+  unfold ListenSynMssUsable
+  cases decoded.options.mss with
+  | none => rfl
+  | some m =>
+    show decide (flooredMss m.val + 20 ≤
+      synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)) = false
+    apply decide_eq_false
+    unfold flooredMss minSendMss synHdrSize
+    split <;> omega
 
 /-- `accept_syn` on a SYN whose MSS option is usable (above the Timestamps
 allowance when both sides stamp, RFC 9293 section 3.7.1) agrees a positive
@@ -84,21 +101,10 @@ theorem accept_syn_send_mss_ne_zero {B E : Type}
     (sack_permitted : fictionet_proto_tcp.segment.Permitted) (sg : arrive.Seg) (ends : conn.Ends)
     (now : U64)
     (h : user.Conn.accept_syn iR iM eR eM row mss window_scale sack_permitted sg ends now = ok row')
-    (usable : mss.any (fun m => decide (m.val + 20 ≤
+    (_usable : mss.any (fun m => decide (flooredMss m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false) :
-    row'.agreed.send_mss ≠ 0#u64 := by
-  intro zero
-  obtain ⟨m, decodedMss, small⟩ :=
-    TcpLayerDispatch.accept_syn_zero iR iM eR eM row row' mss window_scale sack_permitted sg ends now h zero
-  rw [decodedMss] at usable
-  have rejected : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome) := by
-    rcases small with atZero | ⟨under, offer, stamp⟩
-    · rw [atZero]
-      cases stamps : row.settings.offer_timestamps && sg.stamps.isSome <;> decide
-    · change row.settings.offer_timestamps = true at offer
-      rw [offer, stamp]
-      simpa [synHdrSize, fixedHeaderLen] using under
-  simp [rejected] at usable
+    row'.agreed.send_mss ≠ 0#u64 :=
+  TcpLayerDispatch.accept_syn_ne_zero iR iM eR eM row row' mss window_scale sack_permitted sg ends now h
 
 /-- A usable initial SYN takes the ordinary acceptance path and stamps the
 row with the offset derived from its endpoints. -/
@@ -115,7 +121,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (run : user.Conn.accept_syn iR iM eR eM row decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends now = ok accepted)
-    (usable : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+    (usable : decoded.options.mss.any (fun m => decide (flooredMss m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false) :
     listen iR iM eR eM row key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends now =
@@ -261,7 +267,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
   have stampsPresent : sg.stamps.isSome = decoded.options.timestamps.isSome := by
     rw [gstamps, Option.isSome_map]
-  have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+  have usableStampMss : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && sg.stamps.isSome))) = false := by
     rw [stampsPresent]
     exact usableMss
@@ -290,13 +296,20 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     dsimp only [s0_ticked]
     rw [hrow_b1 at_]
     simp
-  have guardOpening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss =
+  have guardOpening : TcpEffect.synResetWithoutDevice mem s0_ticked at_ sg decoded.options.mss =
       ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem s0_ticked at_ row1 sg
       decoded.options.mss hrowTicked (show row1.incarnation.state = .Listen from hlis)]
-    have guard := usableStampMss
-    change decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-      synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome))) = false at guard
+    have guard : decoded.options.mss.any (fun m => decide (flooredMss m.val + 20 ≤
+        synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome))) = false := by
+      cases decoded.options.mss with
+      | none => rfl
+      | some m =>
+        show decide (flooredMss m.val + 20 ≤
+          synHdrSize (row1.settings.offer_timestamps && sg.stamps.isSome)) = false
+        apply decide_eq_false
+        unfold flooredMss minSendMss synHdrSize
+        split <;> omega
     rw [guard, Bool.and_false, Bool.false_and]
   have hrwor_false : Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok false := by
     have noRst : (sg.flags &&& arrive.RST) = 0#u8 := by

@@ -85,7 +85,7 @@ private theorem choose_len_loop0_none_quiet
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
         QuietRowWf lwE s.clock row) →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1) →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1) →
       ∀ j row, j.val < count.val →
         cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →
@@ -103,7 +103,7 @@ private theorem choose_len_loop0_none_quiet
     omega
   | succ k ih =>
     intro s s1 now count start at_ hs ha hfuel hcnt howed hcap huv hloop j row hj hdist hrow1 hnd_row
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o1, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     cases o1 with
     | some len => cases (Prod.mk.inj (ok_inj hloop)).1
@@ -177,7 +177,7 @@ private theorem choose_len_loop0_none_quiet
                 a0.val < count.val →
                 TcpEffect.Tcp.chooseLenRem count start a0 ≤ f →
                 TcpEffect.Tcp.chooseLenRem count start a0 ≤ cycDist count.val a0.val j.val →
-                Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) sa count start a0 = ok (none, sb) →
+                TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) sa count start a0 = ok (none, sb) →
                 mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sb.rows j =
                   mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sa.rows j := by
               intro f
@@ -188,7 +188,7 @@ private theorem choose_len_loop0_none_quiet
                 omega
               | succ m ihm =>
                 intro sa sb a0 ha0 hf hcd' hl
-                rw [TcpEffect.Tcp.choose_len_loop0_eq] at hl
+                rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha0] at hl
                 obtain ⟨⟨om, sc⟩, hofm, hl⟩ := bind_ok_inv hl; simp only [uncurry_apply_pair] at hl
                 cases om with
                 | some _ => cases (Prod.mk.inj (ok_inj hl)).1
@@ -269,7 +269,7 @@ private theorem choose_len_loop1_none_quiet
       cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
       (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hloop : Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1)) :
+    (hloop : TcpEffect.Tcp.chooseLenWalk₁ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (none, s1)) :
     ∀ j row, j.val < count.val →
       cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count start at_ →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j = ok (some row) →

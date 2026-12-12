@@ -271,20 +271,11 @@ theorem finish_open_due_listener_accept_plus
   let stamped : conn.Conn Bf Rn :=
     { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
   have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by rw [stamps, Option.isSome_map]
-  have usableStampMss : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+  have usableStampMss : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
       synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome))) = false := by
     rw [stampsPresent]; exact usable
-  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 := by
-    intro zero
-    obtain ⟨m, decodedMss, small⟩ :=
-      TcpLayerDispatch.accept_syn_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun zero
-    rw [decodedMss] at usableStampMss
-    have rejectedMss : m.val + 20 ≤ synHdrSize (row.settings.offer_timestamps && seg.stamps.isSome) := by
-      rcases small with atZero | ⟨under, offer, stamp⟩
-      · rw [atZero]; cases row.settings.offer_timestamps && seg.stamps.isSome <;> decide
-      · change row.settings.offer_timestamps = true at offer
-        rw [offer, stamp]; simpa [synHdrSize, fixedHeaderLen] using under
-    simp [rejectedMss] at usableStampMss
+  have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 :=
+    TcpLayerDispatch.accept_syn_ne_zero _ _ _ _ row1 accepted _ _ _ seg ends clock acceptRun
   have listened : listen bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
       decoded.options.sack_permitted seg ends clock = ok (.None, stamped) := by
     rw [(listen_spec bR bM eR eM row1 after.key decoded.options.mss decoded.options.window_scale
@@ -298,7 +289,7 @@ theorem finish_open_due_listener_accept_plus
       listens wakeFar localTime).trans listened
   have quietReset : Tcp.row_would_owe_reset mem after index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens noRst, noAck]; simp
-  have quietOpening : Tcp.listen_syn_would_owe_reset mem after index seg decoded.options.mss = ok false := by
+  have quietOpening : TcpEffect.synResetWithoutDevice mem after index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens, usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
@@ -415,7 +406,7 @@ theorem finish_open_due_listener_accept_plus
   rw [hrowT] at hrB2; obtain rfl := ok_inj hrB2
   have hquietR2 : Tcp.row_would_owe_reset mem base2_ticked index seg = ok false := by
     rw [TcpLayerRowWouldOweReset.listen_eq mem hrowT listens noRst, noAck]; simp
-  have hquietO2 : Tcp.listen_syn_would_owe_reset mem base2_ticked index seg decoded.options.mss = ok false := by
+  have hquietO2 : TcpEffect.synResetWithoutDevice mem base2_ticked index seg decoded.options.mss = ok false := by
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem base2_ticked index row1 seg decoded.options.mss
       hrowT listens, usableStampMss, Bool.and_false, Bool.false_and]
   have hkeyB : base2_ticked.key = after.key := congrArg (·.key) obsBase2.1

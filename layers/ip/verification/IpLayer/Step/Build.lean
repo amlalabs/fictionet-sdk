@@ -58,6 +58,7 @@ structure IpBuilt
   slots_pos : 0 < s₀.reasm.count.val
   hold_none : s₀.reasm.holding = s₀.reasm.count
   timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
+  ident4_empty : s₀.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
@@ -411,6 +412,9 @@ theorem ip_build_spec
     have hcall := reasmNew.symm.trans hnew0.ok_eq
     rw [Result.ok.injEq] at hcall; exact hcall
   have hr4_eq : ip4.reasm = r0 := hreasm_eq.trans hr0
+  have ids : ip4.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩ := by
+    rw [post3.ident4_eq, post2.ident4_eq, post1.ident4_eq, post0.ident4_eq, hostEq, rH.outEq]
+    rfl
   refine ⟨g4', g6',
     { host_eq := hcfg_eq_host, inv := ?_, v6_inv := (fun _ _ h => by cases h), now_zero := hnow_eq,
       want_max := hww_eq,
@@ -421,7 +425,7 @@ theorem ip_build_spec
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      timeout_half := hto_half }⟩
+      timeout_half := hto_half, ident4_empty := ids }⟩
   exact
     { memLaws := hlaws
       cfgEq := hcfg4
@@ -471,7 +475,18 @@ theorem ip_build_spec
         (initialWholeState_initial (slots := ip4.reasm.count.val) (ring := ip4.host.icmp.count.val)
           (by rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos)
           (by rw [hicmp_eq, rI.countEq, hneed_msg]; exact hmsg_pos)).1
-      sent4Atomic := fun _ h => nomatch h
+      ident4Valid := by
+        rw [ids]
+        exact IpLayerId4.valid_new
+      ident4Clock := by
+        rw [ids]
+        exact IpLayerId4.TableAt.new _ _
+      ident4Deadline := by
+        have wake := post3.ident4_wake_eq.trans (post2.ident4_wake_eq.trans
+          (post1.ident4_wake_eq.trans post0.ident4_wake_eq))
+        rw [wake, hostEq, rH.outEq]
+        exact Nat.zero_le _
+      sent4Ids := Ipv4IdHistory.empty (by simp [hostOf, RfcFormIpReading.ipHostOf])
       heldNone := rfl
       holdNone := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
@@ -523,11 +538,10 @@ theorem ip_build_spec
             have inArena := List.mem_of_mem_take present
             rw [empty4, List.mem_replicate] at inArena
             simp [inArena.2, NO_PMTU4]
-        · apply congrArg (fun f => Pmtu4Cache.mk ip4.host.path_mtu_entries.1.val f (fun _ => none))
-          funext index
-          simp only [empty4, List.take_replicate,
-            List.getElem?_replicate, NO_PMTU4, Nat.lt_min]
-          split <;> simp [Pmtu4Cache.empty]
+        · simp only [IpLayerPmtu.estimates4, IpLayerPmtu.ipv4CacheAtN, Pmtu4Cache.empty]
+          congr 1 <;> funext index <;>
+            simp only [empty4, List.take_replicate, List.getElem?_replicate, NO_PMTU4, Nat.lt_min] <;>
+            split <;> simp
         · intro row present
           rw [empty4, List.mem_replicate] at present
           simp [present.2, NO_PMTU4]

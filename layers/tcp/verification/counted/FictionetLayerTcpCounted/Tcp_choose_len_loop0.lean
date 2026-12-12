@@ -23,22 +23,26 @@ def Tcp.choose_len_loop0
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize) :
-  C ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize) :
+  C ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
+    (Option Std.Usize))
   := counted_do
   let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
   match o with
   | none =>
     _root_.Counted.tick.{0}
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    let at2 ← if at1 = count
-                then _root_.Counted.C.pure 0#usize
-                else _root_.Counted.C.pure at1
-    if at2 = start
-    then _root_.Counted.C.pure (none, { self1 with prepared := Prepared.Nothing })
-    else Tcp.choose_len_loop0 memoryMemoryInst now self1 count start at2
-  | some _ => _root_.Counted.C.pure (o, self1)
+    if at1 = «end»
+    then
+      if «end» = start
+      then _root_.Counted.C.pure (self1, none)
+      else
+        if start = 0#usize
+        then _root_.Counted.C.pure (self1, none)
+        else
+          Tcp.choose_len_loop0 memoryMemoryInst now self1 start 0#usize start
+    else Tcp.choose_len_loop0 memoryMemoryInst now self1 start at1 «end»
+  | some _ => _root_.Counted.C.pure (self1, o)
 partial_fixpoint
 
 def Tcp.choose_len_loop1
@@ -46,22 +50,26 @@ def Tcp.choose_len_loop1
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize) :
-  C ((Option Std.Usize) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize) :
+  C ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) ×
+    (Option Std.Usize))
   := counted_do
   let (o, self1) ← Tcp.offer memoryMemoryInst self «at» now
   match o with
   | none =>
     _root_.Counted.tick.{0}
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    let at2 ← if at1 = count
-                then _root_.Counted.C.pure 0#usize
-                else _root_.Counted.C.pure at1
-    if at2 = start
-    then _root_.Counted.C.pure (none, { self1 with prepared := Prepared.Nothing })
-    else Tcp.choose_len_loop1 memoryMemoryInst now self1 count start at2
-  | some _ => _root_.Counted.C.pure (o, self1)
+    if at1 = «end»
+    then
+      if «end» = start
+      then _root_.Counted.C.pure (self1, none)
+      else
+        if start = 0#usize
+        then _root_.Counted.C.pure (self1, none)
+        else
+          Tcp.choose_len_loop1 memoryMemoryInst now self1 start 0#usize start
+    else Tcp.choose_len_loop1 memoryMemoryInst now self1 start at1 «end»
+  | some _ => _root_.Counted.C.pure (self1, o)
 partial_fixpoint
 
 def Tcp.choose_len
@@ -119,7 +127,12 @@ def Tcp.choose_len
         let start ← if self2.turn < count
                       then _root_.Counted.C.pure self2.turn
                       else _root_.Counted.C.pure 0#usize
-        Tcp.choose_len_loop0 memoryMemoryInst now1 self2 count start start
+        let (self3, chosen) ←
+          Tcp.choose_len_loop0 memoryMemoryInst now1 self2 start start count
+        let b := core.option.Option.is_some chosen
+        if b
+        then _root_.Counted.C.pure (chosen, self3)
+        else _root_.Counted.C.pure (none, { self3 with prepared := Prepared.Nothing })
       else _root_.Counted.C.pure (none, { self2 with prepared := Prepared.Nothing })
   else
     let count ←
@@ -130,7 +143,12 @@ def Tcp.choose_len
       let start ← if self.turn < count
                     then _root_.Counted.C.pure self.turn
                     else _root_.Counted.C.pure 0#usize
-      Tcp.choose_len_loop1 memoryMemoryInst now1 self count start start
+      let (self1, chosen) ←
+        Tcp.choose_len_loop1 memoryMemoryInst now1 self start start count
+      let b := core.option.Option.is_some chosen
+      if b
+      then _root_.Counted.C.pure (chosen, self1)
+      else _root_.Counted.C.pure (none, { self1 with prepared := Prepared.Nothing })
     else _root_.Counted.C.pure (none, { self with prepared := Prepared.Nothing })
 
 theorem Tcp.choose_len_loop0.up
@@ -138,18 +156,18 @@ theorem Tcp.choose_len_loop0.up
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») := by
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Up (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») := by
   have := @fictionet_layer_tcp.Counted.Tcp.offer.up
   apply (up_iff_okThen _ _).mpr
-  revert self «at»
-  apply fictionet_layer_tcp.Tcp.choose_len_loop0.fixpoint_induct (motive := fun countedF => ∀ self «at»,
-    OkThen (countedF self «at») (fun countedR => ∃ countedC, (Tcp.choose_len_loop0 memoryMemoryInst now self count start «at»).run = ok (countedR, countedC)))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «at» «end»
+  apply fictionet_layer_tcp.Tcp.choose_len_loop0.fixpoint_induct (motive := fun countedF => ∀ self «at» «end»,
+    OkThen (countedF self «at» «end») (fun countedR => ∃ countedC, (Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end»).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun self «at» => (up_iff_okThen (recF self «at») _).mpr (recIh self «at»)
-    intro self «at»
+    have ih' := fun self «at» «end» => (up_iff_okThen (recF self «at» «end») _).mpr (recIh self «at» «end»)
+    intro self «at» «end»
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Tcp.choose_len_loop0] | rw [Tcp.choose_len_loop0.eq_def]
@@ -160,18 +178,18 @@ theorem Tcp.choose_len_loop0.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») := by
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Down (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») := by
   have := @fictionet_layer_tcp.Counted.Tcp.offer.down
   apply (down_iff_okThen _ _).mpr
-  revert self «at»
-  apply Tcp.choose_len_loop0.fixpoint_induct (motive := fun countedG => ∀ self «at»,
-    OkThen (countedG self «at»).run (fun countedP => fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self count start «at» = ok countedP.1))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «at» «end»
+  apply Tcp.choose_len_loop0.fixpoint_induct (motive := fun countedG => ∀ self «at» «end»,
+    OkThen (countedG self «at» «end»).run (fun countedP => fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end» = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun self «at» => (down_iff_okThen _ (recG self «at»)).mpr (recIh self «at»)
-    intro self «at»
+    have ih' := fun self «at» «end» => (down_iff_okThen _ (recG self «at» «end»)).mpr (recIh self «at» «end»)
+    intro self «at» «end»
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_tcp.Tcp.choose_len_loop0] | rw [fictionet_layer_tcp.Tcp.choose_len_loop0.eq_def]
@@ -182,27 +200,27 @@ theorem Tcp.choose_len_loop0.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop0 memoryMemoryInst now self count start «at») :=
-  Erases.of (Tcp.choose_len_loop0.up memoryMemoryInst now self count start «at») (Tcp.choose_len_loop0.down memoryMemoryInst now self count start «at»)
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop0 memoryMemoryInst now self start «at» «end») :=
+  Erases.of (Tcp.choose_len_loop0.up memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop0.down memoryMemoryInst now self start «at» «end»)
 
 theorem Tcp.choose_len_loop1.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Up (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») := by
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Up (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») := by
   have := @fictionet_layer_tcp.Counted.Tcp.offer.up
   apply (up_iff_okThen _ _).mpr
-  revert self «at»
-  apply fictionet_layer_tcp.Tcp.choose_len_loop1.fixpoint_induct (motive := fun countedF => ∀ self «at»,
-    OkThen (countedF self «at») (fun countedR => ∃ countedC, (Tcp.choose_len_loop1 memoryMemoryInst now self count start «at»).run = ok (countedR, countedC)))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «at» «end»
+  apply fictionet_layer_tcp.Tcp.choose_len_loop1.fixpoint_induct (motive := fun countedF => ∀ self «at» «end»,
+    OkThen (countedF self «at» «end») (fun countedR => ∃ countedC, (Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end»).run = ok (countedR, countedC)))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
-    have ih' := fun self «at» => (up_iff_okThen (recF self «at») _).mpr (recIh self «at»)
-    intro self «at»
+    have ih' := fun self «at» «end» => (up_iff_okThen (recF self «at» «end») _).mpr (recIh self «at» «end»)
+    intro self «at» «end»
     apply (up_iff_okThen _ _).mp
     beta_reduce
     first | rw [Tcp.choose_len_loop1] | rw [Tcp.choose_len_loop1.eq_def]
@@ -213,18 +231,18 @@ theorem Tcp.choose_len_loop1.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Down (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») := by
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Down (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») := by
   have := @fictionet_layer_tcp.Counted.Tcp.offer.down
   apply (down_iff_okThen _ _).mpr
-  revert self «at»
-  apply Tcp.choose_len_loop1.fixpoint_induct (motive := fun countedG => ∀ self «at»,
-    OkThen (countedG self «at»).run (fun countedP => fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self count start «at» = ok countedP.1))
-  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  revert self «at» «end»
+  apply Tcp.choose_len_loop1.fixpoint_induct (motive := fun countedG => ∀ self «at» «end»,
+    OkThen (countedG self «at» «end»).run (fun countedP => fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end» = ok countedP.1))
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
-    have ih' := fun self «at» => (down_iff_okThen _ (recG self «at»)).mpr (recIh self «at»)
-    intro self «at»
+    have ih' := fun self «at» «end» => (down_iff_okThen _ (recG self «at» «end»)).mpr (recIh self «at» «end»)
+    intro self «at» «end»
     apply (down_iff_okThen _ _).mp
     beta_reduce
     first | rw [fictionet_layer_tcp.Tcp.choose_len_loop1] | rw [fictionet_layer_tcp.Tcp.choose_len_loop1.eq_def]
@@ -235,9 +253,9 @@ theorem Tcp.choose_len_loop1.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (count : Std.Usize) (start : Std.Usize) («at» : Std.Usize)  :
-    Erases (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») (Tcp.choose_len_loop1 memoryMemoryInst now self count start «at») :=
-  Erases.of (Tcp.choose_len_loop1.up memoryMemoryInst now self count start «at») (Tcp.choose_len_loop1.down memoryMemoryInst now self count start «at»)
+  (start : Std.Usize) («at» : Std.Usize) («end» : Std.Usize)  :
+    Erases (fictionet_layer_tcp.Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop1 memoryMemoryInst now self start «at» «end») :=
+  Erases.of (Tcp.choose_len_loop1.up memoryMemoryInst now self start «at» «end») (Tcp.choose_len_loop1.down memoryMemoryInst now self start «at» «end»)
 
 theorem Tcp.choose_len.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

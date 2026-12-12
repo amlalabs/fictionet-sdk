@@ -19,7 +19,7 @@ def nd.claim_most (claim : nd.Claim) :
   _root_.Counted.tick.{0}
   match claim with
   | nd.Claim.Peer => _root_.Counted.C.pure 1#u8
-  | nd.Claim.Send => _root_.Counted.C.pure 2#u8
+  | nd.Claim.Send => _root_.Counted.C.pure 1#u8
   | nd.Claim.Router => _root_.Counted.C.pure 5#u8
 
 theorem nd.claim_most.up (claim : nd.Claim)  :

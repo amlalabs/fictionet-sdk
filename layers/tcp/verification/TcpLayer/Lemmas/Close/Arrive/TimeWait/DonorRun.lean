@@ -248,7 +248,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     { clocked with rows := rows1 } i ticked seg steppedRead
     (.inl (by rw [hostStep.pres.state]; trivial))
   have tickedState : ticked.incarnation.state = .TimeWait := hostStep.pres.state
-  have noSynReset : Tcp.listen_syn_would_owe_reset mem { clocked with rows := rows1 } i seg
+  have noSynReset : TcpEffect.synResetWithoutDevice mem { clocked with rows := rows1 } i seg
       decoded.options.mss = ok false := by
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem { clocked with rows := rows1 } i ticked seg
       decoded.options.mss steppedRead (by rw [tickedState]; exact conn.State.noConfusion)]

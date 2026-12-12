@@ -72,12 +72,13 @@ theorem synAckTx_length (t : Nat) (net : Network) (x : Segment) (localMss : Nat)
     (synAckTx t net x localMss).bytes.length = 24 :=
   encode_mss_length net (synAckPre x localMss) _ rfl rfl
 
-/-- The rebuilt <SYN> carries the cookie's MSS (RFC 9293 §3.7.1, MUST-15). -/
+/-- The rebuilt <SYN> carries the cookie's MSS, which sets SendMSS at least
+`minSendMss` (RFC 9293 §3.7.1, MUST-15; `flooredMss`). -/
 theorem sendMss_synRx (v : IpVersion) (t : Nat) (net : Network) (si : SegmentIn) (x : Segment)
     (peerMss : Nat) (hlt : peerMss < 65536) :
-    SendMss v (synRx t net si x peerMss).seg peerMss := by
+    SendMss v (synRx t net si x peerMss).seg (flooredMss peerMss) := by
   refine ⟨rfl, ?_⟩
-  show peerMss ∈ [(UInt16.ofNat peerMss).toNat]
+  show flooredMss peerMss ∈ [(UInt16.ofNat peerMss).toNat].map flooredMss
   rw [UInt16.toNat_ofNat_of_lt' hlt]
   exact List.mem_singleton_self _
 

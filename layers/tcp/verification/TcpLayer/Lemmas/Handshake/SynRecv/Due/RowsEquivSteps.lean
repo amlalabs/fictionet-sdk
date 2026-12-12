@@ -132,8 +132,8 @@ theorem row_would_owe_reset_equiv
 theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
-    Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
-      Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
+    TcpEffect.synResetWithoutDevice mem a at_ sg mss =
+      TcpEffect.synResetWithoutDevice mem b at_ sg mss := by
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 
@@ -279,7 +279,7 @@ theorem take_general_open_listen_untaken
     (hnotTw : current.incarnation.state ≠ .TimeWait)
     (hfull : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
     (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
-    (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
+    (how : TcpEffect.synResetWithoutDevice mem after slot sg decoded.options.mss = ok ow)
     (hor : (wr || ow) = true)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s0 current sg := by confirm_quiet) :
     Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) :=

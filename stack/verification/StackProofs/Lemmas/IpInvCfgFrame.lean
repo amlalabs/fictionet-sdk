@@ -24,6 +24,7 @@ def cfgReads : InvFld → Bool
   | .base .cfgEq | .base .cfgOk | .base .pmax | .base .addr6 | .base .last4 | .base .last6
   | .base .reasm | .base .reasmV4Ok | .base .icmpSizeMtu | .base .owedOk | .base .paths
   | .base .anyIpOff | .base .expiry6Min | .base .expiry4Min | .base .dataRoom | .base .pmtu => true
+  | .base .ident4Clock | .base .ident4Deadline | .base .sent4Ids => true
   | _ => false
 
 /-- A field that reads neither the configuration nor the IPv6 addresses states the same of

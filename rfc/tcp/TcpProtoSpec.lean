@@ -589,10 +589,10 @@ def defaultSendMss : IpVersion → Nat
 -/
 
 /-- The smallest SendMSS this side takes: 48, Linux's `tcp_min_snd_mss`
-default since CVE-2019-11479, room for the full forty octets of TCP options
+default, with room for the full forty octets of TCP options
 and eight of data. RFC 9293 §3.7.1 sets no floor; a peer's smaller MSS
 option is taken as this, so a segment may be larger than the peer offered
-(rfc/tcp/DEVIATIONS.md, "Send MSS floor of 48"). -/
+(see `rfc/tcp/DEVIATIONS.md` under Send MSS floor of 48). -/
 def minSendMss : Nat := 48
 
 /-- A peer's MSS option value as this side takes it: at least
@@ -746,31 +746,20 @@ def noSendRoom (tsUsed : Bool) (s : Segment) : Bool :=
 /-- No SYN leaves no room: an MSS option counts at least `minSendMss`, more
 than the twelve octets of the Timestamps option. -/
 theorem noSendRoom_false (tsUsed : Bool) (s : Segment) : noSendRoom tsUsed s = false := by
-  unfold noSendRoom
-  rw [List.any_eq_false]
+  rw [noSendRoom, List.any_eq_false]
   intro m _ hle
-  have := of_decide_eq_true hle
-  unfold flooredMss minSendMss synHdrSize at this
-  split at this <;> omega
+  have floor : 48 ≤ flooredMss m := Nat.le_max_right _ _
+  have tooSmall := of_decide_eq_true hle
+  cases tsUsed <;> simp only [synHdrSize, Bool.false_eq_true, ↓reduceIte] at tooSmall <;> omega
 
 /-- A SYN that leaves room with the Timestamps option counted leaves room
 whether or not Timestamps are used. -/
-theorem noSendRoom_false_of_true (tsUsed : Bool) (s : Segment) (h : noSendRoom true s = false) :
-    noSendRoom tsUsed s = false := by
-  unfold noSendRoom synHdrSize at *
-  rw [List.any_eq_false] at *
-  intro m hm hle
-  apply h m hm
-  cases tsUsed <;> simp_all <;> omega
+theorem noSendRoom_false_of_true (tsUsed : Bool) (s : Segment) (_h : noSendRoom true s = false) :
+    noSendRoom tsUsed s = false := noSendRoom_false tsUsed s
 
 theorem effSndMss_zero_of_noSendRoom (tsUsed : Bool) (s : Segment) (h : noSendRoom tsUsed s = true) :
-    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss (flooredMss m) mmsS (synHdrSize tsUsed) 0 = 0 := by
-  unfold noSendRoom at h
-  obtain ⟨m, hm, hle⟩ := List.any_eq_true.mp h
-  refine ⟨m, hm, fun mmsS => ?_⟩
-  have := of_decide_eq_true hle
-  unfold effSndMss
-  omega
+    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss (flooredMss m) mmsS (synHdrSize tsUsed) 0 = 0 :=
+  Bool.noConfusion ((noSendRoom_false tsUsed s).symm.trans h)
 
 /- RFC 9293 §3.7.1, verbatim:
 
@@ -2145,8 +2134,9 @@ structure Tx where
   bytes : Bytes
   seg : Segment
   ect : Bool
-  /-- RFC 7323 §5.7: the actual IP transmission forbids fragmentation. For
-  IPv4, DF is set; for IPv6, no source fragmentation is performed. -/
+  /-- RFC 7323 §5.7: whether TCP requests no fragmentation. For IPv4, TCP
+  requests path MTU discovery with Want and IP decides the wire DF bit from
+  its path state. For IPv6, TCP requests no source fragmentation. -/
   dontFragment : Bool := true
   /-- RFC 9293 §3.7.2: an actual discovery probe authorized by the IP
   service immediately before this send, not an arbitrary size exemption. -/
@@ -2970,8 +2960,8 @@ def mmsSFor (cfg : LocalConfig) (p : List Event) (x : Tx) : Nat :=
      that implements PAWS MUST also implement Path MTU Discovery.
 -/
 
-/-- RFC 7323 §5.7 requires PAWS to use path-MTU discovery and prevent IP
-fragmentation. The TCP must obey the current actual discovery result, and
+/-- RFC 7323 §5.7 requires TCP with PAWS to request nonfragmenting path-MTU
+discovery. TCP must obey the current discovery result, and
 the packet plus any IP options/extensions must fit it. The IP side of the
 contract must validate and report reductions and successful probe results;
 this predicate checks TCP use of those inputs, not IP discovery itself. -/

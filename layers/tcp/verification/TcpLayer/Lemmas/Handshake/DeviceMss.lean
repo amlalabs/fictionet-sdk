@@ -294,6 +294,7 @@ theorem ipv6_initial_send_path_above_1280 {B E : Type}
         (if TcpLayerUser.connSynTimestampOffer c && stamps.isSome then 12 else 0) := by
     rw [hval, hv6, hrm, hdm, hpath, hfar]
     simp only [TcpLayerTier1.peerSendMss]
+    rw [Nat.max_eq_left (by split_ifs at hpeer <;> omega : 48 ≤ peerMss.val)]
     have hle : min peerMss.val (TcpEffect.deviceMssNat (.V6 src dst) mtu.val) ≤ 18446744073709551615 := by
       omega
     rw [Nat.min_eq_left hle]
@@ -301,8 +302,9 @@ theorem ipv6_initial_send_path_above_1280 {B E : Type}
   rw [hsmEq, hdmNat]
   split_ifs at hmtu hpeer ⊢ <;> omega
 
-/-- Valid Path MTU feedback reduces effective `send_mss` to the path allowance
-while keeping advertised `receive_mss` unchanged and distinct. -/
+/-- Valid Path MTU feedback reduces effective `send_mss` to the path allowance,
+the path MSS no lower than `MIN_SEND_MSS` (48), while keeping advertised
+`receive_mss` unchanged and distinct. -/
 theorem path_mtu_reduces_send_keeps_receive_mss {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -313,11 +315,11 @@ theorem path_mtu_reduces_send_keeps_receive_mss {B E : Type}
       TcpEffect.PathReported c mtu total ihl (some r) →
       ¬ r < TcpEffect.pathFloor c →
       (TcpEffect.pathIpLen c).val + 20 + (TcpEffect.pathOptions c).val < r.val →
-      rawMss.val = r.val - (TcpEffect.pathIpLen c).val - 20 →
+      rawMss.val = max (r.val - (TcpEffect.pathIpLen c).val - 20) 512 →
       mss.val = rawMss.val - (TcpEffect.pathOptions c).val →
       TcpEffect.PathWindow c mss cg →
       c'.incarnation.agreed.send_mss.val =
-        min (r.val - (TcpEffect.pathIpLen c).val - 20 - (TcpEffect.pathOptions c).val)
+        min (max (r.val - (TcpEffect.pathIpLen c).val - 20) 512 - (TcpEffect.pathOptions c).val)
           c.incarnation.agreed.send_mss.val) := by
   have hrun := (TcpEffect.path_mtu_effect iR iM eR eM c mtu total ihl c').mp hpmtu
   refine ⟨?_, ?_⟩

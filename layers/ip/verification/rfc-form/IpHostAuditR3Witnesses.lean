@@ -1541,7 +1541,7 @@ def dfBadArgsReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -1552,7 +1552,7 @@ def dfNoRouteReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -1563,12 +1563,12 @@ def dfOversizeReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := List.replicate 1360 0
 
 def cached1500Paths : HostPaths :=
-  ⟨[], [], [], [⟨sendKey dfOversizeReq6, 1500, none, none⟩]⟩
+  ⟨[], [], [], [⟨sendKey dfOversizeReq6, 1500, none, none, false⟩]⟩
 
 def cached1500State : State := { initState with paths := cached1500Paths }
 
@@ -1755,7 +1755,7 @@ def kOutHP : PathKey := ⟨false, hostIp4, peerIp4, 0⟩
 /-- Host paths with reduced PMTU = 576 cached on the outbound key `kOutHP` (while
 the reversed inbound key `⟨false, peerIp4, hostIp4, 0⟩` still defaults to 1500). -/
 def pmtu576Paths : HostPaths :=
-  ⟨[], [], [], [⟨kOutHP, 576, some 0, none⟩]⟩
+  ⟨[], [], [], [⟨kOutHP, 576, some 0, none, false⟩]⟩
 
 def pmtu576State : State := { initState with paths := pmtu576Paths }
 

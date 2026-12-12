@@ -199,7 +199,7 @@ abbrev listenSynAgreed {B E : Type} (row : conn.Conn B E) (network : TcpProtoSpe
     (decoded : fictionet_proto_tcp.segment.Decoded) : Agreed :=
   { sendMss := match decoded.options.mss with
       | none => defaultSendMss network.version
-      | some m => m.val
+      | some m => max m.val 48
     rcvShift := row.agreed.receive_shift.val
     sndShift := row.agreed.send_shift.val
     tsOk := match row.agreed.stamps with | .On => true | .Off => false

@@ -138,7 +138,7 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
                protocol := Udp.protocolNumber.toNat
                tos := Udp.Host.sendTos req.tos
                hopLimit := req.ttl.map UInt8.toNat
-               dontFragment := req.dontFragment
+               dfMode := req.dfMode
                initializing := Udp.Host.InitializationSend (sendFactsOf c ports boots req)
                  (toAddress m.local) req.destination
                options := []
@@ -161,7 +161,7 @@ theorem sendOf_allowed {c : Cfg} {pay : List U8} {m : Meta}
   have hdf := UdpClause.datagramFits_iff.mp (UdpClause.sendFits_iff.mp hsfits).datagram
   exact UdpClause.sent_allowed_iff.mpr ⟨toAddress m.local,
     { addressed := ⟨rfl, rfl, rfl⟩, protocol := rfl, options := hopt.symm, hop_limit := rfl,
-      tos := rfl, dont_fragment := rfl, initializing := rfl, receiver_limit := hrl.symm,
+      tos := rfl, df_mode := rfl, initializing := rfl, receiver_limit := hrl.symm,
       source := hssrc',
       reported_eq := (fun a ha => by dsimp only at hrep; rw [hrep, Option.some.injEq] at ha; exact ha.symm),
       source_ok := hsok, owns_port := rfl, fits := hsfits,

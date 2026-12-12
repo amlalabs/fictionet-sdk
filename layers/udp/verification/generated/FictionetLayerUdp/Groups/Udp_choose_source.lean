@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendOutcome
@@ -114,13 +115,17 @@ def Udp.send
           let tos ← match req.tos with
                       | none => ok 0#u8
                       | some t => ok t
+          let df_mode ←
+            if req.dont_fragment
+            then ok fictionet_interface_datagrams.DfMode.Do
+            else ok fictionet_interface_datagrams.DfMode.Dont
           let sc ←
             check memoryMemoryInst.AddressListInst self.source4 self.source6
               self.addresses a
           let (queued, self1) ←
             Udp.queue_anywhere memoryMemoryInst self a req.destination
-              req.dst_port (Entry.Outbound req.src_port sc tos req.ttl
-              req.dont_fragment) req.data
+              req.dst_port (Entry.Outbound req.src_port sc tos req.ttl df_mode)
+              req.data
           if queued
           then
             ok (fictionet_interface_datagrams_with_ports.FromUdp.Sent
@@ -131,7 +136,7 @@ def Udp.send
                 protocol := PROTOCOL,
                 tos,
                 hop_limit := req.ttl,
-                dont_fragment := req.dont_fragment,
+                df_mode,
                 options := (),
                 payload := (),
                 receiver_limit := none,
@@ -151,6 +156,10 @@ def Udp.send
         let tos ← match req.tos with
                     | none => ok 0#u8
                     | some t => ok t
+        let df_mode ←
+          if req.dont_fragment
+          then ok fictionet_interface_datagrams.DfMode.Do
+          else ok fictionet_interface_datagrams.DfMode.Dont
         let (o, row_mut_back) ←
           memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
             self.rows «at»
@@ -167,8 +176,8 @@ def Udp.send
                 memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
                 memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
                 s.tx «local» req.destination req.dst_port (Entry.Outbound
-                req.src_port SourceCheck.Unspecified tos req.ttl
-                req.dont_fragment) req.data
+                req.src_port SourceCheck.Unspecified tos req.ttl df_mode)
+                req.data
             let t1 := row_mut_back (some { s with tx := q })
             ok (t1, queued1)
         if queued
@@ -181,7 +190,7 @@ def Udp.send
               protocol := PROTOCOL,
               tos,
               hop_limit := req.ttl,
-              dont_fragment := req.dont_fragment,
+              df_mode,
               options := (),
               payload := (),
               receiver_limit := none,

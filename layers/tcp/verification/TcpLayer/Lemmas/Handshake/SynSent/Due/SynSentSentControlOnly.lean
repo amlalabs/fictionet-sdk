@@ -326,8 +326,8 @@ theorem row_would_owe_reset_equiv
 theorem listen_syn_would_owe_reset_equiv
     {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (hobs : TcpRowsEquiv mem a b) (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) :
-    Tcp.listen_syn_would_owe_reset mem a at_ sg mss =
-      Tcp.listen_syn_would_owe_reset mem b at_ sg mss := by
+    TcpEffect.synResetWithoutDevice mem a at_ sg mss =
+      TcpEffect.synResetWithoutDevice mem b at_ sg mss := by
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rw [hobs.2.2.2.2.2.2.2.2.2.2.2.2.2.1 at_]
 

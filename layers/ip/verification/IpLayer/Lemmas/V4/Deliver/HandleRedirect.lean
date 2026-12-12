@@ -825,7 +825,7 @@ theorem lower_path_observed
             rw [mtuVal, correction]
           · intro i
             rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-            simp only [Option.any_some, decide_eq_true_eq]
+            simp only [Option.any_some]
       · have nzero : announced.val ≠ 0 := fun v => legacy (UScalar.eq_of_val_eq v)
         have hleg : ¬ (UScalar.cast .U16 t.mtu = 0#u16) := legacy
         simp only [hleg, ↓reduceIte, nzero]
@@ -866,7 +866,7 @@ theorem lower_path_observed
               rw [ite_eq_right small, ite_eq_right nzero, ite_eq_left lowerVal, mtuVal]
             · intro i
               rw [IpLayerPmtu.learnAt_tooBigAt, hnamed]
-              simp only [Option.any_some, decide_eq_true_eq]
+              simp only [Option.any_some]
         · have hlow : ¬ (UScalar.cast .U16 t.mtu < total) := lower
           refine ⟨h.pmtu4, h.has_pmtu4, entries, by simp only [hlow, ↓reduceIte], view,
             by rw [ite_eq_right (show ¬ announced.val < total.val from lower)], bounds, fun _ _ => rfl,

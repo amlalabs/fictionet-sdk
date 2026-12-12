@@ -10,7 +10,7 @@ carry QUIC packets are not fragmented, and over IPv4 the Don't Fragment bit
 is set. QUIC reaches the IP layer only through the request to send a
 datagram, so the rule is stated on that request, in the shared record every
 transport hands IP (`StackBoundary.IpSend`, the SEND call of RFC 1122 3.4,
-which carries DF).
+which carries a DF policy).
 -/
 
 namespace QuicSpec
@@ -35,17 +35,19 @@ namespace QuicSpec
    Fragment header is identified by a Next Header value of 44 in the
    immediately preceding header and has the following format:
 -/
-/-- RFC 9000 14: the request to send a UDP datagram carrying QUIC packets
-asks the IP layer not to fragment it (`dontFragment`).
+/-- An ordinary QUIC send uses the UDP default. An explicit request supplies its mode. -/
+def sendDfMode (mode : Option StackBoundary.DfMode) : StackBoundary.DfMode :=
+  mode.getD .Want
 
-* Over IPv4 this is the DF bit: "the Don't Fragment (DF) bit MUST be set if
-  possible". It is always possible, since the IP interface takes DF with
-  every SEND (RFC 1122 3.4), and with DF set no router fragments the
-  datagram either (RFC 791 3.2).
-* Over IPv6 only the source fragments (RFC 8200 4.5), so the "MUST NOT be
-  fragmented at the IP layer" of RFC 9000 14 is a request to the sending IP
-  layer itself, and the same flag of the SEND request carries it. -/
-def IpSendOk (r : StackBoundary.IpSend) : Prop := r.dontFragment = true
+/-- The SEND policy for RFC 9000 14. IPv4 requires a policy that sets DF for the
+current path. IPv6 requires that the sending IP layer avoid source fragmentation;
+the policy must request that behavior and the datagram must fit the path. The
+packet size and the absence of emitted IPv6 Fragment headers are separate obligations. -/
+def IpSendOk (r : StackBoundary.IpSend) (floorHeld : Bool) : Prop :=
+  match r.dfMode with
+  | .Dont => False
+  | .Want => r.ipv6 = true ∨ floorHeld = false
+  | .Do => True
 
 end QuicSpec
 

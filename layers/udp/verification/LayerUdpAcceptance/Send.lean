@@ -16,7 +16,7 @@ namespace UdpLayerAcceptance
 
 /-- The worked datagram queued to send: to 198.51.100.2 port 53, from
 192.0.2.1, three octets of data at the start of the queue's octets. -/
-def exMeta : Meta := UdpBuild.queueMeta src4 dst4 53#u16 0#usize 3#usize (.Outbound 1234#u16 .Unchecked 0#u8 none false)
+def exMeta : Meta := UdpBuild.queueMeta src4 dst4 53#u16 0#usize 3#usize (.Outbound 1234#u16 .Unchecked 0#u8 none .Want)
 
 def exTx : Queue (Slice Meta) (Slice U8) :=
   (UdpBuild.queue (sl [exMeta]) (sl [97#u8, 98#u8, 99#u8]) (len := 1#usize) (tail := 3#usize))

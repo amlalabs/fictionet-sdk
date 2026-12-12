@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetLayerUdp.Groups.Checksummed
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,7 +40,7 @@ inductive Entry where
   SourceCheck →
   Std.U8 →
   Option Std.U8 →
-  Bool →
+  fictionet_interface_datagrams.DfMode →
   Entry
 | Datagram :
   Option fictionet_core.addresses.Address →
@@ -111,7 +112,13 @@ def Meta.EMPTY : Meta :=
     port := 0#u16,
     offset := 0#usize,
     len := 0#usize,
-    entry := (Entry.Outbound 0#u16 SourceCheck.Unchecked 0#u8 none false)
+    entry :=
+      (Entry.Outbound
+        0#u16
+        SourceCheck.Unchecked
+        0#u8
+        none
+        fictionet_interface_datagrams.DfMode.Want)
   }
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Meta}::options]:

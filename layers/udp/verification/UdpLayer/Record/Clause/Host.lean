@@ -210,7 +210,7 @@ structure Fit (f : SendFacts) (req : SendRequest) : Prop where
   options : req.destination.isV4 = true → req.options.length ≤ 40
   length : Udp.headerLen + req.data.length ≤
     lengthLimit req.destination.isV4 (effectiveOptionLen f req)
-  mms : (f.localFragmentation = false ∨ req.dontFragment = true) →
+  mms : (f.localFragmentation = false ∨ req.dfMode = .Do) →
     Udp.headerLen + req.data.length + effectiveOptionLen f req ≤ f.mmsS
 
 theorem sendFits_iff {f : SendFacts} {req : SendRequest} : SendFits f req ↔ Fit f req := by
@@ -226,7 +226,7 @@ structure Sent (f : SendFacts) (req : SendRequest) (o : IpSend) (reported : Opti
   options : o.options = req.options
   hop_limit : o.hopLimit = req.ttl.map UInt8.toNat
   tos : o.tos = sendTos req.tos
-  dont_fragment : o.dontFragment = req.dontFragment
+  df_mode : o.dfMode = req.dfMode
   initializing : o.initializing = InitializationSend f src req.destination
   receiver_limit : o.receiverLimit = req.receiverLimit
   source : sendSource f req = some src

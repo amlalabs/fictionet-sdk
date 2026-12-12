@@ -166,7 +166,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (full : h.owed_len = Slice.len owed)
       (noRowReset : Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok false)
-      (wouldReset : Tcp.listen_syn_would_owe_reset mem h (handoffSlot handed at_) sg
+      (wouldReset : TcpEffect.synResetWithoutDevice mem h (handoffSlot handed at_) sg
         decoded.options.mss = ok true) :
       AtRow h at_ network bytes decoded sg ce eff .Untaken h
   | taken {twOffers : Bool} {handed : Option Usize} {owed : Slice Owed}
@@ -177,7 +177,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref h.owed = ok owed)
       (room : h.owed_len = Slice.len owed →
         Tcp.row_would_owe_reset mem h (handoffSlot handed at_) sg = ok false ∧
-        Tcp.listen_syn_would_owe_reset mem h (handoffSlot handed at_) sg
+        TcpEffect.synResetWithoutDevice mem h (handoffSlot handed at_) sg
           decoded.options.mss = ok false)
       (hand : HandOff mem h at_ handed h1 prevMax)
       (arrive : Arrive mem h1 (handoffSlot handed at_) network bytes decoded sg ce eff
@@ -507,7 +507,7 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     (run : Run mem s network bytes syns ce now r s') :
     Tcp.take_general mem s network bytes syns ce now = ok (r, s') := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [↓reduceIte]
+  simp only [↓reduceIte, TcpEffect.syn_would_owe_reset_at_zero]
   cases run with
   | dropped clock decode => simp only [clock, decode, bind_ok]; rfl
   | ignored clock decode seg ignore => simp only [clock, decode, seg, ignore, bind_ok, ↓reduceIte]; rfl
@@ -760,7 +760,7 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
     Run mem s network bytes syns ce now r s' := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked at h
-  simp only [↓reduceIte] at h
+  simp only [↓reduceIte, TcpEffect.syn_would_owe_reset_at_zero] at h
   obtain ⟨⟨eff, s1⟩, clock, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
   obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
@@ -833,7 +833,7 @@ set_option hygiene false in
 /-- A run of `take_general_looked` with no device MTU, read back into `LookedRun`. -/
 local macro "looked_run_mp" found:tactic : tactic => `(tactic| (
   unfold Tcp.take_general_looked at h
-  simp only [↓reduceIte] at h
+  simp only [↓reduceIte, TcpEffect.syn_would_owe_reset_at_zero] at h
   obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
   cases dec with
   | Err err =>
@@ -1059,7 +1059,7 @@ theorem take_general_row_eq
     (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
     (room : s3.owed_len = Slice.len owed →
       Tcp.row_would_owe_reset mem s3 at_ sg = ok false ∧
-      Tcp.listen_syn_would_owe_reset mem s3 at_ sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem s3 at_ sg decoded.options.mss = ok false)
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ =
       ok (some row, back))
     (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1089,8 +1089,7 @@ theorem take_general_row_eq
     by_cases full : s3.owed_len = Slice.len owed
     · obtain ⟨noRow, noSyn⟩ := room full
       simp only [eq_true full, ↓reduceIte]; rw [noRow, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte]; rw [noSyn, bind_ok]
-      simp only [Bool.false_eq_true, ↓reduceIte]
+      simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.syn_would_owe_reset_at_zero, noSyn, bind_ok]
       row_eq_tail
     · simp only [eq_false full, ↓reduceIte]
       row_eq_tail

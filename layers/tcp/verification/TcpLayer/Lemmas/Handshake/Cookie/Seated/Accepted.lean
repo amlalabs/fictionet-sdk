@@ -68,7 +68,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   urgentSignaled : a.recv_cold.urgent_signaled = false
   lastAckSent : a.last_ack_sent = a.recv.next
   sendMss : a.agreed.send_mss.val ≤
-    min peerMss.val (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+    min (max peerMss.val 48) (match ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
       (match a.agreed.stamps with | .On => 12 | .Off => 0)
   probeAnswered : a.probe_answered = conn.Answered.No
   hasRxAckWindow : a.has_rx_ack_window = false

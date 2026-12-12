@@ -247,13 +247,13 @@ theorem choose_rows_cold_loop_facts
   · rw [hprep] at hres; cases hres
   · rw [hprep] at hrow_eq; cases hrow_eq; exact ⟨row, hrow⟩
 
-/-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop0`. -/
+/-- Complete structural + cyclic wake-hit specification for `TcpEffect.Tcp.chooseLenWalk₀`. -/
 theorem choose_len_loop0_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (o : Option Usize),
       start.val < count.val → at_.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
@@ -280,7 +280,7 @@ theorem choose_len_loop0_facts
     omega
   | succ fuel ih =>
     intro s s' now count start at_ o hs ha hfuel hloop
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o0, s1⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     cases o0 with
     | some len =>
@@ -341,13 +341,13 @@ theorem choose_len_loop0_facts
           have := hhit2 j0 row0 hj0 (by omega) hrow0' hwf (by omega)
           omega
 
-/-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop1`. -/
+/-- Complete structural + cyclic wake-hit specification for `TcpEffect.Tcp.chooseLenWalk₁`. -/
 theorem choose_len_loop1_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ (fuel : Nat) (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize) (o : Option Usize),
       start.val < count.val → at_.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
-      Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
+      TcpEffect.Tcp.chooseLenWalk₁ mem (TcpLayerStepClock.clockAt now) s count start at_ = ok (o, s') →
       s.clock.val ≤ s'.clock.val ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧

@@ -30,7 +30,7 @@ def send_of_with
       protocol := PROTOCOL,
       tos,
       hop_limit,
-      dont_fragment := true,
+      df_mode := fictionet_interface_datagrams.DfMode.Want,
       options := (),
       payload := i,
       receiver_limit := none,

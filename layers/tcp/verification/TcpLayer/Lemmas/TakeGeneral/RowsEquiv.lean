@@ -74,8 +74,7 @@ theorem time_wait_handoff_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           apply congrArg (fun next => Std.bind _ next)
           funext fresh
           cases fresh <;> try rfl
-          simp [Tcp.listen_syn_would_owe_reset_with_mtu,
-            listen_syn_would_owe_reset_equiv hobs]
+          simp only [TcpEffect.syn_would_owe_reset_at_zero, listen_syn_would_owe_reset_equiv hobs]
   · rfl
 
 private theorem row_mut_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}

@@ -504,7 +504,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false := fun _ =>
     TcpLayerTopCloseArriveSpec.row_would_owe_reset_phase3_spec mem s2 at_ row2 sg hread (Or.inr hst2)
   have opening (_ : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false :=
+      TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok false :=
     no_opening_reset mem laws s2 at_ row2 back sg decoded.options.mss hmut
       (open_ne hst2).2.2.2.1 (open_ne hst2).2.1 (open_ne hst2).2.2.2.2
   obtain ⟨r, s'⟩ := v
@@ -564,7 +564,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (inj handed)
         rw [(owedLaw laws).as_ref] at view
         obtain rfl := inj view
-        have would' : Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok true :=
+        have would' : TcpEffect.synResetWithoutDevice mem s2 at_ sg decoded.options.mss = ok true :=
           would
         rw [opening full] at would'; simp at would'
       | taken handed view room hand arrive =>

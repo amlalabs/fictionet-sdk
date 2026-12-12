@@ -35,7 +35,7 @@ theorem take_general_reset_queue_full
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
     (full : stepped.owed_len = Slice.len ring)
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)
-    (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped
+    (cold : legacy = false → TcpEffect.synResetWithoutDevice mem stepped
       (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true)
     {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows slot = ok (some row))

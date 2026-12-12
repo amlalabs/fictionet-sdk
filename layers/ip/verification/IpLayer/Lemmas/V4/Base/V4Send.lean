@@ -87,6 +87,7 @@ structure V4SendPost
   groups4 : h'.groups4 = s.host.groups4
   groups6 : h'.groups6 = s.host.groups6
   want_wake : h'.want_wake = s.host.want_wake
+  ident4_wake : h'.ident4_wake = s.host.ident4_wake
   icmp_count : h'.icmp.count = s.host.icmp.count
   outcome :
     ((c.mtu.val < 28 + data.length ∨
@@ -210,7 +211,7 @@ theorem v4_send_spec
       last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
       redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
       redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
-      groups6 := rfl, want_wake := rfl,
+      groups6 := rfl, want_wake := rfl, ident4_wake := rfl,
       icmp_count := rfl,
       outcome := Or.inl ⟨Or.inl hbig, hinv⟩ }⟩
     rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
@@ -229,7 +230,7 @@ theorem v4_send_spec
         last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
         redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
         redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
-        groups6 := rfl, want_wake := rfl,
+        groups6 := rfl, want_wake := rfl, ident4_wake := rfl,
         icmp_count := rfl,
         outcome := Or.inl ⟨Or.inr (Or.inl hcase), hinv⟩ }⟩
       rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
@@ -259,7 +260,7 @@ theorem v4_send_spec
           last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
           redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
           redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
-          groups6 := rfl, want_wake := rfl,
+          groups6 := rfl, want_wake := rfl, ident4_wake := rfl,
           icmp_count := by simp [h', hback_eq],
           outcome := Or.inl ⟨Or.inr (Or.inr hfull), hinv'⟩ }⟩
         rw [hv4_send_let, hstep_len, bind_ok]; dsimp only
@@ -618,7 +619,7 @@ theorem v4_send_spec
           last6 := rfl, limit := rfl, limit4 := rfl, now := rfl, payload_max := rfl,
           redirect4_src := rfl, redirect4_dst := rfl, redirect4_tos := rfl, redirect4_set := rfl,
           redirect4_gw := rfl, groups4_len := rfl, groups6_len := rfl, groups4 := rfl,
-          groups6 := rfl, want_wake := rfl,
+          groups6 := rfl, want_wake := rfl, ident4_wake := rfl,
           icmp_count := by simpa [h'] using hcnt_eq',
           outcome := Or.inr ⟨nh, f, dg, {
             fits := hle_mtu, hop := hcase, slot_free := hlt_c, carries := hcar4,

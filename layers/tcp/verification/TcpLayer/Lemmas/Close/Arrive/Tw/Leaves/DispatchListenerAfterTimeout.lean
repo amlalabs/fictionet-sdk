@@ -169,7 +169,7 @@ theorem dispatch_listener_after_timeout
     (onAccept : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded → P)
-    (onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
+    (_onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
@@ -200,7 +200,7 @@ theorem dispatch_listener_after_timeout
       decoded.options.mss readRow listening
     let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-      decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
         TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
       !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
@@ -235,33 +235,7 @@ theorem dispatch_listener_after_timeout
           rcases flagged with ack | syn
           · exact absurd ack ackSet
           · exact syn
-        obtain ⟨_, _, _, _, _, _, _, stamps⟩ :=
-          TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
-        have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
-          rw [stamps, Option.isSome_map]
-        by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
-        · exact onAccept noRst noAck synSet noFin usable
-        · have resetBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).rst = ((seg.flags &&& arrive.RST) != 0#u8) := by
-            have test := TcpLayerArrive.has_rst seg.flags
-            rw [TcpLayerHas.has_eq] at test
-            exact (Result.ok_injective test).symm
-          have synBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).syn = ((seg.flags &&& arrive.SYN) != 0#u8) := by
-            have test := TcpLayerArrive.has_syn seg.flags
-            rw [TcpLayerHas.has_eq] at test
-            exact (Result.ok_injective test).symm
-          have finBit : (TcpProtoSpec.Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
-            have test := TcpLayerArrive.has_fin seg.flags
-            rw [TcpLayerHas.has_eq] at test
-            exact (Result.ok_injective test).symm
-          have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
-              TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
-            rw [stampsPresent]
-            unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at usable
-            by_contra no
-            exact usable (Bool.eq_false_iff.mpr no)
-          have opens : open_ = true := by
-            simp only [open_, resetBit, synBit, finBit, noRst, noFin, small, bne_iff_ne.mpr synSet]
-            rfl
-          exact onReject noRst noAck synSet noFin usable (roomOf (by rw [opens, Bool.or_true]))
+        exact onAccept noRst noAck synSet noFin
+          (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded)
 
 end TcpLayerTopCloseArriveTwLeaves

@@ -4,7 +4,6 @@ public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetCoreCounted.addresses_Address
 public import FictionetLayerIpCounted.Host_holds4_loop
 public import FictionetLayerIpCounted.Host_is_direct4_loop
-public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.header_to
 public import FictionetLayerIpCounted.initialization4
 public import FictionetLayerIpCounted.routes_is_unicast4
@@ -129,11 +128,9 @@ def Host.header_for
                   counted_do
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
                   _root_.Counted.C.pure (some a)
-              let i2 ←
-                Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
-                  destination
-              header_to { send with hop_limit := o, options := () } v4.HEADER
-                i2 hop1
+              Host.header4 memoryMemoryInst { self1 with last4 := p }
+                { send with hop_limit := o, options := () } source destination
+                hop1
           else
             _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -177,17 +174,15 @@ def Host.header_for
                   counted_do
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
                   _root_.Counted.C.pure (some a)
-              let i2 ←
-                Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
-                  destination
-              header_to { send with hop_limit := o, options := () } v4.HEADER
-                i2 hop1
+              Host.header4 memoryMemoryInst { self1 with last4 := p }
+                { send with hop_limit := o, options := () } source destination
+                hop1
           else
             let b1 ← v4.Host.any_ip_ours4 memoryMemoryInst self1 source
             if b1
             then
               Host.header_any_ip4 memoryMemoryInst self1
-                { send with hop_limit := o, options := () } destination
+                { send with hop_limit := o, options := () } source destination
             else
               _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
@@ -276,12 +271,12 @@ theorem Host.header_for.up
   have := @fictionet_layer_ip.Counted.initialization4.up
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.up
   have := @fictionet_core.Counted.addresses.Address.v4.up
-  have := @fictionet_layer_ip.Counted.Host.payload_max4.up
-  have := @fictionet_layer_ip.Counted.header_to.up
+  have := @fictionet_layer_ip.Counted.Host.header4.up
   have := @fictionet_layer_ip.Counted.Host.holds4.up
   have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.up
   have := @fictionet_layer_ip.Counted.Host.header_any_ip4.up
   have := @fictionet_layer_ip.Counted.Host.hop6_for.up
+  have := @fictionet_layer_ip.Counted.header_to.up
   unfold fictionet_layer_ip.Host.header_for Host.header_for
   count_walk
 
@@ -302,12 +297,12 @@ theorem Host.header_for.down
   have := @fictionet_layer_ip.Counted.initialization4.down
   have := @fictionet_layer_ip.Counted.Host.next_hop4_for_at.down
   have := @fictionet_core.Counted.addresses.Address.v4.down
-  have := @fictionet_layer_ip.Counted.Host.payload_max4.down
-  have := @fictionet_layer_ip.Counted.header_to.down
+  have := @fictionet_layer_ip.Counted.Host.header4.down
   have := @fictionet_layer_ip.Counted.Host.holds4.down
   have := @fictionet_layer_ip.Counted.v4.Host.any_ip_ours4.down
   have := @fictionet_layer_ip.Counted.Host.header_any_ip4.down
   have := @fictionet_layer_ip.Counted.Host.hop6_for.down
+  have := @fictionet_layer_ip.Counted.header_to.down
   unfold fictionet_layer_ip.Host.header_for Host.header_for
   count_walk
 

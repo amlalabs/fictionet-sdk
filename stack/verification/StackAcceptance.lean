@@ -156,6 +156,8 @@ def baseIp : ArrayIp :=
         path_mtu_entries := (61#usize, 61#usize)
         has_pmtu4 := false
         has_pmtu6 := false
+        ident4 := { entries := Std.Array.repeat 64#usize fictionet_layer_ip.id4.EMPTY }
+        ident4_wake := 0#u64
         link_mtu6 := 0#u32
         acquiring4 := .No
         pmtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
@@ -342,7 +344,7 @@ theorem ready_owed_prepares :
     simp only [Result.ok.injEq] at hok
     subst hok
     simp [stackWithOwedUp] at hup0)
-  (pin := 13619282100217748659)
+  (pin := 9383866145701915362)
 
 /-! ### 2. `needs_link_drain_complete_rfc` -/
 
@@ -449,16 +451,44 @@ def stackWithWantWake : StdStack :=
   { baseStack with
     ip := { baseIp with host := { baseIp.host with want_wake := 1000#u64 } } }
 
-private theorem want_wake_ip_wake :
+private theorem quiet_ip_wake_at (s : StdStack) (quiet : s.ip.host.icmp.len.val = 0)
+    (deadline : min (IpEffect.identificationWake s.ip.host.ident4_wake)
+      (min s.ip.host.want_wake.val s.ip.reasm.earliest.val) = 1000) :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
-      stackWithWantWake.ip = ok 1000#u64 := by
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-    fictionet_layer_ip.reasm.Reassembly.wake
-  simp only [stackWithWantWake, baseIp, show ¬ (0#usize > 0#usize) by decide,
-    show (1000#u64 < core.num.U64.MAX) by decide, ↓reduceIte, Std.bind_ok]
+      s.ip = ok 1000#u64 := by
+  obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_effect _ s.ip
+  rw [run, Result.ok.injEq]
+  exact UScalar.eq_of_val_eq ((effect.quiet quiet).trans deadline)
 
-/-! ### 5. `needs_ip_drain_complete_rfc` (Item 25: `want_wake` busy-poll fix) -/
+example : tx.Stack.needs_ip_drain stackWithWantWake = ok true := by
+  apply (StackDifftest.needs_ip_drain_complete_rfc stackWithWantWake).1 1000#u64
+  · apply quiet_ip_wake_at stackWithWantWake rfl
+    change min U64.max (min 1000 core.num.U64.MAX.val) = 1000
+    have ceiling : core.num.U64.MAX.val = U64.max := by
+      simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+    have bound : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
+    rw [ceiling, Nat.min_eq_left bound, Nat.min_eq_right bound]
+  · decide
+
+/-- A retry deadline with no owed ICMP, reassembly or ordinary send timer. -/
+def stackWithIdentificationWake : StdStack :=
+  { baseStack with
+    ip := { baseIp with host := { baseIp.host with ident4_wake := 1000#u64 } } }
+
+private theorem identification_ip_wake :
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
+      stackWithIdentificationWake.ip = ok 1000#u64 := by
+  apply quiet_ip_wake_at stackWithIdentificationWake rfl
+  change min (min 1000 (U64.max - 1)) (min core.num.U64.MAX.val core.num.U64.MAX.val) = 1000
+  have ceiling : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+  have bound : 1000 ≤ U64.max := by simp [U64.max, U64.numBits]
+  have last : 1000 ≤ U64.max - 1 := by simp [U64.max, U64.numBits]
+  rw [ceiling, Nat.min_self, Nat.min_eq_left last, Nat.min_eq_left bound]
+
+/-! ### `needs_ip_drain_complete_rfc` -/
 
 #rfc_acceptance StackDifftest.needs_ip_drain_complete_rfc
   (witness := ⟨_, _, stackWithWantWake, trivial⟩)
@@ -467,16 +497,17 @@ private theorem want_wake_ip_wake :
       fictionet_layer_ip.reasm.Reassembly.wake
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
         s.ip.reasm
-    ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
+    ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now) ||
+      (s.ip.host.want_wake <= s.last_now)))
   (refutes := fun claim => by
-    obtain ⟨hw, -⟩ := claim stackWithWantWake
-    have h := hw 1000#u64 want_wake_ip_wake (by decide)
+    obtain ⟨hw, -⟩ := claim stackWithIdentificationWake
+    have h := hw 1000#u64 identification_ip_wake (by decide)
     unfold fictionet_layer_ip.reasm.Reassembly.wake at h
-    simp only [stackWithWantWake, baseStack, baseIp, Std.bind_ok, Result.ok.injEq,
+    simp only [stackWithIdentificationWake, baseStack, baseIp, Std.bind_ok, Result.ok.injEq,
       show ¬ (0#usize > 0#usize) by decide,
       show ¬ (core.num.U64.MAX ≤ 1000#u64) by decide, decide_false, Bool.or_self] at h
     exact Bool.noConfusion h)
-  (pin := 10945552896816759366)
+  (pin := 6936982679701476828)
 
 /-! ### 6. `tcp_mss_fits_ip_payload_max_rfc` (Item 26: `MSS_V6 = 1220` vs `payload_max.2 = mtu - 40`) -/
 

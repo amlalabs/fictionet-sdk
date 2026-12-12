@@ -592,14 +592,14 @@ early output, checked cursor additions and the final prepared marker. -/
 theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
     (count start at_ : Usize)
     (hstart : start.val < count.val) (hat : at_.val < count.val) :
-    Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ =
-      Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ := by
+    TcpEffect.Tcp.chooseLenWalk₁ mem (TcpLayerStepClock.clockAt now) s count start at_ =
+      TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ := by
   suffices equal : ∀ (fuel : Nat) (s : Tcp M Bf Rn Rw Ow) (now : U64)
       (count start at_ : Usize),
       start.val < count.val → at_.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
-      Tcp.choose_len_loop1 mem (TcpLayerStepClock.clockAt now) s count start at_ =
-        Tcp.choose_len_loop0 mem (TcpLayerStepClock.clockAt now) s count start at_ by
+      TcpEffect.Tcp.chooseLenWalk₁ mem (TcpLayerStepClock.clockAt now) s count start at_ =
+        TcpEffect.Tcp.chooseLenWalk₀ mem (TcpLayerStepClock.clockAt now) s count start at_ by
     exact equal (TcpEffect.Tcp.chooseLenRem count start at_) s now count start at_ hstart hat (Nat.le_refl _)
   intro fuel
   induction fuel with
@@ -609,7 +609,7 @@ theorem choose_len_loop1_eq_loop0 (s : Tcp M Bf Rn Rw Ow) (now : U64)
     omega
   | succ fuel ih =>
     intro s now count start at_ hs ha remaining
-    rw [TcpEffect.Tcp.choose_len_loop1_eq, TcpEffect.Tcp.choose_len_loop0_eq]
+    rw [TcpEffect.Tcp.choose_len_loop1_eq _ _ _ _ _ _ hs ha, TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha]
     apply congrArg (fun next => Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) >>= next)
     funext result
     obtain ⟨output, after⟩ := result

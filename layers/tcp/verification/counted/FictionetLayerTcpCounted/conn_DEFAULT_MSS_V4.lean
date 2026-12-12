@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcpCounted.arrive_Conn_receive_mss
 public import FictionetLayerTcpCounted.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcpCounted.conn_MIN_SEND_MSS
 public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_sub0
 public import CoreProofs.Lemmas.CountedBound
@@ -38,7 +39,9 @@ def arrive.Conn.send_mss_for
     | none => if v6
               then _root_.Counted.C.pure conn.DEFAULT_MSS_V6
               else _root_.Counted.C.pure conn.DEFAULT_MSS_V4
-    | some m => _root_.Counted.C.pure (UScalar.cast .U64 m)
+    | some m => counted_do
+                let i ← _root_.Counted.lift (lift (UScalar.cast .U64 m))
+                conn.floored_send_mss i
   let b ←
     conn.Conn.syn_timestamp_offer coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
@@ -82,6 +85,7 @@ theorem arrive.Conn.send_mss_for.up
   assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16) (stamps : Bool)
    :
     Up (fictionet_layer_tcp.arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss stamps) (arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss stamps) := by
+  have := @fictionet_layer_tcp.Counted.conn.floored_send_mss.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.syn_timestamp_offer.up
   have := @fictionet_layer_tcp.Counted.arrive.Conn.receive_mss.up
   have := @fictionet_layer_tcp.Counted.seq.min64.up
@@ -97,6 +101,7 @@ theorem arrive.Conn.send_mss_for.down
   assemble.Run)) (self : conn.Conn B E) (mss : Option Std.U16) (stamps : Bool)
    :
     Down (fictionet_layer_tcp.arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss stamps) (arrive.Conn.send_mss_for coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss stamps) := by
+  have := @fictionet_layer_tcp.Counted.conn.floored_send_mss.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.syn_timestamp_offer.down
   have := @fictionet_layer_tcp.Counted.arrive.Conn.receive_mss.down
   have := @fictionet_layer_tcp.Counted.seq.min64.down

@@ -64,7 +64,7 @@ theorem takeOut_of_lookup (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorage
     (wouldReset : after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
       Tcp.row_would_owe_reset mem after at_ sg = ok wr)
     (opening : after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-      Tcp.listen_syn_would_owe_reset mem after at_ sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem after at_ sg decoded.options.mss = ok false) :
     TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce startNow clock decoded sg at_
       after row back ends wr present ecr :=
   TcpLayerTopHandshakeTakeRow.takeOut_of_reach mem laws
@@ -95,7 +95,7 @@ theorem takeOut_gates_of_lookup (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpS
     (wouldReset : after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
       Tcp.row_would_owe_reset mem after at_ sg = ok wr)
     (opens : after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-      Tcp.listen_syn_would_owe_reset mem after at_ sg decoded.options.mss = ok opening) :
+      TcpEffect.synResetWithoutDevice mem after at_ sg decoded.options.mss = ok opening) :
     TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce startNow clock decoded sg at_
       after row back ends (wr || opening) present ecr := by
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem after at_ net bytes decoded sg ce clock r s' →

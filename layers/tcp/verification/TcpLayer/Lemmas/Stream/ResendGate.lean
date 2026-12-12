@@ -400,7 +400,7 @@ private theorem choose_len_loop0_resend_gate
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ len : Usize),
       start.val < count.val → at_.val < count.val →
       TcpEffect.Tcp.chooseLenRem count start at_ ≤ fuel →
-      Tcp.choose_len_loop0 mem now s count start at_ = ok (some len, s1) →
+      TcpEffect.Tcp.chooseLenWalk₀ mem now s count start at_ = ok (some len, s1) →
       s1.prepared = Prepared.Reset ∨
       ∃ at_ c, s1.prepared = Prepared.Row at_ ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
@@ -413,7 +413,7 @@ private theorem choose_len_loop0_resend_gate
     omega
   | succ fuel ih =>
     intro s s1 now count start at_ len hs ha hfuel hloop
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at hloop
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hs ha] at hloop
     obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
     cases o0 with
     | some len0 =>

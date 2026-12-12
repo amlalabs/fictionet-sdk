@@ -250,7 +250,7 @@ theorem dhcp_pre_address_send_pos :
   let ck := transmittedChecksum (computedChecksum addrs (layout dg 0))
   let o : IpSend :=
     { ipv6 := false, source := [0, 0, 0, 0], destination := [255, 255, 255, 255],
-      protocol := protocolNumber.toNat, tos := 0, hopLimit := none, dontFragment := false,
+      protocol := protocolNumber.toNat, tos := 0, hopLimit := none, dfMode := .Want,
       options := [], payload := layout dg ck, initializing := true, receiverLimit := none }
   refine ⟨o, ⟨dhcpUnspec, ⟨rfl, rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     (fun _ h => (Option.some.inj h).symm), Or.inr rfl, rfl, ?_, addrs, rfl,

@@ -6,21 +6,21 @@ section
 namespace FictionetSpec.Ip.Host
 open FictionetSpec.Ip (Ipv4Datagram Ipv4Encodes Ipv4Fragmentation Ipv4HostMaySend Ipv4Option Ipv4OriginatedOptions frameIpv4Options interpretAll)
 theorem Ipv4Built.may_send {cfg : HostConfig} {clockMs : Nat}
-    {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
-    (built : Ipv4Built cfg clockMs req d broadcast) :
+    {req : Send} {d : Ipv4Datagram} {broadcast held : Bool}
+    (built : Ipv4Built cfg clockMs req d broadcast held) :
     Ipv4HostMaySend (hostAddresses cfg) req.initializing true broadcast d := by
   unfold Ipv4Built at built
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, maySend⟩ := built
   exact maySend
 
 theorem Ipv4Built.destination_not_loopback {cfg : HostConfig} {clockMs : Nat}
-    {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
-    (built : Ipv4Built cfg clockMs req d broadcast) : ¬ FictionetSpec.Ip.v4IsLoopback d.header.dst :=
+    {req : Send} {d : Ipv4Datagram} {broadcast held : Bool}
+    (built : Ipv4Built cfg clockMs req d broadcast held) : ¬ FictionetSpec.Ip.v4IsLoopback d.header.dst :=
   (built.may_send.2.2.2.1 rfl).2
 
 theorem Ipv4Built.destination_not_this_network {cfg : HostConfig} {clockMs : Nat}
-    {req : Send} {d : Ipv4Datagram} {broadcast : Bool}
-    (built : Ipv4Built cfg clockMs req d broadcast) : ¬ FictionetSpec.Ip.v4IsThisNetwork d.header.dst :=
+    {req : Send} {d : Ipv4Datagram} {broadcast held : Bool}
+    (built : Ipv4Built cfg clockMs req d broadcast held) : ¬ FictionetSpec.Ip.v4IsThisNetwork d.header.dst :=
   built.may_send.2.2.1
 
 /-- An IPv4 path keeps its PMTU record under itself. -/
@@ -47,7 +47,7 @@ theorem tooBigReceived4_not_raised {cfg : HostConfig} {st st' : HostPaths} {now 
   unfold TooBigReceived4 at h
   split at h
   · rename_i c
-    obtain ⟨after, rule, _, updated, _⟩ := h
+    obtain ⟨after, _, rule, _, updated, _⟩ := h
     have : st'.estimate cfg k = after := by
       simp only [HostPaths.estimate, HostPaths.pmtuOf, pmtuKey_v4 c.1, updated]
     rw [this]

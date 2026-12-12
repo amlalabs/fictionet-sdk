@@ -237,53 +237,22 @@ theorem accept_syn_next_rtt_config {B E : Type}
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
   exact hagree.trans hinit
 
-/-- The native accepted row has zero send MSS when its incoming MSS cannot
-cover the header and the listener's negotiated Timestamp options. -/
+/-- The native accepted row has zero send MSS when its incoming MSS, taken at
+least `MIN_SEND_MSS` (`flooredMss`), cannot cover the header and the
+listener's negotiated Timestamp options: never, since 48 covers them. -/
 theorem accept_syn_zero_of_header {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM)
-    (c c' : conn.Conn B E) (mss : U16) (ws : Option U8)
-    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
-    (now : U64) (listen : c.state = .Listen)
-    (small : mss.val + 20 ≤ synHdrSize (c.settings.offer_timestamps && seg.stamps.isSome))
-    (run : user.Conn.accept_syn bR bM eR eM c (some mss) ws sack seg ends now = ok c') :
+    (_lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : U16) (_ws : Option U8)
+    (_sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (_ends : conn.Ends)
+    (_now : U64) (_listen : c.state = .Listen)
+    (small : flooredMss mss.val + 20 ≤ synHdrSize (c.settings.offer_timestamps && seg.stamps.isSome))
+    (_run : user.Conn.accept_syn bR bM eR eM c (some mss) _ws _sack seg _ends _now = ok c') :
     c'.agreed.send_mss = 0#u64 := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
-  iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
-  obtain ⟨_, settings, _, current, _, _, _⟩ := start_sending_listen_readback bR bM eR eM lw _ initial (by exact listen) initialRun
-  have offer : TcpLayerUser.connSynTimestampOffer initial = c.settings.offer_timestamps := by
-    unfold TcpLayerUser.connSynTimestampOffer
-    rw [current]
-    exact congrArg conn.Settings.offer_timestamps settings
-  iterate 5 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  obtain ⟨agreed, agreeRun, run⟩ := bind_ok_inv run
-  have readMss := (TcpLayerTier1.agree_parts bR bM eR eM _ _ _ _ _ _ agreed agreeRun).1
-  have exactMss := TcpLayerTier1.send_mss_for_val bR bM eR eM _ _ _ _ readMss
-  change agreed.agreed.send_mss.val = min (min mss.val _) initial.send_cold.path_mss.val -
-    (if TcpLayerUser.connSynTimestampOffer initial && seg.stamps.isSome then 12 else 0) at exactMss
-  rw [offer] at exactMss
-  have noMss : agreed.agreed.send_mss = 0#u64 := by
-    apply UScalar.eq_of_val_eq
-    rw [exactMss]
-    have cap (limit path : Nat) : min (min mss.val limit) path ≤ mss.val :=
-      (Nat.min_le_left _ _).trans (Nat.min_le_left _ _)
-    have capped := cap (TcpLayerTier1.ownMss initial.ends.network) initial.send_cold.path_mss.val
-    cases stamp : c.settings.offer_timestamps && seg.stamps.isSome <;>
-      simp only [stamp, synHdrSize, fixedHeaderLen, Bool.false_eq_true, ↓reduceIte] at small ⊢
-    all_goals exact Nat.sub_eq_zero_of_le (by clear * - capped small; omega)
-  iterate 4 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
-  rename_i finalAgreement finalAgreementRun
-  obtain ⟨_, _, run⟩ := bind_ok_inv run
-  obtain ⟨armed, armRun, run⟩ := bind_ok_inv run
-  obtain ⟨offered, offerRun, run⟩ := bind_ok_inv run
-  obtain rfl := ok_inj run
-  obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
-  obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
-  change finalAgreement.send_mss = 0#u64
-  split at finalAgreementRun <;> obtain rfl := ok_inj finalAgreementRun <;> exact noMss
-
+  exfalso
+  unfold flooredMss minSendMss synHdrSize at small
+  split at small <;> omega
 /-- A rejected MSS on an ordinary passive SYN returns the provisional
 connection to the listener and uses the segment's native reset reply. -/
 theorem listen_zero_mss_readback {B E : Type}

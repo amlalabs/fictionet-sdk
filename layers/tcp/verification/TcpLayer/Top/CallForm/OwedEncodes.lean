@@ -280,14 +280,14 @@ theorem choose_len_loop1_closed {mem : memory.Memory M Bf Rn Rw Ow}
       at'.val < n.val →
       TcpEffect.Tcp.chooseLenRem n start at' ≤ k →
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows →
-      ∃ t', Tcp.choose_len_loop1 mem now s n start at' =
+      ∃ t', TcpEffect.Tcp.chooseLenWalk₁ mem now s n start at' =
           ok (none, { s with rows := t', prepared := .Nothing }) ∧
         ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t'
   | 0, _, at', ha, hk, _ => by
     have := TcpEffect.Tcp.chooseLenRem_pos hs ha
     omega
   | k + 1, s, at', ha, hk, hcl => by
-    rw [TcpEffect.Tcp.choose_len_loop1_eq]
+    rw [TcpEffect.Tcp.choose_len_loop1_eq _ _ _ _ _ _ hs ha]
     obtain ⟨t1, hoff, hcl1⟩ := offer_closed hRows s n at' now hcl ha
     rw [hoff, bind_ok]
     simp only [uncurry]
@@ -314,7 +314,7 @@ theorem choose_len_loop1_closed_or_empty {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows) :
     ∃ t', (if n > 0#usize then do
         let start ← if s.turn < n then ok s.turn else ok 0#usize
-        Tcp.choose_len_loop1 mem now s n start start
+        TcpEffect.Tcp.chooseLenWalk₁ mem now s n start start
       else ok (none, { s with prepared := .Nothing })) =
         ok (none, { s with rows := t', prepared := .Nothing }) ∧
       ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by

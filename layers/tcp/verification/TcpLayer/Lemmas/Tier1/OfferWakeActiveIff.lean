@@ -446,7 +446,7 @@ theorem karn_rtt_rfc {B E : Type} {Message : Type}
 - `set_tos` sets `c'.settings.tos = tos`.
 - `send_of_with` populates `IpSend.tos = tos`, `IpSend.hop_limit = hop_limit`,
   `IpSend.protocol = 6#u8` (`TcpProtoSpec.protocolTcp`), and
-  `dont_fragment = true` (RFC 7323 §5.7). -/
+  `df_mode = .Want` (RFC 7323 §5.7). -/
 theorem ip_fields_rfc {B E : Type} {Message : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c c_hl c_tos : conn.Conn B E) (accepted : Bool)
@@ -462,7 +462,7 @@ theorem ip_fields_rfc {B E : Type} {Message : Type}
     (c_tos.settings.tos = (tos &&& 252#u8)) ∧
     (ip.tos = tos ∧ ip.hop_limit = hop_limit ∧
       ip.protocol = 6#u8 ∧ ip.protocol.val = TcpProtoSpec.protocolTcp.toNat ∧
-      ip.dont_fragment = true) ∧
+      ip.df_mode = .Want) ∧
     (∀ (cfg : TcpProtoSpec.EndpointConfig) (t : Nat) (v : U8),
       hop_limit = some v → v ≠ 0#u8 →
       TcpProtoSpec.ttlNow (Message := Message) cfg [.user t (.setTtl v.val)] = v.val ∧
@@ -1655,12 +1655,13 @@ theorem plan_row_reopen_isn_rfc {B E : Type}
   rw [hsub_u32]
   exact hlt_main
 
-/-- SendMSS for the MSS option `mss` (the default for the network without
-one, RFC 9293 section 3.7.1 MUST-15). -/
+/-- SendMSS for the MSS option `mss`, taken at least `MIN_SEND_MSS` (48), or
+the default for the network without one (RFC 9293 section 3.7.1 MUST-15;
+rfc/tcp/DEVIATIONS.md, "Send MSS floor of 48"). -/
 def peerSendMss (n : fictionet_proto_tcp.segment.Network) (mss : Option U16) : Nat :=
   match mss with
   | none => match n with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
-  | some m => m.val
+  | some m => max m.val 48
 
 /-- This end's MSS for the network. -/
 def ownMss (n : fictionet_proto_tcp.segment.Network) : Nat :=
@@ -1778,7 +1779,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
       c'.incarnation.agreed.send_mss.val = min (min
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
-          | some m => m.val)
+          | some m => max m.val 48)
         c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
@@ -1789,7 +1790,7 @@ private theorem agree_timestamps_negotiation {B E : Type}
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
-            | some m => m.val)
+            | some m => max m.val 48)
           c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   obtain ⟨hmss, hoffp, honp⟩ := agree_parts iR iM eR eM c mss window_scale stamps sack_permitted
@@ -1910,7 +1911,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
       c'.incarnation.agreed.send_mss.val = min (min
         (match mss with
           | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
-          | some m => m.val)
+          | some m => max m.val 48)
         c.incarnation.agreed.receive_mss.val)
         c.incarnation.send_cold.path_mss.val) ∧
     (connSynTimestampOffer c = true →
@@ -1921,7 +1922,7 @@ theorem timestamps_toggle_and_negotiation_rfc {B E : Type}
         c'.incarnation.agreed.send_mss.val = min (min
           (match mss with
             | none => match c.incarnation.ends.network with | .V4 _ _ => conn.DEFAULT_MSS_V4.val | .V6 _ _ => conn.DEFAULT_MSS_V6.val
-            | some m => m.val)
+            | some m => max m.val 48)
           c.incarnation.agreed.receive_mss.val)
           c.incarnation.send_cold.path_mss.val - 12)) := by
   refine ⟨?_, ?_, ?_⟩

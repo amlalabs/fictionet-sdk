@@ -33,6 +33,26 @@ private theorem header_to_least {send : fictionet_interface_datagrams.IpSend U32
   cases (IpEffect.header_to_effect _ _ _ _ _).mp header with
   | now _ _ _ => rfl
 
+/-- Waiting for an identification can delay a header but cannot change its padding. -/
+private theorem header4_least {h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {rq : fictionet_interface_datagrams.IpSend U32 Unit} {src dst : U32}
+    {hop : Option fictionet_core.addresses.Address}
+    {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
+    (run : Host.header4 mem h rq src dst hop = ok (.Now hd)) : hd.least.val = 0 := by
+  have ready := IpEffect.header4_ready mem run
+  unfold Host.header4 at run
+  obtain ⟨_, cap, run⟩ := CodecMeaning.bind_eq_ok run
+  obtain ⟨header, read, run⟩ := CodecMeaning.bind_eq_ok run
+  cases header with
+  | Now candidate =>
+    have same := IpEffect.header4_now mem cap read ready
+    unfold Host.header4 at same
+    rw [cap, bind_ok, read, bind_ok] at same
+    rw [run, ok.injEq] at same
+    cases same
+    exact header_to_least read
+  | Later | Never _ => simp [bind_ok] at run
+
 /-- Every header IP answers has least length zero. -/
 theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
@@ -42,13 +62,13 @@ theorem header_least (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   cases (IpEffect.header_for_effect mem _ _ _).mp h with
   | unspecified _ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ _ _ _ header => exact header_to_least header
+    | routed _ _ _ _ _ header => exact header4_least mem header
   | held _ _ _ _ _ _ route =>
     cases route with
-    | routed _ _ _ _ _ _ header => exact header_to_least header
+    | routed _ _ _ _ _ header => exact header4_least mem header
   | anyIp _ _ _ _ _ _ _ header =>
-    cases (IpEffect.header_any_ip4_effect mem _ _ _ _).mp header with
-    | routed _ _ _ _ _ _ header => exact header_to_least header
+    cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp header with
+    | routed _ _ _ _ _ header => exact header4_least mem header
   | v6 _ _ header => exact header_to_least header
   | v6Refused _ found =>
     cases (IpEffect.hop6_for_effect mem _ _ _ _).mp found with

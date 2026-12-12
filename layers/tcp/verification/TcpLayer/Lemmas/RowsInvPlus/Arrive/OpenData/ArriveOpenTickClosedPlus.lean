@@ -286,7 +286,7 @@ theorem finish_after_closing_tick_listener_plus
     have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
       decoded.options.mss readRow listens
     let open_ := (Flags.ofNat seg.flags.val).syn && !(Flags.ofNat seg.flags.val).rst &&
-      decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+      decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
         synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
       !(Flags.ofNat seg.flags.val).fin
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
@@ -336,7 +336,7 @@ theorem finish_after_closing_tick_listener_plus
           have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
             have test := TcpLayerArrive.has_fin seg.flags
             rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
-          have small : decoded.options.mss.any (fun m => decide (m.val + 20 ≤
+          have small : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
               synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) = true := by
             rw [stampsPresent]; unfold ListenSynMssUsable at usable
             by_contra no; exact usable (Bool.eq_false_iff.mpr no)

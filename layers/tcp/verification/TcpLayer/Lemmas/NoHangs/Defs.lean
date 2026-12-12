@@ -9,8 +9,8 @@ from the arenas of the host `s`: `rowsTicks mem s + 2 * owedPlaces mem s +
 `cap` the row's send buffer's capacity.
 
 * Per row: its octets refused one segment at a time (the smallest send MSS a
-  row reaches is one octet: a peer's MSS option of 1 without Timestamps,
-  `send_mss_for`), each of the cursor with a retransmission timeout due, the
+  row reaches is one octet: this end's own device MTU of 41, `send_mss_for`;
+  a peer's MSS option and a path count at least `MIN_SEND_MSS`, 48), each of the cursor with a retransmission timeout due, the
   lost segments to resend and the path repair at most its largest flight
   `cap + 2` (SND.MAX is within the send buffer's octets and one each for the
   SYN and the FIN, `send_max_le_buf`); its timers, probe and reset bits, its
@@ -20,8 +20,9 @@ from the arenas of the host `s`: `rowsTicks mem s + 2 * owedPlaces mem s +
 A row's send buffer keeps its storage through every call (`Effect/SendStore`),
 so the related states have the capacities of `s₁` (`Fixed`).
 `layers/tcp/tests/suite/no_hangs.rs` (`no_hangs_smallest_mss_refused`) refuses
-a whole flight at a send MSS of 1 and of 28 for send buffers of 64 KiB and
-1 MiB, within `rowTicks`.
+a whole flight at a send MSS of 48 (a peer's MSS option of 1, a path MTU of
+68) and of 1 (a device MTU of 41) for send buffers of 64 KiB and 1 MiB,
+within `rowTicks`.
 
 `rowCount mem s` is the Rows `count` of `s.rows`; `owedPlaces mem s` the
 length of the owed arena as `as_ref` reads it; `bufLen mem b` the length of

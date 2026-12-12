@@ -178,28 +178,21 @@ theorem linkFailureStep_ok (st : HostPaths) (f : StackBoundary.LinkFailure) :
   · rw [ite_eq_right h]
     exact Or.inl rfl
 
-theorem after4_ok {cfg : HostConfig} (valid : cfg.Valid) {before : Nat} (floor : 68 ≤ before)
-    (reported total header : Nat) :
-    Ipv4PmtuAfterTooBig before reported (after4 cfg before reported total header) := by
-  unfold after4 Ipv4PmtuAfterTooBig
-  by_cases r : reported = 0
-  · simp only [r, ↓reduceIte, ne_eq, not_true_eq_false, false_implies, and_true]
-    have := valid.oldMtu before total header floor
-    exact ⟨this.2, fun _ => this.1⟩
-  · simp only [r, ↓reduceIte, ne_eq, not_false_eq_true, forall_const]
-    refine ⟨Nat.min_le_left _ _, fun h => ?_, Nat.min_le_right _ _⟩
-    exact Nat.le_min.mpr ⟨h, Nat.le_max_left _ _⟩
+theorem after4_ok (cfg : HostConfig) (before reported total header : Nat) (held : Bool) :
+    Ipv4PmtuAfterTooBig before (ipv4MtuHint cfg before reported total header)
+      (after4 cfg before reported total header) held
+      (held || decide (ipv4MtuHint cfg before reported total header < 552)) :=
+  floor_step_allowed _ _ held
 
-theorem tooBig4Step_ok {cfg : HostConfig} (valid : cfg.Valid) {st : HostPaths} {k : PathKey}
-    (floor : k.ipv6 = false → 68 ≤ st.estimate cfg k) (now reported total header : Nat) :
+theorem tooBig4Step_ok {cfg : HostConfig} (_valid : cfg.Valid) {st : HostPaths} {k : PathKey}
+    (_floor : k.ipv6 = false → 68 ≤ st.estimate cfg k) (now reported total header : Nat) :
     TooBigReceived4 cfg st now k reported total header
       (tooBig4Step cfg st now k reported total header) := by
   unfold TooBigReceived4 tooBig4Step
   by_cases c : k.ipv6 = false ∧ cfg.discover4 = true
   · rw [ite_eq_left c, ite_eq_left c]
-    refine ⟨_, after4_ok valid (floor c.1) reported total header, fun r => ?_,
-      putPath_updated _ _⟩
-    simp [after4, r]
+    refine ⟨_, _, after4_ok cfg _ reported total header _, fun r => ?_, putPath_updated _ _⟩
+    simp only [after4, ipv4MtuHint, r, ↓reduceIte]
   · rw [ite_eq_right c, ite_eq_right c]
 
 theorem tooBig6Step_ok (cfg : HostConfig) (st : HostPaths) (now : Nat) (k : PathKey)
@@ -272,7 +265,7 @@ theorem floor_tooBig4 {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths
   unfold TooBigReceived4 at h
   split at h
   · rename_i c
-    obtain ⟨after, rule, -, up⟩ := h
+    obtain ⟨after, _, rule, -, up⟩ := h
     exact floor_of_updated up floor (fun _ => rule.2.1 (estimate_floor valid floor c.1))
   · rw [h]; exact floor
 
@@ -399,77 +392,68 @@ estimate is the one the rule chose. -/
 theorem tooBig4_estimate {cfg : HostConfig} {st st' : HostPaths} {now : Nat} {k : PathKey}
     {reported total header : Nat} (v4 : k.ipv6 = false) (disc : cfg.discover4 = true)
     (h : TooBigReceived4 cfg st now k reported total header st') :
-    Ipv4PmtuAfterTooBig (st.estimate cfg k) reported (st'.estimate cfg k) ∧
-      (reported = 0 → st'.estimate cfg k = cfg.oldMtu (st.estimate cfg k) total header) := by
+    Ipv4PmtuAfterTooBig (st.estimate cfg k)
+      (ipv4MtuHint cfg (st.estimate cfg k) reported total header)
+      (st'.estimate cfg k) (st.floorHeld k) (st'.floorHeld k) ∧
+      (reported = 0 → st'.estimate cfg k = min (st.estimate cfg k)
+        (max 552 (cfg.oldMtu (st.estimate cfg k) total header))) := by
   unfold TooBigReceived4 at h
   rw [ite_eq_left ⟨v4, disc⟩] at h
-  obtain ⟨after, rule, old, up⟩ := h
-  have : st'.estimate cfg k = after := by simp [HostPaths.estimate, HostPaths.pmtuOf, pmtuKey_v4 v4, up.1]
-  rw [this]
+  obtain ⟨after, held, rule, old, up⟩ := h
+  have est : st'.estimate cfg k = after := by
+    simp [HostPaths.estimate, HostPaths.pmtuOf, pmtuKey_v4 v4, up.1]
+  have lock : st'.floorHeld k = held := by simp [HostPaths.floorHeld, up.1]
+  rw [est, lock]
   exact ⟨rule, old⟩
 
-/-- One Datagram Too Big from a router (RFC 1191 4: it reports the MTU of the
-next hop, which the datagram did not fit, or zero if it is an unmodified
-router) lowers an estimate above 68, and never takes it below 68. -/
+/-- A smaller report or the old-router search lowers the estimate above
+68 or the host clears DF for discovery. -/
 theorem tooBig4_descends {cfg : HostConfig} (valid : cfg.Valid) {st st' : HostPaths} {now : Nat}
     {k : PathKey} {reported total header : Nat} (v4 : k.ipv6 = false)
     (disc : cfg.discover4 = true) (floor : 68 ≤ st.estimate cfg k)
     (router : reported = 0 ∨ reported < st.estimate cfg k)
     (h : TooBigReceived4 cfg st now k reported total header st') :
     68 ≤ st'.estimate cfg k ∧
-      (68 < st.estimate cfg k → st'.estimate cfg k < st.estimate cfg k) := by
-  obtain ⟨⟨_, keep, below⟩, old⟩ := tooBig4_estimate v4 disc h
+      (68 < st.estimate cfg k → st'.floorHeld k = true ∨ st'.estimate cfg k < st.estimate cfg k) := by
+  obtain ⟨⟨_, keep, _, below, lock⟩, _⟩ := tooBig4_estimate v4 disc h
   refine ⟨keep floor, fun above => ?_⟩
-  by_cases r : reported = 0
-  · rw [old r]
-    exact valid.oldMtuDescends _ total header above
-  · have := below r
-    rcases router with r0 | lt
-    · exact absurd r0 r
-    · have : max 68 reported < st.estimate cfg k := Nat.max_lt.mpr ⟨above, lt⟩
-      omega
+  have lt : ipv4MtuHint cfg (st.estimate cfg k) reported total header < st.estimate cfg k := by
+    unfold ipv4MtuHint
+    split
+    · exact valid.oldMtuDescends _ total header above
+    · omega
+  by_cases small : ipv4MtuHint cfg (st.estimate cfg k) reported total header < 552
+  · left
+    simp [lock, small]
+  · exact Or.inr (Nat.lt_of_le_of_lt (below (Nat.le_of_not_lt small)) lt)
 
-/-- Liveness, RFC 1191 3: "the host MUST force the PMTU Discovery process to
-converge". Take an unbroken run of Datagram Too Big messages for one IPv4
-path, from a reachable state: the `n`-th message turns state `s n` into
-`s (n + 1)` by `TooBigReceived4`, and reports zero (an unmodified router) or
-less than the current estimate (RFC 1191 4: the MTU of a hop the datagram did
-not fit). Sending at its estimate with Don't Fragment set, the host meets
-`Ipv4PmtuConverges`: whatever the path MTU (at least 68), after finitely many
-messages its datagrams fit it. -/
+/-- RFC 1191 section 3. In an unbroken run of reports about a single path,
+discovery eventually sends without DF or the datagrams fit the path. -/
 theorem pmtu4_converges {cfg : HostConfig} (valid : cfg.Valid) {k : PathKey}
     (v4 : k.ipv6 = false) (disc : cfg.discover4 = true) (s : Nat → HostPaths)
     (reach : Reachable cfg (s 0))
     (run : ∀ n, ∃ now reported total header,
       (reported = 0 ∨ reported < (s n).estimate cfg k) ∧
         TooBigReceived4 cfg (s n) now k reported total header (s (n + 1))) :
-    Ipv4PmtuConverges (fun n => ((s n).estimate cfg k, true)) := by
-  have floor : ∀ n, 68 ≤ (s n).estimate cfg k := by
-    intro n
-    induction n with
-    | zero => exact estimate_floor valid (reach.floor valid) v4
-    | succ n ih =>
-      obtain ⟨_, _, _, _, router, h⟩ := run n
-      exact (tooBig4_descends valid v4 disc ih router h).1
-  have descends : ∀ n, (s n).estimate cfg k = 68 ∨ (s n).estimate cfg k + n ≤ (s 0).estimate cfg k := by
-    intro n
-    induction n with
-    | zero => exact Or.inr (by simp)
-    | succ n ih =>
-      obtain ⟨_, _, _, _, router, h⟩ := run n
-      have step := tooBig4_descends valid v4 disc (floor n) router h
-      have le := (tooBig4_estimate v4 disc h).1.1
-      rcases ih with eq | le'
-      · left; have := step.1; omega
-      · by_cases above : 68 < (s n).estimate cfg k
-        · right; have := step.2 above; omega
-        · left; have := step.1; omega
+    Ipv4PmtuConverges (fun n => ((s n).estimate cfg k, !(s n).floorHeld k)) := by
   intro pmtu atLeast
-  refine ⟨(s 0).estimate cfg k, Or.inr ?_⟩
-  have := floor ((s 0).estimate cfg k)
-  rcases descends ((s 0).estimate cfg k) with eq | le
-  · show (s _).estimate cfg k ≤ pmtu; omega
-  · show (s _).estimate cfg k ≤ pmtu; omega
+  by_contra never
+  have active (n : Nat) : (s n).floorHeld k ≠ true ∧ pmtu < (s n).estimate cfg k := by
+    constructor
+    · intro held
+      exact never ⟨n, Or.inl (by simp [held])⟩
+    · exact Nat.lt_of_not_ge (fun fits => never ⟨n, Or.inr fits⟩)
+  have bound (n : Nat) : 68 ≤ (s n).estimate cfg k ∧
+      (s n).estimate cfg k + n ≤ (s 0).estimate cfg k := by
+    induction n with
+    | zero => exact ⟨estimate_floor valid (reach.floor valid) v4, by simp⟩
+    | succ n ih =>
+      obtain ⟨_, _, _, _, router, h⟩ := run n
+      have step := tooBig4_descends valid v4 disc ih.1 router h
+      have lt := (step.2 (Nat.lt_of_le_of_lt atLeast (active n).2)).resolve_left (active (n + 1)).1
+      exact ⟨step.1, by omega⟩
+  have := bound ((s 0).estimate cfg k)
+  omega
 
 /-- After a validated Packet Too Big reporting at least 1280 octets on an IPv6
 path with discovery, the estimate is at most the reported MTU. -/
@@ -630,7 +614,7 @@ theorem raise_eventually {cfg : HostConfig} (st : HostPaths) (k : PathKey)
     (now : Nat) (late : recorded st + 300000 ≤ now) :
     PmtuRaised cfg st now k (firstHopMtu cfg k.ipv6)
       (putPath st ⟨pmtuKey cfg k, firstHopMtu cfg k.ipv6, (st.pmtuOf cfg k).bind PathEntry.tooBigAt,
-        some now⟩) :=
+        some now, false⟩) :=
   ⟨disc, increase_eventually_allowed cfg st k now late, low, Nat.le_refl _, putPath_updated _ _⟩
 
 /-- GET_MAXSIZES always has an answer for an IPv4 path at a host that does not
@@ -785,13 +769,27 @@ theorem answer_sends : ∃ wire, (send4 cfg0 st0 0 (req 48)).1 = .sent gw1 wire 
 theorem run_tooBig : TooBigReceived4 cfg0 st1 1000 k0 68 76 20 st2 :=
   tooBig4Step_ok cfg0_valid (fun _ => by decide +kernel) 1000 68 76 20
 
-theorem run_tooBig_estimate : st1.estimate cfg0 k0 = 1500 ∧ st2.estimate cfg0 k0 = 68 := by
+theorem run_tooBig_estimate : st1.estimate cfg0 k0 = 1500 ∧ st2.estimate cfg0 k0 = 552 ∧ st2.floorHeld k0 = true := by
+  decide +kernel
+
+/-- The same MTU can be held or unheld. A smaller report changes discovery
+immediately, and an equal report cannot undo it. -/
+theorem run_floor_lock :
+    let exactFloor := tooBig4Step cfg0 st1 1000 k0 552 600 20
+    let held := tooBig4Step cfg0 exactFloor 1001 k0 551 552 20
+    let equalReport := tooBig4Step cfg0 held 1002 k0 552 600 20
+    let want : Send := { req 40 with dfMode := .Want }
+    exactFloor.estimate cfg0 k0 = 552 ∧ want.df4 (exactFloor.floorHeld k0) = true ∧
+    held.estimate cfg0 k0 = 552 ∧ want.df4 (held.floorHeld k0) = false ∧
+    want.df4 (equalReport.floorHeld k0) = false ∧
+    (req 40).df4 (held.floorHeld k0) = true ∧
+    Send.df4 { want with dfMode := .Dont } (exactFloor.floorHeld k0) = false := by
   decide +kernel
 
 /-- The host that ignores the message breaks the rule. -/
 theorem ignoreTooBig4_breaks : ¬ TooBigReceived4 cfg0 st1 1000 k0 68 76 20 st1 := by
   intro h
-  have := (tooBig4_estimate rfl rfl h).1.2.2 (by decide)
+  have := (tooBig4_estimate rfl rfl h).1.2.2.1 (by decide)
   revert this
   decide +kernel
 
@@ -872,13 +870,13 @@ theorem oldRouterRun_step (n : Nat) :
 
 /-- The premise of `pmtu4_converges` holds for this run, so it converges. -/
 theorem oldRouterRun_converges :
-    Ipv4PmtuConverges (fun n => ((oldRouterRun n).estimate cfg0 k0, true)) :=
+    Ipv4PmtuConverges (fun n => ((oldRouterRun n).estimate cfg0 k0, !(oldRouterRun n).floorHeld k0)) :=
   pmtu4_converges cfg0_valid rfl rfl oldRouterRun (oldRouterRun_step 0).1
     (fun n => ⟨0, 0, 1500, 20, Or.inl rfl, (oldRouterRun_step n).2⟩)
 
-/-- On it the estimates go 1500, 1006, 508, 296, 68. -/
+/-- The search reaches the floor on the second report. -/
 theorem oldRouterRun_values :
-    (List.range 5).map (fun n => (oldRouterRun n).estimate cfg0 k0) = [1500, 1006, 508, 296, 68] := by
+    (List.range 5).map (fun n => (oldRouterRun n).estimate cfg0 k0) = [1500, 1006, 552, 552, 552] := by
   decide +kernel
 
 theorem v6Run_converges : ∃ n, (v6Run n).estimate cfg0 k6 ≤ 1400 := by

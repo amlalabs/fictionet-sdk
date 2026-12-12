@@ -1,45 +1,14 @@
 import FictionetStack.Groups.Stack_drain_link_up_loop
-import LinkLayer.Effect.Prepare
+import FictionetStack
 import LinkLayer.Effect.DeferredNow
 import LinkLayer.Effect.WakeDeferred
-import FictionetStack
-import TcpLayer.Effect.Conn.Constants
-import Link.Facts.Core
-import Link.Facts.NdHost
-import Ip.Facts.ProtoSpec
-import IpLayer.Effect.ArenasFit
-import IpLayer.Effect.HostNew
-import IpLayer.Effect.MemoryLayout
-import IpLayer.Effect.New
-import StackProofs.Lemmas.IpInvCfgFrame
-import IpLayer.Lemmas.Host.HostJoinGroup6
-import IpLayer.Lemmas.V4.Refused
-import IpLayer.Step.DropTo
-import IpLayer.Step.Prepare
-import IpLayer.Step.Send
-import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
-import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.Nd.Core.Apply6
-import LinkLayer.Lemmas.Nd.Core.Apply6Failure
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
-import LinkLayer.Lemmas.Nd.Core.DadTimer
-import LinkLayer.Lemmas.Nd.Core.DropOldest
-import LinkLayer.Lemmas.Nd.Core.DropOwed
-import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
-import LinkLayer.Lemmas.Nd.Core.Lengths
-import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
-import LinkLayer.Lemmas.Nd.Core.NextDue
-import LinkLayer.Lemmas.Nd.Core.PruneOwed
-import LinkLayer.Lemmas.Nd.Core.Query
-import LinkLayer.Lemmas.Nd.Core.Router
-import LinkLayer.Lemmas.Nd.Core.Schedule
-import LinkLayer.Lemmas.Nd.Core.Sending6
-import LinkLayer.Lemmas.Nd.Core.WithDest
-import LinkLayer.Step.Nd.Core
-import LinkLayer.Top.Nd.Bridge
-import TcpProtoSpec
+import LinkLayer.Lemmas.U64
+import IpLayer.Effect.Ip.Wake
+import IpLayer.Step.DropTo
+import IpLayer.Step.Send
 import StackProofs.Lemmas.EffectSupport
 import StackProofs.Effect.Ingress.DeliverLinkUpNotice
 import StackProofs.Effect.Stack.DrainLinkUpLoop
@@ -509,14 +478,15 @@ its transmit queue starts empty. -/
 private theorem deliver_notice_quiet (ip : StackIp R MB) (now : U64) (item : OwedUp)
     (empty : ip.host.icmp.len = 0#usize) :
     ∃ next, deliver_link_up_notice ip now (queuedNotice item) = ok (true, next) ∧
-      next.reasm = ip.reasm ∧ next.host.icmp.len = 0#usize ∧ next.host.want_wake = ip.host.want_wake := by
+      next.reasm = ip.reasm ∧ next.host.icmp.len = 0#usize ∧
+      next.host.want_wake = ip.host.want_wake ∧ next.host.ident4_wake = ip.host.ident4_wake := by
   cases item with
-  | Address r => exact ⟨ip, deliver_link_up_notice_address ip now r, rfl, empty, rfl⟩
+  | Address r => exact ⟨ip, deliver_link_up_notice_address ip now r, rfl, empty, rfl, rfl⟩
   | Parameters p =>
-    obtain ⟨next, run, reasm, queue, wake⟩ := deliver_link_up_notice_parameters ip now p
-    exact ⟨next, run, reasm, by rw [queue]; exact empty, wake⟩
-  | Unreachable hop => exact ⟨ip, deliver_link_up_notice_unreachable ip now _ empty, rfl, empty, rfl⟩
-  | Unreachable4 hop => exact ⟨ip, deliver_link_up_notice_unreachable ip now _ empty, rfl, empty, rfl⟩
+    obtain ⟨next, run, reasm, queue, wake, ident⟩ := deliver_link_up_notice_parameters ip now p
+    exact ⟨next, run, reasm, by rw [queue]; exact empty, wake, ident⟩
+  | Unreachable hop => exact ⟨ip, deliver_link_up_notice_unreachable ip now _ empty, rfl, empty, rfl, rfl⟩
+  | Unreachable4 hop => exact ⟨ip, deliver_link_up_notice_unreachable ip now _ empty, rfl, empty, rfl, rfl⟩
 
 private theorem drain_link_up_loop_spec :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (failed : Bool) (now : U64),
@@ -526,24 +496,25 @@ private theorem drain_link_up_loop_spec :
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
-        l'.now.val < l'.due.val := by
+        ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val := by
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
     intro l ip failed now empty count hstart hlnow hnow
     by_cases noNotice : l.owed_up_len = 0#usize
     · exact ⟨l, ip, failed, drain_link_up_empty_before_due l ip failed now noNotice hnow,
-        noNotice, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, hlnow⟩
+        noNotice, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, rfl, hlnow⟩
     · have hasNotice : 0 < l.owed_up_len.val := by scalar_tac
       obtain ⟨item, next, pull, smaller, pastStart, beforeDue, due, arp, downLength, down, downStart, nd⟩ :=
         pull_for_drain_before_nd l now hasNotice hstart hlnow hnow
-      obtain ⟨mid, accept, reasm, midEmpty, wake⟩ := deliver_notice_quiet ip now item empty
+      obtain ⟨mid, accept, reasm, midEmpty, wake, ident⟩ := deliver_notice_quiet ip now item empty
       have fewer : pendingLinkDrain next < n := by omega
       obtain ⟨l', ip', failed', tail, noUp, lo, frames, start, nextDue, nextArp, nextNd, nextReasm,
-        nextEmpty, nextWake, nextNow⟩ := ih (pendingLinkDrain next) fewer next mid (failed || queuedUnreachable item)
+        nextEmpty, nextWake, nextIdent, nextNow⟩ := ih (pendingLinkDrain next) fewer next mid (failed || queuedUnreachable item)
           now midEmpty rfl pastStart beforeDue (by rw [due]; exact hnow)
       refine ⟨l', ip', failed', ?_, noUp, lo.trans downLength, frames.trans down, start.trans downStart,
-        nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake, nextNow⟩
+        nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake,
+        nextIdent.trans ident, nextNow⟩
       rw [drain_link_up_loop_step_up_to l next ip mid failed _ now _ pull (queued_unreachable item) accept, tail]
 
 private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
@@ -554,8 +525,8 @@ private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
 /-- Draining `Link`'s `owed_up` queue empties `owed_up_len`, refreshes
     `link_due = min(link.due, link.arp_due)`, preserves the host's RFC 4861
     §6.3.2 link parameters (`Link.Nd.Host.Variables.parameters`), and leaves
-    `Stack.next_poll_ms` quiescent (never busy-polling at `last_now`) when no
-    outbound link work or earlier timers are pending — over every host config. -/
+    `Stack.next_poll_ms` after `last_now` exactly when the independent IPv4
+    identification wake is after `last_now`, if a poll is scheduled. -/
 theorem drain_link_up_quiescent_rfc (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
     (hlnow : s.link.now.val < s.link.due.val)
@@ -577,8 +548,10 @@ theorem drain_link_up_quiescent_rfc (s : Stack R MB)
          s.link.nd.base_reachable_ms.val, s.link.nd.reachable_ms.val,
          s.link.nd.retrans_ms.val⟩ ∧
       (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
-        s'.last_now.val < w.val) := by
-  obtain ⟨l', ip', failed', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, lnow⟩ :=
+        (s'.last_now.val < w.val ↔
+          s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
+            else min s.ip.host.ident4_wake.val (U64.max - 1)))) := by
+  obtain ⟨l', ip', failed', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
     drain_link_up_loop_spec (pendingLinkDrain s.link) s.link s.ip s.link_failed s.last_now
       hicmp rfl (by omega) hlnow hnow
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
@@ -641,28 +614,41 @@ theorem drain_link_up_quiescent_rfc (s : Stack R MB)
         omega
       · simp only [hle, ↓reduceIte]
         exact ⟨_, rfl, hlast_due⟩
-  have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (StackEffect.stackMem R MB)
-      s'.ip = ok core.num.U64.MAX := by
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      fictionet_layer_ip.reasm.Reassembly.wake
-    simp [s', ipQuiet, reasm, want, hreasm, hwant]
-  have hlw_min_max : (if lw < core.num.U64.MAX then ok lw else ok core.num.U64.MAX) = ok lw := by
-    by_cases hlt : lw < core.num.U64.MAX
+  obtain ⟨iw, iwRun, iwEffect⟩ := IpEffect.ip_wake_effect (StackEffect.stackMem R MB) s'.ip
+  have iwVal : iw.val = IpEffect.identificationWake s.ip.host.ident4_wake := by
+    have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
+    have iwBound : IpEffect.identificationWake s.ip.host.ident4_wake ≤ U64.max := by
+      simp only [IpEffect.identificationWake]
+      split <;> omega
+    have hmax := LinkLayerState.u64_max_val
+    have heq := iwEffect.quiet empty
+    change iw.val = min (IpEffect.identificationWake ip'.host.ident4_wake)
+      (min ip'.host.want_wake.val ip'.reasm.earliest.val) at heq
+    rw [ident, want, reasm, hwant, hreasm, hmax, Nat.min_self, Nat.min_eq_left iwBound] at heq
+    exact heq
+  have iwNonzero : iw ≠ 0#u64 := by
+    intro heq
+    rw [heq, IpEffect.identificationWake] at iwVal
+    change 0 = _ at iwVal
+    split at iwVal <;> scalar_tac
+  let lower : U64 := if lw < iw then lw else iw
+  have lowerVal : lower.val = min lw.val iw.val := by
+    dsimp only [lower]
+    split <;> scalar_tac
+  have hlower : Stack.lower_wake s' = ok lower := by
+    rw [StackEffect.lower_wake_eq, hlw, Std.bind_ok, iwRun]
+    simp only [Std.bind_ok, iwNonzero, ↓reduceIte]
+    dsimp only [lower]
+    split <;> rfl
+  have lowerMinMax : (if lower < core.num.U64.MAX then ok lower else ok core.num.U64.MAX) =
+      (ok lower : Result U64) := by
+    by_cases hlt : lower < core.num.U64.MAX
     · simp [hlt]
-    · have hle := u64_le_max lw
-      have hmax : lw = core.num.U64.MAX := UScalar.eq_of_val_eq (by
-        have hnot : ¬ (lw.val < core.num.U64.MAX.val) := hlt
+    · have hle := u64_le_max lower
+      have hmax : lower = core.num.U64.MAX := UScalar.eq_of_val_eq (by
+        have hnot : ¬ (lower.val < core.num.U64.MAX.val) := hlt
         omega)
       simp [hmax]
-  have hlower : Stack.lower_wake s' = ok lw := by
-    rw [StackEffect.lower_wake_eq]
-    rw [hlw]
-    simp only [Std.bind_ok]
-    rw [hiw]
-    have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
-    simp only [hmax_ne0, ↓reduceIte, Std.bind_ok]
-    exact hlw_min_max
   have hparams :
       Link.Nd.Host.Variables.parameters
         ⟨s'.link.nd.link_mtu.val, s'.link.nd.cur_hop_limit.val,
@@ -679,14 +665,21 @@ theorem drain_link_up_quiescent_rfc (s : Stack R MB)
   rw [StackEffect.next_poll_ms_eq, StackEffect.clamped_now_eq] at hnext
   have hnot_self : ¬ (s'.last_now < s'.last_now) := by scalar_tac
   simp only [hnot_self, ↓reduceIte, Std.bind_ok, hlower] at hnext
-  rw [hlw_min_max] at hnext
+  rw [lowerMinMax] at hnext
   simp only [Std.bind_ok] at hnext
-  by_cases hmax : lw = core.num.U64.MAX
+  change s'.last_now.val < w.val ↔
+    s'.last_now.val < IpEffect.identificationWake s.ip.host.ident4_wake
+  rw [← iwVal]
+  by_cases hmax : lower = core.num.U64.MAX
   · simp [hmax] at hnext
-  · have hnotlt : ¬ (lw < s'.last_now) := by scalar_tac
-    simp only [hmax, hnotlt, ↓reduceIte, ok.injEq, Option.some.injEq] at hnext
-    rw [← hnext]
-    exact hlw_gt
+  · by_cases elapsed : lower < s'.last_now
+    · simp only [hmax, elapsed, ↓reduceIte, ok.injEq, Option.some.injEq] at hnext
+      have early : lower.val < s'.last_now.val := elapsed
+      rw [← hnext]
+      omega
+    · simp only [hmax, elapsed, ↓reduceIte, ok.injEq, Option.some.injEq] at hnext
+      rw [← hnext]
+      omega
 
 end StackDifftest
 

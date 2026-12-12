@@ -117,8 +117,8 @@ theorem icmp_reading_explicit_path_feedback
     (flight : (tcpErroredOf e).seqInFlight a pre = true)
     (nonzero : v6 = false → mtu.val ≠ 0) :
     (tcpErroredOf e).pathMtuFeedback a pre current =
-      if (if v6 then 1280 else 68) ≤ mtu.val ∧ mtu.val - (if v6 then 40 else 20) < current then
-        some (.explicit (mtu.val - (if v6 then 40 else 20)))
+      if (if v6 then 1280 else 68) ≤ mtu.val ∧ flooredLimit (mtu.val - (if v6 then 40 else 20)) < current then
+        some (.explicit (flooredLimit (mtu.val - (if v6 then 40 else 20))))
       else none := by
   have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
     obtain ⟨header, packet⟩ := bounds
@@ -140,7 +140,7 @@ theorem icmp_reading_explicit_path_feedback
   · have kindEq : (tcpErroredOf e).type = 2 := nativeType.symm.trans kind
     have versionEq := version.symm
     have wireEq : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := wire.symm
-    by_cases supported : 1280 ≤ mtu.val <;> by_cases lowers : mtu.val - 40 < current <;>
+    by_cases supported : 1280 ≤ mtu.val <;> by_cases lowers : flooredLimit (mtu.val - 40) < current <;>
       simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, wireEq,
         guard, Option.bind, supported, lowers]
   · have kindEq : (tcpErroredOf e).type = 3 := nativeType.symm.trans kind
@@ -148,7 +148,7 @@ theorem icmp_reading_explicit_path_feedback
     have versionEq := version.symm
     have wireEq : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := wire.symm
     have positive := nonzero rfl
-    by_cases supported : 68 ≤ mtu.val <;> by_cases lowers : mtu.val - 20 < current <;>
+    by_cases supported : 68 ≤ mtu.val <;> by_cases lowers : flooredLimit (mtu.val - 20) < current <;>
       simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, codeEq,
         wireEq, guard, Option.bind, positive, supported, lowers]
 
@@ -164,10 +164,10 @@ theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight a (proj tr) = true)
     (floor : (if v6 then 1280 else 68) ≤ mtu.val)
-    (decrease : mtu.val - (if v6 then 40 else 20) <
+    (decrease : flooredLimit (mtu.val - (if v6 then 40 else 20)) <
       pathLimit (cfg.pathVersion (if v6 then .v6 else .v4)) (proj tr)) :
     IcmpPathMtuOk cfg a
-      (tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (mtu.val - (if v6 then 40 else 20)))]) := by
+      (tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t (flooredLimit (mtu.val - (if v6 then 40 else 20))))]) := by
   have nonzero : v6 = false → mtu.val ≠ 0 := by
     intro ipv4
     simp [ipv4] at floor
@@ -318,14 +318,14 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight a (proj tr) = true)
     (floor : (if v6 then 1280 else 68) ≤ mtu.val)
-    (decrease : mtu.val - (if v6 then 40 else 20) <
+    (decrease : flooredLimit (mtu.val - (if v6 then 40 else 20)) <
       pathLimit ((cfgOf secret).pathVersion net.version) (proj tr))
     (live : ended (proj tr) = false)
     (reset : awaitingRstClose (proj tr) = false)
     (abort : pendingAbort a (proj tr) = false)
     (fin : lastAck a (proj tr) = true → ourFinAcked a (proj tr) = false)
     (tw : timeWait a (proj tr) = true → t < twAnchor a (proj tr) + 2 * mslMs) :
-    let limit := mtu.val - (if v6 then 40 else 20)
+    let limit := flooredLimit (mtu.val - (if v6 then 40 else 20))
     let after := tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t limit)]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a after reopened staleOffer handedOff cookie ∧
       NoPendingEndpointObligations cfg a after reopened (cookie := cookie) := by
@@ -333,14 +333,15 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
   have valid := before.2.2.2.2.1
   have maxLimit := (pathLimit_le_initial ((cfgOf secret).pathVersion net.version) (proj tr)).trans
     valid.2.2.2.2.2.1
-  have minLimit : fixedHeaderLen ≤ mtu.val - (if v6 then 40 else 20) := by
+  have minLimit : fixedHeaderLen ≤ flooredLimit (mtu.val - (if v6 then 40 else 20)) := by
+    unfold flooredLimit minPathMtu4
     cases v6 <;> simp only [Bool.false_eq_true, ↓reduceIte, fixedHeaderLen] at floor ⊢ <;> omega
   have next := pathMtuReduced_eventOk net (cfgOf secret) a (proj tr) t
-    (mtu.val - (if v6 then 40 else 20))
+    (flooredLimit (mtu.val - (if v6 then 40 else 20)))
     (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid) live reset abort fin tw
     ⟨minLimit, (Nat.le_of_lt decrease).trans maxLimit⟩
   have wire := validTraceUntimed_append_icmp_path_reduction t
-    (mtu.val - (if v6 then 40 else 20)) (tcpErroredOf e) valid
+    (flooredLimit (mtu.val - (if v6 then 40 else 20))) (tcpErroredOf e) valid
     (TcpLayerTopHandshakeReclaim.entry_time_le_of_proj time) next
   have path := icmpPathMtuOk_append_explicit_reading before.icmp_path_mtu
     t e msg v6 mtu message bounds reading version protocol flight floor (by rwa [← network])
@@ -381,7 +382,7 @@ theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (
 theorem icmpPathMtuFeedback_ipv6_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
     (ipv6 : ie.ipv6 = true)
-    (reject : be32At ie.control.bytes 4 < 1280 ∨ limit ≤ be32At ie.control.bytes 4 - 40) :
+    (reject : be32At ie.control.bytes 4 < 1280 ∨ limit ≤ flooredLimit (be32At ie.control.bytes 4 - 40)) :
     ie.pathMtuFeedback a pre limit = none := by
   rcases reject with small | unchanged
   · simp [IcmpError.pathMtuFeedback, ipv6, Nat.not_le.mpr small, guard, Option.bind]
@@ -393,7 +394,7 @@ theorem icmpPathMtuFeedback_ipv6_none {M : Type} (ie : IcmpError M)
 theorem icmpPathMtuFeedback_ipv4_explicit_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
     (ipv4 : ie.ipv6 = false) (nonzero : be16At ie.control.bytes 6 ≠ 0)
-    (reject : be16At ie.control.bytes 6 < 68 ∨ limit ≤ be16At ie.control.bytes 6 - 20) :
+    (reject : be16At ie.control.bytes 6 < 68 ∨ limit ≤ flooredLimit (be16At ie.control.bytes 6 - 20)) :
     ie.pathMtuFeedback a pre limit = none := by
   rcases reject with small | unchanged
   · simp [IcmpError.pathMtuFeedback, ipv4, nonzero, Nat.not_le.mpr small, guard, Option.bind]
@@ -405,7 +406,8 @@ theorem icmpPathMtuFeedback_ipv4_explicit_none {M : Type} (ie : IcmpError M)
 theorem icmpPathMtuFeedback_ipv4_legacy_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
     (ipv4 : ie.ipv6 = false) (zero : be16At ie.control.bytes 6 = 0)
-    (reject : ie.originalHeader.length < 4 ∨ be16At ie.originalHeader 2 = 0 ∨ limit ≤ 48) :
+    (reject : ie.originalHeader.length < 4 ∨ be16At ie.originalHeader 2 = 0 ∨
+      limit ≤ minPathMtu4 - 20) :
     ie.pathMtuFeedback a pre limit = none := by
   rcases reject with short | empty | floor
   · simp [IcmpError.pathMtuFeedback, ipv4, zero, Nat.not_le.mpr short, guard, Option.bind]

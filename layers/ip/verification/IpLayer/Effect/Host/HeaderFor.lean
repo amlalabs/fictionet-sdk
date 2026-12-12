@@ -66,14 +66,13 @@ inductive Route4 (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (refused : first = 0#u32 ∨ first = 127#u32) :
       Route4 host send top source destination (.Never .Arguments)
   /-- The header toward the next hop. -/
-  | routed {first most : U32} {hop : Option U32} {address : Option fictionet_core.addresses.Address}
+  | routed {first : U32} {hop : Option U32} {address : Option fictionet_core.addresses.Address}
       {r : Answer}
       (destinationTop : destination >>> 24#i32 = ok first)
       (notZero : first ≠ 0#u32) (notLoopback : first ≠ 127#u32)
       (found : Hop4 mem host top source destination send.tos hop)
       (made : Address4 hop address)
-      (limit : Host.payload_max4 mem host destination = ok most)
-      (header : header_to send v4.HEADER most address = ok r) :
+      (header : Host.header4 mem host send source destination address = ok r) :
       Route4 host send top source destination r
 
 /-- What `Host.header_for mem host send` answers. -/
@@ -119,7 +118,7 @@ inductive HeaderForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (sourceTop : core.num.U32.from_be_bytes s >>> 24#i32 = ok top) (assigned : top ≠ 0#u32)
       (holds : Host.holds4 mem host (core.num.U32.from_be_bytes s) = ok false)
       (ours : v4.Host.any_ip_ours4 mem host (core.num.U32.from_be_bytes s) = ok true)
-      (header : Host.header_any_ip4 mem host send (core.num.U32.from_be_bytes d) = ok r) :
+      (header : Host.header_any_ip4 mem host send (core.num.U32.from_be_bytes s) (core.num.U32.from_be_bytes d) = ok r) :
       HeaderForRun host send r
   /-- Any other source: refused. -/
   | unowned {d s : Std.Array U8 4#usize} {top : U32}
@@ -161,8 +160,7 @@ local macro "route4_to_run" : tactic => `(tactic| (
     have notLoopback : first ≠ 127#u32 := fun e => allowed (by simp only [e, decide_true, Bool.or_true])
     obtain ⟨⟨cache, hop⟩, found, afterHop⟩ := CodecMeaning.bind_eq_ok run
     try simp only [uncurry_apply_pair] at afterHop
-    obtain ⟨address, addressed, afterAddress⟩ := CodecMeaning.bind_eq_ok afterHop
-    obtain ⟨most, limit, header⟩ := CodecMeaning.bind_eq_ok afterAddress
+    obtain ⟨address, addressed, header⟩ := CodecMeaning.bind_eq_ok afterHop
     have made : Address4 hop address := by
       cases hop with
       | none =>
@@ -179,8 +177,7 @@ local macro "route4_to_run" : tactic => `(tactic| (
     | (obtain ⟨hop1, route, found⟩ := CodecMeaning.bind_eq_ok found
        simp only [ok.injEq, Prod.mk.injEq] at found
        obtain ⟨rfl, rfl⟩ := found
-       have limit : Host.payload_max4 mem host _ = ok _ := limit
-       exact .routed destinationTop notZero notLoopback (.lookup (.inl zero) route) made limit header)
+       exact .routed destinationTop notZero notLoopback (.lookup (.inl zero) route) made header)
     | (rcases last : host.last4 with ⟨lastDestination, lastHop⟩
        rw [last] at found
        simp only [uncurry_apply_pair] at found
@@ -188,13 +185,12 @@ local macro "route4_to_run" : tactic => `(tactic| (
        simp only [ok.injEq, Prod.mk.injEq] at found
        obtain ⟨kept, rfl⟩ := found
        subst kept
-       rw [← last] at limit
-       have limit : Host.payload_max4 mem host _ = ok _ := limit
+       rw [← last] at header
        cases lastHop with
        | none =>
          dsimp only at picked
          exact .routed destinationTop notZero notLoopback
-           (.lookup (.inr (by simp only [cachedHop4, last])) picked) made limit header
+           (.lookup (.inr (by simp only [cachedHop4, last])) picked) made header
        | some nextHop =>
          dsimp only at picked
          split at picked
@@ -202,10 +198,10 @@ local macro "route4_to_run" : tactic => `(tactic| (
            simp only [ok.injEq] at picked
            subst picked
            exact .routed destinationTop notZero notLoopback
-             (.cached assigned (by simp only [cachedHop4, last, hit, ↓reduceIte])) made limit header
+             (.cached assigned (by simp only [cachedHop4, last, hit, ↓reduceIte])) made header
          next miss =>
            exact .routed destinationTop notZero notLoopback
-             (.lookup (.inr (by simp only [cachedHop4, last, miss, ↓reduceIte])) picked) made limit header)))
+             (.lookup (.inr (by simp only [cachedHop4, last, miss, ↓reduceIte])) picked) made header)))
 
 theorem header_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     {send : fictionet_interface_datagrams.IpSend U32 Unit} {r : Answer}
@@ -299,12 +295,10 @@ local macro "tail4_of_run" : tactic => `(tactic| (
   cases made with
   | none =>
     simp only [bind_ok]
-    erw [limit]
-    simp only [bind_ok, header]
+    exact header
   | some made =>
     simp only [made, bind_ok]
-    erw [limit]
-    simp only [bind_ok, header]))
+    exact header))
 
 set_option hygiene false in
 /-- The IPv4 tail, written back into the translation. -/
@@ -314,7 +308,7 @@ local macro "route4_of_run" : tactic => `(tactic| (
     have cond : (decide (first = 0#u32) || decide (first = 127#u32)) = true := by
       simpa only [Bool.or_eq_true, decide_eq_true_eq] using refused
     simp only [destinationTop, bind_ok, cond, ↓reduceIte]
-  | @routed first _ _ _ _ destinationTop notZero notLoopback found made limit header =>
+  | @routed first _ _ _ destinationTop notZero notLoopback found made header =>
     have cond : (decide (first = 0#u32) || decide (first = 127#u32)) = false := by
       simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not]
       exact ⟨notZero, notLoopback⟩
@@ -358,8 +352,7 @@ local macro "route4_of_run" : tactic => `(tactic| (
              cases made with
              | some made =>
                simp only [made, bind_ok]
-               erw [limit]
-               simp only [bind_ok, header]
+               exact header
            · simp only [reduceCtorEq] at cache)))
 
 set_option hygiene false in

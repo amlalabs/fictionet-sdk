@@ -257,6 +257,26 @@ structure TransportError (Message : Type) where
   quoted : List UInt8
   message : Message
 
+/-- The IPv4 Don't Fragment policy requested by a transport. -/
+inductive DfMode where
+  | Dont
+  | Want
+  | Do
+  deriving DecidableEq, Repr
+
+namespace DfMode
+
+/-- The mapping for transport APIs that take an explicit DF flag. -/
+def ofBool (df : Bool) : DfMode :=
+  if df then .Do else .Dont
+
+/-- The requested DF bit before applying an IPv4 path lock. -/
+def requestsDf : DfMode → Bool
+  | .Dont => false
+  | .Want | .Do => true
+
+end DfMode
+
 /-- A transport's SEND request; IP owns source validation, fragmentation,
 path limits and refusal. -/
 structure IpSend where
@@ -266,7 +286,7 @@ structure IpSend where
   protocol : Nat
   tos : Nat
   hopLimit : Option Nat
-  dontFragment : Bool
+  dfMode : DfMode
   options : List UInt8
   payload : List UInt8
   /-- Receiver assurance under RFC 1191 section 3 or RFC 8200 section 5;
@@ -278,6 +298,10 @@ structure IpSend where
   /-- Whether the link layer will send this datagram to a link-layer broadcast
   address (RFC 1122 3.3.6). -/
   toLinkBroadcast : Bool := false
+
+/-- Whether the transport requested a nonfragmenting send before IP applies an
+IPv4 path lock. -/
+def IpSend.dontFragment (req : IpSend) : Bool := req.dfMode.requestsDf
 
 /-- The datagram-facing IP metadata, independent of UDP validation. -/
 structure Datagram (Address Octet : Type) (Specific : Type := Address) where

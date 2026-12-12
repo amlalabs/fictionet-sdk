@@ -1244,7 +1244,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                           · exact ⟨c0, hmem0, hs0.1, hlt⟩
                 obtain ⟨nb, hnb_mem, hnb_nz, hrank_lt⟩ := hnonrtr
                 obtain ⟨hnf, hwn, _⟩ := hq_s1 hhat1 nb hnb_mem hnb_nz
-                have hcl_ge2 : 2 ≤ (LinkEffect.claimMostValue (apply6ClaimVal s1 addr .Multicast)).val := by
+                have hcl_ge1 : 1 ≤ (LinkEffect.claimMostValue (apply6ClaimVal s1 addr .Multicast)).val := by
                   unfold apply6ClaimVal; split <;> simp [LinkEffect.claimMostValue]
                 have hrc_reach : nb.entry.reach = .Reachable := by
                   have hnot_act : ∀ h : nb.entry.reach = .Incomplete ∨ nb.entry.reach = .Delay ∨ nb.entry.reach = .Probe, False := by

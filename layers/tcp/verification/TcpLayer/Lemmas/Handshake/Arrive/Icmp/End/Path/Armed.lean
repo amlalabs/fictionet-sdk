@@ -33,8 +33,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The facts of a synchronized row that a reduction arming the retry reads:
-the path budget is above the headers, the send MSS with its options fits the
-learned path, the options are those the log agreed, a sent FIN lies below
+the send MSS with its options fits the learned path, the options are those the log agreed, a sent FIN lies below
 SND.MAX, and the learned path is cut below the configured path. -/
 theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row reduced : conn.Conn Bf Rn}
@@ -45,23 +44,20 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (pathCong : RowPathCong row inc) (four : HasFourTuple row.state)
     (live : row.state ≠ .TimeWait)
-    (path : icmp.Conn.path_mtu
+    (_path : icmp.Conn.path_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu total ihl = ok reduced)
     (written : PathMtuWrite row reduced room (rowIpHeader row) (rowOptions row))
     (arms : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una) :
-    (rowIpHeader row + 20 + rowOptions row ≤ room ∧
-      row.agreed.send_mss.val + rowOptions row ≤ row.send_cold.path_mss.val ∧
+    (row.agreed.send_mss.val + rowOptions row ≤ row.send_cold.path_mss.val ∧
       rowOptions row = (if inc.agreed.tsOk then 12 else 0) ∧
       ∀ at' : U64, row.send.fin = .Sent at' → at'.val < row.send.max.val) ∧
     (∀ (rb : Usize) (key' : Std.Array U8 32#usize),
       min reduced.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen) <
         min row.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen)) := by
-  have cmssPos := TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos _ _ _ _ pathCong four live
-    mtu total ihl path
-  obtain ⟨pmss, smss, cmss, owes, pathRead, sendRead, congRead, _, _, _, _, _, _, shape⟩ :=
+  obtain ⟨pmss, smss, _, _, pathRead, sendRead, _, _, _, _, _, _, _, shape⟩ :=
     written
   have lowered : smss.val < row.agreed.send_mss.val := by
     have lower := arms.1
@@ -71,7 +67,6 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have sync := arms.2
     rw [shape] at sync
     exact sync
-  have reducedMss : reduced.congestion.mss = cmss := by rw [shape]
   have wf := (hRows.slot_wf at_ row hslot).connected four
   have unaMax : row.send.una.val ≤ row.send.max.val :=
     Nat.le_trans wf.una_le_next wf.next_le_max
@@ -130,20 +125,10 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       omega
     · have fit := mssPath far
       omega
-  have budget : room - rowIpHeader row - 20 - rowOptions row < row.agreed.send_mss.val := by
+  have budget : max (room - rowIpHeader row - 20) 512 - rowOptions row < row.agreed.send_mss.val := by
     rw [sendRead] at lowered
     omega
-  have cmssCut : cmss.val < row.congestion.mss.val := by
-    rw [congRead]
-    omega
-  have positive : 0 < cmss.val := by
-    have pos := cmssPos (by rw [reducedMss]; exact cmssCut)
-    rw [reducedMss] at pos
-    exact pos
-  have fits : rowIpHeader row + 20 + rowOptions row ≤ room := by
-    rw [congRead] at positive
-    omega
-  refine ⟨⟨fits, oldFit, optionsRead, ?_⟩, ?_⟩
+  refine ⟨⟨oldFit, optionsRead, ?_⟩, ?_⟩
   · intro at' finSent
     by_cases acknowledged : at'.val < row.send.una.val
     · omega

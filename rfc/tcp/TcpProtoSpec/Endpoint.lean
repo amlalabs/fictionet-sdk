@@ -283,25 +283,24 @@ report can only lower the current transport limit; its limit is taken no
 lower than `flooredLimit` (532; an IPv6 one is always higher), and counts only
 when that still lowers the limit. Legacy zero reports do not select a search
 algorithm (RFC 1191 §§3, 5, 6.4), and count only while the limit is above
-that floor (rfc/tcp/DEVIATIONS.md, "Send MSS floor of 48"). -/
+that floor (see `rfc/tcp/DEVIATIONS.md` under Send MSS floor of 48). -/
 def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
     (a : Agreed) (p : List Event) (currentLimit : Nat) : Option PathMtuFeedback := do
   guard (e.protocol == 6 && decide (8 ≤ e.control.bytes.length) && e.seqInFlight a p)
+  let explicitFeedback := fun limit => do
+    guard (decide (limit < currentLimit))
+    pure (PathMtuFeedback.explicit limit)
   if e.ipv6 then
     guard (e.type == 2)
     let mtu := be32At e.control.bytes 4
     guard (decide (1280 ≤ mtu))
-    let limit := flooredLimit (mtu - 40)
-    guard (decide (limit < currentLimit))
-    pure (.explicit limit)
+    explicitFeedback (flooredLimit (mtu - 40))
   else
     guard (e.type == 3 && e.code == 4)
     let mtu := be16At e.control.bytes 6
     if mtu ≠ 0 then
       guard (decide (68 ≤ mtu))
-      let limit := flooredLimit (mtu - 20)
-      guard (decide (limit < currentLimit))
-      pure (.explicit limit)
+      explicitFeedback (flooredLimit (mtu - 20))
     else
       let h := e.originalHeader
       guard (decide (4 ≤ h.length))

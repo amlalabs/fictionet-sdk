@@ -1,38 +1,35 @@
 /-! # Rounds left in a turn over the rows
 
-`Tcp.choose_len_loop0` and `Tcp.choose_len_loop1` start at row `start` and
-walk the rows in a ring, `at` to `at + 1`, `count - 1` back to `0`, until they
-come back to `start`. From row `at` that is `chooseRounds count start at`
-rounds: all `count` of them from `start` itself, fewer from any other row. -/
+The scan walks to its active limit. If that limit is above the starting
+row, the remaining work also includes the rows before the starting row. -/
 
 namespace fictionet_layer_tcp.Counted
 
-/-- The rounds a ring walk over `count` rows has left from row `at`, to come
-back to row `start`. -/
-def chooseRounds (count start «at» : Nat) : Nat :=
-  if start ≤ «at» then count - («at» - start) else start - «at»
+/-- Rows left from the cursor through the initial span and any wrapped span. -/
+def chooseRounds (limit start cursor : Nat) : Nat :=
+  limit - cursor + if start < limit then start else 0
 
-theorem chooseRounds_le {count start «at» : Nat} (hat : «at» < count) (hstart : start < count) :
-    chooseRounds count start «at» ≤ count := by
-  unfold chooseRounds; split <;> omega
+theorem chooseRounds_le {limit start cursor : Nat} (hstart : start ≤ cursor) :
+    chooseRounds limit start cursor ≤ limit := by
+  unfold chooseRounds
+  split <;> omega
 
-theorem chooseRounds_pos {count start «at» : Nat} (hat : «at» < count) :
-    1 ≤ chooseRounds count start «at» := by
-  unfold chooseRounds; split <;> omega
+theorem chooseRounds_pos {limit start cursor : Nat} (hcursor : cursor < limit) :
+    1 ≤ chooseRounds limit start cursor := by
+  unfold chooseRounds
+  omega
 
-theorem chooseRounds_start {count start : Nat} : chooseRounds count start start = count := by
-  unfold chooseRounds; simp
+/-- Crossing the first limit leaves the rows before the starting row. -/
+theorem chooseRounds_wrap {limit start cursor : Nat}
+    (hstart : start < limit) (hwrap : cursor + 1 = limit) :
+    chooseRounds start start 0 + 1 = chooseRounds limit start cursor := by
+  simp [chooseRounds, hstart]
+  omega
 
-/-- From the last row the walk goes on at row `0`, one round fewer. -/
-theorem chooseRounds_wrap {count start «at» : Nat} (hstart : start < count)
-    (hlast : «at» + 1 = count) (hne : start ≠ 0) :
-    chooseRounds count start 0 + 1 = chooseRounds count start «at» := by
-  unfold chooseRounds; split <;> split <;> omega
-
-/-- From any other row the walk goes on at `at + 1`, one round fewer. -/
-theorem chooseRounds_next {count start «at» : Nat} (hne : «at» + 1 ≠ start)
-    (hat : «at» < count) :
-    chooseRounds count start («at» + 1) + 1 = chooseRounds count start «at» := by
-  unfold chooseRounds; split <;> split <;> omega
+/-- Advancing inside the active span removes one remaining row. -/
+theorem chooseRounds_next {limit start cursor : Nat} (hcursor : cursor < limit) :
+    chooseRounds limit start (cursor + 1) + 1 = chooseRounds limit start cursor := by
+  unfold chooseRounds
+  omega
 
 end fictionet_layer_tcp.Counted

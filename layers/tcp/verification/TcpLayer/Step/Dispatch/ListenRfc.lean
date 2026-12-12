@@ -158,7 +158,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]
   obtain ⟨mss, ws, stamps, permitted, sackLength, sack⟩ := optionsRead
   have hrep : TcpSegmentRfc.Rep d.options arr.segment.options := ⟨mss, ws, stamps, permitted, sackLength, sack⟩
-  obtain ⟨hmss, hts⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
+  obtain ⟨_, _⟩ := decoded_mss_ts d arr.segment len sg hrep hsg
   simp only [TcpEffect.listen_eq] at h
   rw [has_rst, bind_ok, ← hf] at h
   refine ⟨?_, ?_, ?_, ?_⟩
@@ -197,19 +197,7 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
       obtain ⟨r0, hr0, h⟩ := bind_ok_inv h
       obtain ⟨e1, -⟩ := Prod.mk.inj (ok_inj h)
       refine ⟨by rw [hr0, e1], fun r hok => ⟨hdisc, group, hr, Or.inr ⟨hs, Or.inr hfin, ?_⟩, hok⟩⟩
-      obtain ⟨m, hm, hmv⟩ := accept_syn_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc hzero
-      unfold TcpProtoSpec.noSendRoom
-      refine List.any_eq_true.mpr ⟨m.val, hmss m hm, decide_eq_true ?_⟩
-      unfold TcpProtoSpec.synHdrSize TcpProtoSpec.tsUsedWith
-      rcases hmv with h0 | ⟨h12, hoff, hst⟩
-      · split <;> omega
-      · have hne := hts hst
-        have hemp : arr.segment.tsValues.isEmpty = false := by
-          cases hl : arr.segment.tsValues with
-          | nil => exact absurd hl hne
-          | cons _ _ => rfl
-        change row.settings.offer_timestamps = true at hoff
-        rw [hemp, hoff]; simp only [Bool.not_false, Bool.and_self, ↓reduceIte]; omega
+      exact absurd hzero (accept_syn_ne_zero iR iM eR eM _ _ _ _ _ _ _ _ hacc)
     · left
       obtain ⟨e1, e2⟩ := Prod.mk.inj (ok_inj h)
       have hst : row1.state = .SynReceived := by

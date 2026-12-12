@@ -281,11 +281,15 @@ theorem PathMtuWindow.scaled_le_of_sent {B E : Type} {row : conn.Conn B E} {mss 
     · rw [w.kept fun h => h.2.elim sent acked]; exact scaledLe
   · rw [w.kept fun h => lowered h.1]; exact scaledLe
 
+/-- The native write of a path MTU `room` (IP header `ip`, `options` on
+every segment): the path MSS lowered to what the MTU leaves, no lower than
+what 552 leaves (512, Linux `net.ipv4.route.min_pmtu`), the send MSS and
+SMSS to that less the options. -/
 def PathMtuWrite {B E : Type} (row after : conn.Conn B E) (room ip options : Nat) : Prop :=
   ∃ pmss smss cmss : U64, ∃ owes : Bool,
-    pmss.val = min row.send_cold.path_mss.val (room - ip - 20) ∧
-    smss.val = min row.agreed.send_mss.val (room - ip - 20 - options) ∧
-    cmss.val = min row.congestion.mss.val (room - ip - 20 - options) ∧
+    pmss.val = min row.send_cold.path_mss.val (max (room - ip - 20) 512) ∧
+    smss.val = min row.agreed.send_mss.val (max (room - ip - 20) 512 - options) ∧
+    cmss.val = min row.congestion.mss.val (max (room - ip - 20) 512 - options) ∧
     smss.val ≤ row.agreed.send_mss.val ∧
     cmss.val ≤ row.congestion.mss.val ∧
     (row.agreed.send_mss.val ≤ row.congestion.mss.val → smss.val ≤ cmss.val) ∧
@@ -306,26 +310,28 @@ structure PathMtuRepairBudget {B E : Type} (row : conn.Conn B E) (limit options 
 
 theorem PathMtuWrite.repair_budget {B E : Type} {row after : conn.Conn B E} {room ip options : Nat}
     (write : PathMtuWrite row after room ip options)
-    (fits : ip + 20 + options ≤ room)
+    (smallOptions : options ≤ 48)
     (oldFit : row.agreed.send_mss.val + options ≤ row.send_cold.path_mss.val)
     (lowers : after.agreed.send_mss.val < row.agreed.send_mss.val) :
-    PathMtuRepairBudget after (room - ip) options := by
+    PathMtuRepairBudget after (flooredLimit (room - ip)) options := by
   obtain ⟨pathMss, sendMss, _, _, pathRead, sendRead, _, _, _, _, _, _, _, shape⟩ := write
-  have smaller : room - ip - 20 - options < row.agreed.send_mss.val := by
+  have smaller : max (room - ip - 20) 512 - options < row.agreed.send_mss.val := by
     rw [shape] at lowers
     change sendMss.val < row.agreed.send_mss.val at lowers
     rw [sendRead] at lowers
     omega
-  have pathSmaller : room - ip - 20 ≤ row.send_cold.path_mss.val := by omega
-  have sendBudget : sendMss.val = room - ip - 20 - options :=
+  have pathSmaller : max (room - ip - 20) 512 ≤ row.send_cold.path_mss.val := by omega
+  have sendBudget : sendMss.val = max (room - ip - 20) 512 - options :=
     sendRead.trans (Nat.min_eq_right smaller.le)
-  have finBudget : pathMss.val = room - ip - 20 :=
+  have finBudget : pathMss.val = max (room - ip - 20) 512 :=
     pathRead.trans (Nat.min_eq_right pathSmaller)
   rw [shape]
   constructor
-  · change sendMss.val + 20 + options = room - ip
+  · change sendMss.val + 20 + options = flooredLimit (room - ip)
+    unfold flooredLimit minPathMtu4
     omega
-  · change pathMss.val + 20 = room - ip
+  · change pathMss.val + 20 = flooredLimit (room - ip)
+    unfold flooredLimit minPathMtu4
     omega
 
 /-- Reducing the path budget does not change the packet history or send cursors. -/
@@ -462,11 +468,12 @@ theorem PathMtuWrite.congestion_le_smssCap {B E M : Type} {row after : conn.Conn
     (optionBytes : options = if tsOkNow a (proj tr) then 12 else 0)
     (route : routeOptionFloor net tr = 0) :
     after.congestion.mss.val ≤
-      smssCap cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t (room - ip))]) := by
+      smssCap cfg net a (tr ++ [.icmp t ie, .wire (.pathMtuReduced t (flooredLimit (room - ip)))]) := by
   obtain ⟨_, _, cmss, _, _, _, readMss, _, _, _, _, _, _, shape⟩ := write
   rw [smssCap_append_icmp_path_reduction, shape]
   change cmss.val ≤ _
   rw [readMss, optionBytes, route, Nat.sub_zero, fixedHeaderLen]
+  unfold flooredLimit minPathMtu4
   omega
 
 end TcpLayerTopHandshakeIcmpSpecs

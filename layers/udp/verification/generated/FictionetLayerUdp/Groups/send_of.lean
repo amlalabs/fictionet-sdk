@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.IpSend
+public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.length
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.SourceCheck
@@ -32,7 +32,7 @@ def send_of
   Result (fictionet_interface_datagrams.IpSend Std.U32 Unit)
   := do
   match entry with
-  | Entry.Outbound _ _ tos hop_limit dont_fragment =>
+  | Entry.Outbound _ _ tos hop_limit df_mode =>
     let i ← fictionet_interface_datagrams.length len
     ok
       {
@@ -41,7 +41,7 @@ def send_of
         protocol := PROTOCOL,
         tos,
         hop_limit,
-        dont_fragment,
+        df_mode,
         options := (),
         payload := i,
         receiver_limit := none,
@@ -56,7 +56,7 @@ def send_of
         protocol := PROTOCOL,
         tos := 0#u8,
         hop_limit := none,
-        dont_fragment := false,
+        df_mode := fictionet_interface_datagrams.DfMode.Want,
         options := (),
         payload := i,
         receiver_limit := none,

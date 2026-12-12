@@ -202,7 +202,7 @@ theorem take_general_write_open_row
   have notSynSent : c.incarnation.state ≠ .SynSent := by
     rw [nativeState]
     exact conn.State.noConfusion
-  have listenerGate : Tcp.listen_syn_would_owe_reset mem { s with
+  have listenerGate : TcpEffect.synResetWithoutDevice mem { s with
         clock := c.now
         rows := rows2
         reports_owed := s.reports_owed || c.reports.pending

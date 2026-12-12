@@ -6,6 +6,7 @@ import IpLayer.Step.V4.Arrive
 import IpLayer.Step.V6.Arrive
 import IpLayer.Top.Rfc.HeldThenV6Entries
 import IpLayer.Step.NoHangs.Burst
+import IpLayer.Step.NoHangs.Prepare
 
 /-! # Progress of the IP layer against `rfc/ip` (`Whole.whole`)
 
@@ -75,10 +76,7 @@ theorem ip_progress_aux
     have hinv6 := hrq.v6_entries
     obtain ⟨_, ag, ds, es, hp⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
-    have hww_wt := hp.want_weight
-    have hact := hp.active_eq
-    have hlen := hp.owed_len_le
-    unfold ipRank; omega
+    exact hp.rank_le
   · -- (3) finite wake `w ≠ U64.max` with `r.clock l now < U64.max / 2`
     intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
@@ -141,9 +139,11 @@ theorem ip_progress_aux
     have hw0_ok := hwk.wake_eq
     have hw0_min := hwk.min_eq
     rw [hwake, Result.ok.injEq] at hw0_ok; subst hw0_ok
+    have hid_gt := hp.id_wake_gt hclk_lt_m1 le_rfl
+    rw [← hclk] at hid_gt
     have hw_gt : r.clock l now < w.val := by
       by_cases hq1_nil : q1.owed = []
-      · rw [hw0_min hq1_nil]; exact Nat.lt_min.mpr ⟨hww1_lt, hearl1_lt⟩
+      · rw [hw0_min hq1_nil]; omega
       · have hd := hdef_clock hq1_nil
         have hlive : IpEffect.DeferredLive s' := by
           refine ⟨by omega, by omega⟩
@@ -151,7 +151,7 @@ theorem ip_progress_aux
         rw [hwk.effect.deferred hlen0 hlive]
         have hnext : r.clock l now < IpEffect.deferredNext s' := by
           unfold IpEffect.deferredNext; split_ifs <;> omega
-        exact Nat.lt_min.mpr ⟨Nat.lt_min.mpr ⟨hnext, hearl1_lt⟩, hww1_lt⟩
+        omega
     have hmax_w : max (min w.val (U64.max - 1)) s'.host.now.val = w.val := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
@@ -185,6 +185,7 @@ theorem ip_progress_aux
           exact h60k
       omega
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s' q1 w hinv1 hinv6_1 (hinv1.unfinished hrun1)
+    have hid3 := P.post.id_weight_le
     have hww3_wt := P.post.want_weight
     have hww3_clr := P.post.want_clear
     have hact3 := P.post.active_eq
@@ -197,6 +198,21 @@ theorem ip_progress_aux
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
     by_cases hq1_nil : q1.owed = []
     · have hs'_len0 : s'.host.icmp.len.val = 0 := hlen1_iff.mp hq1_nil
+      by_cases due : IpEffect.identificationWake s'.host.ident4_wake ≤ w.val
+      · have bound := hinv1.ident4Deadline
+        have mdlBound : (hostOf c e4 e6 g4 g6).mdl ≤ U64.max / 2 := by
+          change max 120000 (max 1 c.reassembly_timeout_ms.val) ≤ U64.max / 2
+          have : 120000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
+          omega
+        have raw : s'.host.ident4_wake.val < U64.max := by omega
+        have real : identificationDue s'.host (callNow w) := by
+          unfold identificationDue
+          rw [callNow_val, hmax_w]
+          unfold IpEffect.identificationWake at due
+          split_ifs at due <;> omega
+        have := P.post.id_weight_lt real
+        unfold ipRank
+        omega
       by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
       · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
           hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)

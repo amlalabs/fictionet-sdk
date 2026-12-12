@@ -263,35 +263,43 @@ def Tcp.host_open_active
                 fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                 self)
             else
-              let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-              let generation ← _root_.Counted.lift (self1.generation + 1#u64)
-              let (o2, row_mut_back) ←
-                _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                  self1.rows row)
-              match o2 with
-              | none =>
-                let t := row_mut_back none
+              let i ← conn.device_mss network mtu
+              if i = 0#u64
+              then
                 _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                   fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-                  { self1 with rows := t })
-              | some c =>
-                let (r, c1) ←
-                  user.Conn.open_active_on_device
-                    memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                    memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                    memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
-                    { network, local_port, remote_port } now generation mtu
-                match r with
-                | core.result.Result.Ok _ =>
-                  let t := row_mut_back (some c1)
-                  _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                    { row, generation }, { self1 with rows := t, generation })
-                | core.result.Result.Err e =>
-                  let te ← tcp_error_of e
-                  let t := row_mut_back (some c1)
-                  _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused te,
+                  self)
+              else
+                let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                let generation ← _root_.Counted.lift (self1.generation + 1#u64)
+                let (o2, row_mut_back) ←
+                  _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                    self1.rows row)
+                match o2 with
+                | none =>
+                  let t := row_mut_back none
+                  _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                    fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                     { self1 with rows := t })
+                | some c =>
+                  let (r, c1) ←
+                    user.Conn.open_active_on_device
+                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst c
+                      { network, local_port, remote_port } now generation mtu
+                  match r with
+                  | core.result.Result.Ok _ =>
+                    let t := row_mut_back (some c1)
+                    _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Named
+                      { row, generation },
+                      { self1 with rows := t, generation })
+                  | core.result.Result.Err e =>
+                    let te ← tcp_error_of e
+                    let t := row_mut_back (some c1)
+                    _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                      te, { self1 with rows := t })
           else
             _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
               fictionet_interface_streams.tcp.TcpError.InsufficientResources,
@@ -334,37 +342,45 @@ def Tcp.host_open_active
                     fictionet_interface_streams.tcp.TcpError.InsufficientResources,
                     self)
                 else
-                  let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
-                  let generation ← _root_.Counted.lift (self1.generation + 1#u64)
-                  let (o3, row_mut_back) ←
-                    _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                      self1.rows row)
-                  match o3 with
-                  | none =>
-                    let t := row_mut_back none
+                  let i ← conn.device_mss network mtu
+                  if i = 0#u64
+                  then
                     _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                       fictionet_interface_streams.tcp.TcpError.InsufficientResources,
-                      { self1 with rows := t })
-                  | some c1 =>
-                    let (r, c2) ←
-                      user.Conn.open_active_on_device
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        c1 { network, local_port, remote_port } now generation
-                        mtu
-                    match r with
-                    | core.result.Result.Ok _ =>
-                      let t := row_mut_back (some c2)
-                      _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Named
-                        { row, generation },
-                        { self1 with rows := t, generation })
-                    | core.result.Result.Err e =>
-                      let te ← tcp_error_of e
-                      let t := row_mut_back (some c2)
+                      self)
+                  else
+                    let self1 ← Tcp.flush_row_reset memoryMemoryInst self row
+                    let generation ← _root_.Counted.lift (self1.generation + 1#u64)
+                    let (o3, row_mut_back) ←
+                      _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                        self1.rows row)
+                    match o3 with
+                    | none =>
+                      let t := row_mut_back none
                       _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
-                        te, { self1 with rows := t })
+                        fictionet_interface_streams.tcp.TcpError.InsufficientResources,
+                        { self1 with rows := t })
+                    | some c1 =>
+                      let (r, c2) ←
+                        user.Conn.open_active_on_device
+                          memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                          memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                          c1 { network, local_port, remote_port } now
+                          generation mtu
+                      match r with
+                      | core.result.Result.Ok _ =>
+                        let t := row_mut_back (some c2)
+                        _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Named
+                          { row, generation },
+                          { self1 with rows := t, generation })
+                      | core.result.Result.Err e =>
+                        let te ← tcp_error_of e
+                        let t := row_mut_back (some c2)
+                        _root_.Counted.C.pure
+                          (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
+                          te, { self1 with rows := t })
               else
                 _root_.Counted.C.pure (fictionet_interface_streams.tcp.TcpHostAnswer.Refused
                   fictionet_interface_streams.tcp.TcpError.InsufficientResources,
@@ -594,6 +610,7 @@ theorem Tcp.host_open_active.up
   have := @fictionet_layer_tcp.Counted.Tcp.connect_conflicts.up
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.up
   have := @fictionet_layer_tcp.Counted.Tcp.owed_matches_ends.up
+  have := @fictionet_layer_tcp.Counted.conn.device_mss.up
   have := @fictionet_layer_tcp.Counted.Tcp.flush_row_reset.up
   have := @fictionet_layer_tcp.Counted.user.Conn.open_active_on_device.up
   have := @fictionet_layer_tcp.Counted.tcp_error_of.up
@@ -614,6 +631,7 @@ theorem Tcp.host_open_active.down
   have := @fictionet_layer_tcp.Counted.Tcp.connect_conflicts.down
   have := @fictionet_layer_tcp.Counted.Tcp.row_reusable.down
   have := @fictionet_layer_tcp.Counted.Tcp.owed_matches_ends.down
+  have := @fictionet_layer_tcp.Counted.conn.device_mss.down
   have := @fictionet_layer_tcp.Counted.Tcp.flush_row_reset.down
   have := @fictionet_layer_tcp.Counted.user.Conn.open_active_on_device.down
   have := @fictionet_layer_tcp.Counted.tcp_error_of.down

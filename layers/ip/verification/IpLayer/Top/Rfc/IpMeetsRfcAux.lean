@@ -795,7 +795,7 @@ theorem ip_meets_rfc_aux
         have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
           simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
         obtain ⟨s', out', e, q', hwrap_ok, hout'_len, hdrop', hstep, hbel, habv, hup, hdwn, htm,
-          hnow', _, _, hqr', hinv'⟩ := hwrap_spec now (r.clock l now) out hout_eq
+          hnow', _, _, hqr', hinv'⟩ := hwrap_spec now (r.clock l now) out hclk hout_eq
         have hrun'C := Machines.Rfc.Runs.snoc hrunC hstep
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
         have hpad_eq : Machines.Calls.pad hd.least.val out'.val = out'.val :=
@@ -854,23 +854,20 @@ theorem ip_meets_rfc_aux
       obtain ⟨q1_p, _, _, _, hp⟩ :=
         ip_prepare_spec_at mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun) hprep_none
       have hinv1_p := hp.inv
-      have hww1_arm := hp.want_arm
-      have hww_ne_max : s''.host.want_wake ≠ core.num.U64.MAX :=
-        hww1_arm (by rw [hs'_now]; exact hww_arm)
       obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s'' q1_p hinv1_p
-      have hw_ok := hwk.wake_eq
-      have hw_min := hwk.min_eq
-      refine ⟨w, hw_ok, ?_⟩
-      intro hw_max
-      have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
-      by_cases hq1_nil : q1_p.owed = []
-      swap
-      · by_cases hl : IpEffect.DeferredLive s''
-        · have := (hwk.owed_deferred hq1_nil hl).2; omega
-        · have := hwk.owed_zero hq1_nil hl; omega
-      have hle : w.val ≤ s''.host.want_wake.val := by rw [hw_min hq1_nil]; exact Nat.min_le_left _ _
-      have hww_le : s''.host.want_wake.val ≤ U64.max := by scalar_tac
-      exact hww_ne_max (UScalar.eq_of_val_eq (by rw [hmax64]; omega))
+      refine ⟨w, hwk.wake_eq, hwk.effect.finite_of_armed (eff := 0) ?_⟩
+      rcases hww_arm with timer | id
+      · have finite := hp.want_arm (by rw [hs'_now]; exact timer)
+        have positive : 0 < s''.host.want_wake.val := by
+          by_contra! nonpositive
+          exact hp.want_ne_zero (UScalar.eq_of_val_eq (Nat.le_zero.mp nonpositive))
+        exact Or.inl (Or.inr ⟨finite, positive⟩)
+      · have stays : ¬ identificationDue s'.host (callNow now) := by
+          unfold identificationDue
+          rw [callNow_val, hs'_now]
+          omega
+        rw [IpEffect.RetryArmed, hp.ident4_wake_eq, ite_eq_right stays]
+        exact Or.inr (by omega)
     · intro f ho_eq now
       obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hnever_case f ho_eq (r.clock l now)
       have hrun'C := Machines.Rfc.Runs.snoc hrunC hstep
@@ -1133,8 +1130,6 @@ theorem ip_meets_rfc_aux
     have hinv := hrq.inv
     obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
     have hw_ok := hwk.wake_eq
-    have hw_owed := hwk.owed_zero
-    have hw_min := hwk.min_eq
     refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
     obtain ⟨hlog, _⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 s l q hrun hinv _ hrec
     -- the log kept its deadlines, so `¬ Recoverable l t` means a reassembly is overdue at `t`

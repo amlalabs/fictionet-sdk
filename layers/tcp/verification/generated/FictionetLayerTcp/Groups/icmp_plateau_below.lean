@@ -11,6 +11,7 @@ public import FictionetLayerTcp.Groups.arrive_TIMESTAMPS_LEN
 public import FictionetLayerTcp.Groups.congestion_initial_window_segments
 public import FictionetLayerTcp.Groups.congestion_Congestion_lowered_after_syn
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
+public import FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -132,13 +133,14 @@ def icmp.Conn.path_mtu
             }
         else
           let i2 ← room - ip
-          let raw_mss ← i2 - 20#u64
-          let i3 ←
+          let i3 ← i2 - 20#u64
+          let raw_mss ← icmp.floored_path_mss i3
+          let i4 ←
             if raw_mss < self.incarnation.send_cold.path_mss
             then ok raw_mss
             else ok self.incarnation.send_cold.path_mss
           let mss ← raw_mss - options
-          let (i4, b) ←
+          let (i5, b) ←
             if mss < self.incarnation.agreed.send_mss
             then ok (mss, true)
             else ok (self.incarnation.agreed.send_mss, self.owes)
@@ -176,19 +178,19 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i4, stamps := s
+                                send_mss := i5, stamps := s
                             },
                           congestion := c,
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
+                            { self.incarnation.send_cold with path_mss := i4 }
                       },
                     owes := b
                 }
             else
-              let i5 ←
+              let i6 ←
                 lift (core.num.U64.saturating_add self.incarnation.send.iss
                   1#u64)
-              if self.incarnation.send.una = i5
+              if self.incarnation.send.una = i6
               then
                 let c ←
                   congestion.Congestion.lowered_after_syn
@@ -207,11 +209,11 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i4, stamps := s
+                                  send_mss := i5, stamps := s
                               },
                             congestion := c,
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i3
+                              { self.incarnation.send_cold with path_mss := i4
                               }
                         },
                       owes := b
@@ -231,12 +233,12 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i4, stamps := s
+                                  send_mss := i5, stamps := s
                               },
                             congestion :=
                               { self.incarnation.congestion with mss },
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i3
+                              { self.incarnation.send_cold with path_mss := i4
                               }
                         },
                       owes := b
@@ -255,10 +257,10 @@ def icmp.Conn.path_mtu
                           {
                             self.incarnation.agreed
                               with
-                              send_mss := i4, stamps := s
+                              send_mss := i5, stamps := s
                           },
                         send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
+                          { self.incarnation.send_cold with path_mss := i4 }
                     },
                   owes := b
               }
@@ -328,13 +330,14 @@ def icmp.Conn.path_mtu
               }
           else
             let i3 ← room - ip
-            let raw_mss ← i3 - 20#u64
-            let i4 ←
+            let i4 ← i3 - 20#u64
+            let raw_mss ← icmp.floored_path_mss i4
+            let i5 ←
               if raw_mss < self.incarnation.send_cold.path_mss
               then ok raw_mss
               else ok self.incarnation.send_cold.path_mss
             let mss ← raw_mss - options
-            let (i5, b) ←
+            let (i6, b) ←
               if mss < self.incarnation.agreed.send_mss
               then ok (mss, true)
               else ok (self.incarnation.agreed.send_mss, self.owes)
@@ -372,20 +375,20 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i5, stamps := s
+                                  send_mss := i6, stamps := s
                               },
                             congestion := c,
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i4
+                              { self.incarnation.send_cold with path_mss := i5
                               }
                         },
                       owes := b
                   }
               else
-                let i6 ←
+                let i7 ←
                   lift (core.num.U64.saturating_add self.incarnation.send.iss
                     1#u64)
-                if self.incarnation.send.una = i6
+                if self.incarnation.send.una = i7
                 then
                   let c ←
                     congestion.Congestion.lowered_after_syn
@@ -405,14 +408,14 @@ def icmp.Conn.path_mtu
                                 {
                                   self.incarnation.agreed
                                     with
-                                    send_mss := i5, stamps := s
+                                    send_mss := i6, stamps := s
                                 },
                               congestion := c,
                               send_cold :=
                                 {
                                   self.incarnation.send_cold
                                     with
-                                    path_mss := i4
+                                    path_mss := i5
                                 }
                           },
                         owes := b
@@ -433,7 +436,7 @@ def icmp.Conn.path_mtu
                                 {
                                   self.incarnation.agreed
                                     with
-                                    send_mss := i5, stamps := s
+                                    send_mss := i6, stamps := s
                                 },
                               congestion :=
                                 { self.incarnation.congestion with mss },
@@ -441,7 +444,7 @@ def icmp.Conn.path_mtu
                                 {
                                   self.incarnation.send_cold
                                     with
-                                    path_mss := i4
+                                    path_mss := i5
                                 }
                           },
                         owes := b
@@ -460,10 +463,10 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i5, stamps := s
+                                send_mss := i6, stamps := s
                             },
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i4 }
+                            { self.incarnation.send_cold with path_mss := i5 }
                       },
                     owes := b
                 }
@@ -502,13 +505,14 @@ def icmp.Conn.path_mtu
             }
         else
           let i2 ← room - ip
-          let raw_mss ← i2 - 20#u64
-          let i3 ←
+          let i3 ← i2 - 20#u64
+          let raw_mss ← icmp.floored_path_mss i3
+          let i4 ←
             if raw_mss < self.incarnation.send_cold.path_mss
             then ok raw_mss
             else ok self.incarnation.send_cold.path_mss
           let mss ← raw_mss - options
-          let (i4, b) ←
+          let (i5, b) ←
             if mss < self.incarnation.agreed.send_mss
             then ok (mss, true)
             else ok (self.incarnation.agreed.send_mss, self.owes)
@@ -546,19 +550,19 @@ def icmp.Conn.path_mtu
                             {
                               self.incarnation.agreed
                                 with
-                                send_mss := i4, stamps := s
+                                send_mss := i5, stamps := s
                             },
                           congestion := c,
                           send_cold :=
-                            { self.incarnation.send_cold with path_mss := i3 }
+                            { self.incarnation.send_cold with path_mss := i4 }
                       },
                     owes := b
                 }
             else
-              let i5 ←
+              let i6 ←
                 lift (core.num.U64.saturating_add self.incarnation.send.iss
                   1#u64)
-              if self.incarnation.send.una = i5
+              if self.incarnation.send.una = i6
               then
                 let c ←
                   congestion.Congestion.lowered_after_syn
@@ -577,11 +581,11 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i4, stamps := s
+                                  send_mss := i5, stamps := s
                               },
                             congestion := c,
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i3
+                              { self.incarnation.send_cold with path_mss := i4
                               }
                         },
                       owes := b
@@ -601,12 +605,12 @@ def icmp.Conn.path_mtu
                               {
                                 self.incarnation.agreed
                                   with
-                                  send_mss := i4, stamps := s
+                                  send_mss := i5, stamps := s
                               },
                             congestion :=
                               { self.incarnation.congestion with mss },
                             send_cold :=
-                              { self.incarnation.send_cold with path_mss := i3
+                              { self.incarnation.send_cold with path_mss := i4
                               }
                         },
                       owes := b
@@ -625,10 +629,10 @@ def icmp.Conn.path_mtu
                           {
                             self.incarnation.agreed
                               with
-                              send_mss := i4, stamps := s
+                              send_mss := i5, stamps := s
                           },
                         send_cold :=
-                          { self.incarnation.send_cold with path_mss := i3 }
+                          { self.incarnation.send_cold with path_mss := i4 }
                     },
                   owes := b
               }

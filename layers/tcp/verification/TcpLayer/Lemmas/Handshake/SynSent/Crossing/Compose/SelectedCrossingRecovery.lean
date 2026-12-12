@@ -646,7 +646,7 @@ theorem crossingRowOk_of
     have ha : a'.sendMss = TcpLayerTier1.peerSendMss row.incarnation.ends.network
         decoded.options.mss := by
       show (match decoded.options.mss with
-        | none => defaultSendMss net'.version | some mm => mm.val) = _
+        | none => defaultSendMss net'.version | some mm => max mm.val 48) = _
       cases hmo : decoded.options.mss with
       | none => exact (peerSendMss_default netMatch).symm
       | some mm => rfl

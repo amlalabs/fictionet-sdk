@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
@@ -84,9 +85,17 @@ def Stack.lower_wake
           fictionet_layer_ip.reasm.Reassembly.wake
             (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
             R MB) self.ip.reasm
-        if self.ip.host.want_wake < rw
-        then ok self.ip.host.want_wake
-        else ok rw
+        let b3 ←
+          if self.ip.host.want_wake < rw
+          then ok self.ip.host.want_wake
+          else ok rw
+        let ident ←
+          fictionet_layer_ip.Host.identification_wake
+            (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+            R MB) self.ip.host
+        if ident < b3
+        then ok ident
+        else ok b3
       else ok b
     else ok b
   if a < b1

@@ -175,7 +175,7 @@ theorem send_of_owed_fields (o : Owed) (len : Usize) (hlen : len.val ≤ 4294967
     rq.protocol = 6#u8 ∧
     rq.tos = o.tos ∧
     rq.hop_limit = o.hop_limit ∧
-    rq.dont_fragment = true ∧
+    rq.df_mode = .Want ∧
     rq.payload.val = len.val := by
   simp only [TcpEffect.send_of_owed_eq, TcpEffect.send_of_with_eq] at h
   have hlen_ok : ∃ len32 : U32,
@@ -397,7 +397,7 @@ theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
         (by
           simp only [tcpReading]
           exact ⟨hrq_src.trans hsrc'.symm, hrq_dst.trans hdst'.symm, hrq_proto,
-            hrq_df.trans hdf.symm, by rw [hrq_tos]; exact hds,
+            by simpa [hdf] using hrq_df, by rw [hrq_tos]; exact hds,
             fun v hv => htl v (by rw [← hrq_hop]; exact hv),
             by rw [hrq_tos]; exact hect.symm, by rw [hrq_pay', ← hlen'], hocts_eq⟩)
         ⟨{ ost with replies := rest }, by unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩
@@ -529,7 +529,7 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         (by
           simp only [tcpReading]
           exact ⟨hrq_src.trans hsrc'.symm, hrq_dst.trans hdst'.symm, hrq_proto,
-            hrq_df.trans hdf.symm, by rw [hrq_tos]; exact hds,
+            by simpa [hdf] using hrq_df, by rw [hrq_tos]; exact hds,
             fun v hv => htl v (by rw [← hrq_hop]; exact hv),
             by rw [hrq_tos]; exact hect.symm, hrq_pay'.trans hbs_len.symm⟩)
         ⟨{ ost with replies := rest }, by unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩

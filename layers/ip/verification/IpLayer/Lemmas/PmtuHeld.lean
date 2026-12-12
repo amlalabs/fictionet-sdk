@@ -33,14 +33,6 @@ def keep4At (entries : Slice PathMtu4) (now : Nat) (expiry : U64) (i : Nat) : Bo
   | some row => decide (now - row.set_at.val < expiry.val)
   | none => true
 
-/-- The IPv4 cache at a time given as a number (`ipv4CacheAt` reads only its value). -/
-def ipv4CacheAtN (entries : Slice PathMtu4) (count now : Nat) (expiry : U64) : Whole.Pmtu4Cache :=
-  ⟨count, fun i => ((entries.val.take count)[i]?).bind fun row =>
-    if row.mtu ≠ 0#u16 ∧ now - row.set_at.val < expiry.val
-    then some (row.destination.bv, row.mtu.val)
-    else none,
-   fun _ => none⟩
-
 theorem ipv4CacheAt_eq_N (entries : Slice PathMtu4) (count : Nat) (now expiry : U64) :
     ipv4CacheAt entries count now expiry = ipv4CacheAtN entries count now.val expiry := rfl
 
@@ -58,9 +50,24 @@ theorem learn_tooBigAt (c : Whole.Pmtu4Cache) (f : Nat → Option Nat) (link : N
     (r total header : Nat) :
     ({ c with tooBigAt := f } : Whole.Pmtu4Cache).learn link d r total header =
       { c.learn link d r total header with tooBigAt := f } := by
-  unfold Whole.Pmtu4Cache.learn Whole.Pmtu4Cache.lower Whole.Pmtu4Cache.limit Whole.Pmtu4Cache.slot
-  dsimp only
-  split_ifs <;> rfl
+  let refreshed : Whole.Pmtu4Cache := { c with tooBigAt := f }
+  have hlimit : refreshed.limit link d = c.limit link d := rfl
+  have hlower (m : Nat) : refreshed.lower link d m = { c.lower link d m with tooBigAt := f } := by
+    have hcandidate : refreshed.candidate link d m = c.candidate link d m := rfl
+    unfold Whole.Pmtu4Cache.lower
+    rw [hlimit, hcandidate]
+    change (if _ then _ else refreshed) = { (if _ then _ else c) with tooBigAt := f }
+    split <;> rfl
+  change refreshed.learn link d r total header = _
+  unfold Whole.Pmtu4Cache.learn
+  simp only [hlimit]
+  split
+  · rfl
+  · split
+    · apply hlower
+    · split
+      · apply hlower
+      · rfl
 
 /-- The estimates `learnAt` leaves are the ones `learn` leaves. -/
 theorem estimates4_learnAt (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) (r total header now : Nat) :
@@ -74,7 +81,7 @@ theorem learnAt_tooBigAt (c : Whole.Pmtu4Cache) (link : Nat) (d : BitVec 32) (r 
     (c.learnAt link d r total header now).tooBigAt i =
       if c.count ≠ 0 ∧ i = c.slot d ∧
           ((c.learnAt link d r total header now).entry i).any (fun e => e.1 == d) = true ∧
-          (c.named link d r total header).any (fun m => decide (m ≤ c.limit link d)) = true
+          (c.named link d r total header).any (c.reaches link d) = true
       then some now else c.tooBigAt i := rfl
 
 /-- A report naming no MTU restarts no time. -/
@@ -190,10 +197,9 @@ theorem ipv4CacheAtN_age {a b : Nat} (hab : a ≤ b) (entries : Slice PathMtu4)
     ipv4CacheAtN entries count b expiry =
       Whole.Pmtu4Cache.keep (ipv4CacheAtN entries count a expiry) (keep4At entries b expiry) := by
   simp only [ipv4CacheAtN, Whole.Pmtu4Cache.keep]
-  congr 1
-  funext i
-  by_cases hi : i < count
-  · rw [List.getElem?_take_of_lt hi]
+  congr 1 <;> funext i <;> by_cases hi : i < count
+  all_goals first
+  | rw [List.getElem?_take_of_lt hi]
     cases hrow : entries.val[i]? with
     | none => simp [keep4At, hrow]
     | some row =>
@@ -201,7 +207,7 @@ theorem ipv4CacheAtN_age {a b : Nat} (hab : a ≤ b) (entries : Slice PathMtu4)
       · have ha : a - row.set_at.val < expiry.val := by omega
         simp [keep4At, hrow, ha, hb]
       · simp [keep4At, hrow, hb]
-  · have hnone : (entries.val.take count)[i]? = none := by
+  | have hnone : (entries.val.take count)[i]? = none := by
       apply List.getElem?_eq_none
       rw [List.length_take]
       omega

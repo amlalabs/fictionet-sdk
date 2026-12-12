@@ -867,7 +867,7 @@ theorem arrive_synSent_unsent_crossing_taken
     have ha : a'.sendMss = TcpLayerTier1.peerSendMss rowSeat.incarnation.ends.network
         decoded.options.mss := by
       show (match decoded.options.mss with
-        | none => defaultSendMss net'.version | some mm => mm.val) = _
+        | none => defaultSendMss net'.version | some mm => TcpProtoSpec.flooredMss mm.val) = _
       cases decoded.options.mss with
       | none =>
         have hdef : ∀ (n r : fictionet_proto_tcp.segment.Network), NetMatches n r →

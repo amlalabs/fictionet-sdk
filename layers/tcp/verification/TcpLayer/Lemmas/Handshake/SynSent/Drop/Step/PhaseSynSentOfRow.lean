@@ -79,7 +79,7 @@ theorem no_opening_reset_of_flags
     (i : Usize) (sg : arrive.Seg) (mss : Option U16)
     (flags : ((sg.flags &&& arrive.SYN) != 0#u8) = false ∨
       ((sg.flags &&& arrive.RST) != 0#u8) = true) :
-    Tcp.listen_syn_would_owe_reset mem s i sg mss = ok false := by
+    TcpEffect.synResetWithoutDevice mem s i sg mss = ok false := by
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]
   rcases flags with noSyn | rst
   · simp [TcpLayerHas.has_eq sg.flags, noSyn, bind_ok]
@@ -113,7 +113,7 @@ theorem take_general_synSent_quiet_front_of_lookup
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
       let ticked : Tcp M Bf Rn Rw Ow := { s with
@@ -200,7 +200,7 @@ theorem take_general_synSent_quiet_front
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
+      TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
       let ticked : Tcp M Bf Rn Rw Ow := { s with
@@ -246,7 +246,7 @@ private theorem take_general_synSent_quiet_none_of_arrival
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false)
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
@@ -313,7 +313,7 @@ theorem take_general_synSent_quiet_none
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
+      TcpEffect.synResetWithoutDevice mem ticked i sg decoded.options.mss = ok false)
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes

@@ -56,10 +56,11 @@ theorem deliver_link_up_notice_parameters
     (ip : StackIp R MB) (now : U64) (p : fictionet_interface_packets.LinkParameters) :
     ∃ ip', deliver_link_up_notice ip now (.Parameters p) = ok (true, ip') ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp = ip.host.icmp ∧
-      ip'.host.want_wake = ip.host.want_wake := by
+      ip'.host.want_wake = ip.host.want_wake ∧ ip'.host.ident4_wake = ip.host.ident4_wake := by
   let mem := (StackEffect.stackMem R MB)
   have readback : ∃ host, fictionet_layer_ip.Host.link_parameters mem ip.host p = ok host ∧
-      host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake := by
+      host.icmp = ip.host.icmp ∧ host.want_wake = ip.host.want_wake ∧
+      host.ident4_wake = ip.host.ident4_wake := by
     unfold fictionet_layer_ip.Host.link_parameters
     simp only [lift, Std.bind_ok]
     by_cases valid : (UScalar.cast .Usize p.link_mtu : Usize) ≥ fictionet_layer_ip.v6.MTU_MIN
@@ -78,11 +79,11 @@ theorem deliver_link_up_notice_parameters
       rw [mtuRead, Std.bind_ok]
       obtain ⟨⟨_, six⟩, hsize⟩ := payload_limits_exists mtu
       rw [hsize, Std.bind_ok]
-      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl⟩
+      exact ⟨{ ip.host with payload_max := (ip.host.payload_max.1, six), link_mtu6 := cap }, rfl, rfl, rfl, rfl⟩
     · rw [ite_eq_right valid]
-      exact ⟨ip.host, rfl, rfl, rfl⟩
-  obtain ⟨host, run, queue, wake⟩ := readback
-  refine ⟨{ ip with host := host }, ?_, rfl, queue, wake⟩
+      exact ⟨ip.host, rfl, rfl, rfl, rfl⟩
+  obtain ⟨host, run, queue, wake, ident⟩ := readback
+  refine ⟨{ ip with host := host }, ?_, rfl, queue, wake, ident⟩
   simp [deliver_link_up_notice,
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive, IpLayerHost.call_time_eq,
     run, mem]

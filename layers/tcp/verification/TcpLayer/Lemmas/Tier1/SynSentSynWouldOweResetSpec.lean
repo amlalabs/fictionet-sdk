@@ -352,7 +352,7 @@ theorem syn_sent_syn_would_owe_reset_spec
     (sendMss : arrive.Conn.send_mss_for mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row mss seg.stamps.isSome = ok effective) :
-    Tcp.listen_syn_would_owe_reset mem tcp at_ seg mss =
+    TcpEffect.synResetWithoutDevice mem tcp at_ seg mss =
       ok ((TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
         !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst && decide (effective = 0#u64)) := by
   simp only [TcpEffect.Tcp.listen_syn_would_owe_reset_eq]

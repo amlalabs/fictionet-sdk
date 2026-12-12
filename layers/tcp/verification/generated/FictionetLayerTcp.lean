@@ -85,6 +85,7 @@ public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.arrive_Conn_receive_mss
 public import FictionetLayerTcp.Groups.conn_Conn_syn_timestamp_offer
+public import FictionetLayerTcp.Groups.conn_MIN_SEND_MSS
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V6
 public import FictionetLayerTcp.Groups.conn_DEFAULT_MSS_V4
 public import FictionetLayerTcp.Groups.congestion_initial_window
@@ -428,6 +429,7 @@ public import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public import FictionetLayerTcp.Groups.flight_flight_runs_for
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
+public import FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
@@ -482,7 +484,7 @@ public import FictionetLayerTcp.Groups.user_Conn_syn_unsent
 public import FictionetLayerTcp.Groups.output_Conn_backoff_waiting_first
 public import FictionetLayerTcp.Groups.user_Conn_accept_syn
 public import FictionetLayerTcp.Groups.seat_syn_iss
-public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
+public import FictionetLayerTcp.Groups.Tcp_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free

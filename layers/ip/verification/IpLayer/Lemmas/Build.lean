@@ -148,6 +148,8 @@ structure BuildAdd4Post
   groups6_len_eq : ip'.host.groups6_len = ip.host.groups6_len
   groups4_eq : ip'.host.groups4 = ip.host.groups4
   groups6_eq : ip'.host.groups6 = ip.host.groups6
+  ident4_eq : ip'.host.ident4 = ip.host.ident4
+  ident4_wake_eq : ip'.host.ident4_wake = ip.host.ident4_wake
   acquiring4_eq : ip'.host.acquiring4 = ip.host.acquiring4
   /-- When the loop answers `true`, it was entered with `true` and the address arena reads back with
     the rest of the addresses appended. -/
@@ -171,7 +173,7 @@ theorem build_add4_post
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
              routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
-             acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
+             ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs4) := fun hlt => by simp [hlt, hok] at past
     have hge : addrs4.length ≤ i.val := by scalar_tac
     have hdrop : addrs4.val.drop i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -199,7 +201,7 @@ theorem build_add4_post
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
-                groups6_eq := hostPost.groups6_eq, acquiring4_eq := hostPost.acquiring4_eq,
+                groups6_eq := hostPost.groups6_eq, ident4_eq := hostPost.ident4_eq, ident4_wake_eq := hostPost.ident4_wake_eq, acquiring4_eq := hostPost.acquiring4_eq,
                 added := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
     | true =>
@@ -220,7 +222,7 @@ theorem build_add4_post
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
                groups6_eq := post.groups6_eq.trans hostPost.groups6_eq,
-               acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
+               ident4_eq := post.ident4_eq.trans hostPost.ident4_eq, ident4_wake_eq := post.ident4_wake_eq.trans hostPost.ident4_wake_eq, acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
                added := fun hok => ⟨rfl, ?_⟩ }
       obtain ⟨_, hfin⟩ := post.added hok
       have h1 : (1#usize : Usize).val = 1 := rfl
@@ -255,6 +257,8 @@ structure BuildAdd6Post
   groups6_len_eq : ip'.host.groups6_len = ip.host.groups6_len
   groups4_eq : ip'.host.groups4 = ip.host.groups4
   groups6_eq : ip'.host.groups6 = ip.host.groups6
+  ident4_eq : ip'.host.ident4 = ip.host.ident4
+  ident4_wake_eq : ip'.host.ident4_wake = ip.host.ident4_wake
   acquiring4_eq : ip'.host.acquiring4 = ip.host.acquiring4
   /-- When the loop answers `true`, it was entered with `true` and the address arena reads back with
     the rest of the addresses appended. -/
@@ -278,7 +282,7 @@ theorem build_add6_post
              limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl, routes4_len_eq := rfl,
              routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl, path_mtu_eq := rfl,
              groups4_len_eq := rfl, groups6_len_eq := rfl, groups4_eq := rfl, groups6_eq := rfl,
-             acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
+             ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, added := fun hok => ⟨hok, ?_⟩ }
     have hnot : ¬ (i < Slice.len addrs6) := fun hlt => by simp [hlt, hok] at past
     have hge : addrs6.length ≤ i.val := by scalar_tac
     have hdrop : addrs6.val.drop i.val = [] := List.drop_eq_nil_iff.mpr (by simpa [Slice.length] using hge)
@@ -306,7 +310,7 @@ theorem build_add6_post
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups6_len_eq := hostPost.groups6_len_eq, groups4_eq := hostPost.groups4_eq,
-                groups6_eq := hostPost.groups6_eq, acquiring4_eq := hostPost.acquiring4_eq,
+                groups6_eq := hostPost.groups6_eq, ident4_eq := hostPost.ident4_eq, ident4_wake_eq := hostPost.ident4_wake_eq, acquiring4_eq := hostPost.acquiring4_eq,
                 added := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
     | true =>
@@ -327,7 +331,7 @@ theorem build_add6_post
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
                groups6_eq := post.groups6_eq.trans hostPost.groups6_eq,
-               acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
+               ident4_eq := post.ident4_eq.trans hostPost.ident4_eq, ident4_wake_eq := post.ident4_wake_eq.trans hostPost.ident4_wake_eq, acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
                added := fun hok => ⟨rfl, ?_⟩ }
       obtain ⟨_, hfin⟩ := post.added hok
       have h1 : (1#usize : Usize).val = 1 := rfl
@@ -364,6 +368,8 @@ structure BuildGroup4Post
   groups6_eq : ip'.host.groups6 = ip.host.groups6
   /-- At most 8 IPv4 groups are joined. -/
   groups4_len_le : ip'.host.groups4_len.val ≤ 8
+  ident4_eq : ip'.host.ident4 = ip.host.ident4
+  ident4_wake_eq : ip'.host.ident4_wake = ip.host.ident4_wake
   acquiring4_eq : ip'.host.acquiring4 = ip.host.acquiring4
   /-- When the loop answers `true`, it was entered with `true`, the rest of the groups are
     reportable, and the group list reads back with them appended. -/
@@ -388,7 +394,7 @@ theorem build_group4_post
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
              routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
              path_mtu_eq := rfl, groups6_len_eq := rfl, groups6_eq := rfl, groups4_len_le := hg4le,
-             acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
+             ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
       have hnot : ¬ (i < Slice.len groups4) := fun hlt => by simp [hlt, hok] at past
       have hge : groups4.length ≤ i.val := by scalar_tac
@@ -420,7 +426,7 @@ theorem build_group4_post
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups6_len_eq := hostPost.groups6_len_eq,
                 groups6_eq := hostPost.groups6_eq, groups4_len_le := hostPost.groups4_len_le,
-                acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
+                ident4_eq := hostPost.ident4_eq, ident4_wake_eq := hostPost.ident4_wake_eq, acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
     | true =>
       obtain ⟨hgd, hgne, hmem'⟩ := hostPost.joined rfl
@@ -441,7 +447,7 @@ theorem build_group4_post
                groups6_len_eq := post.groups6_len_eq.trans hostPost.groups6_len_eq,
                groups6_eq := post.groups6_eq.trans hostPost.groups6_eq,
                groups4_len_le := post.groups4_len_le,
-               acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
+               ident4_eq := post.ident4_eq.trans hostPost.ident4_eq, ident4_wake_eq := post.ident4_wake_eq.trans hostPost.ident4_wake_eq, acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
                joined := fun hok => ?_ }
       obtain ⟨_, hrest_ok, hfin⟩ := post.joined hok
       have h1 : (1#usize : Usize).val = 1 := rfl
@@ -480,6 +486,8 @@ structure BuildGroup6Post
   groups4_eq : ip'.host.groups4 = ip.host.groups4
   /-- At most 8 IPv6 groups are joined. -/
   groups6_len_le : ip'.host.groups6_len.val ≤ 8
+  ident4_eq : ip'.host.ident4 = ip.host.ident4
+  ident4_wake_eq : ip'.host.ident4_wake = ip.host.ident4_wake
   acquiring4_eq : ip'.host.acquiring4 = ip.host.acquiring4
   /-- When the loop answers `true`, it was entered with `true`, the rest of the groups are
     reportable, and the group list reads back with them appended. -/
@@ -504,7 +512,7 @@ theorem build_group6_post
              v6_eq := rfl, v6_len_eq := rfl, limit_eq := rfl, limit4_eq := rfl, icmp_eq := rfl,
              routes4_len_eq := rfl, routes6_len_eq := rfl, now_eq := rfl, want_wake_eq := rfl,
              path_mtu_eq := rfl, groups4_len_eq := rfl, groups4_eq := rfl, groups6_len_le := hg6le,
-             acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
+             ident4_eq := rfl, ident4_wake_eq := rfl, acquiring4_eq := rfl, joined := fun hok => ⟨hok, ?_, ?_⟩ }
     all_goals
       have hnot : ¬ (i < Slice.len groups6) := fun hlt => by simp [hlt, hok] at past
       have hge : groups6.length ≤ i.val := by scalar_tac
@@ -536,7 +544,7 @@ theorem build_group6_post
                 now_eq := hostPost.now_eq, want_wake_eq := hostPost.want_wake_eq,
                 path_mtu_eq := hostPost.path_mtu_eq, groups4_len_eq := hostPost.groups4_len_eq,
                 groups4_eq := hostPost.groups4_eq, groups6_len_le := hostPost.groups6_len_le,
-                acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
+                ident4_eq := hostPost.ident4_eq, ident4_wake_eq := hostPost.ident4_wake_eq, acquiring4_eq := hostPost.acquiring4_eq, joined := fun hok => Bool.noConfusion hok }
       | step _ entered' _ _ _ _ => exact absurd entered' (by decide)
     | true =>
       obtain ⟨hff, hsc2, hgne, hmem'⟩ := hostPost.joined rfl
@@ -557,7 +565,7 @@ theorem build_group6_post
                groups4_len_eq := post.groups4_len_eq.trans hostPost.groups4_len_eq,
                groups4_eq := post.groups4_eq.trans hostPost.groups4_eq,
                groups6_len_le := post.groups6_len_le,
-               acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
+               ident4_eq := post.ident4_eq.trans hostPost.ident4_eq, ident4_wake_eq := post.ident4_wake_eq.trans hostPost.ident4_wake_eq, acquiring4_eq := post.acquiring4_eq.trans hostPost.acquiring4_eq,
                joined := fun hok => ?_ }
       obtain ⟨_, hrest_ok, hfin⟩ := post.joined hok
       have h1 : (1#usize : Usize).val = 1 := rfl

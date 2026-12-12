@@ -152,7 +152,7 @@ def dfBadArgsReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -164,7 +164,7 @@ def dfNoRouteReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -177,7 +177,7 @@ def dfOversizeReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := true
+  dfMode := .Do
   options := []
   payload := List.replicate 1360 0
 
@@ -186,7 +186,7 @@ def cached1500Paths : HostPaths where
   routes := []
   failed := []
   positive := []
-  paths := [{ key := sendKey dfOversizeReq6, pmtu := 1500, tooBigAt := none, increasedAt := none }]
+  paths := [{ key := sendKey dfOversizeReq6, pmtu := 1500, tooBigAt := none, increasedAt := none, floorHeld := false }]
 
 /-- Concrete 1400-byte IPv6 frame encoding `dfOversizeReq6`. -/
 def oversizeBytes6 : List UInt8 :=
@@ -435,7 +435,7 @@ def plainReq6 : Send where
   protocol := 17
   tos := 0
   hopLimit := some 64
-  dontFragment := false
+  dfMode := .Dont
   options := []
   payload := [1, 2, 3, 4, 5, 6, 7, 8]
 
@@ -721,7 +721,7 @@ def loopDatagram : Ipv4Datagram := Witness.meaningOf loopWire
 
 def loopReq : Send :=
   { ipv6 := false, source := hostIp4, destination := loopDst, protocol := 17, tos := 0,
-    hopLimit := none, dontFragment := false, options := [],
+    hopLimit := none, dfMode := .Dont, options := [],
     payload := [0, 53, 0, 53, 0, 8, 0, 0] }
 
 /-- Negative witness 1: `Ipv4Built` rejects any datagram targeting
@@ -743,7 +743,7 @@ def nonLoopDatagram : Ipv4Datagram := Witness.meaningOf nonLoopWire
 
 def nonLoopReq : Send :=
   { ipv6 := false, source := hostIp4, destination := offLink4, protocol := 17, tos := 0,
-    hopLimit := none, dontFragment := false, options := [],
+    hopLimit := none, dfMode := .Dont, options := [],
     payload := [0, 53, 0, 53, 0, 8, 0, 0] }
 
 def afterNonLoopPaths : HostPaths := ⟨[⟨sendKey nonLoopReq, peerIp4⟩], [], [], []⟩
@@ -1176,7 +1176,7 @@ def uni6 : List UInt8 := [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 
 initialization flag `init`. -/
 def fromUnspec6 (dst : List UInt8) (proto : Nat) (hl : Option Nat) (init : Bool) : Send :=
   { ipv6 := true, source := unspec6, destination := dst, protocol := proto, tos := 0,
-    hopLimit := hl, dontFragment := false, options := [], payload := [], initializing := init }
+    hopLimit := hl, dfMode := .Dont, options := [], payload := [], initializing := init }
 
 /-- Positive: Duplicate Address Detection's Neighbor Solicitation from `::`
 to the target's solicited-node group is a send of address initialization. -/
@@ -1338,10 +1338,10 @@ def k6c : PathKey := ⟨true, me6, [0x20, 0x01, 0x0d, 0xb8, 0, 0, 0, 0, 0, 0, 0,
 def stDest : HostPaths := tooBig6Step cfgDest st0 7 k6 1400
 
 /-- The estimate recorded under the path's own key, not its representation. -/
-def stOwnKey : HostPaths := putPath st0 ⟨k6, 1400, some 7, none⟩
+def stOwnKey : HostPaths := putPath st0 ⟨k6, 1400, some 7, none, false⟩
 
 /-- A state with the estimate raised back to 1450. -/
-def stRaised : HostPaths := putPath stDest ⟨pmtuKey cfgDest k6, 1450, some 9, none⟩
+def stRaised : HostPaths := putPath stDest ⟨pmtuKey cfgDest k6, 1450, some 9, none, false⟩
 
 end Witness
 end FictionetSpec.Ip.Host

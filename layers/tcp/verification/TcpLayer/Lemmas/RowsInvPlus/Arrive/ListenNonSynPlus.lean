@@ -336,7 +336,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       (s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed) →
         Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok wr) →
       (s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed) →
-        Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss = ok false) →
+        TcpEffect.synResetWithoutDevice mem s0_ticked at_ sg decoded.options.mss = ok false) →
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws s0 net bytes syns ce eff eff decoded sg at_
         s0_ticked row1 back2 ends wr seg_ts_present seg_ts_ecr :=
     fun quiet wouldReset opens =>
@@ -383,7 +383,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         have noAck : (sg.flags &&& arrive.ACK) = 0#u8 := by
           by_contra hne; have := hack_iff.mp (by simp [hne]); rw [ha] at this; cases this
         rw [TcpLayerRowWouldOweReset.listen_eq mem hrow_t hlis noRst, noAck]; simp
-    have opening : Tcp.listen_syn_would_owe_reset mem s0_ticked at_ sg decoded.options.mss = ok false := by
+    have opening : TcpEffect.synResetWithoutDevice mem s0_ticked at_ sg decoded.options.mss = ok false := by
       have selected : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ = ok (some row1) := by
         dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
       rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem s0_ticked at_ row1 sg

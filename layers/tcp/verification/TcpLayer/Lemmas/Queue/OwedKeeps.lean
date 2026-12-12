@@ -234,7 +234,7 @@ theorem choose_len_loop0_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
     (hstart : start.val < count.val) :
     ∀ (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s',
       at'.val < count.val → TcpEffect.Tcp.chooseLenRem count start at' ≤ k →
-      P s → Tcp.choose_len_loop0 mem now s count start at' = ok (o, s') → P s' := by
+      P s → TcpEffect.Tcp.chooseLenWalk₀ mem now s count start at' = ok (o, s') → P s' := by
   induction k with
   | zero =>
     intro s at' o s' hat hk _ _
@@ -242,7 +242,7 @@ theorem choose_len_loop0_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
     omega
   | succ k ih =>
     intro s at' o s' hat hk hq h
-    rw [TcpEffect.Tcp.choose_len_loop0_eq] at h
+    rw [TcpEffect.Tcp.choose_len_loop0_eq _ _ _ _ _ _ hstart hat] at h
     obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     have q1 := offer_keeps ko s at' now o1 s1 hq h1
@@ -266,7 +266,7 @@ theorem choose_len_loop1_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
     (hstart : start.val < count.val) :
     ∀ (s : Tcp M Bf Rn Rw Ow) (at' : Usize) o s',
       at'.val < count.val → TcpEffect.Tcp.chooseLenRem count start at' ≤ k →
-      P s → Tcp.choose_len_loop1 mem now s count start at' = ok (o, s') → P s' := by
+      P s → TcpEffect.Tcp.chooseLenWalk₁ mem now s count start at' = ok (o, s') → P s' := by
   induction k with
   | zero =>
     intro s at' o s' hat hk _ _
@@ -274,7 +274,7 @@ theorem choose_len_loop1_keeps (ko : OwedOnly mem P) (now : U64) (count start : 
     omega
   | succ k ih =>
     intro s at' o s' hat hk hq h
-    rw [TcpEffect.Tcp.choose_len_loop1_eq] at h
+    rw [TcpEffect.Tcp.choose_len_loop1_eq _ _ _ _ _ _ hstart hat] at h
     obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     have q1 := offer_keeps ko s at' now o1 s1 hq h1

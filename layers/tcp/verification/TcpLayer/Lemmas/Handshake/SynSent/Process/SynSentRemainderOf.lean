@@ -285,7 +285,7 @@ theorem arrive_synSent_zeroMss_full_with
       (TcpLayerHas.has_eq sg.flags arrive.RST))
     rw [bit, flags]
     exact noRst
-  have cold : Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true := by
+  have cold : TcpEffect.synResetWithoutDevice mem next slot sg decoded.options.mss = ok true := by
     rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg decoded.options.mss
       update.at_row state 0#u64 steppedZero, synBit, rstBit]
     simp

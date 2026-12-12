@@ -171,7 +171,7 @@ def icmpModel (ports : List ReceivePort) (h : List Address) (tp : TunnelPorts)
 def SendRequest.datagram (req : SendRequest) : Datagram := ⟨req.srcPort, req.dstPort, req.data⟩
 
 /-- Send from source `a`: the datagram with its checksum computed, to IP as
-protocol 17 with the application's options, TTL, TOS, and DF flag. -/
+protocol 17 with the application's options, TTL, TOS, and explicit DF choice. -/
 def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
   match ipAddrs a req.destination with
   | none => .refused .familyMismatch
@@ -180,7 +180,7 @@ def sendVia (f : SendFacts) (req : SendRequest) (a : Address) : SendOutcome :=
       { ipv6 := !req.destination.isV4, source := a.octets,
         destination := req.destination.octets, protocol := protocolNumber.toNat,
         tos := sendTos req.tos, hopLimit := req.ttl.map UInt8.toNat,
-        dontFragment := req.dontFragment, options := req.options,
+        dfMode := req.dfMode, options := req.options,
         payload := layout req.datagram (transmittedChecksum
           (computedChecksum (sendCtx f req addrs).checksumAddrs (layout req.datagram 0))),
         initializing := InitializationSend f a req.destination,
@@ -1099,11 +1099,11 @@ theorem icmp_wrong_protocol_rejected :
     ¬ exSender.Sent [exHost] { exIcmp with protocol := 6 } := by
   rintro ⟨h, -⟩; cases h
 
-/-- With `dontFragment = true`, `SendFits` enforces `mmsS` even when
+/-- With `dfMode = .Do`, `SendFits` enforces `mmsS` even when
 `localFragmentation = true` (RFC 1191 6.2). -/
 theorem sendFits_df_enforces_mmsS :
     ¬ SendFits { exFacts with localFragmentation := true, mmsS := 556 }
-        { exSend with data := List.replicate 1400 0, dontFragment := true } := by
+        { exSend with data := List.replicate 1400 0, dfMode := .Do } := by
   rintro ⟨-, -, -, h⟩
   have hle := h (Or.inr rfl)
   simp only [headerLen, List.length_replicate, effectiveOptionLen, paddedOptionLen,

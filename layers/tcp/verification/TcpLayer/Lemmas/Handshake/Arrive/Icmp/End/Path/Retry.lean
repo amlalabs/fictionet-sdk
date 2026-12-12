@@ -104,18 +104,18 @@ theorem path_reduction_row_retry {lwE : PoolProofs.Lawful eR eM}
     (maxInRange : row.send.max.val < seq.LIMIT.val)
     (armed : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
         reduced.incarnation.send.iss < reduced.incarnation.send.una →
-      ip + 20 + opts ≤ room ∧ row.agreed.send_mss.val + opts ≤ row.send_cold.path_mss.val ∧
+      row.agreed.send_mss.val + opts ≤ row.send_cold.path_mss.val ∧
       opts = (if inc.agreed.tsOk then 12 else 0) ∧
       ∀ at' : U64, row.send.fin = .Sent at' → at'.val < row.send.max.val)
     (agreed : next.agreed = inc.agreed)
     (log : entries next.log = entries inc.log ++
-      ([.icmp time error, .wire (.pathMtuReduced time (room - ip))] ++ es))
+      ([.icmp time error, .wire (.pathMtuReduced time (flooredLimit (room - ip)))] ++ es))
     (snd : sndState next.agreed (proj (entries next.log)) =
       sndState inc.agreed (proj (entries inc.log)))
     (silent : ∀ e ∈ es, e.event? = none) :
     RowRetry lwE after (init ++ [next]) := by
   obtain ⟨_, smss, _, _, _, _, _, smssLe, _, _, _, _, _, shape⟩ := id written
-  have suffixQuiet : ∀ e ∈ ([.icmp time error, .wire (.pathMtuReduced time (room - ip))] ++ es :
+  have suffixQuiet : ∀ e ∈ ([.icmp time error, .wire (.pathMtuReduced time (flooredLimit (room - ip)))] ++ es :
       List (Entry Msg)), (∀ z m, e ≠ .sent z m) ∧ ∀ t n, e ≠ .wire (.pathMtuConfirmed t n) := by
     intro e member
     rw [List.mem_append] at member
@@ -145,7 +145,7 @@ theorem path_reduction_row_retry {lwE : PoolProofs.Lawful eR eM}
       mss (fun four => by rw [shape] at four; exact four) agreed log snd
       (Inert.of_unsent fun e member z m same => (suffixQuiet e member).1 z m same)
       (fun e member t n same => (suffixQuiet e member).2 t n same)
-  · obtain ⟨fits, oldFit, options, finBelowMax⟩ := armed arms
+  · obtain ⟨oldFit, options, finBelowMax⟩ := armed arms
     have afterShape := frame.afterShape
     refine RowRetry.snoc fun four => ?_
     have fourRow : HasFourTuple row.state := by
@@ -159,7 +159,7 @@ theorem path_reduction_row_retry {lwE : PoolProofs.Lawful eR eM}
       (by rw [shape]; exact rowFlight) (by rw [shape]; exact maxInRange) beginRetry
       (by
         rw [← options]
-        exact written.repair_budget fits oldFit arms.1)
+        exact written.repair_budget (by rw [options]; split <;> omega) oldFit arms.1)
       (by rw [shape]; exact finBelowMax)
       rfl (by rw [afterShape]) (by rw [afterShape]) (by rw [afterShape]) (by rw [afterShape])
       time error

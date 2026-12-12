@@ -219,7 +219,10 @@ def Tcp.too_large_chosen
       if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
       then
         let t := row_mut_back (some conn1)
-        _root_.Counted.C.pure { self with rows := t, prepared := Prepared.Nothing }
+        let (_, self1) ←
+          Tcp.step_clock memoryMemoryInst
+            { self with rows := t, prepared := Prepared.Nothing } now
+        _root_.Counted.C.pure self1
       else
         let t := row_mut_back (some conn1)
         Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
@@ -301,6 +304,7 @@ theorem Tcp.too_large_chosen.up
     Up (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now mtu) (Tcp.too_large_chosen memoryMemoryInst self now mtu) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.up
   have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.up
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   unfold fictionet_layer_tcp.Tcp.too_large_chosen Tcp.too_large_chosen
   count_walk
 
@@ -313,6 +317,7 @@ theorem Tcp.too_large_chosen.down
     Down (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now mtu) (Tcp.too_large_chosen memoryMemoryInst self now mtu) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.down
   have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.down
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   unfold fictionet_layer_tcp.Tcp.too_large_chosen Tcp.too_large_chosen
   count_walk
 

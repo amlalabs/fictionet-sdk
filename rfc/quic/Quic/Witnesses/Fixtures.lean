@@ -495,10 +495,10 @@ end
 section
 
 namespace QuicSpec
-/-- A request to send an empty UDP datagram, with Don't Fragment `df`. -/
-def requestNoFragmentEx (ipv6 df : Bool) : StackBoundary.IpSend :=
+/-- A request to send an empty UDP datagram with the given fragment policy. -/
+def requestNoFragmentEx (ipv6 : Bool) (mode : StackBoundary.DfMode) : StackBoundary.IpSend :=
   { ipv6 := ipv6, source := [], destination := [], protocol := 17, tos := 0,
-    hopLimit := none, dontFragment := df, options := [], payload := [] }
+    hopLimit := none, dfMode := mode, options := [], payload := [] }
 
 end QuicSpec
 

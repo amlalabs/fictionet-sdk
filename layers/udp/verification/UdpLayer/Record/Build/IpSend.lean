@@ -1,4 +1,4 @@
-import FictionetInterfaceDatagrams.Groups.IpSend
+import FictionetInterfaceDatagrams.Groups.DfMode
 
 /-! # The builder of `fictionet_interface_datagrams.IpSend`
 
@@ -12,6 +12,10 @@ set_option autoImplicit false
 
 namespace UdpBuild
 
+/-- The low-level legacy UDP send supplies an explicit DF choice. -/
+abbrev explicitDfMode (flag : Bool) : fictionet_interface_datagrams.DfMode :=
+  if flag then .Do else .Dont
+
 /-- A send to IP (no receiver limit, not initializing, by default). -/
 @[simp] abbrev ipSend
     {Bd O : Type}
@@ -20,7 +24,7 @@ namespace UdpBuild
     (protocol : U8)
     (tos : U8)
     (hop_limit : Option U8)
-    (dont_fragment : Bool)
+    (dfMode : fictionet_interface_datagrams.DfMode)
     (options : O)
     (payload : Bd)
     (receiver_limit : Option U32 := none)
@@ -31,10 +35,16 @@ namespace UdpBuild
     protocol := protocol,
     tos := tos,
     hop_limit := hop_limit,
-    dont_fragment := dont_fragment,
+    df_mode := dfMode,
     options := options,
     payload := payload,
     receiver_limit := receiver_limit,
     initializing := initializing }
+
+theorem dfMode_result (flag : Bool) :
+    (if flag then ok fictionet_interface_datagrams.DfMode.Do
+     else ok fictionet_interface_datagrams.DfMode.Dont) =
+    ok (explicitDfMode flag) := by
+  cases flag <;> rfl
 
 end UdpBuild
