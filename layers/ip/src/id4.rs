@@ -88,8 +88,11 @@ impl Identifications {
     }
 
     /// The time to retry when this tuple cannot send yet.
-    pub(crate) fn wait(&self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u64> {
-        self.slot(tuple, now, lifetime).err()
+    pub(crate) const fn wait(&self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u64> {
+        match self.slot(tuple, now, lifetime) {
+            Ok(_) => None,
+            Err(deadline) => Some(deadline),
+        }
     }
 
     /// Draw an ID from the tuple's current sequence. A new sequence starts
@@ -98,8 +101,10 @@ impl Identifications {
         clippy::cast_possible_truncation,
         reason = "the on-wire ID is the low sixteen bits, with zero the last ID of a full sequence"
     )]
-    pub(crate) fn take(&mut self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u16> {
-        let at = self.slot(tuple, now, lifetime).ok()?;
+    pub(crate) const fn take(&mut self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u16> {
+        let Ok(at) = self.slot(tuple, now, lifetime) else {
+            return None;
+        };
         let prior = self.entries[at];
         let issued = if prior.tuple.matches(tuple) && now.saturating_sub(prior.last_at) < lifetime {
             prior.issued + 1

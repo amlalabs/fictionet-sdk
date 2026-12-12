@@ -2265,8 +2265,8 @@ impl<M: Memory> Layer for Ip<M> {
                         let Some(id) = host.ident4.take(tuple, host.now, lifetime) else {
                             // A stale plan must not leave an old IPv4 header
                             // in a reused output buffer.
-                            if let Some(version) = out.first_mut() {
-                                *version = 0;
+                            if !out.is_empty() {
+                                out[0] = 0;
                             }
                             return;
                         };
