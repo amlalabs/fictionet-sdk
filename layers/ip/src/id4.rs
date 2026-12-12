@@ -2,7 +2,7 @@
 //! destination and protocol (RFC 6864 section 4.1).
 
 const SLOTS: usize = 64;
-const IDS: u32 = 1 << 16;
+const IDS: u32 = 65_536;
 
 /// The IPv4 fields that scope identification uniqueness.
 #[derive(Clone, Copy)]

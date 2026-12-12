@@ -489,6 +489,7 @@ pub struct Host<M: Memory> {
     has_pmtu6: bool,
     // Active IPv4 tuples keep their IDs until the datagrams have aged out.
     ident4: id4::Identifications,
+    // Zero means no retry. A saturated deadline still has pending work.
     ident4_wake: u64,
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
@@ -575,7 +576,7 @@ impl<M: Memory> Host<M> {
             has_pmtu4: false,
             has_pmtu6: false,
             ident4: id4::Identifications::new(),
-            ident4_wake: u64::MAX,
+            ident4_wake: 0,
             link_mtu6: 0,
             acquiring4: Acquiring::No,
             pmtu4,
@@ -1492,6 +1493,16 @@ impl<M: Memory> Host<M> {
         }
     }
 
+    /// The last callable time still reports a pending retry when its exact
+    /// deadline lies beyond the clock's range. It does not expire the hold.
+    const fn identification_wake(&self) -> u64 {
+        match self.ident4_wake {
+            0 => u64::MAX,
+            u64::MAX => u64::MAX - 1,
+            deadline => deadline,
+        }
+    }
+
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_df4(&self, mode: DfMode, destination: u32) -> Df {
         match mode {
@@ -1736,8 +1747,9 @@ impl<M: Memory> Ip<M> {
         if self.host.want_wake < at {
             at = self.host.want_wake;
         }
-        if self.host.ident4_wake < at {
-            at = self.host.ident4_wake;
+        let ident = self.host.identification_wake();
+        if ident < at {
+            at = ident;
         }
         at
     }
@@ -2105,6 +2117,11 @@ impl<M: Memory> Layer for Ip<M> {
     fn want(&mut self, now: u64, request: &Send) {
         let now = call_time(now);
         if matches!(self.host.header_for(request), Sending::Later) {
+            let eff = if now > self.host.now {
+                now
+            } else {
+                self.host.now
+            };
             if let (Address::V4(source), Address::V4(destination)) =
                 (request.source, request.destination)
             {
@@ -2130,17 +2147,16 @@ impl<M: Memory> Layer for Ip<M> {
                             wake = floor_expires;
                         }
                     }
-                    if wake < self.host.ident4_wake {
+                    if self.host.ident4_wake == 0 || wake < self.host.ident4_wake {
                         self.host.ident4_wake = wake;
                     }
                 }
-                return;
+                if eff < self.host.ident4_wake {
+                    return;
+                }
             }
-            let eff = if now > self.host.now {
-                now
-            } else {
-                self.host.now
-            };
+            // Keep a wake armed if this call's prepare can clear the ID
+            // deadline.
             self.host.want_wake = if eff < u64::MAX - 1000 { eff + 1000 } else { 0 };
         }
     }
@@ -2167,11 +2183,11 @@ impl<M: Memory> Layer for Ip<M> {
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
         }
-        if self.host.ident4_wake != u64::MAX
+        if self.host.ident4_wake != 0
             && (self.host.ident4_wake <= now || self.host.ident4_wake <= self.host.now)
         {
             let _ = self.host.tick(now);
-            self.host.ident4_wake = u64::MAX;
+            self.host.ident4_wake = 0;
         }
         self.host.path_mtu_clock(now);
         if self.host.icmp.len != 0 {
@@ -2308,8 +2324,9 @@ impl<M: Memory> Layer for Ip<M> {
         } else {
             rw
         };
-        if self.host.ident4_wake < want {
-            self.host.ident4_wake
+        let ident = self.host.identification_wake();
+        if ident < want {
+            ident
         } else {
             want
         }

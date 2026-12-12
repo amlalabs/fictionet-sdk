@@ -838,6 +838,37 @@ fn ipv4_identification_table_keeps_live_tuples_under_pressure() {
 }
 
 #[test]
+fn ipv4_identification_retry_remains_scheduled_through_prepare() {
+    for (sent_at, retry_at, ready) in [
+        (100, 120_100, true),
+        (u64::MAX - 120_000, u64::MAX - 1, false),
+    ] {
+        let mut ip = layer();
+        let mut request = send(ME, YOU);
+        request.df_mode = DfMode::Dont;
+        let mut packet = [0; 40];
+        for protocol in 0..64 {
+            request.protocol = protocol;
+            assert!(matches!(ip.header(&request), Sending::Now(_)));
+            ip.wrap(sent_at, &request, &mut packet);
+            assert_eq!(header4(&packet).unwrap().identification, 1);
+        }
+        request.protocol = 64;
+        assert!(matches!(ip.header(&request), Sending::Later));
+        ip.want(retry_at, &request);
+        assert_ne!(ip.wake(), u64::MAX);
+        assert!(ip.prepare(retry_at).is_none());
+        assert_ne!(ip.wake(), u64::MAX);
+        assert_eq!(matches!(ip.header(&request), Sending::Now(_)), ready);
+        if !ready {
+            assert!(ip.prepare(retry_at).is_none());
+            assert_eq!(ip.wake(), retry_at);
+            assert!(matches!(ip.header(&request), Sending::Later));
+        }
+    }
+}
+
+#[test]
 fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
     let mut ip = layer();
     let mut request = send(ME, YOU);
