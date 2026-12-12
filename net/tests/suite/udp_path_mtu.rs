@@ -12,7 +12,7 @@ use std::rc::Rc;
 use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
-use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket};
+use fictionet_net::socket::udp::{DfMode, PacketBuffer, PacketMetadata, Socket};
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
@@ -201,6 +201,56 @@ fn too_big(quoted: &[u8], mtu: u32) -> Vec<u8> {
     p.extend_from_slice(&LOCAL6.to_be_bytes());
     p.extend_from_slice(&icmp);
     p
+}
+
+#[test]
+fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    let mut all_atomic = true;
+    for sent in 0..200_000 {
+        host.socket().send_slice(&[7], to).unwrap();
+        host.poll();
+        let mut wire = host.outbound.borrow_mut();
+        assert_eq!(wire.len(), 1, "datagram {sent} leaves at the same instant");
+        let packet = wire.pop_front().unwrap();
+        all_atomic &= packet[4..8] == [0, 0, 0x40, 0];
+    }
+    assert!(
+        all_atomic,
+        "default datagrams carry DF and identification zero"
+    );
+    assert_eq!(host.socket().send_queue(), 0);
+}
+
+#[test]
+fn udp_socket_queues_each_datagram_with_its_current_df_policy() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    assert_eq!(host.socket().df_mode(), DfMode::Want);
+    let initial = host.send(to, 1400);
+    host.arrive(frag_needed(&initial, 508));
+    assert_eq!(
+        host.socket().take_icmp_error().unwrap().rest[2..4],
+        [1, 252]
+    );
+
+    for (index, mode) in [DfMode::Do, DfMode::Dont, DfMode::Want]
+        .into_iter()
+        .enumerate()
+    {
+        host.socket().set_df_mode(mode);
+        host.socket()
+            .send_slice(&[u8::try_from(index).unwrap()], to)
+            .unwrap();
+    }
+    host.poll();
+    let wire = host.outbound.borrow();
+    assert_eq!(wire.len(), 3);
+    for (index, (packet, df_set)) in wire.iter().zip([true, false, false]).enumerate() {
+        assert_eq!(packet[6] & 0x40 != 0, df_set);
+        assert_eq!(packet[28..], [u8::try_from(index).unwrap()]);
+    }
 }
 
 #[test]

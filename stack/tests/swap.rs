@@ -394,7 +394,7 @@ const fn outbound(source_port: u16) -> Entry {
         source_port,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: fictionet_interface_datagrams::DfMode::Want,
         source: fictionet_layer_udp::SourceCheck::Unchecked,
     }
 }

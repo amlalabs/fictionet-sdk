@@ -113,6 +113,7 @@ mod direct {
 
     use fictionet_core::Address;
     use fictionet_core::layer::{Chain, Layer, Pair, Places, Rows, Takes};
+    use fictionet_interface_datagrams::DfMode;
     use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
     use fictionet_interface_frames::Wire;
     use fictionet_interface_streams::tcp::{TcpName, TcpState};
@@ -658,7 +659,7 @@ mod direct {
                 source_port: 5000,
                 tos: 0,
                 hop_limit: None,
-                dont_fragment: false,
+                df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             assert!(udp_row_mut(&mut self.a).tx.push(
@@ -686,7 +687,7 @@ mod direct {
                 source_port: 5000,
                 tos: 0,
                 hop_limit: None,
-                dont_fragment: false,
+                df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {
@@ -811,7 +812,7 @@ mod direct {
                 source_port: 5000,
                 tos: 0,
                 hop_limit: None,
-                dont_fragment: false,
+                df_mode: DfMode::Want,
                 source: fictionet_layer_udp::SourceCheck::Unchecked,
             };
             {

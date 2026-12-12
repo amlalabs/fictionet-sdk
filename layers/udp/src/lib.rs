@@ -131,8 +131,8 @@ pub enum Entry {
         tos: u8,
         /// The TTL IP sends it with, or IP's default.
         hop_limit: Option<u8>,
-        /// The IP Don't Fragment flag (RFC 1122 3.4, 4.1.4).
-        dont_fragment: bool,
+        /// The IPv4 Don't Fragment policy (RFC 1122 3.4, 4.1.4).
+        df_mode: DfMode,
     },
     /// A received datagram, its IP options (`options` octets) in front of
     /// its data in the run: what RECV passes up with it (RFC 1122 3.4,
@@ -180,7 +180,7 @@ impl Meta {
             source_port: 0,
             tos: 0,
             hop_limit: None,
-            dont_fragment: false,
+            df_mode: DfMode::Want,
             source: SourceCheck::Unchecked,
         },
     };
@@ -466,7 +466,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                 source_port,
                 tos,
                 hop_limit,
-                dont_fragment,
+                df_mode,
                 source,
             } = m.entry
             {
@@ -474,7 +474,7 @@ impl<M: AsRef<[Meta]> + AsMut<[Meta]>, P: AsRef<[u8]> + AsMut<[u8]>> Queue<M, P>
                     source_port,
                     tos,
                     hop_limit,
-                    dont_fragment,
+                    df_mode,
                     source: if matches!(source, SourceCheck::Unspecified) {
                         SourceCheck::Unspecified
                     } else if same_family(&m.local, &m.remote) {
@@ -1401,7 +1401,7 @@ const fn send_of(
         Entry::Outbound {
             tos,
             hop_limit,
-            dont_fragment,
+            df_mode,
             ..
         } => IpSend {
             source: local,
@@ -1409,11 +1409,7 @@ const fn send_of(
             protocol: PROTOCOL,
             tos,
             hop_limit,
-            df_mode: if dont_fragment {
-                DfMode::Do
-            } else {
-                DfMode::Dont
-            },
+            df_mode,
             options: (),
             payload: length(len),
             receiver_limit: None,
@@ -1425,7 +1421,7 @@ const fn send_of(
             protocol: PROTOCOL,
             tos: 0,
             hop_limit: None,
-            df_mode: DfMode::Dont,
+            df_mode: DfMode::Want,
             options: (),
             payload: length(len),
             receiver_limit: None,
@@ -2433,11 +2429,16 @@ impl<M: Memory> Udp<M> {
             Some(t) => t,
             None => 0,
         };
+        let df_mode = if req.dont_fragment {
+            DfMode::Do
+        } else {
+            DfMode::Dont
+        };
         let entry = Entry::Outbound {
             source_port: req.src_port,
             tos,
             hop_limit: req.ttl,
-            dont_fragment: req.dont_fragment,
+            df_mode,
             source: match acquiring {
                 Some(_) => SourceCheck::Unspecified,
                 None => check(self.source4, self.source6, &self.addresses, &local),
@@ -2462,11 +2463,7 @@ impl<M: Memory> Udp<M> {
                 protocol: PROTOCOL,
                 tos,
                 hop_limit: req.ttl,
-                df_mode: if req.dont_fragment {
-                    DfMode::Do
-                } else {
-                    DfMode::Dont
-                },
+                df_mode,
                 options: (),
                 payload: (),
                 receiver_limit: None,

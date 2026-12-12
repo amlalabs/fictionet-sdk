@@ -74,7 +74,7 @@ fn out(port: u16) -> Entry {
         source_port: port,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: DfMode::Want,
         source: SourceCheck::Unchecked,
     }
 }
@@ -764,7 +764,7 @@ fn removing_a_host_address_invalidates_a_socket_bound_to_it() {
         source: u.rows[h].source_of(&other),
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: DfMode::Want,
     };
     let entry = from_other(&u);
     assert!(u.rows[h].tx.push(other, you, 4000, entry, b"held"));

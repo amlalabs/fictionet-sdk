@@ -28,6 +28,7 @@
 use core::task::Waker;
 
 use fictionet_core::Address;
+pub use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams::IcmpMessage;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_layer_udp::{Bootstrap, Entry, Meta, Queue, Socket as Row, SourceCheck};
@@ -142,6 +143,7 @@ pub struct Socket<'a> {
     /// The row.
     pub(crate) row: Queues<'a>,
     hop_limit: Option<u8>,
+    df_mode: DfMode,
     /// What the last `peek` read of the first datagram's entry.
     peeked: UdpMetadata,
     /// Last verified ICMP error routed to this socket.
@@ -212,6 +214,7 @@ impl<'a> Socket<'a> {
                 tx: Queue::new(tx_buffer.meta, tx_buffer.payload),
             },
             hop_limit: None,
+            df_mode: DfMode::Want,
             peeked: UdpMetadata::from(IpEndpoint::new(IpAddress::v4(0, 0, 0, 0), 0)),
             icmp_error: None,
             payload4_max: usize::MAX,
@@ -413,15 +416,28 @@ impl<'a> Socket<'a> {
         self.hop_limit = hop_limit;
     }
 
-    /// The entry of a datagram this socket queues: its port, IP's default
-    /// TOS, the socket's hop limit, and whether its source was checked.
+    /// The IPv4 Don't Fragment policy for datagrams queued by this socket.
+    #[inline]
+    #[must_use]
+    pub const fn df_mode(&self) -> DfMode {
+        self.df_mode
+    }
+
+    /// Sets the policy for newly queued IPv4 datagrams. The default, `Want`, sets
+    /// DF unless path MTU discovery has locked the path estimate at the floor.
+    #[inline]
+    pub const fn set_df_mode(&mut self, mode: DfMode) {
+        self.df_mode = mode;
+    }
+
+    /// The entry of a datagram this socket queues.
     #[inline]
     const fn outbound(&self, source: SourceCheck) -> Entry {
         Entry::Outbound {
             source_port: self.row.port,
             tos: 0,
             hop_limit: self.hop_limit,
-            dont_fragment: false,
+            df_mode: self.df_mode,
             source,
         }
     }
