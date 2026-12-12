@@ -386,10 +386,9 @@ Kinds:
 - **Why:** a peer offering an MSS of 1 makes every octet a segment: the
   sender's CPU and memory per byte sent rise forty-fold or more, and the
   bound on moves at one time grows with the octets in flight rather than
-  the segments (CVE-2019-11479, excess resource consumption due to low MSS
-  values). Linux has applied `tcp_min_snd_mss`, default 48, since
-  the fix for that CVE (`__tcp_mtu_to_mss`: "Then reserve room for full
-  set of TCP options and 8 bytes of data"). Owner's decision 2026-12-11.
+  the segments. Linux applies `tcp_min_snd_mss`, default 48, to limit
+  this resource use. Its `__tcp_mtu_to_mss` leaves room for every TCP
+  option and eight bytes of data. Owner's decision 2026-12-11.
 - **Goes away:** no.
 
 ## A SYN or SYN,ACK with no room to send data is reset

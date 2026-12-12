@@ -74,11 +74,11 @@
 
 - **Does** A Fragmentation Needed a transport took that reports an IPv4
   MTU below 552 leaves the path's estimate at 552 (or the link's MTU, if
-  less), not the reported value (`MIN_PMTU4`, `lower_pmtu4`). Datagrams
-  on such a path go with DF clear, each with an Identification of its own
-  from a per-host counter (`ident4`), so a router before the small link
-  fragments them; every other datagram stays atomic (DF set,
-  Identification 0). TCP takes the same floor for its path MSS
+  less), and holds the path there (`MIN_PMTU4`, `lower_pmtu4`). TCP uses
+  `Want`, which sets DF except while the path is held. `Do` always sets DF
+  and `Dont` always clears it. Datagrams with DF clear each get an
+  Identification from the host counter (`ident4`) so routers can fragment
+  them. TCP takes the same floor for its path MSS
   (`rfc/tcp/DEVIATIONS.md`, "Send MSS floor of 48").
 - **RFC 1191 section 3** "The host may either reduce the size of the
   datagrams it is sending along the path, or cease setting the Don't
@@ -91,12 +91,11 @@
 - **Why** Linux's `net.ipv4.route.min_pmtu` (default 552,
   `__ip_rt_update_pmtu`: a smaller report locks the route at 552 and its
   datagrams go without DF). Without it a forged or genuine report below
-  88 octets either forces tiny TCP segments (CVE-2019-11479's excess
-  resource use) or, with TCP's 48-octet MSS floor, stalls the connection
+  88 octets either forces tiny TCP segments with high resource use or,
+  with TCP's 48-octet MSS floor, stalls the connection
   while IP refuses every segment as too large.
-- **Goes away** No. The spec does not yet state this floor (`Host.Ipv4PmtuAfterTooBig`
-  still bounds the estimate by `max 68 reported`, and `Ipv4Built` requires
-  DF when the transport asks for it).
+- **Goes away** No. `Host.Ipv4PmtuAfterTooBig` states the floor and
+  the path lock. `Host.Ipv4Built` selects DF by mode and lock state.
 
 ## Path MTU cache aging follows Linux renewal rules rather than last-report timing
 

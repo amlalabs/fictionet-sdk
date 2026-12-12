@@ -1178,9 +1178,9 @@ pub const DEFAULT_MSS_V4: u64 = 536;
 pub const DEFAULT_MSS_V6: u64 = 1220;
 /// The smallest send MSS, before TCP options, a peer can set.
 ///
-/// A peer's MSS option below it is taken as this. Linux's `tcp_min_snd_mss` default
-/// since CVE-2019-11479 ("room for full set of TCP options and 8 bytes of
-/// data"). RFC 9293 section 3.7.1 has no floor; `rfc/tcp/DEVIATIONS.md`
+/// A peer's MSS option below it is taken as this. Linux's `tcp_min_snd_mss`
+/// default leaves room for all TCP options and eight bytes of data.
+/// RFC 9293 section 3.7.1 has no floor; `rfc/tcp/DEVIATIONS.md`
 /// lists it. A path never comes this low: IPv4 paths stop at 552
 /// (`icmp::MIN_PMTU_V4`).
 pub const MIN_SEND_MSS: u64 = 48;
