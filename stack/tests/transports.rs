@@ -7,6 +7,9 @@
 #[path = "../benches/direct/flow.rs"]
 pub mod flow;
 
+#[path = "support/egress.rs"]
+mod egress;
+
 use fictionet_core::Address;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_streams::tcp::{TcpName, TcpState};
@@ -20,10 +23,7 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
-use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep,
-    UdpIpStep,
-};
+use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack, Transports};
 use flow::{Flow, open_active, open_passive, state};
 
 struct Streams;
@@ -161,78 +161,9 @@ impl Node {
     }
 
     /// Every frame the node sends at `now`, as `fictionet-net`'s poll
-    /// drives the fused egress entrances.
+    /// drives the fused entrances.
     fn poll(&mut self, now: u64) -> Vec<Vec<u8>> {
-        let mut out = Vec::new();
-        self.stack.advance_clock(now);
-        self.stack.advance_link_now();
-        let ethernet = !self.stack.is_ip_medium();
-        for _ in 0..64 {
-            let mut busy = false;
-            while let Some(plan) = self.stack.prepare_link() {
-                let mut frame = vec![0; plan.frame_len];
-                self.stack.emit_link(&plan, &mut frame);
-                out.push(frame);
-                busy = true;
-            }
-            match self.stack.prepare_ip() {
-                Some(IpStep::Emit(plan)) => {
-                    let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_ip(&plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
-                }
-                Some(IpStep::DrainLink) => busy = true,
-                None => {}
-            }
-            if ethernet {
-                match self.stack.prepare_tcp_eth(&mut self.up.tcp) {
-                    TcpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_tcp_eth(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpEthStep::Retry | TcpEthStep::DrainLink => busy = true,
-                    TcpEthStep::None => {}
-                }
-                match self.stack.prepare_udp_eth(&mut self.up.udp) {
-                    UdpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpEthStep::Retry | UdpEthStep::DrainLink => busy = true,
-                    UdpEthStep::None => {}
-                }
-            } else {
-                match self.stack.prepare_tcp_ip(&mut self.up.tcp) {
-                    TcpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_tcp_ip(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpIpStep::Retry => busy = true,
-                    TcpIpStep::None => {}
-                }
-                match self.stack.prepare_udp_ip(&mut self.up.udp) {
-                    UdpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_udp_ip(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpIpStep::Retry => busy = true,
-                    UdpIpStep::None => {}
-                }
-            }
-            if !busy {
-                break;
-            }
-        }
-        out
+        egress::poll(&mut self.stack, &mut self.up, now, 0)
     }
 
     /// Takes `frames` through the fused ingress entrance for the medium.

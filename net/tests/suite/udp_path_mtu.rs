@@ -405,6 +405,12 @@ fn exchange_tcp(host: &mut Host, peer: &mut Host) -> Vec<Vec<u8>> {
         host.poll();
         let packets: Vec<_> = host.outbound.borrow_mut().drain(..).collect();
         if packets.is_empty() {
+            // A segment IP refused ends that poll's egress; the host asks
+            // for the next poll at once.
+            let due = host.iface.poll_at(Instant::from_millis(0), &host.set);
+            if due.is_some_and(|t| t.total_millis() == 0) {
+                continue;
+            }
             return sent;
         }
         peer.inbound.borrow_mut().extend(packets.iter().cloned());

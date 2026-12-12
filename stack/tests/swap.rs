@@ -7,11 +7,12 @@ use std::collections::VecDeque;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{
-    Arrival, Chain, Header, Holds, Layer, NoUnit, Pair, Pulled, Sending, Takes,
+    Arrival, Chain, Header, Holds, Layer, Learns, NoLesson, NoUnit, Pair, Pulled, Sending, Takes,
+    Told,
 };
 use fictionet_core_examples::discard::{Call, Discard, Rfc6335};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific, Up, Upward,
+    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, Specific, TooBig, Up, Upward,
 };
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest};
 use fictionet_interface_frames::{Device, Wire};
@@ -538,6 +539,15 @@ struct DiscardOverIp {
     service: Discard,
 }
 
+/// The Discard service sends nothing, so it learns no path to tell IP of.
+impl Learns for DiscardOverIp {
+    type Lesson = TooBig;
+
+    fn learned(&mut self) -> Option<TooBig> {
+        None
+    }
+}
+
 impl Layer for DiscardOverIp {
     type Request = NoUnit;
     type Requested = IpSend<u32, ()>;
@@ -686,6 +696,13 @@ struct RawIp {
     down: usize,
 }
 
+/// IP learns nothing the link must be told.
+impl Told<NoLesson> for RawIp {
+    fn told(&mut self, _now: u64, lesson: NoLesson) {
+        match lesson {}
+    }
+}
+
 impl Layer for RawIp {
     type Request = Frame<u32>;
     type Requested = Device;
@@ -693,7 +710,7 @@ impl Layer for RawIp {
 
     fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
         if request.bytes as usize > MTU {
-            return Sending::Never(SendRefusal::TooLarge);
+            return Sending::Never(SendRefusal::TooLarge(MTU as u32));
         }
         Sending::Now(Header {
             len: 0,
@@ -812,6 +829,12 @@ struct StubNet {
     up: usize,
     down: usize,
     unreachable: usize,
+}
+
+/// This network layer keeps no path MTU: what UDP learned of a path
+/// changes nothing here.
+impl Told<TooBig> for StubNet {
+    fn told(&mut self, _now: u64, _lesson: TooBig) {}
 }
 
 const STUB_HEADER: usize = 20;

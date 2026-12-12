@@ -75,22 +75,22 @@ fn stack(medium: LinkMedium, v6: bool) -> Stack {
         prefix: 64,
     };
     assert!(stack.configure(&addrs4, 1, &addrs6, usize::from(v6), &Routing::NONE));
+    let _ = stack.poll_maintenance_now(&mut Count::default());
     stack
 }
 
 /// Runs the stack's link alone from `from` to `to` milliseconds, every
-/// 100 ms, writing every link frame it owes, and gives IP what the link
-/// reports.
+/// 100 ms: gives IP what the link reports (the pull), then writes every
+/// frame the link and IP owe.
 fn run_link(stack: &mut Stack, from: u64, to: u64) {
     let mut t = from;
     while t <= to {
         stack.advance_clock(t);
-        stack.advance_link_now();
-        while let Some(plan) = stack.prepare_link() {
+        let _ = stack.poll_maintenance_now(&mut Count::default());
+        while let Some(step) = stack.prepare_lower() {
             let mut buf = [0u8; 256];
-            stack.emit_link(&plan, &mut buf[..plan.frame_len]);
+            stack.emit_lower(&step, &mut buf[..step.frame_len()]);
         }
-        stack.sync6();
         t += 100;
     }
 }
@@ -270,25 +270,23 @@ fn tcp_syn_to_a_failed_neighbour_is_refused() {
     let mut t = 0u64;
     while t <= 120_000 {
         let _ = stack.advance_clock(t);
-        stack.advance_link_now();
+        let _ = stack.poll_maintenance_now(&mut Count::default());
         let mut rounds = 0;
         while rounds < 16 {
             rounds += 1;
-            if stack.needs_link_drain() {
-                while let Some(plan) = stack.prepare_link() {
-                    let mut buf = [0u8; 256];
-                    stack.emit_link(&plan, &mut buf[..plan.frame_len]);
-                }
+            while let Some(step) = stack.prepare_lower() {
+                let mut buf = [0u8; 256];
+                stack.emit_lower(&step, &mut buf[..step.frame_len()]);
             }
             let never = matches!(Layer::header(&stack.link, &request), Sending::Never(_));
             let step = stack.prepare_tcp_eth(&mut tcp);
             if never {
                 never_seen += 1;
             }
-            if never && matches!(step, TcpEthStep::DrainLink) {
+            if never && matches!(step, TcpEthStep::Retry) && stack.has_link_owed() {
                 never_drain += 1;
             }
-            if !matches!(step, TcpEthStep::Retry | TcpEthStep::DrainLink) {
+            if !matches!(step, TcpEthStep::Retry) {
                 break;
             }
         }
@@ -430,7 +428,7 @@ fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
         }
         assert!(matches!(
             Layer::header(&stack.ip, &send(mtu - header + 1)),
-            Sending::Never(fictionet_interface_datagrams::SendRefusal::TooLarge)
+            Sending::Never(fictionet_interface_datagrams::SendRefusal::TooLarge(_))
         ));
     }
 }
@@ -446,7 +444,7 @@ impl Upper for Count {
         self.up += 1;
         None
     }
-    fn link_resolved(&mut self) {
+    fn unblocked(&mut self) {
         self.resolved += 1;
     }
 }

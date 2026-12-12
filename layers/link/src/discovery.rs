@@ -271,10 +271,14 @@ impl<M: Memory> Link<M> {
         if read.mtu != 0 {
             self.nd.link_mtu = read.mtu;
         }
-        if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
+        // One record for the advertisement: a change of the default
+        // router owes the parameters already, with the new values.
+        let told = self.nd.router_told;
+        self.router_lifetime(now, source, router_lifetime);
+        let parameters_changed = (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu);
+        if parameters_changed & (self.nd.router_told == told) {
             self.owe_parameters();
         }
-        self.router_lifetime(now, source, router_lifetime);
         if router_lifetime != 0 {
             self.nd.solicit_at = u64::MAX;
         }
@@ -342,7 +346,8 @@ impl<M: Memory> Link<M> {
         #[allow(clippy::cast_lossless, reason = "From is not const")]
         let lifetime_ms = 1000 * (seconds as u64);
         let until = active_at(now.saturating_add(lifetime_ms));
-        if at == self.nd.routers_len() {
+        let added = at == self.nd.routers_len();
+        if added {
             at = self.router_victim(now);
             if at == self.nd.routers_len() {
                 return;
@@ -351,7 +356,6 @@ impl<M: Memory> Link<M> {
             if evicted != 0 {
                 self.nd.drop_router(evicted);
             }
-            self.routers_changed(1);
         }
         self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
@@ -359,6 +363,9 @@ impl<M: Memory> Link<M> {
             lifetime_ms,
             until,
         };
+        if added {
+            self.routers_changed(1);
+        }
         self.schedule(until);
     }
 

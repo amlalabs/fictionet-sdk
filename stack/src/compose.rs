@@ -73,7 +73,9 @@
 //!     type Owed = Vec<Owed>;
 //! }
 //!
-//! fn stack(_: Chain<Link<Arrays>, Tcp<Streams>>) {}
+//! fn stack(link: Link<Arrays>, tcp: Tcp<Streams>) {
+//!     let _ = Chain::new(link, tcp);
+//! }
 //! ```
 //!
 //! Nor is IP beside TCP, as if it were a transport: the two of a pair take

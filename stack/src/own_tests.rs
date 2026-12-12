@@ -7,8 +7,8 @@
 //! and check every clause after every call:
 //!
 //! * `link_due`: the stack's link deadline is `min(link.due, link.arp_due)`;
-//! * `link_clock`: on Ethernet the link's clock is the stack's;
-//! * `device_mtu`: the upper's device MTU is IP's;
+//! * `link_clock`: the link's clock is never past the stack's (it moves
+//!   when the link is called, as in core's join);
 //! * `ip_fits_link`: on a bare IP link, the link's MTU for either family
 //!   is IP's (IP's MTU check is the link's);
 //! * `ip_clock`: IP's clock is never past the stack's (`advance_clock`
@@ -33,8 +33,7 @@ use fictionet_layer_udp::{
 use std::{vec, vec::Vec};
 
 use crate::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep,
-    UdpIpStep,
+    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
 };
 
 struct Streams;
@@ -72,13 +71,8 @@ fn own(stack: &Stack, up: &Transports<Streams, Datagrams>) {
         stack.link.due.min(stack.link.arp_due),
         "link_due"
     );
-    if matches!(stack.link.medium, LinkMedium::Ethernet) {
-        assert_eq!(stack.link.now, call_time(stack.last_now), "link_clock");
-    }
-    assert_eq!(
-        up.device_ip_mtu as usize, stack.ip.host.config.mtu,
-        "device_mtu"
-    );
+    assert!(stack.link.now <= call_time(stack.last_now), "link_clock");
+    let _ = up;
     if matches!(stack.link.medium, LinkMedium::Ip) {
         let mtu = stack.ip.host.config.mtu;
         assert_eq!(
@@ -93,6 +87,13 @@ fn own(stack: &Stack, up: &Transports<Streams, Datagrams>) {
         );
     }
     assert!(stack.ip.host.now <= stack.last_now, "ip_clock");
+}
+
+/// What one transport's egress step did.
+enum Went {
+    Sent,
+    Retry,
+    Nothing,
 }
 
 fn tcp(last: u8) -> Tcp<Streams> {
@@ -208,62 +209,66 @@ impl Node {
         own(&self.stack, &self.up);
     }
 
-    /// `advance_time`: the stack's clock, then on Ethernet the link's.
+    /// `advance_time`: the stack's clock. The layers' clocks move when
+    /// they are next called.
     fn clock(&mut self, raw: u64) {
         self.stack.advance_clock(raw);
-        if !self.stack.is_ip_medium() {
-            self.stack.advance_link_now();
-        }
         self.own();
     }
 
     /// Every frame the node sends at `raw`, as `fictionet-net`'s poll
-    /// drives the fused egress entrances, the facts checked after each
-    /// call.
+    /// drives the fused entrances (the pull, then the egress steps in
+    /// core's join's order), the facts checked after each call.
     fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
         let mut out = Vec::new();
         self.clock(raw);
-        self.stack.poll_maintenance_now();
-        self.own();
-        self.stack.sync6();
+        let _ = self.stack.poll_maintenance_now(&mut self.up);
         self.own();
         let ethernet = !self.stack.is_ip_medium();
-        for _ in 0..64 {
-            let mut busy = false;
-            while let Some(plan) = self.stack.prepare_link() {
-                self.own();
-                let mut frame = vec![0; plan.frame_len];
-                self.stack.emit_link(&plan, &mut frame);
-                self.own();
-                out.push(frame);
-                busy = true;
+        for _ in 0..512 {
+            if self.lower(&mut out) {
+                continue;
             }
-            self.own();
-            match self.stack.prepare_ip() {
-                Some(IpStep::Emit(plan)) => {
-                    self.own();
-                    let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_ip(&plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
+            let went = if self.stack.tcp_first() {
+                match self.tcp_step(ethernet, &mut out) {
+                    Went::Nothing => self.udp_step(ethernet, &mut out),
+                    went => went,
                 }
-                Some(IpStep::DrainLink) => busy = true,
-                None => {}
-            }
+            } else {
+                match self.udp_step(ethernet, &mut out) {
+                    Went::Nothing => self.tcp_step(ethernet, &mut out),
+                    went => went,
+                }
+            };
             self.own();
-            busy |= self.transports(ethernet, &mut out);
-            self.own();
-            if !busy {
-                break;
+            match went {
+                Went::Sent => {}
+                Went::Retry => {
+                    if !self.lower(&mut out) {
+                        return out;
+                    }
+                }
+                Went::Nothing => return out,
             }
         }
-        out
+        panic!("the egress never ended");
     }
 
-    /// TCP's and UDP's outputs, each prepared and, when planned, written:
-    /// whether either had work.
-    fn transports(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> bool {
-        let mut busy = false;
+    /// The link's or IP's own frame, if either has one.
+    fn lower(&mut self, out: &mut Vec<Vec<u8>>) -> bool {
+        let step = self.stack.prepare_lower();
+        self.own();
+        let Some(step) = step else {
+            return false;
+        };
+        let mut frame = vec![0; step.frame_len()];
+        self.stack.emit_lower(&step, &mut frame);
+        self.own();
+        out.push(frame);
+        true
+    }
+
+    fn tcp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
         if ethernet {
             match self.stack.prepare_tcp_eth(&mut self.up.tcp) {
                 TcpEthStep::Emit(plan) => {
@@ -271,22 +276,10 @@ impl Node {
                     let mut frame = vec![0; plan.frame_len];
                     self.stack.emit_tcp_eth(&mut self.up.tcp, &plan, &mut frame);
                     out.push(frame);
-                    busy = true;
+                    Went::Sent
                 }
-                TcpEthStep::Retry | TcpEthStep::DrainLink => busy = true,
-                TcpEthStep::None => {}
-            }
-            self.own();
-            match self.stack.prepare_udp_eth(&mut self.up.udp) {
-                UdpEthStep::Emit(plan) => {
-                    self.own();
-                    let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
-                }
-                UdpEthStep::Retry | UdpEthStep::DrainLink => busy = true,
-                UdpEthStep::None => {}
+                TcpEthStep::Retry => Went::Retry,
+                TcpEthStep::None => Went::Nothing,
             }
         } else {
             match self.stack.prepare_tcp_ip(&mut self.up.tcp) {
@@ -295,25 +288,40 @@ impl Node {
                     let mut frame = vec![0; plan.total];
                     self.stack.emit_tcp_ip(&mut self.up.tcp, &plan, &mut frame);
                     out.push(frame);
-                    busy = true;
+                    Went::Sent
                 }
-                TcpIpStep::Retry => busy = true,
-                TcpIpStep::None => {}
+                TcpIpStep::Retry => Went::Retry,
+                TcpIpStep::None => Went::Nothing,
             }
-            self.own();
+        }
+    }
+
+    fn udp_step(&mut self, ethernet: bool, out: &mut Vec<Vec<u8>>) -> Went {
+        if ethernet {
+            match self.stack.prepare_udp_eth(&mut self.up.udp) {
+                UdpEthStep::Emit(plan) => {
+                    self.own();
+                    let mut frame = vec![0; plan.frame_len];
+                    self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
+                    out.push(frame);
+                    Went::Sent
+                }
+                UdpEthStep::Retry => Went::Retry,
+                UdpEthStep::None => Went::Nothing,
+            }
+        } else {
             match self.stack.prepare_udp_ip(&mut self.up.udp) {
                 UdpIpStep::Emit(plan) => {
                     self.own();
                     let mut frame = vec![0; plan.total];
                     self.stack.emit_udp_ip(&mut self.up.udp, &plan, &mut frame);
                     out.push(frame);
-                    busy = true;
+                    Went::Sent
                 }
-                UdpIpStep::Retry => busy = true,
-                UdpIpStep::None => {}
+                UdpIpStep::Retry => Went::Retry,
+                UdpIpStep::None => Went::Nothing,
             }
         }
-        busy
     }
 
     /// Takes `frames` through each fused ingress entrance in turn.

@@ -74,6 +74,7 @@ fn stack_mtu(medium: LinkMedium, v6: bool, mtu: usize) -> Stack {
         prefix: 64,
     };
     assert!(stack.configure(&addrs4, 1, &addrs6, usize::from(v6), &Routing::NONE));
+    let _ = stack.poll_maintenance_now(&mut crate::NoTransports);
     stack
 }
 
@@ -242,7 +243,10 @@ fn udp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
     udp_send(&mut udp, now, Address::v6(ME6), Address::v6(YOU6), 52);
     let got = match fused.prepare_udp_ip(&mut udp) {
         UdpIpStep::Emit(_) => Class::Now,
-        UdpIpStep::None => Class::Later,
+        UdpIpStep::None => Class::Never,
+        // A unit that did not go: UDP was told it waits (`Later`), or it
+        // keeps the refusal (`Never`).
+        UdpIpStep::Retry if udp.deferred_at != u64::MAX => Class::Later,
         UdpIpStep::Retry => Class::Never,
     };
     assert_eq!(
@@ -264,7 +268,10 @@ fn tcp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
     let mut tcp = tcp_opening(now, Address::v6(ME6), Address::v6(YOU6));
     let got = match fused.prepare_tcp_ip(&mut tcp) {
         TcpIpStep::Emit(_) => Class::Now,
-        TcpIpStep::None => Class::Later,
+        TcpIpStep::None => Class::Never,
+        // A segment that did not go: IP was asked to start what lets it go
+        // (`Later`: IP's `want`), or TCP took the refusal (`Never`).
+        TcpIpStep::Retry if fused.ip.host.want_wake != u64::MAX => Class::Later,
         TcpIpStep::Retry => Class::Never,
     };
     assert_eq!(

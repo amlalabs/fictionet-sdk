@@ -928,15 +928,16 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Pulls what the layers owe up at the current clamped clock
     /// (`self.last_now`), then copies IP's IPv6 addresses for the
-    /// transports' configuration when they changed, which only a record
-    /// the link owed can change; returns whether they changed.
+    /// transports' configuration when a record the link owed IP changed
+    /// them, on this pull or an arrival's; returns whether they changed.
     #[allow(
         clippy::inline_always,
         reason = "a few compares when nothing is owed, on every poll"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) -> bool {
-        self.pull(upper) && self.sync6()
+        let _ = self.pull(upper);
+        self.sync6()
     }
 
     /// Clamps the clock to `raw_now_ms`, then [`Self::poll_maintenance_now`];
@@ -1250,6 +1251,18 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 }
 
+/// The transports of a stack tested alone: none takes a record, and what
+/// the layers owe them waits.
+#[cfg(test)]
+pub(crate) struct NoTransports;
+
+#[cfg(test)]
+impl Upper for NoTransports {
+    fn arrive<'a>(&mut self, _now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>> {
+        Some(fictionet_core::layer::PairRefusal::Neither(above))
+    }
+}
+
 #[cfg(test)]
 mod family_order_tests;
 
@@ -1406,7 +1419,7 @@ mod tests {
         host.redirect4_gw = 0x0a00_0002;
         host.last6 = (1, 2, Some(3));
         host.last6_until = 1000;
-        stack.link.nd.generation = stack.generation.wrapping_add(1);
+        stack.ip.configure6(0, &[], 0);
 
         assert!(stack.sync6());
         assert!(stack.ip.host.redirect4_set);
@@ -1450,6 +1463,7 @@ mod tests {
             prefix: 64,
         };
         assert!(stack.configure(&addresses4, 1, &addresses6, 1, &Routing::NONE));
+        let _ = stack.poll_maintenance_now(&mut NoTransports);
         assert!(stack.ip.host.holds6(source));
 
         assert!(
@@ -1459,9 +1473,13 @@ mod tests {
                 .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
         );
         assert!(stack.ip.host.emit_igmp_report(ipv4_group));
-        stack.link.request(0, AddressRequest::Withdraw(source));
-
-        assert!(stack.sync6());
+        assert!(stack.configure(
+            &addresses4,
+            1,
+            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+            0,
+            &Routing::NONE
+        ));
         assert!(!stack.ip.host.holds6(source));
         assert_eq!(stack.ip.host.icmp.len, 1);
         let remaining = stack.ip.host.icmp.front().unwrap();
@@ -1780,8 +1798,7 @@ mod tests {
                 stack.link.addresses,
                 stack.link.addresses_len,
                 stack.link.nd.own_len,
-                stack.addrs6,
-                stack.addrs6_len,
+                stack.ip.host.six,
                 stack.config_gen,
             );
             assert!(!apply(&mut stack, a4, a6), "{a4:?} {a6:?}");
@@ -1794,8 +1811,7 @@ mod tests {
                 stack.link.addresses,
                 stack.link.addresses_len,
                 stack.link.nd.own_len,
-                stack.addrs6,
-                stack.addrs6_len,
+                stack.ip.host.six,
                 stack.config_gen,
             );
             assert_eq!(before, after, "{a4:?} {a6:?}");

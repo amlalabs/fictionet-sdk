@@ -271,7 +271,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send.
     /// Records its timers owe IP wait for the next pull.
-    fn prepare_link(&mut self) -> Option<LinkPlan> {
+    pub(crate) fn prepare_link(&mut self) -> Option<LinkPlan> {
         let now = self.last_now;
         let next = self.link.prepare(now);
         self.sync_link_due();
@@ -291,7 +291,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Emits a prepared link-layer frame into `out`, zero-padding any tail up
     /// to `plan.frame_len`.
-    fn emit_link(&mut self, plan: &LinkPlan, out: &mut [u8]) {
+    pub(crate) fn emit_link(&mut self, plan: &LinkPlan, out: &mut [u8]) {
         let now = self.last_now;
         if (plan.len <= plan.frame_len) & (plan.frame_len <= out.len()) {
             self.link.emit(now, &mut out[..plan.len]);
@@ -305,7 +305,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Prepares IP's own next packet (ICMP echo / error) wrapped by link, as
     /// core's chain of the link and IP does: a packet the link cannot send
     /// yet is wanted and IP told it waits; one it never can IP drops.
-    fn prepare_ip(&mut self) -> Option<IpStep> {
+    pub(crate) fn prepare_ip(&mut self) -> Option<IpStep> {
         let now = self.last_now;
         let unit = self.ip.prepare(now)?;
         let result = match self.link.header(&unit.requested) {
@@ -338,7 +338,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Emits a prepared IP-layer packet and wraps it with the link header.
-    fn emit_ip(&mut self, plan: &IpOnlyPlan, out: &mut [u8]) {
+    pub(crate) fn emit_ip(&mut self, plan: &IpOnlyPlan, out: &mut [u8]) {
         let now = self.last_now;
         if (plan.link_len <= plan.total)
             & (plan.total <= plan.frame_len)

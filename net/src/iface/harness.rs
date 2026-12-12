@@ -265,7 +265,8 @@ impl TestSocket {
         let protocol = fictionet_layer_tcp::PROTOCOL;
         let mtu = self.cx.device_ip_mtu;
         self.set.with_tcp(|t| {
-            let _ = t.arrive_with_mtu(now, Up::Upward(Upward::Transport { protocol, d }), mtu);
+            t.set_device_mtu(mtu);
+            let _ = Takes::arrive(t, now, Up::Upward(Upward::Transport { protocol, d }));
         });
     }
 

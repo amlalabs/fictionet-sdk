@@ -27,11 +27,15 @@
 //! and reorders nothing unless a case says so.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
+#[path = "support/egress.rs"]
+mod egress;
+
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes};
+use fictionet_core::layer::{Arrival, Layer, Pulled, Sending, Takes, Told};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{Address4Request, AddressReport, AddressRequest, Frame, Taken};
+use fictionet_interface_datagrams::SendRefusal;
+use fictionet_interface_packets::{Address4Request, AddressRequest, Frame, Taken};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
@@ -50,7 +54,7 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_stack::{
-    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, IpStep, Routing, STANDARD_MESSAGES,
+    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, LowerStep, Routing, STANDARD_MESSAGES,
     STANDARD_REASSEMBLY, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep, Upper,
     config_gen_hash,
 };
@@ -242,7 +246,6 @@ struct Plan {
 enum Step {
     None,
     Retry,
-    DrainLink,
     Emit {
         hdr_len: usize,
         total: usize,
@@ -250,9 +253,25 @@ enum Step {
     },
 }
 
-/// The link, IP and the stack's own state (its clock, the link failure
-/// flag and what `configure6` keeps), each layer called through its own
-/// calls.
+/// A frame of the link's own (its length and padded length) or of IP's.
+#[derive(Clone, Copy, Debug)]
+enum Lower {
+    Link(usize, usize),
+    Ip(Plan),
+}
+
+impl Lower {
+    fn frame_len(&self) -> usize {
+        match self {
+            Self::Link(_, f) => *f,
+            Self::Ip(p) => p.frame_len,
+        }
+    }
+}
+
+/// The link, IP and the stack's own state (its clock, what it copies of
+/// IP's configuration for the transports, and whose turn it is), each
+/// layer called through its own calls.
 struct Layers {
     last_now: u64,
     config_gen: u64,
@@ -260,12 +279,9 @@ struct Layers {
     sources: (u32, u128),
     addresses: Addresses,
     sizes: (usize, usize),
-    addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
-    addrs6_len: usize,
-    gateway6: u128,
     link: Link<LinkArrays>,
     ip: Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
-    link_failed: bool,
+    tcp_first: bool,
 }
 
 impl Layers {
@@ -311,12 +327,9 @@ impl Layers {
             sources: (0, 0),
             addresses: Addresses::NONE,
             sizes: (0, 0),
-            addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            addrs6_len: 0,
-            gateway6: 0,
             link,
             ip,
-            link_failed: false,
+            tcp_first: true,
         };
         layers.link.advance(now);
         assert!(layers.configure(
@@ -330,7 +343,8 @@ impl Layers {
     }
 
     /// `Stack::configure` as layer calls: IP's `add4`, the link's
-    /// `address4`, `set_ipv4_broadcasts` and `request`, IP's configuration.
+    /// `address4`, `set_ipv4_broadcasts` and `request`, IP's routes,
+    /// `configured` and `configure6`.
     fn configure(
         &mut self,
         addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
@@ -348,9 +362,6 @@ impl Layers {
         ) {
             return false;
         }
-        self.addrs6 = *addrs6;
-        self.addrs6_len = len6;
-        self.gateway6 = routing.gateway6;
         self.ip.host.v4_len = 0;
         while self.link.addresses_len > 0 {
             let held = self.link.addresses[0];
@@ -395,36 +406,15 @@ impl Layers {
             let _ = self.ip.host.add_route6(*r);
         }
         self.ip.configured();
-        self.configure6();
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
+        self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
+        self.copied();
         true
     }
 
-    fn configure6(&mut self) {
-        self.ip.host.v6_len = 0;
-        for i in 0..self.addrs6_len {
-            let cidr = self.addrs6[i];
-            if matches!(
-                self.link.report(cidr.address),
-                Some(AddressReport::Assigned(_))
-            ) {
-                let _ = self.ip.host.add6(cidr);
-            }
-        }
-        self.ip.host.config.gateway6 = if self.gateway6 != 0 {
-            self.gateway6
-        } else {
-            self.link.nd.default_router()
-        };
-        self.ip.host.last6 = (0, 0, None);
-        self.ip.host.last6_until = u64::MAX;
-        if self.ip.host.icmp.len != 0 {
-            self.ip.host.revalidate_owed6(self.last_now);
-        }
-        self.generation = self.link.nd.generation;
+    /// `Stack::copied`: what the stack keeps of IP's addresses and sizes.
+    fn copied(&mut self) {
         let host = &self.ip.host;
+        self.generation = host.six.changes;
         self.sources = (
             if host.v4_len > 0 {
                 host.v4[0].address
@@ -469,10 +459,10 @@ impl Layers {
     }
 
     fn sync6(&mut self) -> bool {
-        if self.link.nd.generation == self.generation {
+        if self.ip.host.six.changes == self.generation {
             return false;
         }
-        self.configure6();
+        self.copied();
         true
     }
 
@@ -483,35 +473,45 @@ impl Layers {
     fn advance_clock(&mut self, raw: u64) -> u64 {
         let now = raw.max(self.last_now);
         self.last_now = now;
-        self.ip.host.path_mtu_clock(now);
         now
     }
 
-    fn drain_link_up(&mut self) {
+    /// The link's records taken by IP, one at a time; each may let the
+    /// transports send what waited.
+    fn drain_link_up(&mut self, up: &mut Up) {
         let now = self.last_now;
-        while let Pulled::Up(record) = Takes::pull(&mut self.link, now) {
-            self.link_failed |= matches!(record, fictionet_interface_packets::ToIp::Unreachable(_));
-            assert!(matches!(
-                Takes::arrive(&mut self.ip, now, record),
-                Arrival::Done
-            ));
+        loop {
+            match Takes::pull(&mut self.link, now) {
+                Pulled::Up(record) => {
+                    assert!(matches!(
+                        Takes::arrive(&mut self.ip, now, record),
+                        Arrival::Done
+                    ));
+                    up.unblocked();
+                }
+                Pulled::Taken => up.unblocked(),
+                Pulled::Nothing => return,
+            }
         }
     }
 
-    fn poll_maintenance_now(&mut self) {
-        let now = self.last_now;
-        if self.ip.reasm.wake() <= now {
-            self.ip.expire(now);
+    /// The pull: the link's records to IP, then the transports' records.
+    fn pull(&mut self, up: &mut Up) {
+        if (self.link.owed_up_len > 0) | (self.last_now >= self.link.due) {
+            self.drain_link_up(up);
         }
-        if (self.link.owed_up_len > 0) | (now >= self.link.due) {
-            self.drain_link_up();
-        }
-        let _ = self.sync6();
+        while !matches!(Takes::pull(&mut up.tcp, self.last_now), Pulled::Nothing) {}
+        while !matches!(Takes::pull(&mut up.udp, self.last_now), Pulled::Nothing) {}
+    }
+
+    fn poll_maintenance_now(&mut self, up: &mut Up) -> bool {
+        self.pull(up);
+        self.sync6()
     }
 
     // -- ingress -------------------------------------------------------
 
-    /// IP's arrival and the upper's, as `deliver_ip_packet` makes them.
+    /// IP's arrival and the upper's, as core's chain makes them.
     fn ip_packet(
         ip: &mut Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
         up: &mut Up,
@@ -520,16 +520,11 @@ impl Layers {
     ) -> Option<Taken> {
         match Takes::arrive(ip, now, packet) {
             Arrival::Up(handed) => {
-                let error = matches!(
-                    handed,
-                    fictionet_interface_datagrams::Up::Upward(
-                        fictionet_interface_datagrams::Upward::Error { .. }
-                    )
-                );
                 if let Some(why) = up.arrive(now, handed) {
                     Takes::refused(ip, now, why);
-                } else if error && let Some(t) = up.too_big_taken() {
-                    ip.path_too_big(now, t);
+                }
+                if let Some(t) = up.too_big_taken() {
+                    Told::told(ip, now, t);
                 }
                 None
             }
@@ -541,122 +536,115 @@ impl Layers {
                     },
                     None => None,
                 };
-                if refused.is_none()
-                    && let Some(t) = up.too_big_taken()
-                {
-                    ip.path_too_big(now, t);
+                if let Some(t) = up.too_big_taken() {
+                    Told::told(ip, now, t);
                 }
                 fictionet_core::layer::Holds::release(ip, now, refused);
                 None
             }
             Arrival::Refused(why) => Some(why),
-            Arrival::Done => None,
+            Arrival::Done => {
+                up.unblocked();
+                None
+            }
         }
     }
 
-    /// One frame through the link's `arrive`, then IP and the upper.
+    /// One frame through the link's `arrive`, then IP and the upper, then
+    /// the pull.
     fn deliver(&mut self, up: &mut Up, frame: &[u8]) {
         let now = self.last_now;
-        let padded;
-        let frame = if matches!(self.link.medium, LinkMedium::Ethernet) && complete_short_eth(frame)
-        {
-            let mut p = [0u8; fictionet_layer_link::MIN_FRAME];
-            p[..frame.len()].copy_from_slice(frame);
-            padded = p;
-            &padded[..]
-        } else {
-            frame
-        };
-        let link = &mut self.link;
-        let ip = &mut self.ip;
-        match Takes::arrive(link, now, Wire { bytes: frame }) {
+        match Takes::arrive(&mut self.link, now, Wire { bytes: frame }) {
             Arrival::Up(packet) => {
-                if let Some(why) = Self::ip_packet(ip, up, now, packet) {
-                    Takes::refused(link, now, why);
+                if let Some(why) = Self::ip_packet(&mut self.ip, up, now, packet) {
+                    Takes::refused(&mut self.link, now, why);
+                    up.unblocked();
                 }
             }
-            Arrival::Held => {
-                let refused = match Takes::held(&*link) {
-                    Some(packet) => match Self::ip_packet(ip, up, now, packet) {
-                        Some(why) => {
-                            Takes::held_refused(&*link, why);
-                            Some(())
-                        }
-                        None => None,
-                    },
-                    None => None,
-                };
-                fictionet_core::layer::Holds::release(link, now, refused);
-            }
+            Arrival::Held => up.unblocked(),
             Arrival::Refused(_) => {}
-            Arrival::Done => up.link_resolved(),
+            Arrival::Done => {
+                Layer::unblocked(&mut self.ip);
+                up.unblocked();
+            }
         }
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
+        self.pull(up);
     }
 
     // -- egress --------------------------------------------------------
 
-    fn prepare_link(&mut self) -> Option<(usize, usize)> {
+    fn needs_ip_drain(&self) -> bool {
+        let host = &self.ip.host;
         let now = self.last_now;
-        let next = Layer::prepare(&mut self.link, now);
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
+        host.identification_retry_due(now)
+            || ((host.icmp.len > 0)
+                | (self.ip.reasm.wake() <= now)
+                | (host.want_wake <= now)
+                | ((host.routes4_len | host.routes6_len) != 0))
+    }
+
+    fn link_own(&mut self) -> Option<Lower> {
+        let h = Layer::prepare(&mut self.link, self.last_now)?;
+        Some(Lower::Link(h.len, h.len.max(h.least)))
+    }
+
+    /// The link's own frame, else IP's own: the link's clock, then IP's
+    /// path MTU clock, move first.
+    fn prepare_lower(&mut self) -> Option<Lower> {
+        let now = self.last_now;
+        self.link.advance(now);
+        if (self.link.owed_len > 0) | (now >= self.link_due())
+            && let Some(l) = self.link_own()
+        {
+            return Some(l);
         }
-        next.map(|h| (h.len, h.len.max(h.least)))
-    }
-
-    fn emit_link(&mut self, plan: (usize, usize), out: &mut [u8]) {
-        Layer::emit(&mut self.link, self.last_now, &mut out[..plan.0]);
-        out[plan.0..plan.1].fill(0);
-    }
-
-    fn prepare_ip(&mut self) -> Option<Result<Plan, ()>> {
-        let now = self.last_now;
-        loop {
-            let unit = Layer::prepare(&mut self.ip, now)?;
-            match Layer::header(&self.link, &unit.requested) {
-                Sending::Now(h) => {
-                    let total = h.len + unit.len;
-                    return Some(Ok(Plan {
-                        link_len: h.len,
-                        hdr_len: h.len,
-                        total,
-                        frame_len: total.max(h.least),
-                        ip_request: None,
-                        link_request: unit.requested,
-                    }));
-                }
-                Sending::Later => {
-                    Layer::want(&mut self.link, now, &unit.requested);
-                    return Some(Err(()));
-                }
-                Sending::Never(why) => Layer::unsent(&mut self.ip, now, why),
+        self.ip.host.path_mtu_clock(now);
+        if !self.needs_ip_drain() {
+            return None;
+        }
+        let unit = Layer::prepare(&mut self.ip, now)?;
+        match Layer::header(&self.link, &unit.requested) {
+            Sending::Now(h) => {
+                let total = h.len + unit.len;
+                Some(Lower::Ip(Plan {
+                    link_len: h.len,
+                    hdr_len: h.len,
+                    total,
+                    frame_len: total.max(h.least),
+                    ip_request: None,
+                    link_request: unit.requested,
+                }))
+            }
+            Sending::Later => {
+                Layer::want(&mut self.link, now, &unit.requested);
+                Layer::deferred(&mut self.ip, now);
+                self.link_own()
+            }
+            Sending::Never(why) => {
+                Layer::unsent(&mut self.ip, now, why);
+                self.link_own()
             }
         }
     }
 
-    fn emit_ip(&mut self, plan: &Plan, out: &mut [u8]) {
+    fn emit_lower(&mut self, step: Lower, out: &mut [u8]) {
         let now = self.last_now;
-        Layer::emit(&mut self.ip, now, &mut out[plan.link_len..plan.total]);
-        Layer::wrap(
-            &mut self.link,
-            now,
-            &plan.link_request,
-            &mut out[..plan.total],
-        );
-        out[plan.total..plan.frame_len].fill(0);
-    }
-
-    /// IP's header for a transport's unit: the joined order, IP's
-    /// `header` first and the link's after it, whatever the fused code
-    /// asks first.
-    fn ip_header(
-        &self,
-        request: &fictionet_layer_ip::Send,
-    ) -> Sending<Frame<u32>, fictionet_interface_datagrams::SendRefusal> {
-        Layer::header(&self.ip, request)
+        match step {
+            Lower::Link(len, frame_len) => {
+                Layer::emit(&mut self.link, now, &mut out[..len]);
+                out[len..frame_len].fill(0);
+            }
+            Lower::Ip(plan) => {
+                Layer::emit(&mut self.ip, now, &mut out[plan.link_len..plan.total]);
+                Layer::wrap(
+                    &mut self.link,
+                    now,
+                    &plan.link_request,
+                    &mut out[..plan.total],
+                );
+                out[plan.total..plan.frame_len].fill(0);
+            }
+        }
     }
 
     fn path_mtu(&self, destination: &Address) -> u32 {
@@ -672,106 +660,24 @@ impl Layers {
         }
     }
 
-    /// TCP's next segment: TCP's `prepare`, IP's `header`, the link's
-    /// `header`, and on a refusal or a wait the layer calls the fused code
-    /// makes.
-    fn prepare_tcp(&mut self, tcp: &mut Tcp<Streams>) -> Result<Plan, Step> {
-        let now = self.last_now;
-        let Some(unit) = Layer::prepare(tcp, now) else {
-            return Err(Step::None);
-        };
-        let iph = match self.ip_header(&unit.requested) {
-            Sending::Now(h) => h,
-            Sending::Later => {
-                Layer::want(&mut self.ip, now, &unit.requested);
-                Layer::deferred(tcp, now);
-                return Err(Step::None);
-            }
-            Sending::Never(why) => {
-                if matches!(why, fictionet_interface_datagrams::SendRefusal::TooLarge) {
-                    tcp.too_large_chosen(now, self.path_mtu(&unit.requested.destination));
-                } else {
-                    Layer::unsent(tcp, now, why);
-                }
-                return Err(Step::Retry);
-            }
-        };
-        match Layer::header(&self.link, &iph.requested) {
-            Sending::Now(lh) => {
-                let hdr_len = lh.len + iph.len;
-                let total = hdr_len + unit.len;
-                Ok(Plan {
-                    link_len: lh.len,
-                    hdr_len,
-                    total,
-                    frame_len: total.max(lh.least),
-                    ip_request: Some(unit.requested),
-                    link_request: iph.requested,
-                })
-            }
-            Sending::Later => {
-                Layer::want(&mut self.link, now, &iph.requested);
-                let was_row = tcp.prepared_is_row();
-                Layer::deferred(tcp, now);
-                if matches!(self.link.medium, LinkMedium::Ip) {
-                    Err(Step::None)
-                } else if was_row | (self.link.owed_len > 0) {
-                    Err(Step::DrainLink)
-                } else {
-                    Err(Step::None)
-                }
-            }
-            Sending::Never(why) => {
-                Layer::unsent(tcp, now, why);
-                Err(Step::Retry)
-            }
-        }
-    }
-
-    fn emit_tcp(&mut self, tcp: &mut Tcp<Streams>, plan: &Plan, out: &mut [u8]) {
-        let now = self.last_now;
-        Layer::emit(tcp, now, &mut out[plan.hdr_len..plan.total]);
-        Layer::wrap(
-            &mut self.ip,
-            now,
-            plan.ip_request.as_ref().unwrap(),
-            &mut out[plan.link_len..plan.total],
-        );
-        Layer::wrap(
-            &mut self.link,
-            now,
-            &plan.link_request,
-            &mut out[..plan.total],
-        );
-        out[plan.total..plan.frame_len].fill(0);
-    }
-
-    fn udp_unsent(
-        udp: &mut Udp<Datagrams>,
-        now: u64,
-        why: fictionet_interface_datagrams::SendRefusal,
-    ) {
-        Layer::unsent(udp, now, why);
-        while udp.send_error.is_some() {
-            let _ = Takes::pull(udp, now);
-        }
-    }
-
-    fn prepare_udp_unit(
+    /// A transport's unit `unit` through IP's `header`, then the link's:
+    /// the plan, or `Retry` after the layers' calls on a wait (`want`,
+    /// then the transport's `deferred`) or a refusal (its `unsent`).
+    fn plan<L: Layer<Requested = fictionet_layer_ip::Send, Unsendable = SendRefusal>>(
         &mut self,
-        udp: &mut Udp<Datagrams>,
+        transport: &mut L,
         unit: fictionet_core::layer::Header<fictionet_layer_ip::Send>,
     ) -> Result<Plan, Step> {
         let now = self.last_now;
-        let iph = match self.ip_header(&unit.requested) {
+        let iph = match Layer::header(&self.ip, &unit.requested) {
             Sending::Now(h) => h,
             Sending::Later => {
                 Layer::want(&mut self.ip, now, &unit.requested);
-                Layer::deferred(udp, now);
-                return Err(Step::None);
+                Layer::deferred(transport, now);
+                return Err(Step::Retry);
             }
             Sending::Never(why) => {
-                Self::udp_unsent(udp, now, why);
+                Layer::unsent(transport, now, why);
                 return Err(Step::Retry);
             }
         };
@@ -790,48 +696,50 @@ impl Layers {
             }
             Sending::Later => {
                 Layer::want(&mut self.link, now, &iph.requested);
-                let was_chosen = udp.chosen != usize::MAX;
-                Layer::deferred(udp, now);
-                if matches!(self.link.medium, LinkMedium::Ip) {
-                    Err(Step::None)
-                } else if was_chosen | (self.link.owed_len > 0) {
-                    Err(Step::DrainLink)
-                } else {
-                    Err(Step::None)
-                }
+                Layer::deferred(transport, now);
+                Err(Step::Retry)
             }
             Sending::Never(why) => {
-                Self::udp_unsent(udp, now, why);
+                Layer::unsent(transport, now, why);
                 Err(Step::Retry)
             }
         }
     }
 
-    fn prepare_udp(&mut self, udp: &mut Udp<Datagrams>) -> Result<Plan, Step> {
-        let now = self.last_now;
-        match Layer::prepare(udp, now) {
-            Some(unit) => self.prepare_udp_unit(udp, unit),
-            None => {
-                // `prepare_udp_after_link_failure`: Ethernet only.
-                if matches!(self.link.medium, LinkMedium::Ip) || !self.link_failed {
-                    return Err(Step::None);
-                }
-                self.link_failed = false;
-                if udp.deferred_at == u64::MAX {
-                    return Err(Step::None);
-                }
-                Layer::unblocked(udp);
-                match Layer::prepare(udp, now) {
-                    Some(unit) => self.prepare_udp_unit(udp, unit),
-                    None => Err(Step::None),
-                }
-            }
+    /// TCP's next segment; the turn as core's `Pair` keeps it.
+    fn prepare_tcp(&mut self, tcp: &mut Tcp<Streams>) -> Result<Plan, Step> {
+        let Some(unit) = Layer::prepare(tcp, self.last_now) else {
+            return Err(Step::None);
+        };
+        self.tcp_first = true;
+        let planned = self.plan(tcp, unit);
+        if planned.is_err() {
+            self.tcp_first = false;
         }
+        planned
     }
 
-    fn emit_udp(&mut self, udp: &mut Udp<Datagrams>, plan: &Plan, out: &mut [u8]) {
+    /// UDP's next datagram; the turn as core's `Pair` keeps it.
+    fn prepare_udp(&mut self, udp: &mut Udp<Datagrams>) -> Result<Plan, Step> {
+        let Some(unit) = Layer::prepare(udp, self.last_now) else {
+            return Err(Step::None);
+        };
+        self.tcp_first = false;
+        let planned = self.plan(udp, unit);
+        if planned.is_err() {
+            self.tcp_first = true;
+        }
+        planned
+    }
+
+    fn wrap_out<L: Layer<Requested = fictionet_layer_ip::Send>>(
+        &mut self,
+        transport: &mut L,
+        plan: &Plan,
+        out: &mut [u8],
+    ) {
         let now = self.last_now;
-        Layer::emit(udp, now, &mut out[plan.hdr_len..plan.total]);
+        Layer::emit(transport, now, &mut out[plan.hdr_len..plan.total]);
         Layer::wrap(
             &mut self.ip,
             now,
@@ -845,35 +753,22 @@ impl Layers {
             &mut out[..plan.total],
         );
         out[plan.total..plan.frame_len].fill(0);
+    }
+
+    fn emit_tcp(&mut self, tcp: &mut Tcp<Streams>, plan: &Plan, out: &mut [u8]) {
+        self.wrap_out(tcp, plan, out);
+        self.tcp_first = false;
+    }
+
+    fn emit_udp(&mut self, udp: &mut Udp<Datagrams>, plan: &Plan, out: &mut [u8]) {
+        self.wrap_out(udp, plan, out);
+        self.tcp_first = true;
     }
 
     // -- reads -----------------------------------------------------------
 
-    fn ip_head_waits_on_link(&self) -> bool {
-        let Some(head) = self.ip.host.icmp.front() else {
-            return false;
-        };
-        if Layer::wake(&self.link) == u64::MAX {
-            return false;
-        }
-        match Layer::header(&self.link, &head.requested) {
-            Sending::Later => self.link.resolving(head.requested.next_hop),
-            Sending::Now(_) | Sending::Never(_) => false,
-        }
-    }
-
     fn lower_wake(&self) -> u64 {
-        let a = Layer::wake(&self.link);
-        let mut b = Layer::wake(&self.ip);
-        if (b == 0) && self.ip_head_waits_on_link() {
-            b = self
-                .ip
-                .host
-                .want_wake
-                .min(self.ip.reasm.wake())
-                .min(self.ip.host.identification_wake());
-        }
-        a.min(b)
+        Layer::wake(&self.link).min(Layer::wake(&self.ip))
     }
 }
 
@@ -936,12 +831,10 @@ struct Reads {
     reassembly_timeout_ms: u64,
     any_ip: bool,
     receive_limit: usize,
-    link_failed: bool,
     has_link_owed: bool,
     needs_link_drain: bool,
     needs_ip_drain: bool,
-    has_ip_owed: bool,
-    ip_head_waits_on_link: bool,
+    tcp_first: bool,
     lower_wake: u64,
     next_poll_ms: Option<u64>,
     poll_delay_ms: Option<u64>,
@@ -1001,12 +894,10 @@ fn fused_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
         reassembly_timeout_ms: s.reassembly_timeout_ms(),
         any_ip: s.any_ip(),
         receive_limit: s.receive_limit(),
-        link_failed: s.link_failed(),
         has_link_owed: s.has_link_owed(),
         needs_link_drain: s.needs_link_drain(),
         needs_ip_drain: s.needs_ip_drain(),
-        has_ip_owed: s.has_ip_owed(),
-        ip_head_waits_on_link: s.ip_head_waits_on_link(),
+        tcp_first: s.tcp_first(),
         lower_wake: s.lower_wake(),
         next_poll_ms: s.next_poll_ms(raw, wake),
         poll_delay_ms: s.poll_delay_ms(raw, wake),
@@ -1053,15 +944,10 @@ fn layered_reads(l: &Layers, up: &Up, raw: u64) -> Reads {
         reassembly_timeout_ms: host.config.reassembly_timeout_ms,
         any_ip: host.config.any_ip,
         receive_limit: l.link.receive_limit(),
-        link_failed: l.link_failed,
         has_link_owed: l.link.owed_len > 0,
         needs_link_drain: (l.link.owed_len > 0) | (l.last_now >= l.link_due()),
-        needs_ip_drain: (host.icmp.len > 0)
-            | (l.ip.reasm.wake() <= l.last_now)
-            | (host.want_wake <= l.last_now)
-            | (host.identification_wake() <= l.last_now),
-        has_ip_owed: (host.icmp.len > 0) && !l.ip_head_waits_on_link(),
-        ip_head_waits_on_link: l.ip_head_waits_on_link(),
+        needs_ip_drain: l.needs_ip_drain(),
+        tcp_first: l.tcp_first,
         lower_wake: l.lower_wake(),
         next_poll_ms: next,
         poll_delay_ms: next.map(|at| at.saturating_sub(now)),
@@ -1158,23 +1044,20 @@ impl Twin {
         self.same(call);
     }
 
-    /// `advance_time`: the stack's clock, then on Ethernet the link's.
+    /// `advance_time`: the stack's clock. The layers' clocks move when
+    /// they are next called.
     fn clock(&mut self, raw: u64) {
         self.raw = raw;
         let a = self.fused.advance_clock(raw);
         let b = self.layers.advance_clock(raw);
         assert_eq!(a, b);
         self.count("advance_clock");
-        if self.ethernet {
-            self.fused.advance_link_now();
-            self.layers.link.advance(self.layers.last_now);
-            self.count("advance_link_now");
-        }
     }
 
     fn maintenance(&mut self) {
-        self.fused.poll_maintenance_now();
-        self.layers.poll_maintenance_now();
+        let a = self.fused.poll_maintenance_now(&mut self.fused_up);
+        let b = self.layers.poll_maintenance_now(&mut self.layers_up);
+        assert_eq!(a, b, "{}: poll_maintenance_now", self.tag);
         self.count("poll_maintenance_now");
     }
 
@@ -1205,6 +1088,7 @@ impl Twin {
         }
         self.layers.deliver(&mut self.layers_up, frame);
         self.count("deliver");
+        self.sync6();
     }
 
     fn frames(&mut self, a: Vec<u8>, b: Vec<u8>, call: &str, out: &mut Vec<Vec<u8>>) {
@@ -1225,70 +1109,75 @@ impl Twin {
         match a {
             Step::Emit { .. } => self.counts.emits += 1,
             Step::Retry => self.counts.retries += 1,
-            Step::DrainLink => self.counts.drains += 1,
             Step::None => {}
         }
     }
 
-    /// One poll of `net`'s: clock, maintenance, `sync6`, then egress until
-    /// quiet, every call made on both copies and compared.
+    /// The link's or IP's own frame on both copies, compared: `None` when
+    /// there was none, else whether it was the link's.
+    fn lower(&mut self, out: &mut Vec<Vec<u8>>) -> Option<bool> {
+        let a = self.fused.prepare_lower();
+        let b = self.layers.prepare_lower();
+        self.count("prepare_lower");
+        let (pa, pb) = match (a, b) {
+            (None, None) => return None,
+            (Some(pa), Some(pb)) => (pa, pb),
+            (a, b) => panic!("{}: prepare_lower answered {a:?} and {b:?}", self.tag),
+        };
+        match (pa, pb) {
+            (LowerStep::Link(_), Lower::Link(..)) | (LowerStep::Ip(_), Lower::Ip(_)) => {}
+            (a, b) => panic!("{}: prepare_lower answered {a:?} and {b:?}", self.tag),
+        }
+        assert_eq!(pa.frame_len(), pb.frame_len(), "{}: prepare_lower", self.tag);
+        let mut fa = vec![0xa5; pa.frame_len()];
+        let mut fb = vec![0x5a; pb.frame_len()];
+        self.fused.emit_lower(&pa, &mut fa);
+        self.layers.emit_lower(pb, &mut fb);
+        self.frames(fa, fb, "emit_lower", out);
+        self.count("emit_lower");
+        Some(matches!(pa, LowerStep::Link(_)))
+    }
+
+    /// One poll of `net`'s: clock, the pull, then the egress steps in core's
+    /// join's order (the link's and IP's own, then the transport whose turn
+    /// it is, the other when it has nothing; after `Retry` only the link's
+    /// and IP's own, then the end), every call made on both copies and
+    /// compared.
     fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
         let mut out = Vec::new();
         self.clock(raw);
         self.maintenance();
-        self.sync6();
-        for _ in 0..64 {
-            let mut busy = false;
-            loop {
-                let a = self.fused.prepare_link();
-                let b = self.layers.prepare_link();
-                assert_eq!(
-                    a.map(|p| (p.len, p.frame_len)),
-                    b,
-                    "{}: prepare_link",
-                    self.tag
-                );
-                self.count("prepare_link");
-                let (Some(pa), Some(pb)) = (a, b) else { break };
-                let mut fa = vec![0xa5; pa.frame_len];
-                let mut fb = vec![0x5a; pb.1];
-                self.fused.emit_link(&pa, &mut fa);
-                self.layers.emit_link(pb, &mut fb);
-                self.frames(fa, fb, "emit_link", &mut out);
-                self.count("emit_link");
-                busy = true;
+        for _ in 0..512 {
+            if self.lower(&mut out).is_some() {
+                continue;
             }
-            let a = self.fused.prepare_ip();
-            let b = self.layers.prepare_ip();
-            self.count("prepare_ip");
-            match (a, b) {
-                (None, None) => {}
-                (Some(IpStep::DrainLink), Some(Err(()))) => busy = true,
-                (Some(IpStep::Emit(pa)), Some(Ok(pb))) => {
-                    assert_eq!(
-                        (pa.link_len, pa.total, pa.frame_len),
-                        (pb.link_len, pb.total, pb.frame_len)
-                    );
-                    let mut fa = vec![0xa5; pa.frame_len];
-                    let mut fb = vec![0x5a; pb.frame_len];
-                    self.fused.emit_ip(&pa, &mut fa);
-                    self.layers.emit_ip(&pb, &mut fb);
-                    self.frames(fa, fb, "emit_ip", &mut out);
-                    self.count("emit_ip");
-                    busy = true;
+            let step = if self.fused.tcp_first() {
+                match self.tcp(&mut out) {
+                    Step::None => self.udp(&mut out),
+                    step => step,
                 }
-                (a, b) => panic!("{}: prepare_ip answered {a:?} and {b:?}", self.tag),
-            }
-            busy |= self.tcp(&mut out);
-            busy |= self.udp(&mut out);
-            if !busy {
-                break;
+            } else {
+                match self.udp(&mut out) {
+                    Step::None => self.tcp(&mut out),
+                    step => step,
+                }
+            };
+            match step {
+                Step::Emit { .. } => {}
+                Step::Retry => match self.lower(&mut out) {
+                    // The unit waits on the link, which asks for its next
+                    // hop.
+                    Some(true) => self.counts.drains += 1,
+                    Some(false) => {}
+                    None => return out,
+                },
+                Step::None => return out,
             }
         }
-        out
+        panic!("{}: the egress never ended", self.tag);
     }
 
-    fn tcp(&mut self, out: &mut Vec<Vec<u8>>) -> bool {
+    fn tcp(&mut self, out: &mut Vec<Vec<u8>>) -> Step {
         let b = self.layers.prepare_tcp(&mut self.layers_up.tcp);
         let sb = match &b {
             Ok(p) => Step::Emit {
@@ -1303,7 +1192,6 @@ impl Twin {
             let sa = match a {
                 TcpEthStep::None => Step::None,
                 TcpEthStep::Retry => Step::Retry,
-                TcpEthStep::DrainLink => Step::DrainLink,
                 TcpEthStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,
@@ -1343,10 +1231,10 @@ impl Twin {
                 self.count("emit_tcp_ip");
             }
         }
-        sb != Step::None
+        sb
     }
 
-    fn udp(&mut self, out: &mut Vec<Vec<u8>>) -> bool {
+    fn udp(&mut self, out: &mut Vec<Vec<u8>>) -> Step {
         let b = self.layers.prepare_udp(&mut self.layers_up.udp);
         let sb = match &b {
             Ok(p) => Step::Emit {
@@ -1361,7 +1249,6 @@ impl Twin {
             let sa = match a {
                 UdpEthStep::None => Step::None,
                 UdpEthStep::Retry => Step::Retry,
-                UdpEthStep::DrainLink => Step::DrainLink,
                 UdpEthStep::Emit(p) => Step::Emit {
                     hdr_len: p.hdr_len,
                     total: p.total,
@@ -1401,7 +1288,7 @@ impl Twin {
                 self.count("emit_udp_ip");
             }
         }
-        sb != Step::None
+        sb
     }
 
     /// The same API call on both copies' transports (`tcpCall`,
@@ -1450,7 +1337,6 @@ fn frame_kind(f: &[u8], ethernet: bool) -> String {
 struct Peer {
     stack: Stack,
     up: Up,
-    ethernet: bool,
 }
 
 impl Peer {
@@ -1461,84 +1347,11 @@ impl Peer {
         Self {
             stack,
             up: Transports::new(tcp(last), udp(last, mtu), mtu as u32),
-            ethernet: matches!(medium, LinkMedium::Ethernet),
         }
     }
 
     fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
-        let mut out = Vec::new();
-        self.stack.advance_clock(raw);
-        if self.ethernet {
-            self.stack.advance_link_now();
-        }
-        self.stack.poll_maintenance_now();
-        let _ = self.stack.sync6();
-        for _ in 0..64 {
-            let mut busy = false;
-            while let Some(plan) = self.stack.prepare_link() {
-                let mut frame = vec![0; plan.frame_len];
-                self.stack.emit_link(&plan, &mut frame);
-                out.push(frame);
-                busy = true;
-            }
-            match self.stack.prepare_ip() {
-                Some(IpStep::Emit(plan)) => {
-                    let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_ip(&plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
-                }
-                Some(IpStep::DrainLink) => busy = true,
-                None => {}
-            }
-            if self.ethernet {
-                match self.stack.prepare_tcp_eth(&mut self.up.tcp) {
-                    TcpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_tcp_eth(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpEthStep::Retry | TcpEthStep::DrainLink => busy = true,
-                    TcpEthStep::None => {}
-                }
-                match self.stack.prepare_udp_eth(&mut self.up.udp) {
-                    UdpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpEthStep::Retry | UdpEthStep::DrainLink => busy = true,
-                    UdpEthStep::None => {}
-                }
-            } else {
-                match self.stack.prepare_tcp_ip(&mut self.up.tcp) {
-                    TcpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_tcp_ip(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpIpStep::Retry => busy = true,
-                    TcpIpStep::None => {}
-                }
-                match self.stack.prepare_udp_ip(&mut self.up.udp) {
-                    UdpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_udp_ip(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpIpStep::Retry => busy = true,
-                    UdpIpStep::None => {}
-                }
-            }
-            if !busy {
-                break;
-            }
-        }
-        out
+        egress::poll(&mut self.stack, &mut self.up, raw, 0)
     }
 
     fn deliver(&mut self, frame: &[u8]) {

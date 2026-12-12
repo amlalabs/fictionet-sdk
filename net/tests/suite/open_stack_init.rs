@@ -28,7 +28,7 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
 use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
+    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
 };
 
 /// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/Ip/Spec/WireSpec.lean): the datagram
@@ -80,7 +80,7 @@ impl Upper for Transports {
         Some(PairRefusal::Neither(above))
     }
 
-    fn link_resolved(&mut self) {
+    fn unblocked(&mut self) {
         self.tcp.unblocked();
         self.udp.unblocked();
     }
@@ -238,49 +238,68 @@ fn node(last: u8, seed: u64) -> Node {
     }
 }
 
-/// Every frame `n` owes, through link, IP, TCP and UDP, onto `wire`.
-fn egress(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) {
-    for _ in 0..64 {
-        let before = wire.len();
-        while let Some(plan) = n.stack.prepare_link() {
+/// One transport frame of `n`'s onto `wire`: `Some(true)` when one went,
+/// `Some(false)` when the unit did not go (`Retry`), `None` when the
+/// transport had none.
+fn tcp_frame(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) -> Option<bool> {
+    match n.stack.prepare_tcp_eth(&mut n.up.tcp) {
+        TcpEthStep::None => None,
+        TcpEthStep::Retry => Some(false),
+        TcpEthStep::Emit(plan) => {
             let mut f = vec![0; plan.frame_len];
-            n.stack.emit_link(&plan, &mut f);
+            n.stack.emit_tcp_eth(&mut n.up.tcp, &plan, &mut f);
             wire.push_back(f);
+            Some(true)
         }
-        while let Some(step) = n.stack.prepare_ip() {
-            match step {
-                IpStep::DrainLink => break,
-                IpStep::Emit(plan) => {
-                    let mut f = vec![0; plan.frame_len];
-                    n.stack.emit_ip(&plan, &mut f);
-                    wire.push_back(f);
+    }
+}
+
+fn udp_frame(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) -> Option<bool> {
+    match n.stack.prepare_udp_eth(&mut n.up.udp) {
+        UdpEthStep::None => None,
+        UdpEthStep::Retry => Some(false),
+        UdpEthStep::Emit(plan) => {
+            let mut f = vec![0; plan.frame_len];
+            n.stack.emit_udp_eth(&mut n.up.udp, &plan, &mut f);
+            wire.push_back(f);
+            Some(true)
+        }
+    }
+}
+
+/// The link's or IP's own frame of `n`'s onto `wire`, if either has one.
+fn lower_frame(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) -> bool {
+    let Some(step) = n.stack.prepare_lower() else {
+        return false;
+    };
+    let mut f = vec![0; step.frame_len()];
+    n.stack.emit_lower(&step, &mut f);
+    wire.push_back(f);
+    true
+}
+
+/// Every frame `n` owes, through link, IP, TCP and UDP, onto `wire`, in the
+/// order of core's join: the link's and IP's own first, then the
+/// transport whose turn it is, the other when it has none; after a unit
+/// that did not go, only the link's and IP's own, then the end.
+fn egress(n: &mut Node, wire: &mut VecDeque<Vec<u8>>) {
+    for _ in 0..512 {
+        if lower_frame(n, wire) {
+            continue;
+        }
+        let went = if n.stack.tcp_first() {
+            tcp_frame(n, wire).or_else(|| udp_frame(n, wire))
+        } else {
+            udp_frame(n, wire).or_else(|| tcp_frame(n, wire))
+        };
+        match went {
+            Some(true) => {}
+            Some(false) => {
+                if !lower_frame(n, wire) {
+                    return;
                 }
             }
-        }
-        for _ in 0..64 {
-            match n.stack.prepare_tcp_eth(&mut n.up.tcp) {
-                TcpEthStep::None | TcpEthStep::DrainLink => break,
-                TcpEthStep::Retry => {}
-                TcpEthStep::Emit(plan) => {
-                    let mut f = vec![0; plan.frame_len];
-                    n.stack.emit_tcp_eth(&mut n.up.tcp, &plan, &mut f);
-                    wire.push_back(f);
-                }
-            }
-        }
-        for _ in 0..64 {
-            match n.stack.prepare_udp_eth(&mut n.up.udp) {
-                UdpEthStep::None | UdpEthStep::DrainLink => break,
-                UdpEthStep::Retry => {}
-                UdpEthStep::Emit(plan) => {
-                    let mut f = vec![0; plan.frame_len];
-                    n.stack.emit_udp_eth(&mut n.up.udp, &plan, &mut f);
-                    wire.push_back(f);
-                }
-            }
-        }
-        if wire.len() == before && !n.stack.needs_link_drain() {
-            return;
+            None => return,
         }
     }
 }
@@ -318,8 +337,7 @@ impl World {
             assert!(self.now < end, "no progress by {} ms", self.now);
             self.now += 10;
             for n in [&mut self.a, &mut self.b] {
-                n.stack.poll_maintenance(self.now);
-                n.stack.advance_link_now();
+                n.stack.poll_maintenance(&mut n.up, self.now);
             }
         }
     }

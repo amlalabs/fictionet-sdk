@@ -58,25 +58,41 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
         .make_tx_view::<false, true>(slice, &sockets.udp_addresses, 0);
     assert!(matches!(
         iface.stack.prepare_udp_eth(&mut udp),
-        UdpEthStep::DrainLink
+        UdpEthStep::Retry
     ));
+    assert_ne!(udp.deferred_at, u64::MAX, "UDP was told the datagram waits");
     let mut frame = [0; 1514];
     for now in [0, 1000, 2000] {
         let _ = iface.stack.advance_clock(now);
-        while let Some(plan) = iface.stack.prepare_link() {
-            iface.stack.emit_link(&plan, &mut frame);
+        while let Some(step) = iface.stack.prepare_lower() {
+            iface.stack.emit_lower(&step, &mut frame[..step.frame_len()]);
         }
     }
 
     let _ = iface.stack.advance_clock(3000);
     assert!(matches!(
         iface.stack.prepare_udp_eth(&mut udp),
-        UdpEthStep::DrainLink
+        UdpEthStep::Retry
     ));
     assert_eq!(udp.deferred_at, 3000);
-    while let Some(plan) = iface.stack.prepare_link() {
-        iface.stack.emit_link(&plan, &mut frame);
+    while let Some(step) = iface.stack.prepare_lower() {
+        iface.stack.emit_lower(&step, &mut frame[..step.frame_len()]);
     }
+    // The pull that follows hands IP the link's failure, which unblocks UDP.
+    struct Unblocks<'u, U>(&'u mut U);
+    impl<U: fictionet_core::layer::Layer> fictionet_stack::Upper for Unblocks<'_, U> {
+        fn arrive<'a>(
+            &mut self,
+            _now: u64,
+            above: fictionet_layer_ip::Above<'a>,
+        ) -> Option<fictionet_layer_ip::Refusal<'a>> {
+            Some(fictionet_core::layer::PairRefusal::Neither(above))
+        }
+        fn unblocked(&mut self) {
+            self.0.unblocked();
+        }
+    }
+    let _ = iface.stack.poll_maintenance_now(&mut Unblocks(&mut udp));
     assert!(matches!(
         iface.stack.prepare_udp_eth(&mut udp),
         UdpEthStep::Retry
@@ -922,7 +938,7 @@ fn socket_set_n3_reverse_udp_stable_under_send_error_and_tcp_remove() {
     let rel0 = set.bounds.udp_abs_to_rel(hu0.0).unwrap();
 
     // Pending send_error referencing rel0 while removing TCP and adding UDP.
-    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge);
+    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge(576));
     set.udp.send_error_at = rel0;
     let _ = set.remove(ht);
     assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));
@@ -961,7 +977,7 @@ fn socket_set_n3_owned_udp_stable_under_send_error_and_tcp_remove() {
     let hu0 = set.add(u0);
     let rel0 = set.bounds.udp_abs_to_rel(hu0.0).unwrap();
 
-    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge);
+    set.udp.send_error = Some(fictionet_interface_datagrams::SendRefusal::TooLarge(576));
     set.udp.send_error_at = rel0;
     let _ = set.remove(ht);
     assert_eq!(set.bounds.udp_abs_to_rel(hu0.0), Some(rel0));

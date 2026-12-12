@@ -365,6 +365,8 @@ fn dad_completion_drains_link_owed_up_without_busy_poll() {
 fn medium_ip_ipv6_install_does_not_busy_poll() {
     let mut w = World::new(Medium::Ip);
     let ts = Instant::from_millis(0);
+    // The address's record reaches IP at the first poll's pull.
+    let _ = w.a.poll(ts, &mut w.da, &mut w.sa);
     assert_eq!(
         w.a.poll_at(ts, &w.sa),
         None,

@@ -198,7 +198,9 @@
 //! }
 //!
 //! type Datagrams = Udp<Heap>;
-//! fn stack(_: Chain<Datagrams, Ip<Packets>>) {}
+//! fn stack(udp: Datagrams, ip: Ip<Packets>) {
+//!     let _ = Chain::new(udp, ip);
+//! }
 //! ```
 
 #[cfg(feature = "alloc")]

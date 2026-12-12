@@ -7,24 +7,24 @@
 //! typed covers more than the stack does:
 //!
 //! * `clock_without_the_link_leaves_the_link_behind`: on Ethernet,
-//!   `advance_clock` alone leaves the link's clock behind the stack's, so
-//!   `Call.clock`'s "or `st' = st₁`" keeps `Own.link_clock` only on the IP
-//!   medium (`net` calls `advance_link_now` on Ethernet, `iface.rs:340`).
+//!   `advance_clock` alone leaves the link's clock behind the stack's; the
+//!   link's clock moves at the link's next call (`prepare_lower`), as in
+//!   core's join.
 //! * `maintenance_runs_configure6_when_nd_moved`: `poll_maintenance_now`
-//!   ends with `sync6`, which reconfigures IP when the link's Neighbor
-//!   Discovery moved since the last `sync6` (a Router Advertisement
-//!   delivered): a change of IP's host, Stage B.
-//! * `the_link_frame_survives_the_pulls_before_its_emit`: `prepare_link`
-//!   pulls the link's notices between the link's `prepare` and the
-//!   `emit` of the frame it planned. A twin stack emits right after
-//!   `prepare`; both write the same octets, and the link's `prepare` asks
-//!   no padding (`least <= len`).
+//!   pulls the link's records, so a Router Advertisement delivered changes
+//!   IP's default router through the link's parameters record, and the
+//!   stack copies IP's configuration again (a change of IP's host).
+//! * `the_link_frame_survives_the_pulls_before_its_emit`: a twin stack
+//!   emits right after the link's `prepare`; both write the same octets,
+//!   and the link's `prepare` asks no padding (`least <= len`). No pull
+//!   comes between a planned frame and its emit.
 //! * in both link-twin runs, IP answers `Done` to every notice the link
 //!   pulls up (`notices_done`, as `drain_link_up` gives them to IP), the
 //!   link pulls up only notices (`StackDriven.pulls_notices`), and every
 //!   header the link's `prepare` answers has `least == 0`
 //!   (`StackDriven.prepare_pads_nothing`).
-//! * `the_path_mtu_clock_moves_only_ips_clock`: `advance_clock` moves IP's
+//! * `the_path_mtu_clock_moves_only_ips_clock`: the egress's first lower
+//!   step (`prepare_lower`, as IP's `prepare` in core's join) moves IP's
 //!   clock only once a path MTU is learned, to the call's time, and the
 //!   learned estimate ages by that clock (`IpLayerDriven.ip_tick_keeps`:
 //!   one silent `age` event at the call's clock).
@@ -46,7 +46,7 @@ use fictionet_layer_udp::{
 };
 use std::{vec, vec::Vec};
 
-use crate::{IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, Transports, UdpEthStep};
+use crate::{IFACE_MAX_ADDR_COUNT, IpStep, Routing, Stack, Transports, UdpEthStep, Upper};
 
 struct Streams;
 impl TcpMemory for Streams {
@@ -239,7 +239,7 @@ fn clock_without_the_link_leaves_the_link_behind() {
     stack.advance_clock(5000);
     assert_eq!(stack.last_now, 5000);
     assert_ne!(stack.link.now, call_time(stack.last_now), "link_clock");
-    stack.advance_link_now();
+    let _ = stack.prepare_lower();
     assert_eq!(stack.link.now, call_time(stack.last_now));
 }
 
@@ -247,14 +247,12 @@ fn clock_without_the_link_leaves_the_link_behind() {
 fn maintenance_runs_configure6_when_nd_moved() {
     let (mut stack, mut up) = node(LinkMedium::Ethernet);
     stack.advance_clock(3000);
-    stack.advance_link_now();
-    stack.poll_maintenance_now();
-    assert_eq!(stack.link.nd.generation, stack.generation);
+    let _ = stack.poll_maintenance_now(&mut up);
+    assert_eq!(stack.ip.host.six.changes, stack.generation);
     let gateway6 = stack.ip.host.config.gateway6;
     stack.deliver_frame(&mut up, &router_advertisement());
-    assert_ne!(stack.link.nd.generation, stack.generation);
-    stack.poll_maintenance_now();
-    assert_eq!(stack.link.nd.generation, stack.generation);
+    let _ = stack.poll_maintenance_now(&mut up);
+    assert_eq!(stack.ip.host.six.changes, stack.generation);
     assert_ne!(
         stack.ip.host.config.gateway6, gateway6,
         "maintenance changed IP's configuration"
@@ -274,9 +272,6 @@ fn link_twins(a: &mut Stack, b: &mut Stack) -> Option<bool> {
         assert_eq!(hd.least, 0, "the link's prepare asks no padding");
         direct = vec![0; hd.len];
         b.link.emit(now, &mut direct);
-    }
-    if b.link.owed_up_len > 0 {
-        notices_done(b);
     }
     b.sync_link_due();
     let plan = a.prepare_link();
@@ -319,7 +314,7 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
         let now = 1000 + step * 100 + step % 7;
         for (s, up) in [(&mut a, &mut ua), (&mut b, &mut ub)] {
             s.advance_clock(now);
-            s.advance_link_now();
+            s.link.advance(now);
             if step % 7 == 0 {
                 let last = 2 + (step / 7 % 11) as u8;
                 udp_send(up, now, Address::v4(v4(last)));
@@ -332,13 +327,11 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
         // on `a` the stack's; on `b` the same, its notices given to IP one
         // at a time.
         if step % 3 == 0 {
-            a.poll_maintenance_now();
-            if b.ip.reasm.wake() <= b.last_now {
-                b.ip.expire(b.last_now);
-            }
+            let _ = a.poll_maintenance_now(&mut ua);
             if (b.link.owed_up_len > 0) | (b.last_now >= b.link.due) {
                 notices += notices_done(&mut b);
             }
+            Upper::pull(&mut ub, b.last_now);
             let _ = b.sync6();
         }
         assert_eq!(a.link_due, b.link_due);
@@ -391,7 +384,7 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
             let now = 1000 + step * 10;
             for (s, up) in [(&mut a, &mut ua), (&mut b, &mut ub)] {
                 s.advance_clock(now);
-                s.advance_link_now();
+                s.link.advance(now);
                 if now == 1000 {
                     udp_send(up, now, Address::v4(v4(2)));
                 }
@@ -420,6 +413,14 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
     std::println!("notices pulled between plan and emit {between}");
 }
 
+/// Every frame the link and IP own owe, written (the egress's lower steps).
+fn lower_frames(stack: &mut Stack) {
+    while let Some(step) = stack.prepare_lower() {
+        let mut frame = vec![0; step.frame_len()];
+        stack.emit_lower(&step, &mut frame);
+    }
+}
+
 #[test]
 fn the_path_mtu_clock_moves_only_ips_clock() {
     let (mut stack, _) = node(LinkMedium::Ethernet);
@@ -427,6 +428,7 @@ fn the_path_mtu_clock_moves_only_ips_clock() {
     stack.advance_clock(1000);
     let idle = stack.ip.host.now;
     stack.advance_clock(2000);
+    lower_frames(&mut stack);
     assert_eq!(stack.ip.host.now, idle, "nothing learned: IP's clock stays");
     stack.ip.path_too_big(
         stack.last_now,
@@ -440,6 +442,7 @@ fn the_path_mtu_clock_moves_only_ips_clock() {
     let config = stack.ip.host.config;
     let learned = stack.ip.host.now;
     stack.advance_clock(3000);
+    lower_frames(&mut stack);
     assert_eq!(
         stack.ip.host.now,
         call_time(3000),
@@ -449,6 +452,7 @@ fn the_path_mtu_clock_moves_only_ips_clock() {
     assert_eq!(stack.path_mtu(&far), 1000, "still held");
     let expiry = config.path_mtu_expiry_ms.0;
     stack.advance_clock(learned + expiry);
+    lower_frames(&mut stack);
     assert_eq!(stack.ip.host.now, call_time(learned + expiry));
     assert_eq!(stack.path_mtu(&far), MTU as u32, "aged out by IP's clock");
 }
