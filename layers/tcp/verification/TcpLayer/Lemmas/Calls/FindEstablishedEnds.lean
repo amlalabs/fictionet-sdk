@@ -209,7 +209,7 @@ theorem filed_connection_ends {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The header fields `parseHeader` reads from octets whose first words
 `take`'s header prediction read: the ports, the data offset (5 or 8 words),
 and no SYN when the control bits are exactly ACK. -/
-theorem take_fast_header_facts (bytes : Slice U8) (w0 w3 i2 i4 i5 : U32) (header_len : Usize)
+theorem take_predicted_header_facts (bytes : Slice U8) (w0 w3 i2 i4 i5 : U32) (header_len : Usize)
     (h20 : 20 ≤ bytes.length)
     (hw0 : be32 bytes 0#usize = ok w0)
     (hi2 : w0 >>> 16#i32 = ok i2)
@@ -301,7 +301,7 @@ theorem take_fast_header_facts (bytes : Slice U8) (w0 w3 i2 i4 i5 : U32) (header
     rw [this]; exact htb
   exact ⟨hhl_cases, hsrc, hdst, hdo_eq, hsyn_false⟩
 
-theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
+theorem take_predicted_decode_facts (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (row_tx_base_sum : U64) (row_tx_max_len : Usize) (pc : U64)
     (w0 seq_wire ack_wire w3 w4 : U32) (i2 i4 i5 : U32) (header_len : Usize)
     (opt_sum hdr_total : U64) (stamps : Option (U32 × U32))
@@ -408,7 +408,7 @@ theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     rcases hdo_cases with h5 | h8
     · left; rw [hhl_val, h5]; rfl
     · right; rw [hhl_val, h8]; rfl
-  obtain ⟨-, hsrc, hdst, hdo_eq, hsyn_false⟩ := take_fast_header_facts bytes w0 w3 i2 i4 i5 header_len
+  obtain ⟨-, hsrc, hdst, hdo_eq, hsyn_false⟩ := take_predicted_header_facts bytes w0 w3 i2 i4 i5 header_len
     h20 hw0 hi2 hw3 hi4 hi5 hhlen hdo_cases hfl_eq
   -- Option parsing and option checksum sum mod 65535.
   have hopt_facts : (∃ os, TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea ⟪bytes.val⟫) = .ok os) ∧

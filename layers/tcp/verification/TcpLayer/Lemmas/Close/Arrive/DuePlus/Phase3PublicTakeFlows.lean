@@ -16,7 +16,7 @@ with FIN) on a host with the carried relation: the arrival's public `take`
 answers what `take_general` answers on the host with its rows observed, up to
 the flow table and the row table's representation. On a pure ACK to a
 `CLOSING` or `LAST-ACK` row with no timer due, `take` runs
-`take_fast_ack_state` and files the row (`take_with_ce_route`); everywhere
+`take_predicted_state_ack` and files the row (`take_with_ce_route`); everywhere
 else the two hosts are equal. -/
 
 open Aeneas Aeneas.Std Result

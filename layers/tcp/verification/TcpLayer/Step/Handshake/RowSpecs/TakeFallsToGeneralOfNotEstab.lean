@@ -64,7 +64,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨eff, s0, hclk, heq, htk⟩
   rw [TcpLayerFlow.take_by_find_for hRows counted net one bytes syns now,
     TcpLayerFlow.takeWith_of_clock _ hclk]
-  simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
+  simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hge : 20 ≤ bytes.length := by
@@ -113,7 +113,7 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
       | some at_ =>
         dsimp only
         obtain ⟨o1, back, ho1, hmut1⟩ := hRows.1 s1.rows at_
-        rw [TcpEffect.Tcp.take_fast_eq, hmut1, bind_ok]
+        rw [TcpEffect.Tcp.take_predicted_eq, hmut1, bind_ok]
         simp only [uncurry_apply_pair]
         cases o1 with
         | none =>

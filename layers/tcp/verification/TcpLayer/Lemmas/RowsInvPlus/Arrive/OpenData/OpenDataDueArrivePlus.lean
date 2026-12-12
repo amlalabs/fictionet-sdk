@@ -70,7 +70,7 @@ import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
-import TcpLayer.Lemmas.Data.Take.Fast
+import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Data.Tick.OutputTickSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
@@ -291,7 +291,7 @@ theorem openData_due_arrive_plus
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htake) hunicast
     | false =>
       have hce_false : ce_of net dg = ok false := by rw [← hce_val]; exact hce
-      obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route hrows0 nb0 hrel0.host_queue
+      obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route hrows0 nb0 hrel0.host_queue
         net bytes sy now decoded hdec
       let effective : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
       obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=

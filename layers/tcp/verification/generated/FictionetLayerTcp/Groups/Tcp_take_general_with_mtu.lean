@@ -13,7 +13,7 @@ public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
-public import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
+public import FictionetLayerTcp.Groups.Tcp_take_predicted_state_ack
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

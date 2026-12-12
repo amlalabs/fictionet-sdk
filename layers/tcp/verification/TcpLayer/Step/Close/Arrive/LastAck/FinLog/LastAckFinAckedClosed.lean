@@ -403,7 +403,7 @@ theorem lastAck_fin_acked_closed
   have hrmi := hact.2.2.2
   have hinc_last := hact.2.2.1
   have hinc_mem := List.mem_of_getLast? hinc_last
-  -- a pure ACK that takes our FIN's ACK goes to `take_fast_ack_state` when no timer is due:
+  -- a pure ACK that takes our FIN's ACK goes to `take_predicted_state_ack` when no timer is due:
   -- `take_with_ce` answers what `take_general` answers, up to the flow table
   obtain ⟨rows', hsame, hfold⟩ := take_with_ce_route hRows hNb rel.host_queue net bytes sy
     (dgCeBit dg) now decoded hdec

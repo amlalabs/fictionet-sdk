@@ -29,7 +29,7 @@ import DatagramsInterface.Effect.ErroredQuoted
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.Take
-import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Lemmas.Flow.FindFor
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
@@ -524,7 +524,7 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     apply hite
     rw [TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize)
       (Or.inl (find_for_closed hRows sClk n hcl1 _ _ _)), bind_ok]
-    simp only [TcpEffect.Tcp.take_scanned_eq]
+    simp only [TcpEffect.Tcp.take_unfiled_eq]
     simp only [hw0, hi2, hw1, hw2, hw3, hi4, hi5, hw4, hhlen, lift, bind_ok]
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
     exact TcpLayerTakeGeneralLooked.looked_missing mem sClk net bytes syns false now1 0#u32

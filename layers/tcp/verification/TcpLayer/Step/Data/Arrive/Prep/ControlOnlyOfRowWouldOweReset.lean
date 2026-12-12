@@ -348,7 +348,7 @@ private theorem words16_drop20_take12_mod (l : List U8) (h : 32 ≤ l.length) :
   simp only [Wire.words16, List.sum_cons, List.sum_nil, Nat.add_zero]
   rw [sum6_reassoc]
 
-theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+theorem predicted_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (row_tx_base_sum : U64) (pc : U64) (sp dp : U16)
     (w0 seq_w ack_w w3 w4 : U32) (header_len : Usize) (opt_sum hdr_tot : U64)
     (h20 : 20 ≤ bytes.length) (h65 : bytes.length ≤ 65535)
@@ -478,7 +478,7 @@ theorem controlOnly_of_row_would_owe_reset
 #print axioms dg_datagram_spec
 #print axioms find_for_some_open_ends
 #print axioms holds_value_zero_of_decode
-#print axioms fast_hdr_total_holds
+#print axioms predicted_hdr_total_holds
 #print axioms tcpTopRel_clock_step_offered
 #print axioms controlOnly_of_row_would_owe_reset
 

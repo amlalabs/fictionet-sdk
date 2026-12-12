@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
+import TcpLayer.Lemmas.Handshake.DiscardedHelpers.PredictedOptionsSpec
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.TcpTopRelReplaceRecvBufFree
 import TcpLayer.Lemmas.Handshake.Host.Specs.StepHostNonConnEvent
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
@@ -38,7 +38,7 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Lemmas.Flow.TakeByFindFor
-import TcpLayer.Lemmas.Calls.TakeFastAckStateBadSum
+import TcpLayer.Lemmas.Calls.TakePredictedStateAckBadSum
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
@@ -71,7 +71,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `Tcp.take` on a segment that does not decode: it drops the segment, and either keeps the
-row table (`TcpRowsEquiv` with the clock-stepped state) or, on the established fast path, has
+row table (`TcpRowsEquiv` with the clock-stepped state) or, on the established predicted path, has
 copied the payload into one row's free receive space and kept its live bytes. -/
 theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -142,8 +142,8 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
     TcpLayerFlow.takeWith_of_clock _ hclk]
   unfold TcpLayerFlow.takeAfterClock
-  -- A fast-path answer other than `Row` leaves the host `take_fast` gave.
-  have hafter := TcpLayerFlow.afterFast_of_not_row (self1 := { s with clock := eff }) laws.rows hcnt
+  -- A predicted path answer other than `Row` leaves the host `take_predicted` gave.
+  have hafter := TcpLayerFlow.afterPredicted_of_not_row (self1 := { s with clock := eff }) laws.rows hcnt
     (taken := Arrived.Dropped) (fun _ => nofun)
   by_cases h20 : Slice.len bytes >= 20#usize
   · rw [ite_eq_left_of_eq_true _ _ (eq_true h20)]
@@ -191,7 +191,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) ||| arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) =
           arrive.ACK)) = true
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast)]
-      simp only [TcpLayerFlow.scanFast]
+      simp only [TcpLayerFlow.scanPredicted]
       obtain ⟨o, hfind, hsome, -⟩ := find_for_spec laws.rows s1 n_cnt hcnt net sp dp
       dsimp only [s1, sp, dp] at hfind
       rw [hfind, bind_ok]
@@ -220,13 +220,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
         have hmut1_s1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
             ({ s with clock := eff } : Tcp M Bf Rn Rw Ow).rows at_ =
             ok (o1, back) := hmut1
-        rw [TcpEffect.Tcp.take_fast_eq, hmut1_s1, bind_ok, uncurry_apply_pair]
+        rw [TcpEffect.Tcp.take_predicted_eq, hmut1_s1, bind_ok, uncurry_apply_pair]
         split
         · cases ho1_eq
         rename_i row'
         obtain rfl := (Option.some.inj ho1_eq).symm
         let win := UScalar.cast .U16 (w3 &&& 65535#u32)
-        -- Helper to close all 10 non-Established branches without duplicating the fast-path `then` body
+        -- Helper to close all 10 non-Established branches without duplicating the predicted path `then` body
         have hbind_false_drop :
             ∀ (st_v : conn.State) (m_fin : Result (conn.Fin × Bool)) (m_idl : Result (conn.Idle × Bool))
               (A : conn.Fin → Bool → conn.Idle → Bool → Bool → Result (Option Arrived × Tcp M Bf Rn Rw Ow))
@@ -281,14 +281,14 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           have hrow_id : ({ row with incarnation.state := row.state, incarnation.idle := row.idle, incarnation.send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
           rw [hrow_id, htg_drop _ rfl]
           exact ⟨_, rfl, Or.inl heq_row⟩
-        -- SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK go on to `take_fast_ack_state`,
+        -- SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK go on to `take_predicted_state_ack`,
         -- which on octets that do not decode declines or drops, putting the row back
         have hfive_drop : (row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .CloseWait ∨
               row.state = .Closing ∨ row.state = .LastAck) →
             ∀ (K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)),
               (∀ st, K (none, st) = Tcp.take_general mem st net bytes syns false eff) →
               (∀ st, K (some .Dropped, st) = ok (.Dropped, st)) →
-              ∃ s_out, Aeneas.Std.bind (Tcp.take_fast_ack_state mem
+              ∃ s_out, Aeneas.Std.bind (Tcp.take_predicted_state_ack mem
                   { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some row) } at_ bytes eff) K =
                 ok (.Dropped, s_out) ∧
               (TcpRowsEquiv mem s_out s1 ∨
@@ -334,7 +334,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
             by_cases hja : j = at_
             · subst hja; simpa [s1] using hrow_at.symm
             · simp [hja, s1]
-          obtain ⟨o, ho, htf⟩ := TcpLayerCalls.take_fast_ack_state_bad_sum mem
+          obtain ⟨o, ho, htf⟩ := TcpLayerCalls.take_predicted_state_ack_bad_sum mem
             { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some row) } at_ bytes eff net row
             back2 w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hge hseqw hackw hw3 hw4 hi3 hi4 hhlen hmut2
             hconn_m huna_lt hw0v hi1v hsqm hakm hw3v hw3m hw4m hi3v (by simpa using hhlenv) hspec_err
@@ -364,7 +364,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   { row with recv_buffer := r } := fun r => by
                 rw [← hest, ← hidle_off, ← hfin_n]
               rw [hrow_eta, Bool.and_true, Bool.and_true, Bool.and_true]
-              -- Check the fast-path row guard
+              -- Check the predicted path row guard
               by_cases hrow_ok :
                   (((((((Slice.len bytes <= row.tx_max_len) && (seq_wire = w_rx)) &&
                     (row.early.len = 0#usize)) && (row.incarnation.last_keep_alive = seq.FAR)) &&
@@ -411,7 +411,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   · left; rw [hhl_val, h5]; simp
                   · right; rw [hhl_val, h8]; simp
                 obtain ⟨opt_ok, opt_sum, stamps, hopt_eq, hopt_lt, hopt_facts⟩ :=
-                  fast_path_options_spec mem bytes row i3 flags header_len hdo_cases hhl_val hhl_le_len
+                  predicted_options_spec mem bytes row i3 flags header_len hdo_cases hhl_val hhl_le_len
                 dsimp only [flags] at hopt_eq
                 have hbind_ex : ∀ {α : Type} {m : Result α} {a : α}
                     {f : α → Result (Option Arrived × Tcp M Bf Rn Rw Ow)}
@@ -432,13 +432,13 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   rw [ite_eq_left_of_eq_true _ _ (eq_true rfl)]
                   obtain ⟨i20, i22, i24, i26, i28, hdr_total, sum_hdr,
                     hi20, hi22, hi24, hi26, hi28, hhdr_tot, hsum_hdr, hhdr_holds⟩ :=
-                    fast_path_hdr_total_spec net bytes pc row.tx_base_sum w0 i1 seq_wire ack_wire w3 w4 opt_sum header_len
+                    predicted_hdr_total_spec net bytes pc row.tx_base_sum w0 i1 seq_wire ack_wire w3 w4 opt_sum header_len
                       hge hmx65 hpc hpc_lt htxsum hw0v hi1v hsqm hakm hw3m hw4m hopt_lt (hopt_facts rfl).1 hhl_le_len hhl_cases
                   have hval_ne0 : ∀ (sum_all : fictionet_codec.checksum.Internet) (v : U16),
                       CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) →
                       fictionet_codec.checksum.Internet.value sum_all = ok v →
                       v ≠ 0#u16 :=
-                    fast_path_value_ne0 net bytes w3 i3 header_len hspec_err hge hmax hw3v hi3v hhl_val hhl_le_len
+                    predicted_value_ne0 net bytes w3 i3 header_len hspec_err hge hmax hw3v hi3v hhl_val hhl_le_len
                       hhl_cases (hopt_facts rfl).2
                   obtain ⟨text, htext, htextv, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := header_len)
                     (by rw [Slice.len_val]; exact hhl_le_len))

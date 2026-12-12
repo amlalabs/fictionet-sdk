@@ -1,9 +1,9 @@
 import TcpLayer.Lemmas.NoHangs.Fixed.General
-import TcpLayer.Lemmas.NoHangs.Fixed.Fast
+import TcpLayer.Lemmas.NoHangs.Fixed.Predicted
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.Take
-import TcpLayer.Effect.Tcp.TakeScanned
+import TcpLayer.Effect.Tcp.TakeUnfiled
 import TcpLayer.Effect.Tcp.File
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.SendStore.Icmp.HardIcmpClose
@@ -13,8 +13,8 @@ import TcpLayer.Effect.SendStore.Icmp.IcmpErrorWithQuote
 
 The trait's `arrive` steps the clock, then gives a transport datagram to
 `take_with_ce` or `take` and an ICMP error to `report`. `take` tries the
-header-predicted path on the row the flow table names (`take_fast`), else
-scans (`take_scanned`, which files the flow), else takes the general path
+header-predicted path on the row the flow table names (`take_predicted`), else
+scans (`take_unfiled`, which files the flow), else takes the general path
 (`take_general_looked`). `report` writes back the row it reads; `file` writes
 the flow table alone. Each keeps `Fixed`. -/
 
@@ -40,16 +40,16 @@ theorem report_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
   rw [TcpEffect.Tcp.report_eq] at h
   fixed_walk
 
-theorem take_scanned_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
+theorem take_unfiled_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {now : U64}
-    {a : Arrived} (h : Tcp.take_scanned mem s n bytes syns now = ok (a, s'))
+    {a : Arrived} (h : Tcp.take_unfiled mem s n bytes syns now = ok (a, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
-  rw [TcpEffect.Tcp.take_scanned_eq] at h
+  rw [TcpEffect.Tcp.take_unfiled_eq] at h
   fixed_walk_with with_reducible (first
     | exact take_general_looked_fixed laws h hq
     | (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
        first
-       | have hq := take_fast_fixed laws hb hq
+       | have hq := take_predicted_fixed laws hb hq
        | have hq := file_fixed hb hq))
 
 theorem take_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
@@ -59,11 +59,11 @@ theorem take_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
   rw [TcpEffect.Tcp.take_eq] at h
   fixed_walk_with with_reducible (first
     | exact take_general_looked_fixed laws h hq
-    | exact take_scanned_fixed laws h hq
+    | exact take_unfiled_fixed laws h hq
     | (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
        first
        | have hq := step_clock_fixed hb hq
-       | have hq := take_fast_fixed laws hb hq))
+       | have hq := take_predicted_fixed laws hb hq))
 
 theorem take_with_ce_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {n : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}

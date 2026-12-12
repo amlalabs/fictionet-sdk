@@ -5,7 +5,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.AckState
 
 `arrive_open_general_ack_state_steps`: when `arrive_open_general` answers on
 a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK for the
-pure ACK `Tcp::take_fast_ack_state` predicts, its run took the predicted
+pure ACK `Tcp::take_predicted_state_ack` predicts, its run took the predicted
 steps: the ACK of our SYN when due (`ArriveAckWithOpened`), the scaled
 window, `advance_una` after the window fields and MAX.SND.WND, `take_window`
 at RCV.NXT with the old SND.UNA, and `after_ack`. These are the hypotheses

@@ -36,7 +36,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
-import TcpLayer.Effect.Tcp.TakeFastAckStateDue
+import TcpLayer.Effect.Tcp.TakePredictedStateAckDue
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -547,13 +547,13 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
 
 It falls through when the row `find_for` names is not ESTABLISHED and, in
 SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK, has its timer due:
-otherwise `take` hands a pure ACK on that row to `take_fast_ack_state`, whose
+otherwise `take` hands a pure ACK on that row to `take_predicted_state_ack`, whose
 host equals `take_general`'s only up to `TcpObsEq`. `dueAck_of_none` and
 `dueAck_of_slot` give that premise from the row the caller found. -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- The five states `take_fast_ack_state` takes a pure ACK in. -/
+/-- The five states `take_predicted_state_ack` takes a pure ACK in. -/
 @[simp] def AckFive (st : conn.State) : Prop :=
   st = .SynReceived ∨ st = .FinWait1 ∨ st = .CloseWait ∨ st = .Closing ∨ st = .LastAck
 
@@ -691,7 +691,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_cnt, hcnt⟩ net
         (TcpLayerFlow.oneConnection_of_rowsInv hrows net) bytes syns now,
       TcpLayerFlow.takeWith_of_clock _ hclk]
-    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted]
     by_cases h20 : Slice.len bytes >= 20#usize
     · simp only [h20, ↓reduceIte]
       have hge : 20 ≤ bytes.length := by
@@ -735,7 +735,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         | some at_ =>
           dsimp only
           obtain ⟨o1, back, ho1, hmut1⟩ := laws.rows.1 s1.rows at_
-          rw [TcpEffect.Tcp.take_fast_eq, hmut1, bind_ok]; simp only [uncurry_apply_pair]
+          rw [TcpEffect.Tcp.take_predicted_eq, hmut1, bind_ok]; simp only [uncurry_apply_pair]
           cases o1 with
           | none =>
             have hb := laws.rows.2.2.2 s1.rows at_ back hmut1
@@ -772,7 +772,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
             have hfive_take : AckFive row.state →
                 ∃ back2 : Option (conn.Conn Bf Rn) → Rw,
                   TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 ∧
-                  Tcp.take_fast_ack_state mem { s1 with rows := back (some row) } at_ bytes eff =
+                  Tcp.take_predicted_state_ack mem { s1 with rows := back (some row) } at_ bytes eff =
                     ok (none, { s1 with rows := back2 (some row) }) := by
               intro hfive
               obtain ⟨o2, back2, hrd2, hmut2⟩ := laws.rows.1 (back (some row)) at_
@@ -782,7 +782,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
               obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
               have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
                 unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr h20
-              refine ⟨back2, ?_, TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ at_ bytes eff
+              refine ⟨back2, ?_, TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_due mem _ at_ bytes eff
                 row back2 w1 w2 w3 w4 i4 i5 hlen hge' hw1 hw2 hw3 hi4 hi5 hw4 hhlen hmut2 (hfive_due hfive)⟩
               refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl, rfl, rfl, rfl⟩
               rw [hget2 j, hrow' j]

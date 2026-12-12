@@ -19,9 +19,9 @@ import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Effect.Tcp.File
-import TcpLayer.Effect.Tcp.TakeScanned
-import TcpLayer.Effect.Tcp.TakeFast
-import TcpLayer.Effect.Tcp.TakeFastAckState
+import TcpLayer.Effect.Tcp.TakeUnfiled
+import TcpLayer.Effect.Tcp.TakePredicted
+import TcpLayer.Effect.Tcp.TakePredictedStateAck
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Walk
 
@@ -228,10 +228,10 @@ local macro "walkq" : tactic => `(tactic| (
 /-- The header-predicted pure ACK on a row in SYN-RECEIVED, FIN-WAIT-1,
 CLOSE-WAIT, CLOSING or LAST-ACK keeps the queue: it writes the row table and
 `reports_owed` alone. -/
-theorem take_fast_ack_state_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
+theorem take_predicted_state_ack_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
     {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
-    (h : Tcp.take_fast_ack_state mem s0 at' bytes now = ok (o, s')) : HostOk lw s' := by
-  rw [TcpEffect.Tcp.take_fast_ack_state_eq] at h
+    (h : Tcp.take_predicted_state_ack mem s0 at' bytes now = ok (o, s')) : HostOk lw s' := by
+  rw [TcpEffect.Tcp.take_predicted_state_ack_eq] at h
   rcases TcpLayerWalk.ite_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact hq
   iterate 12 (obtain ⟨_, _, h⟩ := Library.bind_ok_inv h)
@@ -243,12 +243,12 @@ theorem take_fast_ack_state_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes 
 
 /-- The header-predicted branch of `take` on one row keeps the queue: it writes
 the row table alone. -/
-theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
+theorem take_predicted_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
     {seq_wire ack_wire w3 w4 : U32} {data_offset header_len : Usize} {flags : U8} {window : U16}
     {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
-    (h : Tcp.take_fast mem s0 at' bytes seq_wire ack_wire w3 w4 data_offset header_len flags window
+    (h : Tcp.take_predicted mem s0 at' bytes seq_wire ack_wire w3 w4 data_offset header_len flags window
       now = ok (o, s')) : HostOk lw s' := by
-  rw [TcpEffect.Tcp.take_fast_eq] at h
+  rw [TcpEffect.Tcp.take_predicted_eq] at h
   obtain ⟨⟨o1, bk⟩, _, h⟩ := bind_ok_inv h
   simp only [uncurry] at h
   cases o1 with
@@ -319,16 +319,16 @@ theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8
       obtain ⟨_, _, h⟩ := bind_ok_inv h
       apply ite_ok h
       · intro h
-        refine take_fast_ack_state_queue lw ?_ h
+        refine take_predicted_state_ack_queue lw ?_ h
         exact hq
       · intro h; finp
 
 /-- The scan branch of `take` keeps the queue: `file` writes the flow table alone. -/
-theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.segment.Network}
+theorem take_unfiled_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {now : U64} {a : Arrived}
     {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
-    (h : Tcp.take_scanned mem s0 n bytes syns now = ok (a, s')) : HostOk lw s' := by
-  rw [TcpEffect.Tcp.take_scanned_eq] at h
+    (h : Tcp.take_unfiled mem s0 n bytes syns now = ok (a, s')) : HostOk lw s' := by
+  rw [TcpEffect.Tcp.take_unfiled_eq] at h
   iterate 17 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨o, _, h⟩ := bind_ok_inv h
   cases o with
@@ -336,7 +336,7 @@ theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.seg
   | some at' =>
     obtain ⟨⟨o1, s2⟩, fast, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
-    have hq := take_fast_queue lw hq fast
+    have hq := take_predicted_queue lw hq fast
     cases o1 with
     | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
     | some taken =>
@@ -363,11 +363,11 @@ theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Netw
     · intro h
       obtain ⟨o, _, h⟩ := bind_ok_inv h
       cases o with
-      | none => exact take_scanned_queue lw hq h
+      | none => exact take_unfiled_queue lw hq h
       | some at' =>
         obtain ⟨⟨o1, s2⟩, fast, h⟩ := bind_ok_inv h
         simp only [uncurry] at h
-        have hq := take_fast_queue lw hq fast
+        have hq := take_predicted_queue lw hq fast
         cases o1 with
         | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
         | some taken => finp

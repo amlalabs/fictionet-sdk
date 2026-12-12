@@ -4,7 +4,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.General.Defs
-import TcpLayer.Lemmas.Data.Take.Fast
+import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 
 /-! # `take_with_ce` through `take_general`, up to the flow table and the row table's form
@@ -16,7 +16,7 @@ rows such that whatever `take_general` answers from the clock-stepped host
 with `rows'`, `take_with_ce` answers the same arrival and a host that differs
 from `take_general`'s only in its flow table and in how its row table holds
 the rows (`TcpObsEq` with the flows set aside). A pure ACK that
-`take_fast_ack_state` takes on a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT,
+`take_predicted_state_ack` takes on a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT,
 CLOSING or LAST-ACK files the row in the flow table, which `take_general`
 does not.
 
@@ -67,7 +67,7 @@ theorem take_with_ce_route {mem : memory.Memory M Bf Rn Rw Ow}
   rw [TcpLayerTakeWithCe.take_with_ce_eq]
   cases ce
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨s0, hobs, hfold⟩ := TcpLayerTopDataTakeFast.take_route hRows hNB hq net bytes sy now d hdec
+    obtain ⟨s0, hobs, hfold⟩ := TcpLayerTopDataTakePredicted.take_route hRows hNB hq net bytes sy now d hdec
     have hs1 : (if TcpLayerStepClock.clockAt now > s.clock then
         { s with clock := TcpLayerStepClock.clockAt now } else s) = sClk := by
       by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [hgt, sClk, now1]

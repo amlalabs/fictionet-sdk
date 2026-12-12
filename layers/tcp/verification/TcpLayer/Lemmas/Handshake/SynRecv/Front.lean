@@ -107,7 +107,7 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   eff_eq : eff.val = max (callTime now) s.clock.val
   clock_eq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = eff.val
   /-- The take answers what `take_general` on `s0` answers, up to the flow
-  table and the row table's representation (`take_fast_ack_state` files the
+  table and the row table's representation (`take_predicted_state_ack` files the
   row of a pure ACK it takes). -/
   take_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
     ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now

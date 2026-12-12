@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Data.Arrive.Prep.TcpTopRelClockStepCore
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.PhaseSelect
-import TcpLayer.Lemmas.Data.Take.Fast
+import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
@@ -238,7 +238,7 @@ theorem arrive_selected_of_general_step_unicast_records
       (by simpa only [↓reduceIte, List.append_nil] using onTime)
   case false =>
     have ce := readCe
-    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route rows notBefore rel.host_queue
+    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route rows notBefore rel.host_queue
       net bytes sy now decoded decode
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -464,7 +464,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       atTime, by simpa only [↓reduceIte, List.append_nil] using onTime⟩
   case false =>
     have ce := readCe
-    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route rows notBefore rel.host_queue
+    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route rows notBefore rel.host_queue
       net bytes sy now decoded decode
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now

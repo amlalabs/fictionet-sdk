@@ -395,11 +395,11 @@ pub struct Tcp<M: Memory> {
     ///   4,096. The scan is what every segment cost without the table.
     /// - A peer that picks its source ports can fill a bucket with its own
     ///   connections; the others in that bucket then pay the scan.
-    /// - Only header-predicted segments (`take_fast`) read it. SYN, FIN,
-    ///   RST, URG, ECE and CWR segments, headers other than 20 or 32
-    ///   octets (SACK blocks) and every segment `take_fast` declines are
-    ///   found by the scan in `take_general`. A connection's first
-    ///   header-predicted segment pays the scan once, and is filed then.
+    /// - Only predicted segments (header prediction in `take_predicted`)
+    ///   read it. The scan in `take_general` finds SYN, FIN, RST, URG, ECE
+    ///   and CWR segments, headers other than 20 or 32 octets (SACK blocks),
+    ///   and every segment `take_predicted` declines. A connection's first
+    ///   predicted segment pays the scan once, and is filed then.
     /// - The listener lookup, the TIME-WAIT hand-off's listener-only
     ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
     ///   (active OPEN) stay scans.
@@ -1081,19 +1081,19 @@ impl<M: Memory> Tcp<M> {
     ///
     /// Established, in-order ACK/data segments with standard 20-byte or
     /// 32-byte Timestamps headers, on a row with keep-alives off and none
-    /// outstanding from before, take the speculative fused path: header
-    /// fields are validated in registers using the connection's precomputed
-    /// `tx_base_sum`, payload octets are copied directly into the receive
-    /// ring's free tail while folding into the checksum (committed only if
-    /// the checksum verifies to zero), and pure ACKs verify in registers
-    /// without invoking `segment::decode`. Every other segment takes
+    /// outstanding from before, qualify as predicted segments (header
+    /// prediction). The connection's precomputed `tx_base_sum` helps
+    /// validate header fields in registers. Payload octets are copied into
+    /// the receive ring's free tail while folding into the checksum. The
+    /// copy commits if the checksum verifies to zero. Pure ACKs verify in
+    /// registers without invoking `segment::decode`. Every other segment takes
     /// `take_general` with identical RFC 9293/7323/5961 semantics.
     ///
     /// The row of such a segment is looked for first at place 0 and in the
     /// flow table (`find_filed`); only when neither holds its connection
-    /// does the scan (`find_for`) run, in `take_scanned`, which files the
+    /// does the scan (`find_for`) run, in `take_unfiled`, which files the
     /// row it found. Either way it is the row `find_for` names. A segment
-    /// the header-predicted branch declines goes to the general path with
+    /// the header prediction declines goes to the general path with
     /// that lookup (`Lookup`) and the clock already stepped, so neither is
     /// done twice.
     #[allow(
@@ -1129,7 +1129,7 @@ impl<M: Memory> Tcp<M> {
             {
                 match self.find_filed(network, source_port, destination_port) {
                     Some(at) => {
-                        if let Some(taken) = self.take_fast(
+                        if let Some(taken) = self.take_predicted(
                             at,
                             bytes,
                             seq_wire,
@@ -1155,7 +1155,7 @@ impl<M: Memory> Tcp<M> {
                         );
                     }
                     None => {
-                        return self.take_scanned(network, bytes, syns, now);
+                        return self.take_unfiled(network, bytes, syns, now);
                     }
                 }
             }
@@ -1163,9 +1163,9 @@ impl<M: Memory> Tcp<M> {
         self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Unlooked)
     }
 
-    /// The header-predicted branch on the row at `at`, for a segment whose
-    /// header words `take` read: `None` when the row or the segment is not
-    /// what it predicts, and nothing was written.
+    /// Handles a predicted segment (header prediction) on the row at `at`,
+    /// using the header words `take` read. If the row or segment fails the
+    /// prediction, it returns `None` without writing anything.
     #[allow(
         clippy::inline_always,
         clippy::too_many_arguments,
@@ -1173,7 +1173,7 @@ impl<M: Memory> Tcp<M> {
         reason = "inlined at both callers, the header words stay in registers: no struct is built for them"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn take_fast(
+    fn take_predicted(
         &mut self,
         at: usize,
         bytes: &[u8],
@@ -1209,7 +1209,7 @@ impl<M: Memory> Tcp<M> {
                     | State::Closing
                     | State::LastAck
             ) {
-                return self.take_fast_ack_state(at, bytes, now);
+                return self.take_predicted_state_ack(at, bytes, now);
             }
             return None;
         }
@@ -1342,10 +1342,10 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// The header-predicted branch for a pure ACK (no text, no SYN, RST,
-    /// FIN, URG, ECE or CWR, at RCV.NXT) on the row at `at` in SYN-RECEIVED
-    /// or in FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK, at `now`, the host
-    /// clock `take` stepped. It checks the whole prediction itself; when the
+    /// Handles a predicted segment (header prediction) carrying only an ACK
+    /// (no text, no SYN, RST, FIN, URG, ECE or CWR, at RCV.NXT) on the row
+    /// at `at` in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK,
+    /// at `now`, the host clock `take` stepped. It checks the whole prediction itself; when the
     /// segment is not what it predicts it answers `None` and writes nothing.
     /// It makes the general path's steps for such an
     /// ACK (section 3.10.7.4, fifth check), in its order: the ACK of our
@@ -1358,7 +1358,7 @@ impl<M: Memory> Tcp<M> {
         clippy::too_many_lines,
         reason = "the predicted ACK and the state's own steps, in one body"
     )]
-    fn take_fast_ack_state(&mut self, at: usize, bytes: &[u8], now: u64) -> Option<Arrived> {
+    fn take_predicted_state_ack(&mut self, at: usize, bytes: &[u8], now: u64) -> Option<Arrived> {
         if bytes.len() < segment::FIXED_LEN {
             return None;
         }
@@ -1487,11 +1487,11 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// The branch for a segment no filed row holds: the scan, then the
-    /// header-predicted branch on the row it names, which is then filed.
+    /// header prediction on the row it names, which is then filed.
     /// It reads the header words again from `bytes`, which `take` checked
     /// (at least 20 octets): passing them would keep them live in `take`.
     #[inline(never)]
-    fn take_scanned(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+    fn take_unfiled(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
         let w0 = be32(bytes, 0);
         let source_port = (w0 >> 16) as u16;
         let destination_port = (w0 & 0xffff) as u16;
@@ -1506,7 +1506,7 @@ impl<M: Memory> Tcp<M> {
         let Some(at) = self.find_for(network, source_port, destination_port) else {
             return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
         };
-        if let Some(taken) = self.take_fast(
+        if let Some(taken) = self.take_predicted(
             at,
             bytes,
             seq_wire,

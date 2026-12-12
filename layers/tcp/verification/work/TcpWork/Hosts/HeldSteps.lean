@@ -1,11 +1,11 @@
 import TcpWork.Hosts.RowsHeld
 import TcpWork.Hosts.ArriveRowWork
 import FictionetLayerTcpCounted.Tcp_tick_row_for_take
-import FictionetLayerTcpCounted.Tcp_take_fast_ack_state
+import FictionetLayerTcpCounted.Tcp_take_predicted_state_ack
 import FictionetLayerTcpCounted.seq_clock_at
 import FictionetLayerTcpCounted.syn_source_unspecified
 import TcpLayer.Effect.Tcp.TickRowForTake
-import TcpLayer.Effect.Tcp.TakeFastDeclined
+import TcpLayer.Effect.Tcp.TakePredictedDeclined
 import TcpLayer.Effect.Cookie.OpenCookieListener
 import TcpWork.Hosts.HeldForward
 
@@ -183,19 +183,19 @@ theorem cookie.Tcp.confirm_cookie_held
   | _ => exact hh
 
 /-- A declined header-predicted take leaves the count and every row as they were. -/
-theorem Tcp.take_fast_held
+theorem Tcp.take_predicted_held
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize}
     {bytes : Slice Std.U8} {seq_wire ack_wire w3 w4 : Std.U32}
     {data_offset header_len : Std.Usize}
     {flags : Std.U8} {window : Std.U16} {now : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat}
-    (h : (Tcp.take_fast mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
+    (h : (Tcp.take_predicted mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
       window now).run = ok ((none, s1), c))
     (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  have hd := Tcp.take_fast.down mem self «at» bytes seq_wire ack_wire w3 w4 data_offset
+  have hd := Tcp.take_predicted.down mem self «at» bytes seq_wire ack_wire w3 w4 data_offset
     header_len flags window now
   unfold Counted.Down at hd
-  obtain ⟨-, hc, hr⟩ := TcpLayerTakeFastDeclined.take_fast_declined_rows mem laws self «at» bytes
+  obtain ⟨-, hc, hr⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem laws self «at» bytes
     seq_wire ack_wire w3 w4 data_offset header_len flags window now s1 (hd (none, s1) c h)
   refine ⟨hc.trans hh.1, fun j row hj => ?_⟩
   rw [hr j] at hj
@@ -250,16 +250,16 @@ theorem rule_confirm (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn �
       RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
   fun h hh => cookie.Tcp.confirm_cookie_held laws rw h hh
 
-theorem rule_fast (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+theorem rule_predicted (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
     (n : Std.Usize)
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
     ∀ {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {bytes : Slice Std.U8}
       {seq_wire ack_wire w3 w4 : Std.U32} {data_offset header_len : Std.Usize} {flags : Std.U8}
       {window : Std.U16} {now : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
-      (Tcp.take_fast mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
+      (Tcp.take_predicted mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
         window now).run = ok ((none, s1), c) →
       RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
-  fun h hh => Tcp.take_fast_held laws h hh
+  fun h hh => Tcp.take_predicted_held laws h hh
 
 theorem rule_end (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop) (F K L : Nat)
     (rw : ArriveRowWork mem P F K L) :

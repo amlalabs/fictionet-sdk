@@ -32,7 +32,7 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
-import TcpLayer.Effect.Tcp.TakeFastAckStateDue
+import TcpLayer.Effect.Tcp.TakePredictedStateAckDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -242,7 +242,7 @@ theorem decode_received_ok_hdr_facts {net : fictionet_proto_tcp.segment.Network}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- Same Phase-3 fast-path bypass as `take_with_ce_phase3_to_general`, accepting
+/-- Same Phase-3 predicted path bypass as `take_with_ce_phase3_to_general`, accepting
 `segment.decode_received` directly (matching `TcpLayerTopAssembly.TargetsRow` and
 `Tcp.take_general`). -/
 theorem take_with_ce_phase3_to_general_received
@@ -280,7 +280,7 @@ theorem take_with_ce_phase3_to_general_received
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rw [TcpLayerFlow.take_by_find_for laws.rows (by obtain ⟨n, hn, -⟩ := hslot; exact ⟨n, hn⟩) net one
         bytes syns now, TcpLayerFlow.takeWith_of_clock _ hsc]
-    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted]
     obtain ⟨h20, -, -, -, hph⟩ := decode_received_ok_hdr_facts hdec
     have hge20 : Slice.len bytes >= 20#usize := by
       show (20#usize).val ≤ (Slice.len bytes).val; rw [Slice.len_val]; simpa using h20
@@ -303,7 +303,7 @@ theorem take_with_ce_phase3_to_general_received
         obtain ⟨_, _, _, hrow⟩ := hslot
         have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (some row) := hrow
         rw [hrow1] at ho; obtain rfl := ok_inj ho
-        rw [TcpEffect.Tcp.take_fast_eq, hmut, bind_ok]; simp only [uncurry_apply_pair]
+        rw [TcpEffect.Tcp.take_predicted_eq, hmut, bind_ok]; simp only [uncurry_apply_pair]
         have hwire : ∃ w, seq.wire row.recv.next = ok w := by exact ⟨_, TcpEffect.wire_eq _⟩
         obtain ⟨wr, hwr⟩ := hwire
         have hreach : ∃ b, seq.reached row.timers.wake now1 = ok b := by
@@ -316,12 +316,12 @@ theorem take_with_ce_phase3_to_general_received
           by_cases hji : j = i
           · subst hji; simp [hrow]
           · simp [hji, sClk]
-        -- a pure ACK on a CLOSING or LAST-ACK row goes on to `take_fast_ack_state`, which
+        -- a pure ACK on a CLOSING or LAST-ACK row goes on to `take_predicted_state_ack`, which
         -- declines it when the row's timer is due (`hack_due`) and puts the row back
         have hfive_take : row.state = .Closing ∨ row.state = .LastAck →
             ∃ back2 : Option (conn.Conn Bf Rn) → Rw,
               SameRows mem (back2 (some row)) s.rows ∧
-              Tcp.take_fast_ack_state mem { sClk with rows := back (some row) } i bytes now1 =
+              Tcp.take_predicted_state_ack mem { sClk with rows := back (some row) } i bytes now1 =
                 ok (none, { sClk with rows := back2 (some row) }) := by
           intro hfive
           have hflg : (decoded.fields.flags &&& mask) = arrive.ACK := by
@@ -336,7 +336,7 @@ theorem take_with_ce_phase3_to_general_received
           have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
             unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr hge20
           refine ⟨back2, ⟨hcnt2.trans hcnt', fun j => ?_⟩,
-            TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1
+            TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_due mem _ i bytes now1
               row back2 w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2
               (TcpLayerTier1.reached_true hdue.1 hdue.2)⟩
           rw [hget2 j, hrow' j]
@@ -387,7 +387,7 @@ theorem take_with_ce_phase3_to_general_received
     exact ⟨s.rows, ⟨rfl, fun _ => rfl⟩, (htg_idem s.rows ⟨rfl, fun _ => rfl⟩).symm⟩
 
 /-- A decoded segment with no matching row uses the general receive path.
-The ACK fast path does not borrow a row in this case. -/
+The ACK predicted path does not borrow a row in this case. -/
 theorem take_with_ce_no_match_eq
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -432,7 +432,7 @@ theorem take_with_ce_no_match_eq
     · have noneAtClock : Tcp.find_for mem clocked net decoded.fields.source_port
           decoded.fields.destination_port = ok none := unmatched
       simp only [mask] at predicts
-      simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_scanned_eq, word0, high, source,
+      simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_unfiled_eq, word0, high, source,
         destination, word1, word2, word3, offset, flags, low, word4, lengthRead, lift, noneAtClock,
         TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize) (Or.inl noneAtClock)]
       refine TcpLayerTakeGeneralLooked.looked_missing mem clocked net bytes syns false effective 0#u32

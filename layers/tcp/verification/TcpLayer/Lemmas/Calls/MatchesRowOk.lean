@@ -558,7 +558,7 @@ theorem same_ends_true (a b : conn.Ends) (h : same_ends a b = ok true) : a = b :
   · cases h
   · obtain ⟨h1, h2⟩ := h; subst h1 h2; rfl
 
-theorem take_fast_opt_4tuple (bytes : Slice U8) (doff : Usize)
+theorem take_predicted_opt_4tuple (bytes : Slice U8) (doff : Usize)
     (agreed : conn.Agreed) (paws : Option (U32 × U32) → Result Bool)
     (ag : conn.Agreed) (opt_ok : Bool) (opt_sum : U64) (stamps : Option (U32 × U32))
     (hopt : (if doff = 8#usize then do

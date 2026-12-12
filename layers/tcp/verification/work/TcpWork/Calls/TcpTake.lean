@@ -1,11 +1,11 @@
-import TcpWork.Calls.TcpTakeScanned
+import TcpWork.Calls.TcpTakeUnfiled
 import TcpWork.Calls.TcpFindFiled
 
 /-! # The work of `Tcp.take`
 
 The clock stepped, the header read; a header-predicted segment's row looked
 for at place 0 and in the flow table, then taken there or by the scan
-(`take_scanned`); any other segment by the general path. -/
+(`take_unfiled`); any other segment by the general path. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -25,7 +25,7 @@ theorem Tcp.take.work {M Bf Rn Rw Ow : Type}
     Bounded (Tcp.take memoryMemoryInst self network bytes syns now)
       (11 * bytes.length + 20 * n.val + 4 * K + 4400) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
-  have r_fast := @rule_fast _ _ _ _ _ memoryMemoryInst P n laws
+  have r_fast := @rule_predicted _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take
   bound_walk
   all_goals (try held_forward [r_clock, r_fast])

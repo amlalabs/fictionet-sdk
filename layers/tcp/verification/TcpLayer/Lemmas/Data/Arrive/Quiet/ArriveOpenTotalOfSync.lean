@@ -55,8 +55,8 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
-import TcpLayer.Lemmas.Data.Take.Fast.Row.FastAckTail
-import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
+import TcpLayer.Lemmas.Data.Take.Predicted.Row.PredictedAckTail
+import TcpLayer.Lemmas.Data.Take.Predicted.Row.TakeWindowReports
 import TcpLayer.Lemmas.Data.User.UserSendDataSpec
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
@@ -320,7 +320,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     obtain ⟨offered, hoff, -⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift shift
     refine exists_bind_ok hoff ?_
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ite_ok _ _) ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ite_ok _ _) ?_
     set mw := if offered > c.incarnation.send.max_window then offered else c.incarnation.send.max_window
     let c_uw : conn.Conn B E :=
       { c with
@@ -332,9 +332,9 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       TcpLayerTopDataArriveCore.arrive_update_window_spec iR iM eR eM c_uw
         c.incarnation.recv.next c.incarnation.send.una seg.window shift
     refine exists_bind_ok hself1 ?_
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ts_block self1 seg.stamps).1 ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ts_block self1 seg.stamps).1 ?_
     dsimp only [uncurry]
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ts_block self1 seg.stamps).2 ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ts_block self1 seg.stamps).2 ?_
     dsimp only [uncurry]
     have hblen : bytes.length ≤ UScalar.max .Usize := by
       have hb := bytes.len.hBounds
@@ -413,7 +413,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     obtain ⟨offered, hoff, -⟩ :=
       TcpLayerTopCloseArriveAckOfSynSpec.window_shift_spec seg.window c.incarnation.agreed.send_shift shift
     refine exists_bind_ok hoff ?_
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ite_ok _ _) ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ite_ok _ _) ?_
     set mw := if offered > c.incarnation.send.max_window then offered else c.incarnation.send.max_window
     let c_au : conn.Conn B E :=
       { c with
@@ -465,9 +465,9 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
       TcpLayerTopDataGeneralPredictedWindow.take_window_frame iR iM eR eM
         self1 self2 self1.incarnation.recv.next c.incarnation.send.una ack offered hself2
     refine exists_bind_ok hself2 ?_
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ts_block self2 seg.stamps).1 ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ts_block self2 seg.stamps).1 ?_
     dsimp only [uncurry]
-    refine exists_bind_ok (TcpLayerTopDataTakeFastRow.ts_block self2 seg.stamps).2 ?_
+    refine exists_bind_ok (TcpLayerTopDataTakePredictedRow.ts_block self2 seg.stamps).2 ?_
     dsimp only [uncurry]
     let self2_ts : conn.Conn B E :=
       { self2 with

@@ -1,5 +1,5 @@
-//! The flow table (`Tcp::flows`): which rows a fast-path segment files, and
-//! that an entry never takes a segment for a row that is not its
+//! Which rows a predicted segment (header prediction) files in
+//! `Tcp::flows` and whether each entry takes only segments for its own
 //! connection.
 #![allow(clippy::pedantic, clippy::nursery)]
 

@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Data.General.Rx.Recv
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
-import TcpLayer.Lemmas.Data.Take.Fast
+import TcpLayer.Lemmas.Data.Take.Predicted
 import TcpLayer.Lemmas.Data.Take.FindForCongr
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
@@ -206,7 +206,7 @@ theorem takenArrive_selected_of_general_step_unicast
   case false =>
     have ce := readCe
     obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
-    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route rows notBefore rel.host_queue
+    obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route rows notBefore rel.host_queue
       net bytes sy now decoded decode
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now

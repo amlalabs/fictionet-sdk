@@ -24,7 +24,7 @@ theorem Tcp.take_general_with_mtu.work {M Bf Rn Rw Ow : Type}
     Bounded (Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce now mtu)
       (9 * bytes.length + 15 * n.val + 3 * K + 2100) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
-  have r_fast := @rule_fast _ _ _ _ _ memoryMemoryInst P n laws
+  have r_fast := @rule_predicted _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take_general_with_mtu
   bound_walk
   all_goals (try held_forward [r_clock, r_fast])

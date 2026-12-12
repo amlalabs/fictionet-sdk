@@ -451,7 +451,7 @@ fn reg_host_open_active_refuses_listen_row() {
 
 /// `owes` on `Closed` rows strictly equals
 /// `!matches!(reset, Reset::None)` across refused calls, `close`, `abort`,
-/// `offer_reset`, and fast-path `seq::LIMIT`.
+/// `offer_reset`, and `seq::LIMIT` with a predicted segment.
 #[test]
 fn reg_refused_calls_and_close_row_keep_closed_owes_exact() {
     let mut c = Conn::closed(
@@ -497,7 +497,8 @@ fn reg_refused_calls_and_close_row_keep_closed_owes_exact() {
         "offer_reset left Closed row with owes=true"
     );
 
-    // Fast-path Tcp::take hitting seq::LIMIT must set reports_owed=true and owes=false.
+    // Header prediction in Tcp::take hitting seq::LIMIT must set
+    // reports_owed=true and owes=false.
     let mut a2 = make_host(1, RESETS, 6);
     let mut b2 = make_host(1, RESETS, 7);
     establish_pair(&mut a2, &mut b2, 0, 13000, 80, 10);
@@ -560,8 +561,8 @@ fn reg_row_would_owe_reset_ignores_ack_persist_keepalive() {
     );
 
     // Send a valid data segment to A at t = 60 (past timers.ack = 50).
-    // Fast path is skipped because reached(timers.wake, 60) is true, so it hits
-    // take_general -> row_would_owe_reset. It MUST be taken (Arrived::Row(0)),
+    // Header prediction is skipped because reached(timers.wake, 60) is true.
+    // The segment hits take_general -> row_would_owe_reset. It MUST be taken (Arrived::Row(0)),
     // NOT dropped as Arrived::Untaken!
     let data_seg = build_seg(
         &other_net,
@@ -4405,8 +4406,8 @@ fn hard_icmp_after_time_wait_handoff_returns_the_recipient_to_listen() {
 /// RFC 7323 §4.3 R3: At the exact 32-bit antipode
 /// `SEG.TSval == TS.Recent.wrapping_add(0x8000_0000)` while `TS.Recent` is
 /// still valid (within 24 days), PAWS accepts (`lt32 = false`), but `le32` is
-/// ALSO false, so `TS.Recent` MUST NOT be updated on either the fast path or
-/// `note_timestamp`. Once `TS.Recent` has expired past 24 days, it DOES update.
+/// ALSO false, so neither the predicted segment nor `note_timestamp` may
+/// update `TS.Recent`. Once `TS.Recent` has expired past 24 days, it DOES update.
 #[test]
 fn reg_ts_recent_antipode_guard() {
     use fictionet_layer_tcp::{PSH, Stamps};
@@ -4466,7 +4467,8 @@ fn reg_ts_recent_antipode_guard() {
         buf
     };
 
-    // 1. Fast path (in-order data): exact antipode while TS.Recent is fresh -> MUST NOT update.
+    // 1. Predicted segment (in-order data). The exact antipode must not
+    // update a fresh TS.Recent.
     let antipode = initial_ts.wrapping_add(0x8000_0000);
     let seg1 = build_ts_seg(
         wire(a.rows[0].incarnation.recv.next),
@@ -5735,10 +5737,10 @@ fn reg_fin_only_counted_in_recovery_budget() {
     );
 }
 
-/// RFC 7323 §3.2: Fast path must ignore TSopt when Timestamps were not
-/// negotiated (`agreed.stamps == Stamps::Off`).
+/// RFC 7323 §3.2: A predicted segment must ignore TSopt when Timestamps
+/// were not negotiated (`agreed.stamps == Stamps::Off`).
 #[test]
-fn reg_fast_path_ignores_unnegotiated_tsopt() {
+fn reg_predicted_segment_ignores_unnegotiated_tsopt() {
     let mut a = make_large_host_2h();
     let (peer, peer_snd) = open_conn_with(&mut a, false, false, false);
     let mut o = Summary::absent();

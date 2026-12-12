@@ -35,7 +35,7 @@ import TcpLayer.Effect.Arrive.PawsRejects
 
 /-! # The general path on a predicted pure ACK outside ESTABLISHED
 
-`Tcp::take_fast_ack_state` (layers/tcp/src/lib.rs) takes a pure ACK (no
+`Tcp::take_predicted_state_ack` (layers/tcp/src/lib.rs) takes a pure ACK (no
 text, control bits exactly ACK among SYN, RST, FIN, URG, ECE and CWR, at
 RCV.NXT, PAWS keeping it, SND.UNA < SEG.ACK <= SND.MAX, both windows open,
 the idle probe off and no keep-alive outstanding) on a row in SYN-RECEIVED,
@@ -51,7 +51,7 @@ SND.UNA, then `after_ack`.
   `Go` with the idle probe still off, the keep-alive mark and the receiving
   side kept and the row not CLOSED, or answers `Drop`.
 * `arrive_open_general_ack_state`: on such a row and segment,
-  `arrive_open_general` answers `Reply::None` and the row `take_fast_ack_state`
+  `arrive_open_general` answers `Reply::None` and the row `take_predicted_state_ack`
   writes: on `Go`, TS.Recent as `tsAfter` sets it and `owes` raised when the
   row owes a segment (`owedAfter`); on `Drop`, `owes` raised when an ACK is
   owed.

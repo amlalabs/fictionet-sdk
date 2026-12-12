@@ -1,7 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
-import TcpLayer.Lemmas.Data.Take.FastRev
+import TcpLayer.Lemmas.Data.Take.PredictedRev
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.SynsOf
@@ -159,7 +159,7 @@ theorem arrive_take_unicast_inv
       rw [hr2] at hr1
       obtain rfl := Option.some.inj (ok_inj hr1)
       exact hnotEst
-    obtain ⟨s0, sg, hobs, htg, hfl⟩ := TcpLayerTopDataTakeFast.take_route_rev hrows hnb hRel.host_queue net
+    obtain ⟨s0, sg, hobs, htg, hfl⟩ := TcpLayerTopDataTakePredicted.take_route_rev hrows hnb hRel.host_queue net
       bytes sy eff decoded hdec hne res final_after htk
     have hs1 : (if TcpLayerStepClock.clockAt eff > after.clock then
         { after with clock := TcpLayerStepClock.clockAt eff } else after) = after := hstepped.symm

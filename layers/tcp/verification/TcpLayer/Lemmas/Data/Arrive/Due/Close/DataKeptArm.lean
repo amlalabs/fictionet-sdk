@@ -32,7 +32,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
-import TcpLayer.Effect.Tcp.TakeFastAckStateDue
+import TcpLayer.Effect.Tcp.TakePredictedStateAckDue
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -100,7 +100,7 @@ theorem take_with_ce_due_to_general_received
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rw [TcpLayerFlow.take_by_find_for laws.rows (by obtain ⟨n, hn, -⟩ := hslot; exact ⟨n, hn⟩) net one
         bytes syns now, TcpLayerFlow.takeWith_of_clock _ hsc]
-    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanFast]
+    simp only [TcpLayerFlow.takeAfterClock, TcpLayerFlow.scanPredicted]
     obtain ⟨h20, -, -, -, hph⟩ := decode_received_ok_hdr_facts hdec
     have hge20 : Slice.len bytes >= 20#usize := by
       show (20#usize).val ≤ (Slice.len bytes).val; rw [Slice.len_val]; simpa using h20
@@ -122,7 +122,7 @@ theorem take_with_ce_due_to_general_received
       obtain ⟨_, _, _, hrow⟩ := hslot
       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sClk.rows i = ok (some row) := hrow
       rw [hrow1] at ho; obtain rfl := ok_inj ho
-      rw [TcpEffect.Tcp.take_fast_eq, hmut, bind_ok]; simp only [uncurry_apply_pair]
+      rw [TcpEffect.Tcp.take_predicted_eq, hmut, bind_ok]; simp only [uncurry_apply_pair]
       have hwire : ∃ w, seq.wire row.recv.next = ok w := by exact ⟨_, TcpEffect.wire_eq _⟩
       obtain ⟨wr, hwr⟩ := hwire
       have hbr : seq.reached row.timers.wake now1 = ok true := by
@@ -138,7 +138,7 @@ theorem take_with_ce_due_to_general_received
         · subst hji; simp [hrow]
         · simp [hji, sClk]
       cases hs : row.state <;> simp only [IsOpenDataState, hs] at hopen
-      -- FIN-WAIT-1 and CLOSE-WAIT go on to `take_fast_ack_state`, which declines a due row
+      -- FIN-WAIT-1 and CLOSE-WAIT go on to `take_predicted_state_ack`, which declines a due row
       case FinWait1 | CloseWait =>
         obtain ⟨hcnt1, hget1⟩ := (laws.rows).2.1 sClk.rows i row back hmut row
         obtain ⟨o2, back2, hrd2, hmut2⟩ := (laws.rows).1 (back (some row)) i
@@ -161,7 +161,7 @@ theorem take_with_ce_due_to_general_received
               eq_self_iff_true, not_true_eq_false, decide_false, decide_not, Bool.decide_eq_true,
               Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
              rw [← hs, ← hfn, ← hid];
-             rw [TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1 row back2
+             rw [TcpLayerTakePredictedStateAckDeclined.take_predicted_state_ack_due mem _ i bytes now1 row back2
                w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2 hbr];
              simp only [bind_ok, uncurry_apply_pair])
       all_goals

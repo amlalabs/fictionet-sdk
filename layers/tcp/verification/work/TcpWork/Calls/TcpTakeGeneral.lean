@@ -22,7 +22,7 @@ theorem Tcp.take_general.work {M Bf Rn Rw Ow : Type}
     Bounded (Tcp.take_general memoryMemoryInst self network bytes syns ce now)
       (9 * bytes.length + 15 * n.val + 3 * K + 2200) := by
   have r_clock := @rule_clock _ _ _ _ _ memoryMemoryInst P n
-  have r_fast := @rule_fast _ _ _ _ _ memoryMemoryInst P n laws
+  have r_fast := @rule_predicted _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take_general
   bound_walk
   all_goals (try held_forward [r_clock, r_fast])
