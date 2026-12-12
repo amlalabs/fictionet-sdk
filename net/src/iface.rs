@@ -2364,6 +2364,21 @@ impl Upper for SocketSet<'_> {
     clippy::string_slice
 )]
 mod harness;
+#[cfg(all(test, feature = "std"))]
+#[allow(
+    clippy::indexing_slicing,
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::arithmetic_side_effects,
+    clippy::string_slice,
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    missing_docs,
+    unused_qualifications
+)]
+mod join_poll_tests;
 #[cfg(kani)]
 #[allow(
     clippy::indexing_slicing,
