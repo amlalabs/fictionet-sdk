@@ -4706,7 +4706,7 @@ framework RfcFormTcpHost TcpProtoSpec.HostForm.tsForNewAt 18249622894657394508
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.code 3041902562620414999
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.hard 6741790740703150369
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.ipv6 8672927377784496041
-spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.pathMtuFeedback 16432905742984022828
+spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.pathMtuFeedback 11666603918563974085
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.quotedSeq 6598447669029083921
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.seqInFlight 3540900953456905182
 spec TcpProtoSpec.Endpoint TcpProtoSpec.IcmpError.soft 11388808950305814526
