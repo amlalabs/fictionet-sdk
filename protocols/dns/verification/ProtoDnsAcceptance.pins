@@ -2465,7 +2465,7 @@ spec Dns.Spec.ProtoSpec Dns.beBytes._f 11509919438106685209
 spec Dns.Spec.ProtoSpec Dns.beBytes.match_1 9670613349213521216
 
 theorem DnsMessage.read_message_rfc
-statement 2532801336
+statement 2599249307
 spec Dns.Spec.ProtoSpec Dns.RData.match_on_same_ctor._@.Dns.Spec.ProtoSpec.3884653731._hygCtx._hyg.183 12978535402256426567
 spec Dns.Spec.ProtoSpec Dns.RData.match_on_same_ctor.het._@.Dns.Spec.ProtoSpec.3884653731._hygCtx._hyg.183 12373956630601483305
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
@@ -3005,7 +3005,7 @@ spec Dns.Spec.ProtoSpec Dns.deframe.match_1 9805733014962296778
 own DnsRows DnsRows.parse_pipelined.match_1 13913193289743575300
 
 theorem DnsRows.reader_middlebox_limit
-statement 3248181881
+statement 3133733787
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
@@ -3201,7 +3201,7 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsRows.reader_mustReply
-statement 1491187532
+statement 1225404387
 spec Dns.Spec.ProtoSpec Dns.AdditionalRecord 13069462417636595728
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
@@ -3399,7 +3399,7 @@ spec Dns.Spec.ProtoSpec Dns.svcParams._unary._proof_1 5800414138319766861
 spec Dns.Spec.ProtoSpec Dns.typeBitmaps._unary._proof_1 9969755501288694782
 
 theorem DnsRows.reader_no_binary_labels
-statement 3755183276
+statement 3490615623
 spec Dns.Spec.ProtoSpec Dns.Bytes 12941251537485941222
 spec Dns.Spec.ProtoSpec Dns.DecodeError 16206411226920502027
 spec Dns.Spec.ProtoSpec Dns.ForwarderNoBinaryLabels 18363582306970752359

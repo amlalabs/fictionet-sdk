@@ -547,7 +547,7 @@ def twoEmptyS : Slice U8 := sl twoEmpty (by simp [twoEmpty]; scalar_tac)
     cases res with
     | error _ => exact hzero
     | ok m => cases hdec.1)
-  (pin := 4523786887230923767)
+  (pin := 16624847784714152463)
 
 /-! ## Per-rule rows: what the reader accepts (RFC 6891 5, 6.1.1, 6.2.6, 7) -/
 
@@ -665,7 +665,7 @@ binary label. -/
       · rfl
     · rw [binLabel_places]
       decide)
-  (pin := 257743296898556019)
+  (pin := 2715012221390242456)
 
 /- RFC 6891 6.2.6: "Conformant middleboxes MUST NOT limit DNS messages over
 UDP to 512 bytes". The mutant's reader refuses every message with a shape
@@ -689,7 +689,7 @@ octets, and the rule forbids that. -/
             core.option.Option.take])
       (fun _ _ hs => by simp [hs]) rfl] at hfold
     simp at hfold)
-  (pin := 10333518294992672037)
+  (pin := 4788141404556860469)
 
 /- RFC 6891 6.1.1 and 7: "a FORMERR (RFC=1) MUST be returned". The mutant's
 reader accepts every message whole, so `Dns.Satisfiable.q3`, which obliges a
@@ -712,7 +712,7 @@ FORMERR, is accepted with no error, which the rule forbids. -/
     obtain ⟨rfl, -, rfl, rfl, -⟩ := hfold
     rw [sat_len q3s q3s_max] at hdis
     simp at hdis)
-  (pin := 11433534625480430598)
+  (pin := 2909264335880247590)
 
 /-! ## The encoder: the empty message (RFC 1035 4.1.1, RFC 6891 6.1.1) -/
 

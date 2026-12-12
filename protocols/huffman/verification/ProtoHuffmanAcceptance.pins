@@ -59,7 +59,7 @@ spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.eos._proof_1 3373015669661344
 spec Huffman.Spec.ProtoSpec Fictionet.Spec.Huffman.octetSym._proof_2 17194553407468680746
 
 theorem HuffmanRefines.decoder_rfc
-statement 912400792
+statement 3831929198
 own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc._sparseCasesOn_5 4971075994659307904
 own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc.match_1 1743962750724702529
 own HuffmanProofs.Lemmas.Stream HuffmanRefines.decoder_rfc.match_3 6273167681569226447

@@ -1002,7 +1002,7 @@ spec Http1ProtoSpec Http1Spec.rep._f 6031538397148758928
 spec Http1ProtoSpec Http1Spec.rep.match_1 7774797549097504848
 
 theorem Http1Rfc.chunk_ext_rfc
-statement 423277513
+statement 3187026989
 spec Http1ProtoSpec Http1Spec.BWS 5360835933713023459
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Byte 10489156751211244857
@@ -1086,7 +1086,7 @@ spec Http1ProtoSpec Http1Spec.rep._f 6031538397148758928
 spec Http1ProtoSpec Http1Spec.rep.match_1 7774797549097504848
 
 theorem Http1Rfc.chunk_line_bytes_complete
-statement 3193363673
+statement 4219506313
 spec Http1ProtoSpec Http1Spec.BWS 5360835933713023459
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Byte 10489156751211244857
@@ -1175,7 +1175,7 @@ spec Http1ProtoSpec Http1Spec.rep.match_1 7774797549097504848
 spec Http1ProtoSpec Http1Spec.instReprBareCR.repr.match_1 15930340531801196195
 
 theorem Http1Rfc.chunk_line_bytes_decode
-statement 1303680594
+statement 80651594
 spec Http1ProtoSpec Http1Spec.BWS 5360835933713023459
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Byte 10489156751211244857
@@ -1264,7 +1264,7 @@ spec Http1ProtoSpec Http1Spec.rep.match_1 7774797549097504848
 spec Http1ProtoSpec Http1Spec.instReprBareCR.repr.match_1 15930340531801196195
 
 theorem Http1Rfc.chunk_line_bytes_refuse
-statement 2126875502
+statement 2489276264
 spec Http1ProtoSpec Http1Spec.BWS 5360835933713023459
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Byte 10489156751211244857
@@ -1353,7 +1353,7 @@ spec Http1ProtoSpec Http1Spec.rep.match_1 7774797549097504848
 spec Http1ProtoSpec Http1Spec.instReprBareCR.repr.match_1 15930340531801196195
 
 theorem Http1Rfc.chunk_size_line_bytes_round_trip
-statement 1397386210
+statement 1684486406
 spec Http1ProtoSpec Http1Spec.BareCR 2283922360791226813
 spec Http1ProtoSpec Http1Spec.Choices 17800809333732477743
 spec Http1ProtoSpec Http1Spec.ClTeChoice 3170651517604518429

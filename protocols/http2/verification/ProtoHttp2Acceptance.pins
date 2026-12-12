@@ -1,5 +1,5 @@
 theorem ProtoHttp2.early_refusal_rfc
-statement 892870072
+statement 2661175014
 spec Http2.Spec.Core Http2.Bytes 12941251537485941222
 spec Http2.Spec.Core Http2.DecodeAllowed 5330620374433721645
 spec Http2.Spec.Core Http2.ErrorCode 18016370557305337448
@@ -348,7 +348,7 @@ spec Http2.Spec.Core Http2.instReprFrame.repr.match_1 15561689349087030037
 spec Http2.Spec.Core Http2.instReprFrameType.repr.match_1 7454191407987346101
 
 theorem ProtoHttp2.frame_reader_rfc
-statement 872692558
+statement 2392786019
 spec HpackProtoSpec Hpack.Bytes 12941251537485941222
 spec HpackDecodeSpec Hpack.Ctx 13714363559886601881
 spec HpackProtoSpec Hpack.Field 2047318257588563940
@@ -793,7 +793,7 @@ spec Http2.Spec.Core Http2.FrameType.ofNat.match_1 5391189736292617604
 spec Http2.Spec.Core Http2.instReprFrameType.repr.match_1 7454191407987346101
 
 theorem ProtoHttp2.incomplete_settings_rfc
-statement 2753674744
+statement 447608424
 spec Http2.Spec.Core Http2.Bytes 12941251537485941222
 spec Http2.Spec.Core Http2.FrameHeader 16683585972456062990
 spec Http2.Spec.Core Http2.beNat 15595797983954954787

@@ -37,7 +37,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.next :=
     fun s => ok (some (.Ok (.Last (.Exact 0#u64))), s))
   (refutes := fun claim => Witness.decode_refuted claim)
-  (pin := 12771468675814636682)
+  (pin := 16527141189839800594)
 
 #rfc_acceptance chunk_line_bytes_refuse
   (witness := by
@@ -46,7 +46,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.next :=
     fun s => ok (some (.Err .Malformed), s))
   (refutes := fun claim => Witness.refuse_refuted claim)
-  (pin := 9383895139922885206)
+  (pin := 1309734235624860250)
 
 #rfc_acceptance chunk_line_bytes_complete
   (witness := by
@@ -56,7 +56,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.complete_refuted claim)
-  (pin := 543183675170287737)
+  (pin := 15272385706037893523)
 
 #rfc_acceptance chunk_size_line_encode
   (witness := by
@@ -83,7 +83,7 @@ open Http1Spec Http1Rfc
   (mutant http1.chunk_line.ChunkLine.Insts.Fictionet_codecParseParseChunkSizeChunkLineError.next :=
     fun s => ok (none, s))
   (refutes := fun claim => Witness.round_trip_refuted claim)
-  (pin := 16518833460220590657)
+  (pin := 2414690354621983589)
 
 /-! ## Start-lines and field grammars (RFC 9112 3, 4; RFC 9110 7.2, 7.8, 8.3.1) -/
 
@@ -478,7 +478,7 @@ open Http1Spec Http1Rfc
     obtain ⟨s1, s2, v, -, hn⟩ := (claim strictChoices 16#u64 s hs [49] [bSemi, 97] Witness.ext_hex
       Witness.ext_head (by decide) (by decide) Witness.extL Witness.extL_map).mpr Witness.ext_exts
     simp at hn)
-  (pin := 2625653907295123522)
+  (pin := 2995721020585925872)
 
 #rfc_acceptance close_required_recv
   (witness := ⟨Witness.abSec, Witness.abRows, 1#usize, Witness.keepChoices, Witness.keep_lines, rfl,

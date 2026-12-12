@@ -58,7 +58,7 @@ spec Asn1.Spec.ProtoSpec Asn1Spec.TagClass.ofBits.match_1 11138805579620500969
 spec Asn1.Spec.ProtoSpec Asn1Spec.instReprTagClass.repr.match_1 11614860846474916746
 
 theorem Asn1Encode.header_round_trip
-statement 132719538
+statement 803116202
 spec Asn1.Spec.ProtoSpec Asn1Spec.Bytes 12941251537485941222
 spec Asn1.Spec.ProtoSpec Asn1Spec.Tag 15686476654308430079
 spec Asn1.Spec.ProtoSpec Asn1Spec.TagClass 3396077282015866881
@@ -87,7 +87,7 @@ spec Asn1.Spec.ProtoSpec Asn1Spec.TagClass.ofBits.match_1 11138805579620500969
 spec Asn1.Spec.ProtoSpec Asn1Spec.instReprTagClass.repr.match_1 11614860846474916746
 
 theorem Asn1Header.header_decode_complete
-statement 3382347244
+statement 1917992265
 spec Asn1.Spec.ProtoSpec Asn1Spec.Bytes 12941251537485941222
 spec Asn1.Spec.ProtoSpec Asn1Spec.Error 11138426245206469984
 spec Asn1.Spec.ProtoSpec Asn1Spec.Tag 15686476654308430079
@@ -142,7 +142,7 @@ spec Asn1.Spec.ProtoSpec Asn1Spec.readTagNumber.match_1 9887394907990456926
 spec Asn1.Spec.ProtoSpec Asn1Spec.TagClass.ofBits.match_1 11138805579620500969
 
 theorem Asn1Header.header_decode_rejects
-statement 1177796793
+statement 2331324319
 spec Asn1.Spec.ProtoSpec Asn1Spec.Bytes 12941251537485941222
 spec Asn1.Spec.ProtoSpec Asn1Spec.Error 11138426245206469984
 spec Asn1.Spec.ProtoSpec Asn1Spec.Tag 15686476654308430079
@@ -196,7 +196,7 @@ spec Asn1.Spec.ProtoSpec Asn1Spec.readTagNumber.match_1 9887394907990456926
 spec Asn1.Spec.ProtoSpec Asn1Spec.TagClass.ofBits.match_1 11138805579620500969
 
 theorem Asn1Header.header_decode_sound
-statement 2969408742
+statement 1567196830
 spec Asn1.Spec.ProtoSpec Asn1Spec.Bytes 12941251537485941222
 spec Asn1.Spec.ProtoSpec Asn1Spec.Error 11138426245206469984
 spec Asn1.Spec.ProtoSpec Asn1Spec.Tag 15686476654308430079

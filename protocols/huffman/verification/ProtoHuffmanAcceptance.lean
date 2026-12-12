@@ -103,7 +103,7 @@ theorem zero_not_empty : ¬ HuffmanEncodes [0] [] := by decide +kernel
     obtain ⟨d0, hn, -⟩ := new_spec
     have h := ((claim.2 []).1 []).2 empty_decodes
     simp [hn, pure_tc_eq] at h)
-  (pin := 12336399086364756810)
+  (pin := 9752759954689910865)
 
 #rfc_coverage (spec := Huffman.Spec.ProtoSpec)
   Fictionet.Spec.Huffman.HuffmanDecodesTo => decode_into_rfc

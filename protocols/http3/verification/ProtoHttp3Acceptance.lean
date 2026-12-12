@@ -82,7 +82,7 @@ type 0x00, which the spec reads as a whole header. -/
     obtain ⟨h, hoh, -⟩ := hm
     rw [ho] at hoh
     cases hoh)
-  (pin := 2729258505771973318)
+  (pin := 5835309829050903250)
 
 /-! ## The frame reader (Sections 7.1, 7.2, 7.2.4, 7.2.4.1)
 
@@ -114,7 +114,7 @@ claim needs an output for it, and that reader gives none. -/
       exact hnext.1.symm
     rw [ho] at hm
     exact hm (by decide) (by decide))
-  (pin := 3493369643957430091)
+  (pin := 1442295792755988346)
 
 /-! ## A stream of frames (Section 7.1)
 
@@ -149,7 +149,7 @@ whole of the stream's split. -/
       exact hnext.1.symm
     rw [ho] at hm
     exact hm (by decide) (by decide))
-  (pin := 14286512704211437538)
+  (pin := 3319499589414444080)
 
 /-! ## The frame reader on `PRIORITY_UPDATE` types (Sections 7.1, 7.2.8, 9)
 
@@ -187,7 +187,7 @@ theorem priorityFrame_split : Http3Spec.splitFrame
     rcases hm _ _ priorityFrame_split (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 15866084753399002110)
+  (pin := 15793560386531262533)
 
 #rfc_acceptance Http3Rfc.frames_priority_rfc
   (witness := by
@@ -218,7 +218,7 @@ theorem priorityFrame_split : Http3Spec.splitFrame
     rcases hm _ _ _ hsplit (Or.inl rfl) with ⟨e, he⟩ | ⟨f, hf, -⟩
     · cases he
     · cases hf)
-  (pin := 14125753953931526785)
+  (pin := 9259680362025189201)
 
 /-! ## Writing a stream header (Sections 6.2, 6.2.2, 6.2.3)
 

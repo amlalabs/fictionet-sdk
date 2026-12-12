@@ -60,7 +60,7 @@ def start : asn1.GetHeader :=
     simp only [Except.ok.injEq, Prod.mk.injEq] at hid
     rw [← hid.1] at ht
     simp [null5] at ht)
-  (pin := 11450237980368113389)
+  (pin := 10524628640343396644)
 
 #rfc_acceptance Asn1Header.header_decode_complete
   (witness := ⟨[1#u8, 1#u8], ⟨.universal, 1⟩, false, [1], [], 1, rfl, rfl, by decide,
@@ -74,7 +74,7 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
-  (pin := 11634821885882102329)
+  (pin := 6435374899352632264)
 
 #rfc_acceptance Asn1Header.header_decode_rejects
   (witness := ⟨[1#u8, 128#u8], .indefiniteLength, by decide, Or.inr ⟨_, _, _, rfl, rfl⟩,
@@ -88,7 +88,7 @@ def start : asn1.GetHeader :=
     subst hrun
     rw [Asn1Header.next_eq] at hnext
     simp [Asn1HeaderSteps.ghAt] at hnext)
-  (pin := 1370711694943980879)
+  (pin := 3733813584189958936)
 
 #rfc_acceptance Asn1Encode.header_encode_rfc
   (witness := ⟨⟨.Universal, false, 1#u32⟩, 1#usize, trivial⟩)
@@ -112,7 +112,7 @@ def start : asn1.GetHeader :=
   (refutes := fun claim => by
     obtain ⟨p, s, s', hp, _⟩ := claim ⟨.Universal, false, 1#u32⟩ 1#usize []
     simp at hp)
-  (pin := 9193954111570887619)
+  (pin := 14428222496522857253)
 
 #rfc_acceptance Asn1Prim.contents_decode_rfc
   (witness := ⟨.boolean, Or.inl rfl, ⟨.Universal, false, 1#u32⟩, rfl, rfl, [255#u8], trivial⟩)

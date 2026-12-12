@@ -1,5 +1,5 @@
 theorem MptcpOptionRfc.decode_rfc
-statement 12221119
+statement 3865008361
 spec Mptcp.Spec.Core MptcpSpec.AddAddr 2939602392962567887
 spec Mptcp.Spec.Core MptcpSpec.Bytes 12941251537485941222
 spec Mptcp.Spec.Core MptcpSpec.Capable 9391330976275829197
@@ -277,7 +277,7 @@ spec Mptcp.Spec.Core MptcpSpec.instReprCapable.repr.match_1 7558078985923663666
 spec Mptcp.Spec.Core MptcpSpec.instReprIpAddr.repr.match_1 18154347678643931685
 
 theorem MptcpOptionRfc.valid_rfc
-statement 2618225335
+statement 2220754132
 spec Mptcp.Spec.Core MptcpSpec.AddAddr 2939602392962567887
 spec Mptcp.Spec.Core MptcpSpec.Bytes 12941251537485941222
 spec Mptcp.Spec.Core MptcpSpec.Capable 9391330976275829197

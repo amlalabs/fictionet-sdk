@@ -123,7 +123,7 @@ spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 spec Http3.Spec.ProtoSpec Http3Spec.instReprFrame.repr.match_1 6669289038590091082
 
 theorem Http3Rfc.frame_priority_rfc
-statement 2492632169
+statement 1142233337
 spec Http3.Spec.ProtoSpec Http3Spec.Bytes 12941251537485941222
 spec Http3.Spec.ProtoSpec Http3Spec.Err 12826958059439932713
 spec Http3.Spec.ProtoSpec Http3Spec.Frame 11070875792360686923
@@ -205,7 +205,7 @@ spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 spec WireVarint Wire.Varint.decode.match_1 8887217195910128443
 
 theorem Http3Rfc.frame_rfc
-statement 2526523647
+statement 2769514121
 spec Http3.Spec.ProtoSpec Http3Spec.Bytes 12941251537485941222
 spec Http3.Spec.ProtoSpec Http3Spec.Err 12826958059439932713
 spec Http3.Spec.ProtoSpec Http3Spec.Frame 11070875792360686923
@@ -308,7 +308,7 @@ spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 spec WireVarint Wire.Varint.decode.match_1 8887217195910128443
 
 theorem Http3Rfc.frames_priority_rfc
-statement 3502179602
+statement 257079645
 spec Http3.Spec.ProtoSpec Http3Spec.Bytes 12941251537485941222
 spec Http3.Spec.ProtoSpec Http3Spec.Err 12826958059439932713
 spec Http3.Spec.ProtoSpec Http3Spec.Frame 11070875792360686923
@@ -396,7 +396,7 @@ spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 spec WireVarint Wire.Varint.decode.match_1 8887217195910128443
 
 theorem Http3Rfc.frames_rfc
-statement 1684732809
+statement 555202124
 spec Http3.Spec.ProtoSpec Http3Spec.Bytes 12941251537485941222
 spec Http3.Spec.ProtoSpec Http3Spec.Err 12826958059439932713
 spec Http3.Spec.ProtoSpec Http3Spec.Frame 11070875792360686923
@@ -558,7 +558,7 @@ spec WireVarint Wire.Varint.value 8338019319309448264
 spec WireVarint Wire.instOctetUInt8._proof_1 13870191847648725905
 
 theorem Http3Rfc.stream_header_rfc
-statement 1258283277
+statement 2241682866
 spec Http3.Spec.ProtoSpec Http3Spec.Bytes 12941251537485941222
 spec Http3.Spec.ProtoSpec Http3Spec.decodeVarint 1349866144397468059
 spec WirePrelude Wire.Byte 13940197555264682649

@@ -94,7 +94,7 @@ a refusal for it, and that reader gives neither. -/
     obtain ⟨ho, -⟩ := hnext
     rw [← ho] at hm
     exact hm)
-  (pin := 2338628480111099917)
+  (pin := 15656942506409363713)
 
 /-- The first four octets of a SETTINGS frame header: its type is known, the
 frame is not complete. -/
@@ -116,7 +116,7 @@ SETTINGS frame it gives nothing, and ending the input is then fine. -/
     obtain ⟨e, s'', he⟩ := hend ho.symm
     rw [ProtoHttp2.stop_eq _ (ProtoHttp2.fits_c0 lim)] at he
     simp [ProtoHttp2.c0] at he)
-  (pin := 2760662191789019955)
+  (pin := 4044246943248629890)
 
 /-- A PING of eight zero octets on stream 0, RFC 9113 §6.7: a frame a
 sender may write. -/
@@ -163,7 +163,7 @@ refusal has no rule behind it. -/
       simp at hv
     · rw [h2] at hv
       cases hv)
-  (pin := 6578054049832348577)
+  (pin := 5756965341664372321)
 
 end ProtoHttp2Acceptance
 
