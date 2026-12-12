@@ -20,7 +20,6 @@ namespace X509CodecFields
 
 /-- A frame at the start of a SEQUENCE of kind `k`, for the witnesses. -/
 def startFrame (k : x509.Kind) : x509.Frame where
-  out := none
   kind := k
   tag := asn1.Tag.mk .Universal true 16#u32
   span := fictionet_codec.parse.Span.EMPTY
