@@ -13,7 +13,7 @@ use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::socket::udp::{DfMode, PacketBuffer, PacketMetadata, Socket};
-use fictionet_net::time::Instant;
+use fictionet_net::time::{Duration, Instant};
 use fictionet_net::wire::{
     HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address, Ipv6Address,
 };
@@ -221,6 +221,33 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
         "default datagrams carry DF and identification zero"
     );
     assert_eq!(host.socket().send_queue(), 0);
+}
+
+#[test]
+fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);
+    host.iface
+        .set_reassembly_timeout(Duration::from_millis(240_000));
+    host.socket().set_df_mode(DfMode::Dont);
+    let first = host.send(to, 1);
+    assert_eq!(&first[4..8], &[0, 1, 0, 0]);
+
+    host.iface
+        .set_reassembly_timeout(Duration::from_millis(60_000));
+    host.socket().send_slice(&[7], to).unwrap();
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(130_000), &mut host.wire, &mut host.set);
+    let second = host.outbound.borrow_mut().pop_front().unwrap();
+    assert_eq!(&second[4..8], &[0, 2, 0, 0]);
+
+    host.socket().send_slice(&[7], to).unwrap();
+    let _ = host
+        .iface
+        .poll(Instant::from_millis(250_000), &mut host.wire, &mut host.set);
+    let after_expiry = host.outbound.borrow_mut().pop_front().unwrap();
+    assert_eq!(&after_expiry[4..8], &[0, 1, 0, 0]);
 }
 
 #[test]

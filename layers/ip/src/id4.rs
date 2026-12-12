@@ -27,12 +27,20 @@ impl Tuple {
 #[derive(Clone, Copy)]
 struct Entry {
     last_at: u64,
+    hold_for: u64,
     tuple: Tuple,
     issued: u32,
 }
 
+impl Entry {
+    const fn deadline(self) -> u64 {
+        self.last_at.saturating_add(self.hold_for)
+    }
+}
+
 const EMPTY: Entry = Entry {
     last_at: 0,
+    hold_for: 0,
     tuple: Tuple {
         source: 0,
         destination: 0,
@@ -56,7 +64,7 @@ impl Identifications {
     /// An available slot or the first time one can become available. Search
     /// for the matching tuple before recycling an idle slot, so a live tuple
     /// always has a single sequence, even when several keys hash together.
-    const fn slot(&self, tuple: Tuple, now: u64, lifetime: u64) -> Result<usize, u64> {
+    const fn slot(&self, tuple: Tuple, now: u64) -> Result<usize, u64> {
         let start = tuple.bucket();
         let mut probe = 0;
         let mut available = SLOTS;
@@ -64,7 +72,7 @@ impl Identifications {
         while probe < SLOTS {
             let at = (start + probe) % SLOTS;
             let entry = self.entries[at];
-            let deadline = entry.last_at.saturating_add(lifetime);
+            let deadline = entry.deadline();
             if entry.issued != 0 && entry.tuple.matches(tuple) {
                 return if entry.issued < IDS || now >= deadline {
                     Ok(at)
@@ -88,8 +96,8 @@ impl Identifications {
     }
 
     /// The time to retry when this tuple cannot send yet.
-    pub(crate) const fn wait(&self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u64> {
-        match self.slot(tuple, now, lifetime) {
+    pub(crate) const fn wait(&self, tuple: Tuple, now: u64) -> Option<u64> {
+        match self.slot(tuple, now) {
             Ok(_) => None,
             Err(deadline) => Some(deadline),
         }
@@ -102,17 +110,27 @@ impl Identifications {
         reason = "the on-wire ID is the low sixteen bits, with zero the last ID of a full sequence"
     )]
     pub(crate) const fn take(&mut self, tuple: Tuple, now: u64, lifetime: u64) -> Option<u16> {
-        let Ok(at) = self.slot(tuple, now, lifetime) else {
+        let Ok(at) = self.slot(tuple, now) else {
             return None;
         };
         let prior = self.entries[at];
-        let issued = if prior.tuple.matches(tuple) && now.saturating_sub(prior.last_at) < lifetime {
-            prior.issued + 1
-        } else {
-            1
-        };
+        let remaining = prior.deadline().saturating_sub(now);
+        let (issued, hold_for) =
+            if prior.issued != 0 && prior.tuple.matches(tuple) && remaining != 0 {
+                // Keep the older IDs until their original deadline. The new
+                // lifetime applies to this issuance, even after reconfiguration.
+                let hold_for = if lifetime > remaining {
+                    lifetime
+                } else {
+                    remaining
+                };
+                (prior.issued + 1, hold_for)
+            } else {
+                (1, lifetime)
+            };
         self.entries[at] = Entry {
             last_at: now,
+            hold_for,
             tuple,
             issued,
         };

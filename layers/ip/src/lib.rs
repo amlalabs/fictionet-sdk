@@ -1529,11 +1529,7 @@ impl<M: Memory> Host<M> {
                 destination,
                 protocol: send.protocol,
             };
-            if self
-                .ident4
-                .wait(tuple, self.now, self.identification_lifetime())
-                .is_some()
-            {
+            if self.ident4.wait(tuple, self.now).is_some() {
                 return Sending::Later;
             }
         }
@@ -2130,11 +2126,7 @@ impl<M: Memory> Layer for Ip<M> {
                     destination: u32::from_be_bytes(destination),
                     protocol: request.protocol,
                 };
-                if let Some(mut wake) =
-                    self.host
-                        .ident4
-                        .wait(tuple, self.host.now, self.host.identification_lifetime())
-                {
+                if let Some(mut wake) = self.host.ident4.wait(tuple, self.host.now) {
                     let count = self.host.path_mtu_entries.0;
                     if request.df_mode == DfMode::Want && count != 0 {
                         // The admission check found a held floor. A Want
@@ -2325,11 +2317,7 @@ impl<M: Memory> Layer for Ip<M> {
             rw
         };
         let ident = self.host.identification_wake();
-        if ident < want {
-            ident
-        } else {
-            want
-        }
+        if ident < want { ident } else { want }
     }
 }
 

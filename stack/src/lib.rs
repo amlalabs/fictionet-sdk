@@ -582,6 +582,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Sets the packet reassembly timeout in milliseconds.
+    /// Existing IPv4 identification reservations retain their deadlines.
     pub const fn set_reassembly_timeout_ms(&mut self, timeout_ms: u64) {
         self.ip.host.config.reassembly_timeout_ms = timeout_ms;
     }
