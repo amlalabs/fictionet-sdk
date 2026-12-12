@@ -739,14 +739,102 @@ fn ipv4_df_modes_use_the_same_path_limit_and_distinct_header_rules() {
         ));
     }
     assert_eq!(emit(&mut ip, 1, DfMode::Do), (true, 0));
-    assert_eq!(emit(&mut ip, 1, DfMode::Want), (false, 2));
-    assert_eq!(emit(&mut ip, 1, DfMode::Dont), (false, 3));
+    assert_eq!(emit(&mut ip, 1, DfMode::Want), (false, 1));
+    assert_eq!(emit(&mut ip, 1, DfMode::Dont), (false, 2));
 
     ip.path_too_big(2, report(552));
-    assert_eq!(emit(&mut ip, 2, DfMode::Want), (false, 4));
+    assert_eq!(emit(&mut ip, 2, DfMode::Want), (false, 2));
     let expired = 1 + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
     assert_eq!(emit(&mut ip, expired, DfMode::Want), (true, 0));
-    assert_eq!(emit(&mut ip, expired, DfMode::Dont), (false, 5));
+    assert_eq!(emit(&mut ip, expired, DfMode::Dont), (false, 1));
+}
+
+#[test]
+fn non_atomic_ipv4_waits_for_the_identification_window() {
+    let mut ip = layer();
+    let at = 100;
+    let expires = at + 120_000;
+    ip.path_too_big(
+        at,
+        fictionet_interface_datagrams::TooBig {
+            destination: Address::v4(YOU),
+            mtu: 68,
+            quoted: (1500, 20),
+        },
+    );
+    let request = send(ME, YOU);
+    let mut packet = [0; 40];
+    for id in 1..=65_536u32 {
+        assert!(matches!(ip.header(&request), Sending::Now(_)));
+        ip.wrap(at, &request, &mut packet);
+        let header = header4(&packet).unwrap();
+        assert!(!header.dont_fragment);
+        assert_eq!(u32::from(header.identification), id % 65_536);
+    }
+    assert!(matches!(ip.header(&request), Sending::Later));
+    ip.want(at, &request);
+    assert_eq!(ip.wake(), expires);
+
+    let mut other = request;
+    other.protocol = 17;
+    other.df_mode = DfMode::Dont;
+    assert!(matches!(ip.header(&other), Sending::Now(_)));
+    ip.wrap(at, &other, &mut packet);
+    assert_eq!(header4(&packet).unwrap().identification, 1);
+    assert!(matches!(ip.header(&request), Sending::Later));
+
+    assert!(ip.prepare(expires - 1).is_none());
+    assert!(matches!(ip.header(&request), Sending::Later));
+    assert!(ip.prepare(expires).is_none());
+    assert!(matches!(ip.header(&request), Sending::Now(_)));
+    ip.wrap(expires, &request, &mut packet);
+    let header = header4(&packet).unwrap();
+    assert!(!header.dont_fragment);
+    assert_eq!(header.identification, 1);
+}
+
+#[test]
+fn ipv4_identification_table_keeps_live_tuples_under_pressure() {
+    let mut ip = layer();
+    let at = 100;
+    let expires = at + 120_000;
+    let mut request = send(ME, YOU);
+    request.df_mode = DfMode::Dont;
+    let mut packet = [0; 40];
+    for protocol in 0..64 {
+        request.protocol = protocol;
+        assert!(matches!(ip.header(&request), Sending::Now(_)));
+        ip.wrap(at, &request, &mut packet);
+        assert_eq!(header4(&packet).unwrap().identification, 1);
+    }
+
+    // This tuple hashes to the same slot as protocol zero.
+    request.protocol = 64;
+    assert!(matches!(ip.header(&request), Sending::Later));
+    ip.want(at, &request);
+    assert_eq!(ip.wake(), expires);
+    ip.wrap(at, &request, &mut packet);
+    assert_eq!(packet[0], 0);
+
+    // An occupied tuple can still send and must keep its own sequence.
+    request.protocol = 0;
+    assert!(matches!(ip.header(&request), Sending::Now(_)));
+    ip.wrap(at + 1, &request, &mut packet);
+    assert_eq!(header4(&packet).unwrap().identification, 2);
+
+    request.protocol = 64;
+    assert!(ip.prepare(expires - 1).is_none());
+    assert!(matches!(ip.header(&request), Sending::Later));
+    assert!(ip.prepare(expires).is_none());
+    assert!(matches!(ip.header(&request), Sending::Now(_)));
+    ip.wrap(expires, &request, &mut packet);
+    assert_eq!(header4(&packet).unwrap().identification, 1);
+
+    // The refreshed colliding tuple was still live at the eviction time.
+    request.protocol = 0;
+    assert!(matches!(ip.header(&request), Sending::Now(_)));
+    ip.wrap(expires, &request, &mut packet);
+    assert_eq!(header4(&packet).unwrap().identification, 3);
 }
 
 #[test]

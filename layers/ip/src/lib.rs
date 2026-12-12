@@ -20,6 +20,7 @@
 //! front of it, and the next hop for the link.
 
 mod icmp;
+mod id4;
 pub mod igmp;
 mod memory;
 pub mod mld;
@@ -486,10 +487,9 @@ pub struct Host<M: Memory> {
     path_mtu_entries: (usize, usize),
     has_pmtu4: bool,
     has_pmtu6: bool,
-    /// The identification of the last IPv4 datagram sent without DF (RFC
-    /// 6864 section 4.1: unique among such datagrams of a source and
-    /// destination within the MSL) (cold tail).
-    pub(crate) ident4: u16,
+    // Active IPv4 tuples keep their IDs until the datagrams have aged out.
+    ident4: id4::Identifications,
+    ident4_wake: u64,
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -574,7 +574,8 @@ impl<M: Memory> Host<M> {
             path_mtu_entries,
             has_pmtu4: false,
             has_pmtu6: false,
-            ident4: 0,
+            ident4: id4::Identifications::new(),
+            ident4_wake: u64::MAX,
             link_mtu6: 0,
             acquiring4: Acquiring::No,
             pmtu4,
@@ -1482,6 +1483,52 @@ impl<M: Memory> Host<M> {
         Ok(self.next_hop6(destination))
     }
 
+    /// The IPv4 maximum datagram lifetime in milliseconds.
+    const fn identification_lifetime(&self) -> u64 {
+        if self.config.reassembly_timeout_ms > 120_000 {
+            self.config.reassembly_timeout_ms
+        } else {
+            120_000
+        }
+    }
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn send_df4(&self, mode: DfMode, destination: u32) -> Df {
+        match mode {
+            DfMode::Dont => Df::Clear,
+            DfMode::Want if self.has_pmtu4 => self.df4(destination),
+            DfMode::Do | DfMode::Want => Df::Set,
+        }
+    }
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn header4(
+        &self,
+        send: &Send,
+        source: u32,
+        destination: u32,
+        hop: Option<Address>,
+    ) -> Sending<Frame<u32>, SendRefusal> {
+        let header = header_to(send, v4::HEADER, self.payload_max4(destination), hop);
+        if matches!(header, Sending::Now(_))
+            && matches!(self.send_df4(send.df_mode, destination), Df::Clear)
+        {
+            let tuple = id4::Tuple {
+                source,
+                destination,
+                protocol: send.protocol,
+            };
+            if self
+                .ident4
+                .wait(tuple, self.now, self.identification_lifetime())
+                .is_some()
+            {
+                return Sending::Later;
+            }
+        }
+        header
+    }
+
     /// The IPv4 header for a send from `source`, an address the host does
     /// not hold and takes datagrams for under `any_ip`, to `destination`:
     /// the source has no prefix of its own, so the next hop is the one for
@@ -1490,7 +1537,12 @@ impl<M: Memory> Host<M> {
     /// `header_for`'s.
     #[cold]
     #[inline(never)]
-    fn header_any_ip4(&self, send: &Send, destination: u32) -> Sending<Frame<u32>, SendRefusal> {
+    fn header_any_ip4(
+        &self,
+        send: &Send,
+        source: u32,
+        destination: u32,
+    ) -> Sending<Frame<u32>, SendRefusal> {
         if (destination >> 24 == 0) | (destination >> 24 == 127) {
             return Sending::Never(SendRefusal::Arguments);
         }
@@ -1498,7 +1550,7 @@ impl<M: Memory> Host<M> {
             Some(nh) => Some(Address::v4(nh)),
             None => None,
         };
-        header_to(send, v4::HEADER, self.payload_max4(destination), hop)
+        self.header4(send, source, destination, hop)
     }
 
     /// The header for a transport's unit sent with `send`: its length and
@@ -1510,7 +1562,8 @@ impl<M: Memory> Host<M> {
     /// source outside address initialization, a this-network or loopback
     /// IPv4 destination, RFC 1122 3.2.1.3 and 3.2.1.7), a destination with
     /// no route, or a datagram longer than its length field or MTU
-    /// permits. IPv4 uses the current path MTU and sends atomic datagrams.
+    /// permits. IPv4 uses the current path MTU and delays non-atomic
+    /// datagrams when their tuple has no available identification.
     /// Under `any_ip` a source the host takes datagrams for (its route
     /// points at one of the host's own addresses) counts as assigned to
     /// it, so the host answers from the address it was asked at.
@@ -1542,7 +1595,7 @@ impl<M: Memory> Host<M> {
                     }
                 } else if !self.holds4(source) {
                     if self.any_ip_ours4(source) {
-                        return self.header_any_ip4(send, destination);
+                        return self.header_any_ip4(send, source, destination);
                     }
                     return Sending::Never(SendRefusal::Arguments);
                 }
@@ -1562,7 +1615,7 @@ impl<M: Memory> Host<M> {
                     Some(nh) => Some(Address::v4(nh)),
                     None => None,
                 };
-                header_to(send, v4::HEADER, self.payload_max4(destination), hop)
+                self.header4(send, source, destination, hop)
             }
             Address::V6(d) => match self.hop6_for(send, u128::from_be_bytes(d)) {
                 Ok(hop) => header_to(send, v6::HEADER, self.payload_max.1, hop),
@@ -1682,6 +1735,9 @@ impl<M: Memory> Ip<M> {
         }
         if self.host.want_wake < at {
             at = self.host.want_wake;
+        }
+        if self.host.ident4_wake < at {
+            at = self.host.ident4_wake;
         }
         at
     }
@@ -2049,6 +2105,37 @@ impl<M: Memory> Layer for Ip<M> {
     fn want(&mut self, now: u64, request: &Send) {
         let now = call_time(now);
         if matches!(self.host.header_for(request), Sending::Later) {
+            if let (Address::V4(source), Address::V4(destination)) =
+                (request.source, request.destination)
+            {
+                let tuple = id4::Tuple {
+                    source: u32::from_be_bytes(source),
+                    destination: u32::from_be_bytes(destination),
+                    protocol: request.protocol,
+                };
+                if let Some(mut wake) =
+                    self.host
+                        .ident4
+                        .wait(tuple, self.host.now, self.host.identification_lifetime())
+                {
+                    let count = self.host.path_mtu_entries.0;
+                    if request.df_mode == DfMode::Want && count != 0 {
+                        // The admission check found a held floor. A Want
+                        // send can use DF again once that estimate expires.
+                        let path = self.host.pmtu4.as_ref()[(tuple.destination as usize) % count];
+                        let floor_expires = path
+                            .set_at
+                            .saturating_add(self.host.config.path_mtu_expiry_ms.0);
+                        if floor_expires < wake {
+                            wake = floor_expires;
+                        }
+                    }
+                    if wake < self.host.ident4_wake {
+                        self.host.ident4_wake = wake;
+                    }
+                }
+                return;
+            }
             let eff = if now > self.host.now {
                 now
             } else {
@@ -2079,6 +2166,12 @@ impl<M: Memory> Layer for Ip<M> {
         }
         if (self.host.routes4_len | self.host.routes6_len) != 0 {
             self.host.set_now(now);
+        }
+        if self.host.ident4_wake != u64::MAX
+            && (self.host.ident4_wake <= now || self.host.ident4_wake <= self.host.now)
+        {
+            let _ = self.host.tick(now);
+            self.host.ident4_wake = u64::MAX;
         }
         self.host.path_mtu_clock(now);
         if self.host.icmp.len != 0 {
@@ -2159,19 +2252,25 @@ impl<M: Memory> Layer for Ip<M> {
                 if host.last4.0 != destination {
                     host.cache_hop4(source, destination, request.tos);
                 }
-                let df = match request.df_mode {
-                    DfMode::Do => Df::Set,
-                    DfMode::Dont => Df::Clear,
-                    DfMode::Want if host.has_pmtu4 => host.df4(destination),
-                    DfMode::Want => Df::Set,
-                };
-                // RFC 6864 sections 4.1-4.2: only packets that can be
-                // fragmented need an Identification.
+                let df = host.send_df4(request.df_mode, destination);
                 let identification = match df {
                     Df::Set => 0,
                     Df::Clear => {
-                        host.ident4 = host.ident4.wrapping_add(1);
-                        host.ident4
+                        let tuple = id4::Tuple {
+                            source,
+                            destination,
+                            protocol: request.protocol,
+                        };
+                        let lifetime = host.identification_lifetime();
+                        let Some(id) = host.ident4.take(tuple, host.now, lifetime) else {
+                            // A stale plan must not leave an old IPv4 header
+                            // in a reused output buffer.
+                            if let Some(version) = out.first_mut() {
+                                *version = 0;
+                            }
+                            return;
+                        };
+                        id
                     }
                 };
                 let header = ipv4::Outgoing {
@@ -2204,10 +2303,15 @@ impl<M: Memory> Layer for Ip<M> {
             return self.wake_deferred();
         }
         let rw = self.reasm.wake();
-        if self.host.want_wake < rw {
+        let want = if self.host.want_wake < rw {
             self.host.want_wake
         } else {
             rw
+        };
+        if self.host.ident4_wake < want {
+            self.host.ident4_wake
+        } else {
+            want
         }
     }
 }
