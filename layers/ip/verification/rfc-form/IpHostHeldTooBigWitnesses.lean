@@ -62,7 +62,7 @@ def qPtbHeld : State :=
 
 /-- The quoted packet's path, lowered to 1280 at time 7. -/
 def ptbLowered : HostPaths :=
-  ⟨[], [], [], [⟨pmtuKey ptbCfg (Whole.key6 quotedTcp6), 1280, some 7, none⟩]⟩
+  ⟨[], [], [], [⟨pmtuKey ptbCfg (Whole.key6 quotedTcp6), 1280, some 7, none, false⟩]⟩
 
 private theorem reassembles_two (g0 g1 : Fragment) (body : List UInt8)
     (h0s : g0.start = 0) (h0b : g0.bytes = body.take 8)
