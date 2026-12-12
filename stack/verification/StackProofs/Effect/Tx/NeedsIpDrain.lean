@@ -57,7 +57,10 @@ theorem needs_ip_drain_eq (self : Stack R MB) :
   have ready := identification_retry_due_eq self
   dsimp only [StackEffect.stackMem] at run ready
   unfold tx.Stack.needs_ip_drain fictionet_layer_ip.reasm.Reassembly.wake
-  rw [Std.bind_ok, Std.bind_ok, run, ready, Std.bind_ok, Std.bind_ok]
+  have shortCircuit (other retry : Bool) :
+      (if retry then ok true else ok other : Result Bool) = ok (other || retry) := by
+    cases retry <;> cases other <;> rfl
+  simp only [ready, run, Std.bind_ok, shortCircuit]
   have wantBound : self.ip.host.want_wake.val ≤ U64.max := by scalar_tac
   rw [Result.ok.injEq, Bool.eq_iff_iff]
   simp only [Bool.or_eq_true, decide_eq_true_eq]

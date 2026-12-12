@@ -27,15 +27,18 @@ namespace fictionet_stack
     Visibility: public -/
 def tx.Stack.needs_ip_drain
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) : Result Bool := do
-  let i ←
-    fictionet_layer_ip.reasm.Reassembly.wake
-      (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) self.ip.reasm
   let b ←
     fictionet_layer_ip.Host.identification_retry_due
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip.host self.last_now
-  ok ((((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
-    (self.ip.host.want_wake <= self.last_now)) || b)
+  if b
+  then ok true
+  else
+    let i ←
+      fictionet_layer_ip.reasm.Reassembly.wake
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) self.ip.reasm
+    ok (((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
+      (self.ip.host.want_wake <= self.last_now))
 
 end fictionet_stack
