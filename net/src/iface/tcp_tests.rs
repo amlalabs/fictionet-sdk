@@ -399,10 +399,9 @@ fn test_listen_syn_win_scale_buffers() {
 }
 
 /// smoltcp's `test_listen_syn_zero_mss_is_ignored`: smoltcp takes an MSS
-/// of zero as none; here it is what the peer said (RFC 9293 section 3.7.1:
-/// SendMSS is "the MSS value received from the remote host"), so a
-/// connection could never send text: the SYN is answered with a reset and
-/// the socket keeps listening.
+/// of zero as none; here it counts as `MIN_SEND_MSS`, 48 (Linux
+/// `tcp_min_snd_mss`), which leaves room: the SYN is taken and answered
+/// with a SYN,ACK.
 #[test]
 fn test_listen_syn_zero_mss_is_ignored() {
     let mut s = socket_listen();
@@ -413,18 +412,10 @@ fn test_listen_syn_zero_mss_is_ignored() {
             ..their_syn()
         },
     );
-    recv(
-        &mut s,
-        0,
-        &[Repr {
-            control: Control::Rst,
-            seq_number: 0,
-            ack_number: Some(REMOTE_SEQ + 1),
-            window_len: 0,
-            ..RECV_TEMPL
-        }],
-    );
-    assert_eq!(s.state(), State::Listen);
+    assert_eq!(s.state(), State::SynReceived);
+    let reply = s.pull(0).expect("a SYN,ACK");
+    assert_eq!(reply.control, Control::Syn);
+    assert_eq!(reply.ack_number, Some(REMOTE_SEQ + 1));
 }
 
 #[test]
@@ -784,10 +775,9 @@ fn test_connect() {
     assert_eq!(s.state(), State::Established);
 }
 
-/// smoltcp's `test_connect_synack_zero_mss_is_ignored`: SendMSS is the
-/// zero the peer sent (RFC 9293 section 3.7.1), so the connection could
-/// never send text: the SYN,ACK is answered with a reset and the user told.
-/// smoltcp takes the default.
+/// smoltcp's `test_connect_synack_zero_mss_is_ignored`: the peer's zero
+/// counts as `MIN_SEND_MSS`, 48 (Linux `tcp_min_snd_mss`): the connection
+/// opens. smoltcp takes the default.
 #[test]
 fn test_connect_synack_zero_mss_is_ignored() {
     let mut s = socket();
@@ -804,22 +794,8 @@ fn test_connect_synack_zero_mss_is_ignored() {
             ..SEND_TEMPL
         },
     );
-    recv(
-        &mut s,
-        0,
-        &[Repr {
-            control: Control::Rst,
-            seq_number: LOCAL_SEQ + 1,
-            ack_number: None,
-            window_len: 0,
-            ..RECV_TEMPL
-        }],
-    );
-    assert_eq!(s.state(), State::Closed);
-    assert_eq!(
-        s.take_report(),
-        Some(fictionet_interface_streams::tcp::TcpReport::Aborted)
-    );
+    assert_eq!(s.state(), State::Established);
+    assert_eq!(s.take_report(), None);
 }
 
 #[test]

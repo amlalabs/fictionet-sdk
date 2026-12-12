@@ -287,6 +287,70 @@ fn kept_fin_at_15() -> (Host, u32, u32) {
     (b, rn, sn)
 }
 
+/// A segment above a gap whose ACK fails the fifth
+/// check (RFC 9293 3.10.7.4; RFC 5961 5.2: outside [SND.UNA - MAX.SND.WND,
+/// SND.NXT]) is discarded and an ACK sent back. Its data is not received, so
+/// no SACK block reports it, and the first block stays the run of the last
+/// segment taken. The same segment with a good ACK merges with that run, and
+/// the merged run is the first block; a duplicate inside it keeps it first
+/// (RFC 2018 4).
+#[test]
+fn sack_first_block_after_a_segment_dropped_for_its_ack() {
+    let (_a, mut b) = pair_at(false, 1);
+    let rn = wire(b.rows[0].incarnation.recv.next);
+    let sn = wire(b.rows[0].incarnation.send.next);
+    assert_eq!(first_block_after(&mut b, rn, sn, 10, 5, 1), (10, 15));
+    let held: Vec<Run> = b.rows[0].early.rows[..b.rows[0].early.len].to_vec();
+    // ACK of octets never sent: past SND.NXT.
+    let bad = seg_bytes(
+        &A_TO_B,
+        &outgoing(
+            rn.wrapping_add(15),
+            sn.wrapping_add(1000),
+            F_ACK,
+            65535,
+            Summary::absent(),
+        ),
+        &[4u8; 5],
+    );
+    let _ = b.take(&A_TO_B, &bad, Syns::Taken, 1);
+    assert_eq!(
+        &b.rows[0].early.rows[..b.rows[0].early.len],
+        &held[..],
+        "the segment is not held"
+    );
+    let out = drain(&mut b, 1);
+    assert!(!out.is_empty(), "an ACK is sent back");
+    let d = &out[0];
+    assert_eq!(d.fields.acknowledgment, rn);
+    let blocks = &d.options.sack[..d.options.sack_len as usize];
+    assert_eq!(
+        (
+            blocks[0].left.wrapping_sub(rn),
+            blocks[0].right.wrapping_sub(rn)
+        ),
+        (10, 15),
+        "the first block is the last run taken"
+    );
+    let dropped = rn.wrapping_add(15);
+    assert!(
+        blocks
+            .iter()
+            .all(|k| dropped.wrapping_sub(k.left) >= k.right.wrapping_sub(k.left)),
+        "the discarded segment is not reported"
+    );
+    assert_eq!(
+        first_block_after(&mut b, rn, sn, 15, 5, 1),
+        (10, 20),
+        "taken, it merges and is first"
+    );
+    assert_eq!(
+        first_block_after(&mut b, rn, sn, 12, 2, 1),
+        (10, 20),
+        "a duplicate keeps its run first"
+    );
+}
+
 #[test]
 fn sack_segment_at_kept_fin() {
     // +15..+20, starting exactly at the kept FIN: nothing of it is before the FIN (len 0 under

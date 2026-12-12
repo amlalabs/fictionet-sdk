@@ -50,6 +50,18 @@ fn active(now: u64) -> (Host, u32) {
     (a, syn.fields.sequence)
 }
 
+/// As [`active_syn`], the row opened on a device whose IP MTU `mtu` sets
+/// this end's MSS (`mtu - 40` on IPv4).
+fn active_syn_on_device(mtu: u32, timestamps: bool) -> (Host, Decoded) {
+    let mut a = made(1, 65536, 7);
+    a.connect_on_device(0, a_ends(), 0, mtu).unwrap();
+    a.rows[0].set_timestamps(timestamps);
+    let got = drain(&mut a, 0);
+    assert_eq!(got.len(), 1);
+    assert_eq!(got[0].0.fields.flags & (F_SYN | F_ACK), F_SYN);
+    (a, got[0].0)
+}
+
 fn active_syn(now: u64, timestamps: bool) -> (Host, Decoded) {
     let mut a = made(1, 65536, 7);
     a.connect(0, a_ends(), now).unwrap();
@@ -649,6 +661,142 @@ fn a_syn_below_the_mss_floor_gets_the_closed_reset() {
         panic!("the port owes one cookie SYN,ACK");
     };
     assert_eq!(cookie.fields.flags, F_SYN | F_ACK);
+}
+
+/// An active OPEN of row `at` to `ends` on a device of IP MTU `mtu`.
+fn connect_on(
+    h: &mut Host,
+    at: usize,
+    ends: Ends,
+    mtu: u32,
+) -> fictionet_interface_streams::tcp::TcpHostAnswer {
+    let (local_address, remote_address) = fictionet_layer_tcp::addresses_of(&ends.network);
+    h.host_call_with_mtu(
+        0,
+        fictionet_interface_streams::tcp::TcpHostCall::OpenActive {
+            row: at,
+            local_address,
+            local_port: ends.local_port,
+            remote_address,
+            remote_port: ends.remote_port,
+        },
+        mtu,
+    )
+}
+
+/// An active OPEN on a device whose IP MTU leaves no room for a segment
+/// (the IP and TCP headers fill it: MSS 0) is refused with insufficient
+/// resources, as a listener refuses a SYN when the device leaves no room
+/// (RFC 9293 section 3.7.1: a send MSS of 0 sends nothing). The row stays
+/// CLOSED and owes nothing. One octet more opens with MSS 1, and every
+/// larger MTU opens with the MTU less both headers, capped at the
+/// network's largest segment. On IPv4 the boundary is 40 octets, on IPv6
+/// 60; MTU 0 is the standalone default and opens.
+#[test]
+fn an_active_open_on_a_device_with_no_room_is_refused() {
+    use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer};
+    const A6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+    const B6: u128 = 0x2001_0db8_0000_0000_0000_0000_0000_0002;
+    let v6 = Ends {
+        network: Network::V6 {
+            source: A6,
+            destination: B6,
+        },
+        local_port: 10000,
+        remote_port: 80,
+    };
+    for (ends, ip_header) in [(a_ends(), 20u64), (v6, 40u64)] {
+        let room = ip_header + 20;
+        let max = segment::max_segment_len(&ends.network) as u64;
+        let mtus = (0..=room as u32 + 3).chain([
+            536,
+            576,
+            1280,
+            1500,
+            9000,
+            65535,
+            65536,
+            65575,
+            65576,
+            u32::MAX,
+        ]);
+        for mtu in mtus {
+            let mut a = made(1, 65536, 7);
+            let answer = connect_on(&mut a, 0, ends, mtu);
+            if mtu != 0 && u64::from(mtu) <= room {
+                assert_eq!(
+                    answer,
+                    TcpHostAnswer::Refused(TcpError::InsufficientResources),
+                    "mtu {mtu} leaves no room"
+                );
+                assert_eq!(a.rows[0].incarnation.state, State::Closed);
+                assert!(drain(&mut a, 0).is_empty(), "mtu {mtu} owes nothing");
+            } else {
+                assert!(
+                    matches!(answer, TcpHostAnswer::Named(_)),
+                    "mtu {mtu} opens: {answer:?}"
+                );
+                assert_eq!(a.rows[0].incarnation.state, State::SynSent);
+                let mss = if mtu == 0 {
+                    fictionet_layer_tcp::device_mss(&ends.network, 0)
+                } else {
+                    (u64::from(mtu) - ip_header).min(max) - 20
+                };
+                assert!(mss > 0);
+                assert_eq!(a.rows[0].incarnation.agreed.receive_mss, mss, "mtu {mtu}");
+            }
+        }
+    }
+}
+
+/// The device's room is checked after every earlier refusal of an active
+/// OPEN: on a device with no room, an OPEN another refusal answers gets
+/// that refusal, as it does on a device with room.
+#[test]
+fn an_active_open_with_no_room_keeps_earlier_refusals() {
+    use fictionet_interface_streams::tcp::{TcpError, TcpHostAnswer};
+    // Mixed networks: invalid remote.
+    let mut a = made(1, 65536, 7);
+    let (local_address, _) = fictionet_layer_tcp::addresses_of(&A_TO_B);
+    let mixed = fictionet_interface_streams::tcp::TcpHostCall::OpenActive {
+        row: 0,
+        local_address,
+        local_port: 10000,
+        remote_address: fictionet_core::Address::v6(2),
+        remote_port: 80,
+    };
+    assert_eq!(
+        a.host_call_with_mtu(0, mixed, 40),
+        TcpHostAnswer::Refused(TcpError::InvalidRemote)
+    );
+    // No such row.
+    assert_eq!(
+        connect_on(&mut a, 5, a_ends(), 40),
+        TcpHostAnswer::Refused(TcpError::InsufficientResources)
+    );
+    // The same ends open on another row.
+    let mut a = made(2, 65536, 7);
+    a.connect(0, a_ends(), 0).unwrap();
+    assert_eq!(
+        connect_on(&mut a, 1, a_ends(), 40),
+        TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists)
+    );
+    // The row itself open.
+    assert_eq!(
+        connect_on(&mut a, 0, a_ends(), 40),
+        TcpHostAnswer::Refused(TcpError::ConnectionAlreadyExists)
+    );
+    // Remote port 0.
+    let mut a = made(1, 65536, 7);
+    let unspecified = Ends {
+        remote_port: 0,
+        ..a_ends()
+    };
+    assert_eq!(
+        connect_on(&mut a, 0, unspecified, 40),
+        TcpHostAnswer::Refused(TcpError::RemoteSocketUnspecified)
+    );
+    assert_eq!(a.rows[0].incarnation.state, State::Closed);
 }
 
 /// As `passive_b`, with room for a second record.
@@ -1623,11 +1771,14 @@ fn syn_ack_for(iss: u32, options: Summary) -> Vec<u8> {
 }
 
 /// An effective send MSS of 0 (RFC 9293 section 3.7.1) leaves no room for
-/// text: the connection could never send. A SYN,ACK making it 0 is
-/// answered with a reset `<SEQ=SEG.ACK><CTL=RST>` and the user told.
+/// text: the connection could never send. A peer's MSS option counts at
+/// least `MIN_SEND_MSS`, so only this end's own device leaves none: a
+/// SYN,ACK to a row opened on a device MTU of 40 (local MSS 0) is answered
+/// with a reset `<SEQ=SEG.ACK><CTL=RST>` and the user told.
 #[test]
-fn syn_ack_with_mss_zero_is_reset_and_reported() {
-    let (mut a, iss) = active(0);
+fn syn_ack_leaving_no_send_room_is_reset_and_reported() {
+    let (mut a, syn) = active_syn_on_device(40, false);
+    let iss = syn.fields.sequence;
     let mut options = Summary::absent();
     options.mss = Some(0);
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 10);
@@ -1642,28 +1793,16 @@ fn syn_ack_with_mss_zero_is_reset_and_reported() {
     assert_eq!(got[0].0.fields.sequence, iss.wrapping_add(1));
 }
 
-/// The same when the peer's MSS of 12 leaves no room beside the twelve
-/// octets of the Timestamps option every segment then carries.
+/// The same when this end's MSS of 12 (a device MTU of 52) leaves no room
+/// beside the twelve octets of the Timestamps option every segment then
+/// carries.
 #[test]
-fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
-    let mut a = made(1, 65536, 7);
-    let ends = Ends {
-        network: A_TO_B,
-        local_port: 10000,
-        remote_port: 80,
-    };
-    a.connect(0, ends, 0).unwrap();
-    a.rows[0].set_timestamps(true);
-    let got = drain(&mut a, 0);
-    let iss = got[0].0.fields.sequence;
-    let tsval = got[0]
-        .0
-        .options
-        .timestamps
-        .expect("SYN offers Timestamps")
-        .value;
+fn syn_ack_with_local_mss_twelve_and_timestamps_is_reset_and_reported() {
+    let (mut a, syn) = active_syn_on_device(52, true);
+    let iss = syn.fields.sequence;
+    let tsval = syn.options.timestamps.expect("SYN offers Timestamps").value;
     let mut options = Summary::absent();
-    options.mss = Some(12);
+    options.mss = Some(1460);
     options.timestamps = Some(segment::Timestamps {
         value: 1,
         echo: tsval,
@@ -1680,15 +1819,18 @@ fn syn_ack_with_mss_twelve_and_timestamps_is_reset_and_reported() {
 }
 
 /// A SYN without ACK in SYN-SENT (simultaneous open) making the send MSS 0
-/// is answered with `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`. It is not
-/// a SYN,ACK with an acceptable ACK, so it is no cause to abort: the row
+/// (Timestamps beside this end's MSS of 12, a device MTU of 52) is
+/// answered with `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>`. It is not a
+/// SYN,ACK with an acceptable ACK, so it is no cause to abort: the row
 /// stays in SYN-SENT, unchanged, nothing is reported, and the peer's real
-/// SYN,ACK still opens the connection.
+/// SYN,ACK without Timestamps still opens the connection.
 #[test]
-fn simultaneous_syn_with_mss_zero_is_reset_and_row_stays_syn_sent() {
-    let (mut a, iss) = active(0);
+fn simultaneous_syn_leaving_no_send_room_is_reset_and_row_stays_syn_sent() {
+    let (mut a, first) = active_syn_on_device(52, true);
+    let iss = first.fields.sequence;
     let mut options = Summary::absent();
     options.mss = Some(0);
+    options.timestamps = Some(segment::Timestamps { value: 1, echo: 0 });
     let syn = bytes_of(&B_TO_A, &from_b(5000, 0, F_SYN, options), &[]);
     let _ = a.take(&B_TO_A, &syn, Syns::Taken, 10);
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
@@ -1704,7 +1846,7 @@ fn simultaneous_syn_with_mss_zero_is_reset_and_row_stays_syn_sent() {
     options.mss = Some(1460);
     let _ = a.take(&B_TO_A, &syn_ack_for(iss, options), Syns::Taken, 20);
     assert_eq!(a.rows[0].incarnation.state, State::Established);
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1460);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 12);
 }
 
 /// A SYN,ACK with MSS 0 whose ACK is not acceptable (here ISS + 2, above
@@ -1729,10 +1871,11 @@ fn syn_ack_with_mss_zero_and_bad_ack_is_reset_and_row_stays_syn_sent() {
     assert_eq!(got[0].0.fields.sequence, iss.wrapping_add(2));
 }
 
-/// A SYN with MSS 0 to a listener is answered with a reset; the listener
-/// keeps listening (no connection was made, so nothing is reported).
+/// A SYN to a listener on a device MTU of 40 (local MSS 0) is answered
+/// with a reset; the listener keeps listening (no connection was made, so
+/// nothing is reported).
 #[test]
-fn listen_syn_with_mss_zero_is_reset() {
+fn listen_syn_on_a_device_leaving_no_send_room_is_reset() {
     let mut b = passive_b();
     let mut options = Summary::absent();
     options.mss = Some(0);
@@ -1746,7 +1889,14 @@ fn listen_syn_with_mss_zero_is_reset() {
         urgent: 0,
         options,
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 0);
+    let _ = b.take_with_mtu(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        false,
+        0,
+        40,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::Listen);
     assert_eq!(b.rows[0].take_report(), None);
     let got = drain(&mut b, 0);
@@ -1758,13 +1908,17 @@ fn listen_syn_with_mss_zero_is_reset() {
     assert_eq!(got[0].0.fields.acknowledgment, 7001);
 }
 
+/// The send room is the device's: an MTU of 40 leaves a local MSS of 0, one
+/// of 52 a local MSS of 12, which Timestamps fill. A peer's MSS of 0 counts
+/// as `MIN_SEND_MSS` and leaves room.
 #[test]
 fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
-    for (mss, offer_timestamps, needs_reset) in [
-        (0, false, true),
-        (12, true, true),
-        (12, false, false),
-        (13, true, false),
+    for (mss, mtu, offer_timestamps, needs_reset) in [
+        (1460, 40, false, true),
+        (1460, 52, true, true),
+        (1460, 52, false, false),
+        (1460, 53, true, false),
+        (0, 1500, true, false),
     ] {
         let mut b = passive_b();
         b.rows[0].set_timestamps(offer_timestamps);
@@ -1796,14 +1950,17 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
         assert_eq!(b.owed_len, RESETS);
 
         let packet = bytes_of(&A_TO_B, &syn, &[]);
-        let arrived = b.take(&A_TO_B, &packet, Syns::Taken, 0);
+        let arrived = b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, false, 0, mtu);
         if needs_reset {
             assert_eq!(arrived, Arrived::Untaken);
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.owed_len, RESETS);
             let mut out = [0; 60];
             assert!(crate::common::pull(&mut b, &mut out, 0).is_some());
-            assert_eq!(b.take(&A_TO_B, &packet, Syns::Taken, 0), Arrived::Row(0));
+            assert_eq!(
+                b.take_with_mtu(&A_TO_B, &packet, Syns::Taken, false, 0, mtu),
+                Arrived::Row(0)
+            );
             assert_eq!(b.rows[0].incarnation.state, State::Listen);
             assert_eq!(b.rows[0].take_report(), None);
             let replies = drain(&mut b, 0);
@@ -1820,11 +1977,11 @@ fn listen_defers_syn_only_if_the_reset_queue_is_full_and_send_room_is_zero() {
     }
 }
 
-/// The listener has no send room for the SYN, so the donor receives it.
-/// The donor negotiated Timestamps and PAWS drops the SYN without one
-/// (RFC 7323 section 3.2).
+/// The listener has no send room for the SYN (a device MTU of 40), so the
+/// donor receives it. The donor negotiated Timestamps and PAWS drops the
+/// SYN without one (RFC 7323 section 3.2).
 #[test]
-fn time_wait_syn_with_mss_zero_is_not_handed_off() {
+fn time_wait_syn_without_listener_send_room_is_not_handed_off() {
     let (_, mut b) = closed_after_timestamp_offer(true, true);
     listen_beside(&mut b, 80);
     let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
@@ -1840,7 +1997,14 @@ fn time_wait_syn_with_mss_zero_is_not_handed_off() {
         urgent: 0,
         options,
     };
-    let _ = b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000);
+    let _ = b.take_with_mtu(
+        &A_TO_B,
+        &bytes_of(&A_TO_B, &syn, &[]),
+        Syns::Taken,
+        false,
+        1_000,
+        40,
+    );
     assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
     assert_eq!(b.rows[1].incarnation.state, State::Listen);
     assert!(drain(&mut b, 1_000).is_empty());
@@ -1848,9 +2012,11 @@ fn time_wait_syn_with_mss_zero_is_not_handed_off() {
 
 #[test]
 fn time_wait_syn_without_listener_send_room_is_answered_by_the_donor() {
-    for (sequence_delta, mss, timestamp) in
-        [(100_000, 0, None), (-2, 0, Some(100)), (-2, 12, Some(100))]
-    {
+    for (sequence_delta, mtu, timestamp) in [
+        (100_000, 40, None),
+        (-2, 40, Some(100)),
+        (-2, 52, Some(100)),
+    ] {
         let (_, mut b) = closed_after_timestamp_offer(true, false);
         listen_beside(&mut b, 80);
         if timestamp.is_some() {
@@ -1858,17 +2024,24 @@ fn time_wait_syn_without_listener_send_room_is_answered_by_the_donor() {
         }
         let next = fictionet_layer_tcp::wire(b.rows[0].incarnation.recv.next);
         let mut syn = fresh_syn(next.wrapping_add_signed(sequence_delta));
-        syn.options.mss = Some(mss);
+        syn.options.mss = Some(1460);
         syn.options.timestamps = timestamp.map(|value| segment::Timestamps { value, echo: 0 });
 
         assert_eq!(
-            b.take(&A_TO_B, &bytes_of(&A_TO_B, &syn, &[]), Syns::Taken, 1_000),
+            b.take_with_mtu(
+                &A_TO_B,
+                &bytes_of(&A_TO_B, &syn, &[]),
+                Syns::Taken,
+                false,
+                1_000,
+                mtu
+            ),
             Arrived::Row(0),
         );
         assert_eq!(b.rows[0].incarnation.state, State::TimeWait);
         assert_eq!(b.rows[1].incarnation.state, State::Listen);
         let out = drain(&mut b, 1_000);
-        assert_eq!(out.len(), 1, "the donor answers the SYN with MSS {mss}");
+        assert_eq!(out.len(), 1, "the donor answers the SYN at MTU {mtu}");
         assert_eq!(out[0].0.fields.flags & (F_SYN | F_RST | F_ACK), F_ACK);
         assert_eq!(out[0].0.fields.acknowledgment, next);
     }
@@ -2208,13 +2381,15 @@ fn a_syn_ack_echoing_an_unsent_timestamp_is_untaken_when_reset_ring_is_full() {
     assert_eq!(a.rows[0].incarnation.state, State::SynSent);
 }
 
-/// RFC 9293 section 3.7.1: a SYN leaving an effective send MSS of 0 is
-/// answered with a reset. With the reset ring full the SYN-SENT row does
-/// not take it, as LISTEN does not: the bare SYN and the SYN,ACK alike.
+/// RFC 9293 section 3.7.1: a SYN leaving an effective send MSS of 0 (this
+/// end on a device MTU of 40) is answered with a reset. With the reset ring
+/// full the SYN-SENT row does not take it, as LISTEN does not: the bare SYN
+/// and the SYN,ACK alike.
 #[test]
 fn syn_sent_zero_mss_syn_is_untaken_with_the_reset_ring_full() {
     for flags in [F_SYN, F_SYN | F_ACK] {
-        let (mut a, iss) = active(0);
+        let (mut a, first) = active_syn_on_device(40, false);
+        let iss = first.fields.sequence;
         fill_resets(&mut a, 0);
         let owed = a.owed_len;
         let options = Summary {
@@ -2304,8 +2479,9 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
             let row = &host.rows[0].incarnation;
             assert_eq!(row.state, State::SynReceived);
             assert_eq!(row.agreed.stamps, fictionet_layer_tcp::Stamps::Off);
-            assert_eq!(row.agreed.send_mss, u64::from(peer_mss));
-            assert_eq!(row.congestion.mss, u64::from(peer_mss));
+            let floored = u64::from(peer_mss).max(fictionet_layer_tcp::MIN_SEND_MSS);
+            assert_eq!(row.agreed.send_mss, floored);
+            assert_eq!(row.congestion.mss, floored);
             assert_eq!(host.owed_len, 0);
         }
     }

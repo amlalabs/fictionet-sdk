@@ -5238,11 +5238,12 @@ fn reg_pmtu_in_syn_sent_survives_agree() {
     );
 }
 
-/// RFC 9293 §3.7.1 MUST-16: With peer MSS 0 (`Eff.snd.MSS == 0`), the
-/// connection could never send: the SYN,ACK is answered with a reset, the
-/// user told, and no text is ever transmitted.
+/// RFC 9293 §3.7.1 MUST-16: With `Eff.snd.MSS == 0` (this end on a device
+/// MTU of 40, local MSS 0; a peer's MSS option counts at least
+/// `MIN_SEND_MSS`), the connection could never send: the SYN,ACK is
+/// answered with a reset, the user told, and no text is ever transmitted.
 #[test]
-fn reg_peer_mss_zero_persist_never_sends_text() {
+fn reg_zero_send_mss_persist_never_sends_text() {
     let mut a = make_host(1, RESETS, 8);
     let a_net = Network::V4 {
         source: A_IP,
@@ -5252,7 +5253,7 @@ fn reg_peer_mss_zero_persist_never_sends_text() {
         source: B_IP,
         destination: A_IP,
     };
-    a.connect(
+    a.connect_on_device(
         0,
         Ends {
             network: a_net,
@@ -5260,6 +5261,7 @@ fn reg_peer_mss_zero_persist_never_sends_text() {
             remote_port: 80,
         },
         100,
+        40,
     )
     .expect("connect");
     let syn = drain_2h(&mut a, 100);

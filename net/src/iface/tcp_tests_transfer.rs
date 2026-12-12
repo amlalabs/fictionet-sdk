@@ -71,10 +71,14 @@ fn data(at: u32, payload: &[u8]) -> Repr {
     }
 }
 
-/// ESTABLISHED from a passive open whose SYN offered `mss` (smoltcp's
-/// tests set `remote_mss` by hand), on buffers of `tx` and `rx` octets.
+/// ESTABLISHED from a passive open with an SMSS of `mss` (smoltcp's tests
+/// set `remote_mss` by hand), on buffers of `tx` and `rx` octets: the SYN
+/// offered `mss` and this end is on a device whose MTU leaves it an MSS of
+/// `mss` (`mss + 40`), since a peer's MSS alone counts at least
+/// `MIN_SEND_MSS`.
 fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
     let mut s = socket_with_buffer_sizes(tx, rx);
+    s.set_device_mtu(u32::from(mss) + 40);
     s.listen(LISTEN_END).unwrap();
     s.send(
         0,
@@ -90,7 +94,7 @@ fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
             control: Control::Syn,
             seq_number: LOCAL_SEQ,
             ack_number: Some(REMOTE_SEQ + 1),
-            max_seg_size: Some(BASE_MSS),
+            max_seg_size: Some(mss),
             window_len: u16::try_from(rx).unwrap_or(u16::MAX),
             ..RECV_TEMPL
         }],

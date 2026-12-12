@@ -1905,14 +1905,14 @@ private def crossActBadTr : List (Entry Unit) :=
 private def noOpenSynSentBadTr : List (Entry Unit) :=
   [.sent openSyn sMore]
 
-/-- Positive and negative `decide` witness for `ActionOk` at `Phase.start`
-(RFC 9293 §3.10.7.3, §3.7.1): an initial `<SYN>` with MSS 12 and Timestamps
-leaves `noSendRoom = true` when `timestampOffer = true` (`ActionOk` holds for
-`.replyRst`), whereas it leaves send room when `timestampOffer = false` or when
-MSS is 536 (rejecting `.replyRst`). -/
-theorem start_zero_mss_action_pos_neg :
-    ActionOk exWireConfig agreed [] (startTinySyn 12 true .replyRst) ∧
-    ActionOk exWireConfig agreed [] (startTinySyn 0 false .replyRst) ∧
+/-- `decide` witness for `ActionOk` at `Phase.start` (RFC 9293 §3.10.7.3,
+§3.7.1, with the send MSS floor): an initial `<SYN>` with MSS 12 and
+Timestamps, or with MSS 0, counts as `minSendMss` (48) and leaves send room
+(`noSendRoom = false`) whatever the `timestampOffer`, as with MSS 536:
+`.replyRst` is rejected for each. -/
+theorem start_zero_mss_action_floor :
+    ¬ ActionOk exWireConfig agreed [] (startTinySyn 12 true .replyRst) ∧
+    ¬ ActionOk exWireConfig agreed [] (startTinySyn 0 false .replyRst) ∧
     ¬ ActionOk exWireConfig agreed [] (startTinySyn 12 false .replyRst) ∧
     ¬ ActionOk exWireConfig agreed [] (startTinySyn 536 true .replyRst) := by
   decide +kernel

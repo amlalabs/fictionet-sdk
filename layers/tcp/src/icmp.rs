@@ -8,6 +8,7 @@ use crate::arrive::TIMESTAMPS_LEN;
 use crate::assemble::Run;
 use crate::conn::{Conn, Stamps, State};
 use crate::seq::lift_seq;
+use crate::seq::max64;
 
 /// What an ICMP or `ICMPv6` message says, as TCP acts on it (RFC 792,
 /// RFC 1191 section 4, RFC 4443 sections 3.1 to 3.4).
@@ -67,6 +68,18 @@ pub enum Effect {
 /// be able to forward a datagram of 68 octets without further
 /// fragmentation"): a smaller one reported is not believed.
 pub const MTU_MIN_V4: u32 = 68;
+/// The smallest IPv4 path MTU a notice sets: a smaller one reported is
+/// taken as this, as IP keeps the path (`fictionet_layer_ip::MIN_PMTU4`,
+/// Linux's `net.ipv4.route.min_pmtu`) and sends on it without DF.
+pub const MIN_PMTU_V4: u64 = 552;
+
+/// A path's MSS before options, `mtu - ip - 20`, raised to what
+/// `MIN_PMTU_V4` leaves over IPv4 (512). IPv6's minimum link MTU, 1280,
+/// always leaves more.
+#[must_use]
+pub const fn floored_path_mss(mss: u64) -> u64 {
+    max64(mss, MIN_PMTU_V4 - 40)
+}
 /// The IPv6 minimum link MTU (RFC 8200 section 5).
 ///
 /// A Packet Too Big reporting less than 1280 is discarded (RFC 8201
@@ -202,7 +215,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 
     /// The path's MTU reported as `mtu`: `Eff.snd.MSS = min(SendMSS + 20,
     /// MMS_S) - TCPhdrsize - IPoptionsize` (RFC 9293 section 3.7.1), with
-    /// `MMS_S` the reported MTU less the IP header, lowered only. For IPv4
+    /// `MMS_S` the reported MTU less the IP header, lowered only, and never
+    /// below what `MIN_PMTU_V4` leaves (`floored_path_mss`: an IPv4 MTU
+    /// below 552 leaves 512, as IP keeps the path at 552; IPv6's 1280
+    /// always leaves more). For IPv4
     /// `mtu == 0` (old router without RFC 1191 Next-Hop MTU), selects the
     /// greatest RFC 1191 section 7 plateau strictly less than the quoted
     /// datagram's Total Length (reduced by `4 * IHL` when not below the
@@ -256,7 +272,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         if room <= ip + 20 + options {
             return;
         }
-        let raw_mss = room - ip - 20;
+        let raw_mss = floored_path_mss(room - ip - 20);
         if raw_mss < self.incarnation.send_cold.path_mss {
             self.incarnation.send_cold.path_mss = raw_mss;
         }

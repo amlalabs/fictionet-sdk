@@ -2446,19 +2446,20 @@ fn crossing_syn_ack_with_timestamps_keeps_smss_positive() {
         );
         // The crossing SYN without TSopt
         // decides Timestamps: the crossed SYN,ACK keeps Stamps Off, and the
-        // send MSS and SMSS stay the peer's MSS.
+        // send MSS and SMSS stay the peer's MSS, at least MIN_SEND_MSS.
         assert_eq!(r.state, State::SynReceived, "peer {peer}: {:?}", r.state);
         assert!(
             matches!(r.agreed.stamps, Stamps::Off),
             "peer {peer}: Timestamps on"
         );
-        assert_eq!(r.agreed.send_mss, u64::from(peer), "peer {peer}: send MSS");
-        assert_eq!(r.congestion.mss, u64::from(peer), "peer {peer}: SMSS");
+        let floored = u64::from(peer).max(fictionet_layer_tcp::MIN_SEND_MSS);
+        assert_eq!(r.agreed.send_mss, floored, "peer {peer}: send MSS");
+        assert_eq!(r.congestion.mss, floored, "peer {peer}: SMSS");
     }
 }
 
 /// The same crossing with ECN on (ECN-setup SYN, ECN-setup SYN,ACK) and
-/// SMSS 0 afterwards; then CLOSE (FIN-WAIT-1 at SND.UNA = ISS) and an
+/// the peer's MSS of 1 taken as MIN_SEND_MSS; then CLOSE (FIN-WAIT-1 at SND.UNA = ISS) and an
 /// ECN-Echo ACK of ISS: prints whether `handle_ece` sets the timer hold at
 /// SND.UNA = ISS (iss_guard / hold_iss_lt_una).
 #[test]
@@ -2521,9 +2522,9 @@ fn crossing_smss_zero_then_ece_at_iss() {
             r.send.max - r.send.iss
         );
         // The crossing SYN without TSopt
-        // decides Timestamps; the crossed SYN,ACK keeps Stamps Off and SMSS 1.
+        // decides Timestamps; the crossed SYN,ACK keeps Stamps Off and SMSS 48.
         assert_eq!(r.state, State::SynReceived, "close {close}: crossing lost");
-        assert_eq!(r.congestion.mss, 1, "close {close}: SMSS changed");
+        assert_eq!(r.congestion.mss, 48, "close {close}: SMSS changed");
         if close {
             a.rows[0].close().unwrap();
             let _ = drain(&mut a, 6);

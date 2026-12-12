@@ -20,7 +20,7 @@
 
 use crate::common::{Host, Opens, made, row_send};
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Takes};
+use fictionet_core::layer::Layer;
 use fictionet_interface_datagrams::{Datagram, LinkCast, Specific, Up, Upward};
 use fictionet_layer_tcp::{Bound, Conn, Ends, Run, Sack, Scaling, State};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Permitted, Summary, Timestamps};
@@ -239,6 +239,12 @@ impl TestSocket {
     /// Takes `repr` from the peer at `time` (ms), as IP hands it up.
     #[track_caller]
     fn send(&mut self, time: u64, repr: &Repr) {
+        self.send_on_device(time, repr, 0);
+    }
+
+    /// As [`TestSocket::send`], the segment coming in on a device whose IP
+    /// MTU `mtu` sets this end's MSS (`Tcp::arrive_with_mtu`; 0 for none).
+    fn send_on_device(&mut self, time: u64, repr: &Repr, mtu: u32) {
         let mut packet = vec![0u8; 20];
         packet[0] = 0x45;
         packet[9] = fictionet_layer_tcp::PROTOCOL;
@@ -258,11 +264,9 @@ impl TestSocket {
             source_anycast: false,
         };
         let protocol = fictionet_layer_tcp::PROTOCOL;
-        let _ = Takes::arrive(
-            &mut self.host,
-            time,
-            Up::Upward(Upward::Transport { protocol, d }),
-        );
+        let _ = self
+            .host
+            .arrive_with_mtu(time, Up::Upward(Upward::Transport { protocol, d }), mtu);
         // A SYN taken in LISTEN: this end's ISS seated before the SYN,ACK.
         self.seat_iss();
     }
@@ -387,16 +391,19 @@ fn socket_established() -> TestSocket {
     s
 }
 
-/// ESTABLISHED from a passive open whose SYN offered `mss`.
+/// ESTABLISHED from a passive open with an SMSS of `mss`: the SYN offered
+/// `mss` and came in on a device whose MTU leaves this end an MSS of `mss`
+/// (`mss + 40`), since a peer's MSS alone counts at least `MIN_SEND_MSS`.
 fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
     let mut s = socket_with_buffer_sizes(tx, rx);
     s.listen();
-    s.send(
+    s.send_on_device(
         0,
         &Repr {
             max_seg_size: Some(mss),
             ..their_syn()
         },
+        u32::from(mss) + 40,
     );
     recv(
         &mut s,
@@ -405,7 +412,7 @@ fn established_mss(mss: u16, tx: usize, rx: usize) -> TestSocket {
             control: Control::Syn,
             seq_number: LOCAL_SEQ,
             ack_number: Some(REMOTE_SEQ + 1),
-            max_seg_size: Some(BASE_MSS),
+            max_seg_size: Some(mss),
             window_len: u16::try_from(rx).unwrap_or(u16::MAX),
             ..RECV_TEMPL
         }],
@@ -449,8 +456,8 @@ fn data(at: u32, payload: &[u8]) -> Repr {
 }
 
 /// smoltcp's `test_listen_syn_tiny_mss_is_clamped`: smoltcp raises an MSS
-/// below its minimum; here Eff.snd.MSS is RFC 9293 section 3.7.1's
-/// `min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize`, the peer's 10.
+/// below its minimum; here a peer's MSS below `MIN_SEND_MSS` is taken as
+/// 48 (Linux `tcp_min_snd_mss`).
 #[test]
 fn test_listen_syn_tiny_mss_is_clamped() {
     let mut s = socket_listen();
@@ -462,7 +469,7 @@ fn test_listen_syn_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::SynReceived);
-    assert_eq!(s.row().incarnation.agreed.send_mss, 10);
+    assert_eq!(s.row().incarnation.agreed.send_mss, 48);
 }
 
 #[test]
@@ -521,8 +528,9 @@ fn test_syn_received_window_scaling() {
     }
 }
 
-/// smoltcp's `test_connect_synack_tiny_mss_is_clamped`: Eff.snd.MSS is the
-/// peer's 10 (RFC 9293 section 3.7.1); smoltcp raises it to its minimum.
+/// smoltcp's `test_connect_synack_tiny_mss_is_clamped`: the peer's 10 is
+/// raised to `MIN_SEND_MSS`, 48 (Linux `tcp_min_snd_mss`), as smoltcp
+/// raises it to its minimum.
 #[test]
 fn test_connect_synack_tiny_mss_is_clamped() {
     let mut s = socket_with_buffer_sizes(64, 64);
@@ -540,7 +548,7 @@ fn test_connect_synack_tiny_mss_is_clamped() {
         },
     );
     assert_eq!(s.state(), State::Established);
-    assert_eq!(s.row().incarnation.agreed.send_mss, 10);
+    assert_eq!(s.row().incarnation.agreed.send_mss, 48);
 }
 
 /// smoltcp's `test_syn_sent_sack_option`: negotiates SACK when the peer's

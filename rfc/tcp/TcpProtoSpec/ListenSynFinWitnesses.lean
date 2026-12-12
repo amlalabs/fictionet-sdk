@@ -4,7 +4,9 @@ import TcpProtoSpec
 
 Shows that:
 - with the default canonical profile (`dropSynFin = false`), `ListenOk` keeps
-  its opening and zero-effective-MSS reset rules verbatim for `<SYN,FIN>`;
+  its opening rule verbatim for `<SYN,FIN>`, and an MSS option of 0 counts
+  as `minSendMss` and leaves room, so it opens rather than permitting the
+  zero-effective-MSS reset;
 - with `dropSynFin = true`, a `<SYN,FIN>` without `RST` or `ACK` is silently
   ignored and excluded from both opening and the zero-effective-MSS reset path,
   while earlier `RST` and `ACK` checks and plain `<SYN>` handling stay intact. -/
@@ -49,13 +51,15 @@ private def listenSynFinAckIn : Arrival :=
 private def listenSynFinAckRst : Segment := mkSeg lp rp 7000 0 fRst
 
 /-- **Positive & Negative (default canonical profile, `dropSynFin = false`):**
-`<SYN,FIN>` still opens a connection, is not ignored, and with MSS 0 still
-permits the zero-effective-MSS reset. -/
+`<SYN,FIN>` still opens a connection and is not ignored; with MSS 0, taken as
+`minSendMss`, it opens too and permits no zero-effective-MSS reset. -/
 theorem listen_syn_fin_canonical :
     ListenOk false (listenSynFin none) .opens ∧
     ¬ ListenOk false (listenSynFin none) .ignore ∧
-    ListenOk false (listenSynFin (some 0)) (.reply listenSynFinRst) := by
+    ListenOk false (listenSynFin (some 0)) .opens ∧
+    ¬ ListenOk false (listenSynFin (some 0)) (.reply listenSynFinRst) := by
   exact ⟨by simp only [ListenOk]; decide +kernel,
+    by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel⟩
 
@@ -73,15 +77,17 @@ theorem listen_syn_fin_dropped :
     by simp only [ListenOk]; decide +kernel⟩
 
 /-- **Positive & Negative (`dropSynFin = true`):** earlier RST and ACK checks
-still run before the SYN+FIN check, and plain `<SYN>` opening and zero-MSS
-reset stay intact. -/
+still run before the SYN+FIN check, and plain `<SYN>` opening stays intact,
+with MSS 0 (taken as `minSendMss`) as with MSS 536: no zero-MSS reset. -/
 theorem listen_syn_fin_other_branches_preserved :
     ListenOk false listenSynFinRstIn .ignore true ∧
     ListenOk false listenSynFinAckIn (.reply listenSynFinAckRst) true ∧
     ¬ ListenOk false listenSynFinAckIn .ignore true ∧
     ListenOk false (listenSyn 536) .opens true ∧
-    ListenOk false (listenSyn 0) (.reply listenRst) true := by
+    ListenOk false (listenSyn 0) .opens true ∧
+    ¬ ListenOk false (listenSyn 0) (.reply listenRst) true := by
   exact ⟨by simp only [ListenOk]; decide +kernel,
+    by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,

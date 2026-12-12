@@ -486,6 +486,46 @@ fn icmp_errors_reach_the_tcp_connection_they_quote() {
     );
 }
 
+/// A Fragmentation Needed reporting the smallest IPv4 MTU, 68 (RFC 791
+/// section 3.2), about a TCP segment in flight: as Linux, IP keeps the path
+/// at 552 (`net.ipv4.route.min_pmtu`) and sends on it without DF, TCP sizes
+/// its segments to 552, and every one of 4000 octets reaches b.
+#[test]
+fn a_fragmentation_needed_at_mtu_68_keeps_a_tcp_connection_going() {
+    let mut w = World::new(Medium::Ip);
+    w.now += 1;
+    let data: Vec<u8> = (0..4000u32).map(|i| (i * 7) as u8).collect();
+    assert_eq!(
+        w.sa.get_mut::<tcp::Socket<'_>>(w.client)
+            .send_slice(&data)
+            .unwrap(),
+        4000
+    );
+    // The first segments are lost; one of them is quoted back.
+    let sent = intercept(&mut w);
+    assert!(!sent.is_empty(), "a sent segments");
+    w.da.rx
+        .borrow_mut()
+        .push_back(unreachable(4, 68, &sent[0][..28]));
+    w.a.poll(Instant::from_millis(w.now), &mut w.da, &mut w.sa);
+    let mut got = Vec::new();
+    let mut sink = vec![0; 65535];
+    for _ in 0..600 {
+        w.now += 100;
+        w.settle();
+        let n =
+            w.sb.get_mut::<tcp::Socket<'_>>(w.server)
+                .recv_slice(&mut sink)
+                .unwrap();
+        got.extend_from_slice(&sink[..n]);
+        if got.len() == data.len() {
+            break;
+        }
+    }
+    assert_eq!(got.len(), data.len(), "every octet reached b within 60 s");
+    assert_eq!(got, data);
+}
+
 #[test]
 fn tcp_ignores_icmp_quotes_without_the_full_sequence_number() {
     let mut w = World::new(Medium::Ip);

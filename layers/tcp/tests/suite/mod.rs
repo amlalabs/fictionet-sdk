@@ -46,6 +46,7 @@ mod kept_fin_joined_by_text;
 mod limited_transmit_credit;
 mod loss_entry_window;
 mod malformed_segments;
+mod min_send_mss;
 mod no_hangs;
 mod old_ack_sack_ends_round;
 mod open_states_every_arrival;

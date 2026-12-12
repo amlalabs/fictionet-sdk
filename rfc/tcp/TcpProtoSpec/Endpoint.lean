@@ -279,8 +279,11 @@ inductive PathMtuFeedback where
   deriving DecidableEq, Repr
 
 /-- Path MTU feedback already routed to this connection. A valid explicit
-report can only lower the current transport limit. Legacy zero reports do
-not select a search algorithm (RFC 1191 §§3, 5, 6.4). -/
+report can only lower the current transport limit; its limit is taken no
+lower than `flooredLimit` (532; an IPv6 one is always higher), and counts only
+when that still lowers the limit. Legacy zero reports do not select a search
+algorithm (RFC 1191 §§3, 5, 6.4), and count only while the limit is above
+that floor (rfc/tcp/DEVIATIONS.md, "Send MSS floor of 48"). -/
 def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
     (a : Agreed) (p : List Event) (currentLimit : Nat) : Option PathMtuFeedback := do
   guard (e.protocol == 6 && decide (8 ≤ e.control.bytes.length) && e.seqInFlight a p)
@@ -288,7 +291,7 @@ def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
     guard (e.type == 2)
     let mtu := be32At e.control.bytes 4
     guard (decide (1280 ≤ mtu))
-    let limit := mtu - 40
+    let limit := flooredLimit (mtu - 40)
     guard (decide (limit < currentLimit))
     pure (.explicit limit)
   else
@@ -296,7 +299,7 @@ def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
     let mtu := be16At e.control.bytes 6
     if mtu ≠ 0 then
       guard (decide (68 ≤ mtu))
-      let limit := mtu - 20
+      let limit := flooredLimit (mtu - 20)
       guard (decide (limit < currentLimit))
       pure (.explicit limit)
     else
@@ -304,7 +307,7 @@ def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
       guard (decide (4 ≤ h.length))
       let total := be16At h 2
       guard (decide (0 < total))
-      guard (decide (48 < currentLimit))
+      guard (decide (minPathMtu4 - 20 < currentLimit))
       let options := if tsOkNow a p then 12 else 0
       let currentMtu := min currentLimit (sendMssNow .v4 a p + 20 + options) + 20
       let quotedLength := if currentMtu ≤ total then total - 4 * (byteAt h 0 % 16) else total
@@ -8037,8 +8040,8 @@ def IcmpOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) : Pro
 
 /-- A reducing explicit report supplies its limit in the same reaction.
 An old-style report can use any strictly smaller estimate at or above
-the IPv4 floor. A quote already larger than the current estimate can leave
-it unchanged. Ignored feedback cannot create another reduction. -/
+`flooredLimit`'s floor, 532 (`minPathMtu4` less the IPv4 header). A quote already larger than the current estimate can leave it
+unchanged. Ignored feedback cannot create another reduction. -/
 def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) : Prop :=
   ∀ i t e, tr[i]? = some (.icmp t e) →
     let p := proj (tr.take i)
@@ -8046,7 +8049,8 @@ def IcmpPathMtuOk (cfg : LocalConfig) (a : Agreed) (tr : List (Entry Message)) :
     match e.pathMtuFeedback a p (pathLimit (cfg.pathVersion (if e.ipv6 then .v6 else .v4)) p) with
     | some (.explicit limit) => tr[i + 1]? = some (.wire (.pathMtuReduced t limit))
     | some (.legacy current alreadyBelowQuote) =>
-      (∃ limit, 48 ≤ limit ∧ limit < current ∧ tr[i + 1]? = some (.wire (.pathMtuReduced t limit))) ∨
+      (∃ limit, minPathMtu4 - 20 ≤ limit ∧ limit < current ∧
+        tr[i + 1]? = some (.wire (.pathMtuReduced t limit))) ∨
       (alreadyBelowQuote = true ∧ noReduction)
     | none => noReduction
 

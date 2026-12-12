@@ -358,14 +358,50 @@ Kinds:
   `TCP_LISTEN`).
 - **Goes away:** no.
 
+## Send MSS floor of 48
+
+- **Does:** a peer's MSS option below 48 is taken as 48 (`MIN_SEND_MSS`,
+  `floored_send_mss`; spec `minSendMss`, `flooredMss`, `SendMss`), on a
+  SYN, a SYN,ACK, a crossing SYN, a SYN to a listener and a cookie
+  confirmation alike. The Timestamps option, when used, comes out of the
+  48 (36 octets of data), as Linux subtracts it after the floor. So a
+  segment may carry up to 48 octets (with its options counted as RFC 9293
+  section 3.7.1 counts them) to a peer that offered less. A path never
+  sets so small an MSS: an IPv4 MTU reported below 552 is taken as 552,
+  as IP keeps the path (Linux `net.ipv4.route.min_pmtu`;
+  `icmp::floored_path_mss`, a path MSS of at least 512; the spec records
+  each reduction of MMS_S no lower than 532, `flooredLimit` in
+  `IcmpError.pathMtuFeedback` and `IcmpPathMtuOk`; rfc/ip/DEVIATIONS.md,
+  "IPv4 path MTU floor of 552"), and IPv6's minimum link MTU of 1280 (RFC
+  8200 section 5) leaves 1220. Only this end's own device MTU can set a
+  smaller send MSS.
+- **RFC 9293 section 3.7.1:** "The maximum size of a segment that a TCP
+  endpoint really sends, the "effective send MSS", MUST be the smaller
+  (MUST-16) of the send MSS ... and the largest transmission size
+  permitted by the IP layer", `Eff.snd.MSS = min(SendMSS+20, MMS_S) -
+  TCPhdrsize - IPoptionsize`, with SendMSS "the MSS value received from
+  the remote host". No floor.
+- **Kind:** Departs (sends larger segments than MUST-16 allows when a
+  peer or a path asks for fewer than 48 octets).
+- **Why:** a peer offering an MSS of 1 makes every octet a segment: the
+  sender's CPU and memory per byte sent rise forty-fold or more, and the
+  bound on moves at one time grows with the octets in flight rather than
+  the segments (CVE-2019-11479, excess resource consumption due to low MSS
+  values). Linux has applied `tcp_min_snd_mss`, default 48, since
+  the fix for that CVE (`__tcp_mtu_to_mss`: "Then reserve room for full
+  set of TCP options and 8 bytes of data"). Owner's decision 2026-12-11.
+- **Goes away:** no.
+
 ## A SYN or SYN,ACK with no room to send data is reset
 
-- **Does:** if the peer's MSS leaves no room for any data, the connection is
-  reset instead of using a floor (no 48-octet send MSS floor, no 552-octet path
-  MTU floor). A TIME-WAIT connection keeps its tuple when the selected
-  listener has no send room. The SYN retains the freshness decision made
-  with the listener's Timestamp offer. The donor applies its own receive
-  checks and sends its ordinary TIME-WAIT ACK when those checks allow it.
+- **Does:** if the connection would have no room for any data, it is reset.
+  With the send MSS floor (above) a peer's MSS option always leaves room;
+  only this end's own device MTU can leave none (a local MSS at or below
+  the options every segment carries). A TIME-WAIT connection keeps its
+  tuple when the selected listener has no send room. The SYN retains the
+  freshness decision made with the listener's Timestamp offer. The donor
+  applies its own receive checks and sends its ordinary TIME-WAIT ACK when
+  those checks allow it.
 - **RFC 9293 MUST-16 / RFC 1191:** set the limits on MSS and path MTU; neither
   says what to do when nothing fits.
 - **Kind:** Chooses.

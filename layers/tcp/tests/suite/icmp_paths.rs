@@ -492,6 +492,31 @@ fn ipv6_ptb_below_1280_discarded() {
     assert_eq!(a.rows[0].incarnation.send_cold.path_mss, before_path);
 }
 
+/// IPv6 keeps no floor of IPv4's 552: a Packet Too Big at its minimum
+/// link MTU, 1280 (RFC 8200 section 5), sets a path MSS of 1220, the
+/// reported path less the IPv6 and TCP headers, and the send MSS stays
+/// at 1220.
+#[test]
+fn ipv6_ptb_at_1280_leaves_a_send_mss_of_1220() {
+    let (mut a, _b) = pair(true, 4096);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, u64::MAX);
+    crate::common::row_send(&mut a, 0, &[5; 200]).unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+    let seq = seq_of(&out[..n]);
+    let ptb_1280 = IcmpMessage {
+        kind: 2,
+        code: 0,
+        rest: 1280u32.to_be_bytes(),
+    };
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, ptb_1280, seq),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 1220);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 1220);
+}
+
 #[test]
 fn packet_too_big_scales_the_initial_congestion_window() {
     let (mut a, _b) = pair(false, 16384);
@@ -614,11 +639,12 @@ fn segment_refused_as_too_large_goes_at_the_path_size() {
 }
 
 /// A Fragmentation Needed reporting an MTU below 552 takes the SMSS down
-/// to the reported path, as far as the IPv4 minimum of 68 (RFC 791
-/// section 3.2): TCP keeps no higher floor of its own (RFC 1191 section
-/// 6.1, RFC 9293 section 3.7.1).
+/// to the reported path (RFC 1191 section 6.1, RFC 9293 section 3.7.1),
+/// but not below what 552 leaves: the IPv4 minimum of 68 (RFC 791 section
+/// 3.2) leaves 512, as IP keeps the path at 552 (Linux
+/// `net.ipv4.route.min_pmtu`).
 #[test]
-fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
+fn fragmentation_needed_below_552_takes_the_smss_down_to_the_floor() {
     let (mut a, _b) = pair(false, 16384);
     crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
     let mut out = vec![0u8; 1600];
@@ -629,7 +655,7 @@ fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
         crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
         Effect::Kept
     );
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 68 - 20 - 20);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
     let mut longest = 0;
     for t in (3..5000).step_by(50) {
         a.fire_timers(t);
@@ -639,8 +665,8 @@ fn fragmentation_needed_below_552_takes_the_smss_down_to_the_path() {
     }
     assert_eq!(
         longest,
-        68 - 20,
-        "the longest segment sent again on a 68 path"
+        512 + 20,
+        "the longest segment sent again on a 68 path, at the floor"
     );
 }
 
@@ -995,8 +1021,11 @@ fn send_fin_with_three_sack_blocks(a: &mut Host, b: &mut Host) -> u32 {
     seq
 }
 
+/// A FIN without data carries at most the 60 octets of a full TCP header,
+/// within the 532 the smallest path leaves at the floor (552 less the IPv4
+/// header): no path cut makes it oversized, so nothing is repaired at once.
 #[test]
-fn path_retry_can_repair_an_oversized_fin_without_data() {
+fn a_fin_without_data_fits_the_smallest_path() {
     let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
     let seq = send_fin_with_three_sack_blocks(&mut a, &mut b);
     let mut out = [0; 1600];
@@ -1004,8 +1033,7 @@ fn path_retry_can_repair_an_oversized_fin_without_data() {
         crate::common::icmp_error(&mut a, 0, too_big_v4(68), seq),
         Effect::Kept
     );
-    let (len, _) = crate::common::pull(&mut a, &mut out, 4).unwrap();
-    assert_eq!((seq_of(&out[..len]), len, out[13]), (seq, 48, 0x11));
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512 - 12);
     assert!(crate::common::pull(&mut a, &mut out, 4).is_none());
 }
 

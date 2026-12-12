@@ -632,9 +632,35 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
             let reply = segs
                 .get(k + 1)
                 .filter(|h| h.out && h.t.has(flag::ACK) && h.at - g.at <= 1000);
+            // A receiver may discard an arrival: its ACK outside [SND.UNA -
+            // MAX.SND.WND, SND.NXT] (RFC 5961 5.2), its TSval
+            // below TS.Recent (RFC 7323 5.3), or no room to
+            // hold it (RFC 9293 3.10.7.4: SHOULD be held; a full reassembly
+            // table). Discarded, it is not received and no
+            // block holds it. The rule judges data this side shows it took:
+            // a SACK block or a cumulative ACK of it, from this answer on,
+            // before the peer sends any of those octets again. The same
+            // goes for the SACK option the answer owes (SackFullOk).
+            let shown_held = segs[k + 1..]
+                .iter()
+                .take_while(|h| {
+                    let e = h.t.seq.wrapping_add(h.t.payload.len() as u32);
+                    h.out || h.t.payload.is_empty() || !(lt(h.t.seq, end) && lt(start, e))
+                })
+                .any(|h| {
+                    h.out
+                        && h.t.has(flag::ACK)
+                        && !h.t.has(flag::RST)
+                        && (!lt(h.t.ack, end)
+                            || h.t
+                                .options
+                                .sack
+                                .iter()
+                                .any(|(l, r)| !lt(start, *l) && !lt(*r, end)))
+                });
             if let Some(h) = reply {
                 match h.t.options.sack.first() {
-                    Some((l, r)) if lt(start, *l) || lt(*r, end) => push(
+                    Some((l, r)) if shown_held && (lt(start, *l) || lt(*r, end)) => push(
                         found,
                         "sack-first-block",
                         "RFC 2018 4 (the first SACK block MUST specify the contiguous block holding the segment that triggered this ACK)",
@@ -645,7 +671,7 @@ fn ack_rules(s: &Scenario, i: usize, segs: &[Seg], a: Agreed, found: &mut Vec<Fi
                             h.at
                         ),
                     ),
-                    None if !h.t.has(flag::RST) => push(
+                    None if shown_held && !h.t.has(flag::RST) => push(
                         found,
                         "sack-missing",
                         "RFC 2018 4 (SackFullOk: a receiver that sends SACK options SHOULD send them under all permitted circumstances)",
@@ -1303,7 +1329,27 @@ mod tests {
             0,
             &block(5000, 6000),
         ));
-        assert!(found(&s, ev).contains(&"sack-first-block"));
+        // A later ACK shows the arrival held.
+        ev.push(seg_opts(
+            &s,
+            1500,
+            true,
+            1,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(2461, 3921),
+        ));
+        assert!(found(&s, ev.clone()).contains(&"sack-first-block"));
+        // Without that ACK, and the peer sending the octets again, the
+        // arrival may have been refused (RFC 9293 3.10.7.4: SHOULD be held).
+        ev.pop();
+        ev.push(seg(&s, 1500, false, 2461, 1, A, 60_000, 1460, None));
+        assert!(
+            !found(&s, ev).contains(&"sack-first-block"),
+            "a refused arrival"
+        );
         ok.push(seg_opts(
             &s,
             1000,
@@ -1316,6 +1362,199 @@ mod tests {
             &block(2461, 3921),
         ));
         assert!(found(&s, ok).is_empty(), "control");
+    }
+
+    /// Data above a gap whose ACK is below SND.UNA -
+    /// MAX.SND.WND may be discarded (RFC 5961 5.2, RFC 9293 3.10.7.4
+    /// fifth check); a receiver that discards it holds no block with it,
+    /// and the ACK it sends back owes no SACK block for it (RFC 2018 4:
+    /// the block holds data received).
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the flight that moves SND.UNA, a held run, the old ACK and its control"
+    )]
+    fn data_discarded_for_an_old_ack_owes_no_first_sack_block() {
+        let s = plain();
+        let sp = vec![2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let block = |l: u32, r: u32| {
+            let mut o = vec![1, 1, 5, 10];
+            o.extend_from_slice(&l.to_be_bytes());
+            o.extend_from_slice(&r.to_be_bytes());
+            o
+        };
+        // The peer offers 100 octets: MAX.SND.WND 100. The subject sends
+        // 300 and the peer acknowledges them: SND.UNA 301, so an ACK below
+        // 201 is out of range.
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 100, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+        ];
+        for k in 0..3u32 {
+            ev.push(seg(&s, 200, true, 1 + k * 100, 1001, A, 64_000, 100, None));
+        }
+        ev.push(seg(&s, 300, false, 1001, 301, A, 100, 0, None));
+        // Data above a gap with a good ACK: held, reported first.
+        ev.push(seg(&s, 1000, false, 3921, 301, A, 100, 1460, None));
+        ev.push(seg_opts(
+            &s,
+            1000,
+            true,
+            301,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(3921, 5381),
+        ));
+        let mut control = ev.clone();
+        // Data next to it with ACK 1: discarded, the first block unchanged.
+        ev.push(seg(&s, 2000, false, 2461, 1, A, 100, 1460, None));
+        ev.push(seg_opts(
+            &s,
+            2000,
+            true,
+            301,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(3921, 5381),
+        ));
+        assert!(
+            !found(&s, ev).contains(&"sack-first-block"),
+            "an arrival RFC 5961 5.2 lets the receiver discard"
+        );
+        // Control: the same arrival with ACK 301 is taken, and the same
+        // answer misses it.
+        control.push(seg(&s, 2000, false, 2461, 301, A, 100, 1460, None));
+        control.push(seg_opts(
+            &s,
+            2000,
+            true,
+            301,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(3921, 5381),
+        ));
+        control.push(seg_opts(
+            &s,
+            2500,
+            true,
+            301,
+            1001,
+            A,
+            64_000,
+            0,
+            &block(2461, 5381),
+        ));
+        assert!(found(&s, control).contains(&"sack-first-block"), "control");
+    }
+
+    /// Data above a gap with a `TSval` below the
+    /// `TSecr` this side last sent fails PAWS (RFC 7323 5.3: `TS.Recent` is
+    /// at least that echo) and is discarded; the ACK sent back owes no SACK
+    /// block for it.
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the handshake with Timestamps, a held run, PAWS and its control"
+    )]
+    fn data_discarded_by_paws_owes_no_first_sack_block() {
+        let s = plain();
+        // Timestamps `val`/`echo`, and a SACK block.
+        let opts = |val: u32, echo: u32, syn: bool, sack: Option<(u32, u32)>| {
+            let mut o = if syn {
+                vec![2, 4, 5, 0xb4, 4, 2]
+            } else {
+                vec![1, 1]
+            };
+            o.extend_from_slice(&[8, 10]);
+            o.extend_from_slice(&val.to_be_bytes());
+            o.extend_from_slice(&echo.to_be_bytes());
+            if let Some((l, r)) = sack {
+                o.extend_from_slice(&[1, 1, 5, 10]);
+                o.extend_from_slice(&l.to_be_bytes());
+                o.extend_from_slice(&r.to_be_bytes());
+            }
+            o
+        };
+        // 1460 octets from the peer at `seq`, with TSval `val`.
+        let data = |at: i64, seq: u32, val: u32| {
+            seg_opts(
+                &s,
+                at,
+                false,
+                seq,
+                1,
+                A,
+                60_000,
+                1460,
+                &opts(val, 6, false, None),
+            )
+        };
+        // This side's ACK, echoing `echo`, with one SACK block.
+        let ack = |at: i64, ack: u32, val: u32, echo: u32, sack: (u32, u32)| {
+            seg_opts(
+                &s,
+                at,
+                true,
+                1,
+                ack,
+                A,
+                64_000,
+                0,
+                &opts(val, echo, false, Some(sack)),
+            )
+        };
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &opts(5, 0, true, None)),
+            seg_opts(
+                &s,
+                100,
+                false,
+                1000,
+                1,
+                S | A,
+                60_000,
+                0,
+                &opts(100, 5, true, None),
+            ),
+            seg_opts(
+                &s,
+                100,
+                true,
+                1,
+                1001,
+                A,
+                64_000,
+                0,
+                &opts(6, 100, false, None),
+            ),
+            // Data above a gap: held, reported first.
+            data(1000, 3921, 200),
+            ack(1000, 1001, 7, 100, (3921, 5381)),
+            // In order: TS.Recent 300, echoed.
+            data(2000, 1001, 300),
+            ack(2000, 2461, 8, 300, (3921, 5381)),
+        ];
+        let mut control = ev.clone();
+        // Next to the run with TSval 250 < 300: discarded by PAWS.
+        ev.push(data(3000, 5381, 250));
+        ev.push(ack(3000, 2461, 9, 300, (3921, 5381)));
+        assert!(
+            !found(&s, ev).contains(&"sack-first-block"),
+            "an arrival PAWS discards"
+        );
+        // Control: TSval 400 passes PAWS, the same answer misses it, and a
+        // later ACK shows it held.
+        control.push(data(3000, 5381, 400));
+        control.push(ack(3000, 2461, 9, 400, (3921, 5381)));
+        control.push(ack(3500, 2461, 10, 400, (3921, 6841)));
+        assert!(found(&s, control).contains(&"sack-first-block"), "control");
     }
 
     #[test]
@@ -1535,6 +1774,33 @@ mod tests {
         }
         ev.push(seg(&s, 1_005_002, true, 1, 1001, A, 64_000, 1460, None));
         assert!(!found(&s, ev).contains(&"no-fast-retransmit"));
+    }
+
+    /// An ACK without a SACK option for data above a
+    /// gap is owed one only for data this side took; data it discarded
+    /// (here, the peer sends it again before any ACK covers it) may leave
+    /// nothing held to report.
+    #[test]
+    fn an_ack_without_sack_for_data_discarded_is_no_sack_missing() {
+        let s = plain();
+        let sp = vec![2, 4, 5, 0xb4, 4, 2, 1, 1];
+        let mut ev = vec![
+            seg_opts(&s, 0, true, 0, 0, S, 64_000, 0, &sp),
+            seg_opts(&s, 100, false, 1000, 1, S | A, 60_000, 0, &sp),
+            seg(&s, 100, true, 1, 1001, A, 64_000, 0, None),
+            seg(&s, 1000, false, 2461, 1, A, 60_000, 1460, None),
+            seg(&s, 1000, true, 1, 1001, A, 64_000, 0, None),
+        ];
+        let mut held = ev.clone();
+        ev.push(seg(&s, 2000, false, 2461, 1, A, 60_000, 1460, None));
+        assert!(
+            !found(&s, ev).contains(&"sack-missing"),
+            "an arrival discarded"
+        );
+        // Control: the gap filled, the cumulative ACK covers the arrival.
+        held.push(seg(&s, 2000, false, 1001, 1, A, 60_000, 1460, None));
+        held.push(seg(&s, 2000, true, 1, 3921, A, 64_000, 0, None));
+        assert!(found(&s, held).contains(&"sack-missing"), "control");
     }
 
     #[test]

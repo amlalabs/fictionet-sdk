@@ -62,9 +62,17 @@ fn made(connections: usize, bytes: usize, resets: usize, seed: u32) -> Host {
 /// repair; SND.MAX is within the send buffer's octets and one each for the
 /// SYN and the FIN), its control segments, timers, probe and reset bits and
 /// its deferral. Octets refused one at a time: the smallest send MSS a row
-/// can reach is one octet (a peer's MSS option of 1 without Timestamps).
+/// can reach is one octet (this end's own device MTU of 41; a peer's MSS
+/// option counts at least `MIN_SEND_MSS`, a path at least 552).
 fn row_ticks(cap: u64) -> u64 {
     3 * cap + 93
+}
+
+/// `rowTicks` counted in segments of at least `seg` octets rather than
+/// octets: `3 * ceil((cap + 2) / seg) + 93`. Not proved; printed beside
+/// the runs for the send MSS of 48 the floor leaves (`MIN_SEND_MSS`).
+fn row_ticks_in_segments(cap: u64, seg: u64) -> u64 {
+    3 * (cap + 2).div_ceil(seg) + 93
 }
 
 /// The bound `tcp_no_hangs` states on silent moves at one time (`tcpTicks`),
@@ -1427,11 +1435,15 @@ fn deferred_reset_at_far_clock_ends() {
 #[derive(Clone, Copy, Debug)]
 enum Floor {
     /// The peer's SYN,ACK carries an MSS option of 1 (Timestamps off):
-    /// Eff.snd.MSS is 1 (`send_mss_for`), the smallest a row can reach.
+    /// Eff.snd.MSS is `MIN_SEND_MSS`, 48 (`send_mss_for`).
     PeerMss,
     /// An ICMP "fragmentation needed" reports the smallest IPv4 MTU, 68
-    /// (`path_mtu`), after the window has grown: an MSS of 28.
+    /// (`path_mtu`), after the window has grown: an MSS of 512, the path
+    /// kept at 552 as IP keeps it, where 68 alone would leave 28.
     PathMtu,
+    /// This end opens on a device whose IP MTU is 41: an MSS of 1, the
+    /// smallest a row can reach.
+    Device,
 }
 
 /// `seg`, a SYN, with its MSS option set to `mss`.
@@ -1481,7 +1493,12 @@ fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
         local_port: 10000,
         remote_port: 80,
     };
-    a.connect(0, ends, 1).unwrap();
+    let device = if matches!(floor, Floor::Device) {
+        41
+    } else {
+        0
+    };
+    a.connect_on_device(0, ends, 1, device).unwrap();
     a.rows[0].set_timestamps(false);
     b.rows[0].set_timestamps(false);
     let mut out = vec![0u8; 70000];
@@ -1501,11 +1518,16 @@ fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
     assert_eq!(a.rows[0].incarnation.state, crate::conn::State::Established);
     a.rows[0].set_nagle(false);
     b.rows[0].set_nagle(false);
-    if matches!(floor, Floor::PeerMss) {
-        assert_eq!(
+    match floor {
+        Floor::PeerMss => assert_eq!(
+            a.rows[0].incarnation.agreed.send_mss, 48,
+            "the peer's MSS option of 1 taken as MIN_SEND_MSS"
+        ),
+        Floor::Device => assert_eq!(
             a.rows[0].incarnation.agreed.send_mss, 1,
-            "the peer's MSS option of 1 taken"
-        );
+            "the device MTU of 41 leaves an MSS of 1"
+        ),
+        Floor::PathMtu => {}
     }
     // The window grows over acknowledged rounds.
     let data = vec![0x55u8; bytes];
@@ -1542,8 +1564,8 @@ fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
         };
         let _ = icmp_error(&mut a, 0, too_big, seqs[1]);
         assert_eq!(
-            a.rows[0].incarnation.agreed.send_mss, 28,
-            "MSS at the smallest IPv4 MTU"
+            a.rows[0].incarnation.agreed.send_mss, 512,
+            "MSS at the smallest IPv4 MTU, kept at 552"
         );
     }
     let ticks = ticks(&a);
@@ -1577,26 +1599,28 @@ fn smallest_mss_run(bytes: usize, floor: Floor) -> FloorRun {
     }
 }
 
-/// A row at its smallest send MSS refuses its whole send buffer at one
-/// time, for send buffers of 64 KiB and 1 MiB: the longest silent run and
-/// the largest `nhSilent` are within the row's `rowTicks` (`3 * cap + 93`),
-/// printed beside the bound as first proved (`2 ^ 32 + 64` per row).
+/// A row at a small send MSS refuses its whole send buffer at one time, for
+/// send buffers of 64 KiB and 1 MiB: the longest silent run and the largest
+/// `nhSilent` are within the row's `rowTicks` (`3 * cap + 93`), printed
+/// beside the bound as first proved (`2 ^ 32 + 64` per row) and beside
+/// `rowTicks` counted in segments of 48 octets.
 #[test]
 fn no_hangs_smallest_mss_refused() {
     println!(
-        "buffer | floor | send MSS | cap | cwnd | silent run max | nhSilent max | rowTicks | ticks | old per-row bound"
+        "buffer | floor | send MSS | cap | cwnd | silent run max | nhSilent max | rowTicks | in 48-octet segments | ticks | old per-row bound"
     );
     for bytes in [65536usize, 1 << 20] {
-        for floor in [Floor::PeerMss, Floor::PathMtu] {
+        for floor in [Floor::PeerMss, Floor::PathMtu, Floor::Device] {
             let r = smallest_mss_run(bytes, floor);
             println!(
-                "{bytes} | {floor:?} | {} | {} | {} | {} | {} | {} | {} | {}",
+                "{bytes} | {floor:?} | {} | {} | {} | {} | {} | {} | {} | {} | {}",
                 r.mss,
                 r.cap,
                 r.cwnd,
                 r.silent_max,
                 r.measure_max,
                 row_ticks(r.cap),
+                row_ticks_in_segments(r.cap, 48),
                 r.ticks,
                 (1u64 << 32) + 64
             );

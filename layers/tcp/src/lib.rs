@@ -61,6 +61,7 @@ pub(crate) use congestion::{
     Cubic, cubic_k_ms, cubic_new_ack, cubic_on_loss, cubic_ssthresh, cubic_timeout, cubic_w, icbrt,
 };
 pub use conn::Conn;
+pub use conn::MIN_SEND_MSS;
 #[cfg(test)]
 pub(crate) use conn::ReportSwitch;
 use conn::device_mss;
@@ -1925,10 +1926,11 @@ impl<M: Memory> Tcp<M> {
         (offers, Some(listener))
     }
 
-    /// A SYN opening a listener owes a reset when it
-    /// leaves no send room. A fresh connection starts with a path allowance
-    /// and default MSS larger than the Timestamps option. In SYN-SENT a SYN
-    /// or SYN,ACK owes one when it leaves an effective send MSS of 0, the
+    /// A SYN opening a listener never owes a reset for its MSS option: the
+    /// peer's MSS counts at least `MIN_SEND_MSS`, more than the Timestamps
+    /// option, so only a device IP MTU that leaves no room after the options
+    /// can (`listen_syn_would_owe_reset_with_mtu`). In SYN-SENT a SYN or
+    /// SYN,ACK owes one when it leaves an effective send MSS of 0, the
     /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
     #[cold]
     #[inline(never)]
@@ -1942,14 +1944,7 @@ impl<M: Memory> Tcp<M> {
         if matches!(row.incarnation.state, State::SynSent) {
             return row.send_mss_for(mss, seg.stamps.is_some()) == 0;
         }
-        let Some(mss) = mss else {
-            return false;
-        };
-        let no_room = mss == 0
-            || (u64::from(mss) <= arrive::TIMESTAMPS_LEN
-                && row.settings.offer_timestamps
-                && seg.stamps.is_some());
-        no_room && matches!(row.incarnation.state, State::Listen) && !has(seg.flags, FIN)
+        false
     }
 
     /// As [`Tcp::listen_syn_would_owe_reset`], also checking whether a
@@ -2304,6 +2299,7 @@ impl<M: Memory> Tcp<M> {
             conn.path_mtu(mtu, 0, 0);
             if conn.incarnation.agreed.send_mss < before {
                 self.prepared = Prepared::Nothing;
+                self.step_clock(now);
                 return;
             }
         }
@@ -2737,6 +2733,11 @@ impl<M: Memory> Tcp<M> {
             }
         }
         if !self.row_reusable(row) || self.owed_matches_ends(&ends) {
+            return TcpHostAnswer::Refused(TcpError::InsufficientResources);
+        }
+        // A device whose IP MTU leaves no room for a segment (MSS 0) sends
+        // nothing: refused, as `listen_syn_would_owe_reset_with_mtu` refuses a SYN.
+        if device_mss(&network, mtu) == 0 {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         self.flush_row_reset(row);

@@ -3858,8 +3858,9 @@ theorem reply_ack_syn_received_retransmission :
 
 namespace CausalAvoidance
 
-/-- The peer explicitly negotiates the four-octet MSS used by the records. -/
-def agreed : Agreed := { TcpAuditR3Witnesses.agreed with sendMss := 4 }
+/-- The peer's four-octet MSS option, taken as `minSendMss` (48); the records
+use an SMSS of four within it. -/
+def agreed : Agreed := { TcpAuditR3Witnesses.agreed with sendMss := 48 }
 def peerInitial : Rx := mkRx 10 5000 1001 fSynAck 0 (opts := [.mss 4, .sackPermitted])
 
 /-- Use the existing canonical encoder, retaining all non-framing fields. -/
@@ -4055,9 +4056,9 @@ theorem congestion_records_legal :
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     all_goals first | trivial | step_decide
 
-/-- The small SMSS is negotiated in the actual encoded peer SYN,ACK. -/
+/-- The actual encoded peer SYN,ACK's MSS option of four sets SendMSS 48. -/
 theorem peer_mss_agreed : SendMss net.version (received peerInitial).seg agreed.sendMss := by
-  change true = true ∧ (4 : Nat) ∈ [4]
+  change true = true ∧ (48 : Nat) ∈ [4].map flooredMss
   decide +kernel
 
 /-- The rejected growth control also retains checksum-valid octets. -/
@@ -4268,13 +4269,14 @@ def listenSyn (m : UInt16) (ts : Bool := false) : Arrival :=
 <SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>. -/
 def listenRst : Segment := mkSeg lp rp 0 5001 (fRst + fAck)
 
-/-- **Positive:** a listener may answer a <SYN> with MSS 0 with a reset,
-whether or not it offers Timestamps; one that offers Timestamps may answer a
-<SYN> with MSS 12 and Timestamps (twelve octets of TCPhdrsize past the fixed
-twenty) with a reset. -/
-theorem listen_reset_pos :
-    ListenOk false (listenSyn 0) (.reply listenRst) ∧ ListenOk true (listenSyn 0) (.reply listenRst) ∧
-    ListenOk true (listenSyn 12 true) (.reply listenRst) := by
+/-- **Negative (the floor):** an MSS option of 0, or of 12 with Timestamps,
+counts as `minSendMss` (48) and leaves room: a listener may not answer such
+a <SYN> with a reset, whether or not it offers Timestamps, and opens a
+connection for it. -/
+theorem listen_reset_floor :
+    ¬ ListenOk false (listenSyn 0) (.reply listenRst) ∧ ¬ ListenOk true (listenSyn 0) (.reply listenRst) ∧
+    ¬ ListenOk true (listenSyn 12 true) (.reply listenRst) ∧
+    ListenOk true (listenSyn 0) .opens ∧ ListenOk true (listenSyn 12 true) .opens := by
   simp only [ListenOk]
   decide +kernel
 
@@ -4297,10 +4299,10 @@ def synAckRx (m : UInt16) (act : RxAction) (ts : Bool := false) (ack : UInt32 :=
   mkRx 10 5000 ack fSynAck 0 (opts := [.mss m] ++ (if ts then [.timestamps 7 0] else []))
     (action := act)
 
-/-- **Positive:** in SYN-SENT a <SYN,ACK> with MSS 0 may be answered with a
-reset, or processed. -/
-theorem synSent_reset_pos :
-    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .replyRst) ∧
+/-- **Negative (the floor):** in SYN-SENT a <SYN,ACK> with MSS 0, taken as
+`minSendMss`, is processed; a reset is not allowed. -/
+theorem synSent_reset_floor :
+    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .replyRst) ∧
     ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .process) := by
   decide +kernel
 
@@ -4332,15 +4334,19 @@ theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed 
     | cases hnone
     | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
 
-/-- **Positive:** an effective send MSS of zero, on a <SYN,ACK> with an
-acceptable ACK answered with a reset, is a cause for the abort in response
-to it. -/
-theorem abort_cause_pos : AbortCloseOk net agreed (synSentAbortTr 0) := by
-  intro i t h
-  have hlt : i < 3 := (List.getElem?_eq_some_iff.1 h).1
-  rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases h
-  exact Or.inr (Or.inr (Or.inr (Or.inr (Or.inr (Or.inl
-    ⟨1, inResponse_next _ 1, _, _, rfl, by simp only [synSentNoRoomAbort]; decide +kernel⟩)))))
+/-- **Negative (the floor):** a <SYN,ACK> with MSS 0 and an acceptable ACK
+leaves room (MSS 0 counts as `minSendMss`): answering it with a reset is no
+cause for the abort in response to it. -/
+theorem abort_cause_floor : ¬ AbortCloseOk net agreed (synSentAbortTr 0) := by
+  intro h
+  obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
+    intro j hj e he
+    rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
+    · exact Or.inl ⟨_, _, rfl⟩
+    · exact Or.inr ⟨_, _, rfl⟩)
+  have hj := lt_of_inResponse hres
+  rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases hjt
+  revert hab; simp only [synSentNoRoomAbort]; decide +kernel
 
 /-- **Negative:** with MSS 536 there is no cause, and the abort violates
 `AbortCloseOk`. -/
@@ -4860,9 +4866,11 @@ private def pathFeedbackNotice : IcmpError Unit :=
     control := { notice.control with bytes := [3, 4, 0, 0, 0, 0, 2, 8] }
     originalHeader := [0x45, 0, 2, 64, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
 
+/-- The notice reports an MTU of 520, below 552: the recorded limit is 532
+(`flooredLimit`; rfc/ip/DEVIATIONS.md, "IPv4 path MTU floor of 552"). -/
 private theorem pathFeedbackRead :
     pathFeedbackNotice.pathMtuFeedback agreed (proj pathFeedbackFlight)
-      (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.explicit 500) := by
+      (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.explicit 532) := by
   decide +kernel
 
 /-- The entry after the four-entry flight. Read off the flight's length, so
@@ -4874,8 +4882,8 @@ private theorem pathFeedbackFlight_next (a b : Entry Unit) :
   rfl
 
 theorem fragmentation_needed_updates_limit :
-    let tr := pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .wire (.pathMtuReduced 22 500)]
-    IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 500 := by
+    let tr := pathFeedbackFlight ++ [.icmp 22 pathFeedbackNotice, .wire (.pathMtuReduced 22 532)]
+    IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = 532 := by
   refine ⟨?_, by decide +kernel⟩
   intro i t e hi
   have hlt : i < 6 := (List.getElem?_eq_some_iff.1 hi).1
@@ -4883,7 +4891,7 @@ theorem fragmentation_needed_updates_limit :
     rfl | rfl | rfl | rfl | rfl | rfl <;> try cases hi
   dsimp only
   rw [show (pathFeedbackFlight ++ [Entry.icmp 22 pathFeedbackNotice,
-    .wire (.pathMtuReduced 22 500)]).take 4 = pathFeedbackFlight from rfl,
+    .wire (.pathMtuReduced 22 532)]).take 4 = pathFeedbackFlight from rfl,
     show exWireConfig.pathVersion (if pathFeedbackNotice.ipv6 = true then .v6 else .v4) =
       exWireConfig from rfl, pathFeedbackRead]
   rfl
@@ -4967,9 +4975,9 @@ private theorem legacyPathNoticeRead :
       (pathLimit exWireConfig (proj pathFeedbackFlight)) = some (.legacy 1500 false) := by
   decide +kernel
 
-/-- A zero report allows different safe reductions rather than requiring a
-particular plateau. -/
-theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 ≤ limit) (lower : limit < 1500) :
+/-- A zero report allows different safe reductions, at or above
+`flooredLimit`'s floor of 532, rather than requiring a particular plateau. -/
+theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 532 ≤ limit) (lower : limit < 1500) :
     let tr := pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]
     IcmpPathMtuOk exWireConfig agreed tr ∧ pathLimit exWireConfig (proj tr) = limit := by
   refine ⟨?_, ?_⟩
@@ -4984,10 +4992,10 @@ theorem legacy_ipv4_mtu_allows_different_reductions (limit : Nat) (floor : 48 �
   · change min 1500 limit = limit
     exact Nat.min_eq_right (Nat.le_of_lt lower)
 
-/-- A legacy report cannot justify going below 68 IPv4 octets or keeping
-the same limit under a reduction record. -/
+/-- A legacy report cannot justify going below 532 IPv4 octets (552 less the
+IPv4 header) or keeping the same limit under a reduction record. -/
 theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
-    (outOfRange : limit < 48 ∨ 1500 ≤ limit) :
+    (outOfRange : limit < 532 ∨ 1500 ≤ limit) :
     ¬ IcmpPathMtuOk exWireConfig agreed
       (pathFeedbackFlight ++ [.icmp 22 (pathNoticeWithMtu 0), .wire (.pathMtuReduced 22 limit)]) := by
   intro ok
@@ -5006,6 +5014,7 @@ theorem legacy_ipv4_mtu_rejects_unsafe_reductions (limit : Nat)
         some (Entry.wire (.pathMtuReduced 22 chosen)) at record
       cases record
       rfl
+    unfold minPathMtu4 at floor
     omega
   · cases below
 

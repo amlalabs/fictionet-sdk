@@ -154,14 +154,35 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
 /// The default number of IPv4 path MTU cache places.
 pub const PMTU4_SLOTS: usize = 61;
 
-/// A cached IPv4 path MTU, its destination, and when it was last set or
-/// renewed: once the IPv4 expiry has elapsed since then, the path is back
-/// at the link's MTU (Linux `ip_rt_mtu_expires`).
+/// Whether datagrams on an IPv4 path go with Don't Fragment set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Df {
+    /// DF set: the datagram is atomic (RFC 6864 section 4.1).
+    Set,
+    /// DF clear: a router on the path may fragment it (RFC 791 section 3.2).
+    Clear,
+}
+
+/// The smallest IPv4 path MTU learned.
+///
+/// A Fragmentation Needed reporting less leaves the path at this, and
+/// datagrams to it go without DF, so a router before the small link
+/// fragments them. Linux's
+/// `net.ipv4.route.min_pmtu` default (`ip_rt_min_pmtu`, 512 + 20 + 20);
+/// RFC 1191 section 3 sets no floor (`rfc/ip/DEVIATIONS.md`).
+pub const MIN_PMTU4: u16 = 552;
+
+/// A cached IPv4 path MTU.
+///
+/// Its destination, when it was last set or renewed, and whether datagrams
+/// to it go with DF: once the IPv4 expiry has elapsed since then, the path
+/// is back at the link's MTU (Linux `ip_rt_mtu_expires`).
 #[derive(Clone, Copy)]
 pub struct PathMtu4 {
     destination: u32,
     mtu: u16,
     set_at: u64,
+    df: Df,
 }
 
 /// An IPv4 cache place with no estimate.
@@ -169,6 +190,7 @@ pub const NO_PMTU4: PathMtu4 = PathMtu4 {
     destination: 0,
     mtu: 0,
     set_at: 0,
+    df: Df::Set,
 };
 
 /// How long a learned path MTU holds by default, in milliseconds.
@@ -464,6 +486,10 @@ pub struct Host<M: Memory> {
     path_mtu_entries: (usize, usize),
     has_pmtu4: bool,
     has_pmtu6: bool,
+    /// The identification of the last IPv4 datagram sent without DF (RFC
+    /// 6864 section 4.1: unique among such datagrams of a source and
+    /// destination within the MSL) (cold tail).
+    pub(crate) ident4: u16,
     /// The IPv6 link MTU the link last handed up (`LinkParameters`, RFC
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
@@ -548,6 +574,7 @@ impl<M: Memory> Host<M> {
             path_mtu_entries,
             has_pmtu4: false,
             has_pmtu6: false,
+            ident4: 0,
             link_mtu6: 0,
             acquiring4: Acquiring::No,
             pmtu4,
@@ -615,13 +642,26 @@ impl<M: Memory> Host<M> {
     /// Fragmentation Needed a transport took, at `self.now`, as Linux's
     /// `__ip_rt_update_pmtu` does: never above the path's current MTU, held
     /// for the expiry; the same MTU again renews it only once half its time
-    /// has passed.
+    /// has passed. An MTU below `MIN_PMTU4` is taken as `MIN_PMTU4` (or
+    /// the path's current MTU, if less), with DF clear on the path from
+    /// then on (Linux locks the route's MTU so its datagrams go without
+    /// DF).
     fn lower_pmtu4(&mut self, destination: u32, mtu: u16) {
         let count = self.path_mtu_entries.0;
         if count == 0 {
             return;
         }
         let current = self.payload_max4(destination) + v4::HEADER as u32;
+        let (mtu, df) = if mtu < MIN_PMTU4 {
+            let floor = if current < u32::from(MIN_PMTU4) {
+                current as u16
+            } else {
+                MIN_PMTU4
+            };
+            (floor, Df::Clear)
+        } else {
+            (mtu, Df::Set)
+        };
         if u32::from(mtu) > current {
             return;
         }
@@ -631,7 +671,8 @@ impl<M: Memory> Host<M> {
             let entry = self.pmtu4.as_ref()[at];
             let elapsed = self.now.saturating_sub(entry.set_at);
             let held = (entry.mtu != 0) & (entry.destination == destination) & (elapsed < expiry);
-            if !held | (elapsed < expiry / 2) {
+            let same = entry.df == df;
+            if (!held | (elapsed < expiry / 2)) & (same | !held) {
                 return;
             }
         }
@@ -639,8 +680,30 @@ impl<M: Memory> Host<M> {
             destination,
             mtu,
             set_at: self.now,
+            df,
         };
         self.has_pmtu4 = true;
+    }
+
+    /// Whether IPv4 datagrams to `destination` go with DF: set, unless a
+    /// learned path MTU below `MIN_PMTU4` cleared it and has not expired.
+    #[must_use]
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn df4(&self, destination: u32) -> Df {
+        let count = self.path_mtu_entries.0;
+        if count == 0 {
+            return Df::Set;
+        }
+        let path = self.pmtu4.as_ref()[(destination as usize) % count];
+        if (path.mtu != 0)
+            & (path.destination == destination)
+            & (self.now.saturating_sub(path.set_at) < self.config.path_mtu_expiry_ms.0)
+        {
+            path.df
+        } else {
+            Df::Set
+        }
     }
 
     /// The longest payload of an IPv6 packet to `destination`: the link's
@@ -2091,17 +2154,22 @@ impl<M: Memory> Layer for Ip<M> {
                     host.cache_hop4(source, destination, request.tos);
                 }
                 // RFC 6864 sections 4.1-4.2: datagrams are sent unfragmented,
-                // as atomic (DF=1, ID=0).
-                let header = ipv4::Outgoing {
-                    tos: request.tos,
-                    identification: 0,
-                    dont_fragment: true,
-                    ttl: hops,
-                    protocol: request.protocol,
-                    source,
-                    destination,
-                };
-                let _ = ipv4::write(out, &header);
+                // as atomic (DF=1, ID=0), except on a path learned below
+                // MIN_PMTU4 (`wrap4_on_path`).
+                if host.has_pmtu4 {
+                    wrap4_on_path(host, request, hops, source, destination, out);
+                } else {
+                    let header = ipv4::Outgoing {
+                        tos: request.tos,
+                        identification: 0,
+                        dont_fragment: true,
+                        ttl: hops,
+                        protocol: request.protocol,
+                        source,
+                        destination,
+                    };
+                    let _ = ipv4::write(out, &header);
+                }
             }
             (Address::V6(s), Address::V6(d)) => {
                 if host.routes6_len != 0 {
@@ -2128,6 +2196,41 @@ impl<M: Memory> Layer for Ip<M> {
             rw
         }
     }
+}
+
+/// The IPv4 header of a datagram to `destination` once the host has learned
+/// a path MTU: atomic (DF=1, ID=0, RFC 6864 sections 4.1-4.2), except on a
+/// path learned below `MIN_PMTU4`, where DF is clear and each datagram takes
+/// the next Identification (RFC 6864 section 4.1; rfc/ip/DEVIATIONS.md,
+/// "IPv4 path MTU floor of 552").
+#[cold]
+#[inline(never)]
+fn wrap4_on_path<M: Memory>(
+    host: &mut Host<M>,
+    request: &Send,
+    hops: u8,
+    source: u32,
+    destination: u32,
+    out: &mut [u8],
+) {
+    let df = host.df4(destination);
+    let identification = match df {
+        Df::Set => 0,
+        Df::Clear => {
+            host.ident4 = host.ident4.wrapping_add(1);
+            host.ident4
+        }
+    };
+    let header = ipv4::Outgoing {
+        tos: request.tos,
+        identification,
+        dont_fragment: matches!(df, Df::Set),
+        ttl: hops,
+        protocol: request.protocol,
+        source,
+        destination,
+    };
+    let _ = ipv4::write(out, &header);
 }
 
 impl<M: Memory> Holds for Ip<M> {

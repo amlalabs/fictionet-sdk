@@ -32,6 +32,7 @@ explicitly; naming a service does not prove its implementation.
 | 9293 §3.6; 6191 §2; 1122 §4.2.2.13 | End TIME-WAIT early only to hand a SYN that may reopen it to a record in LISTEN, whose ISS is larger | `CloseCause.handOff`, `CloseOk`, `twSynMayReopen`; the host rule `HostForm.HandOffsOk` |
 | 9293 §3.7.1 | Implement MSS advertisement and reception | `parseOptions`, `SendRules`, `SendMss` |
 | 9293 §3.7.1 | Use the family-specific MSS when no offer exists | `defaultSendMss`, `sendMssNow` |
+| 9293 §3.7.1 (deviation) | Take a peer's MSS option below 48, and a path leaving less, as 48 | `minSendMss`, `flooredMss`, `SendMss`, `flooredLimit`, `IcmpError.pathMtuFeedback` |
 | 9293 §3.7.1 | Bound payload by peer and local transport limits | `effSndMss`, `SegmentSizeOk`, `SendOk` |
 | 9293 §3.7.1 (named rule) | A SYN whose effective send MSS would be zero may be answered with a reset; an abort cause | `noSendRoom`, `ListenOk`, `AbortCloseOk` |
 | 9293 §3.7.1 | Base advertised MSS on actual receive capability | `SendRules`, `LocalConfig.mmsR` |
@@ -587,13 +588,36 @@ def defaultSendMss : IpVersion → Nat
   IPv4 or 1220 (1280 - 60) for IPv6 (MUST-15).
 -/
 
-/-- SendMSS from the peer's SYN segment (MUST-14, MUST-15). An MSS option in a
-segment without SYN is not part of setup. -/
+/-- The smallest SendMSS this side takes: 48, Linux's `tcp_min_snd_mss`
+default since CVE-2019-11479, room for the full forty octets of TCP options
+and eight of data. RFC 9293 §3.7.1 sets no floor; a peer's smaller MSS
+option is taken as this, so a segment may be larger than the peer offered
+(rfc/tcp/DEVIATIONS.md, "Send MSS floor of 48"). -/
+def minSendMss : Nat := 48
+
+/-- A peer's MSS option value as this side takes it: at least
+`minSendMss`. -/
+def flooredMss (m : Nat) : Nat := max m minSendMss
+
+/-- The smallest IPv4 path MTU IP keeps: Linux's `net.ipv4.route.min_pmtu`
+default. A Fragmentation Needed reporting less leaves the path at this, and
+datagrams on it go without DF (rfc/ip/DEVIATIONS.md, "IPv4 path MTU floor of
+552"). -/
+def minPathMtu4 : Nat := 552
+
+/-- A path limit (MMS_S) as this side takes it from a validated report: no
+lower than `minPathMtu4` less the IPv4 header, 532 (rfc/tcp/DEVIATIONS.md,
+"Send MSS floor of 48"). An IPv6 report is always higher. -/
+def flooredLimit (n : Nat) : Nat := max n (minPathMtu4 - 20)
+
+/-- SendMSS from the peer's SYN segment (MUST-14, MUST-15), each MSS option
+value taken at least `minSendMss` (`flooredMss`). An MSS option in a segment
+without SYN is not part of setup. -/
 def SendMss (v : IpVersion) (peerSyn : Segment) (m : Nat) : Prop :=
   peerSyn.isSyn = true ∧
   match peerSyn.mssValues with
   | [] => m = defaultSendMss v
-  | vs => m ∈ vs
+  | vs => m ∈ vs.map flooredMss
 
 /- RFC 9293 §3.7.1, verbatim:
 
@@ -710,13 +734,24 @@ def synHdrSize (tsUsed : Bool) : Nat :=
   20 + (if tsUsed then 12 else 0)
 
 /-- The effective send MSS of the connection the SYN `s` would set up is zero
-whatever MMS_S IP gives: the MSS option of `s` leaves no octet past
-TCPhdrsize, with the Timestamps option counted only when Timestamps will be
-used (`tsUsed`; `effSndMss_zero_of_noSendRoom`). A SYN without an MSS option
-sets the default SendMSS (536 or 1220, MUST-15), which always leaves
-room. -/
+whatever MMS_S IP gives: the MSS option of `s`, taken at least `minSendMss`
+(`flooredMss`), leaves no octet past TCPhdrsize, with the Timestamps option
+counted only when Timestamps will be used (`tsUsed`;
+`effSndMss_zero_of_noSendRoom`). A SYN without an MSS option sets the default
+SendMSS (536 or 1220, MUST-15), which always leaves room, and so does every
+MSS option with the floor (`noSendRoom_false`). -/
 def noSendRoom (tsUsed : Bool) (s : Segment) : Bool :=
-  s.mssValues.any fun m => decide (m + 20 ≤ synHdrSize tsUsed)
+  s.mssValues.any fun m => decide (flooredMss m + 20 ≤ synHdrSize tsUsed)
+
+/-- No SYN leaves no room: an MSS option counts at least `minSendMss`, more
+than the twelve octets of the Timestamps option. -/
+theorem noSendRoom_false (tsUsed : Bool) (s : Segment) : noSendRoom tsUsed s = false := by
+  unfold noSendRoom
+  rw [List.any_eq_false]
+  intro m _ hle
+  have := of_decide_eq_true hle
+  unfold flooredMss minSendMss synHdrSize at this
+  split at this <;> omega
 
 /-- A SYN that leaves room with the Timestamps option counted leaves room
 whether or not Timestamps are used. -/
@@ -729,7 +764,7 @@ theorem noSendRoom_false_of_true (tsUsed : Bool) (s : Segment) (h : noSendRoom t
   cases tsUsed <;> simp_all <;> omega
 
 theorem effSndMss_zero_of_noSendRoom (tsUsed : Bool) (s : Segment) (h : noSendRoom tsUsed s = true) :
-    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss m mmsS (synHdrSize tsUsed) 0 = 0 := by
+    ∃ m ∈ s.mssValues, ∀ mmsS, effSndMss (flooredMss m) mmsS (synHdrSize tsUsed) 0 = 0 := by
   unfold noSendRoom at h
   obtain ⟨m, hm, hle⟩ := List.any_eq_true.mp h
   refine ⟨m, hm, fun mmsS => ?_⟩
@@ -2891,9 +2926,10 @@ connection send after `p`, excluding the fixed IP header (RFC 9293 §3.7.1
 and RFC 1122 §4.2.2.6). RFC 1122 §3.3.3 requires a means for transport to
 learn MMS_S.
 It starts at what IP supplied at open (`initialPathLimit`); validated
-path-MTU reductions lower it (RFC 1191, RFC 8201, RFC 7323 §5.7); a
-subsequently confirmed path limit may raise it, but never above the value
-at open. -/
+path-MTU reductions lower it (RFC 1191, RFC 8201, RFC 7323 §5.7), each
+recorded no lower than `flooredLimit` takes it (`IcmpError.pathMtuFeedback`,
+`IcmpPathMtuOk`); a subsequently confirmed path limit may raise it, but never
+above the value at open. -/
 def pathLimit (cfg : LocalConfig) (p : List Event) : Nat :=
   p.foldl (fun limit e =>
     match e with

@@ -70,6 +70,34 @@
   forged or unmatched ICMP errors cannot lower a host's path MTU.
 - **Goes away** No.
 
+## IPv4 path MTU floor of 552
+
+- **Does** A Fragmentation Needed a transport took that reports an IPv4
+  MTU below 552 leaves the path's estimate at 552 (or the link's MTU, if
+  less), not the reported value (`MIN_PMTU4`, `lower_pmtu4`). Datagrams
+  on such a path go with DF clear, each with an Identification of its own
+  from a per-host counter (`ident4`), so a router before the small link
+  fragments them; every other datagram stays atomic (DF set,
+  Identification 0). TCP takes the same floor for its path MSS
+  (`rfc/tcp/DEVIATIONS.md`, "Send MSS floor of 48").
+- **RFC 1191 section 3** "The host may either reduce the size of the
+  datagrams it is sending along the path, or cease setting the Don't
+  Fragment bit in the headers of those datagrams"; it bounds the
+  estimate below at 68 only. RFC 6864 section 4.1: a non-atomic datagram's
+  Identification must be unique for its source, destination and protocol
+  within the MSL.
+- **Kind** Chooses (RFC 1191 lets the host cease setting DF), and adds a
+  floor above RFC 1191's 68.
+- **Why** Linux's `net.ipv4.route.min_pmtu` (default 552,
+  `__ip_rt_update_pmtu`: a smaller report locks the route at 552 and its
+  datagrams go without DF). Without it a forged or genuine report below
+  88 octets either forces tiny TCP segments (CVE-2019-11479's excess
+  resource use) or, with TCP's 48-octet MSS floor, stalls the connection
+  while IP refuses every segment as too large.
+- **Goes away** No. The spec does not yet state this floor (`Host.Ipv4PmtuAfterTooBig`
+  still bounds the estimate by `max 68 reported`, and `Ipv4Built` requires
+  DF when the transport asks for it).
+
 ## Path MTU cache aging follows Linux renewal rules rather than last-report timing
 
 - **Does** A learned IPv4 or IPv6 path MTU expires back to the first-hop link

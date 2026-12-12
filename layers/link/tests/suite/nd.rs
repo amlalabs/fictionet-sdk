@@ -894,6 +894,52 @@ fn a_send_preserves_reachable_neighbours_when_the_cache_is_full() {
     }
 }
 
+/// Seven REACHABLE neighbours and one place left: two sends to two new
+/// hops, wanted in turn, must not take that place from each other at every
+/// call (neither would ever resolve). The second send waits; the first
+/// one's resolution keeps its place and fails no one.
+#[test]
+fn a_send_does_not_take_another_sends_incomplete_place() {
+    let mut l = assigned();
+    let count = l.nd.cache_len();
+    for offset in 0..count - 1 {
+        let address = YOU + offset as u128;
+        l.want(3000, &hop(address));
+        assert!(solicited(drain(&mut l, 3000)).contains(&address));
+        let reply = icmp6(
+            OURS,
+            PEER,
+            address,
+            ME,
+            255,
+            &na(false, true, true, address, Some(PEER)),
+        );
+        l.arrive(3000, Wire { bytes: &reply });
+        assert_eq!(l.nd.entry(address).map(|e| e.reach), Some(Reach::Reachable));
+    }
+    pull_all(&mut l, 3000);
+
+    let first = YOU + count as u128;
+    let second = first + 1;
+    l.want(3001, &hop(first));
+    assert!(solicited(drain(&mut l, 3001)).contains(&first));
+    assert_eq!(l.nd.entry(first).map(|e| e.reach), Some(Reach::Incomplete));
+    for _ in 0..3 {
+        l.want(3001, &hop(second));
+        assert_eq!(l.nd.entry(second), None, "the second send waits");
+        assert_eq!(
+            l.nd.entry(first).map(|e| e.reach),
+            Some(Reach::Incomplete),
+            "the first send's resolution keeps its place"
+        );
+        assert!(
+            pull_all(&mut l, 3001).is_empty(),
+            "no resolution is given up"
+        );
+        l.want(3001, &hop(first));
+    }
+}
+
 #[test]
 fn a_solicitation_with_no_link_address_does_not_join_an_incomplete_resolution() {
     let mut l = assigned();

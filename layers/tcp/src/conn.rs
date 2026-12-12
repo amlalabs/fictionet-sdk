@@ -11,7 +11,7 @@ use crate::congestion::Cubic;
 use crate::congestion::{Algorithm, Congestion};
 use crate::flight::Flight;
 use crate::ring::Ring;
-use crate::seq::{CYCLE, FAR, min64, sub0};
+use crate::seq::{CYCLE, FAR, max64, min64, sub0};
 
 /// The connection states of RFC 9293 section 3.3.2.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1176,6 +1176,21 @@ pub const fn device_mss(network: &Network, mtu: u32) -> u64 {
 pub const DEFAULT_MSS_V4: u64 = 536;
 /// The same on IPv6 (RFC 8200 section 8.3).
 pub const DEFAULT_MSS_V6: u64 = 1220;
+/// The smallest send MSS, before TCP options, a peer can set.
+///
+/// A peer's MSS option below it is taken as this. Linux's `tcp_min_snd_mss` default
+/// since CVE-2019-11479 ("room for full set of TCP options and 8 bytes of
+/// data"). RFC 9293 section 3.7.1 has no floor; `rfc/tcp/DEVIATIONS.md`
+/// lists it. A path never comes this low: IPv4 paths stop at 552
+/// (`icmp::MIN_PMTU_V4`).
+pub const MIN_SEND_MSS: u64 = 48;
+
+/// A send MSS before TCP options, from a peer's MSS option, raised to
+/// [`MIN_SEND_MSS`].
+#[must_use]
+pub const fn floored_send_mss(mss: u64) -> u64 {
+    max64(mss, MIN_SEND_MSS)
+}
 /// The maximum segment lifetime, in milliseconds: "In this specification
 /// the MSL is taken to be 2 minutes" (RFC 9293 section 3.4.1).
 pub const MSL_MS: u64 = 120_000;
@@ -1632,7 +1647,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3.8.5, MUST-33).
     #[cfg(fictionet_model)]
     #[must_use]
-    pub(crate) const fn urgent_remaining(&self) -> u64 {
+    pub const fn urgent_remaining(&self) -> u64 {
         sub0(
             self.incarnation.recv.urgent,
             self.incarnation.recv_cold.consumed,
@@ -1698,11 +1713,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
         }
         if self.reports.urgent {
-            // The proofs use this getter, while reports keep a snapshot of the count.
-            #[cfg(fictionet_model)]
-            if false {
-                let _ = Self::urgent_remaining;
-            }
             self.reports.urgent = false;
             let remaining = self.reports.urgent_remaining;
             self.refresh_has_report();

@@ -198,3 +198,18 @@ fn too_large_chosen_lowers_the_segment_size() {
     };
     check("too_large_chosen", one(small()), one(large()));
 }
+
+#[test]
+fn local_send_refusal_advances_clock() {
+    let (mut a, _peer) = connected(small());
+    let payload = [7; 1024];
+    assert_eq!(row_send(&mut a, 0, &payload).expect("send"), payload.len());
+
+    let (len, _) = prepare(&mut a, 2).expect("prepared send");
+    assert!(len > 600);
+    let refusal_time = 3;
+    assert!(a.clock < refusal_time);
+    a.too_large_chosen(refusal_time, 600);
+
+    assert_eq!(a.clock, refusal_time);
+}

@@ -398,14 +398,33 @@ pub fn received<M: Memory>(h: &Tcp<M>) -> Vec<u8> {
 pub trait Opens {
     /// An active OPEN of the row at `at` to `ends`.
     fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<TcpName, TcpError>;
+    /// As [`Opens::connect`], the row opened on a device whose IP MTU `mtu`
+    /// sets this end's MSS (`Tcp::host_call_with_mtu`).
+    fn connect_on_device(
+        &mut self,
+        at: usize,
+        ends: Ends,
+        now: u64,
+        mtu: u32,
+    ) -> Result<TcpName, TcpError>;
     /// A passive OPEN of the row at `at` on `port`, for connections to `bound`.
     fn listen(&mut self, at: usize, port: u16, bound: Bound) -> Result<TcpName, TcpError>;
 }
 
 impl<M: Memory> Opens for Tcp<M> {
     fn connect(&mut self, at: usize, ends: Ends, now: u64) -> Result<TcpName, TcpError> {
+        self.connect_on_device(at, ends, now, 0)
+    }
+
+    fn connect_on_device(
+        &mut self,
+        at: usize,
+        ends: Ends,
+        now: u64,
+        mtu: u32,
+    ) -> Result<TcpName, TcpError> {
         let (local_address, remote_address) = addresses_of(&ends.network);
-        named(self.host_call(
+        named(self.host_call_with_mtu(
             now,
             TcpHostCall::OpenActive {
                 row: at,
@@ -414,6 +433,7 @@ impl<M: Memory> Opens for Tcp<M> {
                 remote_address,
                 remote_port: ends.remote_port,
             },
+            mtu,
         ))
     }
 

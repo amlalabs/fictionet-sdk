@@ -9,7 +9,7 @@ use crate::assemble::Run;
 use crate::congestion::{self, Algorithm, Recovery, Repair, Resend};
 use crate::conn::{
     COLD_IW, COLD_LIMITED, COLD_RX, CloseReport, Conn, Crossing, DEFAULT_MSS_V4, DEFAULT_MSS_V6,
-    Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State,
+    Ecn, Fin, FirstSynAck, Opened, PartialAck, Sack, Scaling, Stamps, State, floored_send_mss,
 };
 use crate::seq::{CYCLE, FAR, LIMIT, in_window, le32, lift_seq, lt32, max64, min64, sub0, wire};
 
@@ -150,8 +150,9 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         self.incarnation.agreed.receive_mss
     }
 
-    /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (the default
-    /// `SendMSS` without one, MUST-15) sets (RFC 9293 section 3.7.1):
+    /// Eff.snd.MSS a SYN or SYN,ACK with the MSS option `mss` (raised to
+    /// `MIN_SEND_MSS`, `floored_send_mss`; the default `SendMSS` without
+    /// one, MUST-15) sets (RFC 9293 section 3.7.1):
     /// `min(SendMSS + 20, MMS_S) - TCPhdrsize - IPoptionsize`, with `MMS_S`
     /// the link's (this end's own MSS plus 20) and `TCPhdrsize` the twenty
     /// octets and the twelve of the Timestamps option, which every segment
@@ -164,7 +165,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             fictionet_proto_tcp::segment::Network::V6 { .. }
         );
         let peer = match mss {
-            Some(m) => m as u64,
+            Some(m) => floored_send_mss(m as u64),
             None => {
                 if v6 {
                     DEFAULT_MSS_V6

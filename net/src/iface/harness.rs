@@ -263,9 +263,17 @@ impl TestSocket {
             source_anycast: false,
         };
         let protocol = fictionet_layer_tcp::PROTOCOL;
+        let mtu = self.cx.device_ip_mtu;
         self.set.with_tcp(|t| {
-            let _ = Takes::arrive(t, now, Up::Upward(Upward::Transport { protocol, d }));
+            let _ = t.arrive_with_mtu(now, Up::Upward(Upward::Transport { protocol, d }), mtu);
         });
+    }
+
+    /// Puts the socket on a device whose IP MTU is `mtu`: the MSS this end
+    /// offers and the most it sends are read from it (RFC 9293 section
+    /// 3.7.1), as a smaller device than the wire's would set them.
+    pub const fn set_device_mtu(&mut self, mtu: u32) {
+        self.cx.device_ip_mtu = mtu;
     }
 
     /// This end's ISS for a first SYN sent at `now` (ms), as the host

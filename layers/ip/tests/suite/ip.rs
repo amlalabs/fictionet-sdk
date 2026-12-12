@@ -649,6 +649,65 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     assert_eq!(header.identification, 0);
 }
 
+/// A Fragmentation Needed reporting an IPv4 MTU below 552 leaves the path
+/// at 552, Linux's `net.ipv4.route.min_pmtu`, and datagrams to it go without
+/// DF, each with its own identification, so a router before the small link
+/// fragments them (RFC 1191 section 3; RFC 791 section 3.2; RFC 6864
+/// section 4.1). A report of 552 or more is taken as it is, DF kept.
+#[test]
+fn an_ipv4_report_below_552_keeps_552_and_clears_df() {
+    for (reported, path, df) in [
+        (68u16, 552u16, false),
+        (300, 552, false),
+        (551, 552, false),
+        (552, 552, true),
+        (600, 600, true),
+    ] {
+        let mut ip = layer();
+        let mut request = send(ME, YOU);
+        let sent = v4(6, ME, YOU, &[0; 1000]);
+        let mut notice = vec![3, 4, 0, 0, 0, 0];
+        notice.extend_from_slice(&reported.to_be_bytes());
+        notice.extend_from_slice(&sent[..28]);
+        let checksum = internet(&notice);
+        notice[2..4].copy_from_slice(&checksum.to_be_bytes());
+        let error = v4(1, YOU, ME, &notice);
+        let Arrival::Up(record) = arrive4(&mut ip, &error) else {
+            panic!("up to TCP");
+        };
+        ip.path_too_big(0, report(&record).unwrap());
+        assert_eq!(
+            ip.max_sizes4(0, (ME, YOU, 0)).1,
+            u32::from(path) - 20,
+            "reported {reported}"
+        );
+        request.payload = u32::from(path) - 20 + 1;
+        assert!(
+            matches!(ip.header(&request), Sending::Never(SendRefusal::TooLarge)),
+            "reported {reported}"
+        );
+        request.payload = u32::from(path) - 20;
+        let mut ids = Vec::new();
+        for _ in 0..2 {
+            let admitted = now(ip.header(&request));
+            let mut packet = vec![0; admitted.requested.bytes as usize];
+            ip.wrap(0, &request, &mut packet);
+            let header = header4(&packet).unwrap();
+            assert_eq!(header.total_len, usize::from(path), "reported {reported}");
+            assert_eq!(header.dont_fragment, df, "reported {reported}");
+            ids.push(header.identification);
+        }
+        if df {
+            assert_eq!(ids, vec![0, 0], "atomic datagrams keep ID 0 (RFC 6864)");
+        } else {
+            assert_ne!(
+                ids[0], ids[1],
+                "non-atomic datagrams take distinct IDs (RFC 6864)"
+            );
+        }
+    }
+}
+
 #[test]
 fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
     let mut ip = layer();

@@ -924,7 +924,8 @@ pub enum Claim {
     /// A peer's message (a solicitation's or advertisement's source, a
     /// Redirect's target): an empty or STALE place.
     Peer,
-    /// A packet of this host's to a neighbour: also an INCOMPLETE one.
+    /// A packet of this host's to a neighbour: the same places (an
+    /// INCOMPLETE one is another send's resolution under way).
     Send,
     /// A packet of this host's to a router on the Default Router List:
     /// any place but another listed router's.
@@ -957,11 +958,16 @@ pub const fn place_rank(n: Neighbour6) -> u8 {
     }
 }
 
-/// The highest rank `claim` may take.
+/// The highest rank `claim` may take. A send takes no INCOMPLETE place:
+/// that is another send's resolution under way, and giving it up for a new
+/// one lets two sends to two hops take one place from each other at every
+/// call, neither resolving (a livelock). With no place it may take, the
+/// send waits on the link's timer, as an IPv4 send does with no ARP row
+/// free (Linux keeps an INCOMPLETE entry with a packet queued on it out of
+/// garbage collection, `neigh_forced_gc`).
 const fn claim_most(claim: Claim) -> u8 {
     match claim {
-        Claim::Peer => 1,
-        Claim::Send => 2,
+        Claim::Peer | Claim::Send => 1,
         Claim::Router => 5,
     }
 }

@@ -256,11 +256,11 @@ fn timeout_after_path_mtu_reduction_uses_current_segment_size() {
         IcmpMessage {
             kind: 3,
             code: 4,
-            rest: [0, 0, 0, 100],
+            rest: [0, 0, 2, 40],
         },
         seq,
     );
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 60);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
     let deadline = a.rows[0].incarnation.timers.retransmit;
     a.fire_timers(deadline);
     assert!(
@@ -311,7 +311,7 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
         },
         seq,
     );
-    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 28);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 512);
     let net = Network::V4 {
         source: B,
         destination: A,
@@ -336,8 +336,8 @@ fn sack_only_ack_respects_reduced_path_payload_limit() {
     assert_eq!(a.rows[0].early.len, 4);
     let (len, _) = crate::common::pull(&mut a, &mut out, 12).unwrap();
     assert!(
-        len <= 48,
-        "SACK-only ACK length {len} exceeds IPv4 path payload limit 48"
+        len <= 532,
+        "SACK-only ACK length {len} exceeds IPv4 path payload limit 532 at the floor"
     );
 }
 
@@ -2555,9 +2555,9 @@ fn timestamps_opt_in_and_default_off() {
 #[test]
 fn ssthresh_recomputed_when_timer_resend_has_not_been_sent() {
     use fictionet_layer_tcp::Algorithm;
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(500), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Reno, Some(2 * 512), false);
     #[cfg(feature = "cubic")]
-    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(700), false);
+    check_ssthresh_after_unsent_timer_resend(Algorithm::Cubic, Some(2 * 512), false);
 }
 
 /// A timer resend the lower layer refuses counts as sent and lost on the wire,
@@ -2599,11 +2599,11 @@ fn check_ssthresh_after_unsent_timer_resend(
         IcmpMessage {
             kind: 3,
             code: 4,
-            rest: [0, 0, 0, 100],
+            rest: [0, 0, 2, 40],
         },
         fictionet_layer_tcp::wire(una),
     );
-    assert_eq!(sender.rows[0].incarnation.congestion.mss, 60);
+    assert_eq!(sender.rows[0].incarnation.congestion.mss, 512);
     assert_eq!(sender.rows[0].incarnation.send.next, una);
     if refuse {
         assert!(crate::common::prepare(&mut sender, first_expiry).is_some());
