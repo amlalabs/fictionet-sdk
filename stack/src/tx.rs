@@ -215,18 +215,42 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// IP's own (IP's path MTU clock moves first). When IP's message waits
     /// on the link or is dropped, the link's own output goes instead, if it
     /// has one. `None` when neither has output.
+    #[allow(
+        clippy::inline_always,
+        reason = "a few compares when the link and IP owe nothing, before every frame"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn prepare_lower(&mut self) -> Option<LowerStep> {
         let now = self.last_now;
         self.link.advance(now);
-        if self.needs_link_drain()
-            && let Some(plan) = self.prepare_link()
-        {
-            return Some(LowerStep::Link(plan));
+        if self.needs_link_drain() {
+            return self.prepare_lower_link();
         }
         self.ip.host.path_mtu_clock(now);
-        if !self.needs_ip_drain() {
-            return None;
+        if self.needs_ip_drain() {
+            return self.prepare_lower_ip();
         }
+        None
+    }
+
+    /// [`Self::prepare_lower`] when the link may have output.
+    #[cold]
+    #[inline(never)]
+    fn prepare_lower_link(&mut self) -> Option<LowerStep> {
+        if let Some(plan) = self.prepare_link() {
+            return Some(LowerStep::Link(plan));
+        }
+        self.ip.host.path_mtu_clock(self.last_now);
+        if self.needs_ip_drain() {
+            return self.prepare_lower_ip();
+        }
+        None
+    }
+
+    /// [`Self::prepare_lower`] when IP may have output.
+    #[cold]
+    #[inline(never)]
+    fn prepare_lower_ip(&mut self) -> Option<LowerStep> {
         match self.prepare_ip() {
             Some(IpStep::Emit(plan)) => Some(LowerStep::Ip(plan)),
             Some(IpStep::DrainLink) => match self.prepare_link() {

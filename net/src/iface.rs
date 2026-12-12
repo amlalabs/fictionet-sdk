@@ -85,9 +85,7 @@ use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
     micros_to_ms, needs_config_sync, poll_at_micros, poll_delay_micros, select_transport_wake,
 };
-use fictionet_stack::{
-    EthPlan, IpPlan, LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper,
-};
+use fictionet_stack::{LowerStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
 
 /// What an interface's arenas take: the octets of IP's reassembly and ICMP
 /// message arenas for a link MTU, the standard ones (for a 1500-octet link),
@@ -444,11 +442,17 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// before a poll's frames (`Stack::poll_maintenance_now`), after the
     /// sockets hold the interface's configuration; a change of IP's
     /// addresses it brought is copied to them.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a few compares when nothing is owed, on every poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull_phase(&mut self, sockets: &mut SocketSet<'_>) {
-        self.stack
-            .poll_maintenance_now(&mut DirectSockets(&mut *sockets));
-        if needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
+        if self
+            .stack
+            .poll_maintenance_now(&mut DirectSockets(&mut *sockets))
+            && needs_config_sync(sockets.config_gen, self.stack.config_gen())
+        {
             self.sync_sockets_slow(sockets);
         }
     }
@@ -480,7 +484,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if self.inner.routes.changed {
             self.configure();
         }
-        self.stack.poll_maintenance_now(&mut NoTransports);
+        let _ = self.stack.poll_maintenance_now(&mut NoTransports);
     }
 
     /// Delivers one frame and settles the host work it triggers.
@@ -603,28 +607,31 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     ) -> Went {
         let mut sent = false;
         let went = loop {
-            let plan = if IS_IP {
+            if IS_IP {
                 match self.stack.prepare_tcp_ip(&mut sockets.tcp.host) {
                     TcpIpStep::None => break Went::Nothing,
                     TcpIpStep::Retry => break Went::Retry,
-                    TcpIpStep::Emit(plan) => TxPlan::Ip(plan),
+                    TcpIpStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break Went::NoToken;
+                        };
+                        let stack = &mut self.stack;
+                        let host = &mut sockets.tcp.host;
+                        tx.consume(plan.total, |buf| stack.emit_tcp_ip(host, &plan, buf));
+                    }
                 }
             } else {
                 match self.stack.prepare_tcp_eth(&mut sockets.tcp.host) {
                     TcpEthStep::None => break Went::Nothing,
                     TcpEthStep::Retry => break Went::Retry,
-                    TcpEthStep::Emit(plan) => TxPlan::Eth(plan),
-                }
-            };
-            let Some(tx) = device.transmit(timestamp) else {
-                break Went::NoToken;
-            };
-            let stack = &mut self.stack;
-            let host = &mut sockets.tcp.host;
-            match plan {
-                TxPlan::Ip(plan) => tx.consume(plan.total, |buf| stack.emit_tcp_ip(host, &plan, buf)),
-                TxPlan::Eth(plan) => {
-                    tx.consume(plan.frame_len, |buf| stack.emit_tcp_eth(host, &plan, buf));
+                    TcpEthStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break Went::NoToken;
+                        };
+                        let stack = &mut self.stack;
+                        let host = &mut sockets.tcp.host;
+                        tx.consume(plan.frame_len, |buf| stack.emit_tcp_eth(host, &plan, buf));
+                    }
                 }
             }
             sent = true;
@@ -678,27 +685,29 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         );
         let mut sent = false;
         let went = loop {
-            let plan = if IS_IP {
+            if IS_IP {
                 match self.stack.prepare_udp_ip(&mut udp) {
                     UdpIpStep::None => break Went::Nothing,
                     UdpIpStep::Retry => break Went::Retry,
-                    UdpIpStep::Emit(plan) => TxPlan::Ip(plan),
+                    UdpIpStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break Went::NoToken;
+                        };
+                        let stack = &mut self.stack;
+                        tx.consume(plan.total, |buf| stack.emit_udp_ip(&mut udp, &plan, buf));
+                    }
                 }
             } else {
                 match self.stack.prepare_udp_eth(&mut udp) {
                     UdpEthStep::None => break Went::Nothing,
                     UdpEthStep::Retry => break Went::Retry,
-                    UdpEthStep::Emit(plan) => TxPlan::Eth(plan),
-                }
-            };
-            let Some(tx) = device.transmit(timestamp) else {
-                break Went::NoToken;
-            };
-            let stack = &mut self.stack;
-            match plan {
-                TxPlan::Ip(plan) => tx.consume(plan.total, |buf| stack.emit_udp_ip(&mut udp, &plan, buf)),
-                TxPlan::Eth(plan) => {
-                    tx.consume(plan.frame_len, |buf| stack.emit_udp_eth(&mut udp, &plan, buf));
+                    UdpEthStep::Emit(plan) => {
+                        let Some(tx) = device.transmit(timestamp) else {
+                            break Went::NoToken;
+                        };
+                        let stack = &mut self.stack;
+                        tx.consume(plan.frame_len, |buf| stack.emit_udp_eth(&mut udp, &plan, buf));
+                    }
                 }
             }
             sent = true;
@@ -1063,15 +1072,6 @@ enum Went {
     Nothing,
     /// The device took no frame.
     NoToken,
-}
-
-/// A transport's prepared frame on either medium.
-#[derive(Clone, Copy)]
-enum TxPlan {
-    /// On a bare IP medium.
-    Ip(IpPlan),
-    /// On Ethernet.
-    Eth(EthPlan),
 }
 
 /// The transports of no socket set: what the layers owe them waits.
@@ -2318,6 +2318,8 @@ impl Upper for DirectSockets<'_, '_> {
         self.0.unblocked_cold();
     }
 
+    #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) {
         self.0.pull_transports(now);
     }
@@ -2345,6 +2347,8 @@ impl Upper for SocketSet<'_> {
         self.unblocked_cold();
     }
 
+    #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) {
         self.pull_transports(now);
     }

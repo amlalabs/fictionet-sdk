@@ -917,20 +917,26 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         reason = "two compares when nothing is owed, on every frame and every poll"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn pull<U: Upper>(&mut self, upper: &mut U) {
-        if (self.link.owed_up_len > 0) | (self.last_now >= self.link.due) {
+    pub fn pull<U: Upper>(&mut self, upper: &mut U) -> bool {
+        let linked = (self.link.owed_up_len > 0) | (self.last_now >= self.link.due);
+        if linked {
             self.drain_link_up(upper);
         }
         upper.pull(self.last_now);
+        linked
     }
 
     /// Pulls what the layers owe up at the current clamped clock
     /// (`self.last_now`), then copies IP's IPv6 addresses for the
-    /// transports' configuration when they changed.
-    #[inline]
-    pub fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) {
-        self.pull(upper);
-        let _ = self.sync6();
+    /// transports' configuration when they changed, which only a record
+    /// the link owed can change; returns whether they changed.
+    #[allow(
+        clippy::inline_always,
+        reason = "a few compares when nothing is owed, on every poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) -> bool {
+        self.pull(upper) && self.sync6()
     }
 
     /// Clamps the clock to `raw_now_ms`, then [`Self::poll_maintenance_now`];
@@ -938,7 +944,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[inline]
     pub fn poll_maintenance<U: Upper>(&mut self, upper: &mut U, raw_now_ms: u64) -> u64 {
         let now = self.advance_clock(raw_now_ms);
-        self.poll_maintenance_now(upper);
+        let _ = self.poll_maintenance_now(upper);
         now
     }
 
@@ -1136,7 +1142,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn after_arrival<U: Upper>(&mut self, upper: &mut U) {
-        self.pull(upper);
+        let _ = self.pull(upper);
         self.sync_link_due();
     }
 
