@@ -25,7 +25,10 @@ namespace fictionet_interface_packets
 def LinkParameters.Insts.CoreCmpPartialEqLinkParameters.eq
   (self : LinkParameters) (other : LinkParameters) : Result Bool := do
   if self.link_mtu = other.link_mtu
-  then ok (self.cur_hop_limit = other.cur_hop_limit)
+  then
+    if self.cur_hop_limit = other.cur_hop_limit
+    then ok (self.router = other.router)
+    else ok false
   else ok false
 
 end fictionet_interface_packets

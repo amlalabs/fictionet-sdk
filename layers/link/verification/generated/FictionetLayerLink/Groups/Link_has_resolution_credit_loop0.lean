@@ -19,7 +19,7 @@ public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.Link_up_capacity
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
-public import FictionetLayerLink.Groups.Link_owe_up
+public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.nd_Nd_active_count_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

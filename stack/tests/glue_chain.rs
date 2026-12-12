@@ -3,29 +3,32 @@
 //!
 //! Each node `a` is two copies of the same interface given the same
 //! inputs: `glue`, a [`Stack`] with its [`Transports`], driven through
-//! the entrances `fictionet-net` calls; and `join`, the same link, IP,
-//! TCP and UDP held in core's `Chain<Link, Chain<Ip, Pair<Tcp, Udp>>>`
-//! and driven only through the join's own calls (`Takes::arrive`,
-//! `Holds::release` after `Held`, `Takes::pull`, `Layer::prepare`,
-//! `Layer::emit`, `Layer::wake`) and the transports' API:
+//! the entrances `fictionet-net` calls, in the order it calls them; and
+//! `join`, the same link, IP, TCP and UDP held in core's
+//! `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>` (the nesting of the
+//! whole-stack theorem) and driven only through the join's own calls
+//! (`Takes::arrive`, `Holds::release` after `Held`, `Takes::pull`,
+//! `Layer::prepare`, `Layer::emit`, `Layer::wake`) and the transports' API:
 //!
 //! * a frame: the glue's `deliver_frame`, `deliver_frame_eth` or
 //!   `deliver_frame_ip`; the join's `arrive`, then `pull` until it
-//!   answers `Nothing` (the glue drains the link's notices up);
-//! * maintenance: the glue's `poll_maintenance_now` and `sync6`; the
-//!   join's `pull` until `Nothing`;
-//! * egress: the glue's `prepare_link`/`emit_link`, `prepare_ip`/
-//!   `emit_ip`, `prepare_tcp_*`/`emit_tcp_*`, `prepare_udp_*`/
-//!   `emit_udp_*` loop of `net`; the join's `prepare` then `emit` on a
-//!   buffer of the length `prepare` answered, until `prepare` answers
-//!   `None`;
+//!   answers `Nothing`;
+//! * maintenance: the glue's `poll_maintenance_now`; the join's `pull`
+//!   until `Nothing`;
+//! * egress: the glue's steps as `net`'s egress loop takes them (the
+//!   link's own, IP's own, then the transport whose turn it is; after a
+//!   transport's `Retry` only the link's and IP's own, then the end); the
+//!   join's `prepare` then `emit` on a buffer of the length `prepare`
+//!   answered, until `prepare` answers `None`;
 //! * the deadline: the glue's `lower_wake` with the transports' wakes;
 //!   the join's `wake`.
 //!
-//! The glue's clock calls (`advance_clock`, which moves IP's path MTU
-//! clock, and `advance_link_now`) have no join call. A shape with
-//! `clock_calls` makes the same two calls on the join's layers too, so
-//! the cases past the clock show.
+//! Records the join's `pull` hands up past the transports go to the user,
+//! who keeps none; the glue's `Upper::pull` pulls the same records.
+//!
+//! The glue's clock call (`advance_clock`) moves only the stack's own
+//! clock and has no join call: the layers' clocks move when they are
+//! called, on both copies.
 //!
 //! After every call both copies must write the same octets and give the
 //! same answer to every read of layer state. Each seed runs until the
@@ -40,10 +43,10 @@
 )]
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Sending, Takes};
+use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{Address4Request, AddressReport, AddressRequest, Frame, Taken};
+use fictionet_interface_packets::{Address4Request, AddressRequest};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall, TcpName};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Arenas as IpArenas, Cidr4, Cidr6, Config as IpConfig, FREE, Ip,
@@ -62,9 +65,8 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_stack::{
-    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, IpStep, Routing, STANDARD_MESSAGES,
-    STANDARD_REASSEMBLY, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep, Upper,
-    config_gen_hash,
+    IFACE_MAX_ADDR_COUNT, IpArena, Routing, STANDARD_MESSAGES, STANDARD_REASSEMBLY, Stack,
+    TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
 };
 
 // Memory of the transports.
@@ -237,655 +239,219 @@ fn addresses_hash(addresses: &Addresses) -> u64 {
     h ^ (addresses.any_ip as u64)
 }
 
-/// A plan of the layered copy: the link's header and IP's.
-#[derive(Clone, Copy, Debug)]
-struct Plan {
-    link_len: usize,
-    hdr_len: usize,
-    total: usize,
-    frame_len: usize,
-    ip_request: Option<fictionet_layer_ip::Send>,
-    link_request: Frame<u32>,
-}
+type IpLayer = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
+type Lower = Chain<Link<LinkArrays>, IpLayer>;
+type Join = Chain<Lower, Pair<Tcp<Streams>, Udp<Datagrams>>>;
 
-/// What an egress step answered, in a form both copies give.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Step {
-    None,
-    Retry,
-    DrainLink,
-    Emit {
-        hdr_len: usize,
-        total: usize,
-        frame_len: usize,
-    },
-}
-
-/// The link, IP and the stack's own state (its clock, the link failure
-/// flag and what `configure6` keeps), each layer called through its own
-/// calls.
-struct Layers {
-    last_now: u64,
-    config_gen: u64,
-    generation: u64,
-    sources: (u32, u128),
-    addresses: Addresses,
-    sizes: (usize, usize),
-    addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
+/// `Stack::configure`'s calls on the join's link and IP: IP's `add4`, the
+/// link's `address4`, `set_ipv4_broadcasts` and `request`, IP's routes,
+/// `configured` and `configure6`.
+fn configure_layers(
+    link: &mut Link<LinkArrays>,
+    ip: &mut IpLayer,
+    now: u64,
+    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
+    addrs4_len: usize,
+    addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
     addrs6_len: usize,
-    gateway6: u128,
-    link: Link<LinkArrays>,
-    ip: Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
-    link_failed: bool,
+    routing: &Routing,
+) -> bool {
+    let len4 = addrs4_len.min(IFACE_MAX_ADDR_COUNT);
+    let len6 = addrs6_len.min(IFACE_MAX_ADDR_COUNT);
+    if !IpLayer::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+        return false;
+    }
+    ip.host.v4_len = 0;
+    while link.addresses_len > 0 {
+        let held = link.addresses[0];
+        link.address4(Address4Request::Withdraw(held));
+    }
+    let mut broadcasts = Vec::new();
+    for cidr in &addrs4[..len4] {
+        let added = ip.host.add4(*cidr);
+        if added && cidr.prefix < 31 && broadcasts.len() < LinkConfig::DEFAULT.addresses {
+            broadcasts.push(cidr.address | !fictionet_layer_ip::mask4(cidr.prefix));
+        }
+        link.address4(Address4Request::Install(cidr.address));
+    }
+    link.set_ipv4_broadcasts(&broadcasts);
+    for cidr in &addrs6[..len6] {
+        link.request(
+            now,
+            AddressRequest::Install {
+                address: cidr.address,
+                anycast: false,
+                preferred_lifetime: None,
+                valid_lifetime: None,
+            },
+        );
+    }
+    let mut at = 0;
+    while at < link.nd.own_len {
+        let held = link.nd.own[at].address;
+        if addrs6[..len6].iter().any(|c| c.address == held) {
+            at += 1;
+        } else {
+            link.request(now, AddressRequest::Withdraw(held));
+        }
+    }
+    ip.host.config.gateway4 = routing.gateway4;
+    ip.host.clear_routes4();
+    for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
+        let _ = ip.host.add_route4(*r);
+    }
+    ip.host.clear_routes6();
+    for r in &routing.routes6[..routing.routes6_len.min(routing.routes6.len())] {
+        let _ = ip.host.add_route6(*r);
+    }
+    ip.configured();
+    ip.configure6(now, &addrs6[..len6], routing.gateway6);
+    true
 }
 
-impl Layers {
-    /// `Stack::new`: `Link::new`, `Ip::new`, the link's clock, and one
-    /// `configure` with no address.
-    fn new(
-        medium: LinkMedium,
-        address: [u8; 6],
-        mtu: usize,
-        sources: fictionet_layer_link::Sources,
-        now: u64,
-    ) -> Self {
-        let link = Link::new(
-            &LinkConfig::DEFAULT,
-            LinkArenas::arrays(),
-            medium,
-            address,
-            sources,
-            mtu as u32,
-        )
-        .unwrap();
-        let limits = IpLimits::new(
-            STANDARD_MESSAGES / QUEUE,
-            fictionet_layer_ip::data_in(STANDARD_REASSEMBLY, SLOTS),
-        );
-        let arenas = IpArenas {
-            addresses4: [NO_CIDR4; IP_ADDRESSES],
-            addresses6: [NO_CIDR6; IP_ADDRESSES],
-            routes4: [NO_ROUTE4; IP_ROUTES],
-            routes6: [NO_ROUTE6; IP_ROUTES],
-            slots: [FREE; SLOTS],
-            reassembly: [0; STANDARD_REASSEMBLY],
-            messages: [NO_MESSAGE; QUEUE],
-            message_bytes: [0; STANDARD_MESSAGES],
-            path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
-            path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
-        };
-        let ip = Ip::new(IpConfig::new(mtu), &limits, arenas).unwrap();
-        let mut layers = Self {
-            last_now: now,
-            config_gen: 1,
-            generation: 0,
-            sources: (0, 0),
-            addresses: Addresses::NONE,
-            sizes: (0, 0),
-            addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            addrs6_len: 0,
-            gateway6: 0,
-            link,
-            ip,
-            link_failed: false,
-        };
-        layers.link.advance(now);
-        assert!(layers.configure(
-            &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-            0,
-            &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            0,
-            &Routing::NONE
-        ));
-        layers
-    }
+/// The link and IP as `Stack::new` builds them (`Link::new`, `Ip::new`,
+/// the link's clock, one `configure` with no address).
+fn join_lower(
+    medium: LinkMedium,
+    address: [u8; 6],
+    mtu: usize,
+    sources: fictionet_layer_link::Sources,
+    now: u64,
+) -> (Link<LinkArrays>, IpLayer) {
+    let mut link = Link::new(
+        &LinkConfig::DEFAULT,
+        LinkArenas::arrays(),
+        medium,
+        address,
+        sources,
+        mtu as u32,
+    )
+    .unwrap();
+    let limits = IpLimits::new(
+        STANDARD_MESSAGES / QUEUE,
+        fictionet_layer_ip::data_in(STANDARD_REASSEMBLY, SLOTS),
+    );
+    let arenas = IpArenas {
+        addresses4: [NO_CIDR4; IP_ADDRESSES],
+        addresses6: [NO_CIDR6; IP_ADDRESSES],
+        routes4: [NO_ROUTE4; IP_ROUTES],
+        routes6: [NO_ROUTE6; IP_ROUTES],
+        slots: [FREE; SLOTS],
+        reassembly: [0; STANDARD_REASSEMBLY],
+        messages: [NO_MESSAGE; QUEUE],
+        message_bytes: [0; STANDARD_MESSAGES],
+        path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
+        path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
+    };
+    let mut ip = Ip::new(IpConfig::new(mtu), &limits, arenas).unwrap();
+    link.advance(now);
+    assert!(configure_layers(
+        &mut link,
+        &mut ip,
+        now,
+        &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
+        0,
+        &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
+        0,
+        &Routing::NONE
+    ));
+    (link, ip)
+}
 
-    /// `Stack::configure` as layer calls: IP's `add4`, the link's
-    /// `address4`, `set_ipv4_broadcasts` and `request`, IP's configuration.
-    fn configure(
-        &mut self,
-        addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
-        addrs4_len: usize,
-        addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
-        addrs6_len: usize,
-        routing: &Routing,
-    ) -> bool {
-        let now = self.last_now;
-        let len4 = addrs4_len.min(IFACE_MAX_ADDR_COUNT);
-        let len6 = addrs6_len.min(IFACE_MAX_ADDR_COUNT);
-        if !Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
-            &addrs4[..len4],
-            &addrs6[..len6],
-        ) {
-            return false;
-        }
-        self.addrs6 = *addrs6;
-        self.addrs6_len = len6;
-        self.gateway6 = routing.gateway6;
-        self.ip.host.v4_len = 0;
-        while self.link.addresses_len > 0 {
-            let held = self.link.addresses[0];
-            self.link.address4(Address4Request::Withdraw(held));
-        }
-        let mut broadcasts = Vec::new();
-        for cidr in &addrs4[..len4] {
-            let added = self.ip.host.add4(*cidr);
-            if added && cidr.prefix < 31 && broadcasts.len() < LinkConfig::DEFAULT.addresses {
-                broadcasts.push(cidr.address | !fictionet_layer_ip::mask4(cidr.prefix));
-            }
-            self.link.address4(Address4Request::Install(cidr.address));
-        }
-        self.link.set_ipv4_broadcasts(&broadcasts);
-        for cidr in &addrs6[..len6] {
-            self.link.request(
-                now,
-                AddressRequest::Install {
-                    address: cidr.address,
-                    anycast: false,
-                    preferred_lifetime: None,
-                    valid_lifetime: None,
-                },
-            );
-        }
-        let mut at = 0;
-        while at < self.link.nd.own_len {
-            let held = self.link.nd.own[at].address;
-            if addrs6[..len6].iter().any(|c| c.address == held) {
-                at += 1;
-            } else {
-                self.link.request(now, AddressRequest::Withdraw(held));
-            }
-        }
-        self.ip.host.config.gateway4 = routing.gateway4;
-        self.ip.host.clear_routes4();
-        for r in &routing.routes4[..routing.routes4_len.min(routing.routes4.len())] {
-            let _ = self.ip.host.add_route4(*r);
-        }
-        self.ip.host.clear_routes6();
-        for r in &routing.routes6[..routing.routes6_len.min(routing.routes6.len())] {
-            let _ = self.ip.host.add_route6(*r);
-        }
-        self.ip.configured();
-        self.configure6();
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
-        true
-    }
+// ---------------------------------------------------------------------
+// The glue's egress, as `net`'s egress loop takes the stack's steps.
 
-    fn configure6(&mut self) {
-        self.ip.host.v6_len = 0;
-        for i in 0..self.addrs6_len {
-            let cidr = self.addrs6[i];
-            if matches!(
-                self.link.report(cidr.address),
-                Some(AddressReport::Assigned(_))
-            ) {
-                let _ = self.ip.host.add6(cidr);
+/// One frame of `len` octets written by `write`.
+fn frame_of(len: usize, fill: u8, write: impl FnOnce(&mut [u8])) -> Vec<u8> {
+    let mut frame = vec![fill; len];
+    write(&mut frame);
+    frame
+}
+
+/// The link's own output, else IP's own (`Stack::prepare_lower`).
+fn glue_lower(s: &mut Stack, fill: u8) -> Option<Vec<u8>> {
+    let step = s.prepare_lower()?;
+    Some(frame_of(step.frame_len(), fill, |f| s.emit_lower(&step, f)))
+}
+
+/// What one transport's step gave.
+enum Went {
+    Nothing,
+    Retry,
+    Frame(Vec<u8>),
+}
+
+fn tcp_step(s: &mut Stack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
+    if ethernet {
+        match s.prepare_tcp_eth(tcp) {
+            TcpEthStep::Emit(plan) => {
+                Went::Frame(frame_of(plan.frame_len, fill, |f| s.emit_tcp_eth(tcp, &plan, f)))
             }
+            TcpEthStep::Retry => Went::Retry,
+            TcpEthStep::None => Went::Nothing,
         }
-        self.ip.host.config.gateway6 = if self.gateway6 != 0 {
-            self.gateway6
+    } else {
+        match s.prepare_tcp_ip(tcp) {
+            TcpIpStep::Emit(plan) => {
+                Went::Frame(frame_of(plan.total, fill, |f| s.emit_tcp_ip(tcp, &plan, f)))
+            }
+            TcpIpStep::Retry => Went::Retry,
+            TcpIpStep::None => Went::Nothing,
+        }
+    }
+}
+
+fn udp_step(s: &mut Stack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
+    if ethernet {
+        match s.prepare_udp_eth(udp) {
+            UdpEthStep::Emit(plan) => {
+                Went::Frame(frame_of(plan.frame_len, fill, |f| s.emit_udp_eth(udp, &plan, f)))
+            }
+            UdpEthStep::Retry => Went::Retry,
+            UdpEthStep::None => Went::Nothing,
+        }
+    } else {
+        match s.prepare_udp_ip(udp) {
+            UdpIpStep::Emit(plan) => {
+                Went::Frame(frame_of(plan.total, fill, |f| s.emit_udp_ip(udp, &plan, f)))
+            }
+            UdpIpStep::Retry => Went::Retry,
+            UdpIpStep::None => Went::Nothing,
+        }
+    }
+}
+
+/// The glue's egress: the link's and IP's own output first, then the
+/// transport whose turn it is, the other when it has nothing; after a
+/// transport's `Retry` only the link's and IP's own, then the end.
+fn glue_egress(s: &mut Stack, up: &mut Up, ethernet: bool, fill: u8) -> Vec<Vec<u8>> {
+    let mut out = Vec::new();
+    for _ in 0..512 {
+        if let Some(f) = glue_lower(s, fill) {
+            out.push(f);
+            continue;
+        }
+        let went = if s.tcp_first() {
+            match tcp_step(s, &mut up.tcp, ethernet, fill) {
+                Went::Nothing => udp_step(s, &mut up.udp, ethernet, fill),
+                went => went,
+            }
         } else {
-            self.link.nd.default_router()
+            match udp_step(s, &mut up.udp, ethernet, fill) {
+                Went::Nothing => tcp_step(s, &mut up.tcp, ethernet, fill),
+                went => went,
+            }
         };
-        self.ip.host.last6 = (0, 0, None);
-        self.ip.host.last6_until = u64::MAX;
-        if self.ip.host.icmp.len != 0 {
-            self.ip.host.revalidate_owed6(self.last_now);
-        }
-        self.generation = self.link.nd.generation;
-        let host = &self.ip.host;
-        self.sources = (
-            if host.v4_len > 0 {
-                host.v4[0].address
-            } else {
-                0
+        match went {
+            Went::Frame(f) => out.push(f),
+            Went::Retry => match glue_lower(s, fill) {
+                Some(f) => out.push(f),
+                None => return out,
             },
-            if host.v6_len > 0 {
-                host.v6[0].address
-            } else {
-                0
-            },
-        );
-        let mut addresses = Addresses::NONE;
-        for at in 0..addresses.v4.len() {
-            if at < host.v4_len {
-                addresses.v4[at] = host.v4[at].address;
-            }
-            if at < host.v6_len {
-                addresses.v6[at] = host.v6[at].address;
-            }
-        }
-        addresses.any_ip = host.config.any_ip;
-        self.addresses = addresses;
-        let mtu = host.config.mtu;
-        self.sizes = (
-            mtu.saturating_sub(fictionet_layer_ip::HEADER4),
-            if self.link.ipv6_disabled() {
-                0
-            } else {
-                mtu.saturating_sub(fictionet_layer_ip::HEADER6)
-            },
-        );
-        let base = config_gen_hash(self.sources.0, self.sources.1, self.sizes.0, self.sizes.1);
-        let gw4 = u64::from(host.config.gateway4);
-        let gw6 = host.config.gateway6;
-        let extra = rotl64(gw4, 11)
-            ^ rotl64(gw6 as u64, 23)
-            ^ rotl64((gw6 >> 64) as u64, 41)
-            ^ rotl64(self.generation, 7)
-            ^ addresses_hash(&self.addresses);
-        self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
-    }
-
-    fn sync6(&mut self) -> bool {
-        if self.link.nd.generation == self.generation {
-            return false;
-        }
-        self.configure6();
-        true
-    }
-
-    fn link_due(&self) -> u64 {
-        self.link.due.min(self.link.arp_due)
-    }
-
-    fn advance_clock(&mut self, raw: u64) -> u64 {
-        let now = raw.max(self.last_now);
-        self.last_now = now;
-        self.ip.host.path_mtu_clock(now);
-        now
-    }
-
-    fn drain_link_up(&mut self) {
-        let now = self.last_now;
-        while let Pulled::Up(record) = Takes::pull(&mut self.link, now) {
-            self.link_failed |= matches!(record, fictionet_interface_packets::ToIp::Unreachable(_));
-            assert!(matches!(
-                Takes::arrive(&mut self.ip, now, record),
-                Arrival::Done
-            ));
+            Went::Nothing => return out,
         }
     }
-
-    fn poll_maintenance_now(&mut self) {
-        let now = self.last_now;
-        if self.ip.reasm.wake() <= now {
-            self.ip.expire(now);
-        }
-        if (self.link.owed_up_len > 0) | (now >= self.link.due) {
-            self.drain_link_up();
-        }
-        let _ = self.sync6();
-    }
-
-    // -- ingress -------------------------------------------------------
-
-    /// IP's arrival and the upper's, as `deliver_ip_packet` makes them.
-    fn ip_packet(
-        ip: &mut Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
-        up: &mut Up,
-        now: u64,
-        packet: fictionet_interface_packets::ToIp<&[u8]>,
-    ) -> Option<Taken> {
-        match Takes::arrive(ip, now, packet) {
-            Arrival::Up(handed) => {
-                let error = matches!(
-                    handed,
-                    fictionet_interface_datagrams::Up::Upward(
-                        fictionet_interface_datagrams::Upward::Error { .. }
-                    )
-                );
-                if let Some(why) = up.arrive(now, handed) {
-                    Takes::refused(ip, now, why);
-                } else if error && let Some(t) = up.too_big_taken() {
-                    ip.path_too_big(now, t);
-                }
-                None
-            }
-            Arrival::Held => {
-                let refused = match Takes::held(&*ip) {
-                    Some(record) => match up.arrive(now, record) {
-                        Some(why) => Some(Takes::held_refused(&*ip, why)),
-                        None => None,
-                    },
-                    None => None,
-                };
-                if refused.is_none()
-                    && let Some(t) = up.too_big_taken()
-                {
-                    ip.path_too_big(now, t);
-                }
-                fictionet_core::layer::Holds::release(ip, now, refused);
-                None
-            }
-            Arrival::Refused(why) => Some(why),
-            Arrival::Done => None,
-        }
-    }
-
-    /// One frame through the link's `arrive`, then IP and the upper.
-    fn deliver(&mut self, up: &mut Up, frame: &[u8]) {
-        let now = self.last_now;
-        let padded;
-        let frame = if matches!(self.link.medium, LinkMedium::Ethernet) && complete_short_eth(frame)
-        {
-            let mut p = [0u8; fictionet_layer_link::MIN_FRAME];
-            p[..frame.len()].copy_from_slice(frame);
-            padded = p;
-            &padded[..]
-        } else {
-            frame
-        };
-        let link = &mut self.link;
-        let ip = &mut self.ip;
-        match Takes::arrive(link, now, Wire { bytes: frame }) {
-            Arrival::Up(packet) => {
-                if let Some(why) = Self::ip_packet(ip, up, now, packet) {
-                    Takes::refused(link, now, why);
-                }
-            }
-            Arrival::Held => {
-                let refused = match Takes::held(&*link) {
-                    Some(packet) => match Self::ip_packet(ip, up, now, packet) {
-                        Some(why) => {
-                            Takes::held_refused(&*link, why);
-                            Some(())
-                        }
-                        None => None,
-                    },
-                    None => None,
-                };
-                fictionet_core::layer::Holds::release(link, now, refused);
-            }
-            Arrival::Refused(_) => {}
-            Arrival::Done => up.link_resolved(),
-        }
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
-    }
-
-    // -- egress --------------------------------------------------------
-
-    fn prepare_link(&mut self) -> Option<(usize, usize)> {
-        let now = self.last_now;
-        let next = Layer::prepare(&mut self.link, now);
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
-        next.map(|h| (h.len, h.len.max(h.least)))
-    }
-
-    fn emit_link(&mut self, plan: (usize, usize), out: &mut [u8]) {
-        Layer::emit(&mut self.link, self.last_now, &mut out[..plan.0]);
-        out[plan.0..plan.1].fill(0);
-    }
-
-    fn prepare_ip(&mut self) -> Option<Result<Plan, ()>> {
-        let now = self.last_now;
-        loop {
-            let unit = Layer::prepare(&mut self.ip, now)?;
-            match Layer::header(&self.link, &unit.requested) {
-                Sending::Now(h) => {
-                    let total = h.len + unit.len;
-                    return Some(Ok(Plan {
-                        link_len: h.len,
-                        hdr_len: h.len,
-                        total,
-                        frame_len: total.max(h.least),
-                        ip_request: None,
-                        link_request: unit.requested,
-                    }));
-                }
-                Sending::Later => {
-                    Layer::want(&mut self.link, now, &unit.requested);
-                    return Some(Err(()));
-                }
-                Sending::Never(why) => Layer::unsent(&mut self.ip, now, why),
-            }
-        }
-    }
-
-    fn emit_ip(&mut self, plan: &Plan, out: &mut [u8]) {
-        let now = self.last_now;
-        Layer::emit(&mut self.ip, now, &mut out[plan.link_len..plan.total]);
-        Layer::wrap(
-            &mut self.link,
-            now,
-            &plan.link_request,
-            &mut out[..plan.total],
-        );
-        out[plan.total..plan.frame_len].fill(0);
-    }
-
-    /// IP's header for a transport's unit: the joined order, IP's
-    /// `header` first and the link's after it, whatever the fused code
-    /// asks first.
-    fn ip_header(
-        &self,
-        request: &fictionet_layer_ip::Send,
-    ) -> Sending<Frame<u32>, fictionet_interface_datagrams::SendRefusal> {
-        Layer::header(&self.ip, request)
-    }
-
-    fn path_mtu(&self, destination: &Address) -> u32 {
-        match destination {
-            Address::V4(d) => {
-                self.ip.host.payload_max4(u32::from_be_bytes(*d))
-                    + fictionet_layer_ip::HEADER4 as u32
-            }
-            Address::V6(d) => {
-                self.ip.host.payload_max6(u128::from_be_bytes(*d))
-                    + fictionet_layer_ip::HEADER6 as u32
-            }
-        }
-    }
-
-    /// TCP's next segment: TCP's `prepare`, IP's `header`, the link's
-    /// `header`, and on a refusal or a wait the layer calls the fused code
-    /// makes.
-    fn prepare_tcp(&mut self, tcp: &mut Tcp<Streams>) -> Result<Plan, Step> {
-        let now = self.last_now;
-        let Some(unit) = Layer::prepare(tcp, now) else {
-            return Err(Step::None);
-        };
-        let iph = match self.ip_header(&unit.requested) {
-            Sending::Now(h) => h,
-            Sending::Later => {
-                Layer::want(&mut self.ip, now, &unit.requested);
-                Layer::deferred(tcp, now);
-                return Err(Step::None);
-            }
-            Sending::Never(why) => {
-                if matches!(why, fictionet_interface_datagrams::SendRefusal::TooLarge) {
-                    tcp.too_large_chosen(now, self.path_mtu(&unit.requested.destination));
-                } else {
-                    Layer::unsent(tcp, now, why);
-                }
-                return Err(Step::Retry);
-            }
-        };
-        match Layer::header(&self.link, &iph.requested) {
-            Sending::Now(lh) => {
-                let hdr_len = lh.len + iph.len;
-                let total = hdr_len + unit.len;
-                Ok(Plan {
-                    link_len: lh.len,
-                    hdr_len,
-                    total,
-                    frame_len: total.max(lh.least),
-                    ip_request: Some(unit.requested),
-                    link_request: iph.requested,
-                })
-            }
-            Sending::Later => {
-                Layer::want(&mut self.link, now, &iph.requested);
-                let was_row = tcp.prepared_is_row();
-                Layer::deferred(tcp, now);
-                if matches!(self.link.medium, LinkMedium::Ip) {
-                    Err(Step::None)
-                } else if was_row | (self.link.owed_len > 0) {
-                    Err(Step::DrainLink)
-                } else {
-                    Err(Step::None)
-                }
-            }
-            Sending::Never(why) => {
-                Layer::unsent(tcp, now, why);
-                Err(Step::Retry)
-            }
-        }
-    }
-
-    fn emit_tcp(&mut self, tcp: &mut Tcp<Streams>, plan: &Plan, out: &mut [u8]) {
-        let now = self.last_now;
-        Layer::emit(tcp, now, &mut out[plan.hdr_len..plan.total]);
-        Layer::wrap(
-            &mut self.ip,
-            now,
-            plan.ip_request.as_ref().unwrap(),
-            &mut out[plan.link_len..plan.total],
-        );
-        Layer::wrap(
-            &mut self.link,
-            now,
-            &plan.link_request,
-            &mut out[..plan.total],
-        );
-        out[plan.total..plan.frame_len].fill(0);
-    }
-
-    fn udp_unsent(
-        udp: &mut Udp<Datagrams>,
-        now: u64,
-        why: fictionet_interface_datagrams::SendRefusal,
-    ) {
-        Layer::unsent(udp, now, why);
-        while udp.send_error.is_some() {
-            let _ = Takes::pull(udp, now);
-        }
-    }
-
-    fn prepare_udp_unit(
-        &mut self,
-        udp: &mut Udp<Datagrams>,
-        unit: fictionet_core::layer::Header<fictionet_layer_ip::Send>,
-    ) -> Result<Plan, Step> {
-        let now = self.last_now;
-        let iph = match self.ip_header(&unit.requested) {
-            Sending::Now(h) => h,
-            Sending::Later => {
-                Layer::want(&mut self.ip, now, &unit.requested);
-                Layer::deferred(udp, now);
-                return Err(Step::None);
-            }
-            Sending::Never(why) => {
-                Self::udp_unsent(udp, now, why);
-                return Err(Step::Retry);
-            }
-        };
-        match Layer::header(&self.link, &iph.requested) {
-            Sending::Now(lh) => {
-                let hdr_len = lh.len + iph.len;
-                let total = hdr_len + unit.len;
-                Ok(Plan {
-                    link_len: lh.len,
-                    hdr_len,
-                    total,
-                    frame_len: total.max(lh.least),
-                    ip_request: Some(unit.requested),
-                    link_request: iph.requested,
-                })
-            }
-            Sending::Later => {
-                Layer::want(&mut self.link, now, &iph.requested);
-                let was_chosen = udp.chosen != usize::MAX;
-                Layer::deferred(udp, now);
-                if matches!(self.link.medium, LinkMedium::Ip) {
-                    Err(Step::None)
-                } else if was_chosen | (self.link.owed_len > 0) {
-                    Err(Step::DrainLink)
-                } else {
-                    Err(Step::None)
-                }
-            }
-            Sending::Never(why) => {
-                Self::udp_unsent(udp, now, why);
-                Err(Step::Retry)
-            }
-        }
-    }
-
-    fn prepare_udp(&mut self, udp: &mut Udp<Datagrams>) -> Result<Plan, Step> {
-        let now = self.last_now;
-        match Layer::prepare(udp, now) {
-            Some(unit) => self.prepare_udp_unit(udp, unit),
-            None => {
-                // `prepare_udp_after_link_failure`: Ethernet only.
-                if matches!(self.link.medium, LinkMedium::Ip) || !self.link_failed {
-                    return Err(Step::None);
-                }
-                self.link_failed = false;
-                if udp.deferred_at == u64::MAX {
-                    return Err(Step::None);
-                }
-                Layer::unblocked(udp);
-                match Layer::prepare(udp, now) {
-                    Some(unit) => self.prepare_udp_unit(udp, unit),
-                    None => Err(Step::None),
-                }
-            }
-        }
-    }
-
-    fn emit_udp(&mut self, udp: &mut Udp<Datagrams>, plan: &Plan, out: &mut [u8]) {
-        let now = self.last_now;
-        Layer::emit(udp, now, &mut out[plan.hdr_len..plan.total]);
-        Layer::wrap(
-            &mut self.ip,
-            now,
-            plan.ip_request.as_ref().unwrap(),
-            &mut out[plan.link_len..plan.total],
-        );
-        Layer::wrap(
-            &mut self.link,
-            now,
-            &plan.link_request,
-            &mut out[..plan.total],
-        );
-        out[plan.total..plan.frame_len].fill(0);
-    }
-
-    // -- reads -----------------------------------------------------------
-
-    fn ip_head_waits_on_link(&self) -> bool {
-        let Some(head) = self.ip.host.icmp.front() else {
-            return false;
-        };
-        if Layer::wake(&self.link) == u64::MAX {
-            return false;
-        }
-        match Layer::header(&self.link, &head.requested) {
-            Sending::Later => self.link.resolving(head.requested.next_hop),
-            Sending::Now(_) | Sending::Never(_) => false,
-        }
-    }
-
-    fn lower_wake(&self) -> u64 {
-        let a = Layer::wake(&self.link);
-        let mut b = Layer::wake(&self.ip);
-        if (b == 0) && self.ip_head_waits_on_link() {
-            b = self
-                .ip
-                .host
-                .want_wake
-                .min(self.ip.reasm.wake())
-                .min(self.ip.host.identification_wake());
-        }
-        a.min(b)
-    }
+    panic!("the glue's egress never ended");
 }
 
 /// `Stack::is_complete_short_eth`: a whole Ethernet II frame shorter than
@@ -947,12 +513,9 @@ struct Reads {
     reassembly_timeout_ms: u64,
     any_ip: bool,
     receive_limit: usize,
-    link_failed: bool,
     has_link_owed: bool,
     needs_link_drain: bool,
     needs_ip_drain: bool,
-    has_ip_owed: bool,
-    ip_head_waits_on_link: bool,
     lower_wake: u64,
     next_poll_ms: Option<u64>,
     poll_delay_ms: Option<u64>,
@@ -978,9 +541,6 @@ fn destinations() -> [Address; 5] {
         Address::v6(0x2001_0db8 << 96 | 9),
     ]
 }
-
-type IpLayer = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
-type Join = Chain<Link<LinkArrays>, Chain<IpLayer, Pair<Tcp<Streams>, Udp<Datagrams>>>>;
 
 fn transport_reads(tcp: &Tcp<Streams>, udp: &Udp<Datagrams>, r: &mut Reads) {
     r.tcp_wake = Layer::wake(tcp);
@@ -1010,7 +570,6 @@ fn layer_only(mut r: Reads) -> Reads {
     r.sources = (0, 0);
     r.addresses = Addresses::NONE;
     r.sizes = (0, 0);
-    r.link_failed = false;
     r.next_poll_ms = None;
     r.poll_delay_ms = None;
     r
@@ -1028,12 +587,9 @@ fn glue_reads(s: &Stack, up: &Up, raw: u64) -> Reads {
         reassembly_timeout_ms: s.reassembly_timeout_ms(),
         any_ip: s.any_ip(),
         receive_limit: s.receive_limit(),
-        link_failed: false,
         has_link_owed: s.has_link_owed(),
         needs_link_drain: s.needs_link_drain(),
         needs_ip_drain: s.needs_ip_drain(),
-        has_ip_owed: s.has_ip_owed(),
-        ip_head_waits_on_link: s.ip_head_waits_on_link(),
         lower_wake: s.lower_wake(),
         next_poll_ms: None,
         poll_delay_ms: None,
@@ -1069,35 +625,13 @@ fn join_path_mtu(ip: &IpLayer, now: u64, destination: &Address) -> u32 {
     }
 }
 
-fn join_head_waits_on_link(link: &Link<LinkArrays>, ip: &IpLayer) -> bool {
-    let Some(head) = ip.host.icmp.front() else {
-        return false;
-    };
-    if Layer::wake(link) == u64::MAX {
-        return false;
-    }
-    match Layer::header(link, &head.requested) {
-        Sending::Later => link.resolving(head.requested.next_hop),
-        Sending::Now(_) | Sending::Never(_) => false,
-    }
-}
-
 fn join_lower_wake(link: &Link<LinkArrays>, ip: &IpLayer) -> u64 {
-    let a = Layer::wake(link);
-    let mut b = Layer::wake(ip);
-    if (b == 0) && join_head_waits_on_link(link, ip) {
-        b = ip
-            .host
-            .want_wake
-            .min(ip.reasm.wake())
-            .min(ip.host.identification_wake());
-    }
-    a.min(b)
+    Layer::wake(link).min(Layer::wake(ip))
 }
 
 fn join_reads(j: &Join, now: u64) -> Reads {
-    let link = &j.lower;
-    let ip = &j.upper.lower;
+    let link = &j.lower.lower;
+    let ip = &j.lower.upper;
     let host = &ip.host;
     let link_due = link.due.min(link.arp_due);
     let mut r = Reads {
@@ -1117,13 +651,13 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         reassembly_timeout_ms: host.config.reassembly_timeout_ms,
         any_ip: host.config.any_ip,
         receive_limit: link.receive_limit(),
-        link_failed: false,
         has_link_owed: link.owed_len > 0,
         needs_link_drain: (link.owed_len > 0) | (now >= link_due),
         needs_ip_drain: host.identification_retry_due(now)
-            || ((host.icmp.len > 0) | (ip.reasm.wake() <= now) | (host.want_wake <= now)),
-        has_ip_owed: (host.icmp.len > 0) && !join_head_waits_on_link(link, ip),
-        ip_head_waits_on_link: join_head_waits_on_link(link, ip),
+            || ((host.icmp.len > 0)
+                | (ip.reasm.wake() <= now)
+                | (host.want_wake <= now)
+                | ((host.routes4_len | host.routes6_len) != 0)),
         lower_wake: join_lower_wake(link, ip),
         next_poll_ms: None,
         poll_delay_ms: None,
@@ -1151,7 +685,7 @@ fn join_reads(j: &Join, now: u64) -> Reads {
         udp_chosen: 0,
         udp_deferred_at: 0,
     };
-    transport_reads(&j.upper.upper.first, &j.upper.upper.second, &mut r);
+    transport_reads(&j.upper.first, &j.upper.second, &mut r);
     r
 }
 
@@ -1192,7 +726,6 @@ struct Twin {
     join: Join,
     jnow: u64,
     ethernet: bool,
-    clock_calls: bool,
     raw: u64,
     counts: Counts,
     tag: String,
@@ -1205,25 +738,31 @@ impl Twin {
         mtu: usize,
         ipv6: bool,
         start: u64,
-        clock_calls: bool,
     ) -> Self {
         let mut glue = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
-        let mut layers = Layers::new(medium, mac(last), mtu, sources(last), start);
+        let (mut link, mut ip) = join_lower(medium, mac(last), mtu, sources(last), start);
         let (a4, a6, n6) = addresses(last, ipv6);
         assert!(glue.configure(&a4, 1, &a6, n6, &routing()));
-        assert!(layers.configure(&a4, 1, &a6, n6, &routing()));
-        let jnow = layers.last_now;
-        let Layers { link, ip, .. } = layers;
+        assert!(configure_layers(
+            &mut link,
+            &mut ip,
+            start,
+            &a4,
+            1,
+            &a6,
+            n6,
+            &routing()
+        ));
+        let jnow = start;
+        let mut join_tcp = tcp(last);
+        join_tcp.set_device_mtu(mtu as u32);
         let join = Chain::new(
-            link,
-            Chain::new(
-                ip,
-                Pair::new(
-                    tcp(last),
-                    fictionet_layer_tcp::PROTOCOL,
-                    udp(last, mtu),
-                    fictionet_layer_udp::PROTOCOL,
-                ),
+            Chain::new(link, ip),
+            Pair::new(
+                join_tcp,
+                fictionet_layer_tcp::PROTOCOL,
+                udp(last, mtu),
+                fictionet_layer_udp::PROTOCOL,
             ),
         );
         let twin = Self {
@@ -1232,7 +771,6 @@ impl Twin {
             join,
             jnow,
             ethernet: matches!(medium, LinkMedium::Ethernet),
-            clock_calls,
             raw: start,
             counts: Counts::default(),
             tag: String::new(),
@@ -1281,16 +819,7 @@ impl Twin {
         let a = self.glue.advance_clock(raw);
         self.jnow = self.jnow.max(raw);
         assert_eq!(a, self.jnow);
-        if self.clock_calls {
-            self.join.upper.lower.host.path_mtu_clock(self.jnow);
-        }
-        if self.ethernet {
-            self.glue.advance_link_now();
-            if self.clock_calls {
-                self.join.lower.advance(self.jnow);
-            }
-        }
-        self.count("advance_clock/advance_link_now");
+        self.count("advance_clock");
     }
 
     /// The join's `pull` until it answers `Nothing`.
@@ -1306,10 +835,9 @@ impl Twin {
     }
 
     fn maintenance(&mut self) {
-        self.glue.poll_maintenance_now();
-        let _ = self.glue.sync6();
+        self.glue.poll_maintenance_now(&mut self.glue_up);
         self.join_pulls();
-        self.count("poll_maintenance_now+sync6 / pull*");
+        self.count("poll_maintenance_now / pull*");
     }
 
     fn deliver(&mut self, frame: &[u8], entrance: u8) {
@@ -1350,75 +878,7 @@ impl Twin {
 
     /// The glue's egress loop, as `net` runs it.
     fn glue_egress(&mut self) -> Vec<Vec<u8>> {
-        let mut out = Vec::new();
-        let s = &mut self.glue;
-        let up = &mut self.glue_up;
-        for _ in 0..64 {
-            let mut busy = false;
-            while let Some(plan) = s.prepare_link() {
-                let mut frame = vec![0xa5; plan.frame_len];
-                s.emit_link(&plan, &mut frame);
-                out.push(frame);
-                busy = true;
-            }
-            match s.prepare_ip() {
-                Some(IpStep::Emit(plan)) => {
-                    let mut frame = vec![0xa5; plan.frame_len];
-                    s.emit_ip(&plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
-                }
-                Some(IpStep::DrainLink) => busy = true,
-                None => {}
-            }
-            if self.ethernet {
-                match s.prepare_tcp_eth(&mut up.tcp) {
-                    TcpEthStep::Emit(plan) => {
-                        let mut frame = vec![0xa5; plan.frame_len];
-                        s.emit_tcp_eth(&mut up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpEthStep::Retry | TcpEthStep::DrainLink => busy = true,
-                    TcpEthStep::None => {}
-                }
-                match s.prepare_udp_eth(&mut up.udp) {
-                    UdpEthStep::Emit(plan) => {
-                        let mut frame = vec![0xa5; plan.frame_len];
-                        s.emit_udp_eth(&mut up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpEthStep::Retry | UdpEthStep::DrainLink => busy = true,
-                    UdpEthStep::None => {}
-                }
-            } else {
-                match s.prepare_tcp_ip(&mut up.tcp) {
-                    TcpIpStep::Emit(plan) => {
-                        let mut frame = vec![0xa5; plan.total];
-                        s.emit_tcp_ip(&mut up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpIpStep::Retry => busy = true,
-                    TcpIpStep::None => {}
-                }
-                match s.prepare_udp_ip(&mut up.udp) {
-                    UdpIpStep::Emit(plan) => {
-                        let mut frame = vec![0xa5; plan.total];
-                        s.emit_udp_ip(&mut up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpIpStep::Retry => busy = true,
-                    UdpIpStep::None => {}
-                }
-            }
-            if !busy {
-                break;
-            }
-        }
-        out
+        glue_egress(&mut self.glue, &mut self.glue_up, self.ethernet, 0xa5)
     }
 
     /// The join's `prepare`, then `emit` on a buffer of the length it
@@ -1503,7 +963,7 @@ impl Twin {
         let now = self.glue.last_now();
         assert_eq!(now, self.jnow);
         let a = call(&mut self.glue_up.tcp, &mut self.glue_up.udp, now);
-        let pair = &mut self.join.upper.upper;
+        let pair = &mut self.join.upper;
         let b = call(&mut pair.first, &mut pair.second, now);
         if a != b {
             panic!(
@@ -1566,79 +1026,9 @@ impl Peer {
     }
 
     fn poll(&mut self, raw: u64) -> Vec<Vec<u8>> {
-        let mut out = Vec::new();
         self.stack.advance_clock(raw);
-        if self.ethernet {
-            self.stack.advance_link_now();
-        }
-        self.stack.poll_maintenance_now();
-        let _ = self.stack.sync6();
-        for _ in 0..64 {
-            let mut busy = false;
-            while let Some(plan) = self.stack.prepare_link() {
-                let mut frame = vec![0; plan.frame_len];
-                self.stack.emit_link(&plan, &mut frame);
-                out.push(frame);
-                busy = true;
-            }
-            match self.stack.prepare_ip() {
-                Some(IpStep::Emit(plan)) => {
-                    let mut frame = vec![0; plan.frame_len];
-                    self.stack.emit_ip(&plan, &mut frame);
-                    out.push(frame);
-                    busy = true;
-                }
-                Some(IpStep::DrainLink) => busy = true,
-                None => {}
-            }
-            if self.ethernet {
-                match self.stack.prepare_tcp_eth(&mut self.up.tcp) {
-                    TcpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_tcp_eth(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpEthStep::Retry | TcpEthStep::DrainLink => busy = true,
-                    TcpEthStep::None => {}
-                }
-                match self.stack.prepare_udp_eth(&mut self.up.udp) {
-                    UdpEthStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.frame_len];
-                        self.stack.emit_udp_eth(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpEthStep::Retry | UdpEthStep::DrainLink => busy = true,
-                    UdpEthStep::None => {}
-                }
-            } else {
-                match self.stack.prepare_tcp_ip(&mut self.up.tcp) {
-                    TcpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_tcp_ip(&mut self.up.tcp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    TcpIpStep::Retry => busy = true,
-                    TcpIpStep::None => {}
-                }
-                match self.stack.prepare_udp_ip(&mut self.up.udp) {
-                    UdpIpStep::Emit(plan) => {
-                        let mut frame = vec![0; plan.total];
-                        self.stack.emit_udp_ip(&mut self.up.udp, &plan, &mut frame);
-                        out.push(frame);
-                        busy = true;
-                    }
-                    UdpIpStep::Retry => busy = true,
-                    UdpIpStep::None => {}
-                }
-            }
-            if !busy {
-                break;
-            }
-        }
-        out
+        self.stack.poll_maintenance_now(&mut self.up);
+        glue_egress(&mut self.stack, &mut self.up, self.ethernet, 0)
     }
 
     fn deliver(&mut self, frame: &[u8]) {
@@ -1681,8 +1071,6 @@ struct Shape {
     /// Whether the peer is unplugged for a stretch (address resolution
     /// fails and TCP gives up on the peer).
     unplug: bool,
-    /// Whether the join's layers get the glue's clock calls too.
-    clock_calls: bool,
 }
 
 struct World {
@@ -1738,7 +1126,6 @@ impl World {
             shape.mtu,
             shape.ipv6,
             start,
-            shape.clock_calls,
         );
         a.tag = format!("{shape:?} seed {seed}");
         Self {
@@ -2185,13 +1572,13 @@ impl World {
 
 /// Runs `seeds` worlds of `shape`; each runs until its first difference.
 /// Prints every difference found, grouped by its first line.
-fn run_case(shape: Shape, seeds: u64, steps: usize) -> (u64, Counts) {
+fn run_case(shape: Shape, first: u64, seeds: u64, steps: usize) -> (u64, Counts) {
     let mut total = Counts::default();
     let mut differ = 0u64;
     let mut kinds: std::collections::BTreeMap<String, (u64, String)> = Default::default();
     let hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
-    for seed in 0..seeds {
+    for seed in first..first + seeds {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut w = World::new(shape, seed);
             w.run(steps);
@@ -2229,7 +1616,10 @@ fn run_case(shape: Shape, seeds: u64, steps: usize) -> (u64, Counts) {
         }
     }
     std::panic::set_hook(hook);
-    println!("== {shape:?}: {seeds} seeds x {steps} steps: {differ} differ");
+    println!(
+        "== {shape:?}: seeds {first}..{} x {steps} steps: {differ} differ",
+        first + seeds
+    );
     for (k, (n, example)) in &kinds {
         println!("-- {n} seeds first differ at: {k}\n   example: {example}\n");
     }
@@ -2239,15 +1629,7 @@ fn run_case(shape: Shape, seeds: u64, steps: usize) -> (u64, Counts) {
     (differ, total)
 }
 
-fn shape(
-    medium: LinkMedium,
-    mtu: usize,
-    ipv6: bool,
-    drop: u64,
-    cut: u64,
-    unplug: bool,
-    clock_calls: bool,
-) -> Shape {
+fn shape(medium: LinkMedium, mtu: usize, ipv6: bool, drop: u64, cut: u64, unplug: bool) -> Shape {
     Shape {
         medium,
         mtu,
@@ -2255,28 +1637,45 @@ fn shape(
         drop,
         cut,
         unplug,
-        clock_calls,
     }
 }
 
-/// Every shape `driven.rs` runs, with and without the clock calls given
-/// to the join. The test fails when any seed differs.
+/// The shapes `driven.rs` runs, with the seeds and steps of each.
+const SHAPES: [(LinkMedium, usize, bool, u64, u64, bool, u64, usize); 6] = [
+    (LinkMedium::Ip, 1500, true, 5, 3, false, 48, 400),
+    (LinkMedium::Ip, 1000, true, 5, 3, false, 12, 200),
+    (LinkMedium::Ethernet, 1500, true, 5, 10, false, 48, 400),
+    (LinkMedium::Ethernet, 1500, false, 5, 10, false, 12, 200),
+    (LinkMedium::Ethernet, 1500, true, 0, 0, true, 16, 360),
+    (LinkMedium::Ip, 1500, true, 0, 0, true, 8, 360),
+];
+
+/// Every shape `driven.rs` runs. The test fails when any seed differs.
 #[test]
 fn glue_against_the_join() {
     let mut differ = 0;
-    for clock_calls in [false, true] {
-        for (medium, mtu, ipv6, drop, cut, unplug, seeds, steps) in [
-            (LinkMedium::Ip, 1500, true, 5, 3, false, 48, 400),
-            (LinkMedium::Ip, 1000, true, 5, 3, false, 12, 200),
-            (LinkMedium::Ethernet, 1500, true, 5, 10, false, 48, 400),
-            (LinkMedium::Ethernet, 1500, false, 5, 10, false, 12, 200),
-            (LinkMedium::Ethernet, 1500, true, 0, 0, true, 16, 360),
-            (LinkMedium::Ip, 1500, true, 0, 0, true, 8, 360),
-        ] {
-            let s = shape(medium, mtu, ipv6, drop, cut, unplug, clock_calls);
-            differ += run_case(s, seeds, steps).0;
-        }
+    let mut worlds = 0;
+    for (medium, mtu, ipv6, drop, cut, unplug, seeds, steps) in SHAPES {
+        let s = shape(medium, mtu, ipv6, drop, cut, unplug);
+        differ += run_case(s, 0, seeds, steps).0;
+        worlds += seeds;
     }
+    println!("== {worlds} worlds, {differ} differ");
+    assert_eq!(differ, 0, "seeds where the glue and the join differ");
+}
+
+/// The same shapes on seeds none of the runs above uses: twenty times as
+/// many, each run twice as long.
+#[test]
+fn glue_against_the_join_more_seeds() {
+    let mut differ = 0;
+    let mut worlds = 0;
+    for (medium, mtu, ipv6, drop, cut, unplug, seeds, steps) in SHAPES {
+        let s = shape(medium, mtu, ipv6, drop, cut, unplug);
+        differ += run_case(s, 1000, 20 * seeds, 2 * steps).0;
+        worlds += 20 * seeds;
+    }
+    println!("== {worlds} worlds, {differ} differ");
     assert_eq!(differ, 0, "seeds where the glue and the join differ");
 }
 
@@ -2285,7 +1684,7 @@ fn glue_against_the_join() {
 // no join call does.
 
 fn quiet(medium: LinkMedium, mtu: usize, ipv6: bool) -> World {
-    let mut w = World::new(shape(medium, mtu, ipv6, 0, 0, false, true), 0);
+    let mut w = World::new(shape(medium, mtu, ipv6, 0, 0, false), 0);
     w.listen_b();
     w.settle(10);
     w
@@ -2431,7 +1830,7 @@ fn case_ipv6_address_sync() {
     println!(
         "   ipv6_address_sync before the send: glue IP's first IPv6 address {:#x}; join IP's IPv6 address count {}",
         w.a.glue.sources().1,
-        w.a.join.upper.lower.host.v6_len
+        w.a.join.lower.upper.host.v6_len
     );
     udp_send(&mut w, Address::v6(v6(2)), 100);
     w.settle(5);

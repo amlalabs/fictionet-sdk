@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.LENGTH_MAX
+public import FictionetLayerIp.Groups.held6_loop
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
 public import FictionetLayerIp.Groups.Config
@@ -229,8 +230,12 @@ def Ip.build
               let (ip4, ok4) ←
                 Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
               if ok4
-              then let ip5 ← Ip.configured memoryMemoryInst ip4
-                   ok (some ip5)
+              then
+                let c ← held6 addrs6 ip4.host.config.gateway6
+                let ip5 ←
+                  Ip.configured memoryMemoryInst
+                    { ip4 with host := { ip4.host with six := c } }
+                ok (some ip5)
               else ok none
           else ok none
       else ok none

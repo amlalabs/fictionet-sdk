@@ -12,6 +12,7 @@ public import FictionetLayerIp.Groups.icmp_Icmp_place
 public import FictionetLayerIp.Groups.icmp_Icmp_move_message_loop
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Tuple
+public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask6
 public import FictionetLayerIp.Groups.Acquiring
@@ -243,9 +244,9 @@ def Host.revalidate_owed6_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (now : Std.U64) (kept : Std.Usize)
-  (index : Std.Usize) :
+  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (now : Std.U64) (kept : Std.Usize) (index : Std.Usize) :
   Result (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
   := do
@@ -294,6 +295,7 @@ def Host.revalidate_owed6_loop
           ident4 := i15,
           ident4_wake := i16,
           link_mtu6 := i17,
+          six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
           address_limits := p3,
@@ -304,7 +306,7 @@ def Host.revalidate_owed6_loop
       let index1 ← index + 1#usize
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1
         i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15
-        i16 i17 a2 t6 p3 p4 now kept index1
+        i16 i17 c1 a2 t6 p3 p4 now kept index1
     | some hop1 =>
       let «to» ← icmp.Icmp.place memoryMemoryInst i2 kept
       let i18 ←
@@ -321,7 +323,7 @@ def Host.revalidate_owed6_loop
       let t7 := as_mut_back s2
       Host.revalidate_owed6_loop memoryMemoryInst c t i t1 i1 p t2 l l1
         { i18 with queue := t7 } p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12
-        i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 a2 t6 p3 p4 now kept1 index1
+        i13 i14 a a1 t5 p2 b1 b2 i15 i16 i17 c1 a2 t6 p3 p4 now kept1 index1
   else ok (i2.queue, i2.bytes, i2.count, i2.size, i2.start, kept)
 partial_fixpoint
 
@@ -353,7 +355,7 @@ def Host.revalidate_owed6
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6
+      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6 self.six
       self.acquiring4 self.pmtu4 self.address_limits self.route_limits now1
       0#usize 0#usize
   ok

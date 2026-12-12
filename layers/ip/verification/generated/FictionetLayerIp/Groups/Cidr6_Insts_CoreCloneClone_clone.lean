@@ -35,11 +35,4 @@ def Cidr6.Insts.CoreCloneClone : core.clone.Clone Cidr6 := {
   clone := Cidr6.Insts.CoreCloneClone.clone
 }
 
-/-- Trait implementation: [fictionet_layer_ip::{impl core::marker::Copy for fictionet_layer_ip::Cidr6}]
-    Source: 'layers/ip/src/lib.rs' -/
-@[reducible]
-def Cidr6.Insts.CoreMarkerCopy : core.marker.Copy Cidr6 := {
-  cloneInst := Cidr6.Insts.CoreCloneClone
-}
-
 end fictionet_layer_ip

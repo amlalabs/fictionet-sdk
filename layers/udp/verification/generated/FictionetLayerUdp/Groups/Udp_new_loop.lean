@@ -136,7 +136,8 @@ def Udp.new
                   ephemeral_key := host.ephemeral_key,
                   ephemeral_binds := 0#u64,
                   deferred_at := core.num.U64.MAX,
-                  bootstrap := bm
+                  bootstrap := bm,
+                  too_big := none
                 })
             else ok none
 

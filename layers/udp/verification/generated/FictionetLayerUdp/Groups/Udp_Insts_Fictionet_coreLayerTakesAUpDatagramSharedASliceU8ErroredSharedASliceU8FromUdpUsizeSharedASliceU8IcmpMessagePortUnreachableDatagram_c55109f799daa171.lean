@@ -66,8 +66,7 @@ def
     | fictionet_interface_datagrams.Upward.Transport _ d =>
       Udp.take memoryMemoryInst self d
     | fictionet_interface_datagrams.Upward.Error _ e =>
-      let a ← Udp.report memoryMemoryInst self e
-      ok (a, self)
+      Udp.report_taken memoryMemoryInst self e
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     ok (fictionet_core.layer.Arrival.Done, self)
 

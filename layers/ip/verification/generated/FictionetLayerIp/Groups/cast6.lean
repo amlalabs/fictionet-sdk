@@ -20,6 +20,8 @@ public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.v6_MTU_MIN
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.Ip_address6_loop0
+public import FictionetLayerIp.Groups.Ip_router6
 public import FictionetLayerIp.Groups.Ip_unreachable
 public import FictionetLayerIp.Groups.reasm_Reassembly_release
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
@@ -97,14 +99,17 @@ def
       v6.arrive memoryMemoryInst { self with host := h } now1 lc bytes
     | fictionet_interface_packets.IpInput.Failure _ =>
       ok (fictionet_core.layer.Arrival.Done, self)
-  | fictionet_interface_packets.ToIp.Address _ =>
-    ok (fictionet_core.layer.Arrival.Done, self)
+  | fictionet_interface_packets.ToIp.Address report =>
+    let self1 ← Ip.address6 memoryMemoryInst self now1 report
+    ok (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_packets.ToIp.Unreachable au =>
     let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
     ok (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_packets.ToIp.Parameters l =>
     let h ← Host.link_parameters memoryMemoryInst self.host l
-    ok (fictionet_core.layer.Arrival.Done, { self with host := h })
+    let self1 ←
+      Ip.router6 memoryMemoryInst { self with host := h } now1 l.router
+    ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Takes<'a, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_packets::Taken, fictionet_core::layer::PairRefusal<fictionet_interface_datagrams::Up<fictionet_interface_datagrams::Datagram<&'a [u8]>, fictionet_interface_datagrams::Errored<&'a [u8]>>, fictionet_interface_datagrams::PortUnreachable<fictionet_interface_datagrams::Datagram<&'a [u8]>>>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal, core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/

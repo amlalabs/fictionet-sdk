@@ -25,10 +25,13 @@ pub use memory::{
 
 use fictionet_core::Address;
 use fictionet_core::layer::Rows;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, Learns, NoUnit, Pulled, Sending, Takes,
+};
 use fictionet_interface_datagrams::{
     Control, Datagram, DfMode, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query,
-    Reply, SendRefusal, SendResult, Specific, TransportError, Up, Upward, length,
+    Reply, SendRefusal, SendResult, Specific, TooBig, TransportError, Up, Upward, length,
+    too_big_of,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, Delivered, FromUdp, Held, IpAddrs,
@@ -866,6 +869,10 @@ pub struct Udp<M: Memory> {
     pub deferred_at: u64,
     /// The bootstrap permission captured when this layer was built.
     pub bootstrap: BootstrapMode<M>,
+    /// The path the ICMP error UDP last took reports too small: a
+    /// Fragmentation Needed or Packet Too Big about a datagram one of its
+    /// sockets sent ([`Learns`]), until the layer below is told.
+    pub too_big: Option<TooBig>,
 }
 
 impl<M: Memory> Udp<M> {
@@ -922,6 +929,7 @@ impl<M: Memory> Udp<M> {
             ephemeral_binds: 0,
             deferred_at: u64::MAX,
             bootstrap: BootstrapMode::configured(),
+            too_big: None,
         })
     }
 }
@@ -1369,6 +1377,25 @@ const fn fits_family(remote: &Address, len: usize, size4_max: usize, size6_max: 
     }
 }
 
+/// The most a datagram to `remote` carries whole, IP header included:
+/// `MMS_S` of its family and the header (RFC 1122 section 3.3.3).
+const fn family_mtu(remote: &Address, size4_max: usize, size6_max: usize) -> u32 {
+    let total = match *remote {
+        Address::V4(_) => size4_max.saturating_add(20),
+        Address::V6(_) => size6_max.saturating_add(40),
+    };
+    if total > u32::MAX as usize {
+        u32::MAX
+    } else {
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "checked against u32::MAX above"
+        )]
+        let mtu = total as u32;
+        mtu
+    }
+}
+
 /// Whether two addresses have the same IP version.
 const fn same_family(a: &Address, b: &Address) -> bool {
     matches!(
@@ -1666,6 +1693,23 @@ impl<M: Memory> Udp<M> {
             port: s.receive_port(),
             e: error,
         })
+    }
+
+    /// An ICMP error from IP ([`Udp::report`]): one about a datagram a
+    /// socket sent that reports its path too small is also what IP must
+    /// be told ([`Learns`]).
+    #[cold]
+    #[inline(never)]
+    fn report_taken<'a>(
+        &mut self,
+        e: Errored<&'a [u8]>,
+    ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
+        let answer = self.report(e);
+        if let Arrival::Up(FromUdp::Icmp { e: taken, .. }) = &answer {
+            let v6 = matches!(taken.control.source, Address::V6(_));
+            self.too_big = too_big_of(taken.message, v6, taken.original_header);
+        }
+        answer
     }
 
     /// The socket that sent a datagram from `source`, port `port`, to
@@ -1974,8 +2018,9 @@ impl<M: Memory> Udp<M> {
             if let Some(m) = self.first(at)
                 && !fits_family(&m.remote, m.len, self.size4_max, self.size6_max)
             {
+                let mtu = family_mtu(&m.remote, self.size4_max, self.size6_max);
                 self.refuse(at);
-                self.send_error = Some(SendRefusal::TooLarge);
+                self.send_error = Some(SendRefusal::TooLarge(mtu));
                 self.send_error_at = UNFIT;
                 return;
             }
@@ -2576,7 +2621,7 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => self.take(d),
-            Up::Upward(Upward::Error { e, .. }) => self.report(e),
+            Up::Upward(Upward::Error { e, .. }) => self.report_taken(e),
             Up::ProbeDue { .. } => Arrival::Done,
         }
     }
@@ -2636,6 +2681,20 @@ impl<'a, M: Memory> Takes<'a> for Udp<M> {
             },
             None => Pulled::Nothing,
         }
+    }
+}
+
+/// A Fragmentation Needed or Packet Too Big about a datagram one of UDP's
+/// sockets sent: the path IP must lower (RFC 1191 section 3, RFC 8201
+/// section 4). Asking clears it.
+impl<M: Memory> Learns for Udp<M> {
+    type Lesson = TooBig;
+
+    #[inline]
+    fn learned(&mut self) -> Option<TooBig> {
+        let too_big = self.too_big;
+        self.too_big = None;
+        too_big
     }
 }
 

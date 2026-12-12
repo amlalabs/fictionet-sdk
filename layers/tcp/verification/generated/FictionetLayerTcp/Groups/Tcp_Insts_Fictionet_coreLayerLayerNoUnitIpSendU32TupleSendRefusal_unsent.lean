@@ -30,9 +30,17 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal) :
+  (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  Tcp.unsent_chosen memoryMemoryInst self now
+  match why with
+  | fictionet_interface_datagrams.SendRefusal.Arguments =>
+    Tcp.unsent_chosen memoryMemoryInst self now
+  | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+    Tcp.unsent_chosen memoryMemoryInst self now
+  | fictionet_interface_datagrams.SendRefusal.TooLarge mtu =>
+    Tcp.too_large_chosen memoryMemoryInst self now mtu
+  | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+    Tcp.unsent_chosen memoryMemoryInst self now
 
 end fictionet_layer_tcp

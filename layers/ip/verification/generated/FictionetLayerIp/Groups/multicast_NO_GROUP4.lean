@@ -8,12 +8,13 @@ public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.NO_CONFIGURED6
 public import FictionetLayerIp.Groups.PathMtu4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU4
 public import FictionetLayerIp.Groups.Pmtu6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.NO_PMTU6
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
-public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_NO_ROUTE6
@@ -80,6 +81,7 @@ def Host.new
   let a := Array.repeat 8#usize multicast.NO_GROUP4
   let a1 := Array.repeat 8#usize multicast.NO_GROUP6
   let i2 ← id4.Identifications.new
+  let c ← configured6_of config.gateway6
   let (s2, as_mut_back) ←
     memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4
   let s3 ← core.slice.Slice.fill Cidr4.Insts.CoreCloneClone s2 NO_CIDR4
@@ -146,6 +148,7 @@ def Host.new
       ident4 := i2,
       ident4_wake := 0#u64,
       link_mtu6 := 0#u32,
+      six := c,
       acquiring4 := Acquiring.No,
       pmtu4 := pmtu41,
       address_limits := (core.num.Usize.MAX, core.num.Usize.MAX),

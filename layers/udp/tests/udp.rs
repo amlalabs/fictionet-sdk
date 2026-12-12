@@ -1350,13 +1350,13 @@ fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors(
     ));
     let h = u.prepare(0).expect("queued send");
     assert!(matches!(h.requested.df_mode, DfMode::Do));
-    u.unsent(0, SendRefusal::TooLarge);
+    u.unsent(0, SendRefusal::TooLarge(1280));
     assert!(u.prepare(0).is_none(), "waits for pull");
     assert!(matches!(
         u.pull(0),
         Pulled::Up(FromUdp::IpResult {
             handle: Some(0),
-            result: SendResult::Refused(SendRefusal::TooLarge)
+            result: SendResult::Refused(SendRefusal::TooLarge(1280))
         })
     ));
     assert!(matches!(u.pull(0), Pulled::Nothing));

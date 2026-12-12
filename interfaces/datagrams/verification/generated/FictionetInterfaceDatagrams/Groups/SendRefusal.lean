@@ -25,7 +25,7 @@ namespace fictionet_interface_datagrams
 inductive SendRefusal where
 | Arguments : SendRefusal
 | NoRoute : SendRefusal
-| TooLarge : SendRefusal
+| TooLarge : Std.U32 → SendRefusal
 | LocalNetwork : SendRefusal
 
 /-- [fictionet_interface_datagrams::{impl core::clone::Clone for fictionet_interface_datagrams::SendRefusal}::clone]:
@@ -63,7 +63,20 @@ def SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
   (self : SendRefusal) (other : SendRefusal) : Result Bool := do
   let self1 := read_discriminant self
   let other1 := read_discriminant other
-  ok (self1 = other1)
+  if self1 = other1
+  then
+    match self with
+    | SendRefusal.Arguments => ok true
+    | SendRefusal.NoRoute => ok true
+    | SendRefusal.TooLarge __self_0 =>
+      match other with
+      | SendRefusal.Arguments => ok true
+      | SendRefusal.NoRoute => ok true
+      | SendRefusal.TooLarge __arg1_0 =>
+        lift (core.cmp.impls.PartialEqU32.eq __self_0 __arg1_0)
+      | SendRefusal.LocalNetwork => ok true
+    | SendRefusal.LocalNetwork => ok true
+  else ok false
 
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::PartialEq<fictionet_interface_datagrams::SendRefusal> for fictionet_interface_datagrams::SendRefusal}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
@@ -73,13 +86,19 @@ def SendRefusal.Insts.CoreCmpPartialEqSendRefusal : core.cmp.PartialEq
   eq := SendRefusal.Insts.CoreCmpPartialEqSendRefusal.eq
 }
 
+/-- [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendRefusal}::assert_fields_are_eq]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def SendRefusal.Insts.CoreCmpEq.assert_fields_are_eq
+  (self : SendRefusal) : Result Unit := do
+  ok ()
+
 /-- Trait implementation: [fictionet_interface_datagrams::{impl core::cmp::Eq for fictionet_interface_datagrams::SendRefusal}]
     Source: 'interfaces/datagrams/src/lib.rs' -/
 @[reducible]
-impl_def SendRefusal.Insts.CoreCmpEq : core.cmp.Eq SendRefusal := {
+def SendRefusal.Insts.CoreCmpEq : core.cmp.Eq SendRefusal := {
   partialEqInst := SendRefusal.Insts.CoreCmpPartialEqSendRefusal
-  assert_fields_are_eq := core.cmp.Eq.assert_fields_are_eq.default
-    SendRefusal.Insts.CoreCmpEq
+  assert_fields_are_eq := SendRefusal.Insts.CoreCmpEq.assert_fields_are_eq
 }
 
 /-- [fictionet_interface_datagrams::SendResult]

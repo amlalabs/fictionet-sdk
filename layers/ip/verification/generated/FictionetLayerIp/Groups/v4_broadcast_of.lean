@@ -9,6 +9,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Tuple
 public import FictionetLayerIp.Groups.v4_HEADER
+public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
@@ -119,8 +120,9 @@ def v4.Host.addressed4_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (source : Std.U32) (destination : Std.U32)
+  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (source : Std.U32) (destination : Std.U32)
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   Result v4.Cast4
@@ -135,7 +137,7 @@ def v4.Host.addressed4_loop
       let at1 ← «at» + 1#usize
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16
-        i17 a2 t6 p3 p4 source destination link cast1 addresses at1
+        i17 c1 a2 t6 p3 p4 source destination link cast1 addresses at1
     else ok v4.Cast4.Not
   else
     let b3 ←
@@ -206,6 +208,7 @@ def v4.Host.addressed4_loop
                 ident4 := i15,
                 ident4_wake := i16,
                 link_mtu6 := i17,
+                six := c1,
                 acquiring4 := a2,
                 pmtu4 := t6,
                 address_limits := p3,
@@ -271,6 +274,7 @@ def v4.Host.addressed4_loop
                         ident4 := i15,
                         ident4_wake := i16,
                         link_mtu6 := i17,
+                        six := c1,
                         acquiring4 := a2,
                         pmtu4 := t6,
                         address_limits := p3,
@@ -339,6 +343,7 @@ def v4.Host.addressed4_loop
                       ident4 := i15,
                       ident4_wake := i16,
                       link_mtu6 := i17,
+                      six := c1,
                       acquiring4 := a2,
                       pmtu4 := t6,
                       address_limits := p3,
@@ -407,6 +412,7 @@ def v4.Host.addressed4_loop
                     ident4 := i15,
                     ident4_wake := i16,
                     link_mtu6 := i17,
+                    six := c1,
                     acquiring4 := a2,
                     pmtu4 := t6,
                     address_limits := p3,
@@ -460,7 +466,7 @@ def v4.Host.addressed4
       self.want_wake self.redirect4_src self.redirect4_dst self.redirect4_tos
       self.redirect4_set self.redirect4_gw self.groups4_len self.groups6_len
       self.groups4 self.groups6 self.pmtu6 self.path_mtu_entries self.has_pmtu4
-      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6
+      self.has_pmtu6 self.ident4 self.ident4_wake self.link_mtu6 self.six
       self.acquiring4 self.pmtu4 self.address_limits self.route_limits source
       destination link cast addresses 0#usize
 

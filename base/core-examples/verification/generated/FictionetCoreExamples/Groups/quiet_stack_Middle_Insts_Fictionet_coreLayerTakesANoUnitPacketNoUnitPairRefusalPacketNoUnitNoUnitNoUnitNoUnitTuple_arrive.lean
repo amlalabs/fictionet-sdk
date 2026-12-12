@@ -3,8 +3,15 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_NoUnit
+public import FictionetCore.Groups.layer_PairRefusal
 public import FictionetCoreExamples.Groups.quiet_stack_Packet
 public import FictionetCoreExamples.Groups.quiet_stack_Middle
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_header
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerHoldsTuple_release
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_pull
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_held_refused
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_held
+public import FictionetCoreExamples.Groups.quiet_stack_Middle_Insts_Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple_refused
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,5 +41,30 @@ def
   := do
   let i ← lift (core.num.U64.saturating_add self.taken 1#u64)
   ok (fictionet_core.layer.Arrival.Done, { taken := i })
+
+/-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Takes<'a, fictionet_core::layer::NoUnit, fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit, fictionet_core::layer::PairRefusal<fictionet_core_examples::quiet_stack::Packet, fictionet_core::layer::NoUnit>, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, ()> for fictionet_core_examples::quiet_stack::Middle}]
+    Source: 'base/core-examples/src/quiet_stack.rs' -/
+@[reducible]
+def
+  quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple
+  : fictionet_core.layer.Takes quiet_stack.Middle fictionet_core.layer.NoUnit
+  quiet_stack.Packet fictionet_core.layer.NoUnit
+  (fictionet_core.layer.PairRefusal quiet_stack.Packet
+  fictionet_core.layer.NoUnit) fictionet_core.layer.NoUnit
+  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit Unit := {
+  LayerInst :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  HoldsInst := quiet_stack.Middle.Insts.Fictionet_coreLayerHoldsTuple
+  arrive :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.arrive
+  refused :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.refused
+  held :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.held
+  held_refused :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.held_refused
+  pull :=
+    quiet_stack.Middle.Insts.Fictionet_coreLayerTakesANoUnitPacketNoUnitPairRefusalPacketNoUnitNoUnitNoUnitNoUnitTuple.pull
+}
 
 end fictionet_core_examples

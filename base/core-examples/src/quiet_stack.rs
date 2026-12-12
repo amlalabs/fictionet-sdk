@@ -12,7 +12,8 @@
 //! in `verification/QuietStackExample.lean`.
 
 use fictionet_core::layer::{
-    Arrival, Chain, Header, Holds, Layer, NoUnit, Pair, PairRefusal, Pulled, Routed, Sending, Takes,
+    Arrival, Chain, Header, Holds, Layer, Learns, NoLesson, NoUnit, Pair, PairRefusal, Pulled,
+    Routed, Sending, Takes, Told,
 };
 
 use crate::discard::{Discard, Ports};
@@ -180,6 +181,31 @@ impl<'a> Takes<'a> for Top {
 
     fn pull(&mut self, _now: u64) -> Pulled<NoUnit> {
         Pulled::Nothing
+    }
+}
+
+/// Middle learns nothing for the layer below.
+impl Learns for Middle {
+    type Lesson = NoLesson;
+
+    fn learned(&mut self) -> Option<NoLesson> {
+        None
+    }
+}
+
+/// Middle is told nothing.
+impl Told<NoLesson> for Middle {
+    fn told(&mut self, _now: u64, lesson: NoLesson) {
+        match lesson {}
+    }
+}
+
+/// Top learns nothing for the layer below.
+impl Learns for Top {
+    type Lesson = NoLesson;
+
+    fn learned(&mut self) -> Option<NoLesson> {
+        None
     }
 }
 

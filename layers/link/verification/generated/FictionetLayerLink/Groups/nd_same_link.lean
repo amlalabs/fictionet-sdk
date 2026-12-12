@@ -7,9 +7,9 @@ public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Queued
+public import FictionetLayerLink.Groups.nd_Nd_entry
 public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLink.Groups.nd_Nd_dest_place
-public import FictionetLayerLink.Groups.nd_Nd_entry
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

@@ -629,7 +629,7 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
     assert_eq!(ip.max_sizes4(0, (ME, YOU, 0)).1, 780);
     assert!(matches!(
         ip.header(&request),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
 
     // A destination sharing the cache slot keeps the link limit.
@@ -683,7 +683,10 @@ fn an_ipv4_report_below_552_keeps_552_and_clears_df() {
         );
         request.payload = u32::from(path) - 20 + 1;
         assert!(
-            matches!(ip.header(&request), Sending::Never(SendRefusal::TooLarge)),
+            matches!(
+                ip.header(&request),
+                Sending::Never(SendRefusal::TooLarge(_))
+            ),
             "reported {reported}"
         );
         request.payload = u32::from(path) - 20;
@@ -735,7 +738,7 @@ fn ipv4_df_modes_use_the_same_path_limit_and_distinct_header_rules() {
         request.payload = 533;
         assert!(matches!(
             ip.header(&request),
-            Sending::Never(SendRefusal::TooLarge)
+            Sending::Never(SendRefusal::TooLarge(_))
         ));
     }
     assert_eq!(emit(&mut ip, 1, DfMode::Do), (true, 0));
@@ -889,7 +892,7 @@ fn an_ipv6_send_uses_the_learned_path_limit_until_it_expires() {
     );
     assert!(matches!(
         ip.header(&request),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
     request.payload = 1280 - 40;
     let admitted = now(ip.header(&request));
@@ -1110,13 +1113,13 @@ fn a_send_ip_can_never_make_is_refused_with_sends_error() {
     let mut big = send(ME, YOU);
     big.payload = u32::try_from(l.host.config.mtu).unwrap();
     assert!(
-        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
+        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge(_))),
         "over the MTU"
     );
     let mut huge = send(ME, YOU);
     huge.payload = 70_000;
     assert!(
-        matches!(l.header(&huge), Sending::Never(SendRefusal::TooLarge)),
+        matches!(l.header(&huge), Sending::Never(SendRefusal::TooLarge(_))),
         "over 65,535"
     );
     assert!(

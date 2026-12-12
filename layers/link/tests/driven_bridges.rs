@@ -484,7 +484,7 @@ fn send_to_is_header_with_the_destination() {
             }
         }
     }
-    for want in ["Later", "Never(LocalNetwork)", "Never(TooLarge)"] {
+    for want in ["Later", "Never(LocalNetwork)", "Never(TooLarge(1500))"] {
         assert!(answers.contains(want), "{want} never answered: {answers:?}");
     }
     assert!(answers.iter().any(|a| a.starts_with("Now")));

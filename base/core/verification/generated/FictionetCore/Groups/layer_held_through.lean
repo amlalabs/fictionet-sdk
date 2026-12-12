@@ -2,6 +2,9 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetCore.Groups.layer_Learns
+public import FictionetCore.Groups.layer_Told
+public import FictionetCore.Groups.layer_teach
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,15 +30,17 @@ def layer.held_through
   {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}
   {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
   {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
-  {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
-  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
-  {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer : Type _}
-  (TakesInst : layer.Takes L Clause0_Below Clause0_Above Clause0_Refusal
-  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (TakesInst1 : layer.Takes
-  U Clause0_Above Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause0_Unsendable
-  Clause1_Clause1_Answer) (lower : L) (upper : U) (now : Std.U64) :
+  {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
+  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
+  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
+  {Clause3_Lesson : Type _} (TakesInst : layer.Takes L Clause0_Below
+  Clause0_Above Clause0_Refusal Clause0_UpperRefusal Clause0_Clause0_Request
+  Clause0_Clause0_Requested Clause0_Clause0_Unsendable Clause0_Clause1_Answer)
+  (ToldInst : layer.Told L Clause3_Lesson) (TakesInst1 : layer.Takes U
+  Clause0_Above Clause2_Above Clause0_UpperRefusal Clause2_UpperRefusal
+  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable
+  Clause2_Clause1_Answer) (LearnsInst : layer.Learns U Clause3_Lesson)
+  (lower : L) (upper : U) (now : Std.U64) :
   Result (L × U)
   := do
   let o ← TakesInst.held lower
@@ -54,47 +59,8 @@ def layer.held_through
       | layer.Arrival.Refused why =>
         let t ← TakesInst.held_refused lower why
         ok (upper2, some t)
-  let lower1 ← TakesInst.HoldsInst.release lower now refused
-  ok (lower1, upper1)
-
-/-- [fictionet_core::layer::arrive_through]:
-    Source: 'base/core/src/layer.rs'
-    Visibility: public -/
-def layer.arrive_through
-  {L : Type _} {U : Type _} {Clause0_Below : Type _} {Clause0_Above : Type _}
-  {Clause0_Refusal : Type _} {Clause0_UpperRefusal : Type _}
-  {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
-  {Clause1_Above : Type _} {Clause1_UpperRefusal : Type _}
-  {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested : Type _}
-  {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer : Type _}
-  (TakesInst : layer.Takes L Clause0_Below Clause0_Above Clause0_Refusal
-  Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
-  Clause0_Clause0_Unsendable Clause0_Clause1_Answer) (TakesInst1 : layer.Takes
-  U Clause0_Above Clause1_Above Clause0_UpperRefusal Clause1_UpperRefusal
-  Clause1_Clause0_Request Clause1_Clause0_Requested Clause1_Clause0_Unsendable
-  Clause1_Clause1_Answer) (lower : L) (upper : U) (now : Std.U64)
-  (below : Clause0_Below) :
-  Result ((layer.Arrival Clause1_Above Clause0_Refusal) × L × U)
-  := do
-  let (a, lower1) ← TakesInst.arrive lower now below
-  match a with
-  | layer.Arrival.Done =>
-    let upper1 ← TakesInst1.LayerInst.unblocked upper
-    ok (layer.Arrival.Done, lower1, upper1)
-  | layer.Arrival.Up handed =>
-    let (a1, upper1) ← TakesInst1.arrive upper now handed
-    match a1 with
-    | layer.Arrival.Done => ok (layer.Arrival.Done, lower1, upper1)
-    | layer.Arrival.Up above => ok (layer.Arrival.Up above, lower1, upper1)
-    | layer.Arrival.Held => ok (layer.Arrival.Held, lower1, upper1)
-    | layer.Arrival.Refused why =>
-      let lower2 ← TakesInst.refused lower1 now why
-      ok (layer.Arrival.Done, lower2, upper1)
-  | layer.Arrival.Held =>
-    let (lower2, upper1) ←
-      layer.held_through TakesInst TakesInst1 lower1 upper now
-    ok (layer.Arrival.Done, lower2, upper1)
-  | layer.Arrival.Refused why => ok (layer.Arrival.Refused why, lower1, upper)
+  let (lower1, upper2) ← layer.teach LearnsInst ToldInst lower upper1 now
+  let lower2 ← TakesInst.HoldsInst.release lower1 now refused
+  ok (lower2, upper2)
 
 end fictionet_core

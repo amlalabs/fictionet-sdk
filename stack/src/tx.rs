@@ -6,9 +6,16 @@
 //! addresses once per frame, returning a compact `Copy` plan without closures
 //! so Aeneas translates the entire transmit path cleanly and LLVM inlines it
 //! into the facade's device-token loop with zero overhead.
+//!
+//! The steps go in the order core's `Chain<Chain<Link, Ip>, Pair<Tcp, Udp>>`
+//! prepares a frame: the link's own output, then IP's own, then the
+//! transports in turn ([`Stack::tcp_first`]). A transport's unit the layers
+//! below cannot send yet, or ever, passes the turn, and then only the link's
+//! and IP's own output goes before the egress ends, as `prepare_through`
+//! answers after `deferred` and `unsent`.
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Header, Layer, Sending, Takes};
+use fictionet_core::layer::{Header, Layer, Sending, Turn};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_packets::Frame;
 use fictionet_layer_link::SendTo;
@@ -39,12 +46,35 @@ pub struct IpOnlyPlan {
     pub request: Frame<u32>,
 }
 
-/// Next step when draining IP-owed packets.
+/// The next output of the link and IP joined: the link's own, else IP's
+/// own.
+#[derive(Clone, Copy, Debug)]
+pub enum LowerStep {
+    /// A link-layer frame (ARP / Neighbor Discovery).
+    Link(LinkPlan),
+    /// An IP packet (ICMP echo / error) wrapped by the link.
+    Ip(IpOnlyPlan),
+}
+
+impl LowerStep {
+    /// The octets of the frame the step writes, padding included.
+    #[must_use]
+    pub const fn frame_len(&self) -> usize {
+        match self {
+            Self::Link(plan) => plan.frame_len,
+            Self::Ip(plan) => plan.frame_len,
+        }
+    }
+}
+
+/// IP's own next output.
 #[derive(Clone, Copy, Debug)]
 pub enum IpStep {
     /// Emit this IP packet wrapped by link.
     Emit(IpOnlyPlan),
-    /// Link resolution queued a link frame; drain link first.
+    /// IP's message cannot go yet (the link resolves its next hop: IP was
+    /// told it waits) or never can (IP dropped it): the link's own output
+    /// goes next, if it has one, else the transports'.
     DrainLink,
 }
 
@@ -81,7 +111,9 @@ pub struct EthPlan {
 pub enum TcpIpStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal (`Sending::Never`) was handled; retry for the next segment.
+    /// The segment cannot go yet (TCP was told it waits) or never can (TCP
+    /// took the refusal): the turn passed to UDP, and only the link's and
+    /// IP's own output goes before this egress ends.
     Retry,
     /// Emit a TCP segment on a bare IP medium.
     Emit(IpPlan),
@@ -92,10 +124,11 @@ pub enum TcpIpStep {
 pub enum TcpEthStep {
     /// No TCP segment ready to transmit now.
     None,
-    /// A refusal or oversized segment was handled; retry for the next segment.
+    /// The segment cannot go yet (the link resolves its next hop, and TCP
+    /// was told it waits) or never can (TCP took the refusal): the turn
+    /// passed to UDP, and only the link's and IP's own output goes before
+    /// this egress ends.
     Retry,
-    /// Link resolution queued an ARP/ND frame (or deferred a row); drain link and retry.
-    DrainLink,
     /// Emit a TCP segment on Ethernet with MAC resolved.
     Emit(EthPlan),
 }
@@ -105,7 +138,9 @@ pub enum TcpEthStep {
 pub enum UdpIpStep {
     /// No UDP datagram ready to transmit now.
     None,
-    /// A refusal (`Sending::Never`) was handled; retry for the next datagram.
+    /// The datagram cannot go yet (UDP was told it waits) or never can (UDP
+    /// keeps the refusal for its `pull`): the turn passed to TCP, and only
+    /// the link's and IP's own output goes before this egress ends.
     Retry,
     /// Emit a UDP datagram on a bare IP medium.
     Emit(IpPlan),
@@ -116,26 +151,13 @@ pub enum UdpIpStep {
 pub enum UdpEthStep {
     /// No UDP datagram ready to transmit now.
     None,
-    /// A refusal or oversized datagram was handled; retry for the next datagram.
+    /// The datagram cannot go yet (the link resolves its next hop, and UDP
+    /// was told it waits) or never can (UDP keeps the refusal for its
+    /// `pull`): the turn passed to TCP, and only the link's and IP's own
+    /// output goes before this egress ends.
     Retry,
-    /// Link resolution queued an ARP/ND frame; drain link and retry.
-    DrainLink,
     /// Emit a UDP datagram on Ethernet with MAC resolved.
     Emit(EthPlan),
-}
-
-/// Drains any pending UDP send errors produced by `udp.unsent`.
-fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
-    let mut active = true;
-    while active {
-        let pending = udp.send_error;
-        match pending {
-            Some(_) => {
-                let _ = udp.pull(now);
-            }
-            None => active = false,
-        }
-    }
 }
 
 impl<const R: usize, const MB: usize> Stack<R, MB> {
@@ -147,9 +169,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.link.owed_len > 0
     }
 
-    /// Whether Ethernet link frames or link timers need draining at
-    /// `self.last_now` (assuming the link clock has been advanced to
-    /// `self.last_now` via [`Stack::advance_link_now`]).
+    /// Whether the link's `prepare` at `self.last_now` has anything to do:
+    /// frames it owes or a timer due. Otherwise it offers nothing and
+    /// changes nothing but its clock.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -160,21 +182,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         (self.link.owed_len > 0) | (self.last_now >= self.link_due)
     }
 
-    /// Advances the Ethernet link clock to `self.last_now` and returns whether
-    /// link frames or link timers need draining.
-    #[allow(
-        clippy::inline_always,
-        reason = "hot-path link timer check in egress_loop"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    pub const fn advance_link_needs_drain(&mut self) -> bool {
-        let now = self.last_now;
-        self.link.advance(now);
-        (self.link.owed_len > 0) | (now >= self.link_due)
-    }
-
-    /// Whether IP has queued ICMP, due reassembly, or a due retry at
-    /// `self.last_now`.
+    /// Whether IP's `prepare` at `self.last_now` has anything to do: queued
+    /// ICMP, a due reassembly or retry, or static routes, whose expiry it
+    /// reads at the clock. Otherwise it offers nothing and changes nothing
+    /// beyond the path MTU clock, which [`Stack::advance_clock`] moves.
     #[must_use]
     #[allow(
         clippy::inline_always,
@@ -186,47 +197,59 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.ip.host.identification_retry_due(now)
             || ((self.ip.host.icmp.len > 0)
                 | (self.ip.reasm.wake() <= now)
-                | (self.ip.host.want_wake <= now))
+                | (self.ip.host.want_wake <= now)
+                | ((self.ip.host.routes4_len | self.ip.host.routes6_len) != 0))
     }
 
-    /// Whether the IP layer currently has queued ICMP messages to send that
-    /// are not waiting for the link to resolve the first one's next hop.
+    /// Whether UDP's output goes before TCP's at the next egress step (core's
+    /// `Pair` takes its two layers in turn). The caller asks that transport
+    /// first and the other only when it has nothing.
     #[must_use]
     #[inline]
-    pub fn has_ip_owed(&self) -> bool {
-        (self.ip.host.icmp.len > 0) && !self.ip_head_waits_on_link()
+    pub const fn tcp_first(&self) -> bool {
+        matches!(self.turn, Turn::First)
     }
 
-    /// Whether the first ICMP message IP owes waits on the link: the link
-    /// answers [`Sending::Later`] for it, address resolution for its next
-    /// hop is under way (the link asked for it when it answered `Later`
-    /// before), and a link timer is set to answer it. Until that timer, a
-    /// reply or a failure, nothing about the message can change, so it
-    /// asks for no poll at once and holds back no other sending.
-    #[must_use]
-    #[cold]
-    #[inline(never)]
-    pub fn ip_head_waits_on_link(&self) -> bool {
-        let Some(head) = self.ip.host.icmp.front() else {
-            return false;
-        };
-        if self.link.wake() == u64::MAX {
-            return false;
+    /// The next output of the link and IP joined, as core's chain of the
+    /// two prepares it: the link's own (the link's clock moves first), else
+    /// IP's own (IP's path MTU clock moves first). When IP's message waits
+    /// on the link or is dropped, the link's own output goes instead, if it
+    /// has one. `None` when neither has output.
+    pub fn prepare_lower(&mut self) -> Option<LowerStep> {
+        let now = self.last_now;
+        self.link.advance(now);
+        if self.needs_link_drain()
+            && let Some(plan) = self.prepare_link()
+        {
+            return Some(LowerStep::Link(plan));
         }
-        match self.link.header(&head.requested) {
-            Sending::Later => self.link.resolving(head.requested.next_hop),
-            Sending::Now(_) | Sending::Never(_) => false,
+        self.ip.host.path_mtu_clock(now);
+        if !self.needs_ip_drain() {
+            return None;
+        }
+        match self.prepare_ip() {
+            Some(IpStep::Emit(plan)) => Some(LowerStep::Ip(plan)),
+            Some(IpStep::DrainLink) => match self.prepare_link() {
+                Some(plan) => Some(LowerStep::Link(plan)),
+                None => None,
+            },
+            None => None,
         }
     }
 
-    /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send
-    /// and drains any upward link notices produced by link timers.
-    pub fn prepare_link(&mut self) -> Option<LinkPlan> {
+    /// Writes the output [`Self::prepare_lower`] chose into `out`.
+    pub fn emit_lower(&mut self, step: &LowerStep, out: &mut [u8]) {
+        match step {
+            LowerStep::Link(plan) => self.emit_link(plan, out),
+            LowerStep::Ip(plan) => self.emit_ip(plan, out),
+        }
+    }
+
+    /// Prepares the next link-layer frame (ARP / Neighbor Discovery) to send.
+    /// Records its timers owe IP wait for the next pull.
+    fn prepare_link(&mut self) -> Option<LinkPlan> {
         let now = self.last_now;
         let next = self.link.prepare(now);
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
         self.sync_link_due();
         let Some(next) = next else {
             return None;
@@ -244,7 +267,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
 
     /// Emits a prepared link-layer frame into `out`, zero-padding any tail up
     /// to `plan.frame_len`.
-    pub fn emit_link(&mut self, plan: &LinkPlan, out: &mut [u8]) {
+    fn emit_link(&mut self, plan: &LinkPlan, out: &mut [u8]) {
         let now = self.last_now;
         if (plan.len <= plan.frame_len) & (plan.frame_len <= out.len()) {
             self.link.emit(now, &mut out[..plan.len]);
@@ -255,49 +278,43 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         }
     }
 
-    /// Prepares the next IP-layer packet (ICMP echo / error) wrapped by link.
-    pub fn prepare_ip(&mut self) -> Option<IpStep> {
+    /// Prepares IP's own next packet (ICMP echo / error) wrapped by link, as
+    /// core's chain of the link and IP does: a packet the link cannot send
+    /// yet is wanted and IP told it waits; one it never can IP drops.
+    fn prepare_ip(&mut self) -> Option<IpStep> {
         let now = self.last_now;
-        let link = &mut self.link;
-        let ip = &mut self.ip;
-        let mut result = None;
-        let mut done = false;
-        while !done {
-            match ip.prepare(now) {
-                None => done = true,
-                Some(unit) => match link.header(&unit.requested) {
-                    Sending::Now(link_hdr) => {
-                        let total = link_hdr.len + unit.len;
-                        let frame_len = if total < link_hdr.least {
-                            link_hdr.least
-                        } else {
-                            total
-                        };
-                        result = Some(IpStep::Emit(IpOnlyPlan {
-                            link_len: link_hdr.len,
-                            total,
-                            frame_len,
-                            request: unit.requested,
-                        }));
-                        done = true;
-                    }
-                    Sending::Later => {
-                        link.want(now, &unit.requested);
-                        result = Some(IpStep::DrainLink);
-                        done = true;
-                    }
-                    Sending::Never(why) => {
-                        ip.unsent(now, why);
-                    }
-                },
+        let unit = self.ip.prepare(now)?;
+        let result = match self.link.header(&unit.requested) {
+            Sending::Now(link_hdr) => {
+                let total = link_hdr.len + unit.len;
+                let frame_len = if total < link_hdr.least {
+                    link_hdr.least
+                } else {
+                    total
+                };
+                IpStep::Emit(IpOnlyPlan {
+                    link_len: link_hdr.len,
+                    total,
+                    frame_len,
+                    request: unit.requested,
+                })
             }
-        }
+            Sending::Later => {
+                self.link.want(now, &unit.requested);
+                self.ip.deferred(now);
+                IpStep::DrainLink
+            }
+            Sending::Never(why) => {
+                self.ip.unsent(now, why);
+                IpStep::DrainLink
+            }
+        };
         self.sync_link_due();
-        result
+        Some(result)
     }
 
     /// Emits a prepared IP-layer packet and wraps it with the link header.
-    pub fn emit_ip(&mut self, plan: &IpOnlyPlan, out: &mut [u8]) {
+    fn emit_ip(&mut self, plan: &IpOnlyPlan, out: &mut [u8]) {
         let now = self.last_now;
         if (plan.link_len <= plan.total)
             & (plan.total <= plan.frame_len)
@@ -331,26 +348,6 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         }
     }
 
-    /// IP refused the TCP segment to `destination` with `why`. A segment
-    /// larger than the path to its destination goes to TCP with the path's
-    /// MTU, so TCP cuts the segment to it (RFC 1191 section 6.4, RFC 8201
-    /// section 5.4); any other refusal is TCP's `unsent`.
-    #[cold]
-    #[inline(never)]
-    fn tcp_unsent<M: TcpMemory>(
-        &self,
-        tcp: &mut Tcp<M>,
-        now: u64,
-        why: SendRefusal,
-        destination: Address,
-    ) {
-        if matches!(why, SendRefusal::TooLarge) {
-            tcp.too_large_chosen(now, self.path_mtu(&destination));
-        } else {
-            tcp.unsent(now, why);
-        }
-    }
-
     /// Prepares one TCP segment on a bare IP medium (single straight-line step).
     #[allow(
         clippy::inline_always,
@@ -362,6 +359,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let Some(unit) = tcp.prepare(now) else {
             return TcpIpStep::None;
         };
+        self.turn = Turn::First;
         match self.tx_ip_header(&unit.requested) {
             Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
@@ -374,10 +372,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
-                TcpIpStep::None
+                self.turn = Turn::Second;
+                TcpIpStep::Retry
             }
             Sending::Never(why) => {
-                self.tcp_unsent(tcp, now, why, unit.requested.destination);
+                tcp.unsent(now, why);
+                self.turn = Turn::Second;
                 TcpIpStep::Retry
             }
         }
@@ -395,6 +395,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
         }
+        self.turn = Turn::Second;
     }
 
     /// Prepares one TCP segment over Ethernet (single straight-line step).
@@ -408,15 +409,18 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let Some(unit) = tcp.prepare(now) else {
             return TcpEthStep::None;
         };
+        self.turn = Turn::First;
         let ip_hdr = match self.tx_ip_header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 tcp.deferred(now);
-                return TcpEthStep::None;
+                self.turn = Turn::Second;
+                return TcpEthStep::Retry;
             }
             Sending::Never(why) => {
-                self.tcp_unsent(tcp, now, why, unit.requested.destination);
+                tcp.unsent(now, why);
+                self.turn = Turn::Second;
                 return TcpEthStep::Retry;
             }
         };
@@ -438,29 +442,27 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 })
             }
             SendTo::Later => {
-                self.link.want(now, &ip_hdr.requested);
-                if self.defer_tcp_eth(tcp, now) {
-                    TcpEthStep::DrainLink
-                } else {
-                    TcpEthStep::None
-                }
+                self.defer_tcp_eth(tcp, now, &ip_hdr.requested);
+                TcpEthStep::Retry
             }
             SendTo::Never(why) => {
                 tcp.unsent(now, why);
+                self.turn = Turn::Second;
                 TcpEthStep::Retry
             }
         }
     }
 
-    /// Cold tail of [`Self::prepare_tcp_eth`] after `link.want`: marks the
-    /// prepared TCP segment deferred and returns whether to drain link / retry.
+    /// Cold tail of [`Self::prepare_tcp_eth`] when the link answers `Later`:
+    /// asks the link to resolve the next hop of `request` and tells TCP the
+    /// segment waits; the turn passes to UDP.
     #[cold]
     #[inline(never)]
-    fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64) -> bool {
+    fn defer_tcp_eth<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, now: u64, request: &Frame<u32>) {
+        self.link.want(now, request);
         self.sync_link_due();
-        let was_row = tcp.prepared_is_row();
         tcp.deferred(now);
-        was_row | (self.link.owed_len > 0)
+        self.turn = Turn::Second;
     }
 
     /// Emits a prepared TCP segment over Ethernet into `out`, zero-padding any
@@ -502,6 +504,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 out[total..].fill(0);
             }
         }
+        self.turn = Turn::Second;
     }
 
     /// Prepares one UDP datagram on a bare IP medium (single straight-line step).
@@ -515,6 +518,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let Some(unit) = udp.prepare(now) else {
             return UdpIpStep::None;
         };
+        self.turn = Turn::Second;
         match self.tx_ip_header(&unit.requested) {
             Sending::Now(ip_hdr) => {
                 let hdr_len = ip_hdr.len;
@@ -527,11 +531,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
-                UdpIpStep::None
+                self.turn = Turn::First;
+                UdpIpStep::Retry
             }
             Sending::Never(why) => {
                 udp.unsent(now, why);
-                drain_udp_pulls(udp, now);
+                self.turn = Turn::First;
                 UdpIpStep::Retry
             }
         }
@@ -549,6 +554,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             udp.emit(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
         }
+        self.turn = Turn::First;
     }
 
     /// Prepares one UDP datagram over Ethernet (single straight-line step).
@@ -560,8 +566,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     pub fn prepare_udp_eth<M: UdpMemory>(&mut self, udp: &mut Udp<M>) -> UdpEthStep {
         let now = self.last_now;
         match udp.prepare(now) {
-            Some(unit) => self.prepare_udp_eth_unit(udp, now, &unit),
-            None => self.prepare_udp_after_link_failure(udp, now),
+            Some(unit) => {
+                self.turn = Turn::Second;
+                self.prepare_udp_eth_unit(udp, now, &unit)
+            }
+            None => UdpEthStep::None,
         }
     }
 
@@ -584,11 +593,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             Sending::Later => {
                 self.ip.want(now, &unit.requested);
                 udp.deferred(now);
-                return UdpEthStep::None;
+                self.turn = Turn::First;
+                return UdpEthStep::Retry;
             }
             Sending::Never(why) => {
                 udp.unsent(now, why);
-                drain_udp_pulls(udp, now);
+                self.turn = Turn::First;
                 return UdpEthStep::Retry;
             }
         };
@@ -609,40 +619,21 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                     link_request: ip_hdr.requested,
                 })
             }
-            SendTo::Later => self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested),
+            SendTo::Later => {
+                self.prepare_udp_unresolved_eth(udp, now, &ip_hdr.requested);
+                UdpEthStep::Retry
+            }
             SendTo::Never(why) => {
                 udp.unsent(now, why);
-                drain_udp_pulls(udp, now);
+                self.turn = Turn::First;
                 UdpEthStep::Retry
             }
         }
     }
 
-    /// Consumes the notice after ordinary sender selection found no work,
-    /// then plans the datagram of the socket it unblocks.
-    #[cold]
-    #[inline(never)]
-    fn prepare_udp_after_link_failure<M: UdpMemory>(
-        &mut self,
-        udp: &mut Udp<M>,
-        now: u64,
-    ) -> UdpEthStep {
-        if !self.link_failed {
-            return UdpEthStep::None;
-        }
-        self.link_failed = false;
-        if udp.deferred_at == u64::MAX {
-            return UdpEthStep::None;
-        }
-        udp.unblocked();
-        match udp.prepare(now) {
-            Some(unit) => self.prepare_udp_eth_unit(udp, now, &unit),
-            None => UdpEthStep::None,
-        }
-    }
-
     /// The link answered `Later` for the datagram to `request`'s next hop:
-    /// asks the link to resolve the hop and defers the chosen socket.
+    /// asks the link to resolve the hop and tells UDP the datagram waits;
+    /// the turn passes to TCP.
     #[cold]
     #[inline(never)]
     fn prepare_udp_unresolved_eth<M: UdpMemory>(
@@ -650,16 +641,11 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         udp: &mut Udp<M>,
         now: u64,
         request: &Frame<u32>,
-    ) -> UdpEthStep {
+    ) {
         self.link.want(now, request);
         self.sync_link_due();
-        let was_chosen = udp.chosen != usize::MAX;
         udp.deferred(now);
-        if was_chosen | (self.link.owed_len > 0) {
-            UdpEthStep::DrainLink
-        } else {
-            UdpEthStep::None
-        }
+        self.turn = Turn::First;
     }
 
     /// Emits a prepared UDP datagram over Ethernet into `out`, zero-padding
@@ -692,5 +678,6 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 out[total..frame_len].fill(0);
             }
         }
+        self.turn = Turn::First;
     }
 }

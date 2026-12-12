@@ -13,6 +13,7 @@ public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.PROTOCOL
 public import FictionetLayerUdp.Groups.Socket
@@ -202,5 +203,59 @@ def Udp.report
                         message := im
                       }))
           else ok fictionet_core.layer.Arrival.Done
+
+/-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::report_taken]:
+    Source: 'layers/udp/src/lib.rs' -/
+def Udp.report_taken
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
+  (e : fictionet_interface_datagrams.Errored (Slice Std.U8)) :
+  Result ((fictionet_core.layer.Arrival
+    (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
+    fictionet_interface_datagrams.IcmpMessage)
+    (fictionet_interface_datagrams.PortUnreachable
+    (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
+  := do
+  let answer ← Udp.report memoryMemoryInst self e
+  match answer with
+  | fictionet_core.layer.Arrival.Done =>
+    ok (fictionet_core.layer.Arrival.Done, self)
+  | fictionet_core.layer.Arrival.Up fu =>
+    match fu with
+    | fictionet_interface_datagrams_with_ports.FromUdp.Bound _ _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Closed _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Sent _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Reply _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Received _ _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Icmp i rp te =>
+      let (a, v6) ←
+        match te.control.source with
+        | fictionet_core.addresses.Address.V4 _ =>
+          ok (te.control.source, false)
+        | fictionet_core.addresses.Address.V6 _ => ok (te.control.source, true)
+      let o ←
+        fictionet_interface_datagrams.too_big_of te.message v6
+          te.original_header
+      ok (fictionet_core.layer.Arrival.Up
+        (fictionet_interface_datagrams_with_ports.FromUdp.Icmp i rp
+        { te with control := { te.control with source := a } }),
+        { self with too_big := o })
+    | fictionet_interface_datagrams_with_ports.FromUdp.IpResult _ _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall _ _ =>
+      ok (answer, self)
+    | fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap _ _ =>
+      ok (answer, self)
+  | fictionet_core.layer.Arrival.Held =>
+    ok (fictionet_core.layer.Arrival.Held, self)
+  | fictionet_core.layer.Arrival.Refused _ => ok (answer, self)
 
 end fictionet_layer_udp

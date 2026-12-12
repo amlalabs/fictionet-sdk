@@ -7,9 +7,28 @@
 
 use fictionet_core::Routed;
 use fictionet_core::layer::{
-    Arrival, Chain, Either, Header, Holds, Layer, Pair, PairRefusal, Pulled, Sending, Takes,
-    arrive_through,
+    Arrival, Chain, Either, Header, Holds, Layer, Learns, NoLesson, Pair, PairRefusal, Pulled,
+    Sending, Takes, Told, arrive_through,
 };
+
+/// The toy layers learn nothing for the layer below and are told nothing.
+macro_rules! no_lessons {
+    ($($layer:ty),*) => {$(
+        impl Learns for $layer {
+            type Lesson = NoLesson;
+            fn learned(&mut self) -> Option<NoLesson> {
+                None
+            }
+        }
+        impl Told<NoLesson> for $layer {
+            fn told(&mut self, _now: u64, lesson: NoLesson) {
+                match lesson {}
+            }
+        }
+    )*};
+}
+
+no_lessons!(Lower, Upper, Pass, Gather);
 
 /// The frame the lower layer takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -559,4 +578,193 @@ fn a_record_owed_up_through_a_chain_comes_out_of_it() {
         })
     );
     assert_eq!(chain.pull(0), Pulled::Nothing);
+}
+
+/// A lower layer that hands each frame's octets up whole (a frame whose
+/// first octet is zero it takes itself), owes up the records in
+/// `owes_up`, and keeps every lesson it is told.
+#[derive(Default)]
+struct Hearer {
+    told: Vec<u8>,
+    owes_up: Vec<&'static [u8]>,
+}
+
+impl<'a> Takes<'a> for Hearer {
+    type Below = Frame<'a>;
+    type Above = &'a [u8];
+    type Refusal = ();
+    type UpperRefusal = ();
+
+    fn arrive(&mut self, _: u64, below: Frame<'a>) -> Arrival<&'a [u8], ()> {
+        match below.0.first() {
+            Some(0) | None => Arrival::Done,
+            Some(_) => Arrival::Up(below.0),
+        }
+    }
+    fn refused(&mut self, _: u64, _: ()) {}
+    fn held(&'a self) -> Option<&'a [u8]> {
+        None
+    }
+    fn held_refused(&self, _: ()) {}
+    fn pull(&mut self, _: u64) -> Pulled<&'a [u8]> {
+        if self.owes_up.is_empty() {
+            return Pulled::Nothing;
+        }
+        Pulled::Up(self.owes_up.remove(0))
+    }
+}
+
+impl Layer for Hearer {
+    type Request = ();
+    type Requested = ();
+    type Unsendable = ();
+    fn header(&self, _: &()) -> Sending<(), ()> {
+        Sending::Now(Header {
+            len: 0,
+            requested: (),
+            least: 0,
+        })
+    }
+    fn want(&mut self, _: u64, _: &()) {}
+    fn prepare(&mut self, _: u64) -> Option<Header<()>> {
+        None
+    }
+    fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn unsent(&mut self, _: u64, _: ()) {}
+    fn wrap(&mut self, _: u64, _: &(), _: &mut [u8]) {}
+    fn wake(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+impl Holds for Hearer {
+    type Answer = ();
+    fn release(&mut self, _: u64, _: Option<()>) {}
+}
+
+impl Told<u8> for Hearer {
+    fn told(&mut self, _: u64, lesson: u8) {
+        self.told.push(lesson);
+    }
+}
+
+/// An upper layer that takes every record; from one that starts with `!`
+/// it learns the octet after it. It counts the times it is unblocked, and
+/// keeps every lesson it is told.
+#[derive(Default)]
+struct Learner {
+    learned: Option<u8>,
+    unblocked: usize,
+    told: Vec<u8>,
+}
+
+impl<'a> Takes<'a> for Learner {
+    type Below = &'a [u8];
+    type Above = &'a [u8];
+    type Refusal = ();
+    type UpperRefusal = ();
+
+    fn arrive(&mut self, _: u64, below: &'a [u8]) -> Arrival<&'a [u8], ()> {
+        if let [b'!', lesson, ..] = below {
+            self.learned = Some(*lesson);
+        }
+        Arrival::Done
+    }
+    fn refused(&mut self, _: u64, _: ()) {}
+    fn held(&'a self) -> Option<&'a [u8]> {
+        None
+    }
+    fn held_refused(&self, _: ()) {}
+    fn pull(&mut self, _: u64) -> Pulled<&'a [u8]> {
+        Pulled::Nothing
+    }
+}
+
+impl Layer for Learner {
+    type Request = ();
+    type Requested = ();
+    type Unsendable = ();
+    fn header(&self, _: &()) -> Sending<(), ()> {
+        Sending::Later
+    }
+    fn want(&mut self, _: u64, _: &()) {}
+    fn prepare(&mut self, _: u64) -> Option<Header<()>> {
+        None
+    }
+    fn emit(&mut self, _: u64, _: &mut [u8]) {}
+    fn unsent(&mut self, _: u64, _: ()) {}
+    fn unblocked(&mut self) {
+        self.unblocked += 1;
+    }
+    fn wrap(&mut self, _: u64, _: &(), _: &mut [u8]) {}
+    fn wake(&self) -> u64 {
+        u64::MAX
+    }
+}
+
+impl Holds for Learner {
+    type Answer = ();
+    fn release(&mut self, _: u64, _: Option<()>) {}
+}
+
+impl Learns for Learner {
+    type Lesson = u8;
+    fn learned(&mut self) -> Option<u8> {
+        self.learned.take()
+    }
+}
+
+impl Told<u8> for Learner {
+    fn told(&mut self, _: u64, lesson: u8) {
+        self.told.push(lesson);
+    }
+}
+
+/// What the upper layer learned from a record it took the lower layer is
+/// told, once, in the same call (RFC 1191 section 3: the host lowers its
+/// path MTU estimate when its transport takes a Datagram Too Big).
+#[test]
+fn the_lower_layer_is_told_what_the_upper_learned() {
+    let mut chain: Chain<Hearer, Learner> = Chain::new(Hearer::default(), Learner::default());
+    assert_eq!(chain.arrive(0, Frame(b"!7")), Arrival::Done);
+    assert_eq!(chain.lower.told, vec![b'7']);
+    assert_eq!(chain.arrive(0, Frame(b"x")), Arrival::Done);
+    assert_eq!(chain.lower.told, vec![b'7'], "told once");
+    chain.lower.owes_up.push(b"!9");
+    assert_eq!(chain.pull(0), Pulled::Taken);
+    assert_eq!(chain.lower.told, vec![b'7', b'9'], "a pulled record too");
+}
+
+/// A record a lower layer took itself, by arrival or owed up, lets the
+/// layer above it send what it was told to wait for.
+#[test]
+fn a_record_taken_below_unblocks_the_layer_above() {
+    let mut chain: Chain<Chain<Hearer, Learner>, Learner> = Chain::new(
+        Chain::new(Hearer::default(), Learner::default()),
+        Learner::default(),
+    );
+    assert_eq!(chain.arrive(0, Frame(&[0])), Arrival::Done);
+    assert_eq!(chain.lower.upper.unblocked, 1, "the link took it");
+    assert_eq!(chain.upper.unblocked, 1);
+    assert_eq!(chain.arrive(0, Frame(b"x")), Arrival::Done);
+    assert_eq!(chain.upper.unblocked, 2, "IP took it");
+    chain.lower.lower.owes_up.push(b"x");
+    assert_eq!(chain.pull(0), Pulled::Taken);
+    assert_eq!(chain.upper.unblocked, 3, "taken on the way up from a pull");
+    assert_eq!(chain.pull(0), Pulled::Nothing);
+    assert_eq!(chain.upper.unblocked, 3);
+}
+
+/// The outer chain's upper layer learns; the inner chain's upper layer,
+/// the one that handed it the record, is told.
+#[test]
+fn a_chain_is_told_through_its_upper_layer() {
+    let mut chain: Chain<Chain<Hearer, Learner>, Learner> = Chain::new(
+        Chain::new(Hearer::default(), Learner::default()),
+        Learner::default(),
+    );
+    chain.upper.learned = Some(4);
+    fictionet_core::layer::teach(&mut chain.lower, &mut chain.upper, 0);
+    assert_eq!(chain.lower.upper.told, vec![4]);
+    assert!(chain.lower.lower.told.is_empty());
 }

@@ -53,12 +53,15 @@ pub use v6::{HEADER as HEADER6, Problem};
 
 use fictionet_core::Address;
 use fictionet_core::layer::{
-    Arrival, Header, Holds, Layer, PairRefusal, Pulled, Sending, Takes, call_time,
+    Arrival, Header, Holds, Layer, Learns, NoLesson, PairRefusal, Pulled, Sending, Takes, Told,
+    call_time,
 };
 use fictionet_interface_datagrams::{
     Datagram, DfMode, Errored, IpSend, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
 };
-use fictionet_interface_packets::{Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp};
+use fictionet_interface_packets::{
+    AddressReport, Frame, IpInput, LinkCast, LinkParameters, Taken, ToIp,
+};
 use fictionet_proto_ip::{ipv4, ipv6};
 
 /// What IP hands its transports: a datagram or an ICMP error for one.
@@ -151,6 +154,67 @@ pub const NO_CIDR6: Cidr6 = Cidr6 {
     address: 0,
     prefix: 0,
 };
+
+/// How many IPv6 addresses an interface may have configured: twice what IP
+/// holds, so the ones the link finds unique fill IP's places whichever of
+/// them those are.
+pub const CONFIGURED6: usize = 2 * ADDRESSES;
+
+/// The interface's configured IPv6 addresses and default router.
+///
+/// IP holds an address once the link reports it unique (RFC 4862 section
+/// 5.4: "Once an address is determined to be unique, it may be assigned to
+/// an interface"), and never a duplicate (5.4.5), in the order configured.
+/// It routes through the configured router, else the one the link names
+/// (RFC 4861 section 6.3.6).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Configured6 {
+    /// The configured addresses, the first `len`.
+    pub addresses: [Cidr6; CONFIGURED6],
+    /// How many of `addresses` are configured.
+    pub len: usize,
+    /// Which of `addresses` the link reported unique.
+    pub assigned: [bool; CONFIGURED6],
+    /// The configured default router, zero for none.
+    pub gateway: u128,
+    /// The default router the link last named, zero for none.
+    pub router: u128,
+    /// How many times IP's IPv6 addresses or default router were set
+    /// from these.
+    pub changes: u64,
+}
+
+/// No IPv6 address configured and no router.
+pub const NO_CONFIGURED6: Configured6 = Configured6 {
+    addresses: [NO_CIDR6; CONFIGURED6],
+    len: 0,
+    assigned: [false; CONFIGURED6],
+    gateway: 0,
+    router: 0,
+    changes: 0,
+};
+
+/// No IPv6 address configured, and the configured router `gateway`.
+const fn configured6_of(gateway: u128) -> Configured6 {
+    let mut six = NO_CONFIGURED6;
+    six.gateway = gateway;
+    six
+}
+
+/// `addresses`, held from the start (`Ip::build`), as configured and
+/// assigned, with the configured router `gateway`.
+const fn held6(addresses: &[Cidr6], gateway: u128) -> Configured6 {
+    let mut six = NO_CONFIGURED6;
+    let mut at = 0;
+    while (at < addresses.len()) & (at < CONFIGURED6) {
+        six.addresses[at] = addresses[at];
+        six.assigned[at] = true;
+        at += 1;
+    }
+    six.len = at;
+    six.gateway = gateway;
+    six
+}
 
 /// The default number of IPv4 path MTU cache places.
 pub const PMTU4_SLOTS: usize = 61;
@@ -495,6 +559,9 @@ pub struct Host<M: Memory> {
     /// 4861 6.3.2 `LinkMTU`), or zero while it handed up none: then
     /// `config.mtu` (cold tail).
     pub link_mtu6: u32,
+    /// The configured IPv6 addresses and default router, and which of them
+    /// the link found unique (cold tail).
+    pub six: Configured6,
     /// Whether a binding of the host's acquires its IPv4 address on a link
     /// that addresses its frames, and so takes a unicast for it (`v4`'s
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
@@ -578,6 +645,7 @@ impl<M: Memory> Host<M> {
             ident4: id4::Identifications::new(),
             ident4_wake: 0,
             link_mtu6: 0,
+            six: configured6_of(config.gateway6),
             acquiring4: Acquiring::No,
             pmtu4,
             address_limits: (usize::MAX, usize::MAX),
@@ -1436,8 +1504,15 @@ impl<M: Memory> Host<M> {
             Ok(hop) => hop,
             Err(answer) => return Err(answer),
         };
-        if hop.is_some() && send.payload > self.payload_max6(destination) {
-            return Err(Sending::Never(SendRefusal::TooLarge));
+        let most = self.payload_max6(destination);
+        if hop.is_some() && send.payload > most {
+            #[allow(
+                clippy::cast_possible_truncation,
+                reason = "the IPv6 header is 40 octets"
+            )]
+            return Err(Sending::Never(SendRefusal::TooLarge(
+                most + v6::HEADER as u32,
+            )));
         }
         Ok(hop)
     }
@@ -1662,7 +1737,11 @@ const fn header_to(
         return Sending::Never(SendRefusal::NoRoute);
     };
     if send.payload > most {
-        return Sending::Never(SendRefusal::TooLarge);
+        #[allow(
+            clippy::cast_possible_truncation,
+            reason = "an IP header is 20 or 40 octets"
+        )]
+        return Sending::Never(SendRefusal::TooLarge(most + len as u32));
     }
     Sending::Now(Header {
         len,
@@ -1882,6 +1961,7 @@ impl<M: Memory> Ip<M> {
         if !ok {
             return None;
         }
+        ip.host.six = held6(addrs6, ip.host.config.gateway6);
         ip.configured();
         Some(ip)
     }
@@ -1936,6 +2016,96 @@ impl<M: Memory> Ip<M> {
             payload_limits(self.host.config.mtu).0,
             payload_limits(self.host.mtu6()).1,
         );
+    }
+
+    /// The interface's IPv6 addresses are `addresses` (the first
+    /// [`CONFIGURED6`]) and its configured IPv6 default router `gateway`
+    /// (zero: the one the link names). Installing an address starts its
+    /// test again (RFC 4862 section 5.4), so IP holds none of them until the
+    /// link reports it unique.
+    #[cold]
+    #[inline(never)]
+    pub fn configure6(&mut self, now: u64, addresses: &[Cidr6], gateway: u128) {
+        let six = &mut self.host.six;
+        let mut at = 0;
+        while (at < addresses.len()) & (at < CONFIGURED6) {
+            six.addresses[at] = addresses[at];
+            six.assigned[at] = false;
+            at += 1;
+        }
+        six.len = at;
+        six.gateway = gateway;
+        self.apply6(now);
+    }
+
+    /// What became of a configured IPv6 address (`AddressReport`, RFC 4862
+    /// section 5.4): IP holds it once unique, and not once a duplicate or
+    /// invalid.
+    #[cold]
+    #[inline(never)]
+    fn address6(&mut self, now: u64, report: AddressReport) {
+        let (address, assigned) = match report {
+            AddressReport::Assigned(a) => (a, true),
+            AddressReport::Duplicate { address, .. } => (address, false),
+            AddressReport::Invalid(a) => (a, false),
+            AddressReport::Deprecated(_) | AddressReport::Preferred(_) => return,
+        };
+        let six = &mut self.host.six;
+        let mut changed = false;
+        let mut at = 0;
+        while at < six.len {
+            if (six.addresses[at].address == address) & (six.assigned[at] != assigned) {
+                six.assigned[at] = assigned;
+                changed = true;
+            }
+            at += 1;
+        }
+        if changed {
+            self.apply6(now);
+        }
+    }
+
+    /// The link names `router` the default router (RFC 4861 section 6.3.6).
+    #[allow(
+        clippy::inline_always,
+        reason = "one compare when the router stays, as it does"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn router6(&mut self, now: u64, router: u128) {
+        if self.host.six.router != router {
+            self.host.six.router = router;
+            self.apply6(now);
+        }
+    }
+
+    /// IP's IPv6 addresses and default router from [`Configured6`]: the
+    /// addresses the link found unique, in the order configured, and the
+    /// configured router, else the link's. What IP kept of the old ones
+    /// (the source it chose last, the ICMP messages it owes) is checked
+    /// again.
+    #[cold]
+    #[inline(never)]
+    fn apply6(&mut self, now: u64) {
+        let host = &mut self.host;
+        host.v6_len = 0;
+        let mut at = 0;
+        while at < host.six.len {
+            if host.six.assigned[at] {
+                let _ = host.add6(host.six.addresses[at]);
+            }
+            at += 1;
+        }
+        host.config.gateway6 = if host.six.gateway != 0 {
+            host.six.gateway
+        } else {
+            host.six.router
+        };
+        host.last6 = (0, 0, None);
+        host.last6_until = u64::MAX;
+        if host.icmp.len != 0 {
+            host.revalidate_owed6(now);
+        }
+        host.six.changes = host.six.changes.wrapping_add(1);
     }
 
     /// A transport took an ICMP error IP handed up as about a packet it
@@ -2053,9 +2223,14 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Parameters(l) => {
                 self.host.link_parameters(l);
+                self.router6(now, l.router);
                 Arrival::Done
             }
-            ToIp::Packet(IpInput::Failure(_)) | ToIp::Address(_) => Arrival::Done,
+            ToIp::Address(report) => {
+                self.address6(now, report);
+                Arrival::Done
+            }
+            ToIp::Packet(IpInput::Failure(_)) => Arrival::Done,
         }
     }
 
@@ -2109,6 +2284,27 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, _now: u64) -> Pulled<Above<'a>> {
         Pulled::Nothing
+    }
+}
+
+/// IP learns nothing the link must be told.
+impl<M: Memory> Learns for Ip<M> {
+    type Lesson = NoLesson;
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn learned(&mut self) -> Option<NoLesson> {
+        None
+    }
+}
+
+/// A transport took an ICMP Fragmentation Needed or Packet Too Big about a
+/// packet it sent: IP lowers its estimate of the path's MTU
+/// ([`Ip::path_too_big`]; RFC 1191 section 3, RFC 8201 section 4).
+impl<M: Memory> Told<TooBig> for Ip<M> {
+    #[cold]
+    #[inline(never)]
+    fn told(&mut self, now: u64, lesson: TooBig) {
+        self.path_too_big(now, lesson);
     }
 }
 

@@ -2,8 +2,11 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkParameters
+public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.Link_owe_up
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +39,61 @@ def discovery.Link.parameters
   Clause0_OwedUp) :
   Result fictionet_interface_packets.LinkParameters
   := do
-  ok { link_mtu := self.nd.link_mtu, cur_hop_limit := self.nd.cur_hop_limit }
+  let i ← nd.Nd.default_router memoryMemoryInst self.nd
+  ok
+    {
+      link_mtu := self.nd.link_mtu,
+      cur_hop_limit := self.nd.cur_hop_limit,
+      router := i
+    }
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::owe_parameters]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.owe_parameters
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  let parameters ← discovery.Link.parameters memoryMemoryInst self
+  let (b, self1) ←
+    Link.owe_up memoryMemoryInst self (OwedUp.Parameters parameters)
+  if b
+  then
+    ok { self1 with nd := { self1.nd with router_told := parameters.router } }
+  else ok self1
+
+/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::routers_changed]:
+    Source: 'layers/link/src/discovery.rs' -/
+def discovery.Link.routers_changed
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) («by» : Std.U64) :
+  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := do
+  let i ← lift (core.num.U64.wrapping_add self.nd.generation «by»)
+  let i1 ←
+    nd.Nd.default_router memoryMemoryInst { self.nd with generation := i }
+  if i1 != self.nd.router_told
+  then
+    discovery.Link.owe_parameters memoryMemoryInst
+      { self with nd := { self.nd with generation := i } }
+  else ok { self with nd := { self.nd with generation := i } }
 
 end fictionet_layer_link

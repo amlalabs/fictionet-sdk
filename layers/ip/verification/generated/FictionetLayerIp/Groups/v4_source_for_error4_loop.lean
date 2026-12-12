@@ -6,6 +6,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Limit
 public import FictionetLayerIp.Groups.id4_Tuple
+public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
@@ -55,14 +56,14 @@ def v4.source_for_error4_loop
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
   (b2 : Bool) (i15 : id4.Identifications) (i16 : Std.U64) (i17 : Std.U32)
-  (a2 : Acquiring) (t6 : Clause0_PathMtu4) (p3 : (Std.Usize × Std.Usize))
-  (p4 : (Std.Usize × Std.Usize)) (dst : Std.U32) (src : Std.U32)
-  (addresses : Slice Cidr4) (i18 : Std.Usize) :
+  (c1 : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
+  (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i18 : Std.Usize) :
   Result Std.U32
   := do
   if i18 < i
   then
-    let c1 ← Slice.index_usize addresses i18
+    let c2 ← Slice.index_usize addresses i18
     let o ←
       Host.next_hop4_for memoryMemoryInst
         {
@@ -101,19 +102,20 @@ def v4.source_for_error4_loop
           ident4 := i15,
           ident4_wake := i16,
           link_mtu6 := i17,
+          six := c1,
           acquiring4 := a2,
           pmtu4 := t6,
           address_limits := p3,
           route_limits := p4
-        } c1.address src 0#u8
+        } c2.address src 0#u8
     let b3 := core.option.Option.is_some o
     if b3
-    then ok c1.address
+    then ok c2.address
     else
       let i19 ← i18 + 1#usize
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 i16
-        i17 a2 t6 p3 p4 dst src addresses i19
+        i17 c1 a2 t6 p3 p4 dst src addresses i19
   else ok dst
 partial_fixpoint
 
@@ -149,7 +151,7 @@ def v4.source_for_error4
       host.want_wake host.redirect4_src host.redirect4_dst host.redirect4_tos
       host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
       host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4
-      host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6
+      host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six
       host.acquiring4 host.pmtu4 host.address_limits host.route_limits dst src
       addresses 0#usize
 

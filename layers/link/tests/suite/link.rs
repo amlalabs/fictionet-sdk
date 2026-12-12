@@ -465,8 +465,12 @@ fn an_arp_probe_for_us_is_learned_and_answered() {
     assert_eq!(drain(&mut l, 0).len(), 1, "and answers the request");
 }
 
+/// A frame under the 60-octet minimum that its packet's own length shows
+/// cut short is a fragment and goes nowhere (IEEE 802.3 4.2.4.2.2); one
+/// whole by that length, as a virtual device sends it unpadded, is taken
+/// as the padded frame would be.
 #[test]
-fn a_runt_goes_nowhere() {
+fn a_runt_goes_nowhere_and_a_whole_short_frame_is_taken() {
     let mut l = link();
     for len in [HEADER, MIN_FRAME - 1] {
         let mut runt = frame(OURS, PEER, 0x0800, &[0x45; 46]);
@@ -476,11 +480,19 @@ fn a_runt_goes_nowhere() {
             "IEEE 802.3 4.2.4.2.2: shorter than minFrameSize is a fragment"
         );
     }
-    let mut req = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
-    req.truncate(MIN_FRAME - 1);
-    l.arrive(1, Wire { bytes: &req });
+    let mut cut = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+    cut.truncate(HEADER + 27);
+    l.arrive(1, Wire { bytes: &cut });
     assert_eq!(l.lookup(YOU, 1), None);
     assert!(l.prepare(1).is_none());
+    let mut req = frame(BROADCAST, PEER, 0x0806, &arp(1, PEER, YOU, [0; 6], ME));
+    req.truncate(HEADER + 28);
+    l.arrive(1, Wire { bytes: &req });
+    assert!(
+        l.lookup(YOU, 1).is_some(),
+        "the request's sender is learned"
+    );
+    assert!(l.prepare(1).is_some(), "and answered");
 }
 
 /// `frame` with a C-tag of VID `vid` (IEEE 802.1Q), padded to 64.
@@ -931,7 +943,7 @@ fn a_frame_the_link_can_never_send_is_refused_with_sends_error() {
     let mut big = hop(0xffff_ffff);
     big.bytes = 1501;
     assert!(
-        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge)),
+        matches!(l.header(&big), Sending::Never(SendRefusal::TooLarge(_))),
         "RFC 894: at most 1500 octets"
     );
     big.bytes = 1500;

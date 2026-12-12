@@ -389,6 +389,7 @@ fn parameters(ip: &mut Ip<Heap>, now: u64, link_mtu: u32, cur_hop_limit: u8) {
         ToIp::Parameters(fictionet_interface_packets::LinkParameters {
             link_mtu,
             cur_hop_limit,
+            router: 0,
         }),
     );
 }

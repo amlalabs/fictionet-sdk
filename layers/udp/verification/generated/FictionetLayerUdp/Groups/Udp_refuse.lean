@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.UNFIT
 public import FictionetLayerUdp.Groups.Queue_pop
 public import FictionetLayerUdp.Groups.BootstrapMode
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.fits
+public import FictionetLayerUdp.Groups.family_mtu
 public import FictionetLayerUdp.Groups.Udp_first
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -62,15 +64,17 @@ def Udp.drop_unfit_loop
   (i3 : Std.U128) (t1 : Clause0_Addresses) (i4 : Std.Usize) (i5 : Std.Usize)
   (o : Option fictionet_interface_datagrams.SendRefusal) (i6 : Std.Usize)
   (a : Array Std.U8 32#usize) (i7 : Std.U64) (i8 : Std.U64)
-  (bm : BootstrapMode M) (count : Std.Usize) («at» : Std.Usize) :
+  (bm : BootstrapMode M) (o1 : Option fictionet_interface_datagrams.TooBig)
+  (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Std.Usize × Std.Usize × Std.U32 × Std.U128 ×
     Clause0_Addresses × Std.Usize × Std.Usize × (Option
     fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
-    32#usize) × Std.U64 × Std.U64 × (BootstrapMode M))
+    32#usize) × Std.U64 × Std.U64 × (BootstrapMode M) × (Option
+    fictionet_interface_datagrams.TooBig))
   := do
   if «at» < count
   then
-    let o1 ←
+    let o2 ←
       Udp.first memoryMemoryInst
         {
           rows := t,
@@ -86,21 +90,23 @@ def Udp.drop_unfit_loop
           ephemeral_key := a,
           ephemeral_binds := i7,
           deferred_at := i8,
-          bootstrap := bm
+          bootstrap := bm,
+          too_big := o1
         } «at»
-    match o1 with
+    match o2 with
     | none =>
       let at1 ← «at» + 1#usize
       Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8
-        bm count at1
+        bm o1 count at1
     | some m =>
       let b ← fits_family m.remote m.len i4 i5
       if b
       then
         let at1 ← «at» + 1#usize
         Udp.drop_unfit_loop memoryMemoryInst t i i1 i2 i3 t1 i4 i5 o i6 a i7 i8
-          bm count at1
+          bm o1 count at1
       else
+        let mtu ← family_mtu m.remote i4 i5
         let self ←
           Udp.refuse memoryMemoryInst
             {
@@ -117,14 +123,15 @@ def Udp.drop_unfit_loop
               ephemeral_key := a,
               ephemeral_binds := i7,
               deferred_at := i8,
-              bootstrap := bm
+              bootstrap := bm,
+              too_big := o1
             } «at»
         ok (self.rows, self.turn, self.chosen, self.source4, self.source6,
           self.addresses, self.size4_max, self.size6_max, some
-          fictionet_interface_datagrams.SendRefusal.TooLarge, UNFIT,
+          (fictionet_interface_datagrams.SendRefusal.TooLarge mtu), UNFIT,
           self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
-          self.bootstrap)
-  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm)
+          self.bootstrap, self.too_big)
+  else ok (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm, o1)
 partial_fixpoint
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::drop_unfit]:
@@ -138,11 +145,12 @@ def Udp.drop_unfit
   := do
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
-  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm) ←
+  let (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm, o1) ←
     Udp.drop_unfit_loop memoryMemoryInst self.rows self.turn self.chosen
       self.source4 self.source6 self.addresses self.size4_max self.size6_max
       self.send_error self.send_error_at self.ephemeral_key
-      self.ephemeral_binds self.deferred_at self.bootstrap count 0#usize
+      self.ephemeral_binds self.deferred_at self.bootstrap self.too_big count
+      0#usize
   ok
     {
       rows := t,
@@ -158,7 +166,8 @@ def Udp.drop_unfit
       ephemeral_key := a,
       ephemeral_binds := i7,
       deferred_at := i8,
-      bootstrap := bm
+      bootstrap := bm,
+      too_big := o1
     }
 
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::set_sizes]:

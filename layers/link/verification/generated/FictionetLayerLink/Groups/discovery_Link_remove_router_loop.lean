@@ -25,6 +25,7 @@ public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -93,8 +94,8 @@ def discovery.Link.remove_router
     let t := as_mut_back routers1
     let n ←
       nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-    let i ← lift (core.num.U64.wrapping_add n.generation removed)
-    ok { self with nd := { n with generation := i } }
+    discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
+      removed
 
 /-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::apply6]:
     Source: 'layers/link/src/discovery.rs'

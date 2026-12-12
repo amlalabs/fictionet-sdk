@@ -522,8 +522,10 @@ pub enum SendRefusal {
     /// `noRoute`: its destination has no first hop.
     NoRoute,
     /// `tooLarge`: the datagram is larger than IP may send whole and IP may
-    /// not fragment it.
-    TooLarge,
+    /// not fragment it; the most the path takes, IP header included (its
+    /// MTU: RFC 1191 section 6.4 and RFC 8201 section 5.4, a transport
+    /// sizes what it sends by the PMTU IP holds).
+    TooLarge(u32),
     /// `localNetwork`: the host could not hand the datagram to the link, a
     /// "local network error" (RFC 791 3.3: "Error = error in arguments or
     /// local network error").

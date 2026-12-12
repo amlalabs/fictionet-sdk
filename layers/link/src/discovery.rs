@@ -272,7 +272,7 @@ impl<M: Memory> Link<M> {
             self.nd.link_mtu = read.mtu;
         }
         if (self.nd.cur_hop_limit != old_hop) | (self.nd.link_mtu != old_mtu) {
-            let _ = self.owe_up(crate::OwedUp::Parameters(self.parameters()));
+            self.owe_parameters();
         }
         self.router_lifetime(now, source, router_lifetime);
         if router_lifetime != 0 {
@@ -335,7 +335,7 @@ impl<M: Memory> Link<M> {
             if at < self.nd.routers_len() {
                 self.nd.routers.as_mut()[at] = NO_ROUTER6;
                 self.nd.drop_router(router);
-                self.nd.generation = self.nd.generation.wrapping_add(1);
+                self.routers_changed(1);
             }
             return;
         }
@@ -351,7 +351,7 @@ impl<M: Memory> Link<M> {
             if evicted != 0 {
                 self.nd.drop_router(evicted);
             }
-            self.nd.generation = self.nd.generation.wrapping_add(1);
+            self.routers_changed(1);
         }
         self.nd.routers.as_mut()[at] = nd::Router6 {
             address: router,
@@ -413,7 +413,26 @@ impl<M: Memory> Link<M> {
             at += 1;
         }
         self.nd.drop_router(router);
-        self.nd.generation = self.nd.generation.wrapping_add(removed);
+        self.routers_changed(removed);
+    }
+
+    /// The Default Router List changed `by` times. When that changed the
+    /// default router (RFC 4861 section 6.3.6), IP is told
+    /// ([`LinkParameters`]).
+    fn routers_changed(&mut self, by: u64) {
+        self.nd.generation = self.nd.generation.wrapping_add(by);
+        if self.nd.default_router() != self.nd.router_told {
+            self.owe_parameters();
+        }
+    }
+
+    /// Owes IP the link's parameters; once owed, the router in them is the
+    /// one IP was told of.
+    fn owe_parameters(&mut self) {
+        let parameters = self.parameters();
+        if self.owe_up(crate::OwedUp::Parameters(parameters)) {
+            self.nd.router_told = parameters.router;
+        }
     }
 
     /// The tentative address at `at` is a duplicate: never assigned (RFC
@@ -911,8 +930,9 @@ impl<M: Memory> Link<M> {
     /// 6.3.2), as Router Advertisements left them; a `CurHopLimit` of zero
     /// while none gave one.
     #[must_use]
-    pub const fn parameters(&self) -> LinkParameters {
+    pub fn parameters(&self) -> LinkParameters {
         LinkParameters {
+            router: self.nd.default_router(),
             link_mtu: self.nd.link_mtu,
             cur_hop_limit: self.nd.cur_hop_limit,
         }
@@ -977,7 +997,7 @@ impl<M: Memory> Link<M> {
             if (router.address != 0) & crate::elapsed(now, router.since, router.lifetime_ms) {
                 self.nd.routers.as_mut()[r] = NO_ROUTER6;
                 self.nd.drop_router(router.address);
-                self.nd.generation = self.nd.generation.wrapping_add(1);
+                self.routers_changed(1);
             }
             r += 1;
         }

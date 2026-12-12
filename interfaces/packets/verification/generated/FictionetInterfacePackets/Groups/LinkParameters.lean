@@ -24,5 +24,6 @@ namespace fictionet_interface_packets
 structure LinkParameters where
   link_mtu : Std.U32
   cur_hop_limit : Std.U8
+  router : Std.U128
 
 end fictionet_interface_packets

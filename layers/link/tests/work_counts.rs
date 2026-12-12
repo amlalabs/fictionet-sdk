@@ -239,10 +239,12 @@ fn configured_control_calls_at_two_sizes() {
             count(|| link.call(0, LinkCall::Confirm(Confirm { neighbor: v6 }))),
             (LinkAnswer::Done, 4, 0)
         );
+        // The parameters name the default router (RFC 4861 section
+        // 6.3.6), found by reading the Default Router List.
         let parameters = link.parameters();
         assert_eq!(
             count(|| link.call(0, LinkCall::Parameters)),
-            (LinkAnswer::Parameters(parameters), 0, 0)
+            (LinkAnswer::Parameters(parameters), 3 * size + 2, 0)
         );
         assert_eq!(
             count(|| link.call(0, LinkCall::Address(AddressRequest::Withdraw(v6)))),

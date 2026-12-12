@@ -60,8 +60,11 @@ pub struct Member<'a> {
     /// The host had an input since its last egress.
     input: bool,
     /// The host had an input or ran its egress since the set's last poll
-    /// ended: its reports are pulled at the end of this one.
+    /// ended: the end of this one says whether a connection changed.
     pub(crate) touched: bool,
+    /// The host's reports came up since the set last said a connection
+    /// changed.
+    pub(crate) reported: bool,
 }
 
 impl core::fmt::Debug for Member<'_> {
@@ -86,6 +89,7 @@ impl<'a> Member<'a> {
             due_at: u64::MAX,
             input: false,
             touched: false,
+            reported: false,
         }
     }
 

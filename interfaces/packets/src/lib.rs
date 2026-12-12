@@ -221,8 +221,8 @@ pub enum AddressReport {
     Invalid(u128),
 }
 
-/// The link's current IPv6 link MTU and `CurHopLimit`,
-/// `StackBoundary.LinkParameters`, handed up whenever either changes.
+/// The link's current IPv6 link MTU, `CurHopLimit` and default router,
+/// `StackBoundary.LinkParameters`, handed up whenever any changes.
 ///
 /// "`LinkMTU` The MTU of the link." "`CurHopLimit` The default hop limit to be
 /// used when sending IP packets." (RFC 4861 6.3.2.)
@@ -232,6 +232,10 @@ pub struct LinkParameters {
     pub link_mtu: u32,
     /// `curHopLimit`: the hop limit of a send that names none.
     pub cur_hop_limit: u8,
+    /// `router`: the default router a datagram to a destination off the
+    /// link goes through, of those Router Advertisements named (RFC 4861
+    /// section 6.3.6); zero for none.
+    pub router: u128,
 }
 
 /// A packet the link could not send because address resolution for its next

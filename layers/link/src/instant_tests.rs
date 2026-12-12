@@ -88,6 +88,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
             random: l.nd.random.clone(),
             nonces: l.nd.nonces.clone(),
             generation: l.nd.generation,
+            router_told: l.nd.router_told,
             dests: l.nd.dests,
             enabled: l.nd.enabled,
             enabled_at: l.nd.enabled_at,

@@ -1825,7 +1825,7 @@ fn ipv6_advertised_mtu_is_bounded_by_the_device() {
     request.bytes += 1;
     assert!(matches!(
         link.header(&request),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
 }
 
@@ -1900,7 +1900,7 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
     };
     assert!(matches!(
         link.header(&v4_over),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
 
     // IPv6 address installation is a no-op and schedules no DAD or RS timers.
@@ -2006,7 +2006,7 @@ fn device_mtu_below_1280_disables_ipv6_and_preserves_ipv4() {
     req1280.bytes = 1281;
     assert!(matches!(
         min_v6.header(&req1280),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
 }
 
@@ -2045,7 +2045,7 @@ fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
     req.bytes = 65_536;
     assert!(matches!(
         max_link.header(&req),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
 
     assert!(
@@ -2078,7 +2078,7 @@ fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
     big.bytes = 1401;
     assert!(matches!(
         l.header(&big),
-        Sending::Never(SendRefusal::TooLarge)
+        Sending::Never(SendRefusal::TooLarge(_))
     ));
     big.bytes = 1400;
     assert!(matches!(l.header(&big), Sending::Now(_)));

@@ -99,6 +99,7 @@ def nd.Nd.new
       random := random1,
       nonces := s,
       generation := 0#u64,
+      router_told := 0#u128,
       dests := dests1,
       enabled := nd.Enabled.No,
       enabled_at := 0#u64,

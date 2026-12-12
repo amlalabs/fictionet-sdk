@@ -95,7 +95,9 @@ pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remo
 
 use fictionet_codec::checksum::Internet;
 use fictionet_core::endpoints::{isn_hash, ts_offset_hash};
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, Learns, NoUnit, Pulled, Sending, Takes,
+};
 use fictionet_core::layer::{Places, Rows};
 use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
@@ -361,6 +363,11 @@ pub struct Tcp<M: Memory> {
     /// before `tcp_v4_mtu_reduced`). The layer that hands TCP its errors
     /// reads and clears it.
     pub(crate) too_big: Option<TooBig>,
+    /// The device's IP MTU, which TCP reads segments at: the local MSS of
+    /// a passive open, a TIME-WAIT handoff or a cookie handshake comes
+    /// from it (RFC 9293 section 3.7.1: `MMS_R`); zero selects the
+    /// standalone defaults.
+    pub(crate) device_mtu: u32,
     /// Fast-path bitmask: `DEFERRED_ROWS` when at least one row was deferred,
     /// `DEFERRED_OWED` when the head owed reset was deferred at `deferred_at`.
     pub(crate) deferred_mask: u8,
@@ -668,11 +675,18 @@ impl<M: Memory> Tcp<M> {
             reports_owed: false,
             advice_owed: false,
             too_big: None,
+            device_mtu: 0,
             deferred_mask: 0,
             deferred_at: FAR,
             clock: 0,
             flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
         })
+    }
+
+    /// Sets the device's IP MTU TCP reads segments at (RFC 9293 section
+    /// 3.7.1); zero selects the standalone defaults.
+    pub const fn set_device_mtu(&mut self, mtu: u32) {
+        self.device_mtu = mtu;
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
@@ -2269,7 +2283,7 @@ impl<M: Memory> Tcp<M> {
     /// refusal is taken as `unsent_chosen` takes it.
     #[cold]
     #[inline(never)]
-    pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
+    pub(crate) fn too_large_chosen(&mut self, now: u64, mtu: u32) {
         #[cfg(test)]
         self.assert_flights();
         if let Prepared::Row(row) = self.prepared
@@ -2776,15 +2790,6 @@ impl<M: Memory> Tcp<M> {
     #[inline]
     pub const fn memory_mut(&mut self) -> &mut M::Rows {
         &mut self.rows
-    }
-
-    /// Takes the path error recorded by the last `Tcp::report`, if any.
-    #[inline]
-    #[must_use]
-    pub const fn take_too_big(&mut self) -> Option<TooBig> {
-        let too_big = self.too_big;
-        self.too_big = None;
-        too_big
     }
 
     /// Whether the segment `prepare` chose belongs to a connection row.
@@ -3706,7 +3711,7 @@ impl<M: Memory> Tcp<M> {
         reason = "matches Takes::arrive signature"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    pub fn arrive_with_mtu<'a>(
+    pub(crate) fn arrive_with_mtu<'a>(
         &mut self,
         now: u64,
         below: FromIp<'a>,
@@ -3823,7 +3828,8 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         now: u64,
         below: FromIp<'a>,
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
-        self.arrive_with_mtu(now, below, 0)
+        let mtu = self.device_mtu;
+        self.arrive_with_mtu(now, below, mtu)
     }
 
     fn refused(&mut self, _now: u64, _why: TcpError) {}
@@ -3900,10 +3906,18 @@ impl<M: Memory> Layer for Tcp<M> {
         self.write_chosen(now, out);
     }
 
+    /// IP refused the segment: larger than the path carries, it is cut to
+    /// the path's MTU the refusal names ([`Tcp::too_large_chosen`]); any
+    /// other refusal is a segment lost on the way ([`Tcp::unsent_chosen`]).
     #[cold]
     #[inline(never)]
-    fn unsent(&mut self, now: u64, _why: SendRefusal) {
-        self.unsent_chosen(now);
+    fn unsent(&mut self, now: u64, why: SendRefusal) {
+        match why {
+            SendRefusal::TooLarge(mtu) => self.too_large_chosen(now, mtu),
+            SendRefusal::Arguments | SendRefusal::NoRoute | SendRefusal::LocalNetwork => {
+                self.unsent_chosen(now);
+            }
+        }
     }
 
     #[cold]
@@ -3923,6 +3937,21 @@ impl<M: Memory> Layer for Tcp<M> {
 
     fn wake(&self) -> u64 {
         self.earliest()
+    }
+}
+
+/// A Fragmentation Needed or Packet Too Big about a segment of one of
+/// TCP's connections, its quoted sequence number in SND.UNA up to SND.MAX
+/// (RFC 5927 section 4.1): the path IP must lower (RFC 1191 section 6.3,
+/// RFC 8201 section 5.2). Asking clears it.
+impl<M: Memory> Learns for Tcp<M> {
+    type Lesson = TooBig;
+
+    #[inline]
+    fn learned(&mut self) -> Option<TooBig> {
+        let too_big = self.too_big;
+        self.too_big = None;
+        too_big
     }
 }
 

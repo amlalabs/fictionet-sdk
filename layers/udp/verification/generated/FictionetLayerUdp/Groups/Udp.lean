@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
+public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetLayerUdp.Groups.BootstrapMode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -39,5 +40,6 @@ structure Udp (M : Type _) (Clause0_Meta : Type _) (Clause0_Payload : Type _)
   ephemeral_binds : Std.U64
   deferred_at : Std.U64
   bootstrap : BootstrapMode M
+  too_big : Option fictionet_interface_datagrams.TooBig
 
 end fictionet_layer_udp

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.Configured6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,6 +37,40 @@ def Cidr6.Insts.CoreCmpPartialEqCidr6.eq
 @[reducible]
 def Cidr6.Insts.CoreCmpPartialEqCidr6 : core.cmp.PartialEq Cidr6 Cidr6 := {
   eq := Cidr6.Insts.CoreCmpPartialEqCidr6.eq
+}
+
+/-- [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Configured6> for fictionet_layer_ip::Configured6}::eq]:
+    Source: 'layers/ip/src/lib.rs'
+    Visibility: public -/
+def Configured6.Insts.CoreCmpPartialEqConfigured6.eq
+  (self : Configured6) (other : Configured6) : Result Bool := do
+  if self.gateway = other.gateway
+  then
+    if self.router = other.router
+    then
+      if self.changes = other.changes
+      then
+        let b ←
+          core.array.equality.PartialEqArray.eq
+            Cidr6.Insts.CoreCmpPartialEqCidr6 self.addresses other.addresses
+        if b
+        then
+          if self.len = other.len
+          then
+            core.array.equality.PartialEqArray.eq core.cmp.PartialEqBool
+              self.assigned other.assigned
+          else ok false
+        else ok false
+      else ok false
+    else ok false
+  else ok false
+
+/-- Trait implementation: [fictionet_layer_ip::{impl core::cmp::PartialEq<fictionet_layer_ip::Configured6> for fictionet_layer_ip::Configured6}]
+    Source: 'layers/ip/src/lib.rs' -/
+@[reducible]
+def Configured6.Insts.CoreCmpPartialEqConfigured6 : core.cmp.PartialEq
+  Configured6 Configured6 := {
+  eq := Configured6.Insts.CoreCmpPartialEqConfigured6.eq
 }
 
 end fictionet_layer_ip

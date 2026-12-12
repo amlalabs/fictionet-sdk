@@ -15,9 +15,9 @@ pub mod facade;
 mod tx;
 mod upper;
 
-use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes};
+use fictionet_core::layer::{Arrival, Holds, Layer, Pulled, Takes, Turn};
 use fictionet_interface_frames::Wire;
-use fictionet_interface_packets::{AddressReport, AddressRequest};
+use fictionet_interface_packets::AddressRequest;
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
     Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
@@ -31,7 +31,8 @@ use fictionet_layer_link::{
 use fictionet_layer_udp::{ADDRESSES as UDP_ADDRESSES, Addresses as UdpAddresses};
 
 pub use tx::{
-    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep,
+    EthPlan, IpOnlyPlan, IpPlan, IpStep, LinkPlan, LowerStep, TcpEthStep, TcpIpStep, UdpEthStep,
+    UdpIpStep,
 };
 pub use upper::Transports;
 
@@ -330,7 +331,9 @@ pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDAR
     link_due: u64,
     /// Generation stamp updated whenever `sources` or `sizes` change.
     config_gen: u64,
-    /// The link's count of IPv6 address and router changes IP last took.
+    /// IP's count of changes to its IPv6 addresses and default router
+    /// (`Configured6::changes`) when `sources`, `addresses` and `sizes`
+    /// were last copied from IP.
     generation: u64,
     /// The first assigned address of each family.
     sources: (u32, u128),
@@ -339,16 +342,11 @@ pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDAR
     addresses: UdpAddresses,
     /// IP's `MMS_S` to an IPv4 and an IPv6 destination (RFC 1122 section 3.3.3).
     sizes: (usize, usize),
-    addrs6: [Cidr6; IFACE_MAX_ADDR_COUNT],
-    addrs6_len: usize,
-    gateway6: u128,
     link: Link<LinkArrays>,
     ip: Ip<IpArena<R, MB>>,
-    link_failed: bool,
-}
-
-const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&[u8]>) -> bool {
-    matches!(record, fictionet_interface_packets::ToIp::Unreachable(_))
+    /// Which transport goes first at the next egress step: TCP's turn
+    /// (`Turn::First`) or UDP's, as core's `Pair` takes them in turn.
+    turn: Turn,
 }
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
@@ -399,15 +397,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             link_due: u64::MAX,
             config_gen: 1,
             generation: 0,
-            link_failed: false,
             sources: (0, 0),
             addresses: UdpAddresses::NONE,
             sizes: (0, 0),
-            addrs6: [NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-            addrs6_len: 0,
-            gateway6: 0,
             link,
             ip,
+            turn: Turn::First,
         };
         stack.link.advance(initial_now_ms);
         let _ = stack.configure(
@@ -439,7 +434,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Single-point monotonic clock clamp: advances `last_now` to
-    /// `max(raw_now_ms, self.last_now)` and returns it.
+    /// `max(raw_now_ms, self.last_now)` and returns it. The layers' own
+    /// clocks move when they are next called at it, as in core's join.
     #[allow(
         clippy::inline_always,
         reason = "single-point clock clamp stays inline in poll entry points"
@@ -448,14 +444,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     pub const fn advance_clock(&mut self, raw_now_ms: u64) -> u64 {
         let now = self.clamped_now(raw_now_ms);
         self.last_now = now;
-        self.ip.host.path_mtu_clock(now);
         now
-    }
-
-    /// Advances the link layer's internal clock to `self.last_now`.
-    #[inline]
-    pub const fn advance_link_now(&mut self) {
-        self.link.advance(self.last_now);
     }
 
     /// The link medium (`Ethernet` or `Ip`).
@@ -561,7 +550,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[inline(never)]
     pub fn set_any_ip(&mut self, any_ip: bool) {
         self.ip.host.config.any_ip = any_ip;
-        self.configure6();
+        self.copied();
     }
 
     /// Sets whether this stack receives its own transmissions over the link.
@@ -621,10 +610,6 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         if !Ip::<IpArena<R, MB>>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
-        self.addrs6 = *addrs6;
-        self.addrs6_len = len6;
-        self.gateway6 = routing.gateway6;
-
         let host = &mut self.ip.host;
         host.v4_len = 0;
         let link = &mut self.link;
@@ -677,10 +662,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         host.config.gateway4 = routing.gateway4;
         install_routes(host, routing);
         self.ip.configured();
-        self.configure6();
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
+        self.ip.configure6(now, &addrs6[..len6], routing.gateway6);
+        self.copied();
         self.sync_link_due();
         true
     }
@@ -693,40 +676,19 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.link_due = if a < b { a } else { b };
     }
 
-    /// Gives IP the IPv6 addresses the link reports assigned (RFC 4862
-    /// section 5.4) and the default router (RFC 4861 section 6.3.6).
+    /// Recomputes what the stack keeps of IP's addresses and sizes for the
+    /// transports' configuration (`sources`, `addresses`, `sizes`,
+    /// `config_gen`).
     #[cold]
     #[inline(never)]
-    fn configure6(&mut self) {
-        let link = &self.link;
-        let host = &mut self.ip.host;
-        host.v6_len = 0;
-        let mut i = 0;
-        while i < self.addrs6_len {
-            let cidr = self.addrs6[i];
-            let assigned = matches!(link.report(cidr.address), Some(AddressReport::Assigned(_)));
-            if assigned {
-                let _ = host.add6(cidr);
-            }
-            i += 1;
-        }
-        host.config.gateway6 = if self.gateway6 != 0 {
-            self.gateway6
-        } else {
-            link.nd.default_router()
-        };
-        host.last6 = (0, 0, None);
-        host.last6_until = u64::MAX;
-        if host.icmp.len != 0 {
-            host.revalidate_owed6(self.last_now);
-        }
-        self.generation = link.nd.generation;
+    fn copied(&mut self) {
+        self.generation = self.ip.host.six.changes;
         self.sources = self.first_addresses();
         self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
             mtu.saturating_sub(HEADER4),
-            if link.ipv6_disabled() {
+            if self.link.ipv6_disabled() {
                 0
             } else {
                 mtu.saturating_sub(fictionet_layer_ip::HEADER6)
@@ -745,18 +707,18 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.config_gen = ((base ^ extra) | 1) & !AUX_GEN_BIT;
     }
 
-    /// Syncs link-layer IPv6 address and router changes to IP; returns
-    /// whether anything changed.
+    /// Copies IP's IPv6 addresses and default router again once IP took a
+    /// change of them from the link; returns whether anything changed.
     #[allow(
         clippy::inline_always,
         reason = "generation check runs at the end of egress_loop and stays a single compare"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn sync6(&mut self) -> bool {
-        if self.link.nd.generation == self.generation {
+        if self.ip.host.six.changes == self.generation {
             return false;
         }
-        self.configure6();
+        self.copied();
         true
     }
 
@@ -923,75 +885,70 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         }
     }
 
-    /// Drains pending upward notices from the link layer (RFC 4861/4862
-    /// address reports, link parameters, and unreachable next-hop records)
-    /// into IP so `link.owed_up_len` never leaves `lower_wake` pinned at `0`.
+    /// The records the link owes IP with no input (RFC 4861/4862 address
+    /// reports, link parameters, an unreachable next hop), each taken by
+    /// IP; each one IP takes may let the transports send what they were
+    /// told to wait for (`Upper::unblocked`), as core's `pull_through`
+    /// does for a record taken on the way.
     #[cold]
     #[inline(never)]
-    pub fn drain_link_up(&mut self) {
+    fn drain_link_up<U: Upper>(&mut self, upper: &mut U) {
         let now = self.last_now;
         let mut done = false;
         while !done {
             match self.link.pull(now) {
                 Pulled::Up(record) => {
-                    self.link_failed |= link_notice_is_unreachable(&record);
-                    let is_done = deliver_link_up_notice(&mut self.ip, now, record);
-                    debug_assert!(is_done);
+                    let taken = deliver_link_up_notice(&mut self.ip, now, record);
+                    debug_assert!(taken);
+                    upper.unblocked();
                 }
-                Pulled::Nothing | Pulled::Taken => done = true,
+                Pulled::Taken => upper.unblocked(),
+                Pulled::Nothing => done = true,
             }
         }
         self.sync_link_due();
     }
 
-    /// Whether a link failure may have unblocked deferred Ethernet datagrams.
-    #[must_use]
-    pub const fn link_failed(&self) -> bool {
-        self.link_failed
+    /// What the layers owe up with no input, as core's join pulls it until
+    /// nothing is owed: the link's records to IP, then the transports'
+    /// records to their users (`Upper::pull`). IP owes nothing up.
+    #[allow(
+        clippy::inline_always,
+        reason = "two compares when nothing is owed, on every frame and every poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    pub fn pull<U: Upper>(&mut self, upper: &mut U) {
+        if (self.link.owed_up_len > 0) | (self.last_now >= self.link.due) {
+            self.drain_link_up(upper);
+        }
+        upper.pull(self.last_now);
     }
 
-    /// Runs bounded maintenance at the current clamped clock (`self.last_now`):
-    /// expires timed-out IP reassembly slots, drains link-up timers/notices,
-    /// and syncs IPv6 link state.
+    /// Pulls what the layers owe up at the current clamped clock
+    /// (`self.last_now`), then copies IP's IPv6 addresses for the
+    /// transports' configuration when they changed.
     #[inline]
-    pub fn poll_maintenance_now(&mut self) {
-        let now = self.last_now;
-        if self.ip.reasm.wake() <= now {
-            self.ip.expire(now);
-        }
-        if (self.link.owed_up_len > 0) | (now >= self.link.due) {
-            self.drain_link_up();
-        }
+    pub fn poll_maintenance_now<U: Upper>(&mut self, upper: &mut U) {
+        self.pull(upper);
         let _ = self.sync6();
     }
 
-    /// Runs bounded maintenance at `raw_now_ms`: clamps the clock, expires
-    /// timed-out IP reassembly slots, syncs IPv6 link state, and returns the
-    /// clamped millisecond timestamp.
+    /// Clamps the clock to `raw_now_ms`, then [`Self::poll_maintenance_now`];
+    /// returns the clamped millisecond timestamp.
     #[inline]
-    pub fn poll_maintenance(&mut self, raw_now_ms: u64) -> u64 {
+    pub fn poll_maintenance<U: Upper>(&mut self, upper: &mut U, raw_now_ms: u64) -> u64 {
         let now = self.advance_clock(raw_now_ms);
-        self.poll_maintenance_now();
+        self.poll_maintenance_now(upper);
         now
     }
 
     /// Earliest millisecond deadline at which the lower stack (link or IP) has
-    /// scheduled work, or `u64::MAX` for never. An ICMP message that waits on
-    /// the link ([`Self::ip_head_waits_on_link`]) is due at the link's
-    /// deadline. IP reassembly and retry deadlines still count.
+    /// scheduled work, or `u64::MAX` for never: the earlier of the link's
+    /// and IP's `wake`, as core's chain answers it.
     #[must_use]
     pub fn lower_wake(&self) -> u64 {
         let a = self.link.wake();
-        let mut b = self.ip.wake();
-        if (b == 0) && self.ip_head_waits_on_link() {
-            let rw = self.ip.reasm.wake();
-            let ww = self.ip.host.want_wake;
-            b = if ww < rw { ww } else { rw };
-            let ident = self.ip.host.identification_wake();
-            if ident < b {
-                b = ident;
-            }
-        }
+        let b = self.ip.wake();
         if a < b { a } else { b }
     }
 
@@ -1036,20 +993,27 @@ pub trait Upper {
     /// `Some(refusal)` if no transport or port accepts it.
     fn arrive<'a>(&mut self, now: u64, above: IpAbove<'a>) -> Option<IpRefusal<'a>>;
 
-    /// Notifies upper transports that a link-layer frame (such as an ARP reply
-    /// or Neighbor Advertisement) may have resolved a previously deferred send.
-    fn link_resolved(&mut self) {}
+    /// The layers below took an arrival themselves (ARP, Neighbor
+    /// Discovery, an ICMP message for IP, a datagram IP dropped) or IP took
+    /// a record the link owed it: what the transports were told to wait for
+    /// may go now (`Layer::unblocked`, as core's join tells its upper layer).
+    fn unblocked(&mut self) {}
 
     /// What a transport took of the ICMP error last handed to it: the path
     /// a Fragmentation Needed or Packet Too Big about a packet it sent
     /// reports (TCP: quoting a sequence number in SND.UNA up to SND.MAX;
-    /// UDP: from one of its sockets), so IP lowers the path MTU (Linux
-    /// `tcp_v4_err` before `tcp_v4_mtu_reduced`). Asking clears it. Upper
-    /// layers that take no such error answer `None`, and IP learns no path
-    /// from them.
+    /// UDP: from one of its sockets), so IP lowers the path MTU
+    /// (`Learns`, RFC 1191 section 3, RFC 8201 section 4). Asking clears it.
+    /// Upper layers that take no such error answer `None`, and IP learns no
+    /// path from them.
     fn too_big_taken(&mut self) -> Option<fictionet_interface_datagrams::TooBig> {
         None
     }
+
+    /// Pulls what the transports owe their users with no input (TCP's
+    /// reports, then UDP's send errors and refusals) until nothing is
+    /// owed, as core's `Pair` pulls the first layer's, then the second's.
+    fn pull(&mut self, _now: u64) {}
 }
 
 /// Whether `record` is an ICMP error for a transport.
@@ -1062,7 +1026,9 @@ const fn is_error(record: &IpAbove<'_>) -> bool {
     )
 }
 
-/// Delivers a held IP reassembly datagram to `upper` and releases the slot.
+/// Delivers a held IP reassembly datagram to `upper` and releases the slot,
+/// as core's `held_through` does: what the transport learned from it IP is
+/// told before the slot goes.
 #[cold]
 #[inline(never)]
 fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
@@ -1077,15 +1043,13 @@ fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
         },
         None => None,
     };
-    if refused.is_none() {
-        error_taken(ip, upper, now);
-    }
+    error_taken(ip, upper, now);
     ip.release(now, refused);
 }
 
 /// `upper` took a record IP handed up: if it was an ICMP error reporting a
 /// path that a transport took as about a packet it sent, IP learns that
-/// path. Asking clears what the transport said.
+/// path (core's `teach`). Asking clears what the transport said.
 #[cold]
 #[inline(never)]
 fn error_taken<U: Upper, const R: usize, const MB: usize>(
@@ -1099,6 +1063,12 @@ fn error_taken<U: Upper, const R: usize, const MB: usize>(
 }
 
 /// Delivers one IP packet from the link layer through `ip` and `upper`.
+///
+/// A record IP hands up goes to `upper`, whose refusal IP answers; a
+/// transport learns a path only from an ICMP error, so only after one is
+/// IP told what it learned. When IP takes the packet itself, the
+/// transports may send what waited (`Upper::unblocked`). IP's refusal is
+/// the link's to answer, and is answered.
 #[allow(
     clippy::inline_always,
     reason = "keeps IP and transport arrival fused into one pass per frame"
@@ -1115,7 +1085,8 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
             let error = is_error(&handed);
             if let Some(why) = upper.arrive(now, handed) {
                 ip.refused(now, why);
-            } else if error {
+            }
+            if error {
                 error_taken(ip, upper, now);
             }
             None
@@ -1125,153 +1096,78 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
             None
         }
         Arrival::Refused(why) => Some(why),
-        Arrival::Done => None,
-    }
-}
-
-/// Reads any packet held by `link`, delivers it through `ip` and `upper`,
-/// and records any refusal before the shared borrow of `link` ends.
-fn take_link_held<U: Upper, const R: usize, const MB: usize>(
-    link: &Link<LinkArrays>,
-    ip: &mut Ip<IpArena<R, MB>>,
-    upper: &mut U,
-    now: u64,
-) -> Option<()> {
-    match Takes::held(link) {
-        Some(packet) => match deliver_ip_packet(ip, upper, now, packet) {
-            Some(why) => {
-                link.held_refused(why);
-                Some(())
-            }
-            None => None,
-        },
-        None => None,
-    }
-}
-
-/// Returns whether `frame` (`frame.len() < MIN_FRAME`) is a complete Ethernet
-/// II frame emitted without physical-wire zero-padding by a virtual device
-/// (such as Linux `virtio-net`, `veth`, `tap`, or `smoltcp`), verified strictly
-/// against its inner protocol length so truncated or runt frames are never
-/// padded into synthetic validity.
-#[cold]
-#[inline(never)]
-const fn is_complete_short_eth(frame: &[u8]) -> bool {
-    let len = frame.len();
-    if (len < fictionet_layer_link::HEADER) | (len >= fictionet_layer_link::MIN_FRAME) {
-        return false;
-    }
-    let outer = ((frame[12] as u16) << 8) | (frame[13] as u16);
-    let (etype, start) = if outer == 0x8100 {
-        if len < 18 {
-            return false;
+        Arrival::Done => {
+            upper.unblocked();
+            None
         }
-        (((frame[16] as u16) << 8) | (frame[17] as u16), 18)
-    } else {
-        (outer, 14)
-    };
-    if etype == 0x0806 {
-        if len < start + 8 {
-            return false;
-        }
-        let hlen = frame[start + 4] as usize;
-        let plen = frame[start + 5] as usize;
-        (hlen > 0) & (plen > 0) & (len >= start + 8 + 2 * hlen + 2 * plen)
-    } else if etype == 0x0800 {
-        if len < start + 20 {
-            return false;
-        }
-        let total = (((frame[start + 2] as u16) << 8) | (frame[start + 3] as u16)) as usize;
-        (total >= 20) & (len >= start + total)
-    } else if etype == 0x86dd {
-        if len < start + 40 {
-            return false;
-        }
-        let payload = (((frame[start + 4] as u16) << 8) | (frame[start + 5] as u16)) as usize;
-        ((payload > 0) | (frame[start + 6] == 59)) & (len >= start + 40 + payload)
-    } else {
-        false
     }
 }
 
 impl<const R: usize, const MB: usize> Stack<R, MB> {
-    /// Delivers a held link-layer frame out-of-line so the common direct RX
-    /// path stays small and inlined.
+    /// The link took a frame itself (ARP, Neighbor Discovery, one dropped):
+    /// IP, and then the transports, may send what they were told to wait
+    /// for, as core's chain tells its upper layers.
     #[cold]
     #[inline(never)]
-    fn deliver_held<U: Upper>(
-        link: &mut Link<LinkArrays>,
-        ip: &mut Ip<IpArena<R, MB>>,
-        upper: &mut U,
-        now: u64,
-    ) {
-        let refused = take_link_held(link, ip, upper, now);
-        link.release(now, refused);
+    fn link_took<U: Upper>(&mut self, upper: &mut U) {
+        self.ip.unblocked();
+        upper.unblocked();
     }
 
-    /// Zero-pads a verified complete short Ethernet II frame from a virtual
-    /// device to IEEE 802.3's 60-octet wire minimum before entering `Link`.
+    /// IP refused a packet the link handed up: the link answers the
+    /// refusal, and the transports may send what waited.
     #[cold]
     #[inline(never)]
-    fn deliver_short_eth<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
-        let mut padded = [0u8; fictionet_layer_link::MIN_FRAME];
-        let mut i = 0;
-        while (i < frame.len()) & (i < fictionet_layer_link::MIN_FRAME) {
-            padded[i] = frame[i];
-            i += 1;
-        }
-        let now = self.last_now;
-        let link = &mut self.link;
-        let ip = &mut self.ip;
-        match link.arrive(now, Wire { bytes: &padded[..] }) {
-            Arrival::Up(packet) => {
-                if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
-                    link.refused(now, why);
-                }
-            }
-            Arrival::Held => Self::deliver_held(link, ip, upper, now),
-            Arrival::Refused(_) => {}
-            Arrival::Done => upper.link_resolved(),
-        }
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
+    fn ip_refused<U: Upper>(
+        &mut self,
+        upper: &mut U,
+        now: u64,
+        why: fictionet_interface_packets::Taken,
+    ) {
+        self.link.refused(now, why);
+        upper.unblocked();
+    }
+
+    /// The pull that follows every arrival (core's join is pulled until
+    /// nothing is owed), and the link timer cache.
+    #[allow(
+        clippy::inline_always,
+        reason = "inlining into the delivery paths keeps one pass per frame"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn after_arrival<U: Upper>(&mut self, upper: &mut U) {
+        self.pull(upper);
         self.sync_link_due();
     }
 
     /// Delivers one received frame up through link, IP, and `upper` in a
-    /// right-associated pass at the stack's current clamped clock (`last_now`).
+    /// right-associated pass at the stack's current clamped clock
+    /// (`last_now`), as core's chain does with `arrive`, then pulls what
+    /// the layers owe up.
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll keeps RX fused across link, IP, and transports"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
-        if matches!(self.link.medium, LinkMedium::Ethernet) && is_complete_short_eth(frame) {
-            self.deliver_short_eth(upper, frame);
-            return;
-        }
         let now = self.last_now;
-        let link = &mut self.link;
-        let ip = &mut self.ip;
-        match link.arrive(now, Wire { bytes: frame }) {
+        match self.link.arrive(now, Wire { bytes: frame }) {
             Arrival::Up(packet) => {
-                if let Some(why) = deliver_ip_packet(ip, upper, now, packet) {
-                    link.refused(now, why);
+                if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
+                    self.ip_refused(upper, now, why);
                 }
             }
-            Arrival::Held => Self::deliver_held(link, ip, upper, now),
+            Arrival::Done => self.link_took(upper),
+            // The link holds no frame of its own (`Link::held` is `None`):
+            // the chain lets go of nothing and tells the transports.
+            Arrival::Held => upper.unblocked(),
             Arrival::Refused(_) => {}
-            Arrival::Done => upper.link_resolved(),
         }
-        if self.link.owed_up_len > 0 {
-            self.drain_link_up();
-        }
-        self.sync_link_due();
+        self.after_arrival(upper);
     }
 
-    /// Out-of-line fallback for non-unicast-IPv4 frames (ARP, IPv6, broadcast,
-    /// multicast, or short frames).
+    /// Out-of-line fallback for every frame but a unicast IPv4 one (ARP,
+    /// IPv6, broadcast, multicast, short, cut or over-long frames).
     #[cold]
     #[inline(never)]
     fn deliver_frame_slow<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
@@ -1279,7 +1175,8 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     }
 
     /// Delivers one received frame on a bare IP medium, keeping the IPv4 hot
-    /// path free of Ethernet and IPv6 framing code.
+    /// path free of Ethernet and IPv6 framing code: an IPv4 packet within
+    /// the receive limit is what the link hands up for it (`arrive_ip`).
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll_medium<true> keeps bare-IP RX fused"
@@ -1287,31 +1184,28 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn deliver_frame_ip<U: Upper>(&mut self, upper: &mut U, frame: &[u8]) {
         let now = self.last_now;
-        if !frame.is_empty() && frame.len() <= self.link.receive_limit() {
-            let ver = frame[0] >> 4;
-            if ver == 4 {
-                let packet = fictionet_interface_packets::ToIp::Packet(
-                    fictionet_interface_packets::IpInput::Ipv4 {
-                        bytes: frame,
-                        link: fictionet_interface_packets::LinkCast::Unicast,
-                    },
-                );
-                if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
-                    self.link.refused(now, why);
-                }
-            } else if ver == 6 {
-                self.deliver_frame_slow(upper, frame);
+        if !frame.is_empty() && frame.len() <= self.link.receive_limit() && (frame[0] >> 4) == 4 {
+            let packet = fictionet_interface_packets::ToIp::Packet(
+                fictionet_interface_packets::IpInput::Ipv4 {
+                    bytes: frame,
+                    link: fictionet_interface_packets::LinkCast::Unicast,
+                },
+            );
+            if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
+                self.ip_refused(upper, now, why);
             }
+            self.after_arrival(upper);
+        } else {
+            self.deliver_frame_slow(upper, frame);
         }
     }
 
     /// Delivers one received frame on an Ethernet medium, taking a fast path
     /// for unicast IPv4 frames of at least the 60-octet minimum and at most
-    /// the 1996-octet envelope addressed to this interface and falling back
+    /// the 1996-octet envelope addressed to this interface (what the link's
+    /// `arrive` decides inline for them, `unicast4_here`) and falling back
     /// to [`Self::deliver_frame`] for ARP, IPv6, broadcast, multicast, short
-    /// frames (IEEE 802.3 4.2.4.2.2: a frame under the minimum is the link's
-    /// to pad or drop, never IP's), or jumbo frames, which the link takes up
-    /// to its device MTU.
+    /// frames, or jumbo frames, which the link takes up to its device MTU.
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
@@ -1321,7 +1215,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::MIN_FRAME)
-            && (frame.len() <= 1996)
+            && (frame.len() <= fictionet_layer_link::ENVELOPE)
             && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
@@ -1333,6 +1227,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 & (frame[4] == addr[4])
                 & (frame[5] == addr[5]))
         {
+            self.link.advance(now);
             let packet = fictionet_interface_packets::ToIp::Packet(
                 fictionet_interface_packets::IpInput::Ipv4 {
                     bytes: &frame[fictionet_layer_link::HEADER..],
@@ -1340,8 +1235,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 },
             );
             if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
-                self.link.refused(now, why);
+                self.ip_refused(upper, now, why);
             }
+            self.after_arrival(upper);
         } else {
             self.deliver_frame_slow(upper, frame);
         }

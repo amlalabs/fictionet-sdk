@@ -177,6 +177,45 @@ pub trait Takes<'a>: Layer + Holds {
     fn pull(&mut self, now: u64) -> Pulled<Self::Above>;
 }
 
+/// What a layer learned from a record it took that the layer below it
+/// must be told.
+///
+/// A transport that takes an ICMP Fragmentation Needed or Packet Too Big
+/// about a packet it sent has learned that the path to its destination is
+/// smaller (RFC 1191 section 3, RFC 8201 section 4), once it checked that
+/// the quoted packet is one of its own (RFC 5927 section 4.1); IP, which
+/// holds the path MTU, must be told. A join asks after every record it
+/// handed the layer, and asking clears what the layer learned.
+pub trait Learns {
+    /// What the layer below is told.
+    type Lesson;
+
+    /// What this layer learned from the record it took last, if anything.
+    fn learned(&mut self) -> Option<Self::Lesson>;
+}
+
+/// A layer told what the layer above it learned ([`Learns`]).
+pub trait Told<T> {
+    /// Takes `lesson` at `now`.
+    fn told(&mut self, now: u64, lesson: T);
+}
+
+/// The lesson of a layer that never has one for the layer below.
+pub enum NoLesson {}
+
+/// What the upper layer learned from the record it took, told to the
+/// lower layer.
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub fn teach<L, U>(lower: &mut L, upper: &mut U, now: u64)
+where
+    U: Learns,
+    L: Told<U::Lesson>,
+{
+    if let Some(lesson) = upper.learned() {
+        lower.told(now, lesson);
+    }
+}
+
 /// The request of a layer that no layer above sends a unit through.
 ///
 /// Such a layer is the top of a stack: a transport, whose rows take the
@@ -270,12 +309,11 @@ pub enum Pending<R> {
 /// upper layer takes what the lower hands up, refuses with what the lower
 /// answers, and asks of it what it takes from above. Two layers in the
 /// wrong order are no chain.
-pub struct Chain<L, U>
-where
-    L: for<'a> Takes<'a>,
-    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
-{
+///
+/// The struct asks only what its fields need; what the two must be to be
+/// joined is asked where they are joined (the impls), so a chain of two
+/// concrete layers names no bound of its own.
+pub struct Chain<L, U: Layer> {
     /// The lower layer.
     pub lower: L,
     /// The upper layer.
@@ -286,9 +324,10 @@ where
 
 impl<L, U> Chain<L, U>
 where
-    L: for<'a> Takes<'a>,
+    L: for<'a> Takes<'a> + Told<U::Lesson>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns,
 {
     /// The two layers joined.
     pub const fn new(lower: L, upper: U) -> Self {
@@ -304,9 +343,12 @@ where
 /// layer's on the record the lower handed up, in the same call.
 ///
 /// A refusal by the upper layer is the lower layer's to answer, on that
-/// record. A unit the lower layer holds goes to the upper layer off this
-/// path ([`held_through`]); one the upper layer holds is the caller's to
-/// hand on.
+/// record; what the upper layer learned from it the lower layer is told
+/// ([`teach`]). A unit the lower layer holds goes to the upper layer off
+/// this path ([`held_through`]); one the upper layer holds is the caller's
+/// to hand on. When the lower layer takes the record itself (a control
+/// arrival: ARP, Neighbor Discovery, an ICMP message for IP), the upper
+/// layer may now send what it was told to wait for (`unblocked`).
 #[cfg_attr(not(feature = "small"), inline(always))]
 pub fn arrive_through<'a, L, U>(
     lower: &mut L,
@@ -315,19 +357,12 @@ pub fn arrive_through<'a, L, U>(
     below: <L as Takes<'a>>::Below,
 ) -> Arrival<<U as Takes<'a>>::Above, <L as Takes<'a>>::Refusal>
 where
-    L: for<'h> Takes<'h>,
-    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
+    L: for<'h> Takes<'h> + Told<U::Lesson>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>
+        + Learns,
 {
     match lower.arrive(now, below) {
-        Arrival::Up(handed) => match upper.arrive(now, handed) {
-            Arrival::Up(above) => Arrival::Up(above),
-            Arrival::Held => Arrival::Held,
-            Arrival::Refused(why) => {
-                lower.refused(now, why);
-                Arrival::Done
-            }
-            Arrival::Done => Arrival::Done,
-        },
+        Arrival::Up(handed) => up_through(lower, upper, now, handed),
         Arrival::Held => {
             held_through(lower, upper, now);
             Arrival::Done
@@ -338,6 +373,34 @@ where
             Arrival::Done
         }
     }
+}
+
+/// The record the lower layer handed up, taken by the upper layer: a
+/// refusal goes back to the lower layer, and what the upper layer learned
+/// the lower layer is told.
+#[cfg_attr(not(feature = "small"), inline(always))]
+pub fn up_through<'a, L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    now: u64,
+    handed: <L as Takes<'a>>::Above,
+) -> Arrival<<U as Takes<'a>>::Above, <L as Takes<'a>>::Refusal>
+where
+    L: for<'h> Takes<'h> + Told<U::Lesson>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>
+        + Learns,
+{
+    let answer = match upper.arrive(now, handed) {
+        Arrival::Up(above) => Arrival::Up(above),
+        Arrival::Held => Arrival::Held,
+        Arrival::Refused(why) => {
+            lower.refused(now, why);
+            Arrival::Done
+        }
+        Arrival::Done => Arrival::Done,
+    };
+    teach(lower, upper, now);
+    answer
 }
 
 /// The unit the lower layer holds, handed up.
@@ -352,8 +415,9 @@ where
 #[inline(never)]
 pub fn held_through<L, U>(lower: &mut L, upper: &mut U, now: u64)
 where
-    L: for<'h> Takes<'h>,
-    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
+    L: for<'h> Takes<'h> + Told<U::Lesson>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>
+        + Learns,
 {
     let refused = match lower.held() {
         Some(record) => match upper.arrive(now, record) {
@@ -366,6 +430,7 @@ where
         },
         None => None,
     };
+    teach(lower, upper, now);
     lower.release(now, refused);
 }
 
@@ -373,9 +438,13 @@ where
 /// layer owes, given to the upper layer; when the lower owes none, the
 /// upper layer's own.
 ///
-/// A refusal by the upper layer is the lower layer's to answer. A record
+/// A refusal by the upper layer is the lower layer's to answer, and what
+/// the upper layer learned the lower layer is told ([`teach`]). A record
 /// the upper layer would hold has no layer above to go to here, and is let
-/// go, as [`held_through`] lets go one held in turn.
+/// go, as [`held_through`] lets go one held in turn. A record taken on the
+/// way below (a link's unreachable neighbour, taken by IP) may let the
+/// upper layer send what it was told to wait for (`unblocked`), as a
+/// control arrival the lower layer takes does in [`arrive_through`].
 #[cfg_attr(not(feature = "small"), inline(always))]
 pub fn pull_through<'a, L, U>(
     lower: &mut L,
@@ -383,25 +452,47 @@ pub fn pull_through<'a, L, U>(
     now: u64,
 ) -> Pulled<<U as Takes<'a>>::Above>
 where
-    L: for<'h> Takes<'h>,
-    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>,
+    L: for<'h> Takes<'h> + Told<U::Lesson>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>
+        + Learns,
 {
     match <L as Takes<'a>>::pull(lower, now) {
-        Pulled::Up(record) => match upper.arrive(now, record) {
-            Arrival::Up(above) => Pulled::Up(above),
-            Arrival::Refused(why) => {
-                lower.refused(now, why);
-                Pulled::Taken
-            }
-            Arrival::Held => {
-                upper.release(now, None);
-                Pulled::Taken
-            }
-            Arrival::Done => Pulled::Taken,
-        },
-        Pulled::Taken => Pulled::Taken,
+        Pulled::Up(record) => pulled_up(lower, upper, now, record),
+        Pulled::Taken => {
+            upper.unblocked();
+            Pulled::Taken
+        }
         Pulled::Nothing => upper.pull(now),
     }
+}
+
+/// The record the lower layer owed up, taken by the upper layer.
+#[cfg_attr(not(feature = "small"), inline(always))]
+fn pulled_up<'a, L, U>(
+    lower: &mut L,
+    upper: &mut U,
+    now: u64,
+    record: <L as Takes<'a>>::Above,
+) -> Pulled<<U as Takes<'a>>::Above>
+where
+    L: for<'h> Takes<'h> + Told<U::Lesson>,
+    U: for<'h> Takes<'h, Below = <L as Takes<'h>>::Above, Refusal = <L as Takes<'h>>::UpperRefusal>
+        + Learns,
+{
+    let answer = match upper.arrive(now, record) {
+        Arrival::Up(above) => Pulled::Up(above),
+        Arrival::Refused(why) => {
+            lower.refused(now, why);
+            Pulled::Taken
+        }
+        Arrival::Held => {
+            upper.release(now, None);
+            Pulled::Taken
+        }
+        Arrival::Done => Pulled::Taken,
+    };
+    teach(lower, upper, now);
+    answer
 }
 
 /// The header two layers write in front of a unit the upper one's upper
@@ -612,9 +703,10 @@ pub fn wrap_through<L, U>(
 
 impl<L, U> Layer for Chain<L, U>
 where
-    L: for<'a> Takes<'a>,
+    L: for<'a> Takes<'a> + Told<U::Lesson>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns,
 {
     type Request = U::Request;
     type Requested = L::Requested;
@@ -689,9 +781,10 @@ where
 /// holds the unit.
 impl<L, U> Holds for Chain<L, U>
 where
-    L: for<'a> Takes<'a>,
+    L: for<'a> Takes<'a> + Told<U::Lesson>,
     U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
-        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns,
 {
     type Answer = <U as Holds>::Answer;
 
@@ -702,9 +795,10 @@ where
 
 impl<'a, L, U> Takes<'a> for Chain<L, U>
 where
-    L: for<'b> Takes<'b>,
+    L: for<'b> Takes<'b> + Told<U::Lesson>,
     U: for<'b> Takes<'b, Below = <L as Takes<'b>>::Above, Refusal = <L as Takes<'b>>::UpperRefusal>
-        + Layer<Requested = L::Request, Unsendable = L::Unsendable>,
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns,
 {
     type Below = <L as Takes<'a>>::Below;
     type Above = <U as Takes<'a>>::Above;
@@ -734,6 +828,39 @@ where
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) -> Pulled<Self::Above> {
         pull_through(&mut self.lower, &mut self.upper, now)
+    }
+}
+
+/// What a chain learned for the layer below it is what its lower layer
+/// learned: the lower layer is the one the layer below hands records to.
+impl<L, U> Learns for Chain<L, U>
+where
+    L: for<'a> Takes<'a> + Told<U::Lesson> + Learns,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns,
+{
+    type Lesson = L::Lesson;
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn learned(&mut self) -> Option<L::Lesson> {
+        self.lower.learned()
+    }
+}
+
+/// What the layer above a chain learned is told to the chain's upper
+/// layer: the one that handed that layer its records.
+impl<L, U, T> Told<T> for Chain<L, U>
+where
+    L: for<'a> Takes<'a> + Told<U::Lesson>,
+    U: for<'a> Takes<'a, Below = <L as Takes<'a>>::Above, Refusal = <L as Takes<'a>>::UpperRefusal>
+        + Layer<Requested = L::Request, Unsendable = L::Unsendable>
+        + Learns
+        + Told<T>,
+{
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn told(&mut self, now: u64, lesson: T) {
+        self.upper.told(now, lesson);
     }
 }
 
@@ -1084,6 +1211,26 @@ where
                 Pulled::Taken => Pulled::Taken,
                 Pulled::Nothing => Pulled::Nothing,
             },
+        }
+    }
+}
+
+/// What a pair learned is what its first layer learned, else its second's:
+/// only the layer the last record went to learned anything from it.
+impl<A, B> Learns for Pair<A, B>
+where
+    A: for<'a> Takes<'a, Below: Routed> + Learns,
+    B: for<'a> Takes<'a, Below = <A as Takes<'a>>::Below, Refusal = <A as Takes<'a>>::Refusal>
+        + Layer<Requested = A::Requested, Unsendable = A::Unsendable>
+        + Learns<Lesson = A::Lesson>,
+{
+    type Lesson = A::Lesson;
+
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn learned(&mut self) -> Option<A::Lesson> {
+        match self.first.learned() {
+            Some(lesson) => Some(lesson),
+            None => self.second.learned(),
         }
     }
 }

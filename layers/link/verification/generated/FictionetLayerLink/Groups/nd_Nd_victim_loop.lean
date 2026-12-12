@@ -46,10 +46,11 @@ def nd.Nd.victim_loop
   (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
-  (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
-  (best_rank : Std.U8) (best_since : Std.U64) («at» : Std.Usize) :
+  (i9 : Std.U64) (i10 : Std.U128) (t3 : Clause0_Destinations6) (e : nd.Enabled)
+  (i11 : Std.U64) (i12 : Std.U64) (w : When) (w1 : When) (i13 : Std.Usize)
+  (count : Std.Usize) (most : Std.U8) (cache : Slice nd.Neighbour6)
+  (best : Std.Usize) (best_rank : Std.U8) (best_since : Std.U64)
+  («at» : Std.Usize) :
   Result Std.Usize
   := do
   if «at» < count
@@ -74,13 +75,14 @@ def nd.Nd.victim_loop
           random := s,
           nonces := s1,
           generation := i9,
+          router_told := i10,
           dests := t3,
           enabled := e,
-          enabled_at := i10,
-          rs_delay := i11,
+          enabled_at := i11,
+          rs_delay := i12,
           last_rs := w,
           ns_unheld := w1,
-          dest_next := i12
+          dest_next := i13
         } n.address
     let (best1, best_rank1, best_since1) ←
       if ((¬ listed) && (rank <= most)) && ((rank < best_rank) || ((rank =
@@ -89,8 +91,8 @@ def nd.Nd.victim_loop
       else ok (best, best_rank, best_since)
     let at1 ← «at» + 1#usize
     nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1
-      i9 t3 e i10 i11 w w1 i12 count most cache best1 best_rank1 best_since1
-      at1
+      i9 i10 t3 e i11 i12 w w1 i13 count most cache best1 best_rank1
+      best_since1 at1
   else ok best
 partial_fixpoint
 
@@ -121,9 +123,9 @@ def nd.Nd.victim
     nd.Nd.victim_loop memoryMemoryInst self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
-      self.solicit_at self.random self.nonces self.generation self.dests
-      self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
-      self.dest_next count most cache count nd.PLACE_RANKS core.num.U64.MAX
-      0#usize
+      self.solicit_at self.random self.nonces self.generation self.router_told
+      self.dests self.enabled self.enabled_at self.rs_delay self.last_rs
+      self.ns_unheld self.dest_next count most cache count nd.PLACE_RANKS
+      core.num.U64.MAX 0#usize
 
 end fictionet_layer_link

@@ -22,7 +22,9 @@ pub mod nd;
 pub mod ndwire;
 
 use fictionet_core::Address;
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, Pulled, Sending, Takes, call_time};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, NoLesson, Pulled, Sending, Takes, Told, call_time,
+};
 use fictionet_interface_datagrams::SendRefusal;
 use fictionet_interface_frames::{Device, Wire};
 use fictionet_interface_packets::{
@@ -1414,7 +1416,7 @@ impl<M: Memory> Link<M> {
             return Sending::Never(SendRefusal::LocalNetwork);
         }
         if !self.fits_mtu(request) {
-            return Sending::Never(SendRefusal::TooLarge);
+            return Sending::Never(SendRefusal::TooLarge(self.mtu_for(&request.next_hop)));
         }
         if matches!(self.medium, Medium::Ip) {
             return Sending::Now(Header {
@@ -1740,6 +1742,61 @@ impl<M: Memory> Link<M> {
         Arrival::Up(ToIp::Packet(input))
     }
 
+    /// Whether `octets`, within the receive limit, is an untagged Ethernet
+    /// frame of at least the 60-octet minimum and at most the envelope that
+    /// carries an IPv4 packet (type 0800, RFC 894) to this station's own
+    /// unicast address: the decode takes such a frame whole and hands its
+    /// packet up as received by unicast.
+    #[allow(
+        clippy::inline_always,
+        reason = "the first decision of every frame received: part of the fused pass"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    const fn unicast4_here(&self, octets: &[u8]) -> bool {
+        let address = self.address;
+        (octets.len() >= MIN_FRAME)
+            && (octets.len() <= ENVELOPE)
+            && ((octets[12] == 0x08)
+                & (octets[13] == 0x00)
+                & ((octets[0] & 1) == 0)
+                & (octets[0] == address[0])
+                & (octets[1] == address[1])
+                & (octets[2] == address[2])
+                & (octets[3] == address[3])
+                & (octets[4] == address[4])
+                & (octets[5] == address[5]))
+    }
+
+    /// A frame shorter than the 60-octet minimum (IEEE 802.3 clause
+    /// 4.2.4.2.2 leaves a short frame to the receiving station): a virtual
+    /// device (`virtio-net`, `veth`, `tap`) sends a frame without the
+    /// padding a wire adds. One whole by the length its packet gives is
+    /// taken as the padded frame would be, untagged and addressed to this
+    /// station; any other is dropped. Its packet's own length bounds what
+    /// IP reads, so no padding is added.
+    #[cold]
+    #[inline(never)]
+    fn arrive_short<'b>(&mut self, octets: &'b [u8]) -> Arrival<ToIp<&'b [u8]>, Device> {
+        if !complete_short(octets) {
+            return Arrival::Done;
+        }
+        let kind = (u16::from(octets[12]) << 8) | u16::from(octets[13]);
+        if kind == 0x8100 {
+            return Arrival::Done;
+        }
+        let destination = [
+            octets[0], octets[1], octets[2], octets[3], octets[4], octets[5],
+        ];
+        let from = [
+            octets[6], octets[7], octets[8], octets[9], octets[10], octets[11],
+        ];
+        let cast = cast_of(destination);
+        if matches!(cast, LinkCast::Unicast) & (destination != self.address) {
+            return Arrival::Done;
+        }
+        self.client(from, kind, cast, &octets[HEADER..])
+    }
+
     /// Whether a frame from `from` of type `kind` addressed as `cast` is a
     /// multicast IPv4 packet this link sent, which RFC 1112 section 7.3
     /// keeps from IP: "The local network module must not deliver up any
@@ -1984,6 +2041,49 @@ const fn input_of(kind: u16, cast: LinkCast, bytes: &[u8]) -> Option<IpInput<&[u
     None
 }
 
+/// Whether `frame`, shorter than [`MIN_FRAME`], is a whole Ethernet II
+/// frame by its inner protocol's length: an ARP packet with both
+/// addresses, an IPv4 packet of its total length, or an IPv6 packet of its
+/// payload length, behind one optional 802.1Q tag. A cut or runt frame is
+/// never taken.
+const fn complete_short(frame: &[u8]) -> bool {
+    let len = frame.len();
+    if (len < HEADER) | (len >= MIN_FRAME) {
+        return false;
+    }
+    let outer = ((frame[12] as u16) << 8) | (frame[13] as u16);
+    let (kind, start) = if outer == 0x8100 {
+        if len < 18 {
+            return false;
+        }
+        (((frame[16] as u16) << 8) | (frame[17] as u16), 18)
+    } else {
+        (outer, HEADER)
+    };
+    if kind == ARP {
+        if len < start + 8 {
+            return false;
+        }
+        let hlen = frame[start + 4] as usize;
+        let plen = frame[start + 5] as usize;
+        (hlen > 0) & (plen > 0) & (len >= start + 8 + 2 * hlen + 2 * plen)
+    } else if kind == IPV4 {
+        if len < start + 20 {
+            return false;
+        }
+        let total = (((frame[start + 2] as u16) << 8) | (frame[start + 3] as u16)) as usize;
+        (total >= 20) & (len >= start + total)
+    } else if kind == IPV6 {
+        if len < start + 40 {
+            return false;
+        }
+        let payload = (((frame[start + 4] as u16) << 8) | (frame[start + 5] as u16)) as usize;
+        ((payload > 0) | (frame[start + 6] == 59)) & (len >= start + 40 + payload)
+    } else {
+        false
+    }
+}
+
 /// Writes an Ethernet header into the front of `out`.
 fn write_header(out: &mut [u8], destination: [u8; 6], source: [u8; 6], kind: u16) {
     out[0..6].copy_from_slice(&destination);
@@ -2013,6 +2113,18 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         self.advance(now);
         if over {
             return Arrival::Done;
+        }
+        // The frame of almost every arrival, an IPv4 packet sent to this
+        // station, is decided here, inline; it is what the decode below
+        // answers for it.
+        if self.unicast4_here(octets) {
+            return Arrival::Up(ToIp::Packet(IpInput::Ipv4 {
+                bytes: &octets[HEADER..],
+                link: LinkCast::Unicast,
+            }));
+        }
+        if octets.len() < MIN_FRAME {
+            return self.arrive_short(octets);
         }
         // Decode through `fictionet_proto_link::ethernet::decode_up_to`
         // (IEEE 802.3 clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6),
@@ -2066,6 +2178,13 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
             return Pulled::Nothing;
         }
         self.pull_owed(now)
+    }
+}
+
+/// IP tells the link nothing it learned.
+impl<M: Memory> Told<NoLesson> for Link<M> {
+    fn told(&mut self, _now: u64, lesson: NoLesson) {
+        match lesson {}
     }
 }
 

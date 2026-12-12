@@ -53,6 +53,13 @@ public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.ADDRESSES
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
+public import FictionetLayerIp.Groups.CONFIGURED6
+public import FictionetLayerIp.Groups.Configured6
+public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
+public import FictionetLayerIp.Groups.Configured6_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.NO_CONFIGURED6
+public import FictionetLayerIp.Groups.held6_loop
 public import FictionetLayerIp.Groups.PMTU4_SLOTS
 public import FictionetLayerIp.Groups.Df_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Df_Insts_CoreMarkerStructuralPartialEq
@@ -73,9 +80,8 @@ public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCmpPartialEqCidr4_eq
 public import FictionetLayerIp.Groups.Cidr4_Insts_CoreCmpEq_assert_fields_are_eq
-public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCloneClone_clone
+public import FictionetLayerIp.Groups.Cidr6_Insts_CoreMarkerCopy
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreMarkerStructuralPartialEq
-public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpPartialEqCidr6_eq
 public import FictionetLayerIp.Groups.Cidr6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.Config
 public import FictionetLayerIp.Groups.initialization4
@@ -158,6 +164,10 @@ public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
+public import FictionetLayerIp.Groups.Ip_apply6_loop
+public import FictionetLayerIp.Groups.Ip_configure6_loop
+public import FictionetLayerIp.Groups.Ip_address6_loop0
+public import FictionetLayerIp.Groups.Ip_router6
 public import FictionetLayerIp.Groups.v4_lower_path_loop
 public import FictionetLayerIp.Groups.Ip_set_acquiring4
 public import FictionetLayerIp.Groups.reasm_Reassembly_expired
@@ -230,6 +240,8 @@ public import FictionetLayerIp.Groups.v4_icmp
 public import FictionetLayerIp.Groups.v4_is_fragment
 public import FictionetLayerIp.Groups.v4_Host_acquired4_loop
 public import FictionetLayerIp.Groups.cast6
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLearnsNoLesson_learned
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerToldTooBig_told
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.memory_Limits_Insts_CoreCmpPartialEqLimits_eq

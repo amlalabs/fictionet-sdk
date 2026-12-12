@@ -13,6 +13,7 @@ public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.nd_Nd_assigned_source_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.MIN_FRAME
+public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.Link_fits_mtu
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
@@ -197,8 +198,9 @@ def Link.decide
                     least := MIN_FRAME
                   })
     else
+      let i ← Link.mtu_for memoryMemoryInst self request.next_hop
       ok (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.TooLarge)
+        (fictionet_interface_datagrams.SendRefusal.TooLarge i))
   else
     ok (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.LocalNetwork)

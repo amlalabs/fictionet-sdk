@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.nd_Nd_routers_len
 public import FictionetLayerLink.Groups.nd_NO_ROUTER6
 public import FictionetLayerLink.Groups.discovery_active_at
 public import FictionetLayerLink.Groups.Link_schedule
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -101,8 +102,8 @@ def discovery.Link.router_lifetime
       let t := as_mut_back s1
       let n ←
         nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-      let i1 ← lift (core.num.U64.wrapping_add n.generation 1#u64)
-      ok { self with nd := { n with generation := i1 } }
+      discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
+        1#u64
     else ok self
   else
     let i ← lift (UScalar.cast .U64 seconds)
@@ -124,18 +125,19 @@ def discovery.Link.router_lifetime
           if r.address != 0#u128
           then nd.Nd.drop_router memoryMemoryInst self.nd r.address
           else ok self.nd
-        let i3 ← lift (core.num.U64.wrapping_add n.generation 1#u64)
+        let self1 ←
+          discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
+            1#u64
         let (s1, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
-            n.routers
+            self1.nd.routers
         let s2 ←
           Slice.update s1 at1
             ({ address := router, since := now, lifetime_ms, «until» } :
             nd.Router6)
         let t := as_mut_back s2
         Link.schedule memoryMemoryInst
-          { self with nd := { n with routers := t, generation := i3 } }
-          «until»
+          { self1 with nd := { self1.nd with routers := t } } «until»
     else
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut

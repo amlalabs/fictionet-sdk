@@ -8,7 +8,9 @@
 //! is what [`Discard::new`] built, and nothing is assumed of the records or
 //! the calls. The theorem is in `verification/DiscardExample.lean`.
 
-use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
+use fictionet_core::layer::{
+    Arrival, Header, Holds, Layer, Learns, NoLesson, NoUnit, Pulled, Sending, Takes, Told,
+};
 
 /// The service: how many records it has thrown away, counted up to
 /// `u64::MAX`.
@@ -115,6 +117,22 @@ impl<'a> Takes<'a> for Discard {
 
     fn pull(&mut self, _now: u64) -> Pulled<NoUnit> {
         Pulled::Nothing
+    }
+}
+
+/// Discard learns nothing for the layer below.
+impl Learns for Discard {
+    type Lesson = NoLesson;
+
+    fn learned(&mut self) -> Option<NoLesson> {
+        None
+    }
+}
+
+/// Discard is told nothing.
+impl Told<NoLesson> for Discard {
+    fn told(&mut self, _now: u64, lesson: NoLesson) {
+        match lesson {}
     }
 }
 

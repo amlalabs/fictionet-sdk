@@ -191,6 +191,7 @@ fn configured_route_and_clock_updates_do_not_access_storage() {
             counted(|| ip.host.link_parameters(LinkParameters {
                 link_mtu: 1400,
                 cur_hop_limit: 64,
+                router: 0,
             })),
             ((), 0)
         );

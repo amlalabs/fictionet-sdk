@@ -3,6 +3,8 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetCore.Groups.layer_Learns
+public import FictionetCore.Groups.layer_Told
 public import FictionetCore.Groups.layer_Pending
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -21,31 +23,30 @@ set_option maxHeartbeats 1000000
 set_option maxRecDepth 8192
 
 namespace fictionet_core
-/-- [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause1_Below, Clause2_Above, Clause1_Refusal, Clause2_UpperRefusal, Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause2_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Below, Clause1_Above, Clause1_Refusal, Clause1_UpperRefusal, Clause1_Clause0_Request, Clause1_Clause0_Requested, Clause1_Clause0_Unsendable, Clause1_Clause1_Answer, Clause2_Above, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Request>}::held]:
+/-- [fictionet_core::layer::{impl fictionet_core::layer::Takes<'a, Clause2_Below, Clause0_Above, Clause2_Refusal, Clause0_UpperRefusal, Clause1_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause0_Clause1_Answer> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}::held]:
     Source: 'base/core/src/layer.rs'
     Visibility: public -/
 def layer.Chain.Insts.Fictionet_coreLayerTakes.held
-  {L : Type _} {U : Type _} {Clause0_Request : Type _} {Clause1_Below : Type _}
-  {Clause1_Above : Type _} {Clause1_Refusal : Type _} {Clause1_UpperRefusal :
-  Type _} {Clause1_Clause0_Request : Type _} {Clause1_Clause0_Requested :
-  Type _} {Clause1_Clause0_Unsendable : Type _} {Clause1_Clause1_Answer :
-  Type _} {Clause2_Above : Type _} {Clause2_UpperRefusal : Type _}
+  {L : Type _} {U : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
+  Type _} {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested :
+  Type _} {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer :
+  Type _} {Clause1_Request : Type _} {Clause2_Below : Type _} {Clause2_Above :
+  Type _} {Clause2_Refusal : Type _} {Clause2_UpperRefusal : Type _}
   {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
   {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
-  (LayerInst : layer.Layer U Clause0_Request Clause1_Clause0_Request
-  Clause1_Clause0_Unsendable) (TakesInst : layer.Takes L Clause1_Below
-  Clause1_Above Clause1_Refusal Clause1_UpperRefusal Clause1_Clause0_Request
-  Clause1_Clause0_Requested Clause1_Clause0_Unsendable Clause1_Clause1_Answer)
-  (TakesInst1 : layer.Takes U Clause1_Above Clause2_Above Clause1_UpperRefusal
-  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
-  Clause2_Clause0_Unsendable Clause2_Clause1_Answer)
-  (self : layer.Chain L U Clause1_Below Clause1_Above Clause1_Refusal
-  Clause1_UpperRefusal Clause1_Clause0_Request Clause1_Clause0_Requested
-  Clause1_Clause0_Unsendable Clause1_Clause1_Answer Clause2_Above
-  Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
-  Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Request) :
-  Result (Option Clause2_Above)
+  {Clause4_Lesson : Type _} (TakesInst : layer.Takes U Clause2_Above
+  Clause0_Above Clause2_UpperRefusal Clause0_UpperRefusal
+  Clause0_Clause0_Request Clause0_Clause0_Requested Clause0_Clause0_Unsendable
+  Clause0_Clause1_Answer) (LayerInst : layer.Layer U Clause1_Request
+  Clause2_Clause0_Request Clause2_Clause0_Unsendable) (TakesInst1 : layer.Takes
+  L Clause2_Below Clause2_Above Clause2_Refusal Clause2_UpperRefusal
+  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable
+  Clause2_Clause1_Answer) (ToldInst : layer.Told L Clause4_Lesson) (LearnsInst
+  : layer.Learns U Clause4_Lesson)
+  (self : layer.Chain L U Clause1_Request Clause2_Clause0_Request
+  Clause2_Clause0_Unsendable) :
+  Result (Option Clause0_Above)
   := do
-  TakesInst1.held self.upper
+  TakesInst.held self.upper
 
 end fictionet_core

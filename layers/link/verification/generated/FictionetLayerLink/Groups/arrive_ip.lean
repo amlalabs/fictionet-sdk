@@ -7,6 +7,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfaceFrames.Groups.Device
 public import FictionetInterfaceFrames.Groups.Wire
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetInterfacePackets.Groups.IpInput
 public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetInterfacePackets.Groups.ToIp
@@ -14,13 +15,16 @@ public import FictionetProtoLink.Groups.ethernet_Payload
 public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.ENVELOPE
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.Link_longest_frame
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.input_of
 public import FictionetLayerLink.Groups.Link_sent_here
+public import FictionetLayerLink.Groups.Link_unicast4_here
 public import FictionetLayerLink.Groups.cast_of
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerHoldsTuple_release
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
@@ -119,41 +123,58 @@ def
     if i > self.receive_limit
     then ok (fictionet_core.layer.Arrival.Done, self1)
     else
-      let i1 := Slice.len below.bytes
-      let longest ←
-        if i1 > ENVELOPE
-        then Link.longest_frame memoryMemoryInst self1
-        else ok ENVELOPE
-      let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes longest
-      match r with
-      | core.result.Result.Ok frame =>
-        let b1 := core.option.Option.is_some frame.tag
-        if b1
-        then ok (fictionet_core.layer.Arrival.Done, self1)
+      let b1 ← Link.unicast4_here memoryMemoryInst self1 below.bytes
+      if b1
+      then
+        let s ←
+          core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) below.bytes
+            { start := HEADER }
+        ok (fictionet_core.layer.Arrival.Up
+          (fictionet_interface_packets.ToIp.Packet
+          (fictionet_interface_packets.IpInput.Ipv4 s
+          fictionet_interface_packets.LinkCast.Unicast)), self1)
+      else
+        let i1 := Slice.len below.bytes
+        if i1 < MIN_FRAME
+        then Link.arrive_short memoryMemoryInst self1 below.bytes
         else
-          let cast ← cast_of frame.destination
-          let b2 ←
-            match cast with
-            | fictionet_interface_packets.LinkCast.Unicast => ok true
-            | fictionet_interface_packets.LinkCast.Multicast => ok false
-            | fictionet_interface_packets.LinkCast.Broadcast => ok false
-          let b3 ←
-            core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-              frame.destination self1.address
-          if b2 && b3
-          then ok (fictionet_core.layer.Arrival.Done, self1)
-          else
-            match frame.payload with
-            | fictionet_proto_link.ethernet.Payload.Typed kind span =>
-              let s ←
-                core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-                  below.bytes { start := span.start, «end» := span.end }
-              Link.client memoryMemoryInst self1 frame.source kind cast s
-            | fictionet_proto_link.ethernet.Payload.Llc _ =>
-              ok (fictionet_core.layer.Arrival.Done, self1)
-      | core.result.Result.Err _ =>
-        ok (fictionet_core.layer.Arrival.Done, self1)
+          let i2 := Slice.len below.bytes
+          let longest ←
+            if i2 > ENVELOPE
+            then Link.longest_frame memoryMemoryInst self1
+            else ok ENVELOPE
+          let r ←
+            fictionet_proto_link.ethernet.decode_up_to below.bytes longest
+          match r with
+          | core.result.Result.Ok frame =>
+            let b2 := core.option.Option.is_some frame.tag
+            if b2
+            then ok (fictionet_core.layer.Arrival.Done, self1)
+            else
+              let cast ← cast_of frame.destination
+              let b3 ←
+                match cast with
+                | fictionet_interface_packets.LinkCast.Unicast => ok true
+                | fictionet_interface_packets.LinkCast.Multicast => ok false
+                | fictionet_interface_packets.LinkCast.Broadcast => ok false
+              let b4 ←
+                core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+                  frame.destination self1.address
+              if b3 && b4
+              then ok (fictionet_core.layer.Arrival.Done, self1)
+              else
+                match frame.payload with
+                | fictionet_proto_link.ethernet.Payload.Typed kind span =>
+                  let s ←
+                    core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                      below.bytes { start := span.start, «end» := span.end }
+                  Link.client memoryMemoryInst self1 frame.source kind cast s
+                | fictionet_proto_link.ethernet.Payload.Llc _ =>
+                  ok (fictionet_core.layer.Arrival.Done, self1)
+          | core.result.Result.Err _ =>
+            ok (fictionet_core.layer.Arrival.Done, self1)
 
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Takes<'a, fictionet_interface_frames::Wire<&'a [u8]>, fictionet_interface_packets::ToIp<&'a [u8]>, fictionet_interface_frames::Device, fictionet_interface_packets::Taken, fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal, ()> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
