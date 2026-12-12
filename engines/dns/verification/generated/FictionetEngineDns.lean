@@ -303,5 +303,3 @@ public import FictionetEngineDns.Groups.wake_earlier
 public import FictionetEngineDns.Groups.wake_next_to_loop
 public import FictionetEngineDns.Groups.wake_Dns_connections_wake_loop
 public import FictionetEngineDns.Groups.wake_Dns_lookup_wake
-public import FictionetEngineDns.Groups.zones_record_fields_ok
-public import FictionetEngineDns.Groups.zones_record_end

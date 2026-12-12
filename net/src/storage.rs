@@ -97,25 +97,6 @@ pub(crate) fn copy_prefix(dst: &mut [u8], src: &[u8]) -> usize {
     n
 }
 
-/// Copies the first `N` octets of `src` into an array, or `None` when
-/// `src.len() < N`. Never panics.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-#[inline]
-#[deny(
-    clippy::indexing_slicing,
-    clippy::unwrap_used,
-    clippy::expect_used,
-    clippy::panic,
-    clippy::unreachable,
-    clippy::todo,
-    clippy::unimplemented,
-    clippy::arithmetic_side_effects,
-    clippy::string_slice
-)]
-pub(crate) fn copy_array<const N: usize>(src: &[u8]) -> Option<[u8; N]> {
-    src.get(..N).and_then(|head| head.try_into().ok())
-}
-
 /// Moves `buf[from..end]` down to `buf[dst_start..]` when
 /// `dst_start < from <= end <= buf.len()`. Leaves `buf` unchanged if any
 /// bound is out of order or out of range. Never panics.

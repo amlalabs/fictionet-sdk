@@ -53,7 +53,6 @@ fn main() -> ExitCode {
             println!("SUPPORTED-SYNTAX {path}");
             continue;
         }
-        fictionet_difftest::trace_label(&format!("packetdrill.{path}"));
         let Some(mut subject) = subject(&engine) else {
             eprintln!("unsupported engine {engine}");
             return ExitCode::from(2);

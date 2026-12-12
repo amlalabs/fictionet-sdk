@@ -2,8 +2,6 @@
 //! RFC 5461, RFC 5927, RFC 1191 and RFC 8201).
 
 use fictionet_interface_datagrams::IcmpMessage;
-#[cfg(feature = "trace")]
-use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::Network;
 
 use crate::arrive::TIMESTAMPS_LEN;
@@ -122,7 +120,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Needed notice with Next-Hop MTU 0 select the RFC 1191 section 5
     /// plateau below the quoted datagram's size rather than walking down on
     /// every notice of a burst.
-    #[cfg_attr(feature = "trace", traced(conn::icmp_error_with_quote))]
     pub(crate) fn icmp_error_with_quote(
         &mut self,
         message: IcmpMessage,

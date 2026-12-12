@@ -3,8 +3,6 @@
 //! drive the engine through identification, key exchange, authentication and
 //! channels. Each test file uses part of it.
 
-#![allow(dead_code, unused_imports)]
-
 pub use fictionet_engine_ssh::{
     Accounts, AuthMethod, AuthRequest, Bytes, ChanReq, ChanType, Field, Forward, GlobalReq, Group,
     HashAlg, Ident, Input, KexInit, Method, Msg, Negotiated, Notice, Observation, Settings, Ssh,

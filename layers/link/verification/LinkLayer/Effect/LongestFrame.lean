@@ -5,7 +5,7 @@ import Library
 
 `Link::longest_frame` is the longest frame the link takes: the envelope
 capacity (`ENVELOPE`, 1996 octets, IEEE 802.3 clause 3.2.7) or the link
-header plus the device MTU, whichever is larger (#439: a link receives what
+header plus the device MTU, whichever is larger (a link receives what
 it advertises). `arrive` decodes each Ethernet frame with
 `ethernet::decode_up_to`: a frame past the envelope at `longest_frame`, any
 other at the envelope (`longestAt`), so a frame within the envelope never

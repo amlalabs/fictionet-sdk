@@ -27,6 +27,7 @@ impl ByteRing {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn len(&self) -> usize {
         self.len
     }
@@ -83,6 +84,7 @@ impl ByteRing {
     }
 
     /// The octet `index` places after the head.
+    #[cfg(test)]
     pub(crate) fn get(&self, index: usize) -> Option<u8> {
         if index >= self.len {
             return None;
@@ -113,6 +115,7 @@ const NONE: usize = usize::MAX;
 /// Fixed chunks of octets allocated once; `next` links each chunk to the
 /// next one of its chain, and the unused chunks form one free chain.
 pub(crate) struct Arena {
+    #[cfg(test)]
     bytes: Vec<u8>,
     next: Vec<usize>,
     free_head: usize,
@@ -168,6 +171,7 @@ impl Arena {
             at += 1;
         }
         Arena {
+            #[cfg(test)]
             bytes: vec![0; chunks * CHUNK],
             next,
             free_head: if chunks == 0 { NONE } else { 0 },
@@ -181,6 +185,7 @@ impl Arena {
     }
 
     /// Takes the first free chunk; the caller has checked one is free.
+    #[cfg(test)]
     fn take(&mut self) -> usize {
         let chunk = self.free_head;
         self.free_head = self.next[chunk];
@@ -191,6 +196,7 @@ impl Arena {
 
     /// Appends `data` to `content`; false, changing nothing, when the free
     /// chunks cannot hold it.
+    #[cfg(test)]
     pub(crate) fn append(&mut self, content: &mut Octets, data: &[u8]) -> bool {
         if data.len() == 0 {
             return true;
@@ -238,6 +244,7 @@ impl Arena {
 
     /// Drops the first `count` octets of `content`, at most all of them,
     /// freeing every chunk they emptied.
+    #[cfg(test)]
     pub(crate) fn drop_front(&mut self, content: &mut Octets, count: usize) {
         if count >= content.len {
             self.clear(content);
@@ -267,6 +274,7 @@ impl Arena {
     }
 
     /// The octet `index` places into `content`.
+    #[cfg(test)]
     pub(crate) fn get(&self, content: &Octets, index: usize) -> Option<u8> {
         if index >= content.len {
             return None;

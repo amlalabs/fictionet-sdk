@@ -22,7 +22,8 @@ set_option maxRecDepth 8192
 
 namespace fictionet_layer_tcp
 /-- [fictionet_layer_tcp::syns_of]:
-    Source: 'layers/tcp/src/lib.rs' -/
+    Source: 'layers/tcp/src/lib.rs'
+    Visibility: public -/
 def syns_of
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   Result Syns

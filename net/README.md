@@ -3,8 +3,8 @@
 A TCP/IP stack written in Rust, with machine-checked proofs that it follows
 the RFCs.
 
-It has the same API as smoltcp 0.14. A program written for smoltcp runs on
-it once you change the imports.
+The TCP and UDP socket APIs follow smoltcp 0.14. Applications run their
+DHCPv4 and DNS engines over ordinary UDP sockets.
 
 It supports:
 
@@ -13,7 +13,8 @@ It supports:
 - UDP.
 - TCP with SACK, timestamps, window scaling, ECN, and the Reno and CUBIC
   congestion controls.
-- A DHCPv4 client and server and a DNS client and server (optional).
+- Ordinary UDP socket transport for applications such as DHCPv4 and DNS.
+  Applications drive their protocol engines and own the sockets.
 
 ## Using it
 
@@ -32,13 +33,14 @@ generator by itself. You give it each of these:
   `poll_delay` tell you when to call it next.
 - **Random values.** `Config::new` takes five secret 32-byte
   values: one each for TCP sequence numbers, TCP port choice, IPv6 neighbor
-  discovery, DHCP and DNS. Read each one separately from your system's
-  secure random source. Don't reuse them across machines.
+  discovery, DHCP and DNS. The last two are retained for application
+  protocol engines. Read each one separately from your system's secure
+  random source. Don't reuse them across machines.
   `Config::with_cookie_key` takes an optional sixth, for SYN cookies
   (below).
 - **Memory.** You hand in the buffers for each socket. The stack never
-  grows a table after you create it. With the `alloc` feature, DHCP and DNS
-  sockets allocate their own buffers when you add them.
+  grows a table after you create it. With the `alloc` feature, applications
+  can pass owned storage.
 
 The crate documentation (`cargo doc -p fictionet-net --open`) has a full
 example: two interfaces connected in memory, with a TCP server on one and a
@@ -109,13 +111,10 @@ Limits:
 | Feature | On by default | What it does |
 |---|---|---|
 | `std` | yes | Uses the standard library. Turns on `alloc`. |
-| `alloc` | yes | Lets DHCP and DNS sockets allocate their buffers. |
+| `alloc` | yes | Lets applications use owned storage for sockets and buffers. |
 | `async` | yes | Adds wakers to sockets, for async code. |
 | `socket-tcp-cubic` | yes | Adds CUBIC congestion control (RFC 9438) next to Reno. |
-| `socket-dhcpv4` | yes | Adds the DHCPv4 client and server sockets. |
-| `socket-dns` | yes | Adds the DNS client and server sockets. |
 | `small` | no | Makes the code smaller by inlining less. |
-| `trace` | no | For testing only, never for a host carrying real traffic: records every call into TCP to the folder `CLAUSE_TRACE_DIR` names, including the ISN key so the trace can be replayed exactly. |
 
 ### Embedded use
 

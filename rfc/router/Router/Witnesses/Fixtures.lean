@@ -3,11 +3,11 @@ import Router.Facts.Spec
 section
 
 /-!
-# Round-3 audit witnesses for `RouterSpec` (R3-C7 and R3-M1)
+# ICMPv6 witnesses for `RouterSpec`
 
-Positive and negative concrete witnesses for both Round-3 findings in `rfc/router/`:
+Concrete witnesses for Echo and multicast handling:
 
-* **R3-C7 (RFC 4443 §2.2(a), §4.2; RFC 4291 §2.5.6):**
+* **Echo Requests (RFC 4443 §2.2(a), §4.2; RFC 4291 §2.5.6):**
   * Positive: on a valid router (`r3Cfg_valid`) with port 0 `linkLocal6 = fe80::1`,
     global `address6 = 2001:db8::1`, and route `2001:db8:1::/64` on port 0, an on-link
     host `2001:db8:1::10` sends an ICMPv6 Echo Request to `fe80::1` on port 0. Both
@@ -23,7 +23,7 @@ Positive and negative concrete witnesses for both Round-3 findings in `rfc/route
     arrival was addressed to `cfg.address6` (not `pc.linkLocal6`) is rejected by
     `Sends6`.
 
-* **R3-M1 (RFC 8200 §4.2 action `10`; RFC 4443 §2.4(e.3)):**
+* **Multicast option handling (RFC 8200 §4.2 action `10`; RFC 4443 §2.4(e.3)):**
   * Positive (`r3_m1_mc_hbh_param_problem_forward6`): with `inspectHopByHop = true`, a
     non-joined multicast packet to `ff0e::1234` (scope `0xE ≠ 0`, source
     `2001:db8:1::10`, Hop Limit 64) carrying a Hop-by-Hop Options header with
@@ -100,7 +100,7 @@ def r3Cfg : Config where
 -/
 def r3St0 : State := State.initial r3Cfg
 
-/-! ## R3-C7: Echo Request from global host `2001:db8:1::10` to `fe80::1` -/
+/-! ## Echo Request from global host `2001:db8:1::10` to `fe80::1` -/
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (test value of the witnesses).
@@ -325,7 +325,7 @@ theorem echoRepPkt_fits : Fits r3Cfg r3St0 [(0, echoRepPkt)] := by
   match p, hp with
   | 0, _ => simp only [r3Cfg, Config.port] at hpc; cases hpc; decide +kernel
 
-/-- **R3-C7 positive witness (`Local6`):** an on-link host `2001:db8:1::10` sends an
+/-- **Positive witness (`Local6`):** an on-link host `2001:db8:1::10` sends an
 ICMPv6 Echo Request to port 0's link-local address `fe80::1`. `Local6` allows the
 mandatory RFC 4443 §2.2(a) / §4.2 Echo Reply with `src = fe80::1` and
 `dst = 2001:db8:1::10` leaving on port 0. -/
@@ -370,7 +370,7 @@ def echoToGlobalPkt : Bytes :=
 -/
 def echoToGlobalArrival : Arrival := ⟨0, 0, echoToGlobalPkt, .unicast, true⟩
 
-/-! ## R3-M1: Multicast packet (`ff0e::1234`) with HBH unrecognized option `0x9F` -/
+/-! ## Multicast packet (`ff0e::1234`) with HBH unrecognized option `0x9F` -/
 
 /- RFC text (verbatim):
   None: this definition states no RFC rule (test value of the witnesses).

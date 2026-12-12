@@ -4,8 +4,6 @@
 //! where the RFC refuses it.
 
 use fictionet_core::rtt::Tcp as Estimator;
-#[cfg(feature = "trace")]
-use fictionet_layer_tcp_trace_derive::traced;
 use fictionet_proto_tcp::segment::{self, Network};
 
 use crate::arrive::Seg;
@@ -52,10 +50,7 @@ pub enum CallError {
     /// (RFC 793 section 2.7, "several pending passive OPENs (recorded in
     /// TCBs) with the same local socket"), and each segment for the port
     /// goes to the lowest row that listens and takes it.
-    #[allow(
-        dead_code,
-        reason = "no call answers it; the translation keeps the error set whole"
-    )]
+    #[cfg(any(test, fictionet_model))]
     PortInUse,
 }
 
@@ -290,7 +285,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// not gone (`syn_unsent`): the ISN is the clock's at the time that SYN
     /// is sent (RFC 9293 section 3.4.1). RFC 6582's `recover` is seated with
     /// it.
-    #[cfg_attr(feature = "trace", traced(conn::seat_iss))]
     pub(crate) fn seat_iss(&mut self, iss: u32) {
         let start = CYCLE + u64::from(iss);
         if self.incarnation.send_cold.urgent_active {
@@ -365,7 +359,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// As for [`Conn::open_active`].
-    #[cfg_attr(feature = "trace", traced(conn::open_active))]
     pub(crate) fn open_active_with_mtu(
         &mut self,
         ends: Ends,
@@ -431,7 +424,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// `RemoteSocketUnspecified` in LISTEN (section 3.10.1, LISTEN STATE:
     /// "If the remote socket was not specified, then return "error: remote
     /// socket unspecified""), `ConnectionAlreadyExists` in the states after.
-    #[cfg_attr(feature = "trace", traced(conn::open_passive))]
     pub(crate) const fn open_passive(
         &mut self,
         port: u16,
@@ -580,7 +572,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// read that freed nothing owes nothing. Nothing else a pull sends
     /// changes with the room read.
     #[inline]
-    #[cfg_attr(feature = "trace", traced(conn::consume))]
     pub(crate) fn consume(&mut self, count: usize) {
         let freed = if count < self.recv_buffer.len {
             count
@@ -676,7 +667,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     ///
     /// `ConnectionDoesNotExist` in CLOSED, and `ConnectionClosing` after
     /// an earlier CLOSE.
-    #[cfg_attr(feature = "trace", traced(conn::close))]
     pub(crate) const fn close(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.close_refusal() {
             return Err(e);
@@ -748,7 +738,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// # Errors
     ///
     /// `ConnectionDoesNotExist` in CLOSED.
-    #[cfg_attr(feature = "trace", traced(conn::abort))]
     pub(crate) const fn abort(&mut self) -> Result<(), CallError> {
         if let Some(e) = self.abort_refusal() {
             return Err(e);
@@ -810,7 +799,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// buffer, simply return "error: insufficient resources""), or when
     /// `send_past_limit` holds.
     #[inline]
-    #[cfg_attr(feature = "trace", traced(conn::send_written_urgent))]
     pub(crate) fn send_written_urgent(
         &mut self,
         count: usize,
@@ -847,7 +835,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
 impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Enables or disables Nagle's algorithm (RFC 9293 section 3.7.4, MUST-17).
     /// Disabling Nagle immediately schedules any buffered small send.
-    #[cfg_attr(feature = "trace", traced(conn::nagle))]
     pub(crate) const fn set_nagle(&mut self, enabled: bool) {
         self.settings.nagle = if enabled { Nagle::On } else { Nagle::Off };
         if !enabled {

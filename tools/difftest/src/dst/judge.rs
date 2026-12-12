@@ -912,7 +912,7 @@ enum Placed {
 
 /// Places a fragment of `len` data octets at `offset` in `b`: an IPv6
 /// overlap abandons the buffer (RFC 5722 4); an IPv4 copy of held octets is
-/// ignored and a partial overlap discards the buffer (#438's ruling); a
+/// ignored and a partial overlap discards the buffer; a
 /// buffer with every block up to its end frees (RFC 791 3.2).
 fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Placed {
     let (first, last) = (offset / 8, (offset + len).div_ceil(8));
@@ -954,7 +954,7 @@ fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Pla
 /// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to the
 /// data octets its reassembly arena gives a slot, `data_in` of the arena
 /// the difftest configures for a 9000-octet MTU; a piece past that takes no
-/// slot) held an unfinished one (#438). An evicted reassembly did not time
+/// slot) held an unfinished one. An evicted reassembly did not time
 /// out, so it owes no Time Exceeded (RFC 792 code 1, RFC 1122 3.3.2 tie it
 /// to the timer). The fragments the stack under test received are replayed
 /// in arrival order through RFC 791 3.2's procedure (`place`): a buffer per
@@ -2263,7 +2263,7 @@ mod tests {
         odd_middle: false,
     };
 
-    /// Seed 300000498840, udp 4 (#414): an overlapping piece X = 0..16 and
+    /// Seed 300000498840, UDP case 4: an overlapping piece X = 0..16 and
     /// the last piece 16..18 complete the datagram after two frames; the
     /// three original pieces that follow complete a second copy.
     #[test]

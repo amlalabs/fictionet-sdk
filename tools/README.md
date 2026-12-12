@@ -5,7 +5,7 @@ workspace.
 
 | Folder | Package / tool | Role |
 |---|---|---|
-| `tools/xtask` | `xtask` | Workspace driver aliased as `cargo xtask` in `.cargo/config.toml`: `aeneas`, `verify`, `land`, `update-pin`, `rfc-quotes`, `lemmas`, `lint`, `difftest`, and `clause-traces`. Each library's release theorems live in `tools/lean/required/Required/<Lib>.lean`. |
+| `tools/xtask` | `xtask` | Workspace driver aliased as `cargo xtask` in `.cargo/config.toml`: `aeneas`, `verify`, `design`, `land`, `update-pin`, `rfc-quotes`, `lemmas`, `lint`, `difftest`, and `counted`. Each library's release theorems live in `tools/lean/required/Required/<Lib>.lean`. |
 | `tools/difftest` | `fictionet-difftest` | Differential tests of Fictionet's stack against Linux in QEMU, smoltcp, and optional lwIP and FreeRTOS-Plus-TCP builds, plus the guest init crate in `tools/difftest/guest` (`fictionet-difftest-guest`). See [`difftest/README.md`](difftest/README.md). |
 | `tools/bench/support` | `fictionet-bench-support` | Shared benchmark harness: divan runner, allocation counting (`Bench::steady_state`), and instruction counting. |
 | `tools/bench/checksum` | `fictionet-checksum-bench` | Internet checksum benchmarks against C, smoltcp, and Fuchsia references. |

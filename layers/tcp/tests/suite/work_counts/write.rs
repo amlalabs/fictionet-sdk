@@ -8,7 +8,7 @@
 //! records them, and after the retransmission timer the host chooses a
 //! retransmission. The calls are counted on that segment, and `emit` also on
 //! an owed reset.
-#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Layer;
 use fictionet_interface_datagrams::SendRefusal;

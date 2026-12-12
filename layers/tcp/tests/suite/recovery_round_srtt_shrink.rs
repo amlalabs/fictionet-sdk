@@ -111,7 +111,7 @@ fn pair_ts(delay: u64) -> (Host, u64, u32, u64) {
 /// A's SRTT starts at 100 ms (the handshake). Eight 200-octet segments
 /// S0..S7 go at 200; B SACKs S1, S3, S5, S7 at 300 (S0 and S2 lost, the
 /// recovery budget `max(8 / 2, 1)` = 4): A resends S0 (`i`) and S2 (`i'`,
-/// a hole above SND.UNA) and sends new data N0, N1, spending the budget.
+/// a hole above SND.UNA) and sends two new segments, spending the budget.
 /// At 301 B's ACK of S0 and S1 (SND.UNA to S2, below `i'`) echoes A's
 /// latest TSval: a 1 ms sample, SRTT shrinks below 100. It covers no send
 /// from `i'` on. At 300 + SRTT (< 400) a duplicate ACK with the same blocks
@@ -296,8 +296,8 @@ fn srtt_shrunk_below_a_hole_fill_ends_the_native_round_inside_the_spec_round() {
 
 /// `EmitStreamOblResidual.lossRec7_ok` with a SACK of new data: every RTT
 /// sample is 100 ms (`minRttSample` = 100). Recovery as above spends the
-/// budget of 4 at T + 100 (S0 and S2 resent, new N0, N1). At T + 101 a
-/// duplicate ACK SACKs N1, the round's last send, one millisecond after it
+/// budget of 4 at T + 100 (S0 and S2 resent, two new segments sent). At T + 101 a
+/// duplicate ACK SACKs the round's last send, one millisecond after it
 /// went. The round does not end before the minimum RTT observed at its sends
 /// has passed (`ep_min_until`), so A sends nothing more inside
 /// `[T + 100, T + 200)`; at T + 200 the same ACK ends the round.

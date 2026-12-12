@@ -2,8 +2,6 @@
 //! step API, entropy at a chosen point of every range, and server replies
 //! encoded through `fictionet_proto_dhcp::dhcp::Writer`.
 
-#![allow(dead_code)]
-
 use fictionet_engine_dhcp::{
     Action, Client, Command, Configuration, Duration, Entropy, HostContext, Notice, Observation,
     Output, Phase, ProbeResult, Received, Send, SendType, XidPolicy,

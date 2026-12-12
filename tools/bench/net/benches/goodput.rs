@@ -1239,7 +1239,12 @@ fn print_scenario(s: &Scenario, bytes: usize, results: &[(&str, Outcome)]) {
     }
 }
 
-fn main() {
+/// Runs the goodput comparison and recovery checks.
+///
+/// # Panics
+///
+/// Panics for invalid benchmark settings or a failed recovery check.
+pub fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let bench = args.iter().any(|a| a == "--bench");
     let filters: Vec<&String> = args.iter().filter(|a| !a.starts_with('-')).collect();

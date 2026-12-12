@@ -24,12 +24,6 @@ workspace = true
 # bytes of state it keeps in every connection are gone.
 cubic = []
 default = ["cubic"]
-# The clause checker's recorder (`trace`, see src/trace.rs): every call on
-# a host's entry points written to CLAUSE_TRACE_DIR. A trace holds the
-# host's ISN key so it can be replayed exactly; this feature is for
-# testing only, never for a host carrying real traffic. Off, the source
-# the compiler and the translation read is unchanged.
-trace = ["dep:fictionet-layer-tcp-trace-derive"]
 # Inline hints stop forcing inlining, for the smallest code.
 small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-proto-tcp/small"]
 
@@ -39,17 +33,9 @@ fictionet-core = { version = "0.1.0", path = "../../base/core" }
 fictionet-interface-datagrams = { version = "0.1.0", path = "../../interfaces/datagrams" }
 fictionet-interface-streams = { version = "0.1.0", path = "../../interfaces/streams" }
 fictionet-proto-tcp = { version = "0.1.0", path = "../../protocols/tcp" }
-fictionet-layer-tcp-trace-derive = { version = "0.1.0", path = "trace-derive", optional = true }
 
 [dev-dependencies]
 fictionet-bench-support = { path = "../../tools/bench/support" }
-
-# The native replay check of the clause checker's traces (`cargo xtask
-# clause-traces` runs it as `--test trace_replay`): its own binary, since the
-# recorder reads CLAUSE_TRACE_DIR once per process.
-[[test]]
-name = "trace_replay"
-required-features = ["trace"]
 
 [[bench]]
 name = "events"

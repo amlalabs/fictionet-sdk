@@ -7,8 +7,8 @@ public import JsonProtoSpec.Grammar
 @[expose] public section
 
 /-! draft-hardt-aauth-r3-00 §§7, 7.1, 7.2, 10.1 and 10.2 step 3: what the
-`Interface` operations `loadDocument` and `sameParameters` mean on the wire
-(audit finding U12). `DocumentsRealized` ties them to these rules, the way
+`Interface` operations `loadDocument` and `sameParameters` mean on the wire.
+`DocumentsRealized` ties them to these rules, the way
 `Wire.Realizes` ties the JWT and HTTP signature operations. -/
 
 namespace AAuth.Documents

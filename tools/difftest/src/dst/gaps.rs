@@ -148,7 +148,7 @@ fn eff_snd_mss(mtu: u16, v6: bool, peer_mss: Option<u16>, options: usize) -> u64
 }
 
 /// The least `Eff.snd.MSS` the stack may hold without a Packet Too Big: an
-/// IPv6 sender may start a path at the IPv6 minimum MTU, 1280 (N30).
+/// IPv6 sender may start a path at the IPv6 minimum MTU, 1280.
 fn eff_snd_mss_low(s: &Scenario, v6: bool, peer_mss: Option<u16>, options: usize) -> u64 {
     let mtu = if v6 { s.mtu.min(1280) } else { s.mtu };
     eff_snd_mss(mtu, v6, peer_mss, options)
@@ -327,7 +327,7 @@ fn sender_rules(
         return;
     }
     let writes = write_times(s, out, i);
-    // The sender's own Eff.snd.MSS may be less than the device's (N30):
+    // The sender's own Eff.snd.MSS may be less than the device's:
     // no segment it sends is larger.
     let largest = segs
         .iter()

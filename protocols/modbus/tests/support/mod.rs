@@ -5,11 +5,6 @@
 //! The dispatch is the test's, not the crate's: the crate has one decoder
 //! per function and leaves choosing among them to the messaging engine.
 
-#![allow(
-    dead_code,
-    reason = "each test crate that includes this module uses part of it"
-)]
-
 #[path = "../../../../base/codec/tests/drive/mod.rs"]
 pub mod drive;
 

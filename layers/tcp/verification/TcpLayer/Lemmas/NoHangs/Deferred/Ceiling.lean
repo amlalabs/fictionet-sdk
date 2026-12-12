@@ -6,7 +6,7 @@ import TcpLayer.Lemmas.Timers.Chosen
 `deferred_eq_unsent_ceiling`: when the segment `prepare` offered is the owed
 head reset and the time the move runs at (`effNow s now`) is at the clock's
 ceiling, `deferred` is `unsent` with any refusal: no later time comes to wait
-for, so the reply is dropped (#442, `deferred_chosen_reset_ceiling`). -/
+for, so the reply is dropped (`deferred_chosen_reset_ceiling`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

@@ -1,14 +1,6 @@
-//! TCP, UDP, `DHCPv4`, and DNS sockets, as smoltcp's `socket` module has them.
+//! TCP and UDP sockets.
 
 pub mod byte_stream;
-#[cfg(feature = "socket-dhcpv4")]
-pub mod dhcpv4;
-#[cfg(feature = "socket-dhcpv4")]
-pub mod dhcpv4_server;
-#[cfg(feature = "socket-dns")]
-pub mod dns;
-#[cfg(feature = "socket-dns")]
-pub mod dns_server;
 pub mod tcp;
 pub mod udp;
 #[cfg(feature = "async")]
@@ -30,12 +22,6 @@ pub enum Socket<'a> {
     Tcp(tcp::Socket<'a>),
     /// A UDP socket.
     Udp(udp::Socket<'a>),
-    /// A `DHCPv4` client socket.
-    #[cfg(feature = "socket-dhcpv4")]
-    Dhcpv4(dhcpv4::Socket<'a>),
-    /// A DNS client socket.
-    #[cfg(feature = "socket-dns")]
-    Dns(dns::Socket<'a>),
 }
 
 /// A socket of a set, to read, as `SocketSet::iter` gives it: a TCP
@@ -47,18 +33,12 @@ pub enum SocketRef<'s, 'a> {
     Tcp(tcp::View<'s, 'a>),
     /// A UDP socket.
     Udp(&'s udp::Socket<'a>),
-    /// A `DHCPv4` client socket.
-    #[cfg(feature = "socket-dhcpv4")]
-    Dhcpv4(&'s dhcpv4::Socket<'a>),
-    /// A DNS client socket.
-    #[cfg(feature = "socket-dns")]
-    Dns(&'s dns::Socket<'a>),
 }
 
 /// A kind of socket a set holds.
 ///
-/// What `SocketSet::get` and `get_mut` give for it: a UDP, `DHCPv4` or DNS
-/// socket is reached by reference; a TCP socket is a connection of the
+/// What `SocketSet::get` and `get_mut` give for it: a UDP socket is reached
+/// by reference; a TCP socket is a connection of the
 /// set's TCP host, read through a [`tcp::View`] and changed through the
 /// set's [`tcp::Member`].
 pub trait AnySocket<'a>: Sized {
@@ -109,96 +89,34 @@ impl<'a> AnySocket<'a> for tcp::Socket<'a> {
     }
 }
 
-/// `AnySocket` for a kind reached by reference.
-macro_rules! by_reference {
-    ($($(#[$m:meta])* $kind:ident),*) => {$(
-        $(#[$m])*
-        impl<'a> AnySocket<'a> for $kind::Socket<'a> {
-            type Ref<'s>
-                = &'s $kind::Socket<'a>
-            where
-                'a: 's;
-            type Mut<'s>
-                = &'s mut $kind::Socket<'a>
-            where
-                'a: 's;
-            #[inline]
-            fn upcast(self) -> Socket<'a> {
-                Socket::from(self)
-            }
-            #[inline]
-            fn get<'s>(set: &'s SocketSet<'a>, handle: SocketHandle) -> &'s $kind::Socket<'a> {
-                match Socket::kind_ref(set.socket(handle)) {
-                    Some(s) => s,
-                    None => panic!("handle refers to a socket of a wrong type"),
-                }
-            }
-            #[inline]
-            fn get_mut<'s>(
-                set: &'s mut SocketSet<'a>,
-                handle: SocketHandle,
-            ) -> &'s mut $kind::Socket<'a> {
-                match Socket::kind_mut(set.socket_mut(handle)) {
-                    Some(s) => s,
-                    None => panic!("handle refers to a socket of a wrong type"),
-                }
-            }
-        }
-    )*};
-}
+impl<'a> AnySocket<'a> for udp::Socket<'a> {
+    type Ref<'s>
+        = &'s Self
+    where
+        'a: 's;
+    type Mut<'s>
+        = &'s mut Self
+    where
+        'a: 's;
 
-/// A socket of one kind, out of a socket of any kind.
-trait Kind<'a>: Sized {
-    fn from_any<'c>(socket: &'c Socket<'a>) -> Option<&'c Self>;
-    fn from_any_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self>;
-    fn into_any(self) -> Socket<'a>;
-}
+    #[inline]
+    fn upcast(self) -> Socket<'a> {
+        Socket::Udp(self)
+    }
 
-impl<'a> Socket<'a> {
-    fn kind_ref<'c, K: Kind<'a>>(socket: &'c Self) -> Option<&'c K> {
-        K::from_any(socket)
+    #[inline]
+    fn get<'s>(set: &'s SocketSet<'a>, handle: SocketHandle) -> &'s Self {
+        let Socket::Udp(socket) = set.socket(handle) else {
+            panic!("handle refers to a socket of a wrong type");
+        };
+        socket
     }
-    fn kind_mut<'c, K: Kind<'a>>(socket: &'c mut Self) -> Option<&'c mut K> {
-        K::from_any_mut(socket)
-    }
-    fn from<K: Kind<'a>>(socket: K) -> Self {
-        socket.into_any()
+
+    #[inline]
+    fn get_mut<'s>(set: &'s mut SocketSet<'a>, handle: SocketHandle) -> &'s mut Self {
+        let Socket::Udp(socket) = set.socket_mut(handle) else {
+            panic!("handle refers to a socket of a wrong type");
+        };
+        socket
     }
 }
-
-/// `Kind` for the variant `$variant` holding `$kind::Socket`.
-macro_rules! kind {
-    ($($(#[$m:meta])* $kind:ident => $variant:ident),*) => {$(
-        $(#[$m])*
-        impl<'a> Kind<'a> for $kind::Socket<'a> {
-            #[inline]
-            fn from_any<'c>(socket: &'c Socket<'a>) -> Option<&'c Self> {
-                if let Socket::$variant(s) = socket { Some(s) } else { None }
-            }
-            #[inline]
-            fn from_any_mut<'c>(socket: &'c mut Socket<'a>) -> Option<&'c mut Self> {
-                if let Socket::$variant(s) = socket { Some(s) } else { None }
-            }
-            #[inline]
-            fn into_any(self) -> Socket<'a> {
-                Socket::$variant(self)
-            }
-        }
-    )*};
-}
-
-kind!(
-    udp => Udp,
-    #[cfg(feature = "socket-dhcpv4")]
-    dhcpv4 => Dhcpv4,
-    #[cfg(feature = "socket-dns")]
-    dns => Dns
-);
-
-by_reference!(
-    udp,
-    #[cfg(feature = "socket-dhcpv4")]
-    dhcpv4,
-    #[cfg(feature = "socket-dns")]
-    dns
-);

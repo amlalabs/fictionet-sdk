@@ -6,43 +6,24 @@
 // supplies the datagram boundary. File and server name are borrowed spans,
 // so overloaded options can be interpreted by their owner in wire order.
 
-use fictionet_codec::emit::{PutArray, PutBytes};
 use fictionet_codec::parse::Bytewise;
-use fictionet_codec::parse::{Seq, Span};
+use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse};
 use fictionet_codec::{SM, Source};
 use fictionet_core::{Piece, Time};
 
-pub const SERVER_PORT: u16 = 67;
-pub const CLIENT_PORT: u16 = 68;
 pub const BOOTREQUEST: u8 = 1;
 pub const BOOTREPLY: u8 = 2;
 pub const MAGIC: [u8; 4] = [99, 130, 83, 99];
 pub const MIN_MESSAGE: usize = 240;
 pub const MAX_MESSAGE: usize = 65_507;
-pub const PADDED_LEN: usize = 300;
 pub const DISCOVER: u8 = 1;
-pub const OFFER: u8 = 2;
-pub const REQUEST: u8 = 3;
-pub const DECLINE: u8 = 4;
-pub const ACK: u8 = 5;
-pub const NAK: u8 = 6;
-pub const RELEASE: u8 = 7;
 pub const INFORM: u8 = 8;
 
 pub mod opt {
     pub const PAD: u8 = 0;
-    pub const SUBNET_MASK: u8 = 1;
-    pub const ROUTER: u8 = 3;
-    pub const DNS: u8 = 6;
-    pub const INTERFACE_MTU: u8 = 26;
-    pub const REQUESTED_IP: u8 = 50;
-    pub const LEASE_TIME: u8 = 51;
     pub const MESSAGE_TYPE: u8 = 53;
-    pub const SERVER_ID: u8 = 54;
-    pub const RENEWAL_TIME: u8 = 58;
-    pub const REBINDING_TIME: u8 = 59;
     pub const END: u8 = 255;
 }
 
@@ -93,7 +74,6 @@ pub enum Error {
     MessageType,
     End,
     Padding,
-    Span,
 }
 
 impl core::fmt::Display for Error {
@@ -158,48 +138,6 @@ impl Message {
             done: false,
             out: None,
         }
-    }
-
-    pub fn emitter<'a>(
-        &self,
-        backing: &'a [u8],
-    ) -> Result<Seq<PutArray<MIN_MESSAGE>, PutBytes<'a>>, Error> {
-        if !matches!(self.op, BOOTREQUEST | BOOTREPLY) {
-            return Err(Error::Operation);
-        }
-        if usize::from(self.hlen) > self.chaddr.len() {
-            return Err(Error::HardwareLength);
-        }
-        let sname = self.sname.of(backing).ok_or(Error::Span)?;
-        let file = self.file.of(backing).ok_or(Error::Span)?;
-        if sname.len() != 64 || file.len() != 128 {
-            return Err(Error::Length);
-        }
-        let options = self.options.of(backing).ok_or(Error::Span)?;
-        if options.len() > MAX_MESSAGE.saturating_sub(MIN_MESSAGE) {
-            return Err(Error::Length);
-        }
-        let mut check = Options::new();
-        check.step(Time(0), &mut Piece::new(options));
-        check.result?;
-        check.end()?;
-        let mut b = [0; MIN_MESSAGE];
-        b[0] = self.op;
-        b[1] = self.htype;
-        b[2] = self.hlen;
-        b[3] = self.hops;
-        b[4..8].copy_from_slice(&self.xid.to_be_bytes());
-        b[8..10].copy_from_slice(&self.secs.to_be_bytes());
-        b[10] = u8::from(self.broadcast) << 7;
-        b[12..16].copy_from_slice(&self.ciaddr);
-        b[16..20].copy_from_slice(&self.yiaddr);
-        b[20..24].copy_from_slice(&self.siaddr);
-        b[24..28].copy_from_slice(&self.giaddr);
-        b[28..44].copy_from_slice(&self.chaddr);
-        b[44..108].copy_from_slice(sname);
-        b[108..236].copy_from_slice(file);
-        b[236..240].copy_from_slice(&MAGIC);
-        Ok(Seq::new(PutArray::new(b), PutBytes::new(options)))
     }
 }
 

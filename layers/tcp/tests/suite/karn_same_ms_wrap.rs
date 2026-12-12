@@ -1,5 +1,5 @@
 //! Karn's marker and 2^32 octets at one clock value.
-#![allow(missing_docs, clippy::pedantic, clippy::nursery, dead_code)]
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
 use fictionet_layer_tcp::{
@@ -70,10 +70,6 @@ fn key_of(seed: u32) -> [u8; 32] {
     key
 }
 
-fn host(rows: usize, seed: u32) -> Host {
-    made(rows, 4096, 4096, seed)
-}
-
 const A: u32 = 0x0a00_0001;
 const B: u32 = 0x0a00_0002;
 
@@ -126,27 +122,6 @@ fn settle(a: &mut Host, b: &mut Host, now: u64) -> usize {
             return count;
         }
     }
-}
-
-fn open_pair() -> (Host, Host) {
-    let mut a = host(1, 1000);
-    let mut b = host(1, 900_000);
-    b.rows[0]
-        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
-        .unwrap();
-    let ends = Ends {
-        network: Network::V4 {
-            source: A,
-            destination: B,
-        },
-        local_port: 10000,
-        remote_port: 80,
-    };
-    a.connect(0, ends, 1).unwrap();
-    assert_eq!(settle(&mut a, &mut b, 1), 3);
-    assert_eq!(a.rows[0].incarnation.state, State::Established);
-    assert_eq!(b.rows[0].incarnation.state, State::Established);
-    (a, b)
 }
 
 /// Karn's marker matches a timed send by its clock (ms) and its last octet mod 2^32. At one

@@ -1078,36 +1078,36 @@ pub fn generate(seed: u64, linux_every: u64) -> Scenario {
 /// Whether `DST_ROUND9_DRAW=1` is set: seeds then draw as the round 9
 /// generator did, without [`aimed`] (reruns of round 5-9 seeds).
 fn round9_draw() -> bool {
-    static R9: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R9.get_or_init(|| std::env::var("DST_ROUND9_DRAW").is_ok_and(|v| v == "1"))
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DST_ROUND9_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// Whether `DST_ROUND10_DRAW=1` is set: seeds then draw as the round 10
 /// generator did, without [`round11`] (reruns of round 10 seeds).
 fn round10_draw() -> bool {
-    static R10: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R10.get_or_init(|| std::env::var("DST_ROUND10_DRAW").is_ok_and(|v| v == "1"))
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DST_ROUND10_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// Whether `DST_ROUND11_DRAW=1` is set: seeds then draw as the round 11
 /// generator did, without [`round12`] (reruns of round 11 seeds).
 fn round11_draw() -> bool {
-    static R11: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R11.get_or_init(|| std::env::var("DST_ROUND11_DRAW").is_ok_and(|v| v == "1"))
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DST_ROUND11_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// Whether `DST_ROUND12_DRAW=1` is set: seeds then draw as the round 12
 /// generator did, without [`round13`] (reruns of round 12 seeds).
 fn round12_draw() -> bool {
-    static R12: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R12.get_or_init(|| std::env::var("DST_ROUND12_DRAW").is_ok_and(|v| v == "1"))
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DST_ROUND12_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// Whether `DST_ROUND13_DRAW=1` is set: seeds then draw as the round 13
 /// generator did, without [`round14`] (reruns of round 13 seeds).
 fn round13_draw() -> bool {
-    static R13: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R13.get_or_init(|| std::env::var("DST_ROUND13_DRAW").is_ok_and(|v| v == "1"))
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| std::env::var("DST_ROUND13_DRAW").is_ok_and(|v| v == "1"))
 }
 
 /// How long a round 14 held reassembly keeps the run going after its

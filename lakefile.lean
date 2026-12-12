@@ -311,21 +311,6 @@ input_file engineHttp1AcceptancePins where
   needs := #[libraries, engineHttp1AcceptancePins]
   plugins := #[`@fictionet/FragileLint:shared]
 
-@[default_target] lean_lib FictionetEngineHttp2 where
-  srcDir := "engines/http2/verification/generated"
-
-@[default_target] lean_lib FictionetEngineHttp3 where
-  srcDir := "engines/http3/verification/generated"
-
-@[default_target] lean_lib FictionetEngineModbus where
-  srcDir := "engines/modbus/verification/generated"
-
-@[default_target] lean_lib FictionetEngineMptcp where
-  srcDir := "engines/mptcp/verification/generated"
-
-@[default_target] lean_lib FictionetEngineSsh where
-  srcDir := "engines/ssh/verification/generated"
-
 /-! ## `interfaces/` -/
 
 @[default_target] lean_lib FictionetInterfaceByteStream where
@@ -366,9 +351,6 @@ input_file engineHttp1AcceptancePins where
 
 @[default_target] lean_lib FictionetInterfacePackets where
   srcDir := "interfaces/packets/verification/generated"
-
-@[default_target] lean_lib FictionetInterfaceSockets where
-  srcDir := "interfaces/sockets/verification/generated"
 
 @[default_target] lean_lib FictionetInterfaceStreams where
   srcDir := "interfaces/streams/verification/generated"

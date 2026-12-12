@@ -42,9 +42,6 @@ freertos = ["dep:cc", "dep:libc"]
 # clock; needs the go command, at least the version go.mod's `go` line names
 # (1.27.3 for the current pin; see README.md). Off by default.
 gvisor = []
-# The clause checker's recorder (layers/tcp/src/trace.rs): every TCP host of
-# ours writes its trace to CLAUSE_TRACE_DIR. Off by default.
-trace = ["fictionet-net/trace", "fictionet-layer-tcp/trace"]
 
 [build-dependencies]
 cc = { version = "1.2", optional = true }
@@ -55,6 +52,11 @@ fictionet-layer-tcp = { path = "../../layers/tcp" }
 # dlopen and its flags for the C stacks the lwip and freertos features load.
 libc = { version = "0.2", optional = true }
 fictionet-core = { path = "../../base/core" }
+fictionet-codec = { path = "../../base/codec" }
+fictionet-engine-dhcp = { path = "../../engines/dhcp" }
+fictionet-engine-dns = { path = "../../engines/dns" }
+fictionet-proto-dhcp = { path = "../../protocols/dhcp" }
+fictionet-proto-dns = { path = "../../protocols/dns" }
 fictionet-net = { path = "../../net" }
 fictionet-layer-ip = { path = "../../layers/ip" }
 fictionet-stack = { path = "../../stack", default-features = false }

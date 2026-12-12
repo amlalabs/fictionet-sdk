@@ -9,14 +9,14 @@ For each reassembly rule `RfcFormIpHost` states, a positive witness (the rule
 holds on a concrete valid input that takes its real branch) and a negative
 witness (the spec refuses a concrete input that breaks exactly that rule):
 
-* R4-1 `recv4` may drop an IPv4 fragment `frag4` could take only for an RFC
+* `recv4` may drop an IPv4 fragment `frag4` could take only for an RFC
   reason (`FragDrop4`),
-* R4-2 a completed slot is always held, and a completed slot never expires,
-* R4-3 a fragment that arrives after the reassembly timeout does not join the
+* a completed slot is always held, and a completed slot never expires,
+* a fragment that arrives after the reassembly timeout does not join the
   old slot,
 * the deadline of `whole`'s `Finished` (`OnTimeLog`),
-* R4-12 an abandoned slot of IPv6 is not droppable, only expirable,
-* R4-13 an ICMP reply is dropped only when the reply ring is full,
+* an abandoned slot of IPv6 is not droppable, only expirable,
+* an ICMP reply is dropped only when the reply ring is full,
 * `expireReasm4` with nothing owed needs a full ring, a missing fragment zero,
   or a Time Exceeded the host cannot send.
 
@@ -109,9 +109,9 @@ theorem frag4b_inv {now : Nat} {q' : State}
       rw [hq']
       simp [q4abHeld, q4abInit, q4aInit, key4_frag4b]
 
-/-! ## R4-1: `recv4` drops a fragment `frag4` could take only for an RFC reason -/
+/-! ## `recv4` drops a fragment `frag4` could take only for an RFC reason -/
 
-/-- R4-1, negative: a valid, aligned, small first fragment, with free slots,
+/-- Negative: a valid, aligned, small first fragment, with free slots,
 cannot be dropped by `recv4 .none`. -/
 theorem r4_1_negative_valid_first_fragment_not_dropped :
     ¬ Step testCfg testCh initState (.recv4 frag4a .unicast .none) initState := by
@@ -125,7 +125,7 @@ theorem r4_1_negative_valid_first_fragment_not_dropped :
     · simp [initState] at hfull
   · exact forbidden trivial
 
-/-- R4-1, negative: a fragment of a datagram that already has a slot cannot be
+/-- Negative: a fragment of a datagram that already has a slot cannot be
 dropped for "every slot in use": it needs no new slot. -/
 theorem r4_1_negative_joining_fragment_not_dropped :
     ¬ Step testCfg testCh { q4aInit with slots := 1 } (.recv4 frag4b .unicast .none)
@@ -140,12 +140,12 @@ theorem r4_1_negative_joining_fragment_not_dropped :
     · exact hnone r4a (by simp [q4aInit, key4_frag4b])
   · exact forbidden trivial
 
-/-- R4-1, positive: the same fragment is taken by `frag4` and opens a slot. -/
+/-- Positive: the same fragment is taken by `frag4` and opens a slot. -/
 theorem r4_1_positive_fragment_taken :
     ∃ q', Step testCfg testCh initState (.frag4 0 frag4a .unicast) q' ∧ q'.reasm ≠ [] :=
   ⟨q4aInit, r3_c3_positive_2frag_udp4_complete.1, by simp [q4aInit]⟩
 
-/-- R4-1, positive: with every slot in use and no unfinished reassembly to give
+/-- Positive: with every slot in use and no unfinished reassembly to give
 up for it (here the host has no slot at all), a fragment that would need a new
 slot is dropped. (With an unfinished reassembly in the way, `evictReasm4` gives it
 up instead: `EvictWitnesses.full_table_fragment_not_dropped`.) -/
@@ -165,9 +165,9 @@ theorem r4_1_positive_drop_when_no_slot_can_be_freed :
   · intro e he
     simp [initState] at he
 
-/-! ## R4-2: a completed slot is held, and never expires -/
+/-! ## a completed slot is held, and never expires -/
 
-/-- R4-2, negative: the fragment that completes the slot cannot leave it
+/-- Negative: the fragment that completes the slot cannot leave it
 unheld. -/
 theorem r4_2_negative_completed_slot_not_held :
     ¬ Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abInit := by
@@ -176,7 +176,7 @@ theorem r4_2_negative_completed_slot_not_held :
   have hh := congrArg State.held hq
   simp [q4abHeld, q4abInit, initState] at hh
 
-/-- R4-2, positive: the same fragment completes the slot and holds it. -/
+/-- Positive: the same fragment completes the slot and holds it. -/
 theorem r4_2_positive_completed_slot_held :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld := by
   refine ⟨rfl, frag4b_input.left, ⟨frag4b_input.right.left, trivial⟩,
@@ -188,7 +188,7 @@ theorem r4_2_positive_completed_slot_held :
   · simp [r4ab, r4a, frag4b_more, frag4b_finish, zeroIf4_frag4a]
   · simp [q4abHeld, q4abInit, q4aInit, key4_frag4b]
 
-/-- R4-2, negative: a completed slot never expires (it is handed up, not timed
+/-- Negative: a completed slot never expires (it is handed up, not timed
 out), at any time and whatever is owed. -/
 theorem r4_2_negative_completed_slot_never_expires :
     ¬ ∃ now owe q', Step testCfg testCh q4abHeld
@@ -204,7 +204,7 @@ def qFull4 : State := { q4aInit with owed := [dummyFrame], ring := 1 }
 /-- `qFull4` after the slot expired with nothing owed. -/
 def qExp4 : State := { initState with owed := [dummyFrame], ring := 1 }
 
-/-- R4-2, positive: a slot still missing a fragment expires at its deadline (here
+/-- Positive: a slot still missing a fragment expires at its deadline (here
 silently, since the ring is full). -/
 theorem r4_2_positive_incomplete_slot_expires :
     Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) qExp4 := by
@@ -214,9 +214,9 @@ theorem r4_2_positive_incomplete_slot_expires :
     Or.inl ⟨rfl, Or.inr (Or.inr (Or.inl (by simp [qFull4])))⟩, ?_⟩
   simp [qFull4, qExp4, q4aInit, initState]
 
-/-! ## R4-3: a fragment after the timeout does not join the old slot -/
+/-! ## a fragment after the timeout does not join the old slot -/
 
-/-- R4-3, negative: at 120000 ms the slot of `q4aInit` (first fragment at 0, 60000
+/-- Negative: at 120000 ms the slot of `q4aInit` (first fragment at 0, 60000
 ms timeout) is past its deadline, so the fragment cannot join it: there is no
 state it leads to. -/
 theorem r4_3_negative_late_fragment_does_not_join :
@@ -225,7 +225,7 @@ theorem r4_3_negative_late_fragment_does_not_join :
   have := (frag4b_inv h).1
   omega
 
-/-- R4-3, positive: at 10 ms the same fragment joins the slot. -/
+/-- Positive: at 10 ms the same fragment joins the slot. -/
 theorem r4_3_positive_fragment_before_deadline_joins :
     Step testCfg testCh q4aInit (.frag4 10 frag4b .unicast) q4abHeld :=
   r4_2_positive_completed_slot_held
@@ -235,7 +235,7 @@ def rFresh4b : Reassembly :=
   { first := 120000, fragments := [piece4 frag4b], last := some 16, zero := none,
     abandoned := false }
 
-/-- R4-3, positive: once the slot expired, the same late fragment opens a fresh
+/-- Positive: once the slot expired, the same late fragment opens a fresh
 slot that starts at its own arrival time, 120000 ms. -/
 theorem r4_3_positive_late_fragment_opens_fresh_slot :
     Step testCfg testCh qFull4 (.expireReasm4 60000 (Host.key4 frag4a) []) qExp4 ∧
@@ -256,7 +256,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot :
   · simp [qExp4, initState]
 
 
-/-! ## R4-2 and R4-3 for IPv6 -/
+/-! ## IPv6 completion and expiry -/
 
 theorem icmp6Frag1_input :
     WellFormed6 icmp6Frag1 ∧ Addressed6 testCfg icmp6Frag1 ∧
@@ -335,7 +335,7 @@ theorem frag6b_inv {now : Nat} {q' : State}
         rw [hq']
         simp [qIcmp6abHeld, qIcmp6ab, qIcmp6a, icmp6Frag1_key]
 
-/-- R4-2 (IPv6), negative: the fragment that completes the slot cannot leave it
+/-- Negative IPv6 witness: the fragment that completes the slot cannot leave it
 unheld. -/
 theorem r4_2_negative_completed_slot_not_held_v6 :
     ¬ Step testCfg testCh qIcmp6a (.frag6 5 icmp6Frag1 false 40 6) qIcmp6ab := by
@@ -344,12 +344,12 @@ theorem r4_2_negative_completed_slot_not_held_v6 :
   have hh := congrArg State.held hq
   simp [qIcmp6abHeld, qIcmp6ab, initState] at hh
 
-/-- R4-2 (IPv6), positive: the same fragment completes the slot and holds it. -/
+/-- Positive IPv6 witness: the same fragment completes the slot and holds it. -/
 theorem r4_2_positive_completed_slot_held_v6 :
     Step testCfg testCh qIcmp6a (.frag6 5 icmp6Frag1 false 40 6) qIcmp6abHeld :=
   r3_c4_positive_frag_icmp6_echo_reply.2.1
 
-/-- R4-2 (IPv6), negative: a completed slot never expires. -/
+/-- Negative IPv6 witness: a completed slot never expires. -/
 theorem r4_2_negative_completed_slot_never_expires_v6 :
     ¬ ∃ now owe q', Step testCfg testCh qIcmp6abHeld (.expireReasm6 now kIcmp6Echo owe) q' := by
   rintro ⟨now, owe, q', r, hmem, _, _, hnf, _⟩
@@ -357,7 +357,7 @@ theorem r4_2_negative_completed_slot_never_expires_v6 :
   subst hr
   exact hnf ⟨16, _, finished_rIcmp6ab⟩
 
-/-- R4-3 (IPv6), negative: at 120000 ms the slot of `qIcmp6a` (first fragment at
+/-- Negative IPv6 witness: at 120000 ms the slot of `qIcmp6a` (first fragment at
 0, 60000 ms) is past its deadline, so the fragment cannot join it. -/
 theorem r4_3_negative_late_fragment_does_not_join_v6 :
     ¬ ∃ q', Step testCfg testCh qIcmp6a (.frag6 120000 icmp6Frag1 false 40 6) q' := by
@@ -370,7 +370,7 @@ def rFresh6b : Reassembly :=
   { first := 120000, fragments := [piece6 icmp6Frag1 (limit6 icmp6Frag1) 40], last := some 16,
     zero := none, abandoned := false }
 
-/-- R4-3 (IPv6), positive: before the deadline the fragment joins; after the
+/-- Positive IPv6 witness: before the deadline the fragment joins; after the
 slot expired (silently, `owe = none`), the same late fragment opens a fresh
 slot that starts at 120000 ms. -/
 theorem r4_3_positive_late_fragment_opens_fresh_slot_v6 :
@@ -393,7 +393,7 @@ theorem r4_3_positive_late_fragment_opens_fresh_slot_v6 :
     · simp [rFresh6b, icmp6Frag1_more, icmp6Frag1_finish, icmp6Frag1_not_zero]
     · simp [icmp6Frag1_key, initState]
 
-/-! ## R4-12: an abandoned IPv6 slot expires, it is not dropped -/
+/-! ## an abandoned IPv6 slot expires, it is not dropped -/
 
 /-- The slot of `qIcmp6a` after a bad fragment abandoned it. -/
 def rAband6 : Reassembly := { rIcmp6a with abandoned := true }
@@ -409,7 +409,7 @@ theorem rAband6_more : ∀ f ∈ rAband6.fragments, f.more = true := by
   unfold rAband6 rIcmp6a piece6 icmp6Frag0 icmp6EchoReqMsg withIcmp6Checksum peerIp6 hostIp6
   decide +kernel
 
-/-- R4-12, negative: nothing but its abandoned flag makes the slot droppable (it
+/-- Negative: nothing but its abandoned flag makes the slot droppable (it
 holds no last fragment, its ECN codepoints agree, no fragment is the last one), so
 `dropReasm6` refuses it. -/
 theorem r4_12_negative_abandoned_slot_not_dropped :
@@ -428,7 +428,7 @@ theorem r4_12_negative_abandoned_slot_not_dropped :
     rw [outcome.final] at this
     cases this
 
-/-- R4-12, positive: at its deadline the abandoned slot expires and is removed,
+/-- Positive: at its deadline the abandoned slot expires and is removed,
 silently (RFC 8200 4.5 sends the Time Exceeded only for a slot with fragment
 zero that was not abandoned). -/
 theorem r4_12_positive_abandoned_slot_expires :
@@ -437,7 +437,7 @@ theorem r4_12_positive_abandoned_slot_expires :
     le_of_eq timeout_rIcmp6a, not_finished_of_last_none rAband6 rfl, trivial, ?_⟩
   simp [qAband6, initState, State.owe]
 
-/-! ## R4-13: an ICMP slot is dropped only when the reply ring is full -/
+/-! ## an ICMP slot is dropped only when the reply ring is full -/
 
 /-- A host holding the finished ICMP Echo Request slot with `ring` replies of room
 and one already owed. -/
@@ -477,7 +477,7 @@ theorem rIcmp4ab_last_is_longest :
     icmp4EchoReqMsg
   decide +kernel
 
-/-- R4-13, negative: a finished ICMP Echo slot with room for a reply (ring 2, one
+/-- Negative: a finished ICMP Echo slot with room for a reply (ring 2, one
 owed) cannot be dropped; its reply is owed (`completeReasmIcmp4`). -/
 theorem r4_13_negative_icmp_slot_not_dropped_with_ring_room :
     ¬ ∃ q', Step testCfg testCh (qDrop4 2) (.dropReasm4 (Host.key4 icmp4Frag0)) q' := by
@@ -502,7 +502,7 @@ theorem r4_13_negative_icmp_slot_not_dropped_with_ring_room :
   · have := rIcmp4ab_last_is_longest f hf hmore g hg
     omega
 
-/-- R4-13, positive: with the ring full (ring 1, one owed) the same slot is
+/-- Positive: with the ring full (ring 1, one owed) the same slot is
 dropped. -/
 theorem r4_13_positive_icmp_slot_dropped_when_ring_full :
     Step testCfg testCh (qDrop4 1) (.dropReasm4 (Host.key4 icmp4Frag0))

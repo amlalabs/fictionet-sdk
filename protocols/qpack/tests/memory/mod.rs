@@ -3,7 +3,6 @@
 //! nothing; these callers do.
 
 // Each test crate that includes this module uses part of it.
-#![allow(dead_code)]
 
 use fictionet_proto_hpack::table::Row;
 use fictionet_proto_qpack::decoder::{

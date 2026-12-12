@@ -16,7 +16,7 @@ segment it offered is a row's, or a reset with the time the move runs at
 the due timeout's part); the other rows' marks, now read as holding, raise
 nothing. The row's bit falls because a row `prepare` offers owes
 (`prepare_row_deferred_facts`) or is not marked. At the ceiling `deferred`
-drops the reset as `unsent` does (#442), proved with `unsent`'s lemmas.
+drops the reset as `unsent` does, proved with `unsent`'s lemmas.
 Native check: `no_hangs.rs` (`check_from_prepared`). -/
 
 open Aeneas Aeneas.Std Result

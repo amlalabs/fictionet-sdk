@@ -9,7 +9,7 @@ import TcpLayer.Lemmas.Timers.Chosen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 
-/-! # A reset deferred at the clock's ceiling is dropped (#442)
+/-! # A reset deferred at the clock's ceiling is dropped
 
 `Tcp::deferred_chosen` on a prepared reset at the clock's ceiling
 (`now >= FAR - 1`) takes the head owed reply off the queue, as

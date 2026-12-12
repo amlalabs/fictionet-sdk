@@ -1,7 +1,8 @@
-#![allow(
-    dead_code,
-    reason = "each test crate that includes this module uses part of it"
-)]
+//! Shared parser, emitter, and view helpers for codec tests.
+//!
+//! These helpers check that message boundaries and encodings stay the same
+//! when input is split or output buffer sizes change.
+
 use core::fmt::Debug;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
@@ -10,6 +11,15 @@ use fictionet_core::{Piece, Time};
 use std::vec::Vec;
 
 /// Drives several messages through the same parser and the same piece.
+///
+/// # Errors
+///
+/// Returns any error reported by the parser.
+///
+/// # Panics
+///
+/// Panics if an unfinished parser stops making progress, or a finished parser
+/// changes the remaining bytes or produces another output before reset.
 pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>, P::Error> {
     let mut found = Vec::new();
     for chunk in chunks {
@@ -57,6 +67,15 @@ pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>
 }
 
 /// Checks every pair of cuts, including empty chunks and message boundaries.
+///
+/// # Errors
+///
+/// Returns an error if the parse of the whole input fails.
+///
+/// # Panics
+///
+/// Panics if cutting the input changes the parse result or violates the
+/// parser progress checks.
 pub fn same_however_cut<P: Parse>(
     make: impl Fn() -> P,
     input: &[u8],
@@ -82,6 +101,12 @@ where
     whole
 }
 
+/// Collects an emitter's output using buffers of the given size.
+///
+/// # Panics
+///
+/// Panics if the emitter reports too many bytes, stops making progress before
+/// finishing, or reports more output after finishing.
 pub fn emit_in<E: Emit>(mut emitter: E, size: usize) -> Vec<u8> {
     let mut out = Vec::new();
     loop {
@@ -97,6 +122,12 @@ pub fn emit_in<E: Emit>(mut emitter: E, size: usize) -> Vec<u8> {
         assert!(written > 0);
     }
 }
+/// Checks that output is identical at each buffer size.
+///
+/// # Panics
+///
+/// Panics if the encoding changes with the buffer size, or if an emitter
+/// violates the progress checks.
 pub fn same_in_any_room<E: Emit>(make: impl Fn() -> E) -> Vec<u8> {
     let whole = emit_in(make(), 4096);
     for size in 1..=whole.len().saturating_add(1) {
@@ -112,12 +143,26 @@ pub fn same_in_any_room<E: Emit>(make: impl Fn() -> E) -> Vec<u8> {
 /// What a view was told a field holds, kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kept {
+    /// An unsigned numeric field.
     Number(u128),
-    Bits { value: u64, below: u32, width: u32 },
+    /// A bit field within a number.
+    Bits {
+        /// The field value.
+        value: u64,
+        /// The number of lower bits.
+        below: u32,
+        /// The width of the bit field.
+        width: u32,
+    },
+    /// A Boolean flag.
     Flag(bool),
+    /// A named value.
     Word(&'static str),
+    /// An uninterpreted byte string.
     Bytes(Vec<u8>),
+    /// A byte string presented as text.
     Text(Vec<u8>),
+    /// An absent field.
     Missing,
 }
 
@@ -125,8 +170,11 @@ pub enum Kept {
 /// own, its bytes, and its value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Leaf {
+    /// Group names followed by the field name.
     pub path: Vec<Name>,
+    /// The range of bytes presented for the field.
     pub span: Span,
+    /// The value presented for the field.
     pub value: Kept,
 }
 
@@ -172,11 +220,16 @@ impl Tree {
     }
 
     /// Checks that every group was closed.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a group is still open.
     pub fn closed(&self) {
         assert!(self.open.is_empty(), "a group was left open");
     }
 
     /// The fields with this path of names, in order.
+    #[must_use]
     pub fn at(&self, path: &[Name]) -> Vec<&Leaf> {
         self.leaves
             .iter()
@@ -185,6 +238,11 @@ impl Tree {
     }
 
     /// The one field with this path of names.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless exactly one field has this path.
+    #[must_use]
     pub fn one(&self, path: &[Name]) -> &Leaf {
         match self.at(path).as_slice() {
             [leaf] => leaf,
@@ -194,6 +252,11 @@ impl Tree {
 
     /// The one field with this path of names whose bytes are inside
     /// `span`: a field of one of several groups with the same name.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless exactly one field with this path is inside the span.
+    #[must_use]
     pub fn one_in(&self, path: &[Name], span: Span) -> &Leaf {
         let inside = |leaf: &&Leaf| span.start <= leaf.span.start && leaf.span.end <= span.end;
         match self
@@ -209,6 +272,11 @@ impl Tree {
     }
 
     /// The span of the one group with this path of names.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless exactly one group has this path.
+    #[must_use]
     pub fn group(&self, path: &[Name]) -> Span {
         let found: Vec<Span> = self
             .groups
@@ -226,6 +294,10 @@ impl Tree {
     /// the first starts where it starts, each next one starts where the
     /// one before ended, and the last ends where it ends. Fields that are
     /// bits of one number share its bytes.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the fields do not cover the span in order.
     pub fn covers(&self, span: Span) {
         let mut at = span.start;
         let mut number = None;
@@ -283,9 +355,13 @@ impl View for Tree {
 }
 
 /// A small generator of varied numbers, the same on every run.
-pub struct Varied(pub u64);
+pub struct Varied(
+    /// The generator state, initialized with the test's seed.
+    pub u64,
+);
 
 impl Varied {
+    /// Advances the generator and returns its next value.
     pub const fn next(&mut self) -> u64 {
         self.0 = self
             .0
@@ -311,6 +387,7 @@ impl Varied {
         u32::from_le_bytes([a, b, c, d])
     }
 
+    /// Produces the requested number of bytes.
     pub fn bytes(&mut self, len: usize) -> Vec<u8> {
         (0..len)
             .map(|_| (self.next() >> 24).to_le_bytes()[0])
@@ -318,6 +395,12 @@ impl Varied {
     }
 }
 
+/// Parses a single complete input and rejects unconsumed bytes.
+///
+/// # Errors
+///
+/// Returns the parser error, or a spare-input or cut-input error if the parser
+/// leaves bytes unconsumed or has no complete output.
 pub fn read<P: Parse>(mut parser: P, bytes: &[u8]) -> Result<P::Out, P::Error>
 where
     P::Error: From<Flaw>,

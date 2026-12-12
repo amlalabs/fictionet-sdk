@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 
-/-! # `evictReasm4` and `evictReasm6` as `frag4` and `frag6` after the eviction (#438)
+/-! # `evictReasm4` and `evictReasm6` as `frag4` and `frag6` after the eviction
 
 An eviction step from `q` is the step that takes a fragment of a new datagram from
 `q.evict old`, the state with `old`'s reassembly removed, when every resource of `q` was

@@ -2064,7 +2064,7 @@ const ACK_LOSS_RUN: u32 = 5;
 /// 2.4), `2^(ACK_LOSS_RUN + 1) - 1` s at most before one is answered; the
 /// budget covers two such series on top of 60 s for the transfer. Without
 /// the bound, seed 200000314304 lost 7 in a row: the eighth resend was due
-/// at 127 s, past the old 120 s budget (#413).
+/// at 127 s, past the old 120 s budget.
 fn random_ack_loss(r: &mut Remote<'_>) -> Result<(), String> {
     let series_ms = ((1i64 << (ACK_LOSS_RUN + 1)) - 1) * 1000;
     bulk(
@@ -3280,10 +3280,10 @@ fn wrap_seed(
 ) -> Option<u64> {
     let near = case.send.total;
     (from..from + tries).find(|seed| {
-        let segments = crate::untraced(|| {
+        let segments = {
             let mut w = SimWire::new(kind, *seed, port, harness, &case.open, &case.send);
             w.run(100, harness)
-        });
+        };
         segments.iter().find(|t| t.has(flag::SYN)).is_some_and(|t| {
             let to_wrap = u64::from(t.seq.wrapping_neg());
             to_wrap > near / 4 && to_wrap < near / 2
@@ -3491,11 +3491,6 @@ fn run_sim(pairing: Pairing, options: &Options) -> Vec<Cell> {
                     None => continue,
                 }
             }
-            crate::trace_label(&format!(
-                "difftest.send.{}.{}.seed{draw}",
-                pairing.heading().replace('>', "-"),
-                case.name
-            ));
             let mut w = SimWire::new(kind, seed, ports.0, ports.1, &case.open, &case.send);
             let (problems, notes, ..) = run_case(&mut w, &case, ports, draw);
             let events = w.take_events();

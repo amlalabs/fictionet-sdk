@@ -15,6 +15,8 @@
 pub mod base64;
 mod encode;
 mod lex;
+#[cfg(fictionet_model)]
+pub use lex::scan_string_reference_body;
 mod parse;
 
 const NO_NODE: usize = usize::MAX;

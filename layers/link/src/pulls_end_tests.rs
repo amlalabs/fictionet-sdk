@@ -1,4 +1,4 @@
-//! Native check of `PullsEnd` (driven stack, #341 W-HL): the notices the
+//! Native check of `PullsEnd` (driven stack): the notices the
 //! link hands up at one time come to an end. Each `pull` that runs
 //! `pull_owed` first runs the link's timers and its ARP-failure pass, which
 //! may queue notices, then pops one. Over random link histories (up to the

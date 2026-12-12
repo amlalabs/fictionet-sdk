@@ -1,7 +1,7 @@
 import RfcFormTcpCalls
 import LayerRfc
 
-/-! # Witness: the TCP form takes a reply dropped at the clock's ceiling (#442)
+/-! # Witness: the TCP form takes a reply dropped at the clock's ceiling
 
 `Tcp::deferred_chosen` at the clock's ceiling (`now >= FAR - 1`) drops the
 head owed reply with `take_owed`, as `unsent_chosen` does when IP refuses

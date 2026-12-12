@@ -5,8 +5,7 @@
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 #[path = "../benches/direct/flow.rs"]
-#[allow(dead_code)]
-mod flow;
+pub mod flow;
 
 use fictionet_core::Address;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};

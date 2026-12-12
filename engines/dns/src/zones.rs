@@ -9,7 +9,9 @@
 //! `Input::ReplaceZones` (brief step 5) is the caller of everything here;
 //! until it lands only the tests call it.
 
-use crate::message::{be16, be32, octet};
+use crate::message::octet;
+#[cfg(test)]
+use crate::message::{be16, be32};
 use fictionet_proto_domain_names::case_equal;
 
 /// The name at `a` is valid (RFC 1035 sections 2.3.4 and 3.1, RFC 2181
@@ -53,7 +55,7 @@ pub(crate) fn name_end(x: &[u8], a: usize) -> usize {
 /// bit is clear), and the TYPE is neither OPT (RFC 6891 section 6.1.1) nor
 /// a query-only type 251 to 255 (RFC 1035 section 3.2.3, RFC 6895 section
 /// 3.1).
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn record_fields_ok(x: &[u8], at: usize, origin: usize, class: u16) -> bool {
     let end = name_end(x, at);
     let kind = be16(x, end);
@@ -67,13 +69,14 @@ pub(crate) fn record_fields_ok(x: &[u8], at: usize, origin: usize, class: u16) -
 
 /// Where the record at `at` ends: after its owner, the 12 octets of fixed
 /// fields and as many RDATA octets as its length field says.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn record_end(x: &[u8], at: usize) -> usize {
     let end = name_end(x, at);
     end + 12 + be32(x, end + 8) as usize
 }
 
 /// `record_fields_ok` for each of the `count` records from `here` on.
+#[cfg(test)]
 fn records_fields_ok(x: &[u8], here: usize, count: u32, origin: usize, class: u16) -> bool {
     let mut at = here;
     let mut k = 0;
@@ -90,7 +93,7 @@ fn records_fields_ok(x: &[u8], here: usize, count: u32, origin: usize, class: u1
 /// Some record of the `count` from `here` on is an NS record (TYPE 2)
 /// owned by the origin, the name at `origin`: the zone's apex NS set
 /// (RFC 1034 section 4.2.1, RFC 2181 section 6).
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn has_apex_ns(x: &[u8], here: usize, count: u32, origin: usize) -> bool {
     let mut at = here;
     let mut k = 0;
@@ -111,7 +114,7 @@ pub(crate) fn has_apex_ns(x: &[u8], here: usize, count: u32, origin: usize) -> b
 /// valid names, the CLASS is not ANY (255, RFC 1035 section 3.2.5: a query
 /// class), the primary is not the origin (RFC 2181 section 7.3), and every
 /// record passes `record_fields_ok`.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn zone_fields_ok(x: &[u8], at: usize) -> bool {
     let class_at = name_end(x, at);
     let class = be16(x, class_at);

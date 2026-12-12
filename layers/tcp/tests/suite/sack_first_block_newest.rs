@@ -5,23 +5,15 @@
 //! random arrivals with full tables and FIN cuts, the run at `early_last` holds every octet of
 //! the newest segment at or past RCV.NXT that was held, and a segment the full table refused
 //! changes no run and is not reported (`RowMatchesInc.early_last_newest`).
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::nursery,
-    dead_code,
-    unused_imports
-)]
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::Opens;
 use crate::common::row_receive;
 use fictionet_layer_tcp::{
-    Arenas, Arrived, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns,
-    Tcp, layout, runs_for, wire,
+    Arenas, Bound, Config, Conn, Ends, Memory, NO_RESET, Owed, RESETS, Run, State, Syns, Tcp,
+    layout, runs_for, wire,
 };
-use fictionet_proto_tcp::segment::{
-    self, Network, Outgoing, Permitted, SackBlock, Summary, Timestamps,
-};
+use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 struct Heap;
 
@@ -139,12 +131,6 @@ fn outgoing(seq: u32, ack: u32, flags: u8, window: u16, options: Summary) -> Out
     }
 }
 
-fn stamps(value: u32, echo: u32) -> Summary {
-    let mut s = Summary::absent();
-    s.timestamps = Some(Timestamps { value, echo });
-    s
-}
-
 fn drain(b: &mut Host, now: u64) -> Vec<segment::Decoded> {
     let mut out = vec![0u8; 70000];
     let mut got = Vec::new();
@@ -155,10 +141,6 @@ fn drain(b: &mut Host, now: u64) -> Vec<segment::Decoded> {
 }
 
 const F_FIN: u8 = 0x01;
-#[allow(dead_code)]
-const F_SYN: u8 = 0x02;
-const F_RST: u8 = 0x04;
-const F_PSH: u8 = 0x08;
 const F_ACK: u8 = 0x10;
 
 #[test]

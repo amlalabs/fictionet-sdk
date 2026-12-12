@@ -79,7 +79,7 @@ pub(crate) fn be16(bytes: &[u8], at: usize) -> u16 {
 }
 
 /// The four octets at `at` as a big-endian number, 0 past the end.
-#[allow(dead_code)]
+#[cfg(test)]
 pub(crate) fn be32(bytes: &[u8], at: usize) -> u32 {
     ((be16(bytes, at) as u32) << 16) | (be16(bytes, at + 2) as u32)
 }

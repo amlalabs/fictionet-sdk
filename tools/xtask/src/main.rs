@@ -6,8 +6,7 @@
 //! again for a reason that fits what changed, `cargo xtask rfc-quotes` checks the specs'
 //! RFC quotes against the vendored RFC texts, `cargo xtask lemmas` searches the
 //! declarations of the built Lean modules, `cargo xtask difftest` runs the
-//! differential tests of the TCP/IP stack, `cargo xtask clause-traces`
-//! records the clause checker's traces of real runs.
+//! differential tests of the TCP/IP stack.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::env;
@@ -21,8 +20,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use std::thread;
 
-mod clause_traces;
 mod counted;
+mod design;
 mod difftest;
 mod land;
 mod lemmas;
@@ -57,6 +56,7 @@ fn run() -> io::Result<()> {
         None | Some("--help" | "-h") => help(),
         Some("aeneas") => aeneas_command(root, arguments),
         Some("verify") => verify::command(root, arguments),
+        Some("design") => design::command(root, arguments),
         Some("update-pin") => pins::command(root, arguments),
         Some("land") => land::command(root, arguments),
         Some("rfc-quotes") => rfc_quotes::command(root, arguments),
@@ -64,7 +64,6 @@ fn run() -> io::Result<()> {
         Some("lint") => lint::command(root, arguments),
         Some("lint-report") => lint::report_command(root, arguments),
         Some("difftest") => difftest::command(root, arguments),
-        Some("clause-traces") => clause_traces::command(root, arguments),
         Some("counted") => counted::command(
             root,
             &arguments
@@ -72,7 +71,7 @@ fn run() -> io::Result<()> {
                 .collect::<Vec<_>>(),
         ),
         _ => Err(Error::other(
-            "expected aeneas, verify, land, update-pin, rfc-quotes, lemmas, lint, lint-report, difftest, clause-traces or counted; use --help for usage",
+            "expected aeneas, verify, design, land, update-pin, rfc-quotes, lemmas, lint, lint-report, difftest or counted; use --help for usage",
         )),
     }
 }
@@ -94,7 +93,7 @@ fn aeneas_command(root: &Path, arguments: impl Iterator<Item = OsString>) -> io:
     translate(root, &target()?, check, force, &crates)
 }
 
-/// The crates named on the command line, or every crate if none is.
+/// The registered crates named on the command line, or all registrations.
 fn chosen_translations(root: &Path, chosen: Vec<OsString>) -> io::Result<Vec<Translation>> {
     let mut crates = translations(root)?;
     let mut names = Vec::new();
@@ -102,6 +101,11 @@ fn chosen_translations(root: &Path, chosen: Vec<OsString>) -> io::Result<Vec<Tra
         match argument.to_str() {
             Some(name) if crates.iter().any(|known| known.name == name) => {
                 names.push(name.to_owned());
+            }
+            Some(name) if !name.starts_with('-') => {
+                return Err(Error::other(format!(
+                    "fictionet-{name} has no registered Lean translation in lakefile.lean"
+                )));
             }
             _ => return Err(Error::other("unknown option; use --help for usage")),
         }
@@ -131,13 +135,13 @@ fn help() -> io::Result<()> {
         io::stdout().lock(),
         "{USAGE}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}",
         verify::USAGE,
+        design::USAGE,
         land::USAGE,
         pins::USAGE,
         lemmas::USAGE,
         lint::USAGE,
         lint::REPORT_USAGE,
         difftest::USAGE,
-        clause_traces::USAGE,
         counted::USAGE
     )
 }
@@ -153,8 +157,8 @@ const USAGE: &str = "cargo xtask rfc-quotes [--verbose] [--texts <folder>] [--se
         --sections <text> prints the section headings found in rfc/texts/<text>.\n\
         \n\
         cargo xtask aeneas [--check] [--force] [core] [codec] [simd] [network] [kdf] [core-examples] [interface-<name>] [proto-<name>] [engine-<name>]...\n\
-        Translate core, codec, simd, network, base/crypto/kdf, core-examples, and every crate under interfaces/, protocols/ and\n\
-        engines/, or only the crates named. A crate's Lean imports the modules of the\n\
+        Translate the crates registered in lakefile.lean, or only the registered crates named.\n\
+        A crate's Lean imports the modules of the\n\
         crates it uses; nothing is copied. Every crate translates at once.\n\
         Each translation is an umbrella over <Module>.Groups.<first-declaration>, written to\n\
         <crate>/verification/generated: the library `lean_lib <Module>` of the root lakefile,\n\
@@ -295,48 +299,48 @@ fn dependencies(manifest: &str) -> Vec<String> {
         .collect()
 }
 
-/// Core, codec, SIMD, fictionet-pz and its check crate, the network, the key
-/// derivations, core's examples, and every crate under
-/// `interfaces/`, `protocols/`, `engines/` and `layers/`, each with the crates it uses,
-/// read from the manifests. A fixed folder with no manifest (a test fixture) is skipped.
+/// The translations registered in Lake and the dependencies named by their
+/// Cargo manifests. A Rust crate can exist without a Lean translation.
 fn translations(root: &Path) -> io::Result<Vec<Translation>> {
-    let mut folders: Vec<PathBuf> = [
-        "base/core",
-        "base/codec",
-        "base/simd",
-        "base/pz",
-        "base/pz/check",
-        "wire",
-        "base/crypto/kdf",
-        "base/core-examples",
-        "stack",
-    ]
-    .map(PathBuf::from)
-    .into_iter()
-    .filter(|folder| root.join(folder).join("Cargo.toml").is_file())
-    .collect();
-    for parent in ["interfaces", "protocols", "engines", "layers"] {
-        // A tree without the folder has no crates there.
-        if !root.join(parent).is_dir() {
-            continue;
-        }
-        let mut children = Vec::new();
-        for entry in fs::read_dir(root.join(parent))? {
-            let child = Path::new(parent).join(entry?.file_name());
-            if root.join(&child).join("Cargo.toml").is_file() {
-                children.push(child);
-            }
-        }
-        children.sort();
-        folders.extend(children);
-    }
+    let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
     let mut crates = Vec::new();
-    for folder in folders {
-        let manifest = fs::read_to_string(root.join(&folder).join("Cargo.toml"))?;
+    let mut library = None;
+    for line in lakefile.lines() {
+        if !line.starts_with(char::is_whitespace) {
+            library = line
+                .trim_start_matches("@[default_target]")
+                .trim()
+                .strip_prefix("lean_lib ")
+                .and_then(|rest| rest.strip_suffix(" where"));
+        }
+        let Some(folder) = line
+            .trim()
+            .strip_prefix("srcDir :=")
+            .and_then(|rest| rest.split('"').nth(1))
+            .and_then(|dir| dir.strip_suffix("/verification/generated"))
+        else {
+            continue;
+        };
+        let Some(library) = library.take() else {
+            continue;
+        };
+        let folder = PathBuf::from(folder);
+        let manifest_path = root.join(&folder).join("Cargo.toml");
+        let manifest = fs::read_to_string(&manifest_path).map_err(|error| {
+            Error::other(format!("{library}: {}: {error}", manifest_path.display()))
+        })?;
         let name = manifest
             .lines()
             .find_map(|line| line.strip_prefix("name = \"fictionet-")?.strip_suffix('"'))
             .ok_or_else(|| Error::other(format!("{} has no fictionet name", folder.display())))?;
+        let expected = module(name);
+        let expected = expected.trim_end_matches(".lean");
+        if library != expected {
+            return Err(Error::other(format!(
+                "{}: lakefile.lean names the translation {library}, expected {expected}",
+                folder.display()
+            )));
+        }
         crates.push(Translation {
             name: name.to_owned(),
             folder,
@@ -351,8 +355,9 @@ fn translations(root: &Path) -> io::Result<Vec<Translation>> {
             for used in &crates[index].uses {
                 let Some(found) = crates.iter().find(|known| known.name == *used) else {
                     return Err(Error::other(format!(
-                        "fictionet-{} uses fictionet-{used}, which is not translated",
-                        crates[index].name
+                        "fictionet-{} depends on fictionet-{used}, which has no registered Lean translation; register {} in lakefile.lean",
+                        crates[index].name,
+                        module(used).trim_end_matches(".lean")
                     )));
                 };
                 reached.extend(found.uses.iter().cloned());
@@ -612,42 +617,12 @@ fn translate(
     force: bool,
     crates: &[Translation],
 ) -> io::Result<()> {
-    let lakefile = fs::read_to_string(root.join("lakefile.lean"))?;
-    for translation in crates {
-        translation_library(&lakefile, translation)?;
-    }
     ensure_translators(root)?;
     if run_translators(root, target, check, force, crates, translators(root))? {
         Ok(())
     } else {
         Err(Error::other("one or more crate translations failed"))
     }
-}
-
-/// The library of the root lakefile that holds the crate's translation:
-/// `lean_lib <Module>` with its source folder `<crate>/verification/generated`,
-/// where `deliver` writes it. A crate without one is an error that names it.
-fn translation_library(lakefile: &str, translation: &Translation) -> io::Result<()> {
-    let name = module(&translation.name);
-    let name = name.trim_end_matches(".lean");
-    let folder = translation.folder.join("verification/generated");
-    let src_dir = format!("  srcDir := \"{}\"", folder.display());
-    let mut lines = lakefile.lines();
-    while let Some(line) = lines.next() {
-        let declared = line
-            .trim_start_matches("@[default_target]")
-            .trim()
-            .strip_prefix("lean_lib ")
-            .and_then(|rest| rest.strip_suffix(" where"));
-        if declared == Some(name) && lines.next() == Some(src_dir.as_str()) {
-            return Ok(());
-        }
-    }
-    Err(Error::other(format!(
-        "fictionet-{}: lakefile.lean has no library for the translation; add\n\
-         @[default_target] lean_lib {name} where\n{src_dir}",
-        translation.name
-    )))
 }
 
 fn run_translators(

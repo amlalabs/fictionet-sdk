@@ -1,6 +1,6 @@
 //! An HTTP/1 client and server application on `engines/http1`, as its own
 //! tests write them: buffers the world makes, head parts, knowledge.
-#![allow(dead_code, missing_docs, clippy::pedantic, clippy::nursery)]
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
 use std::rc::Rc;

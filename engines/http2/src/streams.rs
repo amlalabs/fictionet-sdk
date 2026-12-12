@@ -431,7 +431,6 @@ impl Streams {
     /// (`Place::Before(at)` of `find`), to change between this and
     /// `finish`. None when every slot is taken. Opening a stream is the
     /// first caller outside the tests.
-    #[allow(dead_code)]
     pub(crate) fn open(&mut self, at: usize, id: u32) -> Option<usize> {
         if self.free_count == 0 {
             return None;

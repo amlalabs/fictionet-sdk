@@ -209,11 +209,6 @@ const fn write_parts(
 }
 
 impl<E: AsRef<[Run]> + AsMut<[Run]>> Flight<E> {
-    #[cfg(feature = "trace")]
-    pub fn arena_len(&self) -> Option<usize> {
-        self.arena.as_ref().map(|arena| arena.as_ref().len())
-    }
-
     #[cold]
     #[inline(never)]
     fn initialize_capacity(&mut self) {

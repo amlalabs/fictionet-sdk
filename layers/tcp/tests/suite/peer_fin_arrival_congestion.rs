@@ -10,14 +10,14 @@
 //! fixed witnesses `pinCong` / `pinCwndRed` / `pinReaction` (PF:5628-5650):
 //!
 //! - `AdvReactionOk` (TcpLayerTopDataGeneralGoAdvReact:82):
-//!   * R1, the clause `repairs a tr x = true -> exists c, optCong = some c /\ c.cwnd <=
+//!   * The clause `repairs a tr x = true -> exists c, optCong = some c /\ c.cwnd <=
 //!     c.ssthresh`: an ACK that covers the recovery point of a running episode carries the
 //!     congestion record (`pinCong` is `some` only when the ACK check takes no SACK entry) with
 //!     cwnd at most ssthresh.
-//!   * R2, the clause `emitCwndRed = true -> ... lastAck a p1 = false /\ timeWait a p1 = false`:
+//!   * The clause `emitCwndRed = true -> ... lastAck a p1 = false /\ timeWait a p1 = false`:
 //!     when `pinCwndRed` holds (advancing, no SACK entry, `eceCut c sg`), the arrival leaves the
 //!     connection neither in TIME-WAIT nor LAST-ACK nor closed.
-//!   * R3, `CongestionRecordOk` of the record (`CongestionStepOk`, Endpoint.lean:4840) on an
+//!   * `CongestionRecordOk` of the record (`CongestionStepOk`, Endpoint.lean:4840) on an
 //!     ACK of new data: ssthresh does not rise; in an episode a repairing ACK leaves cwnd at
 //!     most ssthresh, a partial one grows cwnd by at most SMSS (SACK agreed) or deflates it
 //!     (`cwnd - acked + SMSS when SMSS <= acked`); outside one, Reno and CUBIC slow start grow
@@ -811,7 +811,7 @@ impl Found {
     }
 }
 
-/// `AdvReactionOk` at the pinned witnesses: R1, R2, R3.
+/// `AdvReactionOk` for recovery, congestion reduction and new data.
 fn check_adv_reaction(s: &Seen, f: &mut Found) {
     if !s.adv() {
         return;
@@ -855,7 +855,7 @@ fn check_adv_reaction(s: &Seen, f: &mut Found) {
             );
         }
     }
-    // R3: CongestionStepOk of the record on an ACK of new data.
+    // CongestionStepOk of the record on an ACK of new data.
     if pin_cong {
         let mss = c2.mss;
         if c2.ssthresh > c.ssthresh {

@@ -195,7 +195,7 @@ theorem nd_confirmation_clears_cooldown (missed : Bool) :
     rw [cleared] at date
     cases date
 
-/-- Negative, R4-L2's trace: a DELAY entry's timer cannot be restarted by a
+/-- Negative: a DELAY entry's timer cannot be restarted by a
 `retransTimeout` at any time, so `since` stays and the DELAY deadline holds.
 A Neighbor Cache timer is a timer's event: it needs the entry whose timer it
 is. -/
@@ -288,7 +288,7 @@ theorem ra_new_retrans_moves_anchor {c : Config} {n n' : NdState} {ip : IpFields
   rw [ra_anchor h, hn]
   simp [advertisedTime, minAdvertisedTime, maxRetransTimer]
 
-/-- Negative, R4-L5's trace: an RA at 900 repeating RetransTimer 1000 cannot
+/-- Negative: an RA at 900 repeating RetransTimer 1000 cannot
 move the anchor to 900 (which would postpone every DAD and NS deadline). -/
 theorem ra_same_retrans_keeps_anchor {c : Config} {n n' : NdState} {ip : IpFields} {icmp : Bytes}
     {os : List Option'} (hn : n.vars.retransTimer = 1000) (h0 : n.retransChangedAt = 0)
@@ -1331,7 +1331,7 @@ theorem fresh_after_took :
 table (no flush logged). -/
 def stale : State := { Checks.afterTook with owed := [], clock := 10 ^ 9 }
 
-/-- Negative, R4-L18's trace: at `10^9` the entry stamped 0 is out of date,
+/-- Negative: at `10^9` the entry stamped 0 is out of date,
 so no send to X (192.0.2.1, neither broadcast nor multicast) is allowed. -/
 theorem stale_send_refused (f : StackBoundary.Frame) (hf : f.nextHop = xIp) (w : Bytes)
     (q' : State) : ¬ Step Checks.y stale (.send f w) q' := by

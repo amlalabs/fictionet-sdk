@@ -13,7 +13,7 @@
 //! the bytes.
 
 #[path = "../../../base/codec/tests/drive/mod.rs"]
-mod drive;
+pub mod drive;
 
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;

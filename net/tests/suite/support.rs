@@ -2,7 +2,6 @@
 //! Ethernet pipe (`FixedPipe`) and DHCPv4 / DNS server builders.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-#[cfg(not(feature = "trace"))]
 pub mod fixed_pipe {
     use std::cell::RefCell;
     use std::rc::Rc;
@@ -120,7 +119,6 @@ pub mod fixed_pipe {
     }
 }
 
-#[cfg(feature = "socket-dhcpv4")]
 pub mod dhcp_fixture {
     use fictionet_engine_dhcp::server::{
         Arenas, Binding, Config, Declined, LeaseRequests, Limits, Memory, Offer, Param, Place,
@@ -195,7 +193,6 @@ pub mod dhcp_fixture {
     }
 }
 
-#[cfg(feature = "socket-dns")]
 pub mod dns_fixture {
     use fictionet_engine_dns::responder::{
         Arenas, BlockedRow, Config, Limits, Memory, RecordRow, Server, ZoneRow, layout,

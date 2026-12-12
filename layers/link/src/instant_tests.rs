@@ -1,4 +1,4 @@
-//! Native check of `PullKeepsPlan` (driven stack, #338): the stack's
+//! Native check of `PullKeepsPlan` (driven stack): the stack's
 //! `prepare_link` pulls the link's notices between the link's `prepare` and
 //! the `emit` of the frame it planned, and each `pull` runs `pull_owed`
 //! (the link's timers and its ARP-failure pass) again at the same instant.

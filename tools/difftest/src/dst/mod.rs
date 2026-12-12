@@ -21,10 +21,6 @@
 //! or as an allowed choice (the rule and its RFC section, in code). A
 //! failing seed replays exactly with `--seed S --seeds 1`, and `--shrink`
 //! reduces it to a minimal scenario, printed.
-//!
-//! With the `trace` feature, each run of Fictionet's stack is recorded for
-//! the clause checker (`CLAUSE_TRACE_DIR`), named
-//! `difftest.dst.<pairing>.seed<S>.<side>`.
 
 pub mod edge;
 pub mod frames;
@@ -215,13 +211,6 @@ pub fn sim_pairings(scenario: &Scenario) -> Vec<Pairing> {
         .collect()
 }
 
-fn label(p: Pairing, seed: u64, side: &str) {
-    crate::trace_label(&format!(
-        "difftest.dst.{}.seed{seed}.{side}",
-        p.name().replace('>', "-")
-    ));
-}
-
 std::thread_local! {
     /// The last panic on this thread: its message and where.
     static PANIC: std::cell::RefCell<Option<(String, String)>> =
@@ -299,11 +288,9 @@ pub fn run_sim(scenario: &Scenario, p: Pairing) -> (world::Outcome, Judged) {
         return (world::Outcome::default(), Judged::default());
     };
     guarded(p, || {
-        label(p, scenario.seed, "subject");
         let mut subject_config = subject_host(scenario.seed);
         subject_config.mtu = usize::from(scenario.mtu);
         let mut subject = p.subject.make(&subject_config);
-        label(p, scenario.seed, "peer");
         let mut peer_config = peer_host(scenario.seed ^ 0x55);
         peer_config.mtu = usize::from(scenario.mtu);
         let mut peer = world::SimPeer::new(peer_kind.make(&peer_config));
@@ -320,7 +307,6 @@ pub fn run_linux(scenario: &Scenario, subject: Kind, vm: &mut Vm) -> (world::Out
         peer: PeerKind::Linux,
     };
     guarded(p, || {
-        label(p, scenario.seed, "subject");
         let mut stack = subject.make(&subject_host(scenario.seed));
         let mut peer = world::LinuxPeer::new(vm);
         let out = world::run(scenario, stack.as_mut(), &mut peer);
@@ -745,7 +731,7 @@ fn shrink(scenario: &Scenario, k: &Key, budget: usize) -> (Scenario, Vec<usize>)
                 break 'outer;
             }
             tries += 1;
-            if crate::untraced(|| reproduces(&t, k)) {
+            if reproduces(&t, k) {
                 best = t;
                 path.push(i);
                 continue 'outer;

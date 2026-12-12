@@ -3,8 +3,6 @@
 //! explicit defaults and recognized vendor classes in their table arenas,
 //! and a scratch arena of the size `layout` asks for.
 
-#![allow(dead_code)]
-
 use fictionet_engine_dhcp::{
     Arenas, Client, ClientConfig, ClientId, Duration, HostContext, Memory, Parameter, Span,
     XidPolicy, layout,

@@ -25,7 +25,7 @@ theorem r3Cfg_valid : r3Cfg.Valid where
   interval_ok := by decide
   lifetime_ok := by decide
 
-/-- **R3-C7 positive witness (`Arrives`):** the full router arrival step accepts the
+/-- **Positive witness (`Arrives`):** the full router arrival step accepts the
 Echo Request to `fe80::1` and queues the Echo Reply (`src = fe80::1`,
 `dst = 2001:db8:1::10`) on port 0. -/
 theorem r3_c7_echo_reply_arrives :
@@ -60,7 +60,7 @@ theorem r3_c7_echo_reply_arrives :
     match p, hp with
     | 0, _ => decide +kernel
 
-/-- **R3-C7 negative witness 1:** silently dropping the unicast Echo Request sent from
+/-- **Negative witness 1:** silently dropping the unicast Echo Request sent from
 `2001:db8:1::10` to `fe80::1` is rejected by `Local6`. -/
 theorem r3_c7_silent_echo_drop_refused :
     ¬ Local6 r3Cfg r3St0 echoToLLArrival echoDropDec := by
@@ -88,13 +88,13 @@ theorem r3_c7_silent_echo_drop_refused :
     rw [echoReqPkt_addrs.1, echoReqPkt_addrs.2]
     exact echoRepPkt_echoReplyFor
 
-/-- **R3-C7 negative witness 2:** RFC 4291 §2.5.6 forbids using a link-local address
+/-- **Negative witness 2:** RFC 4291 §2.5.6 forbids using a link-local address
 (`fe80::99`) as the router's global IPv6 address `cfg.address6`. -/
 theorem r3_c7_link_local_address6_refused : ¬ badLinkLocalCfg.Valid := by
   intro hv
   exact absurd hv.address6_ok.2.2.2 (by simp only [badLinkLocalCfg, v6IsLinkLocal]; decide)
 
-/-- **R3-C7 negative witness 3:** originating a packet with `src = pc.linkLocal6`
+/-- **Negative witness 3:** originating a packet with `src = pc.linkLocal6`
 (`fe80::1`) to global destination `2001:db8:1::10` when the arrival was addressed to
 `cfg.address6` (`2001:db8::1`, not `pc.linkLocal6`) is rejected by `Sends6`. -/
 theorem r3_c7_link_local_src_for_global_dst_arrival_refused
@@ -116,7 +116,7 @@ theorem r3_c7_link_local_src_for_global_dst_arrival_refused
     rw [this] at hdst
     exact absurd hdst (by simp only [routerGlobal, ll0]; decide)
 
-/-- **R3-M1 positive witness:** on a router with `inspectHopByHop = true`, a packet
+/-- **Positive witness:** on a router with `inspectHopByHop = true`, a packet
 addressed to non-joined multicast group `ff0e::1234` (scope `0xE ≠ 0`) with a
 Hop-by-Hop unrecognized option `0x9F` (action `10`) satisfies `Forward6` with
 `dec.fate = .discard .header` and an originated ICMPv6 Parameter Problem Code 2,
@@ -135,7 +135,7 @@ theorem r3_m1_mc_hbh_param_problem_forward6 :
   dsimp only
   refine ⟨(fun h => by cases h), fun _ => ⟨Or.inr paramProbPkt_error6, (fun h => by cases h)⟩⟩
 
-/-- **R3-M1 negative witness 1:** silently dropping that multicast packet with
+/-- **Negative witness 1:** silently dropping that multicast packet with
 `dec.fate = .discard .address` and no originated error is rejected by `Forward6`. -/
 theorem r3_m1_mc_hbh_silent_discard_address_refused (p : Nat) (wires : List (Nat × Bytes)) :
     ¬ Forward6 r3Cfg r3St0 mcHbhArrival mcSilentAddrDec p wires := by
@@ -148,7 +148,7 @@ theorem r3_m1_mc_hbh_silent_discard_address_refused (p : Nat) (wires : List (Nat
   rw [ite_eq_left_iff.mpr (fun hb => absurd hne hb)] at h
   cases h.1
 
-/-- **R3-M1 negative witness 2:** silently dropping that multicast packet with
+/-- **Negative witness 2:** silently dropping that multicast packet with
 `dec.fate = .discard .header` and no originated error is also rejected by `Forward6`. -/
 theorem r3_m1_mc_hbh_silent_discard_header_refused (p : Nat) (wires : List (Nat × Bytes)) :
     ¬ Forward6 r3Cfg r3St0 mcHbhArrival mcSilentHdrDec p wires := by

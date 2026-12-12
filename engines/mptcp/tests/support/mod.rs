@@ -1,5 +1,3 @@
-#![allow(dead_code)]
-
 //! What the differential tests share: the option codec driven one byte at a
 //! time, the TCP option list and fixed header read by the RFC's layout, and
 //! oracles written from the RFC text rather than from the engine.

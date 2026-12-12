@@ -120,8 +120,6 @@ use crate::wire::{
 };
 
 pub use member::Member;
-#[cfg(feature = "socket-dns")]
-pub(crate) use member::Slots;
 pub(crate) use rows::{Host, Row, SocketRows, host_on};
 pub use view::View;
 

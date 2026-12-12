@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.Reassemble.AnyMarkedLoop
 
-/-! # `reasm.Reassembly.oldest` (#438)
+/-! # `reasm.Reassembly.oldest`
 
 `oldest` scans the first `count` slots for the gathering or abandoned slot
 whose first fragment came earliest: `oldest_loop_spec` and `reasm_oldest_spec`.

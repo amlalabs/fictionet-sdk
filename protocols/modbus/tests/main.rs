@@ -2,3 +2,5 @@
 
 mod suite;
 mod support;
+
+pub use support::drive;

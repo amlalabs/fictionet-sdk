@@ -5,7 +5,7 @@ public import AAuth.Identifiers
 @[expose] public section
 
 /-! draft-hardt-oauth-aauth-protocol-11: the exchanges outside the modeled
-three-party PS exchange (audit finding U18): the resource-managed session
+three-party PS exchange: the resource-managed session
 token (§§6.2, 6.3), clarification chat (§7.5), the permission and audit
 endpoints (§§7.7, 7.8), missions (§8), access server federation (§9),
 delegation (§10), metadata documents (§11.2) and JWKS caching (§11.4). Each

@@ -79,7 +79,7 @@ theorem deferred_clock {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
     split at e'
     · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       rw [ok.injEq] at e'; subst e'; rfl
-    · -- At the clock's ceiling the head reply is dropped (#442).
+    · -- At the clock's ceiling the head reply is dropped.
       obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
       simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq] at e'; subst e'

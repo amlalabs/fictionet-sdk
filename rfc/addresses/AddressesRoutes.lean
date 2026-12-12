@@ -1127,7 +1127,7 @@ theorem no_link_multicast_escape : ¬ MayForward6 (fun _ _ => 0) 1 2
 
 theorem no_ipv4_link_local_forward : ¬ MayForward4 0xa9fe0101#32 0xc0000201#32 := by decide
 
-/-! ### Round-3 audit witnesses (R3-M3) -/
+/-! ### Link-local multicast forwarding witnesses -/
 
 theorem permits_transient_link_local_multicast :
     MulticastAssignment6 0xff120000000000000000000000000001#128 := by decide

@@ -7,7 +7,7 @@
 //! are at most its bound in `stack/verification/work/StackWork/Tcp/Bounds.lean`.
 //! Only the callbacks made inside `counted` are counted, so a test sets up
 //! its host (OPENs, segments) without counting them.
-#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use std::cell::Cell;
 

@@ -646,38 +646,3 @@ impl<'a> Member<'a> {
         }
     }
 }
-
-#[cfg(feature = "socket-dns")]
-/// The set's storage as a slice, for code that keeps sockets of other
-/// kinds in it and calls TCP sockets there (the DNS resolver's
-/// connections): a TCP socket is reached through [`Slots::tcp`], as a
-/// connection of the host.
-pub struct Slots<'s, 'a>(pub(crate) &'s mut Member<'a>);
-
-#[cfg(feature = "socket-dns")]
-impl<'a> core::ops::Deref for Slots<'_, 'a> {
-    type Target = [SocketStorage<'a>];
-    fn deref(&self) -> &Self::Target {
-        self.0.slots()
-    }
-}
-
-#[cfg(feature = "socket-dns")]
-impl core::ops::DerefMut for Slots<'_, '_> {
-    fn deref_mut(&mut self) -> &mut Self::Target {
-        self.0.slots_mut()
-    }
-}
-
-#[cfg(feature = "socket-dns")]
-impl<'a> Slots<'_, 'a> {
-    /// The TCP socket in slot `at`, as the member pointed at it.
-    pub(crate) fn tcp(&mut self, at: usize) -> Option<&mut Member<'a>> {
-        match self.0.slots().get(at) {
-            Some(SocketStorage {
-                socket: Some(SetSocket::Tcp(socket)),
-            }) if !socket.shell().leaving => Some(self.0.point(at)),
-            _ => None,
-        }
-    }
-}

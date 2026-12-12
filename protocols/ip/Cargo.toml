@@ -17,6 +17,8 @@ exclude = ["verification/"]
 all-features = true
 
 [lints.rust]
+dead_code = "deny"
+unused = "deny"
 unsafe_code = "deny"
 unexpected_cfgs = { level = "warn", check-cfg = ["cfg(fuzzing)"] }
 

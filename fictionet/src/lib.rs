@@ -11,7 +11,7 @@
 //! - [`net`]: that host behind smoltcp's interface.
 //! - [`wire`]: the wire between hosts.
 //! - [`codec`] (the codec building blocks and the byte machines,
-//!   `codec::SM`), [`crypto`], [`kdf`], [`packet_pool`], [`pz`] and
+//!   `codec::SM`), [`crypto`], [`kdf`], [`pz`] and
 //!   [`simd`]: the parts the crates above are made of.
 //!
 //! ```
@@ -31,7 +31,6 @@ pub use fictionet_crypto as crypto;
 pub use fictionet_kdf as kdf;
 pub use fictionet_net as net;
 pub use fictionet_network as wire;
-pub use fictionet_packet_pool as packet_pool;
 pub use fictionet_pz as pz;
 pub use fictionet_simd as simd;
 pub use fictionet_stack as stack;

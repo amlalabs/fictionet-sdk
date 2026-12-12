@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 
 use net::iface::{Config, SocketHandle, SocketSet};
 use net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use net::socket::{dhcpv4, dns, tcp, udp};
+use net::socket::{tcp, udp};
 use net::time::{Duration, Instant};
 use net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint};
 
@@ -75,13 +75,18 @@ const fn from_net(ip: IpAddress) -> IpAddr {
     }
 }
 
+trait ServiceTiming {
+    fn poll(&mut self, sockets: &mut SocketSet<'static>, now: Instant) -> bool;
+    fn wake(&mut self) -> Option<i64>;
+}
+
 /// A stack, its device and its sockets.
 pub struct Host {
     iface: Interface,
     sockets: SocketSet<'static>,
     device: Queue,
     handles: Vec<SocketHandle>,
-    dns_queries: Vec<dns::QueryHandle>,
+    services: Services,
 }
 
 impl Host {
@@ -93,8 +98,10 @@ impl Host {
             tx: Vec::new(),
             mtu: config.mtu,
         };
-        let iface_config =
-            config_of(HardwareAddress::Ethernet(EthernetAddress(config.mac)), config.seed);
+        let iface_config = config_of(
+            HardwareAddress::Ethernet(EthernetAddress(config.mac)),
+            config.seed,
+        );
         let mut iface = Interface::new(iface_config, &mut device, Instant::from_micros(now_us));
         iface.update_ip_addrs(|addrs| {
             for (ip, prefix) in &config.addresses {
@@ -109,16 +116,18 @@ impl Host {
             sockets: SocketSet::new(Vec::new()),
             device,
             handles: Vec::new(),
-            dns_queries: Vec::new(),
+            services: Services::new(config),
         }
     }
 
     fn tcp(&self, socket: usize) -> TcpRef<'_> {
-        self.sockets.get::<tcp::Socket<'static>>(self.handles[socket])
+        self.sockets
+            .get::<tcp::Socket<'static>>(self.handles[socket])
     }
 
     fn tcp_mut(&mut self, socket: usize) -> &mut TcpMut {
-        self.sockets.get_mut::<tcp::Socket<'static>>(self.handles[socket])
+        self.sockets
+            .get_mut::<tcp::Socket<'static>>(self.handles[socket])
     }
 
     fn add(&mut self, handle: SocketHandle) -> usize {
@@ -160,6 +169,11 @@ impl Stack for Host {
         crate::stack::set_clock(now_us);
         let now = Instant::from_micros(now_us);
         let _ = self.iface.poll(now, &mut self.device, &mut self.sockets);
+        if self.services.poll(&mut self.sockets, now) {
+            let _ = self
+                .iface
+                .poll_egress(now, &mut self.device, &mut self.sockets);
+        }
         out.append(&mut self.device.tx);
     }
 
@@ -167,6 +181,9 @@ impl Stack for Host {
         self.iface
             .poll_at(Instant::from_micros(now_us), &self.sockets)
             .map(|t| t.total_micros())
+            .into_iter()
+            .chain(self.services.wake())
+            .min()
     }
 
     fn tcp_socket(&mut self, options: &TcpOptions) -> usize {
@@ -297,69 +314,22 @@ impl Stack for Host {
     }
 
     fn dhcp_socket(&mut self) -> usize {
-        let handle = self.sockets.add(dhcpv4::Socket::new());
-        self.add(handle)
+        self.service_dhcp_socket()
     }
 
     fn dhcp_lease(&mut self, socket: usize) -> Option<Lease> {
-        let handle = self.handles[socket];
-        let event = self.sockets.get_mut::<dhcpv4::Socket<'static>>(handle).poll()?;
-        let dhcpv4::Event::Configured(config) = event else {
-            return None;
-        };
-        let address = config.address;
-        let router = config.router;
-        let dns_servers: Vec<IpAddr> = config.dns_servers.iter().map(|a| IpAddr::V4(*a)).collect();
-        self.iface.update_ip_addrs(|addrs| {
-            addrs.clear();
-            let _ = addrs.push(IpCidr::new(IpAddress::Ipv4(address.address()), address.prefix_len()));
-        });
-        if let Some(router) = router {
-            let _ = self.iface.routes_mut().add_default_ipv4_route(router);
-        }
-        Some(Lease {
-            address: (IpAddr::V4(address.address()), address.prefix_len()),
-            router: router.map(IpAddr::V4),
-            dns: dns_servers,
-        })
+        self.service_dhcp_lease(socket)
     }
 
     fn dns_socket(&mut self, servers: &[IpAddr]) -> usize {
-        let servers: Vec<IpAddress> = servers.iter().map(|s| to_net(*s)).collect();
-        let slots: Vec<Option<dns::DnsQuery>> = (0..4).map(|_| None).collect();
-        let socket = dns::Socket::new(&servers, slots);
-        let handle = self.sockets.add(socket);
-        self.add(handle)
+        self.service_dns_socket(servers)
     }
 
     fn dns_query(&mut self, socket: usize, name: &str, v6: bool) -> Result<usize, String> {
-        let handle = self.handles[socket];
-        let kind = if v6 {
-            net::wire::DnsQueryType::Aaaa
-        } else {
-            net::wire::DnsQueryType::A
-        };
-        let cx = self.iface.context();
-        let query = self
-            .sockets
-            .get_mut::<dns::Socket<'static>>(handle)
-            .start_query(cx, name, kind)
-            .map_err(|e| format!("{e:?}"))?;
-        self.dns_queries.push(query);
-        Ok(self.dns_queries.len() - 1)
+        self.service_dns_query(socket, name, v6)
     }
 
     fn dns_answer(&mut self, socket: usize, query: usize) -> Answer {
-        let handle = self.handles[socket];
-        let query = self.dns_queries[query];
-        match self
-            .sockets
-            .get_mut::<dns::Socket<'static>>(handle)
-            .get_query_result(query)
-        {
-            Ok(addresses) => Answer::Addresses(addresses.into_iter().map(from_net).collect()),
-            Err(dns::GetQueryResultError::Pending) => Answer::Pending,
-            Err(_) => Answer::Failed,
-        }
+        self.service_dns_answer(socket, query)
     }
 }

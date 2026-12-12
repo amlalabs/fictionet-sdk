@@ -1,7 +1,7 @@
 //! A side that holds queued data with a zero send window and has no timer
 //! left never probes the window (RFC 9293 3.8.6.1, MUST-36). The run's
 //! `zero-window-stall` rule names that side: the peer's stall is the
-//! peer's failure (#437, smoltcp 0.14.0 after a reordered stale zero-window
+//! peer's failure (smoltcp 0.14.0 after a reordered stale zero-window
 //! ACK), and the stack under test's own stall stays its failure.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
@@ -45,7 +45,7 @@ fn run_on(
     (s, outcome)
 }
 
-/// #437: link seed 300001064302 of `half-close-subject-first-loss`.
+/// Link seed 300001064302 of `half-close-subject-first-loss`.
 /// smoltcp as the peer takes a stale win=0 ACK the link reordered, its
 /// retransmission timer runs out into the zero window and it arms no
 /// probe: the peer stalled, and the stack under test is not blamed.
@@ -76,7 +76,7 @@ fn a_peer_that_stops_probing_is_the_peers_failure() {
     assert!(scenarios::verdict(&s, &outcome).is_empty());
 }
 
-/// #430, a timestamp variant: link seed 300000519300 of
+/// Timestamp variant with link seed 300000519300 of
 /// `cfg:duplex-all-impairments buf4096 ts1 nagle0 ackdefault reno ka0
 /// hldefault v4`. smoltcp takes the reordered win=0 ACK although its TSval
 /// is older than TS.Recent (it has no PAWS, RFC 7323 5.3), so the window it

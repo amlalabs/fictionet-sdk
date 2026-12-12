@@ -1343,7 +1343,7 @@ fn no_hangs_path_repair_refused() {
     assert!(seen.flight_bad.is_empty());
 }
 
-/// The head reset deferred at the clock's ceiling (#442). A host whose clock
+/// The head reset deferred at the clock's ceiling. A host whose clock
 /// is `FAR - 1` (an input at `FAR - 1`) owes a reset for a segment to a
 /// closed port. Polled at 5 (`now < u64::MAX / 2`), `prepare` offers the
 /// reset and the layer below defers it. No later time comes to wait for, so

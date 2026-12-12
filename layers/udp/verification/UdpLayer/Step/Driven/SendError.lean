@@ -1,6 +1,6 @@
 import UdpLayer.Step.Pull
 
-/-! # Bridge U1: a pull with a SEND error owed clears it
+/-! # Pulling an owed SEND error clears it
 
 The stack's `drain_udp_pulls` (`stack/src/tx.rs`) reads `Udp::send_error` and pulls while one is
 owed; its other UDP reads (`deferred_at`, `chosen`) are field reads that change nothing. That loop

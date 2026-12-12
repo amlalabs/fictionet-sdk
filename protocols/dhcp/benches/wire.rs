@@ -11,7 +11,6 @@ use fictionet_core::{Piece, Time};
 use fictionet_proto_dhcp::dhcp::{self, Area, Stop};
 use std::hint::black_box;
 
-#[allow(dead_code)]
 #[path = "baseline/dhcp.rs"]
 mod baseline;
 

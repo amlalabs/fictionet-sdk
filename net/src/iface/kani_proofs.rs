@@ -18,7 +18,7 @@ use fictionet_interface_streams::tcp::{TcpBound, TcpHostAnswer, TcpHostCall};
 use fictionet_stack::AUX_GEN_BIT;
 use fictionet_stack::facade::poll_delay_micros;
 
-use super::{SocketSet, SocketStorage, UdpRowsMut, UdpRowsRef, instant_to_ms, ms_to_instant};
+use super::{SocketSet, SocketStorage, UdpRowsMut, UdpRowsRef, instant_to_ms};
 use crate::socket::{Socket, tcp, udp};
 use crate::time::Instant;
 
@@ -82,7 +82,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
     let sub = &slice[set.bounds.udp_start..set.bounds.udp_end];
     let span = set.bounds.udp_span();
     if set.bounds.is_udp_reverse() {
-        let udp_ref = UdpRowsRef::<true, false>(sub, &[]);
+        let udp_ref = UdpRowsRef::<true>(sub);
         assert!(udp_ref.count() == span);
         for rel in 0..len {
             if rel < span {
@@ -95,7 +95,7 @@ fn check_set_invariants(set: &SocketSet<'_>) {
             }
         }
     } else {
-        let udp_ref = UdpRowsRef::<false, false>(sub, &[]);
+        let udp_ref = UdpRowsRef::<false>(sub);
         assert!(udp_ref.count() == span);
         for rel in 0..len {
             if rel < span {
@@ -228,7 +228,7 @@ fn verify_socket_set_order(first_udp: bool) {
     // O1: Read-after-write on UdpRowsMut without affecting TCP slot.
     {
         let slice = &mut set.tcp.slots_mut().as_mut()[set.bounds.udp_start..set.bounds.udp_end];
-        let mut rows = UdpRowsMut::<true, false>(slice, &mut []);
+        let mut rows = UdpRowsMut::<true>(slice);
         if let Some(row) = rows.row_mut(udp_rel_initial) {
             row.port = port_val;
         }
@@ -245,8 +245,7 @@ fn verify_socket_set_order(first_udp: bool) {
         assert!(set.tcp.host.memory().row(tcp_h.0).is_none());
         assert!(set.bounds.udp_abs_to_rel(udp_h.0) == Some(udp_rel_initial));
         let slice = set.tcp.slots().as_ref();
-        let udp_ref =
-            UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
+        let udp_ref = UdpRowsRef::<true>(&slice[set.bounds.udp_start..set.bounds.udp_end]);
         assert!(udp_ref.row(udp_rel_initial).unwrap().port == port_val);
     } else {
         let _ = set.remove(udp_h);
@@ -345,7 +344,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     assert!(set.bounds.udp_abs_to_rel(hu0.0) == Some(rel0));
 
     let slice = set.tcp.slots().as_ref();
-    let udp_ref = UdpRowsRef::<true, false>(&slice[set.bounds.udp_start..set.bounds.udp_end], &[]);
+    let udp_ref = UdpRowsRef::<true>(&slice[set.bounds.udp_start..set.bounds.udp_end]);
     assert!(udp_ref.row(rel0).unwrap().port == p0);
     assert!(udp_ref.row(rel1).unwrap().port == p1);
 }
@@ -355,7 +354,7 @@ fn kani_clock_conversions_and_config_gen_no_panic() {
     let raw_micros: i64 = kani::any();
     let ts = Instant::from_micros_const(raw_micros);
     let ms = instant_to_ms(ts);
-    let back = ms_to_instant(ms);
+    let back = crate::time::Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(ms));
     if raw_micros < 0 {
         assert!(ms == 0);
         assert!(back.total_micros() == 0);
@@ -365,7 +364,8 @@ fn kani_clock_conversions_and_config_gen_no_panic() {
     }
 
     let any_ms: u64 = kani::any();
-    let sat = ms_to_instant(any_ms);
+    let sat =
+        crate::time::Instant::from_micros_const(fictionet_stack::facade::ms_to_micros(any_ms));
     assert!(sat.total_micros() >= 0);
 
     let v4: u32 = kani::any();
@@ -398,45 +398,27 @@ fn kani_udp_rows_all_modes_no_panic() {
 
     {
         let sub = &storage[..len];
-        let r00 = UdpRowsRef::<false, false>(sub, &[]);
-        let r10 = UdpRowsRef::<true, false>(sub, &[]);
-        let r01 = UdpRowsRef::<false, true>(sub, &[]);
-        let r11 = UdpRowsRef::<true, true>(sub, &[]);
+        let r00 = UdpRowsRef::<false>(sub);
+        let r10 = UdpRowsRef::<true>(sub);
         assert!(r00.count() == len);
         assert!(r10.count() == len);
-        assert!(r01.count() == len);
-        assert!(r11.count() == len);
         let _ = r00.row(at);
         let _ = r10.row(at);
-        let _ = r01.row(at);
-        let _ = r11.row(at);
         if at >= len {
             assert!(r00.row(at).is_none());
             assert!(r10.row(at).is_none());
-            assert!(r01.row(at).is_none());
-            assert!(r11.row(at).is_none());
         }
     }
 
     {
-        let mut m00 = UdpRowsMut::<false, false>(&mut storage[..len], &mut []);
+        let mut m00 = UdpRowsMut::<false>(&mut storage[..len]);
         let _ = m00.row(at);
         let _ = m00.row_mut(at);
     }
     {
-        let mut m10 = UdpRowsMut::<true, false>(&mut storage[..len], &mut []);
+        let mut m10 = UdpRowsMut::<true>(&mut storage[..len]);
         let _ = m10.row(at);
         let _ = m10.row_mut(at);
-    }
-    {
-        let mut m01 = UdpRowsMut::<false, true>(&mut storage[..len], &mut []);
-        let _ = m01.row(at);
-        let _ = m01.row_mut(at);
-    }
-    {
-        let mut m11 = UdpRowsMut::<true, true>(&mut storage[..len], &mut []);
-        let _ = m11.row(at);
-        let _ = m11.row_mut(at);
     }
 }
 
@@ -519,10 +501,6 @@ fn kani_const_lists_and_source_v4_no_panic() {
         cookie_key: None,
         ports: fictionet_core::Stream::new([0; 32]),
         due: false,
-        #[cfg(feature = "socket-dns")]
-        dns_stream: fictionet_core::Stream::new([0; 32]),
-        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-        dhcp_stream: fictionet_core::Stream::new([0; 32]),
     };
     let dst = Ipv4Address::from_bits(kani::any());
     let _ = cx.get_source_address_ipv4(&dst);
@@ -539,79 +517,16 @@ fn kani_const_lists_and_source_v4_no_panic() {
     });
 }
 
-#[cfg(feature = "socket-dhcpv4")]
-#[kani::proof]
-#[kani::unwind(7)]
-fn kani_dhcp_dns_servers_push_no_panic() {
-    use crate::socket::dhcpv4::{DHCP_MAX_DNS_SERVER_COUNT, DnsServers};
-    use crate::wire::Ipv4Address;
-
-    let mut list = DnsServers::new();
-    let count: usize = kani::any();
-    kani::assume(count <= DHCP_MAX_DNS_SERVER_COUNT + 2);
-    for _ in 0..count {
-        let _ = list.push(Ipv4Address::from_bits(kani::any()));
-    }
-    assert!(list.as_slice().len() == count.min(DHCP_MAX_DNS_SERVER_COUNT));
-}
-
-#[cfg(feature = "socket-dns")]
-#[kani::proof]
-#[kani::unwind(17)]
-fn kani_dns_query_result_push_no_panic() {
-    use crate::socket::dns::{DNS_MAX_RESULT_COUNT, QueryResult};
-    use crate::wire::{IpAddress, Ipv4Address};
-
-    let mut res = QueryResult::new();
-    let count: usize = kani::any();
-    kani::assume(count <= DNS_MAX_RESULT_COUNT + 2);
-    for _ in 0..count {
-        let _ = res.push(IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())));
-    }
-    assert!(res.as_slice().len() == count.min(DNS_MAX_RESULT_COUNT));
-    let mut seen = 0usize;
-    for _ in res {
-        seen += 1;
-    }
-    assert!(seen == count.min(DNS_MAX_RESULT_COUNT));
-}
-
-#[cfg(feature = "socket-dns")]
-#[kani::proof]
-#[kani::unwind(17)]
-fn kani_dns_socket_update_servers_no_panic() {
-    use crate::socket::dns::{DNS_MAX_SERVER_COUNT, Socket as DnsSocket};
-    use crate::wire::{IpAddress, Ipv4Address};
-
-    let servers = [
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-        IpAddress::Ipv4(Ipv4Address::from_bits(kani::any())),
-    ];
-    let len: usize = kani::any();
-    kani::assume(len <= servers.len());
-    let mut slots: [Option<crate::socket::dns::DnsQuery>; 0] = [];
-    let mut sock = DnsSocket::new(&servers[..len], &mut slots[..]);
-    assert!(sock.servers().len() == len.min(DNS_MAX_SERVER_COUNT));
-    let len2: usize = kani::any();
-    kani::assume(len2 <= servers.len());
-    sock.update_servers(&servers[..len2]);
-    assert!(sock.servers().len() == len2.min(DNS_MAX_SERVER_COUNT));
-}
-
 // The storage laws of the run tables and the UDP views, clause by clause
 // (`crate::storage::laws`; `SocketRows`'s are in `socket/tcp/rows.rs`).
 // The bound is in each harness name: `lenN` elements, `slotsN` places in
-// the set's storage, `keptK` sockets the set keeps.
+// the set's storage.
 
 use core::mem::ManuallyDrop;
 
 use fictionet_layer_tcp::Run;
 
-use super::{Service, ServiceSocket, UdpQueues};
+use super::UdpQueues;
 use crate::socket::tcp::RunTable;
 use crate::storage::laws::{
     Whole, rows_empty_write_back_keeps, rows_none_from_count, rows_row_mut_reads_row,
@@ -687,8 +602,6 @@ fn run_table_inline_slice_lawful() {
 
 /// Places in the set's storage for the UDP harnesses.
 const UDP_SLOTS: usize = 2;
-/// Sockets the set keeps, for the UDP harnesses.
-const KEPT: usize = 1;
 
 /// What a slot shows the UDP rows: its kind (none, a UDP socket, another),
 /// where its row is, and the row's port.
@@ -700,45 +613,24 @@ fn udp_slot(s: &SocketStorage<'_>) -> (u8, usize, u16) {
     }
 }
 
-/// What a kept socket shows the UDP rows: where its row is, the row's port,
-/// and what it serves.
-fn kept_slot(s: &ServiceSocket<'_>) -> (usize, u16, bool) {
-    (
-        core::ptr::from_ref(&s.socket.row).addr(),
-        s.socket.row.port,
-        s.service == Service::Free,
-    )
-}
-
 /// A UDP row's port.
 const fn port(row: &UdpQueues<'_>) -> u16 {
     row.port
 }
 
-/// The state of a UDP view: its slots and its kept sockets as the rows show
-/// them.
-type UdpWas = (
-    (usize, usize, [(u8, usize, u16); UDP_SLOTS]),
-    (usize, usize, [(usize, u16, bool); KEPT]),
-);
+type UdpWas = (usize, usize, [(u8, usize, u16); UDP_SLOTS]);
 
-impl<const REV: bool, const AUX: bool> Whole for UdpRowsMut<'_, '_, REV, AUX> {
+impl<const REV: bool> Whole for UdpRowsMut<'_, '_, REV> {
     type Was = UdpWas;
     fn keep(&self) -> Self::Was {
-        (
-            shape(&*self.0, udp_slot, (0, 0, 0)),
-            shape(&*self.1, kept_slot, (0, 0, false)),
-        )
+        shape(&*self.0, udp_slot, (0, 0, 0))
     }
 }
 
-impl<const REV: bool, const AUX: bool> Whole for UdpRowsRef<'_, '_, REV, AUX> {
+impl<const REV: bool> Whole for UdpRowsRef<'_, '_, REV> {
     type Was = UdpWas;
     fn keep(&self) -> Self::Was {
-        (
-            shape(&*self.0, udp_slot, (0, 0, 0)),
-            shape(&*self.1, kept_slot, (0, 0, false)),
-        )
+        shape(self.0, udp_slot, (0, 0, 0))
     }
 }
 
@@ -759,109 +651,93 @@ fn any_udp_slot(bufs: &mut Bufs) -> SocketStorage<'_> {
     }
 }
 
-/// A UDP socket the set keeps.
-fn any_kept(bufs: &mut Bufs) -> ServiceSocket<'_> {
-    ServiceSocket {
-        socket: udp_socket(bufs),
-        service: Service::Free,
-    }
-}
-
-/// `$slots`, `$kept`: up to `UDP_SLOTS` slots of kinds chosen symbolically
-/// and up to `KEPT` kept UDP sockets, the counts symbolic. They are never
-/// dropped: a slot's drop glue covers every kind of socket, and Kani cannot
-/// bound the loops of the kinds never made.
+/// Up to `UDP_SLOTS` slots of kinds chosen symbolically.
 macro_rules! udp_storage {
-    ($slots:ident, $kept:ident) => {
+    ($slots:ident) => {
         let mut b0 = Bufs::NEW;
         let mut b1 = Bufs::NEW;
-        let mut k0 = Bufs::NEW;
         let mut storage = ManuallyDrop::new([any_udp_slot(&mut b0), any_udp_slot(&mut b1)]);
-        let mut kept = ManuallyDrop::new([any_kept(&mut k0)]);
         let n: usize = kani::any_where(|n: &usize| *n <= UDP_SLOTS);
-        let k: usize = kani::any_where(|k: &usize| *k <= KEPT);
         let $slots = &mut storage[..n];
-        let $kept = &mut kept[..k];
     };
 }
 
-/// The four `RowsLawful` harnesses of `UdpRowsMut::<REV, AUX>`.
+/// The four `RowsLawful` harnesses of `UdpRowsMut::<REV>`.
 macro_rules! udp_rows_mut_lawful {
-    ($rev:literal, $aux:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
+    ($rev:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
         #[kani::proof]
         fn $reads() {
-            udp_storage!(slots, kept);
-            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let mut rows = UdpRowsMut::<$rev>(slots);
             rows_row_mut_reads_row(&mut rows, kani::any());
         }
 
         #[kani::proof]
         fn $write() {
             let mut fresh = Bufs::NEW;
-            udp_storage!(slots, kept);
+            udp_storage!(slots);
             let new = udp_socket(&mut fresh).row;
-            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            let mut rows = UdpRowsMut::<$rev>(slots);
             rows_write_back_reads_back(&mut rows, kani::any(), kani::any(), new, port);
         }
 
         #[kani::proof]
         fn $none() {
-            udp_storage!(slots, kept);
-            let rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let rows = UdpRowsMut::<$rev>(slots);
             rows_none_from_count(&rows, kani::any());
         }
 
         #[kani::proof]
         fn $keeps() {
-            udp_storage!(slots, kept);
-            let mut rows = UdpRowsMut::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let mut rows = UdpRowsMut::<$rev>(slots);
             rows_empty_write_back_keeps(&mut rows, kani::any());
         }
     };
 }
 
-/// The four `RowsLawful` harnesses of `UdpRowsRef::<REV, AUX>`. The view
+/// The four `RowsLawful` harnesses of `UdpRowsRef::<REV>`. The view
 /// reads only: its `row_mut` gives no row, so the first clause (`row` and
 /// `row_mut` read the same row) fails wherever a UDP row is, and its
 /// harness says so (`should_panic`, named `_fails`); the second clause
 /// holds with no row ever written.
 macro_rules! udp_rows_ref_lawful {
-    ($rev:literal, $aux:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
+    ($rev:literal, $reads:ident, $write:ident, $none:ident, $keeps:ident) => {
         #[kani::proof]
         #[kani::should_panic]
         fn $reads() {
-            udp_storage!(slots, kept);
-            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let mut rows = UdpRowsRef::<$rev>(slots);
             rows_row_mut_reads_row(&mut rows, kani::any());
         }
 
         #[kani::proof]
         fn $write() {
             let mut fresh = Bufs::NEW;
-            udp_storage!(slots, kept);
+            udp_storage!(slots);
             let new = udp_socket(&mut fresh).row;
-            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            let mut rows = UdpRowsRef::<$rev>(slots);
             rows_write_back_reads_back(&mut rows, kani::any(), kani::any(), new, port);
         }
 
         #[kani::proof]
         fn $none() {
-            udp_storage!(slots, kept);
-            let rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let rows = UdpRowsRef::<$rev>(slots);
             rows_none_from_count(&rows, kani::any());
         }
 
         #[kani::proof]
         fn $keeps() {
-            udp_storage!(slots, kept);
-            let mut rows = UdpRowsRef::<$rev, $aux>(slots, kept);
+            udp_storage!(slots);
+            let mut rows = UdpRowsRef::<$rev>(slots);
             rows_empty_write_back_keeps(&mut rows, kani::any());
         }
     };
 }
 
 udp_rows_mut_lawful!(
-    false,
     false,
     udp_rows_mut_fwd_slots2_rows_row_mut_reads_row,
     udp_rows_mut_fwd_slots2_rows_write_back_reads_back,
@@ -870,30 +746,12 @@ udp_rows_mut_lawful!(
 );
 udp_rows_mut_lawful!(
     true,
-    false,
     udp_rows_mut_rev_slots2_rows_row_mut_reads_row,
     udp_rows_mut_rev_slots2_rows_write_back_reads_back,
     udp_rows_mut_rev_slots2_rows_none_from_count,
     udp_rows_mut_rev_slots2_rows_empty_write_back_keeps
 );
-udp_rows_mut_lawful!(
-    false,
-    true,
-    udp_rows_mut_fwd_aux_slots2_kept1_rows_row_mut_reads_row,
-    udp_rows_mut_fwd_aux_slots2_kept1_rows_write_back_reads_back,
-    udp_rows_mut_fwd_aux_slots2_kept1_rows_none_from_count,
-    udp_rows_mut_fwd_aux_slots2_kept1_rows_empty_write_back_keeps
-);
-udp_rows_mut_lawful!(
-    true,
-    true,
-    udp_rows_mut_rev_aux_slots2_kept1_rows_row_mut_reads_row,
-    udp_rows_mut_rev_aux_slots2_kept1_rows_write_back_reads_back,
-    udp_rows_mut_rev_aux_slots2_kept1_rows_none_from_count,
-    udp_rows_mut_rev_aux_slots2_kept1_rows_empty_write_back_keeps
-);
 udp_rows_ref_lawful!(
-    false,
     false,
     udp_rows_ref_fwd_slots2_rows_row_mut_reads_row_fails,
     udp_rows_ref_fwd_slots2_rows_write_back_reads_back,
@@ -902,25 +760,8 @@ udp_rows_ref_lawful!(
 );
 udp_rows_ref_lawful!(
     true,
-    false,
     udp_rows_ref_rev_slots2_rows_row_mut_reads_row_fails,
     udp_rows_ref_rev_slots2_rows_write_back_reads_back,
     udp_rows_ref_rev_slots2_rows_none_from_count,
     udp_rows_ref_rev_slots2_rows_empty_write_back_keeps
-);
-udp_rows_ref_lawful!(
-    false,
-    true,
-    udp_rows_ref_fwd_aux_slots2_kept1_rows_row_mut_reads_row_fails,
-    udp_rows_ref_fwd_aux_slots2_kept1_rows_write_back_reads_back,
-    udp_rows_ref_fwd_aux_slots2_kept1_rows_none_from_count,
-    udp_rows_ref_fwd_aux_slots2_kept1_rows_empty_write_back_keeps
-);
-udp_rows_ref_lawful!(
-    true,
-    true,
-    udp_rows_ref_rev_aux_slots2_kept1_rows_row_mut_reads_row_fails,
-    udp_rows_ref_rev_aux_slots2_kept1_rows_write_back_reads_back,
-    udp_rows_ref_rev_aux_slots2_kept1_rows_none_from_count,
-    udp_rows_ref_rev_aux_slots2_kept1_rows_empty_write_back_keeps
 );

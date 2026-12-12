@@ -57,7 +57,7 @@ that queues the positions `c'` holds and the FIN `c'` keeps
 (RFC 9293 section 3.10.7.4: text from RCV.NXT is taken in order, the rest
 held; the eighth check takes a FIN only in order; RFC 2018 section 8).
 
-The Rust facts are N1's `TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`,
+The Rust facts follow from `TcpLayerTopCloseArriveFinTake.arrive_text_fin_board`,
 by case:
 
 * (A) the FIN taken in order: the held runs are cleared and no FIN is kept,

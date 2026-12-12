@@ -92,7 +92,7 @@ theorem text_fin_queue (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
   have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
   have hdlen : x.seg.data.length ≤ 1073741824 := by
     rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
-  -- The Rust run, by case (N1).
+  -- The receive result by FIN outcome.
   obtain ⟨c0, c1, -, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle
@@ -346,7 +346,7 @@ theorem text_fin_accept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
   have hlen_eq : x.seg.data.length = sg.text.val := hseg.text.symm
   have hdlen : x.seg.data.length ≤ 1073741824 := by
     rw [hlen_eq]; exact Nat.le_trans hseg.text_le (by decide)
-  -- The Rust run, by case (N1).
+  -- The receive result by FIN outcome.
   obtain ⟨c0, c1, hrun0, hpost0, ⟨hnk0, -⟩, hrun1, hcases⟩ :=
     TcpLayerTopCloseArriveFinTake.arrive_text_fin_board iR iM eR eM lwB lwE c sg bytes hstate
       hfin0 (by rw [← hfl]; exact hfin) (by rw [← hfl]; exact hnosyn) hcms hwf hruns hroom hle

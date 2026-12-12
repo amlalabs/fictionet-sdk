@@ -24,7 +24,7 @@ theorem reasm.Reassembly.open_count
   all_goals rw [(Counted.run_pure_value_ok run).1]
 
 /-- The work of `v4.evict_for`: the scan for the oldest slot, the freeing of its slot (which clears
-up to `N` bytes) and an opening (#438). -/
+up to `N` bytes) and an opening. -/
 theorem v4.evict_for.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -62,7 +62,7 @@ theorem v4.evict_for.work
   · bound_le
 
 /-- The work of `v4.slot_for`: a lookup and an opening, and when every slot is in use
-`v4.evict_for` (#438). -/
+`v4.evict_for`. -/
 theorem v4.slot_for.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :

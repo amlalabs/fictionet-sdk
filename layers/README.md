@@ -9,7 +9,7 @@ over the boundary records in `interfaces/` and joined by `base/core`'s
 | `layers/link` | `fictionet-layer-link` | Ethernet with ARP and IPv6 Neighbor Discovery, or a bare IP link |
 | `layers/ip` | `fictionet-layer-ip` | IPv4 and IPv6 host layer with ICMP and fragment reassembly |
 | `layers/udp` | `fictionet-layer-udp` | UDP datagram sockets over IP |
-| `layers/tcp` | `fictionet-layer-tcp` | TCP host connections between IP and sockets (`layers/tcp/trace-derive` provides `fictionet-layer-tcp-trace-derive` for the `trace` feature) |
+| `layers/tcp` | `fictionet-layer-tcp` | TCP host connections between IP and sockets |
 
 Each layer has:
 

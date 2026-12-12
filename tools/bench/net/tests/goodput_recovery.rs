@@ -5,9 +5,8 @@
 //! `benches/goodput.rs`, which also runs it under `cargo test --benches`).
 #![allow(missing_docs)]
 
-#[allow(dead_code)]
 #[path = "../benches/goodput.rs"]
-mod goodput;
+pub mod goodput;
 
 #[test]
 fn reno_repairs_the_first_loss_episode_without_a_timeout() {

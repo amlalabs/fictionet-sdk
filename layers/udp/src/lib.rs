@@ -1230,6 +1230,11 @@ const fn checksummed(octets: &[u8]) -> Checksummed {
 /// past the 20-octet header, or the IPv6 extension headers past the
 /// 40-octet header, up to the datagram (RFC 1122 3.4: "The parameter opt
 /// contains all the IP options received in the datagram").
+#[allow(
+    clippy::inline_always,
+    reason = "the receive path already holds the datagram header offsets"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 fn options_in(d: Datagram<&[u8]>) -> &[u8] {
     let packet = d.packet;
     let fixed = if (octet(packet, 0) >> 4) == 6 { 40 } else { 20 };

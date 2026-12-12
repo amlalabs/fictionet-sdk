@@ -1,5 +1,5 @@
 #![allow(missing_docs)]
 
-mod support;
+pub mod support;
 use support::settings;
 mod suite;

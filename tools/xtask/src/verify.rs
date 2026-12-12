@@ -11,6 +11,7 @@
 //! - `cargo doc --workspace --no-deps`;
 //! - `cargo xtask aeneas --check`: every checked-in translation is what
 //!   Charon and Aeneas give now;
+//! - `cargo xtask design`: workspace design requirements;
 //! - `cargo xtask counted --check`: every checked-in counted twin is what
 //!   the translation gives now;
 //! - `cargo xtask rfc-quotes`: every RFC quote in the Lean specs is in the
@@ -388,7 +389,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
     ]
     .map(|arguments| arguments.iter().map(String::as_str).collect::<Vec<_>>());
     // Name, program, arguments, own target folder.
-    let table: [(&'static str, &OsString, &[&str], Option<&str>); 10] = [
+    let table: [(&'static str, &OsString, &[&str], Option<&str>); 11] = [
         ("fmt", &cargo, &["fmt", "--all", "--check"], None),
         ("clippy", &cargo, &clippy, Some("clippy")),
         ("test", &cargo, &test, None),
@@ -429,6 +430,7 @@ fn commands(root: &Path, target: &Path) -> io::Result<Vec<(&'static str, Command
         ),
         // The checked-in counted twins are what the translation gives now.
         ("counted-check", &xtask, &["counted", "--check"], None),
+        ("design", &xtask, &["design"], None),
         ("rfc-quotes", &xtask, &["rfc-quotes"], None),
     ];
     Ok(table

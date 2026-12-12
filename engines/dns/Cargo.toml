@@ -17,6 +17,8 @@ exclude = ["verification/"]
 all-features = true
 
 [lints.rust]
+dead_code = "deny"
+unused = "deny"
 unsafe_code = "forbid"
 
 [features]

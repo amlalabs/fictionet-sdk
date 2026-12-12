@@ -12,11 +12,6 @@
 //! packet, its text copied from the send buffer and summed into the
 //! checksum in one pass. The user's calls read and write the buffers in
 //! place.
-//!
-//! With the optional `trace` feature enabled and `CLAUSE_TRACE_DIR` set,
-//! each host writes a trace of its calls to that directory. The trace
-//! includes the host's ISN and cookie keys for exact replay. Enable `trace`
-//! only on test hosts.
 
 mod alive;
 mod arrive;
@@ -31,17 +26,7 @@ mod output;
 mod ring;
 mod seq;
 mod stream;
-#[cfg(feature = "trace")]
-#[allow(
-    clippy::trivially_copy_pass_by_ref,
-    clippy::needless_pass_by_ref_mut,
-    reason = "the recorder's hooks take each argument and result of a traced call by reference, as the derive hands them"
-)]
-pub mod trace;
 mod user;
-
-#[cfg(all(feature = "trace", not(test)))]
-extern crate std;
 
 // The layer's tests (`tests/common`, `tests/suite`) are built inside the
 // crate, so they can read the fields of `Tcp` and `Conn`, which are the
@@ -58,7 +43,7 @@ mod flow_tests;
 mod suite;
 
 // The crate's own names for what its modules hold; the API is `pub`. The
-// layer's tests and the trace tool read the rest.
+// layer's tests read the rest.
 pub(crate) use arrive::seg_of;
 pub(crate) use arrive::{ACK, CWR, ECE, FIN, RST, Reply, SYN, Seg, URG, has};
 #[cfg(test)]
@@ -66,7 +51,7 @@ pub(crate) use arrive::{PSH, acceptable};
 pub use assemble::Run;
 #[cfg(test)]
 pub(crate) use assemble::Runs;
-#[cfg(any(test, feature = "trace"))]
+#[cfg(test)]
 pub(crate) use congestion::Algorithm;
 #[cfg(test)]
 pub(crate) use congestion::{Congestion, Recovery, Repair};
@@ -76,7 +61,7 @@ pub(crate) use congestion::{
     Cubic, cubic_k_ms, cubic_new_ack, cubic_on_loss, cubic_ssthresh, cubic_timeout, cubic_w, icbrt,
 };
 pub use conn::Conn;
-#[cfg(any(test, feature = "trace"))]
+#[cfg(test)]
 pub(crate) use conn::ReportSwitch;
 use conn::device_mss;
 #[cfg(test)]
@@ -88,7 +73,7 @@ pub(crate) use conn::{
     COLD_RX, ChallengeLimit, CloseReport, FirstHandoff, FirstSynAck, Incarnation, Isn,
     R1_RETRANSMISSIONS, ReopenState, RetransLimits,
 };
-#[cfg(any(test, feature = "trace"))]
+#[cfg(test)]
 pub(crate) use conn::{Ecn, Nagle, Settings};
 pub use flight::flight_runs_for;
 pub(crate) use icmp::Effect;
@@ -100,7 +85,11 @@ pub(crate) use output::{Built, Plan, Planned};
 pub(crate) use seq::CYCLE;
 pub(crate) use seq::{FAR, reached, wire};
 pub(crate) use seq::{lift_seq, lt32, sub0};
-pub(crate) use user::{CallError, Receive};
+#[cfg(fictionet_model)]
+pub use user::CallError;
+#[cfg(not(fictionet_model))]
+pub(crate) use user::CallError;
+pub(crate) use user::Receive;
 pub use user::{EPHEMERAL_FIRST, ephemeral_port, invalid_remote, unspecified_remote};
 
 use fictionet_codec::checksum::Internet;
@@ -116,8 +105,6 @@ use fictionet_interface_streams::tcp::{
     TcpBound, TcpError, TcpHostAnswer, TcpHostCall, TcpName, TcpReport, TcpRowReport, TcpSetting,
     TcpState, TcpStatus,
 };
-#[cfg(feature = "trace")]
-use fictionet_layer_tcp_trace_derive::traced;
 
 /// What IP hands TCP: a datagram, or an ICMP error, in the packet it came
 /// in.
@@ -157,12 +144,13 @@ pub(crate) enum Syns {
 /// from a source invalid as a source (a directed broadcast, or an IPv6
 /// anycast address). The addresses themselves TCP tests on the segment's
 /// network (`syn_ignored`).
+#[cfg(any(test, fictionet_model))]
 #[allow(
-    dead_code,
-    reason = "used only by the layer's tests and the trace tool; goes when they drive the host through its API"
+    private_interfaces,
+    reason = "available only in test and translation builds"
 )]
 #[must_use]
-pub(crate) const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
+pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
     let link = d.link;
     let to_broadcast = d.directed_broadcast | !matches!(link, LinkCast::Unicast);
     let from_invalid = d.source_directed_broadcast | d.source_anycast;
@@ -404,9 +392,6 @@ pub struct Tcp<M: Memory> {
     ///   lookup, `connection` (ICMP errors) and `connect_conflicts`
     ///   (active OPEN) stay scans.
     pub(crate) flows: [[u32; FLOW_WAYS]; FLOW_BUCKETS],
-    /// What the clause checker's recorder keeps of the host's calls.
-    #[cfg(feature = "trace")]
-    pub(crate) trace: trace::HostTrace,
 }
 
 /// The ends of a segment that arrived over `network` (remote source),
@@ -650,7 +635,6 @@ impl<M: Memory> Tcp<M> {
     /// or the owed arena has no place (a host that can hold no reset could
     /// take no segment).
     #[must_use]
-    #[cfg_attr(feature = "trace", traced(host::new))]
     pub fn new(config: &Config, mut arenas: Arenas<M>, key: [u8; 32]) -> Option<Self> {
         if (config.receive_bytes > MAX_HALF) | (config.send_bytes > MAX_HALF) {
             return None;
@@ -687,22 +671,11 @@ impl<M: Memory> Tcp<M> {
             deferred_at: FAR,
             clock: 0,
             flows: [[FLOW_NONE; FLOW_WAYS]; FLOW_BUCKETS],
-            #[cfg(feature = "trace")]
-            trace: trace::HostTrace::new(),
         })
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
-    #[cfg(not(feature = "trace"))]
     pub const fn set_cookie_key(&mut self, key: CookieKey) {
-        self.cookies = Some(cookie::CookieCodec::new(key));
-        self.cookie_sent_at = None;
-    }
-
-    /// Enables SYN cookies with independently sourced entropy for this host.
-    #[cfg(feature = "trace")]
-    #[traced(host::set_cookie_key)]
-    pub fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
         self.cookie_sent_at = None;
     }
@@ -946,7 +919,6 @@ impl<M: Memory> Tcp<M> {
     /// number (RFC 792 quotes eight octets).
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::report))]
     pub(crate) fn report(&mut self, e: Errored<&[u8]>) {
         #[cfg(test)]
         self.assert_flights();
@@ -1100,7 +1072,6 @@ impl<M: Memory> Tcp<M> {
         clippy::too_many_lines,
         reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
     )]
-    #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
         network: &Network,
@@ -1534,7 +1505,6 @@ impl<M: Memory> Tcp<M> {
         reason = "a branch in the caller to the path the segment takes"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::take_with_ce))]
     pub(crate) fn take_with_ce(
         &mut self,
         network: &Network,
@@ -1557,7 +1527,6 @@ impl<M: Memory> Tcp<M> {
         reason = "a branch in the caller to the path the segment takes"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::take_with_mtu))]
     pub(crate) fn take_with_mtu(
         &mut self,
         network: &Network,
@@ -2253,7 +2222,6 @@ impl<M: Memory> Tcp<M> {
 
     /// Writes the segment `prepare` chose into `out`, as long as it said,
     /// and records that it went.
-    #[cfg_attr(feature = "trace", traced(host::write_chosen, out))]
     pub(crate) fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
         #[cfg(test)]
         self.assert_flights();
@@ -2287,7 +2255,6 @@ impl<M: Memory> Tcp<M> {
     /// 3.8.3, R2).
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::unsent_chosen))]
     pub(crate) fn unsent_chosen(&mut self, now: u64) {
         #[cfg(test)]
         self.assert_flights();
@@ -2327,7 +2294,6 @@ impl<M: Memory> Tcp<M> {
     /// refusal is taken as `unsent_chosen` takes it.
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::too_large_chosen))]
     pub fn too_large_chosen(&mut self, now: u64, mtu: u32) {
         #[cfg(test)]
         self.assert_flights();
@@ -2349,7 +2315,6 @@ impl<M: Memory> Tcp<M> {
     /// `Layer::unblocked`).
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::clear_deferred))]
     pub(crate) fn clear_deferred(&mut self) {
         let had_rows = (self.deferred_mask & DEFERRED_ROWS) != 0;
         self.deferred_mask = 0;
@@ -2376,7 +2341,6 @@ impl<M: Memory> Tcp<M> {
     /// `turn` advances so other rows can still send.
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::deferred_chosen))]
     pub(crate) fn deferred_chosen(&mut self, now: u64) {
         #[cfg(test)]
         self.assert_flights();
@@ -2703,7 +2667,6 @@ impl<M: Memory> Tcp<M> {
         reason = "the call's kind is known at the call site"
     )]
     #[inline(always)]
-    #[cfg_attr(feature = "trace", traced(host::host_call_with_mtu))]
     pub fn host_call_with_mtu(&mut self, now: u64, call: TcpHostCall, mtu: u32) -> TcpHostAnswer {
         #[cfg(test)]
         self.assert_flights();
@@ -3104,7 +3067,6 @@ impl<M: Memory> Tcp<M> {
     /// steady-state `Takes::pull` pays zero cycles when `!self.reports_owed`.
     #[cold]
     #[inline(never)]
-    #[cfg_attr(feature = "trace", traced(host::pull_report))]
     pub(crate) fn pull_report(&mut self) -> Pulled<ToUser> {
         #[cfg(test)]
         self.assert_flights();
@@ -3164,6 +3126,7 @@ const fn tcp_error_of(e: CallError) -> TcpError {
         CallError::RemoteSocketUnspecified => TcpError::RemoteSocketUnspecified,
         CallError::InvalidRemote => TcpError::InvalidRemote,
         CallError::InsufficientResources => TcpError::InsufficientResources,
+        #[cfg(any(test, fictionet_model))]
         CallError::PortInUse => TcpError::PortInUse,
     }
 }
@@ -3762,7 +3725,6 @@ impl<M: Memory> Tcp<M> {
         reason = "matches Takes::arrive signature"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::arrive_with_mtu))]
     pub fn arrive_with_mtu<'a>(
         &mut self,
         now: u64,
@@ -3899,7 +3861,6 @@ impl<'a, M: Memory> Takes<'a> for Tcp<M> {
         reason = "asked before every prepare: fast-path check on reports_owed stays one instruction"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::takes_pull))]
     fn pull(&mut self, now: u64) -> Pulled<ToUser> {
         if !self.reports_owed {
             return Pulled::Nothing;
@@ -3927,7 +3888,6 @@ impl<M: Memory> Layer for Tcp<M> {
         reason = "the check that every row is clear is a few instructions, made in every pull"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    #[cfg_attr(feature = "trace", traced(host::prepare))]
     fn prepare(&mut self, now: u64) -> Option<Header<ToIp>> {
         let Some(len) = self.choose_len(now) else {
             return None;

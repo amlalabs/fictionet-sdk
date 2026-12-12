@@ -23,8 +23,8 @@ before was not closed (a closed row offers no segment of its own) and its
 bit (or the head's) falls with the mark set at the time the moves run, and
 the mark stops its timers (`tickingAt`, the retransmission timeout's flight).
 
-At the ceiling `deferred` drops the head reset as `unsent` does (#442,
-`deferred_eq_unsent_ceiling`); `Top/NoHangs.lean` takes that case to
+At the ceiling `deferred` drops the head reset as `unsent` does.
+`Top/NoHangs.lean` uses `deferred_eq_unsent_ceiling` to take that case to
 `unsent`'s lemmas. Native check: `layers/tcp/tests/suite/no_hangs.rs`
 (`check_work`, `check_silent`, `deferred_reset_at_far_clock_ends`). -/
 

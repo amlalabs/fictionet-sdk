@@ -13,8 +13,7 @@ time the prepared host runs its next move at (`effNow s₁ now`), which is
 not before `effNow s now` (`prepare_effNow_le`).
 
 At the clock's ceiling `choose_len` offers the deferred head again, and
-`deferred` drops it as `unsent` does (#442,
-`deferred_chosen_reset_ceiling`). -/
+`deferred` drops it as `unsent` does. See `deferred_chosen_reset_ceiling`. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

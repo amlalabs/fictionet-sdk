@@ -472,10 +472,6 @@ fn test_socket_set_iterate_remove_readd() {
         match socket {
             Any::Tcp(_) => unreachable!("iter_mut gives no TCP socket"),
             Any::Udp(s) => s.bind(53).unwrap(),
-            #[cfg(feature = "socket-dhcpv4")]
-            Any::Dhcpv4(_) => {}
-            #[cfg(feature = "socket-dns")]
-            Any::Dns(_) => {}
         }
     }
     set.get_mut::<tcp::Socket<'_>>(t).listen(80).unwrap();

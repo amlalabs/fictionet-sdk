@@ -27,7 +27,6 @@
 //! sent. Every case is checked once outside timing on both sides: the
 //! frames sent, their DHCP type and fields, and the address configured.
 
-#[allow(dead_code)]
 #[path = "../tests/support/encode.rs"]
 mod encode;
 #[path = "../tests/support/settings.rs"]

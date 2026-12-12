@@ -1,6 +1,5 @@
 #![allow(missing_docs)]
 
-#[cfg(not(feature = "trace"))]
 mod allocator {
     use std::alloc::{GlobalAlloc, Layout, System};
     use std::cell::Cell;
@@ -55,7 +54,6 @@ mod allocator {
     static ALLOCATOR: Counting = Counting;
 }
 
-#[cfg(not(feature = "trace"))]
 pub(crate) fn allocations_made() -> u64 {
     allocator::made()
 }

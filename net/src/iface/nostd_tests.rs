@@ -7,14 +7,8 @@ use crate::iface::{
     Config, Interface, PollIngressSingleResult, PollResult, SocketSet, SocketStorage,
 };
 use crate::phy::{FixedLoopback, Medium};
-#[cfg(feature = "socket-dhcpv4")]
-use crate::socket::dhcpv4;
-#[cfg(feature = "socket-dns")]
-use crate::socket::dns;
 use crate::socket::{Socket, tcp, udp};
 use crate::time::{Duration, Instant};
-#[cfg(feature = "socket-dns")]
-use crate::wire::DnsQueryType;
 use crate::wire::{
     EthernetAddress, EthernetProtocol, HardwareAddress, IpAddress, IpCidr, IpProtocol, IpVersion,
     Ipv4Address, Ipv4Cidr, Ipv6Address, Ipv6Cidr,
@@ -59,12 +53,9 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
         .unwrap();
 
     let slice = &mut sockets.tcp.slots_mut().as_mut()[..1];
-    let mut udp = sockets.udp.make_tx_view::<false, true>(
-        slice,
-        &mut sockets.kept[..],
-        &sockets.udp_addresses,
-        0,
-    );
+    let mut udp = sockets
+        .udp
+        .make_tx_view::<false, true>(slice, &sockets.udp_addresses, 0);
     assert!(matches!(
         iface.stack.prepare_udp_eth(&mut udp),
         UdpEthStep::DrainLink
@@ -415,159 +406,11 @@ fn routes_beyond_the_defaults_reach_ip_static_routes() {
 fn socket_enum_size_stays_bounded_by_tcp() {
     let tcp_sz = size_of::<tcp::Socket<'_>>();
     let udp_sz = size_of::<udp::Socket<'_>>();
-    #[cfg(feature = "socket-dhcpv4")]
-    {
-        let dhcp_sz = size_of::<dhcpv4::Socket<'_>>();
-        assert!(
-            dhcp_sz <= tcp_sz,
-            "dhcpv4::Socket ({dhcp_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
-        );
-    }
-    #[cfg(feature = "socket-dns")]
-    {
-        let dns_sz = size_of::<dns::Socket<'_>>();
-        assert!(
-            dns_sz <= tcp_sz,
-            "dns::Socket ({dns_sz}) must not bloat Socket beyond tcp::Socket ({tcp_sz})"
-        );
-    }
     let enum_sz = size_of::<Socket<'_>>();
     let storage_sz = size_of::<SocketStorage<'_>>();
     assert!(udp_sz <= tcp_sz);
     assert!(enum_sz <= tcp_sz + 16);
     assert!(storage_sz <= tcp_sz + 16);
-}
-
-#[cfg(feature = "socket-dns")]
-#[test]
-fn nostd_dns_fixed_slice_query_and_reply() {
-    let mut device = FixedLoopback::<8, 1500>::new(Medium::Ip);
-    let cfg = Config::for_test(HardwareAddress::Ip, 0x1234_5678);
-    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
-    let client_ip = Ipv4Address::new(10, 0, 0, 1);
-    iface.update_ip_addrs(|addrs| {
-        addrs
-            .push(IpCidr::new(IpAddress::Ipv4(client_ip), 24))
-            .unwrap();
-    });
-
-    // Put a UDP responder on port 53 and a DNS client socket in the SAME
-    // fixed-slice SocketSet (zero heap allocation, pure `#![no_std]`)!
-    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
-    let mut sockets = SocketSet::new(&mut storage[..]);
-
-    let mut srv_rm = [udp::PacketMetadata::EMPTY; 2];
-    let mut srv_rp = [0u8; 512];
-    let mut srv_tm = [udp::PacketMetadata::EMPTY; 2];
-    let mut srv_tp = [0u8; 512];
-    let mut udp_srv = udp::Socket::new(
-        udp::PacketBuffer::new(&mut srv_rm[..], &mut srv_rp[..]),
-        udp::PacketBuffer::new(&mut srv_tm[..], &mut srv_tp[..]),
-    );
-    udp_srv.bind(53).unwrap();
-    let srv_h = sockets.add(udp_srv);
-
-    let mut query_slots: [Option<dns::DnsQuery>; 2] = [const { None }; 2];
-    let dns_h = sockets.add(dns::Socket::new(
-        &[IpAddress::Ipv4(client_ip)],
-        &mut query_slots[..],
-    ));
-
-    let qh = sockets
-        .get_mut::<dns::Socket<'_>>(dns_h)
-        .start_query(iface.context(), "nostd.example", DnsQueryType::A)
-        .unwrap();
-    #[cfg(feature = "async")]
-    sockets
-        .get_mut::<dns::Socket<'_>>(dns_h)
-        .register_query_waker(qh, core::task::Waker::noop());
-
-    // Poll transmits DNS query on loopback -> delivered to UDP server on port 53.
-    let _ = iface.poll(Instant::from_millis(10), &mut device, &mut sockets);
-    let _ = iface.poll(Instant::from_millis(11), &mut device, &mut sockets);
-    let mut qbuf = [0u8; 512];
-    let (qlen, qmeta) = sockets
-        .get_mut::<udp::Socket<'_>>(srv_h)
-        .recv_slice(&mut qbuf)
-        .unwrap();
-    assert!(qlen >= 12);
-    assert!(qmeta.endpoint.port >= 1024);
-
-    // Build a valid A reply on the stack (zero heap!) and send it back,
-    // its question the query's name in the case the query sent it.
-    let qname = &qbuf[12..12 + b"\x05nostd\x07example\x00".len()];
-    let mut reply = [0u8; 128];
-    let mut pos = 0usize;
-    reply[pos..pos + 2].copy_from_slice(&qbuf[0..2]); // TXID
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&0x8180u16.to_be_bytes()); // QR=1, RD=1, RA=1
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // ANCOUNT=1
-    pos += 6; // NSCOUNT=0, ARCOUNT=0
-    reply[pos..pos + qname.len()].copy_from_slice(qname);
-    pos += qname.len();
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QTYPE=A
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // QCLASS=IN
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&[0xc0, 0x0c]); // pointer to qname
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // TYPE=A
-    pos += 2;
-    reply[pos..pos + 2].copy_from_slice(&1u16.to_be_bytes()); // CLASS=IN
-    pos += 2;
-    reply[pos..pos + 4].copy_from_slice(&60u32.to_be_bytes()); // TTL=60
-    pos += 4;
-    reply[pos..pos + 2].copy_from_slice(&4u16.to_be_bytes()); // RDLENGTH=4
-    pos += 2;
-    reply[pos..pos + 4].copy_from_slice(&[203, 0, 113, 7]);
-    pos += 4;
-
-    sockets
-        .get_mut::<udp::Socket<'_>>(srv_h)
-        .send_slice(&reply[..pos], qmeta.endpoint)
-        .unwrap();
-
-    // Poll transmits reply -> DNS socket receives it and completes!
-    let _ = iface.poll(Instant::from_millis(20), &mut device, &mut sockets);
-    let _ = iface.poll(Instant::from_millis(21), &mut device, &mut sockets);
-
-    let result = sockets
-        .get_mut::<dns::Socket<'_>>(dns_h)
-        .get_query_result(qh)
-        .unwrap();
-    assert_eq!(result.as_slice(), &[IpAddress::v4(203, 0, 113, 7)]);
-}
-
-#[cfg(feature = "socket-dhcpv4")]
-#[test]
-fn nostd_dhcpv4_fixed_slice_poll_boots_and_schedules() {
-    let mut device = FixedLoopback::<4, 1514>::new(Medium::Ethernet);
-    let mac = EthernetAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x09]);
-    let mut iface = Interface::new(
-        Config::for_test(HardwareAddress::Ethernet(mac), 0),
-        &mut device,
-        Instant::ZERO,
-    );
-    let mut storage = [SocketStorage::EMPTY; 1];
-    let mut sockets = SocketSet::new(&mut storage[..]);
-    let h = sockets.add(dhcpv4::Socket::new());
-    #[cfg(feature = "async")]
-    sockets
-        .get_mut::<dhcpv4::Socket<'_>>(h)
-        .register_waker(core::task::Waker::noop());
-    assert_eq!(
-        sockets.get_mut::<dhcpv4::Socket<'_>>(h).poll(),
-        Some(dhcpv4::Event::Deconfigured)
-    );
-    let _ = iface.poll(Instant::ZERO, &mut device, &mut sockets);
-    let t_disc = iface
-        .poll_at(Instant::ZERO, &sockets)
-        .expect("DHCP startup delay scheduled");
-    let _ = iface.poll(t_disc, &mut device, &mut sockets);
-    assert!(sockets.get::<dhcpv4::Socket<'_>>(h).phase().is_some());
 }
 
 #[cfg(feature = "async")]
@@ -1152,85 +995,89 @@ fn udp_rows_reverse_out_of_bounds_returns_none() {
     use super::{UdpRowsMut, UdpRowsRef};
     use fictionet_core::layer::Rows;
 
-    let empty_ref = UdpRowsRef::<true, false>(&[], &[]);
+    let empty_ref = UdpRowsRef::<true>(&[]);
     assert!(empty_ref.row(0).is_none());
     assert!(empty_ref.row(1).is_none());
 
     let mut empty_storage: [SocketStorage<'_>; 0] = [];
-    let mut empty_mut = UdpRowsMut::<true, false>(&mut empty_storage[..], &mut []);
+    let mut empty_mut = UdpRowsMut::<true>(&mut empty_storage[..]);
     assert!(empty_mut.row(0).is_none());
     assert!(empty_mut.row_mut(0).is_none());
 
     let mut one_storage = [SocketStorage::EMPTY];
-    let one_ref = UdpRowsRef::<true, false>(&one_storage[..], &[]);
+    let one_ref = UdpRowsRef::<true>(&one_storage[..]);
     assert!(one_ref.row(1).is_none());
-    let mut one_mut = UdpRowsMut::<true, false>(&mut one_storage[..], &mut []);
+    let mut one_mut = UdpRowsMut::<true>(&mut one_storage[..]);
     assert!(one_mut.row(1).is_none());
     assert!(one_mut.row_mut(1).is_none());
 }
 
-#[cfg(feature = "socket-dhcpv4")]
 #[test]
-fn dhcp_invalid_parameter_request_list_sends_default_discover() {
+fn ordinary_udp_bootstrap_binding_is_exclusive_and_revocable() {
+    use crate::iface::BootstrapRefusal;
     use crate::phy::{Device, RxToken};
-    use fictionet_proto_dhcp::dhcp;
+    use crate::wire::IpEndpoint;
 
-    let long_prl = [1u8; 400];
-    let bad_lists: [&[u8]; 4] = [&[], &[0], &[51], &long_prl];
-    for prl in bad_lists {
-        let mut device = FixedLoopback::<8, 1514>::new(Medium::Ethernet);
-        let mut iface = Interface::new(
-            Config::for_test(
-                HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
-                7,
-            ),
-            &mut device,
-            Instant::ZERO,
-        );
-        let mut storage = [SocketStorage::EMPTY];
-        let mut sockets = SocketSet::new(&mut storage[..]);
-        let mut dhcp_sock = dhcpv4::Socket::new();
-        dhcp_sock.set_parameter_request_list(prl);
-        let _ = sockets.add(dhcp_sock);
-        let _ = iface.poll(Instant::ZERO, &mut device, &mut sockets);
-        let t_disc = iface
-            .poll_at(Instant::ZERO, &sockets)
-            .expect("DHCP startup delay scheduled");
-        let _ = iface.poll(t_disc, &mut device, &mut sockets);
-        let (rx, _) = device
-            .receive(t_disc)
-            .expect("DISCOVER frame emitted after fallback");
-        rx.consume(|frame| {
-            // 14-octet Ethernet + 20-octet IPv4 + 8-octet UDP header.
-            let payload = &frame[42..];
-            let msg = dhcp::decode(payload).expect("valid DHCP message");
-            assert_eq!(msg.kind, dhcp::MessageType::Discover);
-            let mut opt_buf = [0u8; 32];
-            let dhcp::Value::Held(n) = dhcp::option(payload, msg.overload, 55, &mut opt_buf) else {
-                panic!("DISCOVER missing option 55");
-            };
-            assert_eq!(&opt_buf[..n], &[1, 3, 6]);
-        });
-    }
-}
-
-#[cfg(feature = "socket-dhcpv4")]
-#[test]
-fn dhcp_poll_at_near_max_instant_does_not_overflow() {
     let mut device = FixedLoopback::<8, 1514>::new(Medium::Ethernet);
-    let near_max = Instant::from_micros(i64::MAX);
+    let mac = EthernetAddress([2, 0, 0, 0, 0, 1]);
     let mut iface = Interface::new(
-        Config::for_test(
-            HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, 1])),
-            9,
-        ),
+        Config::for_test(HardwareAddress::Ethernet(mac), 7),
         &mut device,
-        near_max,
+        Instant::ZERO,
     );
-    let mut storage = [SocketStorage::EMPTY];
+    let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut sockets = SocketSet::new(&mut storage[..]);
-    let _ = sockets.add(dhcpv4::Socket::new());
-    let _ = iface.poll(near_max, &mut device, &mut sockets);
-    let _ = iface.poll_at(near_max, &sockets);
-    let _ = iface.poll_delay(near_max, &sockets);
+    let mut tx_meta = [udp::PacketMetadata::EMPTY; 2];
+    let mut tx = [0; 64];
+    let client = sockets.add(udp::Socket::new(
+        udp::PacketBuffer::new(&mut [][..], &mut [][..]),
+        udp::PacketBuffer::new(&mut tx_meta[..], &mut tx[..]),
+    ));
+    assert_eq!(
+        sockets.permit_ipv4_bootstrap(client),
+        Err(BootstrapRefusal::NotBound)
+    );
+    sockets.get_mut::<udp::Socket<'_>>(client).bind(68).unwrap();
+
+    let mut duplicate = udp::Socket::new(
+        udp::PacketBuffer::new(&mut [][..], &mut [][..]),
+        udp::PacketBuffer::new(&mut [][..], &mut [][..]),
+    );
+    duplicate.bind(68).unwrap();
+    let duplicate = sockets.add(duplicate);
+    assert_eq!(
+        sockets.permit_ipv4_bootstrap(client),
+        Err(BootstrapRefusal::PortShared)
+    );
+    let _ = sockets.remove(duplicate);
+    sockets.permit_ipv4_bootstrap(client).unwrap();
+
+    let metadata = udp::UdpMetadata {
+        endpoint: IpEndpoint::new(IpAddress::Ipv4(Ipv4Address::BROADCAST), 67),
+        local_address: Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
+        meta: crate::phy::PacketMeta::default(),
+    };
+    sockets
+        .get_mut::<udp::Socket<'_>>(client)
+        .send_slice(b"bootstrap", metadata)
+        .unwrap();
+    let _ = iface.poll_egress(Instant::ZERO, &mut device, &mut sockets);
+    let (rx, _) = device.receive(Instant::ZERO).expect("bootstrap datagram");
+    rx.consume(|frame| {
+        assert_eq!(&frame[26..30], &[0, 0, 0, 0]);
+        assert_eq!(&frame[30..34], &[255, 255, 255, 255]);
+        assert_eq!(&frame[38..40], &17u16.to_be_bytes());
+        assert_eq!(&frame[42..51], b"bootstrap");
+        assert_eq!(&frame[51..], &[0; 9]);
+    });
+
+    sockets
+        .get_mut::<udp::Socket<'_>>(client)
+        .send_slice(b"revoked", metadata)
+        .unwrap();
+    sockets.end_ipv4_bootstrap(client);
+    let _ = iface.poll_egress(Instant::ZERO, &mut device, &mut sockets);
+    assert!(device.receive(Instant::ZERO).is_none());
+    assert!(!sockets.has_ipv4_bootstrap());
+    assert_eq!(sockets.get::<udp::Socket<'_>>(client).send_queue(), 0);
 }

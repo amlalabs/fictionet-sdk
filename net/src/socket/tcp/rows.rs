@@ -288,7 +288,6 @@ mod kani_proofs {
                     let mut b1 = Bufs::NEW;
                     let mut storage =
                         ManuallyDrop::new([slot_of(k0, &mut b0), slot_of(k1, &mut b1)]);
-                    #[allow(unused_mut, reason = "some clauses only read the rows")]
                     let mut $rows = SocketRows {
                         storage: ManagedSlice::from(&mut storage[..]),
                         end,

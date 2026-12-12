@@ -1,0 +1,315 @@
+//! DHCP and DNS engines using ordinary UDP sockets on an Ethernet link.
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
+
+use fictionet_engine_dhcp as dhcp;
+use fictionet_engine_dns as dns;
+use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::socket::udp::{PacketBuffer, PacketMetadata, Socket, UdpMetadata};
+use fictionet_net::time::Instant;
+use fictionet_net::wire::{
+    EthernetAddress, HardwareAddress, IpAddress, IpCidr, IpEndpoint, Ipv4Address,
+};
+
+use super::support::{dhcp_fixture, dns_fixture, fixed_pipe::FixedPipe};
+
+const CLIENT_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 2]);
+const SERVER_MAC: EthernetAddress = EthernetAddress([2, 0, 0, 0, 0, 1]);
+const CLIENT_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 2);
+const SERVER_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 1);
+const OFFERED_IP: Ipv4Address = Ipv4Address::new(192, 0, 2, 10);
+
+fn interface(
+    device: &mut FixedPipe,
+    address: EthernetAddress,
+    ip: Option<Ipv4Address>,
+) -> Interface {
+    let mut iface = Interface::new(
+        super::config_of(HardwareAddress::Ethernet(address), u64::from(address.0[5])),
+        device,
+        Instant::ZERO,
+    );
+    if let Some(ip) = ip {
+        iface.update_ip_addrs(|addrs| addrs.push(IpCidr::new(IpAddress::Ipv4(ip), 24)).unwrap());
+    }
+    iface
+}
+
+fn udp(sockets: &mut SocketSet<'static>, port: u16) -> SocketHandle {
+    let handle = sockets.add(Socket::new(
+        PacketBuffer::new(vec![PacketMetadata::EMPTY; 3], vec![0; 4096]),
+        PacketBuffer::new(vec![PacketMetadata::EMPTY; 3], vec![0; 4096]),
+    ));
+    sockets.get_mut::<Socket<'_>>(handle).bind(port).unwrap();
+    handle
+}
+
+fn endpoint(address: Ipv4Address, port: u16) -> IpEndpoint {
+    IpEndpoint::new(IpAddress::Ipv4(address), port)
+}
+
+struct ClientMemory;
+
+impl dhcp::Memory for ClientMemory {
+    type Values = [u8; 0];
+    type Defaults = [dhcp::Parameter; 0];
+    type Vendors = [dhcp::Span; 0];
+    type Scratch = Vec<u8>;
+}
+
+struct DhcpDraw;
+
+impl dhcp::Entropy for DhcpDraw {
+    fn word(&self, index: u64) -> u32 {
+        0x1234_5678_u32.wrapping_add(index as u32)
+    }
+
+    fn bounded(&self, _: u64, _: u64) -> u64 {
+        0
+    }
+}
+
+fn dhcp_client() -> dhcp::Client<Vec<u8>, ClientMemory, 2, 8> {
+    let mut chaddr = [0; 16];
+    chaddr[..6].copy_from_slice(&CLIENT_MAC.0);
+    let config = dhcp::ClientConfig {
+        htype: 1,
+        hlen: 6,
+        chaddr,
+        client_id: dhcp::ClientId::Absent,
+        prl: None,
+        vendor_class: None,
+        requested_ip: None,
+        requested_lease: None,
+        known_server: None,
+        maximum_size: 1432,
+        can_receive_unconfigured_unicast: true,
+        host: dhcp::HostContext::STANDARD,
+        acceptable_servers: None,
+        required_offer_parameters: dhcp::Span {
+            start: 0,
+            length: 0,
+        },
+        minimum_offer_lease: dhcp::Duration::Seconds(0),
+        collect_milliseconds: 0,
+        request_attempts: 4,
+        reboot_fallback: true,
+        transaction_identifiers: dhcp::XidPolicy::Random,
+        retransmission_identifiers: dhcp::XidPolicy::Reuse,
+        lease_seconds_min: dhcp::LEASE_SECONDS_MIN,
+        nak_backoff_milliseconds_max: dhcp::NAK_BACKOFF_MILLISECONDS_MAX,
+    };
+    let scratch = vec![0; dhcp::layout(&config).scratch_bytes];
+    dhcp::Client::new(
+        config,
+        dhcp::Arenas {
+            values: [],
+            defaults: [],
+            vendors: [],
+            scratch,
+        },
+    )
+    .unwrap()
+}
+
+#[test]
+fn dhcp_engines_exchange_a_lease_over_udp_before_ipv4_is_configured() {
+    use dhcp::server::{Authority, Link, Outcome, Pool, REPLY_BYTES_MAX};
+
+    let (mut client_device, mut server_device) = FixedPipe::pair();
+    let mut client_iface = interface(&mut client_device, CLIENT_MAC, None);
+    let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
+    let mut client_sockets = SocketSet::new(Vec::new());
+    let mut server_sockets = SocketSet::new(Vec::new());
+    let client_handle = udp(&mut client_sockets, 68);
+    let server_handle = udp(&mut server_sockets, 67);
+    client_sockets.permit_ipv4_bootstrap(client_handle).unwrap();
+
+    let pools = [Pool {
+        network: Ipv4Address::new(192, 0, 2, 0).to_bits(),
+        mask: 0xffff_ff00,
+        server_address: SERVER_IP.to_bits(),
+        first: OFFERED_IP.to_bits(),
+        last: OFFERED_IP.to_bits(),
+        authority: Authority::Extends,
+        renewal_time: None,
+        rebinding_time: None,
+    }];
+    let mut server = dhcp_fixture::server_engine(dhcp_fixture::server_config(&pools, &[], &[]));
+    let mut client = dhcp_client();
+    assert_eq!(
+        client.command(&DhcpDraw, dhcp::Command::Boot(None)),
+        dhcp::Answer::Consumed
+    );
+    let mut outgoing = [0; 1432];
+    let mut reply = [0; REPLY_BYTES_MAX];
+
+    for (step, kind) in [dhcp::SendType::Discover, dhcp::SendType::Request]
+        .into_iter()
+        .enumerate()
+    {
+        let now = Instant::from_millis((step * 1000) as i64);
+        assert!(client.tick(&DhcpDraw, 1000));
+        let Some(dhcp::Output::Send(send)) = client.drain(&DhcpDraw) else {
+            panic!("expected a DHCP message");
+        };
+        assert_eq!(send.kind, kind);
+        let length = send
+            .encode(client.config(), client.values(), &mut outgoing)
+            .unwrap();
+        let dest = endpoint(Ipv4Address::from_bits(send.destination), 67);
+        client_sockets
+            .get_mut::<Socket<'_>>(client_handle)
+            .send_slice(
+                &outgoing[..length],
+                UdpMetadata {
+                    local_address: Some(IpAddress::Ipv4(Ipv4Address::UNSPECIFIED)),
+                    ..dest.into()
+                },
+            )
+            .unwrap();
+        client_iface.poll(now, &mut client_device, &mut client_sockets);
+        server_iface.poll(now, &mut server_device, &mut server_sockets);
+
+        let (request, from) = server_sockets
+            .get_mut::<Socket<'_>>(server_handle)
+            .recv()
+            .unwrap();
+        assert_eq!(from.endpoint, endpoint(Ipv4Address::UNSPECIFIED, 68));
+        let result = server.receive(request, SERVER_IP.to_bits(), &mut reply);
+        let (length, dest) = match result {
+            Outcome::Reply { length, dest } if step == 0 => (length, dest),
+            Outcome::Commit { length, dest, .. } if step == 1 => (length, dest),
+            other => panic!("unexpected server result {other:?}"),
+        };
+        assert_eq!(
+            dest.link,
+            Link::Hardware {
+                length: 6,
+                address: client.config().chaddr
+            }
+        );
+        assert_eq!(dest.destination, OFFERED_IP.to_bits());
+        server_iface.learn_neighbour4(OFFERED_IP, CLIENT_MAC);
+        server_sockets
+            .get_mut::<Socket<'_>>(server_handle)
+            .send_slice(&reply[..length], endpoint(OFFERED_IP, dest.port))
+            .unwrap();
+        server_iface.poll(now, &mut server_device, &mut server_sockets);
+        client_iface.poll(now, &mut client_device, &mut client_sockets);
+
+        let (payload, from) = client_sockets
+            .get_mut::<Socket<'_>>(client_handle)
+            .recv()
+            .unwrap();
+        assert_eq!(from.endpoint, endpoint(SERVER_IP, 67));
+        assert_eq!(from.local_address, Some(IpAddress::Ipv4(OFFERED_IP)));
+        let parsed = dhcp::Received::new(payload.to_vec()).unwrap();
+        assert!(client.receive(&DhcpDraw, parsed).is_none());
+    }
+
+    if let Some(dhcp::Output::CheckAddress(address)) = client.drain(&DhcpDraw) {
+        assert_eq!(address, OFFERED_IP.to_bits());
+        assert_eq!(
+            client.probe(&DhcpDraw, address, dhcp::ProbeResult::Clear),
+            dhcp::Answer::Consumed
+        );
+    }
+    assert_eq!(client.address(), Some(OFFERED_IP.to_bits()));
+    client_iface.update_ip_addrs(|addrs| {
+        addrs
+            .push(IpCidr::new(IpAddress::Ipv4(OFFERED_IP), 24))
+            .unwrap();
+    });
+    client_sockets.end_ipv4_bootstrap(client_handle);
+}
+
+#[test]
+fn dns_engines_query_an_authoritative_server_over_udp() {
+    use dns::responder::{Ask, Data, Limits, Outcome, Transport};
+    use hickory_proto::op::{Message, MessageType};
+
+    let (mut client_device, mut server_device) = FixedPipe::pair();
+    let mut client_iface = interface(&mut client_device, CLIENT_MAC, Some(CLIENT_IP));
+    let mut server_iface = interface(&mut server_device, SERVER_MAC, Some(SERVER_IP));
+    let mut client_sockets = SocketSet::new(Vec::new());
+    let mut server_sockets = SocketSet::new(Vec::new());
+    let client_handle = udp(&mut client_sockets, 49152);
+    let server_handle = udp(&mut server_sockets, 53);
+    client_iface.learn_neighbour4(SERVER_IP, SERVER_MAC);
+    server_iface.learn_neighbour4(CLIENT_IP, CLIENT_MAC);
+
+    let limits = Limits {
+        zones: 1,
+        records: 16,
+        blocked: 1,
+        octets: 1024,
+        reply_records: 16,
+    };
+    let mut server = dns_fixture::server(&limits, 1232);
+    let origin = dns_fixture::wire_name("example.");
+    let primary = dns_fixture::wire_name("ns.example.");
+    let name = dns_fixture::wire_name("www.example.");
+    let zone = server
+        .add_zone(
+            &origin,
+            1,
+            3600,
+            &dns_fixture::soa_rdata("ns.example."),
+            Data {
+                owner: &origin,
+                kind: 2,
+                ttl: 3600,
+                data: &primary,
+            },
+        )
+        .unwrap();
+    server
+        .add_record(
+            zone,
+            Data {
+                owner: &name,
+                kind: 1,
+                ttl: 300,
+                data: &[192, 0, 2, 42],
+            },
+        )
+        .unwrap();
+
+    let question = dns::Question {
+        name: dns::Name::from_wire(&name).unwrap(),
+        qtype: 1,
+        qclass: 1,
+    };
+    let mut query = [0; 512];
+    let mut scratch = fictionet_proto_dns::dns_message::Scratch::new();
+    let length = dns::query::query_wire(0x1234, &question, None, &mut scratch, &mut query).unwrap();
+    client_sockets
+        .get_mut::<Socket<'_>>(client_handle)
+        .send_slice(&query[..length], endpoint(SERVER_IP, 53))
+        .unwrap();
+    client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
+    server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
+
+    let socket = server_sockets.get_mut::<Socket<'_>>(server_handle);
+    let (payload, from) = socket.recv().unwrap();
+    assert_eq!(from.endpoint, endpoint(CLIENT_IP, 49152));
+    let mut answer = [0; 1232];
+    let Outcome::Reply { length } = server.answer(Transport::Udp, payload, &mut answer, Ask::Never)
+    else {
+        panic!("expected a DNS answer");
+    };
+    socket.send_slice(&answer[..length], from.endpoint).unwrap();
+    server_iface.poll(Instant::ZERO, &mut server_device, &mut server_sockets);
+    client_iface.poll(Instant::ZERO, &mut client_device, &mut client_sockets);
+
+    let (payload, from) = client_sockets
+        .get_mut::<Socket<'_>>(client_handle)
+        .recv()
+        .unwrap();
+    assert_eq!(from.endpoint, endpoint(SERVER_IP, 53));
+    let response = Message::from_vec(payload).unwrap();
+    assert_eq!(response.metadata.id, 0x1234);
+    assert_eq!(response.metadata.message_type, MessageType::Response);
+    assert_eq!(response.answers.len(), 1);
+    assert_eq!(response.answers[0].data.to_string(), "192.0.2.42");
+}

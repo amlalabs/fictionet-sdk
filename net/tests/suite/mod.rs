@@ -1,22 +1,5 @@
 mod any_ip;
 mod arp_wait_deferred;
-#[cfg(feature = "socket-dhcpv4")]
-mod dhcp_client_frames;
-#[cfg(feature = "socket-dhcpv4")]
-mod dhcp_server;
-#[cfg(feature = "socket-dhcpv4")]
-mod dhcpv4;
-#[cfg(all(feature = "socket-dhcpv4", feature = "socket-dns"))]
-mod dhcpv4_dns;
-#[cfg(feature = "socket-dns")]
-mod dns;
-#[cfg(feature = "socket-dns")]
-mod dns_server;
-#[cfg(feature = "socket-dns")]
-mod dns_server_transport;
-#[cfg(feature = "socket-dns")]
-mod dns_tcp_link;
-#[cfg(feature = "socket-dhcpv4")]
 mod entropy;
 mod ethernet_jumbo;
 mod host_calls;
@@ -24,8 +7,6 @@ mod host_calls;
 mod http1_byte_stream;
 mod link_mss;
 mod malformed_packets;
-// The opt-in `trace` feature records TCP clause-checker traces on the heap.
-#[cfg(not(feature = "trace"))]
 mod no_poll_alloc;
 mod open_stack_init;
 mod pair;
@@ -36,6 +17,7 @@ mod support;
 mod tcp_close;
 mod tcp_endpoint_boundaries;
 mod udp_path_mtu;
+mod udp_services;
 mod udp_smoltcp;
 mod v6;
 

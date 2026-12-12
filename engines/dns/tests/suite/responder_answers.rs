@@ -2,13 +2,7 @@
 //! independent parser below (not the codec, not hickory): zone transfers,
 //! unknown opcodes, DS at a cut, data TYPEs, DNAME, compression pointers
 //! in stored RDATA, and random queries against random zones.
-#![allow(
-    missing_docs,
-    clippy::all,
-    clippy::pedantic,
-    clippy::nursery,
-    dead_code
-)]
+#![allow(missing_docs, clippy::all, clippy::pedantic, clippy::nursery)]
 
 use fictionet_engine_dns::responder::stream::serve;
 use fictionet_engine_dns::responder::{

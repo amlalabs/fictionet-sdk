@@ -30,31 +30,18 @@ workspace = true
 
 [features]
 # Inline hints stop forcing inlining, for the smallest code.
-small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-engine-dhcp?/small", "fictionet-engine-dns?/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-dhcp?/small", "fictionet-proto-dns?/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
-default = ["std", "async", "socket-dhcpv4", "socket-dns", "socket-tcp-cubic"]
+small = ["fictionet-codec/small", "fictionet-core/small", "fictionet-interface-byte-stream/small", "fictionet-interface-datagrams-with-ports/small", "fictionet-interface-datagrams/small", "fictionet-interface-streams/small", "fictionet-interface-frames/small", "fictionet-interface-packets/small", "fictionet-layer-ip/small", "fictionet-layer-link/small", "fictionet-layer-tcp/small", "fictionet-layer-udp/small", "fictionet-proto-tcp/small", "fictionet-proto-udp/small", "fictionet-stack/small"]
+default = ["std", "async", "socket-tcp-cubic"]
 std = ["alloc"]
 alloc = []
 async = []
-socket-dhcpv4 = ["alloc", "dep:fictionet-engine-dhcp", "dep:fictionet-proto-dhcp"]
 # TCP sockets can run CUBIC beside Reno. Off, the CUBIC code and its state in
 # every connection are gone.
 socket-tcp-cubic = ["fictionet-layer-tcp/cubic", "fictionet-stack/cubic"]
-# The DNS client socket and the DNS server socket, with the resolver the
-# interface keeps for them. Each query goes out on a UDP socket of its own
-# whose buffers the set allocates.
-socket-dns = ["alloc", "dep:fictionet-engine-dns", "dep:fictionet-proto-dns"]
-# The clause checker's recorder of the TCP layer (layers/tcp/src/trace.rs):
-# the socket set's host and its rows recorded to CLAUSE_TRACE_DIR as
-# `fictionet-layer-tcp`'s feature `trace` says. A trace holds the ISN key
-# so it can be replayed exactly; this feature is for testing only, never
-# for a host carrying real traffic. Off by default.
-trace = ["fictionet-layer-tcp/trace"]
 
 [dependencies]
 fictionet-codec = { version = "0.1.0", path = "../base/codec" }
 fictionet-core = { version = "0.1.0", path = "../base/core" }
-fictionet-engine-dhcp = { version = "0.1.0", path = "../engines/dhcp", optional = true }
-fictionet-engine-dns = { version = "0.1.0", path = "../engines/dns", optional = true }
 fictionet-interface-byte-stream = { version = "0.1.0", path = "../interfaces/byte-stream" }
 fictionet-interface-datagrams = { version = "0.1.0", path = "../interfaces/datagrams" }
 fictionet-interface-frames = { version = "0.1.0", path = "../interfaces/frames" }
@@ -65,13 +52,15 @@ fictionet-layer-tcp = { version = "0.1.0", path = "../layers/tcp", default-featu
 fictionet-layer-udp = { version = "0.1.0", path = "../layers/udp" }
 fictionet-interface-datagrams-with-ports = { version = "0.1.0", path = "../interfaces/datagrams-with-ports" }
 fictionet-interface-streams = { version = "0.1.0", path = "../interfaces/streams" }
-fictionet-proto-dhcp = { version = "0.1.0", path = "../protocols/dhcp", optional = true }
-fictionet-proto-dns = { version = "0.1.0", path = "../protocols/dns", optional = true }
 fictionet-proto-tcp = { version = "0.1.0", path = "../protocols/tcp" }
 fictionet-proto-udp = { version = "0.1.0", path = "../protocols/udp" }
 fictionet-stack = { version = "0.1.0", path = "../stack", default-features = false }
 
 [dev-dependencies]
+fictionet-engine-dhcp = { path = "../engines/dhcp" }
+fictionet-engine-dns = { path = "../engines/dns" }
+fictionet-proto-dhcp = { path = "../protocols/dhcp" }
+fictionet-proto-dns = { path = "../protocols/dns" }
 hickory-proto = { version = "=0.26.3", default-features = false, features = ["std"] }
 fictionet-engine-http1 = { path = "../engines/http1" }
 fictionet-proto-http1 = { path = "../protocols/http1" }

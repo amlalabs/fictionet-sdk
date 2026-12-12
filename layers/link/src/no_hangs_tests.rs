@@ -1,5 +1,5 @@
 //! Native check of the measures a `link_no_hangs` proof would use
-//! (`Machines.Calls.NoHangs`, #341 W-HL), over random Ethernet link
+//! (`Machines.Calls.NoHangs`), over random Ethernet link
 //! histories up to the clock's end: the calls `NoHangs` counts at one time
 //! (`prepare` then `emit`, `unsent` or `deferred`; `pull`; the rest poll),
 //! driven at random until the link rests.

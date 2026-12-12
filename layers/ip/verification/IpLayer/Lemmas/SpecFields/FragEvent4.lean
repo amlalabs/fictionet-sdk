@@ -1,7 +1,7 @@
 import IpLayer.Lemmas.SpecFields.StepEvict
 import IpLayer.Lemmas.Runs
 
-/-! # The event that takes an IPv4 fragment in (#438)
+/-! # The event that takes an IPv4 fragment in
 
 Once `v4.slot_for` has named the slot of the fragment's datagram, the fragment is
 taken by `frag4` (a slot kept or newly opened) or by `evictReasm4` (a slot given up

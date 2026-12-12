@@ -583,14 +583,6 @@ pub struct Context {
     /// ephemeral port a `connect` drew, to check against the connections in
     /// the set (RFC 6056 section 3.3.1).
     pub(crate) due: bool,
-    /// The `ChaCha20` keystream DNS query IDs and source ports are drawn
-    /// from (RFC 5452 section 9.2), from [`Config::dns`].
-    #[cfg(feature = "socket-dns")]
-    pub(crate) dns_stream: Stream,
-    /// The `ChaCha20` keystream the `DHCPv4` sockets draw their keys from
-    /// (RFC 2131 section 4.1), from [`Config::dhcp`].
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    pub(crate) dhcp_stream: Stream,
 }
 
 /// Debug output omits the secret keys and keystreams.
@@ -722,25 +714,6 @@ impl Context {
     #[inline]
     pub(crate) fn ephemeral_port(&mut self) -> u16 {
         fictionet_stack::ephemeral_port(&mut self.ports)
-    }
-
-    /// A DNS query ID, uniform over 0 to 65535, a source port, uniform
-    /// over 1024 to 65535 (RFC 5452 section 9.2: "Use an unpredictable
-    /// query ID for outgoing queries, utilizing the full range available
-    /// (0-65535)", "Use an unpredictable source port"), and 256 uniform
-    /// bits for the case of the query name's letters
-    /// (draft-vixie-dnsext-dns0x20), from the `ChaCha20` keystream of
-    /// [`Config::dns`]. None when the keystream has ended.
-    #[cfg(feature = "socket-dns")]
-    pub(crate) fn dns_draw(&mut self) -> Option<fictionet_engine_dns::Draw> {
-        if !self.dns_stream.can_draw(96) {
-            return None;
-        }
-        let id = self.dns_stream.random_below(0x1_0000) as u16;
-        let port = 1024u16.saturating_add(self.dns_stream.random_below(64512) as u16);
-        let mut case = [0; 32];
-        self.dns_stream.fill(&mut case);
-        Some(fictionet_engine_dns::Draw { id, port, case })
     }
 }
 

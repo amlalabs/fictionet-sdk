@@ -6,7 +6,7 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Queue.TakeOwedRows
 
-/-! # The host clock against the log, for the closed-rows call form (#442)
+/-! # The host clock against the log, for the closed-rows call form
 
 `Tcp::deferred_chosen` drops the head owed reply when the clock it steps to
 is at the ceiling `FAR - 1`, and the call form logs the drop as

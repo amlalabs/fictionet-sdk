@@ -1,11 +1,6 @@
 //! What the differential tests share: a receiving interface with settable
 //! facts, whole-message reading and writing, and small address helpers.
 
-#![allow(
-    dead_code,
-    reason = "each test crate that includes this module uses part of it"
-)]
-
 use fictionet_codec::Fed;
 use fictionet_codec::parse::Bytewise;
 use fictionet_proto_link::ndp::{

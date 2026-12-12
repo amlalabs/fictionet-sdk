@@ -7,7 +7,7 @@
 //! with nothing to send to a row whose first SYN is still to go (its ISS
 //! chosen and seated). `prepare` does not check the flights
 //! (`assert_flights`), so nothing is taken off its callbacks.
-#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Layer;
 

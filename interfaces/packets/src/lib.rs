@@ -16,15 +16,11 @@
 //! or a report that a transmission failed ([`IpInput`]), what became of an
 //! address IP installed ([`AddressReport`]), a packet whose next hop could not
 //! be resolved ([`AddressUnreachable`]), and the link's MTU and hop limit
-//! ([`LinkParameters`]). Down, from IP: a datagram with
-//! the next hop IP chose and its TOS ([`Frame`]), an IPv4 resolution request
-//! ([`Packet4`]), an IPv6 link request ([`Packet6`]), reachability advice for
-//! a neighbor ([`Confirm`]), advice that delivery to a neighbor is failing
-//! ([`DeliveryProblem`]), an address to install or withdraw
-//! ([`AddressRequest`]), an IPv4 address to answer for or stop answering for
-//! ([`Address4Request`]), and a multicast group to join or leave
-//! ([`Membership`]). The link's own calls, outside the datagrams IP sends,
-//! cross as one record ([`LinkCall`]) with its answer ([`LinkAnswer`]).
+//! ([`LinkParameters`]). IP sends a datagram with the next hop it chose
+//! and its TOS ([`Frame`]). It can also give reachability advice
+//! ([`Confirm`]), install or withdraw an address ([`AddressRequest`]),
+//! and ask the link to answer for an IPv4 address ([`Address4Request`]).
+//! Calls outside datagram transmission use [`LinkCall`] and [`LinkAnswer`].
 //!
 //! What does not cross: cache collection (RFC 4861 5.3), link-specific failure
 //! information (RFC 4861 7.3.3), reinitialization and a new link-layer address
@@ -238,23 +234,6 @@ pub struct LinkParameters {
     pub cur_hop_limit: u8,
 }
 
-/// A multicast group IP asks the link to deliver or to stop delivering,
-/// `StackBoundary.Membership`: RFC 1112 7.3's `JoinLocalGroup` and
-/// `LeaveLocalGroup`.
-///
-/// For IPv6 the link joins Neighbor Discovery's own groups itself (RFC 4861
-/// 7.2.1).
-#[derive(Clone, Copy, Debug)]
-pub enum Membership {
-    /// `join`: "requests the local network module to accept and deliver up
-    /// subsequently arriving packets destined to the given IP host group
-    /// address" (RFC 1112 7.3).
-    Join(Address),
-    /// `leave`: "requests the local network module to stop delivering up
-    /// packets destined to the given IP host group address" (RFC 1112 7.3).
-    Leave(Address),
-}
-
 /// A packet the link could not send because address resolution for its next
 /// hop failed, `StackBoundary.AddressUnreachable`.
 ///
@@ -267,57 +246,6 @@ pub struct AddressUnreachable<B> {
     pub next_hop: Address,
     /// `packet`: the packet.
     pub packet: B,
-}
-
-/// IP's advice to the link that delivery to a neighbor is failing,
-/// `StackBoundary.DeliveryProblem`.
-///
-/// "(4) Higher-layer Advice -- Provide a call from the Internet layer to the
-/// link layer to indicate a delivery problem. The effect of this call would
-/// be to invalidate the corresponding cache entry" (RFC 1122 2.3.2.1).
-#[derive(Clone, Copy, Debug)]
-pub struct DeliveryProblem {
-    /// `neighbor`: the neighbor.
-    pub neighbor: Address,
-}
-
-/// An IPv4 resolution request, `StackBoundary.Packet4`.
-///
-/// The destination is the chosen on-link hop; the remote destination stays in
-/// the packet's bytes. Addresses are IPv4 addresses as the number their octets
-/// spell big-endian (RFC 791 3.1).
-#[derive(Clone, Copy, Debug)]
-pub struct Packet4<B> {
-    /// `source`: the packet's source.
-    pub source: u32,
-    /// `destination`: the on-link hop.
-    pub destination: u32,
-    /// `bytes`: the packet.
-    pub bytes: B,
-}
-
-/// An IPv6 link request, `StackBoundary.Packet6`, with data or control
-/// content of the link's own (RFC 4861 5.2).
-#[derive(Copy, Debug)]
-pub struct Packet6<A, C> {
-    /// `source`: the packet's source.
-    pub source: A,
-    /// `destination`: the packet's destination.
-    pub destination: A,
-    /// `content`: what the packet carries.
-    pub content: C,
-    /// `nextHop`: a hop the upper layer chose; `None` lets the link choose
-    /// for the sends it owns.
-    pub next_hop: Option<A>,
-}
-
-// Clones written out as copies: a derived clone would call `Option`'s clone,
-// which Aeneas's library leaves as an axiom.
-
-impl<A: Copy, C: Copy> Clone for Packet6<A, C> {
-    fn clone(&self) -> Self {
-        *self
-    }
 }
 
 impl Clone for AddressRequest {
@@ -381,21 +309,4 @@ pub enum LinkAnswer {
     Unreported,
     /// The link MTU and `CurHopLimit` ([`LinkCall::Parameters`]).
     Parameters(LinkParameters),
-}
-
-/// What IP gives the link.
-#[derive(Debug)]
-pub enum FromIp<P> {
-    /// A datagram to send to the next hop IP chose, with its TOS (RFC 1122
-    /// 2.4).
-    Send(Frame<P>),
-    /// Upper-layer advice that a neighbor is reachable (RFC 4861 7.3.1).
-    Confirm(Confirm),
-    /// An IPv6 address to put on the interface or take off it (RFC 4862
-    /// 5.4).
-    Address(AddressRequest),
-    /// Advice that delivery to a neighbor fails (RFC 1122 2.3.2.1 (4)).
-    Problem(DeliveryProblem),
-    /// A multicast group to deliver, or to stop delivering (RFC 1112 7.3).
-    Membership(Membership),
 }

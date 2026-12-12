@@ -37,8 +37,6 @@ use crate::assemble::Run;
 use crate::conn::{Answered, CloseReport, Conn, Idle, KeepAlive, State};
 use crate::output::Plan;
 use crate::seq::{FAR, max64, min64, reached};
-#[cfg(feature = "trace")]
-use fictionet_layer_tcp_trace_derive::traced;
 
 /// Maximum finite keep-alive or user-timeout interval in milliseconds
 /// (`u64::MAX / 4`), so `now + ms` never saturates to `FAR` while
@@ -234,7 +232,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the keep-alive interval to `interval_ms`, `FAR` for off.
     /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
     /// always lie strictly in the future and below `FAR`.
-    #[cfg_attr(feature = "trace", traced(conn::keep_alive))]
     pub(crate) const fn set_keep_alive(&mut self, interval_ms: u64) {
         self.start_keeping();
         let was_off = self.settings.keep_alive_ms == FAR;
@@ -256,7 +253,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Sets the user timeout to `timeout_ms`, `FAR` for none.
     /// Finite values are clamped to `[1, MAX_IDLE_MS]` so armed deadlines
     /// always lie strictly in the future and below `FAR`.
-    #[cfg_attr(feature = "trace", traced(conn::user_timeout))]
     pub(crate) const fn set_user_timeout(&mut self, timeout_ms: u64) {
         self.start_keeping();
         if self.settings.user_timeout_ms == FAR {

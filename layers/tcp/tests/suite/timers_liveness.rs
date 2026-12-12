@@ -173,7 +173,6 @@ impl Seen {
     fn fin(&self) -> bool {
         self.flags & 0x01 != 0
     }
-    #[allow(dead_code)]
     fn rst(&self) -> bool {
         self.flags & 0x04 != 0
     }
@@ -210,7 +209,7 @@ struct World {
 #[derive(Debug)]
 enum Stop {
     /// Nothing left to happen: both wakes FAR and nothing in flight.
-    Quiet(#[allow(dead_code)] u64),
+    Quiet(u64),
     /// Reached the end time.
     End,
     /// A host asked for a poll at or before `now` and a poll at `now` did nothing.

@@ -16,7 +16,7 @@ macro_rules! program {
             use std::rc::Rc;
 
             use super::support::Fixed;
-            use $net::iface::{Config, Interface, SocketHandle, SocketSet};
+            use $net::iface::{Config, Interface, SocketSet};
             use $net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
             use $net::socket::{tcp, udp};
             use $net::time::Instant;
@@ -123,7 +123,7 @@ macro_rules! program {
                     udp::PacketBuffer::new(meta(), vec![0; 8192]),
                 );
                 u2.bind(5001).unwrap();
-                let ub = sb.add(u2);
+                sb.add(u2);
                 let mut now = 0i64;
                 let mut sink = vec![0u8; 65535];
                 macro_rules! settle {

@@ -133,13 +133,23 @@ struct Model {
     probe_acked: bool,
 }
 
-#[derive(Clone, Debug)]
-#[allow(dead_code, reason = "read through Debug in the failure message")]
+#[derive(Clone)]
 struct Violation {
     seed: u64,
     step: usize,
     host: usize,
     msg: String,
+}
+
+impl core::fmt::Debug for Violation {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Violation")
+            .field("seed", &self.seed)
+            .field("step", &self.step)
+            .field("host", &self.host)
+            .field("msg", &self.msg)
+            .finish()
+    }
 }
 
 #[derive(Default)]

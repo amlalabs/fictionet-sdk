@@ -358,11 +358,11 @@ fn malformed_corpus(medium: Medium) -> Vec<Vec<u8>> {
 /// Arbitrary malformed frames arriving on both IP and Ethernet media never
 /// panic through `poll`, `poll_ingress_single`, `poll_egress`,
 /// `poll_maintenance`, `poll_at`, or `poll_delay`, including with active TCP,
-/// UDP, DHCPv4 (even with an invalid parameter request list), and DNS sockets.
+/// UDP and its pre-address receive path.
 #[test]
 fn malformed_frames_never_panic_on_ip_or_ethernet() {
-    use fictionet_net::socket::{dhcpv4, dns, udp};
-    use fictionet_net::wire::{DnsQueryType, EthernetAddress};
+    use fictionet_net::socket::udp;
+    use fictionet_net::wire::EthernetAddress;
 
     for medium in [Medium::Ip, Medium::Ethernet] {
         let rx: Shared = Rc::default();
@@ -403,23 +403,13 @@ fn malformed_frames_never_panic_on_ip_or_ethernet() {
         udp_sock.bind(5353).unwrap();
         let _udp_h = sockets.add(udp_sock);
 
-        let mut dhcp_sock = dhcpv4::Socket::new();
-        dhcp_sock.set_parameter_request_list(&[]);
-        let _dhcp_h = sockets.add(dhcp_sock);
-
-        let dns_tcp = tcp::Socket::new(
-            tcp::SocketBuffer::new(vec![0; 1024]),
-            tcp::SocketBuffer::new(vec![0; 1024]),
+        let mut bootstrap = udp::Socket::new(
+            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
+            udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 2048]),
         );
-        let dns_tcp_h = sockets.add(dns_tcp);
-        let mut dns_sock = dns::Socket::new(&[IpAddress::v4(10, 0, 0, 1)], vec![None, None]);
-        dns_sock
-            .set_tcp(dns_tcp_h, vec![0; 1024], vec![0; dns::TCP_SENDS_MIN])
-            .unwrap();
-        let _q = dns_sock
-            .start_query(iface.context(), "example.com", DnsQueryType::A)
-            .unwrap();
-        let _dns_h = sockets.add(dns_sock);
+        bootstrap.bind(68).unwrap();
+        let bootstrap = sockets.add(bootstrap);
+        sockets.permit_ipv4_bootstrap(bootstrap).unwrap();
 
         let mut ms = 1i64;
         for frame in malformed_corpus(medium) {

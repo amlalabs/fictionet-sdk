@@ -4,9 +4,6 @@
 //! to CLOSING with SND.UNA = ISS, the retransmission timer expires in
 //! CLOSING, and the peer then acknowledges everything (TIME-WAIT).
 //!
-//! With feature `trace` and `CLAUSE_TRACE_DIR` set, the host writes the run's
-//! trace for the clause checker (`cargo xtask clause-check --corpus DIR`).
-//!
 //! The crossed-SYN tests take an active OPEN through the same CLOSING row:
 //! our SYN is still unacknowledged and the crossed handshake's options are
 //! not settled (RFC 7323 2.2, 3.2).

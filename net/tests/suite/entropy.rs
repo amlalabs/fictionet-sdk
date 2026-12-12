@@ -1,14 +1,12 @@
 //! Security checks of the interface's secrets. Each consumer of
-//! randomness has a source of its own, so what one shows the link (DHCP's
-//! transaction ids and jitter, TCP's ephemeral ports) does not determine
-//! the key of TCP's ISNs, and debug output shows no key.
+//! randomness has a source of its own. TCP's ephemeral ports do not
+//! determine its ISNs, and debug output shows no key.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use std::collections::VecDeque;
 
 use fictionet_net::iface::{Config, Interface, SocketSet, SocketStorage};
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
-use fictionet_net::socket::dhcpv4::Socket as DhcpSocket;
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
 use fictionet_net::wire::{EthernetAddress, HardwareAddress, IpAddress, IpCidr, Ipv4Address};
@@ -68,24 +66,6 @@ impl Device for QueueDevice {
 }
 
 /// The DHCP payload of `frame` when it is an IPv4 UDP datagram to port 67.
-fn dhcp_payload(frame: &[u8]) -> Option<Vec<u8>> {
-    if frame.len() < 42 || frame[12..14] != [0x08, 0x00] {
-        return None;
-    }
-    let ip = &frame[14..];
-    let ihl = usize::from(ip[0] & 0x0f) * 4;
-    if ip[9] != 17 {
-        return None;
-    }
-    let udp = &ip[ihl..];
-    if u16::from_be_bytes([udp[2], udp[3]]) != 67 {
-        return None;
-    }
-    let ulen = usize::from(u16::from_be_bytes([udp[4], udp[5]]));
-    Some(udp[8..ulen].to_vec())
-}
-
-/// The ARP reply of `mac` at `ip` to the ARP request `request`.
 fn arp_reply(request: &[u8], mac: [u8; 6], ip: Ipv4Address) -> Vec<u8> {
     let mut f = vec![0u8; 42];
     f[0..6].copy_from_slice(&request[6..12]);
@@ -119,87 +99,6 @@ fn syn_sequence(frame: &[u8]) -> Option<u32> {
         return None;
     }
     Some(u32::from_be_bytes([tcp[4], tcp[5], tcp[6], tcp[7]]))
-}
-
-/// What an observer on the link sees of an interface built from `cfg`: the
-/// transaction id of each of its first four DHCPDISCOVERs and when it went,
-/// then the sequence number of the SYN it sends once it has an address.
-fn dhcp_then_syn(cfg: Config) -> (Vec<(i64, u32)>, u32) {
-    let mut device = QueueDevice {
-        rx: VecDeque::new(),
-        tx: VecDeque::new(),
-    };
-    let mut iface = Interface::new(cfg, &mut device, Instant::ZERO);
-    let mut storage: [SocketStorage<'_>; 2] = Default::default();
-    let mut sockets = SocketSet::new(&mut storage[..]);
-    let dhcp = sockets.add(DhcpSocket::new());
-    let mut now = Instant::ZERO;
-
-    let mut sends: Vec<(i64, u32)> = Vec::new();
-    for _ in 0..200 {
-        let _ = iface.poll(now, &mut device, &mut sockets);
-        for f in device.tx.drain(..) {
-            if let Some(p) = dhcp_payload(&f) {
-                let xid = u32::from_be_bytes([p[4], p[5], p[6], p[7]]);
-                sends.push((now.total_millis(), xid));
-            }
-        }
-        if sends.len() >= 4 {
-            break;
-        }
-        match iface.poll_at(now, &sockets) {
-            Some(at) if at > now => now = at,
-            _ => now += fictionet_net::time::Duration::from_millis(1),
-        }
-    }
-    assert!(sends.len() >= 4, "four DHCPDISCOVERs: {sends:?}");
-
-    let _ = sockets.remove(dhcp);
-    iface.update_ip_addrs(|a| {
-        a.push(IpCidr::new(IpAddress::Ipv4(CLIENT_IP), 24)).unwrap();
-    });
-    let rx = tcp::SocketBuffer::new(vec![0u8; 4096]);
-    let tx = tcp::SocketBuffer::new(vec![0u8; 4096]);
-    let handle = sockets.add(tcp::Socket::new(rx, tx));
-    now += fictionet_net::time::Duration::from_millis(5000);
-    sockets
-        .get_mut::<tcp::Socket<'_>>(handle)
-        .connect(iface.context(), (IpAddress::Ipv4(SERVER_IP), 80), 40000)
-        .unwrap();
-    for _ in 0..4 {
-        let _ = iface.poll(now, &mut device, &mut sockets);
-        let sent: Vec<Vec<u8>> = device.tx.drain(..).collect();
-        for f in &sent {
-            if f[12..14] == [0x08, 0x06] {
-                device.rx.push_back(arp_reply(f, SERVER_MAC, SERVER_IP));
-            }
-            if let Some(isn) = syn_sequence(f) {
-                return (sends, isn);
-            }
-        }
-    }
-    panic!("the SYN went")
-}
-
-/// The DHCP client broadcasts its transaction ids and, in when it
-/// retransmits, its jitter to the whole link. They come from the DHCP
-/// source alone, so they must not determine the key of TCP's ISNs (RFC
-/// 6528 section 3: F() is no more secure than its secret key). Two hosts
-/// with one DHCP source send the same DHCPDISCOVERs at the same times,
-/// and different ISNs when their keys differ, even in the key's last
-/// octet alone.
-#[test]
-fn dhcp_broadcasts_do_not_determine_the_isn_key() {
-    let key = [0x11; 32];
-    let mut last_octet = key;
-    last_octet[31] ^= 1;
-    let (sends_a, isn_a) = dhcp_then_syn(sources([0x5a; 32], key));
-    let (sends_b, isn_b) = dhcp_then_syn(sources([0x5a; 32], last_octet));
-    assert_eq!(sends_a, sends_b, "one DHCP source sends one way");
-    assert_ne!(
-        isn_a, isn_b,
-        "keys that differ in their last octet gave one ISN {isn_a:#010x}"
-    );
 }
 
 /// The source port and sequence number of the SYN an interface built from

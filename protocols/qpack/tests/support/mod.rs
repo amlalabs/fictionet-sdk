@@ -7,8 +7,6 @@
 //! QIF: one header list per paragraph, one `name<TAB>value` line per
 //! field, `#` lines comments.
 
-#![allow(dead_code)]
-
 pub mod encoder;
 
 use std::collections::BTreeMap;

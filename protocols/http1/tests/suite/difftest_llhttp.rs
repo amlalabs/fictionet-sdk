@@ -22,7 +22,6 @@ pub struct Case {
     pub title: &'static str,
     pub mode: &'static str,
     pub skip_body: bool,
-    #[allow(dead_code)]
     pub paused: bool,
     pub input: &'static [u8],
     pub messages: &'static [Message],
@@ -528,9 +527,10 @@ fn llhttp_cases_decide_as_llhttp_or_as_listed() {
         };
         if !ok {
             failures.push(format!(
-                "{} :: {}\n  listed {:?}\n  input  {:?}\n  llhttp {:?}\n  ours   {:?}",
+                "{} :: {}\n  llhttp paused {}\n  listed {:?}\n  input  {:?}\n  llhttp {:?}\n  ours   {:?}",
                 case.file,
                 case.title,
+                case.paused,
                 listed,
                 String::from_utf8_lossy(&with_host(case)),
                 theirs,

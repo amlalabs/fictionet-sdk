@@ -1402,12 +1402,12 @@ mod tests {
     /// reassembled). `MMS_R` is what the arena reassembles.
     #[test]
     fn a_device_mtu_past_what_the_arenas_take_is_refused() {
-        const R9: usize = reassembly_arena(9000);
+        const JUMBO_REASSEMBLY: usize = reassembly_arena(9000);
         const M9: usize = message_arena(9000);
         assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 3000));
-        assert_eq!((R9, M9), (40940, 18000));
+        assert_eq!((JUMBO_REASSEMBLY, M9), (40940, 18000));
         assert_eq!(arena_mtu(STANDARD_REASSEMBLY, STANDARD_MESSAGES), 1500);
-        assert_eq!(arena_mtu(R9, M9), 9000);
+        assert_eq!(arena_mtu(JUMBO_REASSEMBLY, M9), 9000);
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
             for mtu in [68, 576, 1500] {
                 let stack = configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(medium, mtu)
@@ -1416,8 +1416,8 @@ mod tests {
                 assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 1480);
             }
             for mtu in [68, 1500, 9000] {
-                let stack =
-                    configured::<R9, M9>(medium, mtu).expect("a device MTU the arenas take");
+                let stack = configured::<JUMBO_REASSEMBLY, M9>(medium, mtu)
+                    .expect("a device MTU the arenas take");
                 assert_eq!(stack.ip.reasm.data_max, 8984);
                 assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 8984);
             }
@@ -1428,7 +1428,10 @@ mod tests {
                 );
             }
             for mtu in [9001, 9005, 65535] {
-                assert!(configured::<R9, M9>(medium, mtu).is_none(), "{mtu}");
+                assert!(
+                    configured::<JUMBO_REASSEMBLY, M9>(medium, mtu).is_none(),
+                    "{mtu}"
+                );
             }
         }
     }

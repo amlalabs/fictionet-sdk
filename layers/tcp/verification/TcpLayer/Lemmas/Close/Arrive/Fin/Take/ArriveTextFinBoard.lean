@@ -82,7 +82,7 @@ or FIN-WAIT-2 row reaches `Conn::arrive_fin`, read from the translated code:
 * `finTail_fin`: with room and RCV.NXT plus one below the limit, that FIN
   tail is exactly `arrive_fin`'s row, which `TcpLayerTopCloseArriveFinStep`
   reads per state.
-* `arrive_text_fin_board` (N1): for a FIN segment (any URG, no SYN) on a row
+* `arrive_text_fin_board`: for a FIN segment (any URG, no SYN) on a row
   that has not taken the peer's FIN and keeps none, what `arrive_text` leaves
   against the row the same segment without its FIN (`finFree`) leaves: the
   FIN taken in order (held runs cleared), whole at the receive edge (an ACK
@@ -295,7 +295,7 @@ theorem fin_tail_cases (lwE : PoolProofs.Lawful eR eM) (c c0 Y : conn.Conn B E)
         fun k h hk => by rw [← hfinv]; exact hbefore k h hk,
         Or.inr ⟨by omega, mask, hrefresh, rfl⟩⟩
 
-/-- **N1: what `arrive_text` leaves on the board for a FIN segment** (URG
+/-- **What `arrive_text` leaves on the board for a FIN segment** (URG
 allowed, no SYN) on an ESTABLISHED, FIN-WAIT-1 or FIN-WAIT-2 row that has
 not taken the peer's FIN and keeps none: against `c0`, the row the same
 segment without its FIN leaves (`TcpLayerTopDataProcText`'s

@@ -9,7 +9,7 @@ import IpLayer.Lemmas.Reassemble.ReasmOldest
 /-! # IP layer proofs: V4 slot lookup
 
 This file: `SlotFor4Gathering`, `SlotFor4Post`, `slot_for_opened`, `v4_slot_for_spec`. When every
-slot is in use, `v4.slot_for` gives up the slot `oldest` names and opens the new datagram's there (#438). -/
+slot is in use, `v4.slot_for` gives up the slot `oldest` names and opens the new datagram's there. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerSend IpLayerReassemble

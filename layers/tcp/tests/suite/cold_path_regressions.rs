@@ -2550,7 +2550,7 @@ fn reg_paws_invalidates_ts_recent_after_24_days() {
 }
 
 /// Segments dropped by the ACK checks:
-/// - Rule R3 updates `ts_recent` on in-window non-RST segment even before SYN/ACK checks;
+/// - RFC 7323 rule R3 updates `ts_recent` on in-window non-RST segment even before SYN/ACK checks;
 /// - CWR on a bad-ACK segment must NOT clear `ecn.ece_owed`;
 /// - Check 5 bad-ACK must owe an unthrottled ACK even when challenge-ACK limit is 0.
 #[test]
@@ -7445,7 +7445,7 @@ fn karn_partial_ack_then_ack_of_timed(
     );
     assert!(n > 20);
 
-    // New data N1 during recovery, sent once at 140: the timed segment.
+    // New data during recovery, sent once at 140: the timed segment.
     let max_before = a.rows[0].incarnation.send.max;
     let _ = crate::common::row_send(&mut a, 0, &vec![b'n'; mss]).expect("send N1");
     let _ = crate::common::pull(&mut a, &mut buf, 140).expect("N1 goes during recovery");
@@ -7464,7 +7464,7 @@ fn karn_partial_ack_then_ack_of_timed(
     assert_eq!(a.rows[0].incarnation.congestion.recovery, Recovery::Fast);
     let resend = format!("{:?}", a.rows[0].incarnation.resend);
 
-    // A2 acknowledges H1, the rest and N1, each sent once: the full ACK.
+    // A2 acknowledges H1, the rest and the new segment, each sent once: the full ACK.
     let before = a.rows[0].incarnation.rtt.smoothed_rtt();
     let a2 = ack_of(&a, n1_end);
     let _ = a.take(&peer_net, &a2, Syns::Taken, 300);

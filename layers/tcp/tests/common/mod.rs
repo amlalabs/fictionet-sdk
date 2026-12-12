@@ -2,7 +2,7 @@
 //! two hosts A (port 10000) and B (port 80) joined by hand, segment
 //! rewriting (ACK number, flags, text) with the checksum fixed, and
 //! snapshots of one row's fields for before/after comparisons.
-#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::Rows;
 use fictionet_interface_streams::tcp::{
@@ -358,9 +358,6 @@ pub struct Snap {
     pub owes: bool,
     pub now: u64,
     pub early_len: usize,
-    pub early_dropped: u64,
-    pub recv_len: usize,
-    pub recv_start: usize,
     pub send_len: usize,
     pub sacked_len: usize,
     pub rto: u128,
@@ -378,9 +375,6 @@ pub fn snap_row(c: &Conn<Vec<u8>, Vec<Run>>) -> Snap {
         owes: c.owes,
         now: c.now,
         early_len: c.early.len,
-        early_dropped: c.early.dropped,
-        recv_len: c.recv_buffer.len,
-        recv_start: c.recv_buffer.start,
         send_len: c.send_buffer.len,
         sacked_len: c.sacked.len,
         rto: c.incarnation.rtt.rto(),

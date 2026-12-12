@@ -8,7 +8,7 @@ public import StructuredFields
 /-! draft-hardt-oauth-aauth-protocol-11 §§7.4, 7.9, 7.9.1, 11.7, 11.9.2, 13
 and 14: consent presentation, re-authorization and the refresh margin,
 capabilities, the problem-details body, the security considerations that
-bind a party, and directed identifiers (audit finding U17). Each rule is a
+bind a party, and directed identifiers. Each rule is a
 predicate over what a party shows, sends or keeps. -/
 
 namespace AAuth.Obligations

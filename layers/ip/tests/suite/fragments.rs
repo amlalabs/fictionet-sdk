@@ -1043,8 +1043,8 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
 }
 
 /// With every slot in use, a new datagram takes the slot of the incomplete
-/// datagram whose first fragment came earliest, the lowest slot on a tie
-/// (#438); the others are kept and still complete.
+/// datagram whose first fragment came earliest, using the lowest slot on a tie.
+/// The other datagrams are kept and can still complete.
 #[test]
 fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
     let mut l = ip();

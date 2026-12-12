@@ -1,4 +1,4 @@
 #![allow(missing_docs)]
 
-mod drive;
+pub mod drive;
 mod suite;

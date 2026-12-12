@@ -16,11 +16,8 @@
 #[macro_use]
 extern crate std;
 
-/// The driver the tests of every protocol share: it feeds a parser its input
-/// whole and cut at every position, and writes an emitter into rooms of
-/// several sizes.
 #[cfg(test)]
 #[path = "../../../base/codec/tests/drive/mod.rs"]
-mod drive;
+pub mod drive;
 
 pub mod asn1;

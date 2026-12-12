@@ -950,7 +950,7 @@ inductive PawsVerdict where
   | rejectSendAck
   /-- R2: outside the window; normal TCP rejection (`ActionOk`). -/
   | outsideWindow
-  /-- R4/R5: accept, in sequence or queued out of sequence. -/
+  /-- RFC 7323 R4/R5: accept, in sequence or queued out of sequence. -/
   | accept
   /-- RFC 7323 §3.2: "If a non-<RST> segment is received without a TSopt, a
   TCP SHOULD silently drop the segment" (`missingTs`). -/

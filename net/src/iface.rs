@@ -71,19 +71,19 @@
 pub(crate) mod types;
 
 use fictionet_core::Address;
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-use fictionet_core::Stream;
 use fictionet_core::layer::{Arrival, Layer, PairRefusal, Pulled, Routed, Rows, Takes};
 use fictionet_interface_datagrams::{SendRefusal, TooBig, too_big_of};
 use fictionet_interface_datagrams_with_ports::FromUdp;
+
 use fictionet_layer_link::Medium as LinkMedium;
+/// Why a UDP socket could not acquire the interface's IPv4 address.
+pub use fictionet_layer_udp::BootstrapRefusal;
 use fictionet_layer_udp::{
-    Addresses as UdpAddresses, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
+    Addresses as UdpAddresses, Bootstrap, Memory as UdpMemory, Meta, Socket as UdpRow, Udp,
 };
 use fictionet_stack::facade::{
     ScanBounds, SlotBounds, UdpLayout, aux_gen_set, clamp_micros, effective_micros, has_aux_flag,
-    micros_to_ms, ms_to_micros, needs_config_sync, poll_at_micros, poll_delay_micros,
-    select_transport_wake,
+    micros_to_ms, needs_config_sync, poll_at_micros, poll_delay_micros, select_transport_wake,
 };
 use fictionet_stack::{IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
 
@@ -95,8 +95,6 @@ pub use fictionet_stack::{
 };
 
 use crate::phy::{Device, Medium, RxToken, TxToken};
-#[cfg(feature = "socket-dns")]
-use crate::socket::dns::DnsRuntime;
 use crate::socket::{AnySocket, Socket, SocketRef};
 use crate::storage::ManagedSlice;
 use crate::time::{Duration, Instant};
@@ -118,13 +116,6 @@ pub use types::{
 #[inline]
 const fn instant_to_ms(timestamp: Instant) -> u64 {
     micros_to_ms(timestamp.total_micros())
-}
-
-/// Converts a millisecond timestamp from the stack into an `Instant` via
-/// [`fictionet_stack::facade::ms_to_micros`].
-#[inline]
-const fn ms_to_instant(ms: u64) -> Instant {
-    Instant::from_micros_const(ms_to_micros(ms))
 }
 
 /// A network interface backed by a configured [`fictionet_stack::Stack`].
@@ -195,10 +186,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 cookie_key: config.cookie_key.map(CookieKey::into_key),
                 ports: config.ports.into_stream(),
                 due: false,
-                #[cfg(feature = "socket-dns")]
-                dns_stream: config.dns.into_stream(),
-                #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-                dhcp_stream: config.dhcp.into_stream(),
             },
             hardware: config.hardware_addr,
             stack,
@@ -220,12 +207,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// as for an ARP packet from it): a DHCP server's reply to the address
     /// it gives a client that cannot answer ARP for it yet (RFC 2131
     /// section 4.1).
-    #[cfg(feature = "socket-dhcpv4")]
-    pub(crate) fn learn_neighbour4(
-        &mut self,
-        address: Ipv4Address,
-        link: crate::wire::EthernetAddress,
-    ) {
+    pub fn learn_neighbour4(&mut self, address: Ipv4Address, link: crate::wire::EthernetAddress) {
         self.stack.learn_neighbour4(address.to_bits(), link.0);
     }
 
@@ -450,13 +432,13 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
     }
 
-    /// Synchronizes interface-owned parameters into `sockets` on the auxiliary
-    /// path (masking out [`AUX_GEN_BIT`]).
+    /// Synchronizes the set and checks whether a binding is acquiring IPv4.
     #[inline]
-    fn prepare_sockets_aux(&self, sockets: &mut SocketSet<'_>) {
+    fn prepare_sockets_bootstrap(&self, sockets: &mut SocketSet<'_>) -> bool {
         if needs_config_sync(sockets.config_gen, self.stack.config_gen()) {
             self.sync_sockets_slow(sockets);
         }
+        sockets.refresh_ipv4_bootstrap()
     }
 
     #[cold]
@@ -473,7 +455,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         if !sockets.tcp.keyed() {
             sockets.tcp.key(self.inner.tcp_key, self.inner.cookie_key);
         }
-        sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_aux());
+        sockets.config_gen = aux_gen_set(self.stack.config_gen(), sockets.has_ipv4_bootstrap());
         sockets.link_resolved_cold();
     }
 
@@ -488,22 +470,29 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         self.stack.poll_maintenance_now();
     }
 
-    /// Fast single-packet ingress when no auxiliary sockets are registered.
+    /// Delivers one frame and settles the host work it triggers.
     #[inline]
-    fn socket_ingress_direct<D: Device + ?Sized>(
+    fn socket_ingress<D: Device + ?Sized, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollIngressSingleResult {
+        let acquiring = ACQUIRING && self.prepare_sockets_bootstrap(sockets);
         let Some((rx, _)) = device.receive(timestamp) else {
             return PollIngressSingleResult::None;
         };
         let udp_before = sockets.udp_rx_total();
         sockets.arrived_changed = false;
         let stack = &mut self.stack;
-        let mut direct = DirectSockets(sockets);
-        rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
+        if ACQUIRING {
+            stack.set_acquiring4(acquiring);
+            rx.consume(|frame| stack.deliver_frame(sockets, frame));
+            stack.set_acquiring4(false);
+        } else {
+            let mut direct = DirectSockets(sockets);
+            rx.consume(|frame| stack.deliver_frame(&mut direct, frame));
+        }
         if self.stack.sync6() {
             self.sync_sockets_slow(sockets);
         }
@@ -517,44 +506,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
     }
 
-    /// Out-of-line single-packet ingress path when at least one `DHCPv4` or
-    /// DNS socket is present in `sockets`.
     #[cold]
     #[inline(never)]
-    fn poll_ingress_single_with_aux<D: Device + ?Sized>(
+    fn acquisition_ingress<D: Device + ?Sized>(
         &mut self,
+        timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollIngressSingleResult {
-        let timestamp = self.inner.now;
-        self.prepare_sockets_aux(sockets);
-        let Some((rx, _)) = device.receive(timestamp) else {
-            return PollIngressSingleResult::None;
-        };
-        let udp_before = sockets.udp_rx_total();
-        sockets.arrived_changed = false;
-        let stack = &mut self.stack;
-        rx.consume(|frame| stack.deliver_frame(sockets, frame));
-        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-        {
-            sockets.arrived_changed |= sockets.aux_replies(
-                timestamp,
-                self.hardware,
-                &mut self.inner.dhcp_stream,
-                self.stack.last_now(),
-            );
-        }
-        if self.stack.sync6() {
-            self.sync_sockets_slow(sockets);
-        }
-        let changed = sockets.arrived_changed
-            | sockets.finish_poll(self.stack.last_now())
-            | (sockets.udp_rx_total() != udp_before);
-        if changed {
-            PollIngressSingleResult::SocketStateChanged
-        } else {
-            PollIngressSingleResult::PacketProcessed
-        }
+        self.socket_ingress::<D, true>(timestamp, device, sockets)
     }
 
     /// Processes at most one incoming packet queued in `device`.
@@ -570,12 +530,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         }
         self.stack.poll_maintenance_now();
         if sockets.config_gen != self.stack.config_gen() {
-            if sockets.has_aux() {
-                return self.poll_ingress_single_with_aux(device, sockets);
+            if sockets.has_ipv4_bootstrap() {
+                return self.acquisition_ingress(eff_ts, device, sockets);
             }
             self.sync_sockets_slow(sockets);
         }
-        self.socket_ingress_direct(eff_ts, device, sockets)
+        self.socket_ingress::<D, false>(eff_ts, device, sockets)
     }
 
     /// Emits any frames owed by the link layer (ARP / Neighbor Discovery).
@@ -636,7 +596,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         D: Device + ?Sized,
         const IS_IP: bool,
         const REV: bool,
-        const AUX: bool,
+        const ACQUIRING: bool,
     >(
         &mut self,
         timestamp: Instant,
@@ -657,12 +617,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             .as_mut()
             .get_mut(sockets.bounds.udp_start..sockets.bounds.udp_end)
             .unwrap_or(&mut []);
-        let mut udp = sockets.udp.make_tx_view::<REV, AUX>(
-            slice,
-            sockets.kept.as_mut_slice(),
-            &sockets.udp_addresses,
-            start_at,
-        );
+        let mut udp =
+            sockets
+                .udp
+                .make_tx_view::<REV, ACQUIRING>(slice, &sockets.udp_addresses, start_at);
         let mut sent = false;
         if IS_IP {
             loop {
@@ -690,7 +648,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && (!AUX || udp.rows.1.is_empty())
                             && matches!(
                                 udp.rows.0.first(),
                                 Some(SocketStorage {
@@ -735,7 +692,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                             self.stack.emit_udp_eth(&mut udp, &plan, buf);
                         });
                         sent = true;
-                        if udp.rows.0.len() == 1 && (!AUX || udp.rows.1.is_empty()) {
+                        if udp.rows.0.len() == 1 {
                             udp.turn = 0;
                             if matches!(
                                 udp.rows.0.first(),
@@ -776,12 +733,10 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             .as_mut()
             .get_mut(sockets.bounds.udp_start..sockets.bounds.udp_end)
             .unwrap_or(&mut []);
-        let mut udp = sockets.udp.make_tx_view::<REV, true>(
-            slice,
-            sockets.kept.as_mut_slice(),
-            &sockets.udp_addresses,
-            start_at,
-        );
+        let mut udp =
+            sockets
+                .udp
+                .make_tx_view::<REV, true>(slice, &sockets.udp_addresses, start_at);
         if IS_IP {
             loop {
                 match self.stack.prepare_udp_ip(&mut udp) {
@@ -799,7 +754,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && udp.rows.1.is_empty()
                             && matches!(
                                 udp.rows.0.first(),
                                 Some(SocketStorage {
@@ -837,7 +791,6 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                         });
                         sent = true;
                         if udp.rows.0.len() == 1
-                            && udp.rows.1.is_empty()
                             && matches!(
                                 udp.rows.0.first(),
                                 Some(SocketStorage {
@@ -858,26 +811,26 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// Emits queued outbound UDP datagrams in a dedicated right-associated
     /// loop so UDP TX stays fused without bloating TCP's `Interface::poll`.
     #[inline(never)]
-    fn drain_udp_tx_fwd<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
+    fn drain_udp_tx_fwd<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
-        self.drain_udp_tx_body::<D, IS_IP, false, AUX>(timestamp, device, sockets, start_at)
+        self.drain_udp_tx_body::<D, IS_IP, false, ACQUIRING>(timestamp, device, sockets, start_at)
     }
 
     #[cold]
     #[inline(never)]
-    fn drain_udp_tx_rev<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
+    fn drain_udp_tx_rev<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
         start_at: usize,
     ) -> bool {
-        self.drain_udp_tx_body::<D, IS_IP, true, AUX>(timestamp, device, sockets, start_at)
+        self.drain_udp_tx_body::<D, IS_IP, true, ACQUIRING>(timestamp, device, sockets, start_at)
     }
 
     /// UDP's turn ahead of TCP's, after the device ran out of tokens while
@@ -885,21 +838,21 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// go first this time, and TCP's turn follows with the tokens left.
     #[cold]
     #[inline(never)]
-    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
+    fn udp_turn_first<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> bool {
         sockets.udp_first = false;
-        if !sockets.udp_waiting::<AUX>() {
+        if !sockets.udp_waiting() {
             return false;
         }
         let turn = sockets.udp.turn;
         if udp_reverse(&sockets.bounds) {
-            self.drain_udp_tx_rev::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
+            self.drain_udp_tx_rev::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, turn)
         } else {
-            self.drain_udp_tx_fwd::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
+            self.drain_udp_tx_fwd::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, turn)
         }
     }
 
@@ -929,7 +882,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         reason = "right-associated TX loop stays in one body so LLVM fuses layers without Pending spills"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn egress_loop<D: Device + ?Sized, const IS_IP: bool, const AUX: bool>(
+    fn egress_loop<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
         &mut self,
         timestamp: Instant,
         device: &mut D,
@@ -961,15 +914,9 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                     continue;
                 }
             }
-            // The DHCPv4 and DNS sockets take what their UDP sockets
-            // received and queue what they send on them, before UDP sends.
-            #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-            if AUX && sockets.has_aux() {
-                changed |= self.serve_aux(timestamp, sockets);
-            }
             let udp_went_first = sockets.udp_first;
             if udp_went_first {
-                changed |= self.udp_turn_first::<D, IS_IP, AUX>(timestamp, device, sockets);
+                changed |= self.udp_turn_first::<D, IS_IP, ACQUIRING>(timestamp, device, sockets);
             }
             let now = self.stack.last_now();
             sockets.tcp.now = now;
@@ -1040,15 +987,15 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                 }
                 sockets.tcp.egress_done(tcp_sent);
             }
-            if sockets.udp_waiting::<AUX>() {
+            if sockets.udp_waiting() {
                 // The round goes on from the turn the last egress left,
                 // so a socket that always has a datagram holds up no
                 // other socket's when the device takes few frames.
                 let turn = sockets.udp.turn;
                 let sent = if udp_reverse(&sockets.bounds) {
-                    self.drain_udp_tx_rev::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
+                    self.drain_udp_tx_rev::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, turn)
                 } else {
-                    self.drain_udp_tx_fwd::<D, IS_IP, AUX>(timestamp, device, sockets, turn)
+                    self.drain_udp_tx_fwd::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, turn)
                 };
                 if sent {
                     changed = true;
@@ -1062,53 +1009,34 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
         changed
     }
 
-    /// Runs the `DHCPv4` and DNS sockets on their UDP sockets: each takes
-    /// what its UDP socket received and queues what it sends there, for UDP
-    /// to send as any other datagram.
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    #[cfg_attr(
-        not(feature = "socket-dhcpv4"),
-        expect(
-            unused_variables,
-            reason = "only the DHCPv4 sockets read the poll's instant"
-        )
-    )]
-    #[cold]
-    #[inline(never)]
-    fn serve_aux(&mut self, timestamp: Instant, sockets: &mut SocketSet<'_>) -> bool {
-        let mut changed = false;
-        #[cfg(feature = "socket-dns")]
-        if sockets.dns_count > 0 {
-            changed |= sockets.drive_dns(&mut self.inner, self.stack.last_now());
-        }
-        #[cfg(feature = "socket-dhcpv4")]
-        if sockets.dhcp_count > 0 {
-            changed |= sockets.serve_dhcp(
-                &mut self.stack,
-                timestamp,
-                self.hardware,
-                &mut self.inner.dhcp_stream,
-            );
-        }
-        changed
-    }
-
-    /// Out-of-line `poll_egress` path when `DHCPv4` or DNS sockets are present.
-    #[cold]
-    #[inline(never)]
-    fn poll_egress_with_aux<D: Device + ?Sized>(
+    /// Sends frames after the clock and configuration are ready.
+    #[inline]
+    fn ready_egress<D: Device + ?Sized, const ACQUIRING: bool>(
         &mut self,
+        timestamp: Instant,
         device: &mut D,
         sockets: &mut SocketSet<'_>,
     ) -> PollResult {
-        let timestamp = self.inner.now;
-        self.prepare_sockets_aux(sockets);
+        if ACQUIRING {
+            let _ = self.prepare_sockets_bootstrap(sockets);
+        }
         let changed = if self.stack.is_ip_medium() {
-            self.egress_loop::<D, true, true>(timestamp, device, sockets, false)
+            self.egress_loop::<D, true, ACQUIRING>(timestamp, device, sockets, false)
         } else {
-            self.egress_loop::<D, false, true>(timestamp, device, sockets, false)
+            self.egress_loop::<D, false, ACQUIRING>(timestamp, device, sockets, false)
         } | sockets.finish_egress_poll();
         poll_result_of(changed)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn acquisition_egress<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> PollResult {
+        self.ready_egress::<D, true>(timestamp, device, sockets)
     }
 
     /// Pulls upward notices and transmits frames owed by the interface and
@@ -1124,51 +1052,12 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             self.routes_due();
         }
         if sockets.config_gen != self.stack.config_gen() {
-            if sockets.has_aux() {
-                return self.poll_egress_with_aux(device, sockets);
+            if sockets.has_ipv4_bootstrap() {
+                return self.acquisition_egress(eff_ts, device, sockets);
             }
             self.sync_sockets_slow(sockets);
         }
-        let changed = if self.stack.is_ip_medium() {
-            self.egress_loop::<D, true, false>(eff_ts, device, sockets, false)
-        } else {
-            self.egress_loop::<D, false, false>(eff_ts, device, sockets, false)
-        } | sockets.finish_egress_poll();
-        poll_result_of(changed)
-    }
-
-    /// Out-of-line `poll` path when at least one `DHCPv4` or DNS socket is
-    /// registered in `sockets`.
-    #[cold]
-    #[inline(never)]
-    fn poll_with_aux<D: Device + ?Sized>(
-        &mut self,
-        device: &mut D,
-        sockets: &mut SocketSet<'_>,
-    ) -> PollResult {
-        let timestamp = self.inner.now;
-        self.prepare_sockets_aux(sockets);
-        let mut received = false;
-        while let Some((rx, _)) = device.receive(timestamp) {
-            let stack = &mut self.stack;
-            rx.consume(|frame| stack.deliver_frame(sockets, frame));
-            received = true;
-        }
-        #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-        if received && sockets.has_aux() {
-            received |= sockets.aux_replies(
-                timestamp,
-                self.hardware,
-                &mut self.inner.dhcp_stream,
-                self.stack.last_now(),
-            );
-        }
-        let changed = if self.stack.is_ip_medium() {
-            self.egress_loop::<D, true, true>(timestamp, device, sockets, received)
-        } else {
-            self.egress_loop::<D, false, true>(timestamp, device, sockets, received)
-        } | sockets.finish_egress_poll();
-        poll_result_of(changed)
+        self.ready_egress::<D, false>(eff_ts, device, sockets)
     }
 
     /// The poll's work before its frames (`Context::due`): applies changed
@@ -1196,25 +1085,81 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             self.routes_due();
         }
         if sockets.config_gen != self.stack.config_gen() {
-            if sockets.has_aux() {
-                return self.poll_with_aux(device, sockets);
+            if sockets.has_ipv4_bootstrap() {
+                return self.acquisition_poll(eff_ts, device, sockets);
             }
             self.sync_sockets_slow(sockets);
         }
+        let received = self.receive_frames::<D, IS_IP, false>(eff_ts, device, sockets);
+        self.finish_frame_cycle::<D, IS_IP, false>(eff_ts, device, sockets, received)
+    }
+
+    /// Receives before egress while an IPv4 acquisition is active.
+    #[cold]
+    #[inline(never)]
+    fn acquisition_poll<D: Device + ?Sized>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> PollResult {
+        let active = self.prepare_sockets_bootstrap(sockets);
+        self.stack.set_acquiring4(active);
+        let received = self.receive_frames::<D, false, true>(timestamp, device, sockets);
+        self.stack.set_acquiring4(false);
+        if self.stack.is_ip_medium() {
+            self.finish_frame_cycle::<D, true, true>(timestamp, device, sockets, received)
+        } else {
+            self.finish_frame_cycle::<D, false, true>(timestamp, device, sockets, received)
+        }
+    }
+
+    /// Drains the device's ingress queue after the interface clock advances.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps ingress and egress in the medium-specialized poll body"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn receive_frames<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+    ) -> bool {
         let mut received = false;
-        while let Some((rx, _)) = device.receive(eff_ts) {
+        while let Some((rx, _)) = device.receive(timestamp) {
             let stack = &mut self.stack;
-            let mut direct = DirectSockets(sockets);
-            rx.consume(|frame| {
-                if IS_IP {
-                    stack.deliver_frame_ip(&mut direct, frame);
-                } else {
-                    stack.deliver_frame_eth(&mut direct, frame);
-                }
-            });
+            if ACQUIRING {
+                rx.consume(|frame| stack.deliver_frame(sockets, frame));
+            } else {
+                let mut direct = DirectSockets(sockets);
+                rx.consume(|frame| {
+                    if IS_IP {
+                        stack.deliver_frame_ip(&mut direct, frame);
+                    } else {
+                        stack.deliver_frame_eth(&mut direct, frame);
+                    }
+                });
+            }
             received = true;
         }
-        let changed = self.egress_loop::<D, IS_IP, false>(eff_ts, device, sockets, received)
+        received
+    }
+
+    /// Sends everything queued and collects transport changes.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps egress and socket settlement fused in each medium's poll"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn finish_frame_cycle<D: Device + ?Sized, const IS_IP: bool, const ACQUIRING: bool>(
+        &mut self,
+        timestamp: Instant,
+        device: &mut D,
+        sockets: &mut SocketSet<'_>,
+        received: bool,
+    ) -> PollResult {
+        let changed = self.egress_loop::<D, IS_IP, ACQUIRING>(timestamp, device, sockets, received)
             | sockets.finish_egress_poll();
         poll_result_of(changed)
     }
@@ -1256,11 +1201,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             sockets.wake()
         };
         let next_ms = self.stack.next_poll_ms(raw_ms, wake);
-        let mut wake = poll_at_micros(base.total_micros(), next_ms).map(Instant::from_micros_const);
-        if sockets.has_aux() {
-            wake = sockets.aux_poll_at(base, wake);
-        }
-        wake
+        poll_at_micros(base.total_micros(), next_ms).map(Instant::from_micros_const)
     }
 
     /// How long until the interface next needs a poll, `None` for never.
@@ -1284,167 +1225,18 @@ const fn poll_result_of(changed: bool) -> PollResult {
 /// A UDP row of the set.
 type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
 
-/// What a UDP socket the set keeps for itself serves.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(
-    not(any(feature = "socket-dhcpv4", feature = "socket-dns")),
-    expect(dead_code, reason = "with no DHCPv4 or DNS sockets the set keeps none")
-)]
-pub(crate) enum Service {
-    /// Nothing: the socket is closed and may be taken again.
-    Free,
-    /// The DNS resolver's queries.
-    #[cfg(feature = "socket-dns")]
-    Dns,
-    /// The `DHCPv4` socket in this slot of the set.
-    #[cfg(feature = "socket-dhcpv4")]
-    Dhcp(usize),
-}
+/// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice.
+pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool>(&'b mut [SocketStorage<'a>]);
 
-/// An ordinary UDP socket the set keeps for one of its `DHCPv4` or DNS
-/// sockets, which smoltcp's API gives no UDP socket of their own. It is a
-/// row of the same UDP table as the caller's sockets, after them.
-#[cfg_attr(
-    not(any(feature = "socket-dhcpv4", feature = "socket-dns")),
-    expect(dead_code, reason = "with no DHCPv4 or DNS sockets the set keeps none")
-)]
-pub(crate) struct ServiceSocket<'a> {
-    /// The socket.
-    pub(crate) socket: crate::socket::udp::Socket<'a>,
-    /// What it serves.
-    pub(crate) service: Service,
-}
-
-/// The UDP sockets a set keeps for its `DHCPv4` and DNS sockets.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-pub(crate) type ServiceSockets<'a> = alloc::vec::Vec<ServiceSocket<'a>>;
-/// With no `DHCPv4` or DNS sockets a set keeps none.
-#[cfg(not(any(feature = "socket-dhcpv4", feature = "socket-dns")))]
-pub(crate) type ServiceSockets<'a> = [ServiceSocket<'a>; 0];
-
-/// The queues of the UDP socket a `DHCPv4` socket goes on: room for one
-/// message out, the latest of its exchange (RFC 2131 section 4.1: a client
-/// retransmits it, and a newer one replaces it), and for four replies of
-/// the longest the client takes.
-#[cfg(feature = "socket-dhcpv4")]
-const DHCP_SOCKET: Queues = Queues {
-    rx_entries: 4,
-    rx_octets: 4 * crate::socket::dhcpv4::MAX_PACKET_SIZE,
-    tx_entries: 1,
-    tx_octets: crate::socket::dhcpv4::MAX_OUTGOING_SIZE,
-};
-
-/// How large a kept UDP socket's queues are: entries and octets of each.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-#[derive(Clone, Copy)]
-pub(crate) struct Queues {
-    /// Datagrams the receive queue holds.
-    pub(crate) rx_entries: usize,
-    /// Octets the receive queue holds.
-    pub(crate) rx_octets: usize,
-    /// Datagrams the send queue holds.
-    pub(crate) tx_entries: usize,
-    /// Octets the send queue holds.
-    pub(crate) tx_octets: usize,
-}
-
-/// Whether `kept` has the exact queue sizes `queues`.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-fn has_queues(kept: &ServiceSocket<'_>, queues: Queues) -> bool {
-    (kept.socket.packet_recv_capacity() == queues.rx_entries)
-        & (kept.socket.payload_recv_capacity() == queues.rx_octets)
-        & (kept.socket.packet_send_capacity() == queues.tx_entries)
-        & (kept.socket.payload_send_capacity() == queues.tx_octets)
-}
-
-/// Pre-allocates free UDP service sockets with `queues` until `kept` holds at
-/// least `count` sockets of those sizes. Called only when sockets are added
-/// to a [`SocketSet`], so polling never allocates.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-pub(crate) fn reserve_kept(kept: &mut ServiceSockets<'_>, count: usize, queues: Queues) {
-    use crate::socket::udp::{PacketBuffer, Socket as UdpSocket};
-    let have = kept.iter().filter(|k| has_queues(k, queues)).count();
-    let missing = count.saturating_sub(have);
-    if missing == 0 {
-        return;
-    }
-    kept.reserve(missing);
-    for _ in 0..missing {
-        let socket = UdpSocket::new(
-            PacketBuffer::new(
-                alloc::vec![Meta::EMPTY; queues.rx_entries],
-                alloc::vec![0u8; queues.rx_octets],
-            ),
-            PacketBuffer::new(
-                alloc::vec![Meta::EMPTY; queues.tx_entries],
-                alloc::vec![0u8; queues.tx_octets],
-            ),
-        );
-        kept.push(ServiceSocket {
-            socket,
-            service: Service::Free,
-        });
-    }
-}
-
-/// Binds a pre-allocated free UDP socket from `kept` to `endpoint` for
-/// `service`. Answers its place, or `None` when no free slot fits or the bind
-/// is refused (port zero). Never allocates.
-#[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-pub(crate) fn open_kept<'a>(
-    kept: &mut ServiceSockets<'a>,
-    service: Service,
-    endpoint: crate::wire::IpListenEndpoint,
-    queues: Queues,
-) -> Option<usize> {
-    let exact = |k: &ServiceSocket<'a>| (k.service == Service::Free) & has_queues(k, queues);
-    let fits = |k: &ServiceSocket<'a>| {
-        (k.service == Service::Free)
-            & (k.socket.packet_recv_capacity() >= queues.rx_entries)
-            & (k.socket.payload_recv_capacity() >= queues.rx_octets)
-            & (k.socket.packet_send_capacity() >= queues.tx_entries)
-            & (k.socket.payload_send_capacity() >= queues.tx_octets)
-    };
-    let at = kept
-        .iter()
-        .position(exact)
-        .or_else(|| kept.iter().position(fits))?;
-    let slot = kept.get_mut(at)?;
-    if slot.socket.bind(endpoint).is_err() {
-        return None;
-    }
-    slot.service = service;
-    Some(at)
-}
-
-/// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice,
-/// then, with `AUX`, the UDP sockets the set keeps ([`ServiceSocket`]).
-/// A set keeps them only for its `DHCPv4` and DNS sockets: the paths that
-/// run with none of those (`!SocketSet::has_aux`) take the view without.
-pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool, const AUX: bool>(
-    &'b mut [SocketStorage<'a>],
-    &'b mut [ServiceSocket<'a>],
-);
-
-impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV, AUX> {
+impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
     #[inline]
     fn count(&self) -> usize {
-        if AUX {
-            self.0.len().saturating_add(self.1.len())
-        } else {
-            self.0.len()
-        }
+        self.0.len()
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         let slots = self.0.len();
         if at >= slots {
-            if AUX {
-                return self
-                    .1
-                    .get(at.saturating_sub(slots))
-                    .map(|kept| &kept.socket.row);
-            }
             return None;
         }
         let idx = if REV {
@@ -1463,12 +1255,6 @@ impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
         let slots = self.0.len();
         if at >= slots {
-            if AUX {
-                return self
-                    .1
-                    .get_mut(at.saturating_sub(slots))
-                    .map(|kept| &mut kept.socket.row);
-            }
             return None;
         }
         let idx = if REV {
@@ -1485,32 +1271,18 @@ impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_
     }
 }
 
-/// Read-only view of the UDP sockets inside a [`SocketSet`]'s storage
-/// slice, then, with `AUX`, the UDP sockets the set keeps.
-pub(crate) struct UdpRowsRef<'b, 'a, const REV: bool, const AUX: bool>(
-    &'b [SocketStorage<'a>],
-    &'b [ServiceSocket<'a>],
-);
+/// Read-only view of the UDP sockets inside a [`SocketSet`]'s storage slice.
+pub(crate) struct UdpRowsRef<'b, 'a, const REV: bool>(&'b [SocketStorage<'a>]);
 
-impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV, AUX> {
+impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_, 'a, REV> {
     #[inline]
     fn count(&self) -> usize {
-        if AUX {
-            self.0.len().saturating_add(self.1.len())
-        } else {
-            self.0.len()
-        }
+        self.0.len()
     }
     #[inline]
     fn row(&self, at: usize) -> Option<&UdpQueues<'a>> {
         let slots = self.0.len();
         if at >= slots {
-            if AUX {
-                return self
-                    .1
-                    .get(at.saturating_sub(slots))
-                    .map(|kept| &kept.socket.row);
-            }
             return None;
         }
         let idx = if REV {
@@ -1532,40 +1304,39 @@ impl<'a, const REV: bool, const AUX: bool> Rows<UdpQueues<'a>> for UdpRowsRef<'_
 }
 
 /// Mutable UDP memory view borrowing the set's storage slice.
-pub(crate) struct UdpView<'b, 'a, const REV: bool, const AUX: bool>(
+pub(crate) struct UdpView<'b, 'a, const REV: bool, const ACQUIRING: bool>(
     core::marker::PhantomData<&'b mut &'a ()>,
 );
 
-impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpView<'b, 'a, REV, AUX> {
+impl<'b, 'a, const REV: bool, const ACQUIRING: bool> UdpMemory for UdpView<'b, 'a, REV, ACQUIRING> {
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsMut<'b, 'a, REV, AUX>;
+    type Rows = UdpRowsMut<'b, 'a, REV>;
     type Addresses = &'b UdpAddresses;
-    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
+    const BOOTSTRAP: Bootstrap = bootstrap_of(ACQUIRING);
 }
 
 /// Read-only UDP memory view for `&self` wake queries.
-pub(crate) struct UdpRefView<'b, 'a, const REV: bool, const AUX: bool>(
+pub(crate) struct UdpRefView<'b, 'a, const REV: bool, const ACQUIRING: bool>(
     core::marker::PhantomData<&'b &'a ()>,
 );
 
-impl<'b, 'a, const REV: bool, const AUX: bool> UdpMemory for UdpRefView<'b, 'a, REV, AUX> {
+impl<'b, 'a, const REV: bool, const ACQUIRING: bool> UdpMemory
+    for UdpRefView<'b, 'a, REV, ACQUIRING>
+{
     type Meta = ManagedSlice<'a, Meta>;
     type Payload = ManagedSlice<'a, u8>;
-    type Rows = UdpRowsRef<'b, 'a, REV, AUX>;
+    type Rows = UdpRowsRef<'b, 'a, REV>;
     type Addresses = &'b UdpAddresses;
-    const BOOTSTRAP: fictionet_layer_udp::Bootstrap = bootstrap_of(AUX);
+    const BOOTSTRAP: Bootstrap = bootstrap_of(ACQUIRING);
 }
 
-/// The most a UDP view's sockets may hold of the permission to send from
-/// the unspecified address: only a socket the set keeps for a `DHCPv4`
-/// socket holds it (`SocketSet::permit_kept`), so only a view with those
-/// (`AUX`) may.
-const fn bootstrap_of(aux: bool) -> fictionet_layer_udp::Bootstrap {
-    if aux {
-        fictionet_layer_udp::Bootstrap::Acquiring
+/// Whether the UDP view allows addressing during IPv4 acquisition.
+const fn bootstrap_of(acquiring: bool) -> Bootstrap {
+    if acquiring {
+        Bootstrap::Acquiring
     } else {
-        fictionet_layer_udp::Bootstrap::Off
+        Bootstrap::Off
     }
 }
 
@@ -1628,15 +1399,14 @@ impl UdpState {
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
     )]
-    const fn make_tx_view<'b, 'a, const REV: bool, const AUX: bool>(
+    const fn make_tx_view<'b, 'a, const REV: bool, const ACQUIRING: bool>(
         &self,
         slice: &'b mut [SocketStorage<'a>],
-        kept: &'b mut [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
         turn: usize,
-    ) -> Udp<UdpView<'b, 'a, REV, AUX>> {
+    ) -> Udp<UdpView<'b, 'a, REV, ACQUIRING>> {
         Udp {
-            rows: UdpRowsMut(slice, kept),
+            rows: UdpRowsMut(slice),
             addresses,
             turn,
             chosen: usize::MAX,
@@ -1658,9 +1428,9 @@ impl UdpState {
         clippy::inline_always,
         reason = "inlining eliminates Udp view copies on hot TX/RX paths"
     )]
-    const fn save_tx_view<const REV: bool, const AUX: bool>(
+    const fn save_tx_view<const REV: bool, const ACQUIRING: bool>(
         &mut self,
-        udp: &Udp<UdpView<'_, '_, REV, AUX>>,
+        udp: &Udp<UdpView<'_, '_, REV, ACQUIRING>>,
     ) {
         self.turn = udp.turn;
         self.send_error = udp.send_error;
@@ -1676,11 +1446,10 @@ impl UdpState {
     const fn make_full_view<'b, 'a, const REV: bool>(
         &self,
         slice: &'b mut [SocketStorage<'a>],
-        kept: &'b mut [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
     ) -> Udp<UdpView<'b, 'a, REV, true>> {
         Udp {
-            rows: UdpRowsMut(slice, kept),
+            rows: UdpRowsMut(slice),
             addresses,
             turn: self.turn,
             chosen: self.chosen,
@@ -1691,7 +1460,7 @@ impl UdpState {
             send_error: self.send_error,
             send_error_at: self.send_error_at,
             // The facade binds no ephemeral UDP port: smoltcp's `bind`
-            // refuses port zero, and DNS draws its own from its source.
+            // refuses port zero.
             ephemeral_key: [0; 32],
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
@@ -1717,11 +1486,10 @@ impl UdpState {
     const fn make_ref_view<'b, 'a, const REV: bool>(
         &self,
         slice: &'b [SocketStorage<'a>],
-        kept: &'b [ServiceSocket<'a>],
         addresses: &'b UdpAddresses,
     ) -> Udp<UdpRefView<'b, 'a, REV, true>> {
         Udp {
-            rows: UdpRowsRef(slice, kept),
+            rows: UdpRowsRef(slice),
             addresses,
             turn: self.turn,
             chosen: self.chosen,
@@ -1732,7 +1500,7 @@ impl UdpState {
             send_error: self.send_error,
             send_error_at: self.send_error_at,
             // The facade binds no ephemeral UDP port: smoltcp's `bind`
-            // refuses port zero, and DNS draws its own from its source.
+            // refuses port zero.
             ephemeral_key: [0; 32],
             ephemeral_binds: self.ephemeral_binds,
             deferred_at: self.deferred_at,
@@ -1761,10 +1529,6 @@ const fn udp_reverse(bounds: &SlotBounds) -> bool {
 enum AddedKind {
     Tcp,
     Udp,
-    #[cfg(feature = "socket-dhcpv4")]
-    Dhcpv4,
-    #[cfg(feature = "socket-dns")]
-    Dns,
 }
 
 /// A set of sockets backed by caller-provided [`SocketStorage`] (borrowed
@@ -1776,9 +1540,6 @@ pub struct SocketSet<'a> {
     udp: UdpState,
     /// The host's addresses UDP may send from (RFC 1122 section 3.3.4.2).
     udp_addresses: UdpAddresses,
-    /// The UDP sockets the set keeps for its `DHCPv4` and DNS sockets, rows
-    /// of the UDP table after the caller's.
-    kept: ServiceSockets<'a>,
     bounds: SlotBounds,
     device_ip_mtu: u32,
     config_gen: u64,
@@ -1792,12 +1553,6 @@ pub struct SocketSet<'a> {
     /// still had segments and UDP had sockets: UDP goes first at the next
     /// egress, so a bulk TCP sender does not hold UDP's datagrams back.
     udp_first: bool,
-    #[cfg(feature = "socket-dhcpv4")]
-    dhcp_count: usize,
-    #[cfg(feature = "socket-dns")]
-    dns_count: usize,
-    #[cfg(feature = "socket-dns")]
-    dns_runtime: Option<alloc::boxed::Box<DnsRuntime>>,
 }
 
 impl core::fmt::Debug for SocketSet<'_> {
@@ -1839,39 +1594,75 @@ impl<'a> SocketSet<'a> {
             arrived_changed: false,
             udp_too_big: None,
             udp_first: false,
-            #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-            kept: alloc::vec::Vec::new(),
-            #[cfg(not(any(feature = "socket-dhcpv4", feature = "socket-dns")))]
-            kept: [],
-            #[cfg(feature = "socket-dhcpv4")]
-            dhcp_count: 0,
-            #[cfg(feature = "socket-dns")]
-            dns_count: 0,
-            #[cfg(feature = "socket-dns")]
-            dns_runtime: None,
         }
     }
 
-    /// Whether any auxiliary (`DHCPv4` or DNS) socket is present in the set.
+    /// Whether the set may have a UDP binding acquiring an IPv4 address.
     #[inline]
-    const fn has_aux(&self) -> bool {
-        cfg!(any(feature = "socket-dhcpv4", feature = "socket-dns"))
-            && has_aux_flag(self.config_gen)
+    const fn has_ipv4_bootstrap(&self) -> bool {
+        has_aux_flag(self.config_gen)
     }
 
-    /// Recomputes [`AUX_GEN_BIT`] on `config_gen` from the auxiliary socket counts.
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    const fn update_has_aux(&mut self) {
-        #[cfg(feature = "socket-dhcpv4")]
-        #[cfg(feature = "socket-dns")]
-        let any = (self.dhcp_count | self.dns_count) != 0;
-        #[cfg(feature = "socket-dhcpv4")]
-        #[cfg(not(feature = "socket-dns"))]
-        let any = self.dhcp_count != 0;
-        #[cfg(not(feature = "socket-dhcpv4"))]
-        #[cfg(feature = "socket-dns")]
-        let any = self.dns_count != 0;
-        self.config_gen = aux_gen_set(self.config_gen, any);
+    /// Allows an ordinary UDP socket to acquire an IPv4 address. Bind the
+    /// socket to a port without a local address first. It can then send
+    /// from 0.0.0.0 to the limited broadcast address, and receive IPv4
+    /// replies addressed to an address the interface does not yet own on
+    /// Ethernet. Bind or close the socket, or call [`Self::end_ipv4_bootstrap`],
+    /// to end the permission.
+    ///
+    /// # Errors
+    ///
+    /// An invalid handle, an unbound or address-specific socket, or a port
+    /// shared by another socket is refused.
+    pub fn permit_ipv4_bootstrap(&mut self, handle: SocketHandle) -> Result<(), BootstrapRefusal> {
+        let at = self
+            .bounds
+            .udp_abs_to_rel(handle.0)
+            .ok_or(BootstrapRefusal::NotBound)?;
+        let slice = self
+            .tcp
+            .slots_mut()
+            .get_mut(self.bounds.udp_start..self.bounds.udp_end)
+            .ok_or(BootstrapRefusal::NotBound)?;
+        if udp_reverse(&self.bounds) {
+            self.udp
+                .make_full_view::<true>(slice, &self.udp_addresses)
+                .permit_bootstrap(at)?;
+        } else {
+            self.udp
+                .make_full_view::<false>(slice, &self.udp_addresses)
+                .permit_bootstrap(at)?;
+        }
+        self.config_gen = aux_gen_set(self.config_gen, true);
+        Ok(())
+    }
+
+    /// Ends IPv4 acquisition on this UDP socket. Queued datagrams from
+    /// 0.0.0.0 are refused before transmission.
+    pub fn end_ipv4_bootstrap(&mut self, handle: SocketHandle) {
+        if let Some(SocketStorage {
+            socket: Some(Socket::Udp(socket)),
+        }) = self.tcp.slots_mut().get_mut(handle.0)
+        {
+            socket.row.bootstrap = Bootstrap::Off;
+        }
+    }
+
+    /// Refreshes IPv4 acquisition after a binding may have been changed
+    /// through its ordinary UDP socket API.
+    fn refresh_ipv4_bootstrap(&mut self) -> bool {
+        let active = self
+            .tcp
+            .slots()
+            .get(self.bounds.udp_start..self.bounds.udp_end)
+            .is_some_and(|slots| {
+                slots.iter().any(|slot| {
+                    matches!(&slot.socket, Some(Socket::Udp(socket))
+                        if socket.row.bootstrap == Bootstrap::Acquiring)
+                })
+            });
+        self.config_gen = aux_gen_set(self.config_gen, active);
+        active
     }
 
     /// Gives every UDP socket the most data octets a datagram carries under
@@ -1892,16 +1683,9 @@ impl<'a> SocketSet<'a> {
                 }
             }
         }
-        for kept in self.kept.as_mut_slice() {
-            self.udp.sync_socket(&mut kept.socket, &self.udp_addresses);
-        }
     }
 
     /// Updates cached socket counts and TCP/UDP index bounds via [`SlotBounds`].
-    #[allow(
-        clippy::missing_const_for_fn,
-        reason = "allocates Box<DnsRuntime> when the alloc feature is enabled"
-    )]
     fn note_added(&mut self, index: usize, kind: AddedKind) {
         match kind {
             AddedKind::Tcp => {
@@ -1922,25 +1706,6 @@ impl<'a> SocketSet<'a> {
                     self.udp.sync_socket(s, &self.udp_addresses);
                 }
             }
-            #[cfg(feature = "socket-dhcpv4")]
-            AddedKind::Dhcpv4 => {
-                self.dhcp_count = self.dhcp_count.saturating_add(1);
-                self.config_gen = aux_gen_set(self.config_gen, true);
-                reserve_kept(&mut self.kept, self.dhcp_count, DHCP_SOCKET);
-            }
-            #[cfg(feature = "socket-dns")]
-            AddedKind::Dns => {
-                self.dns_count = self.dns_count.saturating_add(1);
-                self.config_gen = aux_gen_set(self.config_gen, true);
-                if self.dns_runtime.is_none() {
-                    self.dns_runtime = Some(alloc::boxed::Box::new(DnsRuntime::new()));
-                }
-                reserve_kept(
-                    &mut self.kept,
-                    crate::socket::dns::QUERY_SOCKETS_MAX,
-                    crate::socket::dns::QUERY_SOCKET,
-                );
-            }
         }
     }
 
@@ -1959,10 +1724,7 @@ impl<'a> SocketSet<'a> {
                     }
                     max_udp_end = i.saturating_add(1);
                 }
-                #[cfg(feature = "socket-dhcpv4")]
-                Some(Socket::Dhcpv4(_)) => {}
-                #[cfg(feature = "socket-dns")]
-                Some(Socket::Dns(_)) => {}
+
                 None => {}
             }
         }
@@ -1982,7 +1744,7 @@ impl<'a> SocketSet<'a> {
 
     /// Adds `socket` to the set and returns its handle.
     ///
-    /// TCP and auxiliary sockets take the lowest empty slot; UDP sockets grow
+    /// TCP sockets take the lowest empty slot; UDP sockets grow
     /// top-down on fixed `Borrowed` slices and at slots `>= udp_start` on
     /// growable `Owned` storage so existing UDP relative row indices never move.
     ///
@@ -1995,10 +1757,6 @@ impl<'a> SocketSet<'a> {
         let kind = match &socket {
             Socket::Tcp(_) => AddedKind::Tcp,
             Socket::Udp(_) => AddedKind::Udp,
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => AddedKind::Dhcpv4,
-            #[cfg(feature = "socket-dns")]
-            Socket::Dns(_) => AddedKind::Dns,
         };
         let index = if matches!(kind, AddedKind::Udp) {
             self.insert_udp_slot(socket)
@@ -2176,21 +1934,9 @@ impl<'a> SocketSet<'a> {
             .expect("handle does not refer to a valid socket");
         match &mut removed {
             Socket::Tcp(_) => {}
-            Socket::Udp(_) => self.bounds.udp_count = self.bounds.udp_count.saturating_sub(1),
-            #[cfg(feature = "socket-dhcpv4")]
-            Socket::Dhcpv4(_) => {
-                self.dhcp_count = self.dhcp_count.saturating_sub(1);
-                self.free_kept(Service::Dhcp(handle.0));
-                self.update_has_aux();
-            }
-            #[cfg(feature = "socket-dns")]
-            Socket::Dns(sock) => {
-                sock.leave_set();
-                self.dns_count = self.dns_count.saturating_sub(1);
-                if self.dns_count == 0 {
-                    self.free_kept(Service::Dns);
-                }
-                self.update_has_aux();
+            Socket::Udp(socket) => {
+                socket.row.bootstrap = Bootstrap::Off;
+                self.bounds.udp_count = self.bounds.udp_count.saturating_sub(1);
             }
         }
         self.recompute_bounds();
@@ -2210,332 +1956,6 @@ impl<'a> SocketSet<'a> {
         }
     }
 
-    /// Closes the UDP sockets the set keeps for `service`, which drops what
-    /// they hold; with no `DHCPv4` or DNS socket left, the set keeps none.
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    #[cold]
-    #[inline(never)]
-    fn free_kept(&mut self, service: Service) {
-        for kept in &mut self.kept {
-            if kept.service == service {
-                kept.socket.close();
-                kept.service = Service::Free;
-            }
-        }
-        if self.kept.iter().all(|k| k.service == Service::Free) {
-            self.kept.clear();
-        }
-    }
-
-    /// Runs each `DHCPv4` socket of the set on the UDP socket the set keeps
-    /// for it, bound to its client port on every address: gives the
-    /// socket's binding the permission to send from 0.0.0.0 while the
-    /// client acquires its address and takes it back after (dropping what
-    /// it queued then), takes the replies the UDP socket received, and
-    /// queues on it what the client sends. IP takes a unicast for the
-    /// acquisition while any client acquires (`Stack::set_acquiring4`).
-    #[cfg(feature = "socket-dhcpv4")]
-    #[cold]
-    #[inline(never)]
-    fn serve_dhcp<const R: usize, const MB: usize>(
-        &mut self,
-        stack: &mut Stack<R, MB>,
-        now: Instant,
-        hardware: HardwareAddress,
-        random: &mut Stream,
-    ) -> bool {
-        let mut changed = false;
-        let mut acquiring = false;
-        let mut at = 0usize;
-        while at < self.tcp.slots().len() {
-            let Some(SocketStorage {
-                socket: Some(Socket::Dhcpv4(s)),
-            }) = self.tcp.slots().get(at)
-            else {
-                at = at.saturating_add(1);
-                continue;
-            };
-            let (port, acquires) = (s.client_port, s.acquiring());
-            acquiring |= acquires;
-            if let Some(place) = self.dhcp_socket(at, port, acquires) {
-                changed |= self.serve_dhcp_on(at, place, now, hardware, random);
-            }
-            at = at.saturating_add(1);
-        }
-        stack.set_acquiring4(acquiring);
-        self.sync_kept();
-        changed
-    }
-
-    /// The place of the UDP socket the set keeps for the `DHCPv4` socket
-    /// in slot `at`, bound to `port` on every address, with the permission
-    /// to send from 0.0.0.0 while it `acquires` and without it after.
-    #[cfg(feature = "socket-dhcpv4")]
-    fn dhcp_socket(&mut self, at: usize, port: u16, acquires: bool) -> Option<usize> {
-        let service = Service::Dhcp(at);
-        let place = match self.kept.iter().position(|k| k.service == service) {
-            Some(place)
-                if self
-                    .kept
-                    .get(place)
-                    .is_some_and(|k| k.socket.endpoint().port == port) =>
-            {
-                place
-            }
-            found => {
-                if let Some(place) = found
-                    && let Some(entry) = self.kept.get_mut(place)
-                {
-                    entry.socket.close();
-                    entry.service = Service::Free;
-                }
-                let any = crate::wire::IpListenEndpoint { addr: None, port };
-                open_kept(&mut self.kept, service, any, DHCP_SOCKET)?
-            }
-        };
-        let row = &mut self.kept.get_mut(place)?.socket.row;
-        if acquires {
-            if row.bootstrap == fictionet_layer_udp::Bootstrap::Off {
-                self.permit_kept(place);
-            }
-        } else if row.bootstrap == fictionet_layer_udp::Bootstrap::Acquiring {
-            // The acquisition ended: what it queued from 0.0.0.0 goes no more.
-            row.bootstrap = fictionet_layer_udp::Bootstrap::Off;
-            row.tx.clear();
-        }
-        Some(place)
-    }
-
-    /// Gives the UDP socket the set keeps at `place` the permission to send
-    /// from 0.0.0.0, by the UDP layer's rule (`Udp::permit_bootstrap`): it
-    /// is refused while another socket holds its port.
-    #[cfg(feature = "socket-dhcpv4")]
-    fn permit_kept(&mut self, place: usize) {
-        let slice = self
-            .tcp
-            .slots_mut()
-            .as_mut()
-            .get_mut(self.bounds.udp_start..self.bounds.udp_end)
-            .unwrap_or(&mut []);
-        let slots = slice.len();
-        let target = slots.saturating_add(place);
-        if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
-            let _ = udp.permit_bootstrap(target);
-            self.udp.save_full_view(&udp);
-        } else {
-            let mut udp = self.udp.make_full_view::<false>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
-            let _ = udp.permit_bootstrap(target);
-            self.udp.save_full_view(&udp);
-        }
-    }
-
-    /// One `DHCPv4` socket, in slot `at`, on the UDP socket at `place`:
-    /// the replies in, the client's messages out. A message of an exchange
-    /// the client has moved on from is taken back from the UDP socket
-    /// before it goes. True if the client took a reply or sent.
-    #[cfg(feature = "socket-dhcpv4")]
-    fn serve_dhcp_on(
-        &mut self,
-        at: usize,
-        place: usize,
-        now: Instant,
-        hardware: HardwareAddress,
-        random: &mut Stream,
-    ) -> bool {
-        let mut changed = self.dhcp_replies_on(at, place, now, hardware, random);
-        let Some(SocketStorage {
-            socket: Some(Socket::Dhcpv4(s)),
-        }) = self.tcp.slots_mut().get_mut(at)
-        else {
-            return false;
-        };
-        let Some(entry) = self.kept.get_mut(place) else {
-            return false;
-        };
-        let udp = &mut entry.socket;
-        if s.take_superseded() {
-            udp.row.tx.clear();
-        }
-        if udp.row.tx.len == 0 {
-            s.socket_drained();
-        }
-        let mut wire = [0u8; crate::socket::dhcpv4::MAX_OUTGOING_SIZE];
-        while let Some(out) = s.next_outgoing(now, hardware, random, &mut wire) {
-            let Some(bytes) = wire.get(..out.length) else {
-                break;
-            };
-            let to = crate::socket::udp::UdpMetadata {
-                endpoint: crate::wire::IpEndpoint::new(
-                    IpAddress::Ipv4(out.destination),
-                    out.remote_port,
-                ),
-                local_address: Some(IpAddress::Ipv4(out.source)),
-                meta: crate::phy::PacketMeta::default(),
-            };
-            if udp.send_slice(bytes, to).is_err() {
-                // The UDP socket still holds the last message, which waits
-                // for the link: the next goes when it has gone.
-                s.wait_for_link();
-                break;
-            }
-            s.sent();
-            changed = true;
-        }
-        changed
-    }
-
-    /// The `DHCPv4` socket in slot `at` takes the replies the UDP socket at
-    /// `place` received. True if it took one.
-    #[cfg(feature = "socket-dhcpv4")]
-    fn dhcp_replies_on(
-        &mut self,
-        at: usize,
-        place: usize,
-        now: Instant,
-        hardware: HardwareAddress,
-        random: &mut Stream,
-    ) -> bool {
-        let Some(SocketStorage {
-            socket: Some(Socket::Dhcpv4(s)),
-        }) = self.tcp.slots_mut().get_mut(at)
-        else {
-            return false;
-        };
-        let Some(entry) = self.kept.get_mut(place) else {
-            return false;
-        };
-        let udp = &mut entry.socket;
-        let mut changed = false;
-        let port = udp.endpoint().port;
-        while let Ok((payload, meta)) = udp.recv() {
-            let to = match meta.local_address {
-                Some(a) => a,
-                None => IpAddress::Ipv4(Ipv4Address::UNSPECIFIED),
-            };
-            let to = crate::wire::IpEndpoint::new(to, port);
-            changed |= s.process(now, hardware, random, meta.endpoint, to, payload);
-        }
-        changed
-    }
-
-    /// The `DHCPv4` and DNS sockets take what their UDP sockets received,
-    /// as smoltcp's take a datagram as it comes in; what they send waits
-    /// for the egress. True if one took a reply.
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    #[cfg_attr(
-        not(feature = "socket-dhcpv4"),
-        expect(
-            unused_variables,
-            clippy::needless_pass_by_ref_mut,
-            reason = "only the DHCPv4 sockets read them"
-        )
-    )]
-    #[cfg_attr(
-        not(feature = "socket-dns"),
-        expect(
-            unused_variables,
-            reason = "only the DNS sockets read the milliseconds"
-        )
-    )]
-    #[cold]
-    #[inline(never)]
-    fn aux_replies(
-        &mut self,
-        now: Instant,
-        hardware: HardwareAddress,
-        random: &mut Stream,
-        now_ms: u64,
-    ) -> bool {
-        let mut changed = false;
-        #[cfg(feature = "socket-dns")]
-        if let Some(runtime) = self.dns_runtime.as_deref_mut() {
-            changed |= runtime.take_replies(
-                &mut crate::socket::tcp::Slots(&mut self.tcp),
-                &mut self.kept,
-                now_ms,
-            );
-        }
-        #[cfg(feature = "socket-dhcpv4")]
-        {
-            let mut place = 0usize;
-            while place < self.kept.len() {
-                if let Some(Service::Dhcp(at)) = self.kept.get(place).map(|k| k.service) {
-                    changed |= self.dhcp_replies_on(at, place, now, hardware, random);
-                }
-                place = place.saturating_add(1);
-            }
-        }
-        changed
-    }
-
-    /// Drives all DNS sockets in the set: takes the replies their UDP
-    /// sockets received, runs the resolver, and queues its queries on those
-    /// sockets.
-    #[cfg(feature = "socket-dns")]
-    #[cold]
-    #[inline(never)]
-    fn drive_dns(&mut self, cx: &mut Context, now_ms: u64) -> bool {
-        let Some(runtime) = self.dns_runtime.as_deref_mut() else {
-            return false;
-        };
-        self.tcp.now = now_ms;
-        let changed = runtime.drive(
-            &mut crate::socket::tcp::Slots(&mut self.tcp),
-            &mut self.kept,
-            cx,
-            now_ms,
-        );
-        self.sync_kept();
-        changed
-    }
-
-    /// Checks the addresses of the UDP sockets the set keeps, and of what
-    /// they queued, against the host's (RFC 1122 section 3.3.4.2), as for
-    /// the caller's sockets.
-    #[cfg(any(feature = "socket-dhcpv4", feature = "socket-dns"))]
-    fn sync_kept(&mut self) {
-        for kept in &mut self.kept {
-            if kept.socket.is_open() {
-                self.udp.sync_socket(&mut kept.socket, &self.udp_addresses);
-            }
-        }
-    }
-
-    /// Incorporates earliest `DHCPv4` and DNS poll deadlines into `wake`.
-    #[cold]
-    #[inline(never)]
-    fn aux_poll_at(&self, timestamp: Instant, mut wake: Option<Instant>) -> Option<Instant> {
-        #[cfg(feature = "socket-dns")]
-        let dns_wake = self.dns_runtime.as_deref().and_then(DnsRuntime::poll_at_ms);
-        #[cfg(not(feature = "socket-dns"))]
-        let dns_wake: Option<u64> = None;
-        let runtime = dns_wake.map(ms_to_instant);
-        let sockets = self.tcp.slots().iter().map(|slot| match &slot.socket {
-            #[cfg(feature = "socket-dhcpv4")]
-            Some(Socket::Dhcpv4(s)) => s.poll_at(),
-            #[cfg(feature = "socket-dns")]
-            Some(Socket::Dns(s)) => s.poll_at_ms().map(ms_to_instant),
-            _ => None,
-        });
-        for dw in core::iter::once(runtime).chain(sockets).flatten() {
-            let clamped = if dw < timestamp { timestamp } else { dw };
-            wake = Some(match wake {
-                Some(cur) if cur < clamped => cur,
-                _ => clamped,
-            });
-        }
-        wake
-    }
-
     /// The sockets with their handles, in handle order. A TCP socket is
     /// read through the set's TCP host (`SocketRef::Tcp`, a [`tcp::View`]);
     /// one removed whose row the host still keeps is not in the set.
@@ -2552,10 +1972,6 @@ impl<'a> SocketSet<'a> {
                     Socket::Tcp(s) if s.shell().leaving => return None,
                     Socket::Tcp(_) => SocketRef::Tcp(crate::socket::tcp::View::at(host, i)),
                     Socket::Udp(s) => SocketRef::Udp(s),
-                    #[cfg(feature = "socket-dhcpv4")]
-                    Socket::Dhcpv4(s) => SocketRef::Dhcpv4(s),
-                    #[cfg(feature = "socket-dns")]
-                    Socket::Dns(s) => SocketRef::Dns(s),
                 };
                 Some((SocketHandle(i), socket))
             })
@@ -2641,19 +2057,11 @@ impl<'a> SocketSet<'a> {
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
             udp.unblocked();
             self.udp.save_full_view(&udp);
         } else {
-            let mut udp = self.udp.make_full_view::<false>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
             udp.unblocked();
             self.udp.save_full_view(&udp);
         }
@@ -2694,11 +2102,7 @@ impl<'a> SocketSet<'a> {
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
             while udp.send_error.is_some() {
                 let _ = udp.pull(now);
             }
@@ -2708,11 +2112,7 @@ impl<'a> SocketSet<'a> {
             }
             self.udp.save_full_view(&udp);
         } else {
-            let mut udp = self.udp.make_full_view::<false>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
             while udp.send_error.is_some() {
                 let _ = udp.pull(now);
             }
@@ -2743,21 +2143,13 @@ impl<'a> SocketSet<'a> {
             .unwrap_or(&mut []);
         let mut refused = false;
         if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
             while let Pulled::Up(_) = udp.pull(now) {
                 refused = true;
             }
             self.udp.save_full_view(&udp);
         } else {
-            let mut udp = self.udp.make_full_view::<false>(
-                slice,
-                self.kept.as_mut_slice(),
-                &self.udp_addresses,
-            );
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
             while let Pulled::Up(_) = udp.pull(now) {
                 refused = true;
             }
@@ -2779,30 +2171,20 @@ impl<'a> SocketSet<'a> {
                 .get_mut(self.bounds.udp_start..self.bounds.udp_end)
                 .unwrap_or(&mut []);
             if udp_reverse(&self.bounds) {
-                let mut udp = self.udp.make_full_view::<true>(
-                    slice,
-                    self.kept.as_mut_slice(),
-                    &self.udp_addresses,
-                );
+                let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
                 let _ = udp.pull(now);
                 self.udp.save_full_view(&udp);
             } else {
-                let mut udp = self.udp.make_full_view::<false>(
-                    slice,
-                    self.kept.as_mut_slice(),
-                    &self.udp_addresses,
-                );
+                let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
                 let _ = udp.pull(now);
                 self.udp.save_full_view(&udp);
             }
         }
     }
 
-    /// Whether a UDP socket of the set, or one it keeps, has a datagram
-    /// queued to send. The set keeps UDP sockets only for its `DHCPv4` and
-    /// DNS sockets (`AUX`): with none it keeps none.
+    /// Whether a UDP socket of the set has a datagram queued to send.
     #[inline]
-    fn udp_waiting<const AUX: bool>(&self) -> bool {
+    fn udp_waiting(&self) -> bool {
         // `udp_end >= udp_start` always, so the span cannot wrap. A span
         // of one is read at once, whatever `udp_count` says: a slot that
         // holds no UDP socket has no datagram queued.
@@ -2821,14 +2203,7 @@ impl<'a> SocketSet<'a> {
         {
             return true;
         }
-        AUX && !self.kept.is_empty() && self.kept_waiting()
-    }
-
-    /// Whether a UDP socket the set keeps has a datagram queued to send.
-    #[cold]
-    #[inline(never)]
-    fn kept_waiting(&self) -> bool {
-        self.kept.iter().any(|k| k.socket.row.tx.len > 0)
+        false
     }
 
     /// Relative index within `0..udp_span` of the first UDP socket with a
@@ -2885,15 +2260,16 @@ impl<'a> SocketSet<'a> {
         }
         #[cfg(feature = "async")]
         if crate::socket::WakerRegistration::any_registered() {
-            self.finish_poll_with_wakers();
+            self.wake_socket_waiters();
         }
         changed
     }
 
+    /// Notifies registered TCP and UDP waiters after host state settles.
     #[cfg(feature = "async")]
     #[cold]
     #[inline(never)]
-    fn finish_poll_with_wakers(&mut self) {
+    fn wake_socket_waiters(&mut self) {
         if self.bounds.tcp_count > 0 {
             self.tcp.wake_wakers();
         }
@@ -2911,7 +2287,7 @@ impl<'a> SocketSet<'a> {
         } else {
             u64::MAX
         };
-        let udp_rows = self.bounds.udp_count.saturating_add(self.kept.len());
+        let udp_rows = self.bounds.udp_count;
         let udp_wake = if udp_rows > 0 {
             let slice = self
                 .tcp
@@ -2921,11 +2297,11 @@ impl<'a> SocketSet<'a> {
                 .unwrap_or(&[]);
             if udp_reverse(&self.bounds) {
                 self.udp
-                    .make_ref_view::<true>(slice, self.kept.as_slice(), &self.udp_addresses)
+                    .make_ref_view::<true>(slice, &self.udp_addresses)
                     .wake()
             } else {
                 self.udp
-                    .make_ref_view::<false>(slice, self.kept.as_slice(), &self.udp_addresses)
+                    .make_ref_view::<false>(slice, &self.udp_addresses)
                     .wake()
             }
         } else {
@@ -2955,7 +2331,7 @@ impl<'a> SocketSet<'a> {
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn arrive_udp<'x, const REV: bool, const AUX: bool>(
+    fn arrive_udp<'x, const REV: bool, const ACQUIRING: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
@@ -2974,12 +2350,9 @@ impl<'a> SocketSet<'a> {
             .as_mut()
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
-        let mut udp = self.udp.make_tx_view::<REV, AUX>(
-            slice,
-            self.kept.as_mut_slice(),
-            &self.udp_addresses,
-            0,
-        );
+        let mut udp = self
+            .udp
+            .make_tx_view::<REV, ACQUIRING>(slice, &self.udp_addresses, 0);
         match udp.arrive(now, below) {
             Arrival::Up(_) => {
                 self.arrived_changed = true;
@@ -3003,9 +2376,7 @@ impl<'a> SocketSet<'a> {
             .as_mut()
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
-        let mut udp =
-            self.udp
-                .make_full_view::<REV>(slice, self.kept.as_mut_slice(), &self.udp_addresses);
+        let mut udp = self.udp.make_full_view::<REV>(slice, &self.udp_addresses);
         match udp.arrive(now, below) {
             Arrival::Up(FromUdp::Icmp { handle, e, .. }) => {
                 let v6 = matches!(e.control.source, Address::V6(_));
@@ -3023,27 +2394,27 @@ impl<'a> SocketSet<'a> {
     }
 
     #[inline(never)]
-    fn arrive_udp_fwd<'x, const AUX: bool>(
+    fn arrive_udp_fwd<'x, const ACQUIRING: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
-        self.arrive_udp::<false, AUX>(now, below)
+        self.arrive_udp::<false, ACQUIRING>(now, below)
     }
 
     #[cold]
     #[inline(never)]
-    fn arrive_udp_rev<'x, const AUX: bool>(
+    fn arrive_udp_rev<'x, const ACQUIRING: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
     ) -> Option<fictionet_layer_ip::Refusal<'x>> {
-        self.arrive_udp::<true, AUX>(now, below)
+        self.arrive_udp::<true, ACQUIRING>(now, below)
     }
 
     #[allow(clippy::inline_always, reason = "keeps mixed-set ingress fused")]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn arrive_upper<'x, const AUX: bool>(
+    fn arrive_upper<'x, const ACQUIRING: bool>(
         &mut self,
         now: u64,
         below: fictionet_layer_ip::Above<'x>,
@@ -3066,17 +2437,15 @@ impl<'a> SocketSet<'a> {
         }
         if number == fictionet_layer_udp::PROTOCOL {
             if udp_reverse(&self.bounds) {
-                return self.arrive_udp_rev::<AUX>(now, below);
+                return self.arrive_udp_rev::<ACQUIRING>(now, below);
             }
-            return self.arrive_udp_fwd::<AUX>(now, below);
+            return self.arrive_udp_fwd::<ACQUIRING>(now, below);
         }
         Some(PairRefusal::Neither(below))
     }
 }
 
-/// A [`SocketSet`] the hot ingress paths hand up to after they checked
-/// `!sockets.has_aux()`: it keeps no UDP sockets for `DHCPv4` or DNS
-/// sockets, so UDP's view of it has none to look at.
+/// A socket set's ingress path without IPv4 address acquisition.
 struct DirectSockets<'s, 'a>(&'s mut SocketSet<'a>);
 
 impl Upper for DirectSockets<'_, '_> {

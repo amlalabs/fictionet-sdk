@@ -120,6 +120,11 @@ const fn quads16_be(b: [u8; 16]) -> u64 {
 /// The pseudo-header of a UDP datagram of `length` octets between
 /// `addresses`, as a number equal modulo 65535 to the sum of its 16-bit
 /// words (RFC 768 Fields; RFC 8200 section 8.1).
+#[allow(
+    clippy::inline_always,
+    reason = "the checksum callers specialize the pseudo-header address family"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
 const fn pseudo_sum(addresses: &Addresses, length: usize) -> u64 {
     match addresses {
         Addresses::V4 {

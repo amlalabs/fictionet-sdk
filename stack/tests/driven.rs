@@ -1,6 +1,5 @@
-//! The fused entrances against the layers called one at a time (#338,
-//! plan section 2.3): the native check of the driven stack theorem's
-//! premise.
+//! The fused entrances against the layers called one at a time.
+//! This checks the premise of the driven stack theorem.
 //!
 //! Each node `a` is two copies of the same interface given the same
 //! inputs: `fused`, a [`Stack`] driven through the entrances

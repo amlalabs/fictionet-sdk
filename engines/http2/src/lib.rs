@@ -62,7 +62,6 @@ pub mod hpack;
 mod hpack_tests;
 // Received DATA and field blocks are the first callers of the arena's
 // append, drop_front and get, and of the notice ring's push.
-#[allow(dead_code)]
 mod octets;
 mod ring;
 mod send;

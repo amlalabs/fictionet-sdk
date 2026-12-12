@@ -6,7 +6,7 @@ public import AAuth.Interaction
 
 /-! draft-hardt-oauth-aauth-protocol-11 §§7.2.3, 7.3, 7.3.1, 7.6 to 7.6.3,
 11.6.3.2 and 11.6.4: the interaction callback, the relay through the person
-server, and approval pending (audit finding U13). -/
+server, and approval pending. -/
 
 namespace AAuth.InteractionFlow
 

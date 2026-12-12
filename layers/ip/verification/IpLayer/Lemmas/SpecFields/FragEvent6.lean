@@ -1,6 +1,6 @@
 import IpLayer.Lemmas.SpecFields.FragEvent4
 
-/-! # The event that takes an IPv6 fragment in (#438)
+/-! # The event that takes an IPv6 fragment in
 
 The IPv6 form of `frag4_event`: `frag6` for a slot kept or newly opened, `evictReasm6`
 for a slot given up by the reassembly begun earliest. The table after it keeps the

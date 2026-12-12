@@ -40,7 +40,7 @@ so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
 
 A deferred segment is a row's, or a reset with the time the move runs at
 below the clock's ceiling, or the head reset at the ceiling, which
-`deferred` drops as `unsent` does (#442, `deferred_eq_unsent_ceiling`):
+`deferred` drops as `unsent` does (`deferred_eq_unsent_ceiling`):
 that move is `unsent`'s. Native check: `layers/tcp/tests/suite/no_hangs.rs`
 (`deferred_reset_at_far_clock_ends`). -/
 
@@ -161,7 +161,7 @@ theorem tcp_no_hangs
     · exact ne e
     · omega
   -- A deferred segment is a row's or a reset below the clock's ceiling, or
-  -- the head reset at the ceiling, dropped as `unsent` drops it (#442).
+  -- the head reset at the ceiling, dropped as `unsent` drops it.
   have defMove : ∀ {now : U64} {s s₁' s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       {h : List LayerEv}
       {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)},

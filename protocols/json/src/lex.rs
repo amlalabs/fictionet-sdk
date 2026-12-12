@@ -111,14 +111,13 @@ pub fn scan_string(
     }
 }
 
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "translated reference for the string scanner proof"
-    )
+/// Reference implementation for the string scanner proof and tests.
+#[cfg(any(test, fictionet_model))]
+#[allow(
+    private_interfaces,
+    reason = "available only in test and translation builds"
 )]
-fn scan_string_reference_body(
+pub fn scan_string_reference_body(
     bytes: &[u8],
     mut at: usize,
     string_bytes_max: usize,

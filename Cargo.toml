@@ -6,7 +6,6 @@ members = [
     "base/crypto",
     "base/crypto/kdf",
     "base/crypto/traits",
-    "base/packet-pool",
     "base/pz",
     "base/pz/check",
     "base/pz/derive",
@@ -15,7 +14,6 @@ members = [
     "protocols/*",
     "interfaces/*",
     "layers/*",
-    "layers/tcp/trace-derive",
     "engines/*",
     "stack",
     "net",
@@ -35,6 +33,8 @@ resolver = "3"
 # are in clippy.toml. A translated crate allows, at the top of its lib.rs, the
 # lints whose fix Aeneas cannot translate, each with the Aeneas limit named.
 [workspace.lints.rust]
+dead_code = "deny"
+unused = { level = "deny", priority = -1 }
 # Deny, not forbid: bench-support reads the CPU's instruction counter through
 # libc, and allows unsafe code at those two calls only.
 unsafe_code = "deny"

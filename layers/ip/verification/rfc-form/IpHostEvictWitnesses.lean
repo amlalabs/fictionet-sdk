@@ -1,7 +1,7 @@
 import IpHostClassWitnesses
 
 /-!
-# Witnesses for `evictReasm4` (#438)
+# Witnesses for `evictReasm4`
 
 When every reassembly resource is in use and a fragment would start a new
 datagram, the unfinished reassembly whose first fragment arrived earliest

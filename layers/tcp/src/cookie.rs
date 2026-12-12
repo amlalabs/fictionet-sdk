@@ -31,11 +31,6 @@ impl CookieCodec {
         }
     }
 
-    #[cfg(feature = "trace")]
-    pub(crate) const fn trace_key(&self) -> &[u8; 32] {
-        &self.key
-    }
-
     /// Returns the SYN,ACK sequence number for an eligible listener's peer.
     /// An MSS below the table floor has no encoding. Rounding it up
     /// could cause a reconstructed connection to exceed the peer's MSS.

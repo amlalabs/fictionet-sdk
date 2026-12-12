@@ -242,7 +242,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
       split at e'
       · obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         rw [ok.injEq] at e'; subst e'; exact p1.of_frame rfl rfl rfl
-      · -- At the clock's ceiling the head reply is dropped (#442).
+      · -- At the clock's ceiling the head reply is dropped.
         obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
         simp only [Aeneas.Std.uncurry_apply_pair] at e'
         rw [ok.injEq] at e'; subst e'

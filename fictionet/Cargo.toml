@@ -21,7 +21,6 @@ fictionet-core = { path = "../base/core" }
 fictionet-codec = { path = "../base/codec" }
 fictionet-crypto = { path = "../base/crypto" }
 fictionet-kdf = { path = "../base/crypto/kdf" }
-fictionet-packet-pool = { path = "../base/packet-pool" }
 fictionet-pz = { path = "../base/pz" }
 fictionet-simd = { path = "../base/simd" }
 fictionet-proto-asn1 = { path = "../protocols/asn1" }

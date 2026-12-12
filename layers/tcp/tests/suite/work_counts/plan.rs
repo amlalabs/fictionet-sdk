@@ -4,7 +4,7 @@
 //! callbacks against a Rust copy of its bound in `Bounds.lean`. A test build checks the flights
 //! before some calls (`assert_flights`, not in the translation): its
 //! callbacks are taken off, as in `hosts.rs`.
-#![allow(dead_code, clippy::pedantic, clippy::nursery)]
+#![allow(clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::{Holds, Layer, Takes};
 
