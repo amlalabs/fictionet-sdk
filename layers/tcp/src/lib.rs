@@ -1718,17 +1718,7 @@ impl<M: Memory> Tcp<M> {
         };
         if self.owed_len == self.owed.as_ref().len()
             && (self.row_would_owe_reset(at, &seg)
-                || if mtu == 0 {
-                    self.listen_syn_would_owe_reset(at, &seg, decoded.options.mss)
-                } else {
-                    self.listen_syn_would_owe_reset_with_mtu(
-                        at,
-                        &seg,
-                        decoded.options.mss,
-                        network,
-                        mtu,
-                    )
-                })
+                || self.syn_would_owe_reset(at, &seg, decoded.options.mss, network, mtu))
         {
             return Arrived::Untaken;
         }
@@ -1919,39 +1909,21 @@ impl<M: Memory> Tcp<M> {
         if !previous.may_hand_off_time_wait(seg, offers) {
             return (offers, None);
         }
-        if self.listen_syn_would_owe_reset_with_mtu(listener, seg, mss, network, mtu) {
+        if self.syn_would_owe_reset(listener, seg, mss, network, mtu) {
             // Keep the freshness decision when the donor takes this SYN.
             return (offers, None);
         }
         (offers, Some(listener))
     }
 
-    /// A SYN opening a listener never owes a reset for its MSS option: the
-    /// peer's MSS counts at least `MIN_SEND_MSS`, more than the Timestamps
-    /// option, so only a device IP MTU that leaves no room after the options
-    /// can (`listen_syn_would_owe_reset_with_mtu`). In SYN-SENT a SYN or
-    /// SYN,ACK owes one when it leaves an effective send MSS of 0, the
-    /// decision `arrive_syn_sent` makes (RFC 9293 section 3.7.1).
+    /// Whether a SYN would leave no send room and owe a reset.
+    ///
+    /// An active open reads the connection's path allowance. A listener
+    /// checks the device MTU because the peer's minimum MSS already leaves
+    /// room for the Timestamp option.
     #[cold]
     #[inline(never)]
-    fn listen_syn_would_owe_reset(&self, at: usize, seg: &Seg, mss: Option<u16>) -> bool {
-        if !has(seg.flags, SYN) || has(seg.flags, RST) {
-            return false;
-        }
-        let Some(row) = self.rows.row(at) else {
-            return false;
-        };
-        if matches!(row.incarnation.state, State::SynSent) {
-            return row.send_mss_for(mss, seg.stamps.is_some()) == 0;
-        }
-        false
-    }
-
-    /// As [`Tcp::listen_syn_would_owe_reset`], also checking whether a
-    /// non-zero device IP MTU `mtu` leaves no send room after options.
-    #[cold]
-    #[inline(never)]
-    fn listen_syn_would_owe_reset_with_mtu(
+    fn syn_would_owe_reset(
         &self,
         at: usize,
         seg: &Seg,
@@ -1959,24 +1931,27 @@ impl<M: Memory> Tcp<M> {
         network: &Network,
         mtu: u32,
     ) -> bool {
-        if self.listen_syn_would_owe_reset(at, seg, mss) {
-            return true;
-        }
-        if mtu == 0 || !has(seg.flags, SYN) || has(seg.flags, RST) {
+        if !has(seg.flags, SYN) || has(seg.flags, RST) {
             return false;
         }
         let Some(row) = self.rows.row(at) else {
             return false;
         };
-        let overhead = if row.settings.offer_timestamps && seg.stamps.is_some() {
-            arrive::TIMESTAMPS_LEN
-        } else {
-            0
-        };
-        if device_mss(network, mtu) > overhead {
-            return false;
+        match row.incarnation.state {
+            State::SynSent => row.send_mss_for(mss, seg.stamps.is_some()) == 0,
+            State::Listen => {
+                if mtu == 0 || has(seg.flags, FIN) {
+                    return false;
+                }
+                let overhead = if row.settings.offer_timestamps && seg.stamps.is_some() {
+                    arrive::TIMESTAMPS_LEN
+                } else {
+                    0
+                };
+                device_mss(network, mtu) <= overhead
+            }
+            _ => false,
         }
-        matches!(row.incarnation.state, State::Listen) && !has(seg.flags, FIN)
     }
 
     /// Chooses the next segment owed at `now`, recording it in `self.prepared`,
@@ -2741,7 +2716,7 @@ impl<M: Memory> Tcp<M> {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
         // A device whose IP MTU leaves no room for a segment (MSS 0) sends
-        // nothing: refused, as `listen_syn_would_owe_reset_with_mtu` refuses a SYN.
+        // nothing: refused, as a listener refuses a SYN.
         if device_mss(&network, mtu) == 0 {
             return TcpHostAnswer::Refused(TcpError::InsufficientResources);
         }
