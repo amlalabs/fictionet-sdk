@@ -275,7 +275,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         (by
           simp only [tcpReading]
           exact ⟨hrq_src.trans hsrc'.symm, hrq_dst.trans hdst'.symm, hrq_proto,
-            hrq_df.trans hdf.symm, by rw [hrq_tos]; exact hds,
+            by simpa [hdf] using hrq_df, by rw [hrq_tos]; exact hds,
             fun v hv => htl v (by rw [← hrq_hop]; exact hv),
             by rw [hrq_tos]; exact hect.symm, by rw [hrq_pay', ← hlen'], hocts_eq⟩)
         ⟨{ ost with replies := rest }, by unfold owedState at host_eq ⊢; rw [owedFrom_append, host_eq]; simp [owedFrom, hstep]⟩
