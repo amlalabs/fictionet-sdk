@@ -2019,17 +2019,22 @@ impl<M: Memory> Tcp<M> {
         if count > 0 {
             let start = if self.turn < count { self.turn } else { 0 };
             let mut at = start;
-            loop {
+            let mut end = count;
+            let chosen = loop {
                 if let Some(len) = self.offer(at, now) {
-                    return Some(len);
+                    break Some(len);
                 }
                 at += 1;
-                if at == count {
+                if at == end {
+                    if end == start || start == 0 {
+                        break None;
+                    }
                     at = 0;
+                    end = start;
                 }
-                if at == start {
-                    break;
-                }
+            };
+            if chosen.is_some() {
+                return chosen;
             }
         }
         self.prepared = Prepared::Nothing;

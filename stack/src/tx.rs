@@ -186,7 +186,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         (self.ip.host.icmp.len > 0)
             | (self.ip.reasm.wake() <= now)
             | (self.ip.host.want_wake <= now)
-            | (self.ip.host.identification_wake() <= now)
+            | self.ip.host.identification_retry_due(now)
     }
 
     /// Whether the IP layer currently has queued ICMP messages to send that

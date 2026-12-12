@@ -1505,12 +1505,22 @@ impl<M: Memory> Host<M> {
         }
     }
 
+    /// Whether a pending IPv4 identification retry is due at `now`.
+    #[must_use]
+    #[inline]
+    pub const fn identification_retry_due(&self, now: u64) -> bool {
+        let deadline = self.ident4_wake;
+        deadline != 0 && (deadline <= now || now == u64::MAX - 1)
+    }
+
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn send_df4(&self, mode: DfMode, destination: u32) -> Df {
-        match mode {
-            DfMode::Dont => Df::Clear,
-            DfMode::Want if self.has_pmtu4 => self.df4(destination),
-            DfMode::Do | DfMode::Want => Df::Set,
+        if self.has_pmtu4 && matches!(mode, DfMode::Want) {
+            self.df4(destination)
+        } else if matches!(mode, DfMode::Dont) {
+            Df::Clear
+        } else {
+            Df::Set
         }
     }
 

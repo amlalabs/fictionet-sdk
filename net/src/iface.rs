@@ -617,6 +617,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
             .as_mut()
             .get_mut(sockets.bounds.udp_start..sockets.bounds.udp_end)
             .unwrap_or(&mut []);
+        let single_row = slice.len() == 1;
         let mut udp =
             sockets
                 .udp
@@ -647,7 +648,7 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                             self.stack.emit_udp_ip(&mut udp, &plan, buf);
                         });
                         sent = true;
-                        if udp.rows.0.len() == 1
+                        if single_row
                             && matches!(
                                 udp.rows.0.first(),
                                 Some(SocketStorage {
@@ -692,13 +693,13 @@ impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
                             self.stack.emit_udp_eth(&mut udp, &plan, buf);
                         });
                         sent = true;
-                        if udp.rows.0.len() == 1 {
+                        if let [slot] = &*udp.rows.0 {
                             udp.turn = 0;
                             if matches!(
-                                udp.rows.0.first(),
-                                Some(SocketStorage {
+                                slot,
+                                SocketStorage {
                                     socket: Some(Socket::Udp(s)),
-                                }) if s.row.tx.len == 0
+                                } if s.row.tx.len == 0
                             ) {
                                 sockets.udp.save_tx_view(&udp);
                                 return sent;
