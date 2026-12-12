@@ -1,4 +1,4 @@
-//! Byte state machines, fixed layouts, emitters and packet views.
+//! Byte parsers, fixed layouts, emitters and packet views.
 #![no_std]
 // The lints whose fix Aeneas cannot translate (CONTRIBUTING.md, "Lints").
 #![allow(
@@ -43,12 +43,10 @@ pub mod checksum;
 pub mod emit;
 pub mod error;
 pub mod leb128;
-pub mod machine;
 pub mod parse;
 pub mod utf8;
 pub mod view;
 
 pub use emit::Emit;
 pub use error::{Cut, Flaw};
-pub use machine::{Down, FromIter, Holds, One, Room, SM, Source, Up, Wake};
-pub use parse::{Fed, Parse};
+pub use parse::{Fed, Feed, Parse};

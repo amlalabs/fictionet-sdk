@@ -5,9 +5,9 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Emit;
+use fictionet_codec::Feed;
 use fictionet_codec::parse::Bytewise;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_huffman::huffman;
 use std::hint::black_box;
 
@@ -16,15 +16,15 @@ fn main() {
 }
 
 /// `chunk` octets per input piece through the state machine, symbols taken
-/// with `next`.
+/// with `symbol`.
 fn decode_steps(bytes: &[u8], chunk: usize, out: &mut [u8]) -> Result<usize, huffman::Error> {
     let mut decoder = huffman::Decode::new();
     let mut used = 0;
     for part in bytes.chunks(chunk.max(1)) {
         let mut input = Piece::new(part);
         while !input.as_ref().is_empty() {
-            decoder.step(Time(0), &mut input);
-            while let Some(symbol) = decoder.next() {
+            decoder.feed(&mut input);
+            while let Some(symbol) = decoder.symbol() {
                 out[used] = symbol?;
                 used += 1;
             }
@@ -40,7 +40,7 @@ fn decode_bytes(bytes: &[u8], out: &mut [u8]) -> Result<usize, huffman::Error> {
     let mut used = 0;
     for &byte in bytes {
         decoder.byte(byte);
-        while let Some(symbol) = decoder.next() {
+        while let Some(symbol) = decoder.symbol() {
             out[used] = symbol?;
             used += 1;
         }

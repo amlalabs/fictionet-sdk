@@ -41,7 +41,7 @@ structure Read (knd : keys.Kind) (slt : Usize) (c : List U8) (f : keys.Frame) : 
   nonzero : f.nonzero = (decide (knd = .Integer) && c.any (· != 0#u8))
   oid : f.oid.map (·.val) = if knd = .Oid then accList c else some 0
 
-/-- The parser's step on one contents octet, as `Frame::step` takes it:
+/-- The parser takes one contents octet and returns
 the frame after `advance_byte`, with its result. -/
 def feedStep (f : keys.Frame) (b : U8) : Result keys.Frame := do
   let (r, f') ← keys.Frame.advance_byte f b
@@ -131,7 +131,7 @@ theorem read (kind : keys.Kind) (slot : Usize) (c : List U8) (hl : c.length ≤ 
 /-- RFC 8410 Section 7: `CurvePrivateKey ::= OCTET STRING`, which for
 Ed25519 holds the 32-octet seed. The translated parser, reading the
 contents `c` of the CurvePrivateKey of an Ed25519 key (its root kind
-`Ed25519PrivateKey`) octet by octet as `Frame::step` does, accepts them
+`Ed25519PrivateKey`) octet by octet with `Frame::advance_byte`, accepts them
 exactly when they break no MUST rule of `Keys.CurveKeyMust .ed25519`, and
 otherwise reports its length error, exactly when `c` breaks the length
 rule. -/

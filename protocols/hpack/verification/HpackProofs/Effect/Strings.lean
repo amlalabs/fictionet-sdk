@@ -27,7 +27,7 @@ namespace HpackRefines
 private structure HufNextOut (d : huffman.Decode) where
   res : Option (core.result.Result U8 huffman.Error)
   dec' : huffman.Decode
-  next_eq : huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (res, dec')
+  next_eq : huffman.Decode.symbol d = ok (res, dec')
   state_eq : dec'.state = d.state
   failed_eq : dec'.failed = d.failed
   ended_eq : dec'.ended = d.ended
@@ -638,7 +638,7 @@ theorem put_static_spec (i : U64) (whole : Bool) (dyn : List Hpack.Field) (out :
 
 namespace Work
 
-abbrev hnext := huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
+abbrev hnext := huffman.Decode.symbol
 abbrev hbyte := huffman.Decode.Insts.Fictionet_codecParseBytewise.byte
 abbrev Status := core.result.Result Unit decoder.DecodeError
 

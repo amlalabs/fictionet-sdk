@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetProtoAsn1.Groups.asn1_Class
-public import FictionetProtoX509.Groups.x509_Error
 public import FictionetProtoX509.Groups.x509_Kind
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -26,7 +25,6 @@ namespace fictionet_proto_x509
 /-- [fictionet_proto_x509::x509::Frame]
     Source: 'protocols/x509/src/x509.rs' -/
 structure x509.Frame where
-  out : Option (core.result.Result (x509.Kind × Std.Usize) x509.Error)
   kind : x509.Kind
   tag : fictionet_proto_asn1.asn1.Tag
   span : fictionet_codec.parse.Span
@@ -46,7 +44,6 @@ def x509.Frame.EMPTY : Result x509.Frame :=
   let t ← fictionet_proto_asn1.asn1.Tag.NULL
   ok
     {
-      out := none,
       kind := x509.Kind.Raw,
       tag := t,
       span := fictionet_codec.parse.Span.EMPTY,

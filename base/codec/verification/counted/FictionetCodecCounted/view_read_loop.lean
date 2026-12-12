@@ -3,6 +3,7 @@ module
 public import FictionetCodec.Groups.view_read_loop
 public import FictionetCodecCounted.parse_Fed_found
 public import FictionetCodecCounted.parse_Fed_is_last
+public import FictionetCodecCounted.parse_Feed_Blanket_feed_loop
 public import FictionetCodecCounted.parse_rest
 public import FictionetCoreCounted.piece_Piece
 public import FictionetCoreCounted.piece_Piece_impl_start
@@ -33,12 +34,10 @@ def view.read_loop
   else
     _root_.Counted.tick.{0}
     let (progress, parser1, piece) ←
-      _root_.Counted.storage (parseParseInst.machineSMSelfU8Inst.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser 0#u64
-        { bytes := s, start := i, «end» := i1 })
-    let (o, parser2) ←
-      _root_.Counted.storage (parseParseInst.machineSourceSelfResultFedSelf_ErrorInst.next parser1)
+      parse.Feed.Blanket.feed parseParseInst.BytewiseInst
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 parser
+        { bytes := s, start := i, «end» := i1 }
+    let (o, parser2) ← _root_.Counted.storage (parseParseInst.next parser1)
     let (parser3, piece1, ended1, done2, result1, out) ←
       match o with
       | none =>
@@ -58,9 +57,7 @@ def view.read_loop
                 match r1 with
                 | core.result.Result.Ok _ =>
                   counted_do
-                  let (out1, parser5) ←
-                    _root_.Counted.storage (parseParseInst.machineSourceSelfResultFedSelf_ErrorInst.next
-                      parser4)
+                  let (out1, parser5) ← _root_.Counted.storage (parseParseInst.next parser4)
                   _root_.Counted.C.pure (parser5, done1, result, out1)
                 | core.result.Result.Err error =>
                   _root_.Counted.C.pure (parser4, true, core.result.Result.Err error, none)
@@ -86,9 +83,8 @@ def view.read_loop
             s1 piece1.start piece1.end start ended1 true (core.result.Result.Ok
             used)
         else
-          let done3 := core.option.Option.is_none progress
           view.read_loop parseParseInst ViewInst parser3 input «from» output
-            s1 piece1.start piece1.end start ended1 done3
+            s1 piece1.start piece1.end start ended1 (¬ progress)
             (core.result.Result.Ok used)
     | some r =>
       match r with
@@ -132,6 +128,7 @@ theorem view.read_loop.up
   (start : Std.Usize) (ended : Bool) (done1 : Bool)
   (result : core.result.Result Std.Usize Clause0_Error)  :
     Up (fictionet_codec.view.read_loop parseParseInst ViewInst parser input «from» output s i i1 start ended done1 result) (view.read_loop parseParseInst ViewInst parser input «from» output s i i1 start ended done1 result) := by
+  have := @fictionet_codec.Counted.parse.Feed.Blanket.feed.up
   have := @fictionet_core.Counted.piece.Piece.is_empty.up
   have := @fictionet_core.Counted.piece.Piece.impl.start.up
   have := @fictionet_codec.Counted.parse.Fed.is_last.up
@@ -158,6 +155,7 @@ theorem view.read_loop.down
   (start : Std.Usize) (ended : Bool) (done1 : Bool)
   (result : core.result.Result Std.Usize Clause0_Error)  :
     Down (fictionet_codec.view.read_loop parseParseInst ViewInst parser input «from» output s i i1 start ended done1 result) (view.read_loop parseParseInst ViewInst parser input «from» output s i i1 start ended done1 result) := by
+  have := @fictionet_codec.Counted.parse.Feed.Blanket.feed.down
   have := @fictionet_core.Counted.piece.Piece.is_empty.down
   have := @fictionet_core.Counted.piece.Piece.impl.start.down
   have := @fictionet_codec.Counted.parse.Fed.is_last.down

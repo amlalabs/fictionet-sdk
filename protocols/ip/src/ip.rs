@@ -5,6 +5,7 @@
 //! ordering, forwarding and reassembly belong to the caller.
 
 use crate::icmp::Family;
+use fictionet_codec::Feed;
 use fictionet_codec::checksum::internet;
 use fictionet_codec::parse::{Borrowed, Bytewise};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
@@ -12,8 +13,7 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_pz::network_endian::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -753,19 +753,12 @@ impl Bytewise for ReadExtension {
         count
     }
 }
-impl SM<u8> for ReadExtension {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Extension>, Error>> for ReadExtension {
-    fn next(&mut self) -> Option<Result<Fed<Extension>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for ReadExtension {
     type Out = Extension;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Extension>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.at == 0 {
             Ok(())
@@ -1017,14 +1010,13 @@ impl<'a> PutExtension<'a> {
         family: Family,
     ) -> Result<Self, Error> {
         let mut parser = ReadExtension::new(kind, family);
-        parser.step(
-            Time(0),
-            &mut Piece::new(Borrowed(fixed.get(..length).ok_or(Error::Length)?)),
-        );
+        parser.feed(&mut Piece::new(Borrowed(
+            fixed.get(..length).ok_or(Error::Length)?,
+        )));
         if let Some(output) = parser.next() {
             output?;
         }
-        parser.step(Time(0), &mut Piece::new(Borrowed(data)));
+        parser.feed(&mut Piece::new(Borrowed(data)));
         if let Some(output) = parser.next() {
             output?;
         }
@@ -1067,9 +1059,8 @@ mod tests {
     #[test]
     fn checksums_are_independent_of_cuts_and_agree_with_an_independent_sum()
     -> Result<(), super::Error> {
-        use fictionet_codec::SM;
         use fictionet_codec::checksum::{Internet, internet};
-        use fictionet_core::{Piece, Time};
+        use fictionet_core::Piece;
 
         for length in [1, 2, 7, 4095, 4096, 65535] {
             let bytes: std::vec::Vec<u8> = (0..length)
@@ -1080,9 +1071,9 @@ mod tests {
             for cut in [0, 1, length / 2, length] {
                 let (first, last) = bytes.split_at_checked(cut).ok_or(super::Error::Length)?;
                 let mut sum = Internet::new();
-                sum.step(Time(0), &mut Piece::new(first));
-                sum.step(Time(0), &mut Piece::new(&[]));
-                sum.step(Time(0), &mut Piece::new(last));
+                sum.feed(&mut Piece::new(first));
+                sum.feed(&mut Piece::new(&[]));
+                sum.feed(&mut Piece::new(last));
                 assert!(sum.value() == whole);
             }
         }
@@ -1552,13 +1543,13 @@ mod tests {
                     );
                 }
                 let mut parser = ReadExtension::new(ExtensionKind::Authentication, family);
-                parser.step(Time(0), &mut Piece::new(bytes));
+                parser.feed(&mut Piece::new(bytes));
                 parser.reset();
                 let again = [
                     protocol::UDP,
                     u8::try_from(words).map_err(|_| Error::Length)?,
                 ];
-                parser.step(Time(0), &mut Piece::new(again));
+                parser.feed(&mut Piece::new(again));
                 assert!(parser.next().is_none() == valid);
             }
         }
@@ -1587,17 +1578,14 @@ mod tests {
             );
             for cut in 1..bytes.len() {
                 let mut parser = ReadExtension::new(kind, family);
-                parser.step(
-                    Time(0),
-                    &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
-                );
+                parser.feed(&mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?));
                 assert!(parser.end().is_err());
             }
             let mut joined = bytes.clone();
             joined.extend([255; 11]);
             let mut piece = Piece::new(joined);
             let mut parser = ReadExtension::new(kind, family);
-            parser.step(Time(0), &mut piece);
+            parser.feed(&mut piece);
             assert!(piece.len() == 11);
         }
         for kind in [ExtensionKind::HopByHop, ExtensionKind::DestinationOptions] {

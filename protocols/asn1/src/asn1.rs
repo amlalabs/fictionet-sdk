@@ -1,13 +1,13 @@
 //! BER and DER state machines following X.690. All spans are relative to
 //! the first byte of the element. Input bytes remain with their owner.
 
+use fictionet_codec::Feed;
 use fictionet_codec::ber::{Base128, Length as GetLength};
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Borrowed, Bytewise, Span};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_charsets::repertoire::{is_ia5, is_numeric, is_printable, is_ucs, is_visible};
 
 /// Maximum encoded size accepted for one element, in bytes.
@@ -425,17 +425,6 @@ impl Bytewise for GetHeader {
     }
 }
 
-impl SM<u8> for GetHeader {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Header>, Error>> for GetHeader {
-    fn next(&mut self) -> Option<Result<Fed<Header>, Error>> {
-        self.out.take()
-    }
-}
-
 const fn class_label(class: Class) -> &'static str {
     match class {
         Class::Universal => "universal",
@@ -455,6 +444,9 @@ const fn length_value(length: Length) -> ViewValue<'static> {
 impl Parse for GetHeader {
     type Out = Header;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Header>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if matches!(self.phase, 0 | 3) {
             Ok(())
@@ -1427,7 +1419,7 @@ impl<const UNIVERSAL: u32, const ORDERED: bool> Value<UNIVERSAL, ORDERED> {
                 };
                 done = true;
             } else {
-                let progress = self.step(Time(0), &mut piece).is_some();
+                let progress = self.feed(&mut piece);
                 match self.next() {
                     Some(out) => result = out.map(|_| ()),
                     None => done = !progress,
@@ -1488,12 +1480,9 @@ impl<const U: u32, const O: bool> Bytewise for Value<U, O> {
     }
 }
 
-impl<const U: u32, const O: bool> SM<u8> for Value<U, O> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl<const U: u32, const O: bool> Source<Result<Fed<Event>, Error>> for Value<U, O> {
+impl<const U: u32, const O: bool> Parse for Value<U, O> {
+    type Out = Event;
+    type Error = Error;
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
         if self.out.is_none() && !self.given {
             self.out = match self.pending() {
@@ -1507,10 +1496,6 @@ impl<const U: u32, const O: bool> Source<Result<Fed<Event>, Error>> for Value<U,
         }
         self.out.take()
     }
-}
-impl<const U: u32, const O: bool> Parse for Value<U, O> {
-    type Out = Event;
-    type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
         if self.given || self.position == 0 {
             Ok(())
@@ -2112,7 +2097,7 @@ mod tests {
         let mut parser = Value::<16>::new(Rules::Der);
         let mut piece = Piece::new(wire.as_slice());
         loop {
-            assert!(parser.step(Time(0), &mut piece).is_some());
+            assert!(parser.feed(&mut piece));
             let event = parser.next().ok_or(Error::Unexpected)??;
             if matches!(
                 event.found(),
@@ -2127,7 +2112,7 @@ mod tests {
         }
         let mut rejected = false;
         loop {
-            let progress = parser.step(Time(0), &mut piece).is_some();
+            let progress = parser.feed(&mut piece);
             let mut emitted = false;
             while let Some(out) = parser.next() {
                 emitted = true;

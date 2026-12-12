@@ -134,7 +134,7 @@ theorem hp_advance (hp : http2.HeaderParser) (b : U8) (hk : hp.read.val ≤ 8) :
       · simp [hs1, hs2, h3, h4, h8, e9]
 
 theorem hp_next (hp : http2.HeaderParser) :
-    http2.HeaderParser.Insts.Fictionet_codecMachineSourceResultFedFrameHeaderError.next hp =
+    http2.HeaderParser.Insts.Fictionet_codecParseParseFrameHeaderError.next hp =
       ok (hp.out, { hp with out := none }) := rfl
 
 /-! ## A frame header's fixed fields -/

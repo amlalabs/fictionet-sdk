@@ -11,11 +11,11 @@
 //! states 0 to 3 and 15 to 18.
 
 use core::fmt;
+#[cfg(test)]
+use fictionet_codec::Feed;
 
 use fictionet_codec::Emit;
 use fictionet_codec::emit::PutBytes;
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -145,7 +145,7 @@ impl Decode {
 
     /// Ends the coded string: `Code` after EOS, `PaddingTooLong` or
     /// `PaddingNotEos` for padding that is not at most seven one bits.
-    /// Symbols not yet taken stay for [`Source::next`].
+    /// Symbols not yet taken stay for [`Decode::symbol`].
     pub fn end(&mut self) -> Result<(), Error> {
         if self.failed {
             return Err(Error::Code);
@@ -209,14 +209,10 @@ impl fictionet_codec::parse::Bytewise for Decode {
     }
 }
 
-impl SM<u8> for Decode {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<u8, Error>> for Decode {
-    fn next(&mut self) -> Option<Result<u8, Error>> {
+impl Decode {
+    /// The next decoded symbol, or a coding error, or `None` when none is
+    /// held now.
+    pub fn symbol(&mut self) -> Option<Result<u8, Error>> {
         if self.count != 0 {
             let symbol = self.first;
             self.first = self.second;
@@ -765,13 +761,13 @@ mod tests {
     use fictionet_core::Piece;
     use std::vec::Vec;
 
-    /// Every octet fed with `byte`, symbols taken with `next`, then `end`.
+    /// Every octet fed with `byte`, symbols taken with `symbol`, then `end`.
     fn bytewise(coded: &[u8]) -> Result<Vec<u8>, Error> {
         let mut decoder = Decode::new();
         let mut out = Vec::new();
         for &byte in coded {
             decoder.byte(byte);
-            while let Some(symbol) = decoder.next() {
+            while let Some(symbol) = decoder.symbol() {
                 out.push(symbol?);
             }
         }
@@ -866,9 +862,9 @@ mod tests {
         for piece in wire.chunks(3) {
             let mut input = Piece::new(piece);
             loop {
-                let progress = decoder.step(Time(0), &mut input).is_some();
+                let progress = decoder.feed(&mut input);
                 let mut emitted = false;
-                while let Some(symbol) = decoder.next() {
+                while let Some(symbol) = decoder.symbol() {
                     emitted = true;
                     output.push(symbol.ok());
                 }
@@ -917,7 +913,7 @@ mod tests {
         let mut before_error = 0;
         'octets: for &byte in coded {
             decoder.byte(byte);
-            while let Some(symbol) = decoder.next() {
+            while let Some(symbol) = decoder.symbol() {
                 if symbol.is_err() {
                     break 'octets;
                 }

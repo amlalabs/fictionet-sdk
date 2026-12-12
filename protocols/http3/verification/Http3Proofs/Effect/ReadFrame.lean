@@ -35,7 +35,7 @@ theorem full_open (s : http3.ReadFrame) (ha : s.at ≠ .Done) (ho : s.out = none
   rw [full_eq]; simp [ha, ho]
 
 theorem next_eq (s : http3.ReadFrame) :
-    http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s =
+    http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 theorem settle_none (s : http3.ReadFrame) : http3.ReadFrame.settle s (.Ok none) = ok s := rfl

@@ -4,12 +4,6 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetCore.Groups.layer_NoUnit
 public import FictionetCoreExamples.Groups.quiet_stack_Top
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wake
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_wrap
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_unsent
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_emit
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_prepare
-public import FictionetCoreExamples.Groups.quiet_stack_Top_Insts_Fictionet_coreLayerLayerNoUnitNoUnitNoUnit_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,29 +30,5 @@ def quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
     fictionet_core.layer.NoUnit)
   := do
   ok fictionet_core.layer.Sending.Later
-
-/-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::quiet_stack::Top}]
-    Source: 'base/core-examples/src/quiet_stack.rs' -/
-@[reducible]
-def quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
-  fictionet_core.layer.Layer quiet_stack.Top fictionet_core.layer.NoUnit
-  fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit := {
-  header :=
-    quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
-  want := quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
-  prepare :=
-    quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare
-  emit := quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.emit
-  unsent :=
-    quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.unsent
-  deferred := fictionet_core.layer.Layer.deferred.default
-    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
-    fictionet_core.layer.NoUnit
-  unblocked := fictionet_core.layer.Layer.unblocked.default
-    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
-    fictionet_core.layer.NoUnit
-  wrap := quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wrap
-  wake := quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.wake
-}
 
 end fictionet_core_examples

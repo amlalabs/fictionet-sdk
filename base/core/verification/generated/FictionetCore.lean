@@ -159,12 +159,6 @@ public import FictionetCore.Groups.piece_Piece_into_buffer
 public import FictionetCore.Groups.piece_Piece_take_byte
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsRefSliceU8
 public import FictionetCore.Groups.piece_Piece_Insts_CoreConvertAsMutSliceU8_as_mut
-public import FictionetCore.Groups.pool_Pool
-public import FictionetCore.Groups.pool_Id
-public import FictionetCore.Groups.pool_END
-public import FictionetCore.Groups.pool_State
-public import FictionetCore.Groups.pool_FreeList
-public import FictionetCore.Groups.pool_Packet
 public import FictionetCore.Groups.queue_Queue
 public import FictionetCore.Groups.queue_Ring
 public import FictionetCore.Groups.queue_filled_len_loop_body

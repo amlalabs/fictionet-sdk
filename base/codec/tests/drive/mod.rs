@@ -4,10 +4,11 @@
 //! when input is split or output buffer sizes change.
 
 use core::fmt::Debug;
+use fictionet_codec::Feed;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use std::vec::Vec;
 
 /// Drives several messages through the same parser and the same piece.
@@ -26,7 +27,7 @@ pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>
         let mut piece = Piece::new(*chunk);
         loop {
             let before = piece.len();
-            let progress = parser.step(Time(7), &mut piece);
+            let progress = parser.feed(&mut piece);
             match parser.next() {
                 Some(out) => {
                     let out = out?;
@@ -34,7 +35,7 @@ pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>
                     found.push(out);
                     if last {
                         let left = piece.len();
-                        assert!(parser.step(Time(7), &mut piece).is_none());
+                        assert!(!parser.feed(&mut piece));
                         assert!(parser.next().is_none());
                         assert!(parser.end().is_ok());
                         assert_eq!(
@@ -50,7 +51,7 @@ pub fn run<P: Parse>(mut parser: P, chunks: &[&[u8]]) -> Result<Vec<Fed<P::Out>>
                 }
                 None if piece.is_empty() => break,
                 None => {
-                    assert!(progress.is_some());
+                    assert!(progress);
                     assert!(
                         piece.len() < before,
                         "an unfinished parser consumes input or produces output"
@@ -406,7 +407,7 @@ where
     P::Error: From<Flaw>,
 {
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.feed(&mut piece);
     parser.end()?;
     if !piece.is_empty() {
         return Err(Flaw::Spare.into());

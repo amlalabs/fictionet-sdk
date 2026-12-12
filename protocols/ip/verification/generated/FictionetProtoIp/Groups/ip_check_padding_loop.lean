@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
-public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
 public import FictionetCodec.Groups.parse_Borrowed
+public import FictionetCodec.Groups.parse_Feed_Blanket_feed_loop
 public import FictionetCodec.Groups.parse_Span_of
 public import FictionetCore.Groups.piece_Piece
 public import FictionetProtoIp.Groups.icmp_Family
@@ -118,12 +118,11 @@ def ip.PutExtension.checked
       fictionet_core.piece.Piece.new
         fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 val
     let (_, parser1, _) ←
-      ip.ReadExtension.Insts.Fictionet_codecMachineSMU8.step
-        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser
-        0#u64 p
+      fictionet_codec.parse.Feed.Blanket.feed
+        ip.ReadExtension.Insts.Fictionet_codecParseBytewise
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 parser p
     let (o1, parser2) ←
-      ip.ReadExtension.Insts.Fictionet_codecMachineSourceResultFedExtensionError.next
+      ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.next
         parser1
     match o1 with
     | none =>
@@ -131,12 +130,12 @@ def ip.PutExtension.checked
         fictionet_core.piece.Piece.new
           fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
       let (_, parser3, _) ←
-        ip.ReadExtension.Insts.Fictionet_codecMachineSMU8.step
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) parser2
-          0#u64 p1
+        fictionet_codec.parse.Feed.Blanket.feed
+          ip.ReadExtension.Insts.Fictionet_codecParseBytewise
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 parser2
+          p1
       let (o2, parser4) ←
-        ip.ReadExtension.Insts.Fictionet_codecMachineSourceResultFedExtensionError.next
+        ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.next
           parser3
       match o2 with
       | none =>
@@ -193,12 +192,12 @@ def ip.PutExtension.checked
           fictionet_core.piece.Piece.new
             fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 data
         let (_, parser3, _) ←
-          ip.ReadExtension.Insts.Fictionet_codecMachineSMU8.step
-            (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
-            parser2 0#u64 p1
+          fictionet_codec.parse.Feed.Blanket.feed
+            ip.ReadExtension.Insts.Fictionet_codecParseBytewise
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+            parser2 p1
         let (o2, parser4) ←
-          ip.ReadExtension.Insts.Fictionet_codecMachineSourceResultFedExtensionError.next
+          ip.ReadExtension.Insts.Fictionet_codecParseParseExtensionError.next
             parser3
         match o2 with
         | none =>

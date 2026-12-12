@@ -34,10 +34,34 @@
 //! `fictionet-interface-datagrams-with-ports`'s `ToUdp` and `FromUdp`, and a
 //! UDP port's name is UDP's handle for it.
 
-pub use fictionet_core::pool::Id as Name;
 pub use fictionet_interface_byte_stream as byte_stream;
 pub use fictionet_interface_datagrams_with_ports as udp;
 pub use fictionet_interface_streams as streams;
+
+/// What a binding, connection or UDP port the user holds is called.
+///
+/// It is the index of its slot, with the slot's generation when the name
+/// was given. A slot's generation goes up each time it is freed, so a name
+/// kept after that names nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Name {
+    index: usize,
+    generation: u32,
+}
+
+impl Name {
+    /// The name of slot `index` at `generation`.
+    #[must_use]
+    pub const fn new(index: usize, generation: u32) -> Self {
+        Self { index, generation }
+    }
+
+    /// The index of the slot it names.
+    #[must_use]
+    pub const fn index(&self) -> usize {
+        self.index
+    }
+}
 
 /// Why a call is answered with an error and not serviced, each in the RFC's
 /// words (RFC 9293 3.10), `Sockets.CallError`.

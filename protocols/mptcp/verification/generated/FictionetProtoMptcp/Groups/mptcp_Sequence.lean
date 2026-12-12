@@ -107,22 +107,6 @@ def mptcp.Sequence.width (self : mptcp.Sequence) : Result Std.U8 := do
   | mptcp.Sequence.Short _ => ok 4#u8
   | mptcp.Sequence.Long _ => ok 8#u8
 
-/-- [fictionet_proto_mptcp::mptcp::{fictionet_proto_mptcp::mptcp::Sequence}::push_byte]:
-    Source: 'protocols/mptcp/src/mptcp.rs' -/
-def mptcp.Sequence.push_byte
-  (self : mptcp.Sequence) (byte : Std.U8) : Result mptcp.Sequence := do
-  match self with
-  | mptcp.Sequence.Short value =>
-    let i ← value <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU32U8.from byte)
-    let value1 ← lift (i ||| i1)
-    ok (mptcp.Sequence.Short value1)
-  | mptcp.Sequence.Long value =>
-    let i ← value <<< 8#i32
-    let i1 ← lift (core.convert.num.FromU64U8.from byte)
-    let value1 ← lift (i ||| i1)
-    ok (mptcp.Sequence.Long value1)
-
 /-- [fictionet_proto_mptcp::mptcp::Mapping]
     Source: 'protocols/mptcp/src/mptcp.rs'
     Visibility: public -/

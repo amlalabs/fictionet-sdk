@@ -1,9 +1,9 @@
 //! HTTP/1.1 over one stream of the streams interface: a client engine at
 //! end `A` and a server engine at end `B` of the in-memory pipe
-//! (`fictionet_interface_streams::pipe`), each driven by
-//! `fictionet_interface_streams::over::Over`. The engine is unchanged: it
-//! speaks the byte-stream interface, and `Over` moves its events and
-//! commands to and from the stream's calls.
+//! (`fictionet_interface_streams::pipe`), each moved by
+//! `fictionet_interface_streams::over::Over`. The engine speaks the
+//! byte-stream interface, and `Over` turns its events and commands into the
+//! stream's calls.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 mod common;
@@ -11,22 +11,12 @@ mod common;
 use std::collections::VecDeque;
 
 use common::{Buf, Cmd, Engine, Heap, SEGMENT, Seen, command, engine, get, ok, pull};
-use fictionet_codec::{SM, Source, Up, Wake};
 use fictionet_core::Time;
 use fictionet_engine_http1::StreamEvent;
 use fictionet_interface_streams::over::Over;
 use fictionet_interface_streams::pipe::{End, Pipe};
 
 const BODY: &[u8] = b"hello over the pipe";
-
-/// No input.
-struct Nothing;
-
-impl Source<Up<StreamEvent<Buf>>> for Nothing {
-    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-        None
-    }
-}
 
 /// One end: its engine, what moves it over the stream, its application's
 /// commands, and what the application saw.
@@ -47,16 +37,28 @@ impl Side {
         }
     }
 
-    /// The application's commands, one poll of the stream, the events,
-    /// and a step of the engine when its wake is due (it has work it could
-    /// not do while its application had not pulled its events).
+    /// The application's commands, what the stream has for the engine
+    /// while it has room, the engine's commands down, the events, and a
+    /// step of the engine when its wake is due (it has work it could not do
+    /// while its application had not pulled its events).
     fn turn(&mut self, pipe: &mut Pipe<4096>, now: u64) -> bool {
         command(&mut self.engine, now, &mut self.pending);
         let before = self.progress(pipe);
-        let taken = self.over.poll(&mut self.engine, pipe, &mut Heap, Time(now));
+        let mut taken = 0;
+        while self.engine.room_below() {
+            let Some(event) = self.over.up(pipe, &mut Heap, Time(now)) else {
+                break;
+            };
+            if let StreamEvent::Data { span } = &event {
+                taken += span.bytes().len();
+            }
+            self.engine.take_event(Time(now), event);
+        }
+        self.over
+            .down(pipe, Time(now), &mut || self.engine.stream_command());
         pull(&mut self.engine, &mut self.seen);
-        if Wake::wake(&self.engine).is_some_and(|due| due.0 <= now) {
-            let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut self.engine, Time(now), &mut Nothing);
+        if self.engine.wake().is_some_and(|due| due.0 <= now) {
+            self.engine.step(Time(now));
             pull(&mut self.engine, &mut self.seen);
         }
         taken != 0 || before != self.progress(pipe)

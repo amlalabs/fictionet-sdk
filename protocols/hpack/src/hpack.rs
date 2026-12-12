@@ -2,13 +2,13 @@
 //! Literal spans identify wire octets. Huffman text is validated without
 //! retaining its decoded symbols; their storage belongs to the consumer.
 
+#[cfg(test)]
+use fictionet_codec::Feed;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name as FieldName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_proto_huffman::huffman;
 use fictionet_proto_prefix_int::prefix_int;
 use fictionet_proto_prefix_int::prefix_int::{Integer, PutInteger};
@@ -267,7 +267,7 @@ impl LiteralParser {
                     let mut valid = Ok(());
                     let mut reading = true;
                     while reading && valid.is_ok() {
-                        match self.decode.next() {
+                        match self.decode.symbol() {
                             Some(found) => valid = found.map(|_| ()).map_err(|_| Error::Huffman),
                             None => reading = false,
                         }
@@ -350,19 +350,12 @@ impl Bytewise for LiteralParser {
         count
     }
 }
-impl SM<u8> for LiteralParser {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Literal>, Error>> for LiteralParser {
-    fn next(&mut self) -> Option<Result<Fed<Literal>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for LiteralParser {
     type Out = Literal;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Literal>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         match self.state {
             TextState::Start | TextState::Given => Ok(()),
@@ -676,19 +669,12 @@ impl Bytewise for Representations {
         }
     }
 }
-impl SM<u8> for Representations {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Representation>, Error>> for Representations {
-    fn next(&mut self) -> Option<Result<Fed<Representation>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Representations {
     type Out = Representation;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Representation>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.state == State::Given {
             return Ok(());
@@ -804,8 +790,8 @@ mod tests {
             for cut in 0..=size {
                 let (before, after) = wire.split_at(cut);
                 let mut parser = LiteralParser::new();
-                parser.step(Time(0), &mut Piece::new(before));
-                parser.step(Time(0), &mut Piece::new(after));
+                parser.feed(&mut Piece::new(before));
+                parser.feed(&mut Piece::new(after));
                 let Some(Ok(Fed::Last(found))) = parser.next() else {
                     return Err(Error::Cut);
                 };
@@ -860,16 +846,16 @@ mod tests {
         let mut source = Piece::new(wire);
         let mut parser = Representations::new();
         for instruction in instructions.into_iter().take(2) {
-            parser.step(Time(0), &mut source);
+            parser.feed(&mut source);
             let held = source.as_ref().len();
-            assert!(parser.step(Time(0), &mut source).is_none());
+            assert!(!parser.feed(&mut source));
             assert_eq!(source.as_ref().len(), held);
             assert!(matches!(parser.next(), Some(Ok(Fed::More(found))) if found == instruction));
         }
-        parser.step(Time(0), &mut source);
+        parser.feed(&mut source);
         assert!(matches!(parser.next(), Some(Err(Error::SizeUpdateOrder))));
         let mut parser = Representations::new();
-        parser.step(Time(0), &mut Piece::new([128]));
+        parser.feed(&mut Piece::new([128]));
         assert!(matches!(parser.next(), Some(Err(Error::Index))));
         Ok(())
     }

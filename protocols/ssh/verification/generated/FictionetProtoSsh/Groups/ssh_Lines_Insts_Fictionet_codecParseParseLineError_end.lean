@@ -2,14 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoSsh.Groups.ssh_Error
 public import FictionetProtoSsh.Groups.ssh_Error_Insts_CoreConvertFromFlaw_from
 public import FictionetProtoSsh.Groups.ssh_Identification
-public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecMachineSourceResultFedLineError_next
-public import FictionetProtoSsh.Groups.ssh_span_at
-public import FictionetProtoSsh.Groups.ssh_Lines_Insts_Fictionet_codecParseParseLineError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -44,21 +39,5 @@ def ssh.Lines.Insts.Fictionet_codecParseParseLineError.end
         core.convert.IntoFrom.into ssh.Error.Insts.CoreConvertFromFlaw
           fictionet_codec.error.Flaw.Cut
       ok (core.result.Result.Err e, self)
-
-/-- Trait implementation: [fictionet_proto_ssh::ssh::{impl fictionet_codec::parse::Parse<fictionet_proto_ssh::ssh::Line, fictionet_proto_ssh::ssh::Error> for fictionet_proto_ssh::ssh::Lines}]
-    Source: 'protocols/ssh/src/ssh.rs' -/
-@[reducible]
-def ssh.Lines.Insts.Fictionet_codecParseParseLineError :
-  fictionet_codec.parse.Parse ssh.Lines ssh.Line ssh.Error := {
-  machineSMSelfU8Inst := ssh.Lines.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    ssh.Lines.Insts.Fictionet_codecMachineSourceResultFedLineError
-  «end» := ssh.Lines.Insts.Fictionet_codecParseParseLineError.end
-  reset := ssh.Lines.Insts.Fictionet_codecParseParseLineError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    ssh.Lines.Insts.Fictionet_codecParseParseLineError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_ssh

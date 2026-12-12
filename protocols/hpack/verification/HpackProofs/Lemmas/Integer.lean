@@ -42,7 +42,7 @@ private structure DecodeFromOut (N : PrefixInt.PrefixSize) (vmax : U64) (omax : 
   o : Option (core.result.Result (fictionet_codec.parse.Fed U64)
     fictionet_proto_prefix_int.prefix_int.Error)
   s2 : fictionet_proto_prefix_int.prefix_int.Integer
-  next_eq : fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+  next_eq : fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next
     (feed fullF byteF s0 bytes).1 = ok (o, s2)
   out : PrefixInt.Outcome
   outcome_eq : outcome o (bytes.length - (feed fullF byteF s0 bytes).2.length) = some out

@@ -8,6 +8,7 @@ public import FictionetCodec.Groups.parse_Span_of
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_SettingList
 public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_end
+public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_next
 public import FictionetProtoHttp3.Groups.http3_Settings_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -66,7 +67,7 @@ def http3.Settings.emitter
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
       let (o1, _) ←
-        http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next
+        http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.next
           parser2
       let r2 ← core.option.Option.ok_or o1 fictionet_codec.error.Flaw.Short
       let cf2 ← core.result.Result.Insts.CoreOpsTry.branch r2

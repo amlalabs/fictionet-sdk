@@ -7,9 +7,9 @@
 //! answer by its authority section (RFC 1034 section 4.3.1, RFC 2308
 //! section 2), and the 12-bit RCODE (RFC 6891 section 6.1.3).
 
+use fictionet_codec::Feed;
 use fictionet_codec::Parse;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_engine_dns::Name;
 use fictionet_engine_dns::message::{Message, Octets, Record};
 use fictionet_proto_dns::dns_message::{Event, Message as Wire};
@@ -43,7 +43,7 @@ fn decoded(wire: Vec<u8>) -> Message<Received, ROWS> {
     let mut rows = 0;
     let mut first_question = true;
     loop {
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let Some(out) = parser.next() else {
             assert!(!piece.is_empty(), "the codec ended before the message");
             continue;

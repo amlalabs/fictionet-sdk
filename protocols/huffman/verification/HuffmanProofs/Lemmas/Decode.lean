@@ -217,7 +217,7 @@ theorem pend_emit {d d' : huffman.Decode} (hc : d.count.val ≤ 2) (h : NextEmit
     simp [pend, h2, h1', hf]
 
 theorem next_spec (d : huffman.Decode) (hc : d.count.val ≤ 2) :
-    ∃ r d', huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (r, d') ∧
+    ∃ r d', huffman.Decode.symbol d = ok (r, d') ∧
       d'.state = d.state ∧ d'.failed = d.failed ∧ d'.ended = d.ended ∧
       ((d.count.val ≠ 0 ∧ r = some (.Ok d.first) ∧ d'.count.val + 1 = d.count.val ∧
           pend d = oct d.first :: pend d' ∧ d'.error = d.error) ∨
@@ -247,7 +247,7 @@ theorem next_spec (d : huffman.Decode) (hc : d.count.val ≤ 2) :
 holds even for an arbitrary machine count, so a caller's drain-loop bound
 does not assume a successfully validated header or a ready decoder. -/
 theorem next_progress (d : huffman.Decode) :
-    ∃ output after, huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (output, after) ∧
+    ∃ output after, huffman.Decode.symbol d = ok (output, after) ∧
       ((output = some (.Ok d.first) ∧ after.count.val + 1 = d.count.val) ∨
         (output = some (.Err .Code) ∧ d.count.val = 0) ∨
         (output = none ∧ d.count.val = 0)) := by

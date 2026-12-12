@@ -4,8 +4,6 @@ public import Http1Engine.Effect.Http1.Command
 public import Http1Engine.Effect.Http1.New
 public import Http1Engine.Effect.Http1.Time
 public import Http1Engine.Effect.Http1.TakeBelow
-public import Http1Engine.Effect.Http1.SourceDown
-public import Http1Engine.Effect.Http1.Pull
 public import Http1Engine.Effect.Http1.Advance
 @[expose] public section
 

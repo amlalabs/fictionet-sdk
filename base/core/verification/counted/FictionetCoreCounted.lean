@@ -14,6 +14,7 @@ public import FictionetCoreCounted.layer_call_time
 public import FictionetCoreCounted.piece_Piece
 public import FictionetCoreCounted.piece_Piece_impl_start
 public import FictionetCoreCounted.piece_Piece_is_empty
+public import FictionetCoreCounted.piece_Piece_take_byte
 public import FictionetCoreCounted.rtt_FAST_MS
 public import FictionetCoreCounted.rtt_FAST_SCALED
 public import FictionetCoreCounted.rtt_Interval

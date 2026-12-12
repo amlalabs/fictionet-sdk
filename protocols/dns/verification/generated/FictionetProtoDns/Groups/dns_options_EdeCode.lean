@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.emit_PutBytes
 public import FictionetCodec.Groups.emit_PutUint
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Be
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Fed
@@ -18,7 +17,6 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetCodec.Groups.view_Place_bytes
 public import FictionetCodec.Groups.view_Place_span
 public import FictionetCodec.Groups.view_Value
-public import FictionetCore.Groups.Time
 public import FictionetProtoDns.Groups.dns_options_Error
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -266,62 +264,6 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseBytewise :
   run := fictionet_codec.parse.Bytewise.run.default
 }
 
-/-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::machine::SM<u8> for fictionet_proto_dns::dns_options::ReadEde}::step]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def dns_options.ReadEde.Insts.Fictionet_codecMachineSMU8.step
-  {I : Type _} (fictionet_codecmachineSourceIU8Inst :
-  fictionet_codec.machine.Source I Std.U8) (self : dns_options.ReadEde)
-  (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × dns_options.ReadEde × I)
-  := do
-  fictionet_codec.parse.pull
-    dns_options.ReadEde.Insts.Fictionet_codecParseBytewise
-    fictionet_codecmachineSourceIU8Inst self now inputs
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_codec::machine::SM<u8> for fictionet_proto_dns::dns_options::ReadEde}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.ReadEde.Insts.Fictionet_codecMachineSMU8 :
-  fictionet_codec.machine.SM dns_options.ReadEde Std.U8 := {
-  step := fun {I : Type} (fictionet_codecmachineSourcePU8Inst :
-    fictionet_codec.machine.Source I Std.U8) =>
-    dns_options.ReadEde.Insts.Fictionet_codecMachineSMU8.step
-    fictionet_codecmachineSourcePU8Inst
-}
-
-/-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_options::Ede>, fictionet_proto_dns::dns_options::Error>> for fictionet_proto_dns::dns_options::ReadEde}::next]:
-    Source: 'protocols/dns/src/dns/options.rs'
-    Visibility: public -/
-def
-  dns_options.ReadEde.Insts.Fictionet_codecMachineSourceResultFedEdeError.next
-  (self : dns_options.ReadEde) :
-  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
-    dns_options.Ede) dns_options.Error)) × dns_options.ReadEde)
-  := do
-  let (o, o1) := core.option.Option.take self.out
-  ok (o, { self with out := o1 })
-
-/-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_dns::dns_options::Ede>, fictionet_proto_dns::dns_options::Error>> for fictionet_proto_dns::dns_options::ReadEde}]
-    Source: 'protocols/dns/src/dns/options.rs' -/
-@[reducible]
-def dns_options.ReadEde.Insts.Fictionet_codecMachineSourceResultFedEdeError :
-  fictionet_codec.machine.Source dns_options.ReadEde (core.result.Result
-  (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error) := {
-  next :=
-    dns_options.ReadEde.Insts.Fictionet_codecMachineSourceResultFedEdeError.next
-  ready := fictionet_codec.machine.Source.ready.default (core.result.Result
-    (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error)
-  skip := fictionet_codec.machine.Source.skip.default (core.result.Result
-    (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error)
-  front := fictionet_codec.machine.Source.front.default (core.result.Result
-    (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error)
-  discard := fictionet_codec.machine.Source.discard.default (core.result.Result
-    (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error)
-  octets := fictionet_codec.machine.Source.octets.default (core.result.Result
-    (fictionet_codec.parse.Fed dns_options.Ede) dns_options.Error)
-}
-
 /-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}::show]:
     Source: 'protocols/dns/src/dns/options.rs'
     Visibility: public -/
@@ -403,15 +345,25 @@ def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end
         ok (core.result.Result.Err dns_options.Error.Text,
           { self with done := true })
 
+/-- [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}::next]:
+    Source: 'protocols/dns/src/dns/options.rs'
+    Visibility: public -/
+def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.next
+  (self : dns_options.ReadEde) :
+  Result ((Option (core.result.Result (fictionet_codec.parse.Fed
+    dns_options.Ede) dns_options.Error)) × dns_options.ReadEde)
+  := do
+  let (o, o1) := core.option.Option.take self.out
+  ok (o, { self with out := o1 })
+
 /-- Trait implementation: [fictionet_proto_dns::dns_options::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_options::Ede, fictionet_proto_dns::dns_options::Error> for fictionet_proto_dns::dns_options::ReadEde}]
     Source: 'protocols/dns/src/dns/options.rs' -/
 @[reducible]
 def dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError :
   fictionet_codec.parse.Parse dns_options.ReadEde dns_options.Ede
   dns_options.Error := {
-  machineSMSelfU8Inst := dns_options.ReadEde.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    dns_options.ReadEde.Insts.Fictionet_codecMachineSourceResultFedEdeError
+  BytewiseInst := dns_options.ReadEde.Insts.Fictionet_codecParseBytewise
+  next := dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.next
   «end» := dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.end
   reset := dns_options.ReadEde.Insts.Fictionet_codecParseParseEdeError.reset
   «show» := fun {V : Type} (fictionet_codecviewViewInst :

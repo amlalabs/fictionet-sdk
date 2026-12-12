@@ -677,9 +677,9 @@ theorem scan_spec (bytes : Slice U8) (start stop : Usize) (h1 : start.val ≤ st
   rw [hp, bind_ok]
   have hfifo := piece_fifo (fun s : Slice U8 => s)
     parse.Borrowed.Insts.CoreConvertAsRefSliceU8 borrowed_as_ref
-  obtain ⟨tick, s1, i1, hpull, -, hfeed⟩ :=
-    pull_refines_on dhcp.Area.Insts.Fictionet_codecParseBytewise _ fullM byteM _ _ Inv
-      area_lawful hfifo dhcp.Area.START start_inv (0#u64) ⟨sl, 0#usize, Slice.len sl⟩
+  obtain ⟨did, s1, i1, hpull, -, hfeed⟩ :=
+    feed_refines_on dhcp.Area.Insts.Fictionet_codecParseBytewise _ fullM byteM _ _ Inv
+      area_lawful hfifo dhcp.Area.START start_inv ⟨sl, 0#usize, Slice.len sl⟩
       ⟨by simp, by simp⟩
   rw [hpull, bind_ok]
   have hheld : pieceHeld (fun s : Slice U8 => s) ⟨sl, 0#usize, Slice.len sl⟩ =

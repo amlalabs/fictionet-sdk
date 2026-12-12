@@ -19,10 +19,10 @@
 //! engines/http3/tests/difftest.rs; here the reader's side of them is
 //! checked.
 
+use fictionet_codec::Feed;
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_http3::http3::{
     Error, Frame, Payload, Setting, StreamHeader, is_reserved, setting,
 };
@@ -59,7 +59,7 @@ fn read_cut(bytes: &[u8], cut: usize) -> (Option<Result<Frame, Error>>, usize) {
     let mut used = 0;
     for part in [&bytes[..cut], &bytes[cut..]] {
         let mut piece = Piece::new(part);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         used += piece.start();
         if let Some(out) = parser.next() {
             return (Some(out.map(Fed::found)), used);
@@ -93,7 +93,7 @@ fn accepted(bytes: &[u8], length: usize) -> Frame {
 fn cut_short(bytes: &[u8]) {
     let mut parser = Frame::parser();
     let mut piece = Piece::new(bytes);
-    parser.step(Time(0), &mut piece);
+    parser.feed(&mut piece);
     assert!(parser.next().is_none(), "a frame from {bytes:02x?}");
     assert_eq!(piece.len(), 0, "the reader takes what it has");
     assert!(parser.end().is_err(), "{bytes:02x?} ended inside a frame");
@@ -324,7 +324,7 @@ fn frames(wire: &[u8]) -> (Vec<Frame>, Result<(), Error>) {
     let mut at = 0;
     loop {
         let mut piece = Piece::new(&wire[at..]);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let used = piece.start();
         match parser.next() {
             Some(Ok(fed)) => {
@@ -383,7 +383,7 @@ fn reserved_frames_before_data() {
 fn stream_header(wire: &[u8]) -> (StreamHeader, usize) {
     let mut parser = StreamHeader::parser();
     let mut piece = Piece::new(wire);
-    parser.step(Time(0), &mut piece);
+    parser.feed(&mut piece);
     match parser.next() {
         Some(Ok(fed)) => (fed.found(), piece.start()),
         other => panic!("{wire:02x?}: {other:?}"),

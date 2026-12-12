@@ -3,8 +3,6 @@
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 use super::{Error, MAX_DATAGRAM, VERSION_1, VERSION_2};
 
@@ -230,21 +228,12 @@ impl fictionet_codec::parse::Bytewise for ReadRoute {
     }
 }
 
-impl SM<u8> for ReadRoute {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Route>, Error>> for ReadRoute {
-    fn next(&mut self) -> Option<Result<Fed<Route>, Error>> {
-        self.out.take()
-    }
-}
-
 impl Parse for ReadRoute {
     type Out = Route;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Route>, Error>> {
+        self.out.take()
+    }
 
     fn end(&mut self) -> Result<(), Error> {
         if matches!(self.at, At::Done) {

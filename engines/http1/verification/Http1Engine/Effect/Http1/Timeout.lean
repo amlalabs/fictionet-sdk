@@ -45,4 +45,11 @@ theorem timeout_effect (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     Nonempty (TimeoutEffectPost aR aM cB hH kK cC s s') :=
   (timeout_iff aR aM cB hH kK cC s s').mp h
 
+/-- A host without an idle timeout never reaches the timeout deadline. -/
+theorem timed_out_none (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (idle : s.config.idle_timeout = none) :
+    rules.Http1.timed_out aR aM cB hH kK cC s = ok false := by
+  unfold rules.Http1.timed_out
+  rw [idle]
+
 end Http1EngineRuns

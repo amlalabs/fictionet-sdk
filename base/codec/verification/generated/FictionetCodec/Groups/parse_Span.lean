@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.machine_Source
+public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.view_Value
 public import FictionetCodec.Groups.view_Name
 @[expose] public section
@@ -51,9 +51,9 @@ structure view.Place where
     Visibility: public -/
 structure parse.Parse (Self : Type _) (Self_Out : Type _) (Self_Error : Type _)
   where
-  machineSMSelfU8Inst : machine.SM Self Std.U8
-  machineSourceSelfResultFedSelf_ErrorInst : machine.Source Self
-    (core.result.Result (parse.Fed Self_Out) Self_Error)
+  BytewiseInst : parse.Bytewise Self
+  next : Self → Result ((Option (core.result.Result (parse.Fed Self_Out)
+    Self_Error)) × Self)
   «end» : Self → Result ((core.result.Result Unit Self_Error) × Self)
   reset : Self → Result Self
   «show» : forall {V : Type} (viewViewInst : view.View V), Self → Self_Out

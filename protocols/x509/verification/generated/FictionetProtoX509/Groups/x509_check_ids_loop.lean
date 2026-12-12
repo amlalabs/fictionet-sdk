@@ -2,8 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
-public import FictionetCodec.Groups.fictionet_core_piece_Piece_Insts_Fictionet_codecMachineSourceU8_next
 public import FictionetCodec.Groups.parse_Borrowed
+public import FictionetCodec.Groups.parse_Feed_Blanket_feed_loop
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Span_EMPTY
 public import FictionetCodec.Groups.parse_Span_of
@@ -214,16 +214,14 @@ def x509.Get.check_part_loop
           x509.Get.check_part_loop coreopsfunctionFnT0TupleUsizeOptionU8Inst
             self held piece true (core.result.Result.Err x509.Error.Shape)
       else
-        let (o, self1, piece1) ←
-          x509.Get.Insts.Fictionet_codecMachineSMU8.step
-            (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8) self
-            0#u64 piece
-        let progress := core.option.Option.is_some o
-        let (o1, self2) ←
-          x509.Get.Insts.Fictionet_codecMachineSourceResultFedEventError.next
-            self1
-        match o1 with
+        let (progress, self1, piece1) ←
+          fictionet_codec.parse.Feed.Blanket.feed
+            x509.Get.Insts.Fictionet_codecParseBytewise
+            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 self
+            piece
+        let (o, self2) ←
+          x509.Get.Insts.Fictionet_codecParseParseEventError.next self1
+        match o with
         | none =>
           x509.Get.check_part_loop coreopsfunctionFnT0TupleUsizeOptionU8Inst
             self2 held piece1 (¬ progress) result

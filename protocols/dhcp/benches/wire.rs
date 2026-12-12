@@ -5,9 +5,10 @@
 use dhcproto::{Decodable, Decoder};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::parse::{Borrowed, Bytewise, pull};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_codec::Feed;
+use fictionet_codec::Parse;
+use fictionet_codec::parse::{Borrowed, Bytewise};
+use fictionet_core::Piece;
 use fictionet_proto_dhcp::dhcp::{self, Area, Stop};
 use std::hint::black_box;
 
@@ -124,8 +125,8 @@ fn message(case: &str) -> Vec<u8> {
 
 fn baseline_read(bytes: &[u8]) -> baseline::Message {
     let mut parser = baseline::Message::parser();
-    parser.step(Time(0), &mut Piece::new(bytes));
-    fictionet_codec::Parse::end(&mut parser).expect("complete message");
+    parser.feed(&mut Piece::new(bytes));
+    Parse::end(&mut parser).expect("complete message");
     parser
         .next()
         .expect("message")
@@ -183,7 +184,7 @@ fn option(length: u8) -> Vec<u8> {
 fn scan(bytes: &[u8]) -> Area {
     let mut area = Area::START;
     let mut piece = Piece::new(Borrowed(bytes));
-    let _ = pull(&mut area, Time(0), &mut piece);
+    let _ = area.feed(&mut piece);
     area
 }
 

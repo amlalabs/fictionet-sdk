@@ -27,9 +27,9 @@ theorem byte_done (s : http3.ReadSettings) (hd : s.done = true) (b : U8) :
     http3.ReadSettings.Insts.Fictionet_codecParseBytewise.full, hd]
 
 theorem readSettings_next_eq (s : http3.ReadSettings) :
-    http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next s =
+    http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.next s =
       ok (s.out, { s with out := none }) := by
-  simp [http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError.next]
+  simp [http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.next]
 
 theorem clear_pair (s : http3.ReadPair http3.Setting) (h : s.out = none) :
     { s with out := none } = s := by

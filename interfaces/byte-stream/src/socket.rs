@@ -1,6 +1,6 @@
 //! A byte-stream adapter over one TCP socket facade.
 //!
-//! `SocketStream` implements the byte-stream machine seam (`Command` and
+//! `SocketStream` speaks the byte-stream interface (`Command` and
 //! `Control` down, `Event` up) against a minimal TCP socket facade
 //! (`TcpSocketFacade`). Both directions hold bounded queues of owned ranges
 //! (`Buffers`), preserving partial-write backpressure, receive backpressure,
@@ -11,8 +11,6 @@
 #![allow(clippy::question_mark, clippy::redundant_pattern_matching)]
 
 use crate::{Buffers, Command, Control, Event, Failure, Octets, ReceiveEnd};
-use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
-use fictionet_core::Time;
 
 /// Result of pulling received octets from a TCP socket into a caller buffer.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -133,8 +131,7 @@ impl Notices {
 
 /// Core state machine of one socket-backed byte stream.
 ///
-/// Every rule of the stream lives here; [`SocketStream`] adds the cached next
-/// event so `Source::front` and `Source::octets` can inspect it by reference.
+/// Every rule of the stream lives here.
 struct State<B, const N: usize> {
     send: Way<B, N>,
     recv: Way<B, N>,
@@ -315,25 +312,14 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
         self.apply(g)
     }
 
-    fn step_commands<I: Source<Down<Command<B>>>>(
-        &mut self,
-        now: Time,
-        input: &mut I,
-    ) -> Option<Time> {
-        let mut did = false;
-        let mut remaining = N;
-        while remaining > 0 && self.command_room() {
-            let Some(Down(command)) = input.next() else {
-                break;
-            };
-            if let Err(_) = self.take(command) {
-                self.invalid_input = true;
-                self.fail(Failure { code: 3 });
-            }
-            did = true;
-            remaining -= 1;
+    /// One command from a producer bound by the seam contract: a refused
+    /// write breaks it, which fails the stream with code 3 and is
+    /// remembered.
+    fn command(&mut self, command: Command<B>) {
+        if let Err(_) = self.take(command) {
+            self.invalid_input = true;
+            self.fail(Failure { code: 3 });
         }
-        if did { Some(now) } else { None }
     }
 
     fn drive_abort<S: TcpSocketFacade>(&mut self, tcp: &mut S) -> bool {
@@ -434,22 +420,6 @@ impl<B: AsRef<[u8]>, const N: usize> State<B, N> {
             return !already_both;
         }
         false
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> State<B, N> {
-    fn shown(&self) -> Option<Event<B>> {
-        match self.choose() {
-            Give::Nothing => None,
-            Give::Failure(f) => Some(Event::Failed(f)),
-            Give::Finish => Some(Event::WriteFinished),
-            Give::Close => Some(Event::Closed),
-            Give::Data => match self.recv.buffers.front() {
-                Some(span) => Some(Event::Data { span: span.clone() }),
-                None => None,
-            },
-            Give::End => Some(Event::Ended(ReceiveEnd::Normal)),
-        }
     }
 }
 
@@ -563,13 +533,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const N: usize> State<B, N> {
 
 /// One byte stream backed by a TCP socket facade.
 ///
-/// Applications and protocol engines (such as HTTP/1) interact with this type
-/// through the standard byte-stream `SM`, `Room`, `Source`, `Holds`, and
-/// `Wake` traits. The host drives socket I/O by calling [`Self::drive`] with
-/// its TCP socket and buffer allocator.
+/// Applications and protocol engines (such as HTTP/1) give it commands with
+/// [`Self::command`] and [`Self::control`] and take its events with
+/// [`Self::give`]. The host drives socket I/O by calling [`Self::drive`]
+/// with its TCP socket and buffer allocator.
 pub struct SocketStream<B, const N: usize> {
     state: State<B, N>,
-    shown: Option<Up<Event<B>>>,
 }
 
 impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
@@ -584,14 +553,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         let Some(state) = State::new(capacity, segment, backing) else {
             return None;
         };
-        Some(Self { state, shown: None })
-    }
-
-    fn refresh(&mut self) {
-        self.shown = match self.state.shown() {
-            Some(event) => Some(Up(event)),
-            None => None,
-        };
+        Some(Self { state })
     }
 
     /// Visible octets currently queued for sending to the socket.
@@ -609,7 +571,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.room()
     }
 
-    /// Whether the ordered `Command` input can step now.
+    /// Whether [`Self::command`] may be called now.
     pub const fn command_room(&self) -> bool {
         self.state.command_room()
     }
@@ -624,7 +586,7 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         self.state.notices.closed
     }
 
-    /// Whether a stepped `Command` violated the stream's seam contract.
+    /// Whether a [`Self::command`] violated the stream's seam contract.
     pub const fn invalid_input(&self) -> bool {
         self.state.invalid_input
     }
@@ -637,22 +599,25 @@ impl<B: AsRef<[u8]> + Clone, const N: usize> SocketStream<B, N> {
     /// state when the stream is closed, failed, or send-sealed, or when the
     /// send queue refuses the span.
     pub fn take(&mut self, c: Command<B>) -> Result<(), Command<B>> {
-        let result = self.state.take(c);
-        self.refresh();
-        result
+        self.state.take(c)
+    }
+
+    /// Applies one command from a producer that keeps the seam contract:
+    /// called only while [`Self::command_room`]. A write the stream refuses
+    /// breaks the contract: the stream fails with code 3 and
+    /// [`Self::invalid_input`] says so.
+    pub fn command(&mut self, c: Command<B>) {
+        self.state.command(c);
     }
 
     /// Applies one control command without consuming a data descriptor.
     pub fn control(&mut self, c: Control) {
         self.state.control(c);
-        self.refresh();
     }
 
     /// Delivers the next event to the stream user, if one is ready.
     pub fn give(&mut self) -> Option<Event<B>> {
-        let event = self.state.give();
-        self.refresh();
-        event
+        self.state.give()
     }
 }
 
@@ -671,78 +636,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]> + Clone, const N: usize> SocketStream<B, N> {
         let sent = self.state.drive_send(tcp);
         let recvd = self.state.drive_recv(tcp, make);
         let reset = self.state.drive_reset(tcp);
-        self.refresh();
         aborted | sent | recvd | reset
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> Wake for SocketStream<B, N> {
-    fn wake(&self) -> Option<Time> {
-        None
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<Command<B>>> for SocketStream<B, N> {
-    fn room(&self) -> bool {
-        self.command_room()
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> Room<Down<Control>> for SocketStream<B, N> {
-    fn room(&self) -> bool {
-        true
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<Command<B>>> for SocketStream<B, N> {
-    fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
-        let woke = self.state.step_commands(now, input);
-        self.refresh();
-        woke
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> SM<Down<Control>> for SocketStream<B, N> {
-    fn step<I: Source<Down<Control>>>(&mut self, now: Time, input: &mut I) -> Option<Time> {
-        if let Some(Down(control)) = input.next() {
-            self.control(control);
-            Some(now)
-        } else {
-            None
-        }
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> Source<Up<Event<B>>> for SocketStream<B, N> {
-    fn next(&mut self) -> Option<Up<Event<B>>> {
-        match self.give() {
-            Some(event) => Some(Up(event)),
-            None => None,
-        }
-    }
-
-    fn front(&self) -> Option<&Up<Event<B>>> {
-        match &self.shown {
-            Some(event) => Some(event),
-            None => None,
-        }
-    }
-
-    fn discard(&mut self) {
-        let _ = self.give();
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        match &self.shown {
-            Some(Up(Event::Data { span })) => (span.bytes(), &[]),
-            _ => (&[], &[]),
-        }
-    }
-}
-
-impl<B: AsRef<[u8]> + Clone, const N: usize> Holds<Up<Event<B>>> for SocketStream<B, N> {
-    fn holds(&self) -> bool {
-        self.holds()
     }
 }
 
@@ -1090,10 +984,7 @@ mod tests {
                 .is_ok()
         );
         assert!(!stream.room());
-        assert!(Room::<Down<Control>>::room(&stream));
-
-        let mut controls = fictionet_codec::FromIter(core::iter::once(Down(Control::FinishWrite)));
-        assert!(SM::<Down<Control>>::step(&mut stream, Time(1), &mut controls).is_some());
+        stream.control(Control::FinishWrite);
 
         sock.tx_limit = 4;
         assert!(stream.drive(&mut sock, &mut make));
@@ -1117,54 +1008,16 @@ mod tests {
     }
 
     #[test]
-    fn sm_invalid_write_marks_invalid_input_and_fails() {
+    fn invalid_write_marks_invalid_input_and_fails() {
         let mut stream: SocketStream<Vec<u8>, 2> = SocketStream::new(8, 4, 8).unwrap();
-        let mut cmds = fictionet_codec::FromIter(core::iter::once(Down(Command::Write {
+        assert!(stream.command_room());
+        stream.command(Command::Write {
             span: span(b"oversized"),
-        })));
-        assert!(SM::<Down<Command<Vec<u8>>>>::step(&mut stream, Time(1), &mut cmds).is_some());
+        });
         assert!(stream.invalid_input());
         assert!(matches!(
             stream.give(),
             Some(Event::Failed(Failure { code: 3 }))
         ));
-    }
-
-    #[test]
-    fn source_front_octets_and_discard_match_next() {
-        let mut stream: SocketStream<Vec<u8>, 4> = SocketStream::new(16, 4, 16).unwrap();
-        let mut sock = MockSocket::open(16);
-        let mut make = VecMake;
-
-        sock.rx.extend(b"xyz");
-        sock.peer_fin = true;
-        assert!(stream.drive(&mut sock, &mut make));
-
-        assert!(Holds::<Up<Event<Vec<u8>>>>::holds(&stream));
-        assert!(matches!(
-            Source::<Up<Event<Vec<u8>>>>::front(&stream),
-            Some(Up(Event::Data { .. }))
-        ));
-        assert_eq!(
-            Source::<Up<Event<Vec<u8>>>>::octets(&stream),
-            (&b"xyz"[..], &[][..])
-        );
-        Source::<Up<Event<Vec<u8>>>>::discard(&mut stream);
-
-        assert!(matches!(
-            Source::<Up<Event<Vec<u8>>>>::front(&stream),
-            Some(Up(Event::Ended(ReceiveEnd::Normal)))
-        ));
-        assert_eq!(
-            Source::<Up<Event<Vec<u8>>>>::octets(&stream),
-            (&[][..], &[][..])
-        );
-        let Some(Up(Event::Ended(ReceiveEnd::Normal))) =
-            Source::<Up<Event<Vec<u8>>>>::next(&mut stream)
-        else {
-            panic!("expected Ended(Normal)");
-        };
-        assert!(!Holds::<Up<Event<Vec<u8>>>>::holds(&stream));
-        assert!(Source::<Up<Event<Vec<u8>>>>::front(&stream).is_none());
     }
 }

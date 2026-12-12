@@ -4,7 +4,7 @@ import MptcpProofs.Lemmas.Encode
 /-! # The MPTCP option codec against RFC 8684
 
 `decode_rfc`: `MptcpOption::parser()` fed any octets one at a time (the
-`Bytewise` byte, as `pull` feeds it) and then read (`Source::next`) holds
+`Bytewise::byte` transition) and then read with `Parse::next` holds
 exactly what `MptcpSpec.decode` (`rfc/mptcp`, RFC 8684 §3 and RFC 6824
 §3.1) says of the octets it was fed:
 
@@ -50,7 +50,7 @@ local notation "wire" l => List.map (fun (x : U8) => UInt8.ofBitVec (UScalar.bv 
 
 theorem decode_rfc (m : List U8) :
     (do let p ← mptcp.MptcpOption.parser; m.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s ⦃ r _ =>
+      ⦃ s => mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last v)) =>
           ∀ (ctx : MptcpSpec.SegFlags) (k : Nat) (o : MptcpSpec.MptcpOption), k ≤ m.length →
@@ -217,7 +217,7 @@ and the segment is one the value's form belongs to; when it holds an error
 or nothing, no prefix is valid on any segment. -/
 theorem valid_rfc (m : List U8) :
     (do let p ← mptcp.MptcpOption.parser; m.foldlM mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte p)
-      ⦃ s => mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s ⦃ r _ =>
+      ⦃ s => mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next s ⦃ r _ =>
         match r with
         | some (.Ok (.Last v)) =>
           ∀ (ctx : MptcpSpec.SegFlags) (k : Nat), k ≤ m.length →

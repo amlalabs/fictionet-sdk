@@ -4,12 +4,7 @@ public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Span
 public import FictionetCodec.Groups.parse_Seq
-public import FictionetCodec.Groups.parse_Part
 public import FictionetCodec.Groups.parse_SeqError
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseBytewise_full
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecMachineSourceResultFedPartSeqError_next
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_show
-public import FictionetCodec.Groups.parse_Seq_Insts_Fictionet_codecParseParsePartSeqError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -57,29 +52,5 @@ def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
           Clause0_Error Clause2_Error) r (parse.SeqError.First.constructor
           Clause2_Error)
       ok (r1, { self with first := t, ended := true })
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Part<Clause0_Out, Clause2_Out>, fictionet_codec::parse::SeqError<Clause0_Error, Clause2_Error>> for fictionet_codec::parse::Seq<A, B>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.Seq.Insts.Fictionet_codecParseParsePartSeqError {A : Type _} {B :
-  Type _} {Clause0_Out : Type _} {Clause0_Error : Type _} {Clause2_Out :
-  Type _} {Clause2_Error : Type _} (ParseInst : parse.Parse A Clause0_Out
-  Clause0_Error) (BytewiseInst : parse.Bytewise A) (ParseInst1 : parse.Parse B
-  Clause2_Out Clause2_Error) (BytewiseInst1 : parse.Bytewise B) : parse.Parse
-  (parse.Seq A B) (parse.Part Clause0_Out Clause2_Out) (parse.SeqError
-  Clause0_Error Clause2_Error) := {
-  machineSMSelfU8Inst := parse.Seq.Insts.Fictionet_codecMachineSMU8 ParseInst
-    BytewiseInst ParseInst1 BytewiseInst1
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    parse.Seq.Insts.Fictionet_codecMachineSourceResultFedPartSeqError ParseInst
-    ParseInst1
-  «end» := parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.end
-    ParseInst BytewiseInst ParseInst1 BytewiseInst1
-  reset := parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.reset
-    ParseInst BytewiseInst ParseInst1 BytewiseInst1
-  «show» := fun {V : Type} (viewViewInst : view.View V) =>
-    parse.Seq.Insts.Fictionet_codecParseParsePartSeqError.show ParseInst
-    BytewiseInst ParseInst1 BytewiseInst1 viewViewInst
-}
 
 end fictionet_codec

@@ -10,13 +10,13 @@
 //! encodings. Stream placement, negotiated limits, HTTP field semantics,
 //! QPACK tables and connection state belong to the engine.
 
+#[cfg(test)]
+use fictionet_codec::Feed;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 use fictionet_proto_quic::quic::{Integer, PutInteger, VarInt};
 
@@ -354,19 +354,12 @@ impl<T: Pair> Bytewise for ReadPair<T> {
         }
     }
 }
-impl<T: Pair> SM<u8> for ReadPair<T> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl<T> Source<Result<Fed<T>, Error>> for ReadPair<T> {
-    fn next(&mut self) -> Option<Result<Fed<T>, Error>> {
-        self.out.take()
-    }
-}
 impl<T: Pair> Parse for ReadPair<T> {
     type Out = T;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<T>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.used == 0 {
             Ok(())
@@ -572,19 +565,12 @@ impl Bytewise for ReadSettings {
         }
     }
 }
-impl SM<u8> for ReadSettings {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Settings>, Error>> for ReadSettings {
-    fn next(&mut self) -> Option<Result<Fed<Settings>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for ReadSettings {
     type Out = Settings;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Settings>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done {
             return Ok(());
@@ -1181,19 +1167,12 @@ impl Bytewise for ReadFrame {
         taken + self.skip_payload(fictionet_codec::parse::rest(bytes, taken))
     }
 }
-impl SM<u8> for ReadFrame {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Frame>, Error>> for ReadFrame {
-    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for ReadFrame {
     type Out = Frame;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.at == FrameAt::Done || self.used == 0 {
             Ok(())
@@ -1488,19 +1467,12 @@ impl Bytewise for ReadStreamHeader {
         }
     }
 }
-impl SM<u8> for ReadStreamHeader {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<StreamHeader>, Flaw>> for ReadStreamHeader {
-    fn next(&mut self) -> Option<Result<Fed<StreamHeader>, Flaw>> {
-        self.out.take()
-    }
-}
 impl Parse for ReadStreamHeader {
     type Out = StreamHeader;
     type Error = Flaw;
+    fn next(&mut self) -> Option<Result<Fed<StreamHeader>, Flaw>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Flaw> {
         if self.done || self.used == 0 {
             Ok(())
@@ -2043,19 +2015,12 @@ impl Bytewise for ReadPriority {
         }
     }
 }
-impl SM<u8> for ReadPriority {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Priority>, Error>> for ReadPriority {
-    fn next(&mut self) -> Option<Result<Fed<Priority>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for ReadPriority {
     type Out = Priority;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Priority>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         match self.at {
             DictAt::Done => return Ok(()),
@@ -2212,13 +2177,13 @@ mod tests {
             wire.get(cut..).map_or(&[][..], |bytes| bytes),
         ] {
             let mut piece = Piece::new(bytes);
-            parser.step(Time(7), &mut piece);
+            parser.feed(&mut piece);
             if let Some(output) = parser.next() {
                 found = Some(output?.found());
             }
             if found.is_some() {
                 let left = piece.len();
-                assert!(parser.step(Time(7), &mut piece).is_none());
+                assert!(!parser.feed(&mut piece));
                 assert_eq!(piece.len(), left);
                 assert!(parser.next().is_none());
             }
@@ -2493,7 +2458,7 @@ mod tests {
             joined.extend_from_slice(b"stream");
             let mut piece = Piece::new(joined);
             let mut reader = StreamHeader::parser();
-            reader.step(Time(1), &mut piece);
+            reader.feed(&mut piece);
             assert_eq!(reader.next().transpose()?.map(Fed::found), Some(value));
             assert_eq!(piece.as_ref(), b"stream");
         }
@@ -2840,7 +2805,7 @@ mod tests {
             let mut found = None;
             for chunk in wire.chunks(4096) {
                 let mut piece = Piece::new(chunk);
-                parser.step(Time(0), &mut piece);
+                parser.feed(&mut piece);
                 pieces += 1;
                 consumed += chunk.len() - piece.len();
                 if let Some(output) = parser.next() {
@@ -2898,7 +2863,7 @@ mod tests {
     ) -> (Option<Result<Fed<Frame>, Error>>, usize) {
         if whole {
             let mut piece = Piece::new(wire);
-            parser.step(Time(0), &mut piece);
+            parser.feed(&mut piece);
             return (parser.next(), wire.len() - piece.len());
         }
         let mut taken = 0;

@@ -323,8 +323,8 @@ fn lease_of(config: &dhcp_engine::Configuration<Vec<u8>>) -> Lease {
 }
 
 use fictionet_codec::parse::Span as DnsSpan;
-use fictionet_codec::{Parse, SM, Source};
-use fictionet_core::Time;
+use fictionet_codec::{Feed, Parse};
+use fictionet_core::Piece;
 use fictionet_engine_dns::message::Record as EngineRecord;
 use fictionet_engine_dns::{Name as EngineName, message::Message as EngineMessage};
 use fictionet_proto_dns::dns_message::{
@@ -670,34 +670,6 @@ fn dns_addresses(msg: &Reply<'_>, payload: &[u8]) -> Option<Vec<IpAddr>> {
     None
 }
 
-/// Zero-allocation byte [`Source`] feeding a `&[u8]` slice to `ReadMessage`.
-struct SliceSource<'a> {
-    bytes: &'a [u8],
-    at: usize,
-}
-
-impl<'a> SliceSource<'a> {
-    const fn new(bytes: &'a [u8]) -> Self {
-        Self { bytes, at: 0 }
-    }
-}
-
-impl Source<u8> for SliceSource<'_> {
-    fn next(&mut self) -> Option<u8> {
-        let b = *self.bytes.get(self.at)?;
-        self.at = self.at.saturating_add(1);
-        Some(b)
-    }
-
-    fn ready(&self) -> &[u8] {
-        self.bytes.get(self.at..).unwrap_or(&[])
-    }
-
-    fn skip(&mut self, n: usize) {
-        self.at = self.at.saturating_add(n).min(self.bytes.len());
-    }
-}
-
 /// Decodes a wire DNS message with `fictionet_proto_dns::dns_message::ReadMessage`
 /// into an `EngineMessage` for verified reply matching.
 fn decode_reply<'p>(
@@ -710,7 +682,7 @@ fn decode_reply<'p>(
     }
     let octets = ReplyBytes(payload);
     parser.reset();
-    let mut input = SliceSource::new(payload);
+    let mut input = Piece::new(payload);
     let mut msg = EngineMessage {
         octets,
         question_at: 12,
@@ -725,7 +697,7 @@ fn decode_reply<'p>(
     let mut saw_question = false;
 
     loop {
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         let Some(event_res) = parser.next() else {
             parser.end().ok()?;
             break;
@@ -746,7 +718,7 @@ fn decode_reply<'p>(
             }
         }
         if is_last {
-            if input.at != payload.len() {
+            if !input.is_empty() {
                 return None;
             }
             break;

@@ -26,10 +26,9 @@ workspace, this library's included.
   keeps `Laws` and `Progress` and has the spec's runs. `Spec.Takes.le` and
   `Spec.Takes.le_of_inv`: a measure no input and no timer work raises is not
   raised by a step of a spec built from transitions.
-- `Pool.lean`: the pools of `base/core/src/pool.rs`. `Laws`: the laws of a pool over what it holds.
-  `laws`: the free-list pool keeps them, over any lawful slots (`arrayLawful`:
-  arrays are). `kept_handle`: a handle kept after `give` names nothing, even
-  after its slot is given out again.
+- `Pool.lean`: `PoolProofs.Lawful` describes storage whose `AsRef` and
+  `AsMut` share one slice view and preserve what is written back.
+  `arrayLawful` establishes the same property for arrays.
 - `StorageLaws.lean`: the laws a top theorem may assume of the storage a
   user supplies, and the only hypotheses on it `#stack_shape` accepts
   besides `PoolProofs.Lawful`: `Machines.Storage.SliceLawful` (`AsRef` and

@@ -2,12 +2,12 @@
 //! Parsers retain positions and Huffman flags; the decoder of a connection
 //! (`crate::decoder`) keeps the dynamic table.
 use fictionet_codec::Emit;
+#[cfg(test)]
+use fictionet_codec::Feed;
 use fictionet_codec::emit::PutBytes;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse, Seq, Span};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_proto_hpack::hpack::Literal;
 use fictionet_proto_huffman::huffman::{self, Decode, Encode};
 use fictionet_proto_prefix_int::prefix_int::{self, Integer, PutInteger};
@@ -349,7 +349,7 @@ impl Words {
             let mut valid = true;
             let mut reading = true;
             while reading {
-                match self.decode.next() {
+                match self.decode.symbol() {
                     Some(Ok(_)) => {}
                     Some(Err(_)) => {
                         valid = false;
@@ -431,19 +431,12 @@ impl Bytewise for Words {
         count
     }
 }
-impl SM<u8> for Words {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Literal>, Error>> for Words {
-    fn next(&mut self) -> Option<Result<Fed<Literal>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Words {
     type Out = Literal;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Literal>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.used == 0 {
             Ok(())
@@ -677,19 +670,12 @@ impl Bytewise for EncoderStream {
         count
     }
 }
-impl SM<u8> for EncoderStream {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<EncoderInstruction>, Error>> for EncoderStream {
-    fn next(&mut self) -> Option<Result<Fed<EncoderInstruction>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for EncoderStream {
     type Out = EncoderInstruction;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<EncoderInstruction>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.used == 0 {
             Ok(())
@@ -814,19 +800,12 @@ impl Bytewise for DecoderStream {
         }
     }
 }
-impl SM<u8> for DecoderStream {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<DecoderInstruction>, Error>> for DecoderStream {
-    fn next(&mut self) -> Option<Result<Fed<DecoderInstruction>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for DecoderStream {
     type Out = DecoderInstruction;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<DecoderInstruction>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.first.is_none() {
             Ok(())
@@ -1339,19 +1318,12 @@ impl Bytewise for FieldSection {
         count
     }
 }
-impl SM<u8> for FieldSection {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Section>, Error>> for FieldSection {
-    fn next(&mut self) -> Option<Result<Fed<Section>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for FieldSection {
     type Out = Section;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Section>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if matches!(self.state, Reading::Start | Reading::Given) {
             return Ok(());
@@ -1774,13 +1746,13 @@ mod tests {
             wire.get(cut..).ok_or(Error::Cut)?,
         ] {
             let mut piece = Piece::new(bytes);
-            parser.step(Time(1), &mut piece);
+            parser.feed(&mut piece);
             if let Some(output) = parser.next() {
                 found = Some(output?.found());
             }
             if found.is_some() {
                 let left = piece.len();
-                assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
+                assert!(!parser.feed(&mut piece) && piece.len() == left);
                 assert!(parser.next().is_none());
             }
         }
@@ -1796,9 +1768,9 @@ mod tests {
         ] {
             let mut piece = Piece::new(bytes);
             loop {
-                let progress = parser.step(Time(1), &mut piece).is_some();
+                let progress = parser.feed(&mut piece);
                 let left = piece.len();
-                assert!(parser.step(Time(1), &mut piece).is_none() && piece.len() == left);
+                assert!(!parser.feed(&mut piece) && piece.len() == left);
                 let mut emitted = false;
                 while let Some(output) = parser.next() {
                     emitted = true;

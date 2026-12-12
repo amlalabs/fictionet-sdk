@@ -9,8 +9,6 @@ use fictionet_codec::Emit;
 use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Fed, Parse};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 /// The prefix octet followed by at most ten base-128 groups: the longest
 /// minimal representation of any `u64`, whatever the prefix size.
@@ -226,23 +224,13 @@ impl Bytewise for Integer {
     }
 }
 
-impl SM<u8> for Integer {
-    #[inline]
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<u64>, Error>> for Integer {
+impl Parse for Integer {
+    type Out = u64;
+    type Error = Error;
     #[inline]
     fn next(&mut self) -> Option<Result<Fed<u64>, Error>> {
         self.out.take()
     }
-}
-
-impl Parse for Integer {
-    type Out = u64;
-    type Error = Error;
     #[inline]
     fn end(&mut self) -> Result<(), Error> {
         match self.phase {
@@ -342,6 +330,7 @@ impl Emit for PutInteger {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet_codec::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
 
@@ -363,10 +352,10 @@ mod tests {
         let mut parser = parser;
         let (before, after) = wire.split_at(cut);
         let mut first = Piece::new(before);
-        parser.step(Time(0), &mut first);
+        parser.feed(&mut first);
         let left_first = first.as_ref().len();
         let mut second = Piece::new(after);
-        parser.step(Time(0), &mut second);
+        parser.feed(&mut second);
         let taken = wire.len() - left_first - second.as_ref().len();
         (parser.next(), taken)
     }
@@ -452,15 +441,15 @@ mod tests {
     fn values_past_the_limit_fail_as_soon_as_they_are_known() {
         let wire = [0x1f, 0x9a, 0x0a];
         let mut cut_off = Integer::with_limits(5, 1336, MAX_BYTES);
-        cut_off.step(Time(0), &mut Piece::new(&wire[..]));
+        cut_off.feed(&mut Piece::new(&wire[..]));
         assert!(cut_off.next() == Some(Err(Error::Overflow)));
         // A partial value already past the limit fails before it ends.
         let mut early = Integer::with_limits(5, 100, MAX_BYTES);
-        early.step(Time(0), &mut Piece::new(&[0x1f, 0xff][..]));
+        early.feed(&mut Piece::new(&[0x1f, 0xff][..]));
         assert!(early.next() == Some(Err(Error::Overflow)));
         // The limit itself is accepted.
         let mut at = Integer::with_limits(5, 1337, 3);
-        at.step(Time(0), &mut Piece::new(&wire[..]));
+        at.feed(&mut Piece::new(&wire[..]));
         assert!(at.next() == Some(Ok(Fed::Last(1337))));
     }
 
@@ -468,7 +457,7 @@ mod tests {
     fn values_past_u64_fail() {
         for prefix in 1..=8 {
             let mut parser = Integer::with_limits(prefix, u64::MAX, 100);
-            parser.step(Time(0), &mut Piece::new([255; 12]));
+            parser.feed(&mut Piece::new([255; 12]));
             assert!(parser.next() == Some(Err(Error::Overflow)));
         }
     }
@@ -477,7 +466,7 @@ mod tests {
     fn an_unfinished_integer_needs_more_and_ends_cut() {
         for prefix in 1..=8 {
             let mut parser = Integer::new(prefix);
-            parser.step(Time(0), &mut Piece::new([255]));
+            parser.feed(&mut Piece::new([255]));
             assert!(parser.next().is_none());
             assert!(parser.end() == Err(Error::Cut));
         }
@@ -487,7 +476,7 @@ mod tests {
     fn a_zero_octet_limit_refuses_everything() {
         let mut parser = Integer::with_limits(5, u64::MAX, 0);
         let mut input = Piece::new([0x01]);
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         assert!(parser.next() == Some(Err(Error::Overflow)));
         assert!(!input.as_ref().is_empty());
     }

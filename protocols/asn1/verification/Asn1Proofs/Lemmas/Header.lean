@@ -5,7 +5,7 @@ import Asn1Proofs.Lemmas.HeaderSteps
 # The translated DER header reader meets X.690
 
 `Header::parser(Der)`, fed octets one at a time through `Bytewise::byte` and
-read with `Source::next`, against `Asn1Spec.readIdentifier` and
+read with `Parse::next`, against `Asn1Spec.readIdentifier` and
 `Asn1Spec.readLength` (X.690 8.1.2, 8.1.3, 10.1):
 
 * `header_decode_sound`: every header the reader gives is the one the
@@ -887,7 +887,7 @@ theorem run_der (input : List U8) :
   simp only [parser_der, bind_tc_ok, bind_ok]
 
 theorem next_eq (s : asn1.GetHeader) :
-    asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+    asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 /-! ## The top theorems -/
@@ -899,7 +899,7 @@ octets after the header are exactly those the reader has not counted. -/
 theorem header_decode_sound (input : List U8) (s s' : asn1.GetHeader) (h : asn1.Header)
     (hrun : (do let p ← asn1.Header.parser .Der
                 input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s)
-    (hnext : asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+    (hnext : asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
       ok (some (.Ok (.Last h)), s')) :
     ∃ t c r1 n, Asn1Spec.readIdentifier (input.map fun b => UInt8.ofNat b.val) = .ok (t, c, r1) ∧
       Asn1Spec.readLength r1 = .ok (n, (input.drop s.octets.val).map fun b => UInt8.ofNat b.val) ∧
@@ -930,7 +930,7 @@ theorem header_decode_complete (input : List U8) (t : Asn1Spec.Tag) (c : Bool)
     ∃ s s' : asn1.GetHeader, ∃ h : asn1.Header,
       (do let p ← asn1.Header.parser .Der
           input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
         ok (some (.Ok (.Last h)), s') ∧
       t = ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant h.tag.class).val.toNat,
         h.tag.number.val⟩ ∧
@@ -950,7 +950,7 @@ theorem header_decode_complete (input : List U8) (t : Asn1Spec.Tag) (c : Bool)
   have h1 : (asn1.Header.parser .Der >>= fun p =>
       input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok g :=
     (run_der input).trans hg
-  have h2 : asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next g =
+  have h2 : asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next g =
       ok (some (.Ok (.Last hc.h)), { g with out := none }) := by
     rw [next_eq, hc.outEq]
   have h3 := hc.tagEq
@@ -972,7 +972,7 @@ theorem header_decode_rejects (input : List U8) (e : Asn1Spec.Error)
     ∃ s s' : asn1.GetHeader, ∃ err : asn1.Error,
       (do let p ← asn1.Header.parser .Der
           input.foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
         ok (some (.Err err), s') := by
   obtain ⟨g, hg, hok⟩ := header_run input
   have hout : ∃ e', g.out = some (.Err e') := by

@@ -15,13 +15,13 @@
 //! into a `Vec`; its side here reads the two integers as its stream code
 //! does and then calls `from_bytes`. Ours gives spans into the buffer.
 
+use fictionet_codec::Feed;
 use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Parse;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_http3::http3::{Frame, Payload, ReadFrame};
 
 fn main() {
@@ -111,7 +111,7 @@ fn ours_read(parser: &mut ReadFrame, wire: &[u8]) -> (u64, u64) {
         parser.reset();
         let rest = &wire[at..];
         let mut piece = Piece::new(rest);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let found = parser
             .next()
             .expect("a whole frame")

@@ -2,18 +2,12 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_Priority
 public import FictionetProtoHttp3.Groups.http3_Site
 public import FictionetProtoHttp3.Groups.http3_Scalar
 public import FictionetProtoHttp3.Groups.http3_DictAt
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_scalar
 public import FictionetProtoHttp3.Groups.http3_ReadPriority_number
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecMachineSourceResultFedPriorityError_next
-public import FictionetProtoHttp3.Groups.http3_ReadPriority_Insts_Fictionet_codecParseParsePriorityError_show
-public import FictionetProtoHttp3.Groups.http3_Priority_parser
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -223,24 +217,5 @@ def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.end
   | http3.DictAt.AfterItem =>
     ok (core.result.Result.Err http3.Error.Priority, self)
   | http3.DictAt.Done => ok (core.result.Result.Ok (), self)
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Priority, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadPriority}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError :
-  fictionet_codec.parse.Parse http3.ReadPriority http3.Priority http3.Error
-  := {
-  machineSMSelfU8Inst := http3.ReadPriority.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadPriority.Insts.Fictionet_codecMachineSourceResultFedPriorityError
-  «end» :=
-    http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.end
-  reset :=
-    http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.ReadPriority.Insts.Fictionet_codecParseParsePriorityError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_http3

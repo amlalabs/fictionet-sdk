@@ -2,13 +2,13 @@
 //! and RFC 8410. Messages retain spans, including each field's DER header.
 
 use core::fmt;
+use fictionet_codec::Feed;
 
 use fictionet_codec::emit::room;
 use fictionet_codec::parse::{Borrowed, Bytewise, Span, rest};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_asn1::asn1::{self, Header, Length, Rules, Tag};
 use fictionet_proto_x509::x509::oid;
 
@@ -1112,7 +1112,9 @@ impl Get {
         let Some(frame) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        frame.step(Time(0), &mut fictionet_core::Piece::new([byte]));
+        if frame.result.is_ok() {
+            frame.result = frame.advance_byte(byte);
+        }
         frame.result?;
         let kind = frame.kind;
         let algorithm = frame.algorithm;
@@ -1162,7 +1164,7 @@ impl Get {
                 }
                 stopped = true;
             } else {
-                let progress = self.step(Time(0), &mut piece).is_some();
+                let progress = self.feed(&mut piece);
                 match self.take_event() {
                     Some(out) => result = out.map(|_| ()),
                     None => stopped = !progress,
@@ -1192,12 +1194,9 @@ impl Bytewise for Get {
     }
 }
 
-impl SM<u8> for Get {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Event>, Error>> for Get {
+impl Parse for Get {
+    type Out = Event;
+    type Error = Error;
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
         let out = match self.take_event() {
             Some(Ok(out)) => out,
@@ -1264,11 +1263,6 @@ impl Source<Result<Fed<Event>, Error>> for Get {
             Fed::More(event)
         }))
     }
-}
-
-impl Parse for Get {
-    type Out = Event;
-    type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
         self.der.end().map_err(|failure| Error::from(failure))
     }
@@ -1476,20 +1470,6 @@ impl Emit for Put<'_> {
             }
         }
         (used, exhausted || self.next >= self.count)
-    }
-}
-
-impl SM<u8> for Frame {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while self.result.is_ok() {
-            let Some(byte) = inputs.next() else {
-                break;
-            };
-            self.result = self.advance_byte(byte);
-            did = true;
-        }
-        if did { Some(now) } else { None }
     }
 }
 

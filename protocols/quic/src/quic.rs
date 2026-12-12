@@ -3,7 +3,7 @@
 //!
 //! Header protection and payload protection are removed before parsing.
 //! Each message is read whole from the front of its bytes with
-//! [`read`] and written with [`write`]; its spans refer to the complete
+//! [`read`] and written with [`write()`]; its spans refer to the complete
 //! message. Fixed-size parts are `fictionet-pz` structs.
 
 use fictionet_codec::Flaw;
@@ -151,8 +151,7 @@ mod varint {
     use fictionet_codec::parse::{Bytewise, Span};
     use fictionet_codec::view::{Name, Place, Value, View};
     use fictionet_codec::{Emit, Fed, Flaw, Parse};
-    use fictionet_codec::{SM, Source};
-    use fictionet_core::Time;
+
     /// An integer retains its width because all four encodings are legal,
     /// including longer encodings of small values. Views retain their places.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -274,19 +273,13 @@ mod varint {
             }
         }
     }
-    impl SM<u8> for Integer {
-        fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-            fictionet_codec::parse::pull(self, now, inputs)
-        }
-    }
-    impl Source<Result<Fed<VarInt>, Flaw>> for Integer {
-        fn next(&mut self) -> Option<Result<Fed<VarInt>, Flaw>> {
-            self.out.take()
-        }
-    }
     impl Parse for Integer {
         type Out = VarInt;
         type Error = Flaw;
+        fn next(&mut self) -> Option<Result<Fed<VarInt>, Flaw>> {
+            self.out.take()
+        }
+
         fn end(&mut self) -> Result<(), Flaw> {
             if self.have == 0 || self.given {
                 Ok(())

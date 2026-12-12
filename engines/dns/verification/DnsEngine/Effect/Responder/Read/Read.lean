@@ -85,7 +85,7 @@ inductive Fed (q : Slice Std.U8) (st : ReadState) :
       (ran : fictionet_proto_dns.dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run
         st.reader (Slice.drop q st.pos) = ok (n, reader1))
       (polled :
-        fictionet_proto_dns.dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+        fictionet_proto_dns.dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
           reader1 = ok (o, reader2)) :
       Fed q st reader2 (core.num.Usize.saturating_add st.pos n) o
 

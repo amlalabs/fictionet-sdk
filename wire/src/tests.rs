@@ -1,7 +1,6 @@
 use super::*;
 use alloc::vec;
 use alloc::vec::Vec;
-use fictionet_codec::FromIter;
 use fictionet_core::{Address, Prefix};
 
 /// The network's memory as vectors, each made once at its full size.
@@ -100,7 +99,7 @@ struct Stepped {
 }
 
 fn send(net: &mut Small, now: u64, port: usize, packets: Vec<Vec<u8>>) -> Stepped {
-    let mut inputs = FromIter(packets.into_iter());
+    let mut inputs = packets.into_iter();
     let mut notes = Vec::new();
     let (accepted, wake) = net
         .at(port)
@@ -110,7 +109,7 @@ fn send(net: &mut Small, now: u64, port: usize, packets: Vec<Vec<u8>>) -> Steppe
     Stepped {
         accepted,
         wake,
-        left: inputs.0.len(),
+        left: inputs.len(),
         notes,
     }
 }
@@ -120,7 +119,7 @@ fn wake(net: &mut Small, now: u64) -> Option<u128> {
 }
 
 fn pull(net: &mut Small, port: usize) -> Option<Vec<u8>> {
-    net.at(port).next().map(|delivery| delivery.packet)
+    net.at(port).delivery().map(|delivery| delivery.packet)
 }
 
 fn accounted(net: &Small) -> bool {
@@ -419,7 +418,7 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
         let source = 1 + (ordinal % 7) as usize;
         let mut packet = sample();
         packet[12] = ordinal as u8;
-        let mut inputs = FromIter(vec![packet.clone()].into_iter());
+        let mut inputs = vec![packet.clone()].into_iter();
         let (accepted, _) = net
             .at(source)
             .step(Time(now), &mut inputs, &mut |_: Dropped<Vec<u8>>| {
@@ -429,12 +428,12 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
         expected.push((now + delays[source], ordinal, source, packet));
     }
     expected.sort();
-    let mut inputs = FromIter(Vec::<Vec<u8>>::new().into_iter());
+    let mut inputs = Vec::<Vec<u8>>::new().into_iter();
     net.at(0)
         .step(Time(now + 40), &mut inputs, &mut |_: Dropped<Vec<u8>>| {});
     for (_, ordinal, source, packet) in expected {
         assert_eq!(
-            net.at(0).next(),
+            net.at(0).delivery(),
             Some(Delivery {
                 source,
                 ordinal,
@@ -442,7 +441,7 @@ fn pulls_follow_due_time_then_order_taken_across_many_packets() {
             })
         );
     }
-    assert_eq!(net.at(0).next(), None);
+    assert_eq!(net.at(0).delivery(), None);
     assert_eq!(net.held(), 0);
 }
 

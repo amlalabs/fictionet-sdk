@@ -18,10 +18,10 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
+use fictionet_codec::Feed;
 use fictionet_codec::parse::Borrowed;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_link::ndp::{
     Envelope, Event, HOP_LIMIT, Header, Message, NdOption, PrefixInformation, PutMessage,
     PutOption, ReceiverView, Role,
@@ -397,7 +397,7 @@ fn ours_nd_read(at: Envelope, bytes: &[u8]) -> u64 {
         _ => {}
     };
     loop {
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         match parser.next() {
             Some(Ok(Fed::More(event) | Fed::Last(event))) => fold(event),
             Some(Err(_)) => return 0,

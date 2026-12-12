@@ -6,8 +6,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Fed;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_codec::Feed;
+use fictionet_codec::Parse;
+use fictionet_codec::parse::Bytewise;
+use fictionet_core::Piece;
 use fictionet_proto_http1::http1::{self, After, Config, Decoder, Event, Limits};
 use std::fmt;
 use std::hint::black_box;
@@ -137,13 +139,13 @@ fn httparse_pipelined(_: &mut Server, bytes: &[u8]) -> usize {
     total
 }
 
-/// Reads the chunk lines in `bytes`, back to back, through the shared driver
-/// from `input`; gives the sum of their sizes.
-fn chunk_lines_from<I: Source<u8>>(input: &mut I) -> usize {
+/// Reads chunk lines back to back, each given its bytes by `feed`; gives
+/// the sum of their sizes.
+fn chunk_lines_from(mut feed: impl FnMut(&mut http1::ChunkLine)) -> usize {
     let mut total = 0usize;
     loop {
         let mut line = http1::ChunkLine::new(u64::MAX, false);
-        line.step(Time(0), input);
+        feed(&mut line);
         match line.next() {
             Some(Ok(Fed::Last(http1::ChunkSize::Exact(n)))) => {
                 total = total.wrapping_add(n as usize);
@@ -157,13 +159,24 @@ fn chunk_lines_from<I: Source<u8>>(input: &mut I) -> usize {
 /// Chunk lines from an input that shows its runs.
 #[inline(never)]
 fn chunk_lines(_: &mut Server, bytes: &[u8]) -> usize {
-    chunk_lines_from(&mut Piece::new(bytes))
+    let mut input = Piece::new(bytes);
+    chunk_lines_from(|line| {
+        line.feed(&mut input);
+    })
 }
 
 /// The same chunk lines from an input that shows no run: one byte at a time.
 #[inline(never)]
 fn chunk_lines_bytewise(_: &mut Server, bytes: &[u8]) -> usize {
-    chunk_lines_from(&mut fictionet_codec::FromIter(bytes.iter().copied()))
+    let mut input = bytes.iter().copied();
+    chunk_lines_from(|line| {
+        while !line.full() {
+            let Some(byte) = input.next() else {
+                break;
+            };
+            line.byte(byte);
+        }
+    })
 }
 
 /// A reader under test: it takes the bytes and gives a count that depends on them.

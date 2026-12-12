@@ -14,7 +14,6 @@ function proofs live in `WireProofs.Effect.Setup.Config`.
 
 open Aeneas Aeneas.Std
 open fictionet_core NetBasic NetLookupBuild
-open fictionet_codec.machine
 
 namespace NetSetup
 

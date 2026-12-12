@@ -1,5 +1,7 @@
 module
 public import Http1Engine.Inv.Http1.Frame
+public import Http1Engine.Effect.Http1.Pull
+public import Http1Engine.Effect.Http1.SourceDown
 public import Http1Engine.Lemmas.LengthBody.Reading
 public import Http1Engine.Lemmas.LengthBody.Commands
 public import Http1Engine.Lemmas.LengthBody.OwnWork
@@ -65,14 +67,14 @@ theorem take_below_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
     exact ⟨left, hstate, hsum, fun sp hsp => by simp [hca] at hsp⟩
 
 theorem give_down_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s) :
-    Ok (Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC s)
+    Ok (Http1.stream_command aR aM cB hH kK cC s)
       fun r => Keeps s r.2 := fun r h => by
   obtain ⟨sc, hu⟩ := http1_give_down_core aR aM cB hH kK cC s h
   exact Keeps.of_same g sc.carry sc.segment sc.decoder sc.reading sc.read
     (by rw [sc.connection]) hu
 
 theorem pull_step (s : Http1 B H K C HEAD LINES PENDING USER WIRE) (g : Good s) :
-    Ok (Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s)
+    Ok (Http1.event aR aM cB hH kK cC s)
       fun r => Good r.2 ∧ ∀ m n e, Reads m n e s → Reads m n e r.2 := fun r h => by
   have sc := http1_pull_core aR aM cB hH kK cC s h
   exact ⟨g.frame sc.carry sc.segment sc.read,

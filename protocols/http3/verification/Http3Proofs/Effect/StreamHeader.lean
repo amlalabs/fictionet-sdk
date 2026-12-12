@@ -36,9 +36,9 @@ theorem sh_parser_eff : ∃ s, http3.StreamHeader.parser = ok s ∧ StreamHeader
   }⟩
 
 theorem sh_next_eq (s : http3.ReadStreamHeader) :
-    http3.ReadStreamHeader.Insts.Fictionet_codecMachineSourceResultFedStreamHeaderFlaw.next s =
+    http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw.next s =
       ok (s.out, { s with out := none }) := by
-  simp [http3.ReadStreamHeader.Insts.Fictionet_codecMachineSourceResultFedStreamHeaderFlaw.next]
+  simp [http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw.next]
 
 theorem full_open (s : http3.ReadStreamHeader) (hd : s.done = false) (ho : s.out = none) :
     http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.full s = ok false := by

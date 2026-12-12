@@ -36,7 +36,6 @@ pub mod endpoints;
 mod entropy;
 pub mod layer;
 mod piece;
-pub mod pool;
 mod queue;
 pub mod rtt;
 pub mod serial;

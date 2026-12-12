@@ -1,14 +1,13 @@
 import Http1Engine.Lemmas.Runs.ServerSteps
 import Http1Engine.Step.Runs.ClientSteps
-import Http1Engine.Lemmas.LengthBody.Entry
 import Http1Engine.Lemmas.LengthBody.Run
 
 /-! # End-to-end RFC 9112 connection trace theorems for the HTTP/1.1 engine
 
 `http1_server_meets_rfc` and `http1_client_meets_rfc` lift the step invariants of
 `Http1EngineRuns.ServerSteps` and `Http1EngineRuns.ClientSteps` to every run of the
-translated `Http1` engine over the byte-stream and command interfaces (`codec::SM` and
-`Source`), without crossing layers. -/
+translated `Http1` engine over the byte-stream and command interfaces, including its
+direct event and stream command reads. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 
@@ -170,9 +169,9 @@ private theorem server_run_inv
         | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
         | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-        | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+        | 4 => Http1.event aR aM cB hH kK cC (st i)
                  = ok (up i, st (i + 1))
-        | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+        | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                  = ok (down i, st (i + 1))) →
       ∃ log : List Http1Spec.ServerEvent, ServerRunInv ctx st kind cmd N log := by
   intro N
@@ -348,9 +347,9 @@ private theorem client_run_inv
         | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
         | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-        | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+        | 4 => Http1.event aR aM cB hH kK cC (st i)
                  = ok (up i, st (i + 1))
-        | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+        | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                  = ok (down i, st (i + 1))) →
       ∃ log : List Http1Spec.ClientEvent, ClientRunInv hH ctx st kind cmd N log := by
   intro N
@@ -481,8 +480,7 @@ private theorem client_run_inv
               exact quiet_step (by simp [hkn]) (by simp [hkn]) (client_give_down_step aR aM cB hH kK cC hI hstep)
 
 /-- Every run of an HTTP/1.1 server engine from `Http1::new` refines a valid RFC 9112
-server connection trace (`Http1Spec.ServerTraceOk`), together with the `codec::SM` entry
-decompositions over the byte-stream and command interfaces. -/
+server connection trace (`Http1Spec.ServerTraceOk`). -/
 theorem http1_server_meets_rfc
     {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
@@ -498,7 +496,7 @@ theorem http1_server_meets_rfc
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config true knowledge clock
       = ok (some s0)) :
-    (∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
+    ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
        (cmd : Nat → Command B H) (did : Nat → Bool)
        (up : Nat → Option (Event B)) (down : Nat → Option (fictionet_interface_byte_stream.Command B)),
@@ -510,9 +508,9 @@ theorem http1_server_meets_rfc
          | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
          | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                 rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-         | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+         | 4 => Http1.event aR aM cB hH kK cC (st i)
                   = ok (up i, st (i + 1))
-         | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+         | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                   = ok (down i, st (i + 1))) →
        ∃ log : List Http1Spec.ServerEvent,
          Http1Spec.ServerTraceOk ch true (fun _ => false) log ∧
@@ -542,47 +540,7 @@ theorem http1_server_meets_rfc
              | .Processed n => ∃ k, k % 2 ^ 64 = n.val ∧ Http1Spec.ServerEvent.finishProcessing k ∈ log
              | .Response _ _ _ st_c _ _ _ _ => ∃ k c, Http1Spec.ServerEvent.sendResponse k st_c.val c ∈ log
              | .Close => Http1Spec.ServerEvent.close ∈ log
-             | _ => True)))) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (I : Type)
-       (inst : fictionet_codec.machine.Source I
-         (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B)))
-       (src src' : I) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC inst s t src = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
-         (did : Nat → Bool) (items : List (fictionet_interface_byte_stream.Event B)) (ss : Nat → I),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 1 => rules.Http1.room_below aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.take_below aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 1).map ev = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (J : Type)
-       (inst : fictionet_codec.machine.Source J (fictionet_codec.machine.Down (Command B H)))
-       (src src' : J) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst s t src
-         = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (cmd : Nat → Command B H)
-         (did : Nat → Bool) (items : List (Command B H)) (ss : Nat → J),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 3).map cmd = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) := by
-  refine ⟨?_, Http1EngineLengthBody.entry_below aR aM cB hH kK cC,
-    Http1EngineLengthBody.entry_above aR aM cB hH kK cC⟩
+             | _ => True))) := by
   intro N st kind now ev cmd did up down h0 hrun
   obtain ⟨ctx, hI0⟩ := server_new_inv aR aM cB hH kK cC ch config knowledge clock
     hS hinv hka hmc hHu hsegMax s0 hnew
@@ -593,8 +551,7 @@ theorem http1_server_meets_rfc
 
 /-- Every run of an HTTP/1.1 client engine from `Http1::new` refines a valid RFC 9112
 client connection trace (`Http1Spec.ClientTraceOk`) and meets `Http1Spec.ClientStopOk`
-whenever the connection is closed or not mid-body, together with the `codec::SM` entry
-decompositions over the byte-stream and command interfaces. -/
+whenever the connection is closed or not mid-body. -/
 theorem http1_client_meets_rfc
     {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
@@ -609,7 +566,7 @@ theorem http1_client_meets_rfc
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config false knowledge clock
       = ok (some s0)) :
-    (∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
+    ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
        (cmd : Nat → Command B H) (did : Nat → Bool)
        (up : Nat → Option (Event B)) (down : Nat → Option (fictionet_interface_byte_stream.Command B)),
@@ -621,9 +578,9 @@ theorem http1_client_meets_rfc
          | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
          | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                 rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-         | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+         | 4 => Http1.event aR aM cB hH kK cC (st i)
                   = ok (up i, st (i + 1))
-         | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+         | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                   = ok (down i, st (i + 1))) →
        ∃ log : List Http1Spec.ClientEvent,
          Http1Spec.ClientTraceOk ch config.failed_pipeline true log ∧
@@ -666,47 +623,7 @@ theorem http1_client_meets_rfc
                ∃ oc meth c, hH.octets head = ok oc ∧
                  fields.part oc method.start method.end = ok meth ∧
                  Http1Spec.ClientEvent.sendRequest (meth.val.map fun b => UInt8.ofNat b.val) c ∈ log
-             | _ => True)))) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (I : Type)
-       (inst : fictionet_codec.machine.Source I
-         (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B)))
-       (src src' : I) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC inst s t src = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
-         (did : Nat → Bool) (items : List (fictionet_interface_byte_stream.Event B)) (ss : Nat → I),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 1 => rules.Http1.room_below aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.take_below aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 1).map ev = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (J : Type)
-       (inst : fictionet_codec.machine.Source J (fictionet_codec.machine.Down (Command B H)))
-       (src src' : J) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst s t src
-         = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (cmd : Nat → Command B H)
-         (did : Nat → Bool) (items : List (Command B H)) (ss : Nat → J),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 3).map cmd = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) := by
-  refine ⟨?_, Http1EngineLengthBody.entry_below aR aM cB hH kK cC,
-    Http1EngineLengthBody.entry_above aR aM cB hH kK cC⟩
+             | _ => True))) := by
   intro N st kind now ev cmd did up down h0 hrun
   obtain ⟨ctx, hI0⟩ := client_new_inv aR aM cB hH kK cC ch config knowledge clock
     hC hka h0_empty hHU hsegMax s0 hnew

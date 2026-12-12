@@ -15,7 +15,6 @@ and `network/src/setup.rs`: `prepare_loop`, `prepare`, `Network::new`, and
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetLookupBuild NetModel
-open fictionet_codec.machine
 
 namespace NetCreate
 

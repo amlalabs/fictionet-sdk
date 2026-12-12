@@ -225,7 +225,7 @@ theorem stream_header_rfc (input : List U8) :
     ∃ s o s', (do
         let p ← http3.StreamHeader.parser
         input.foldlM http3.ReadStreamHeader.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http3.ReadStreamHeader.Insts.Fictionet_codecMachineSourceResultFedStreamHeaderFlaw.next s =
+      http3.ReadStreamHeader.Insts.Fictionet_codecParseParseStreamHeaderFlaw.next s =
         ok (o, s') ∧
       match Http3Spec.decodeVarint (OCTS input) with
       | none => o = none

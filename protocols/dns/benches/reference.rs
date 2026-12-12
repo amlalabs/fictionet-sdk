@@ -14,14 +14,14 @@
 //! `RUSTFLAGS="-C target-cpu=x86-64-v3" taskset -c 2 cargo bench -p
 //! fictionet-proto-dns --bench reference`.
 
+use fictionet_codec::Feed;
 use std::hint::black_box;
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_dns::dns_message::{
     Event, Message as Wire, Name as WireName, Question, ReadMessage, Record, Scratch, Section,
 };
@@ -127,7 +127,7 @@ fn decode(parser: &mut ReadMessage, wire: &[u8], found: &mut Vec<Event>) -> u64 
     let mut piece = Piece::new(wire);
     let mut sum = 0u64;
     loop {
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         match parser.next() {
             Some(Ok(fed)) => {
                 let last = fed.is_last();
@@ -409,7 +409,7 @@ fn decode_name(bencher: Bencher<'_, '_>, ours: bool) {
     let read_ours = |wire: &[u8]| {
         let mut parser = WireName::parser(&wire[..at]);
         let mut piece = Piece::new(&wire[at..]);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let name = parser.next().unwrap().unwrap().found();
         name.wire.end
     };

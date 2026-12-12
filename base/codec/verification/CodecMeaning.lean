@@ -206,7 +206,7 @@ combinators take their parts. -/
 def Parser.ofParse {P α ε : Type} (PI : parse.Parse P α ε) (BI : parse.Bytewise P) :
     Parser P α ε where
   bytes := BI
-  next := PI.machineSourceSelfResultFedSelf_ErrorInst.next
+  next := PI.next
   stop := PI.«end»
 
 /-- Ending the input never completes a value. A combinator that goes on

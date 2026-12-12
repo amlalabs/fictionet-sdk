@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Span
-public import FictionetProtoQuic.Groups.quic_route_Route
 public import FictionetProtoQuic.Groups.quic_route_At
 public import FictionetProtoQuic.Groups.quic_Error
-public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecMachineSourceResultFedRouteError_next
-public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseParseRouteError_show
-public import FictionetProtoQuic.Groups.quic_route_ReadRoute_Insts_Fictionet_codecParseParseRouteError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -61,22 +55,5 @@ def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.end
               (quic.Error.Shape
               fictionet_codec.error.Flaw.Cut)))
       })
-
-/-- Trait implementation: [fictionet_proto_quic::quic::route::{impl fictionet_codec::parse::Parse<fictionet_proto_quic::quic::route::Route, fictionet_proto_quic::quic::Error> for fictionet_proto_quic::quic::route::ReadRoute}]
-    Source: 'protocols/quic/src/quic/route.rs' -/
-@[reducible]
-def quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError :
-  fictionet_codec.parse.Parse quic.route.ReadRoute quic.route.Route quic.Error
-  := {
-  machineSMSelfU8Inst := quic.route.ReadRoute.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    quic.route.ReadRoute.Insts.Fictionet_codecMachineSourceResultFedRouteError
-  «end» := quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.end
-  reset := quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    quic.route.ReadRoute.Insts.Fictionet_codecParseParseRouteError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_quic

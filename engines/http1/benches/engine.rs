@@ -12,11 +12,10 @@ use std::rc::Rc;
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, SM, Source, Up};
 use fictionet_core::Time;
 use fictionet_engine_http1::{
     BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
-    ResponseContext, StreamCommand, StreamEvent, Version,
+    ResponseContext, Version,
 };
 use fictionet_interface_byte_stream::pipe::Pipe;
 use fictionet_proto_http1::http1 as proto;
@@ -135,21 +134,29 @@ const fn config() -> Config {
     }
 }
 
-/// The events the pipe has for one end.
-struct Gives<'a>(&'a mut Pipe<Buf, 16>, bool);
-
-impl Source<Up<StreamEvent<Buf>>> for Gives<'_> {
-    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-        self.0.give(self.1).map(Up)
-    }
-}
-
 struct Commands(VecDeque<Cmd>);
 
-impl Source<Down<Cmd>> for Commands {
-    fn next(&mut self) -> Option<Down<Cmd>> {
-        self.0.pop_front().map(Down)
+/// The application's commands into `engine` while it has room, then what
+/// they enable.
+fn command(engine: &mut Engine, now: Time, commands: &mut Commands) {
+    while engine.room_above() {
+        let Some(command) = commands.0.pop_front() else {
+            break;
+        };
+        engine.take_command(now, command);
     }
+    engine.step(now);
+}
+
+/// The events the pipe has for `end` into `engine` while it has room.
+fn receive(engine: &mut Engine, now: Time, pipe: &mut Pipe<Buf, 16>, end: bool) {
+    while engine.room_below() {
+        let Some(event) = pipe.give(end) else {
+            break;
+        };
+        engine.take_event(now, event);
+    }
+    engine.step(now);
 }
 
 struct World {
@@ -198,17 +205,15 @@ impl World {
 
     fn round(&mut self) {
         let now = Time(0);
-        let _ = SM::<Down<Cmd>>::step(&mut *self.client, now, &mut self.to_client);
+        command(&mut self.client, now, &mut self.to_client);
         while self.pipe.command_room(false) {
-            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.client)
-            else {
+            let Some(command) = self.client.stream_command() else {
                 break;
             };
             assert!(self.pipe.take(false, command).is_ok());
         }
-        let mut events = Gives(&mut self.pipe, false);
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.client, now, &mut events);
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *self.client) {
+        receive(&mut self.client, now, &mut self.pipe, false);
+        while let Some(event) = self.client.event() {
             match event {
                 Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
                 Event::EndMessage { .. } => self.done += 1,
@@ -216,17 +221,15 @@ impl World {
                 _ => {}
             }
         }
-        let _ = SM::<Down<Cmd>>::step(&mut *self.server, now, &mut self.to_server);
+        command(&mut self.server, now, &mut self.to_server);
         while self.pipe.command_room(true) {
-            let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut *self.server)
-            else {
+            let Some(command) = self.server.stream_command() else {
                 break;
             };
             assert!(self.pipe.take(true, command).is_ok());
         }
-        let mut events = Gives(&mut self.pipe, true);
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *self.server, now, &mut events);
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *self.server) {
+        receive(&mut self.server, now, &mut self.pipe, true);
+        while let Some(event) = self.server.event() {
             match event {
                 Event::Content { bytes, .. } => self.octets += bytes.len() as u64,
                 Event::EndMessage { .. } => {

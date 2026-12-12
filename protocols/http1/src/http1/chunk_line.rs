@@ -13,10 +13,8 @@
 use super::numeral::{Amount, Numeral, digit};
 use fictionet_codec::Parse;
 use fictionet_codec::ascii::{Class, Token, leading, leading_short};
-use fictionet_codec::parse::{Bytewise, Fed, pull};
+use fictionet_codec::parse::{Bytewise, Fed};
 use fictionet_codec::view::{Name, Place, Value, View};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 /// The size a chunk line gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -464,21 +462,12 @@ impl Bytewise for ChunkLine {
     }
 }
 
-impl SM<u8> for ChunkLine {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<ChunkSize>, ChunkLineError>> for ChunkLine {
-    fn next(&mut self) -> Option<Result<Fed<ChunkSize>, ChunkLineError>> {
-        self.out.take()
-    }
-}
-
 impl Parse for ChunkLine {
     type Out = ChunkSize;
     type Error = ChunkLineError;
+    fn next(&mut self) -> Option<Result<Fed<ChunkSize>, ChunkLineError>> {
+        self.out.take()
+    }
 
     fn end(&mut self) -> Result<(), ChunkLineError> {
         if self.given {
@@ -514,9 +503,8 @@ impl Parse for ChunkLine {
 #[cfg(test)]
 mod tests {
     use super::{ChunkLine, ChunkLineError, ChunkSize};
-    use fictionet_codec::Parse;
-    use fictionet_codec::Source;
     use fictionet_codec::parse::{Bytewise, Fed};
+    use fictionet_codec::{Feed, Parse};
 
     /// Feeds `bytes` one at a time until the reader is full; gives what it
     /// gave and how many bytes it took.
@@ -604,8 +592,8 @@ mod tests {
         let mut taken = 0;
         for part in bytes.chunks(width.max(1)) {
             let mut piece = fictionet_core::Piece::new(part);
-            fictionet_codec::SM::step(&mut line, fictionet_core::Time(0), &mut piece);
-            taken += part.len() - piece.ready().len();
+            line.feed(&mut piece);
+            taken += part.len() - piece.len();
             if line.full() {
                 break;
             }

@@ -56,13 +56,13 @@ spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec WirePrelude Wire.leBytes._f 6474230522750249490
 
 theorem CodecRfc.Numbers.uint_bytes_be_rfc
-statement 4203574680
+statement 503957381
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.beNat 8493352634812933380
 
 theorem CodecRfc.Numbers.uint_bytes_le_rfc
-statement 45441950
+statement 2816546001
 spec WirePrelude Wire.Byte 13940197555264682649
 spec WirePrelude Wire.Bytes 17979300306582593795
 spec WirePrelude Wire.leNat 16154033447116589031

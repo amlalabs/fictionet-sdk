@@ -2,13 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.ber_Extent
-public import FictionetCodec.Groups.machine_One
-public import FictionetCodec.Groups.machine_Source
 public import FictionetCodec.Groups.parse_Fed
 public import FictionetCodec.Groups.parse_Fed_found
 public import FictionetCodec.Groups.parse_Fed_is_last
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCore.Groups.Time
 public import FictionetProtoAsn1.Groups.asn1_Class
 public import FictionetProtoAsn1.Groups.asn1_Event
 public import FictionetProtoAsn1.Groups.asn1_Open
@@ -25,7 +22,6 @@ public import FictionetProtoX509.Groups.x509_Frame_kind_field_name
 public import FictionetProtoX509.Groups.x509_Get_open_extensions_closure
 public import FictionetProtoX509.Groups.x509_Get_check_issuer_name
 public import FictionetProtoX509.Groups.x509_is_time
-public import FictionetProtoX509.Groups.x509_Frame_Insts_Fictionet_codecMachineSourceResultPairKindUsizeError_next
 public import FictionetProtoX509.Groups.x509_Frame_select_field_closure
 public import FictionetProtoX509.Groups.x509_Frame_select_ordered_context
 public import FictionetProtoX509.Groups.x509_Frame_select_tbs_cert_list_closure
@@ -289,26 +285,6 @@ def x509.Frame.field
         (x509.Kind × Std.Usize) (core.convert.FromSame x509.Error) residual
     ok (r1, self)
 
-/-- [fictionet_proto_x509::x509::{impl fictionet_codec::machine::SM<fictionet_proto_asn1::asn1::Tag> for fictionet_proto_x509::x509::Frame}::step]:
-    Source: 'protocols/x509/src/x509.rs'
-    Visibility: public -/
-def x509.Frame.Insts.Fictionet_codecMachineSMTag.step
-  {I : Type _} (fictionet_codecmachineSourceITagInst :
-  fictionet_codec.machine.Source I fictionet_proto_asn1.asn1.Tag)
-  (self : x509.Frame) (now : fictionet_core.Time) (inputs : I) :
-  Result ((Option fictionet_core.Time) × x509.Frame × I)
-  := do
-  let b := core.option.Option.is_some self.out
-  if b
-  then ok (none, self, inputs)
-  else
-    let (o, inputs1) ← fictionet_codecmachineSourceITagInst.next inputs
-    match o with
-    | none => ok (none, self, inputs1)
-    | some tag =>
-      let (result, self1) ← x509.Frame.field self tag
-      ok (some now, { self1 with out := (some result) }, inputs1)
-
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::child]:
     Source: 'protocols/x509/src/x509.rs' -/
 def x509.Get.child
@@ -333,28 +309,10 @@ def x509.Get.child
       let a := to_slice_mut_back s1
       ok (core.result.Result.Err x509.Error.Shape, { self with frames := a })
     | some parent =>
-      let (_, parent1, _) ←
-        x509.Frame.Insts.Fictionet_codecMachineSMTag.step
-          (fictionet_codec.machine.One.Insts.Fictionet_codecMachineSource
-          fictionet_proto_asn1.asn1.Tag) parent 0#u64 (some tag)
-      let (o1, parent2) ←
-        x509.Frame.Insts.Fictionet_codecMachineSourceResultPairKindUsizeError.next
-          parent1
-      let r ← core.option.Option.ok_or o1 x509.Error.Shape
-      let cf ← core.result.Result.Insts.CoreOpsTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue val =>
-        let s1 := get_mut_back (some parent2)
-        let a := to_slice_mut_back s1
-        ok (val, { self with frames := a })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let val ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
-            (x509.Kind × Std.Usize) (core.convert.FromSame x509.Error)
-            residual
-        let s1 := get_mut_back (some parent2)
-        let a := to_slice_mut_back s1
-        ok (val, { self with frames := a })
+      let (r, parent1) ← x509.Frame.field parent tag
+      let s1 := get_mut_back (some parent1)
+      let a := to_slice_mut_back s1
+      ok (r, { self with frames := a })
 
 /-- [fictionet_proto_x509::x509::{fictionet_proto_x509::x509::Get}::open]:
     Source: 'protocols/x509/src/x509.rs' -/
@@ -587,10 +545,10 @@ def x509.Get.event
           x509.Error) residual
       ok (r1, self1)
 
-/-- [fictionet_proto_x509::x509::{impl fictionet_codec::machine::Source<core::result::Result<fictionet_codec::parse::Fed<fictionet_proto_x509::x509::Event>, fictionet_proto_x509::x509::Error>> for fictionet_proto_x509::x509::Get}::next]:
+/-- [fictionet_proto_x509::x509::{impl fictionet_codec::parse::Parse<fictionet_proto_x509::x509::Event, fictionet_proto_x509::x509::Error> for fictionet_proto_x509::x509::Get}::next]:
     Source: 'protocols/x509/src/x509.rs'
     Visibility: public -/
-def x509.Get.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+def x509.Get.Insts.Fictionet_codecParseParseEventError.next
   (self : x509.Get) :
   Result ((Option (core.result.Result (fictionet_codec.parse.Fed x509.Event)
     x509.Error)) × x509.Get)
@@ -602,7 +560,7 @@ def x509.Get.Insts.Fictionet_codecMachineSourceResultFedEventError.next
     then ok (none, { self with out := o1 })
     else
       let (o2, v) ←
-        fictionet_proto_asn1.asn1.Value.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+        fictionet_proto_asn1.asn1.Value.Insts.Fictionet_codecParseParseEventError.next
           self.der
       match o2 with
       | none => ok (none, { self with der := v, out := o1 })

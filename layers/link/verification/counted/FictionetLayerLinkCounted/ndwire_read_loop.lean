@@ -6,8 +6,8 @@ public import FictionetCoreCounted.piece_Piece_is_empty
 public import FictionetLayerLinkCounted.ndwire_View_Insts_Fictionet_proto_linkNdpReceiverView_role
 public import FictionetLayerLinkCounted.ndwire_nonce_at
 public import FictionetProtoLinkCounted.ndp_Message
-public import FictionetProtoLinkCounted.ndp_Message_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoLinkCounted.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoLinkCounted.ndp_Message_Insts_Fictionet_codecParseParseEventError_next
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -113,7 +113,7 @@ def ndwire.read
       match r1 with
       | core.result.Result.Ok _ =>
         let (o2, _) ←
-          fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+          fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecParseParseEventError.next
             ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView parser
         match o2 with
         | none => _root_.Counted.C.pure none
@@ -203,7 +203,7 @@ theorem ndwire.read.up
   have := @fictionet_core.Counted.piece.Piece.new.up
   have := @fictionet_layer_link.Counted.ndwire.read_loop.up
   have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecParseParseEventError.end.up
-  have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next.up
+  have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecParseParseEventError.next.up
   have := @fictionet_layer_link.Counted.ndwire.nonce_at.up
   unfold fictionet_layer_link.ndwire.read ndwire.read
   count_walk
@@ -217,7 +217,7 @@ theorem ndwire.read.down
   have := @fictionet_core.Counted.piece.Piece.new.down
   have := @fictionet_layer_link.Counted.ndwire.read_loop.down
   have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecParseParseEventError.end.down
-  have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next.down
+  have := @fictionet_proto_link.Counted.ndp.Message.Insts.Fictionet_codecParseParseEventError.next.down
   have := @fictionet_layer_link.Counted.ndwire.nonce_at.down
   unfold fictionet_layer_link.ndwire.read ndwire.read
   count_walk

@@ -14,7 +14,6 @@
 
 use alloc::vec::Vec;
 use fictionet_codec::Parse;
-use fictionet_codec::Source;
 use fictionet_codec::parse::{Bytewise, rest};
 use fictionet_proto_hpack::hpack::{ENTRY_OVERHEAD, static_entry};
 use fictionet_proto_hpack::hpack::{Indexing, Literal, Name, Representation, Representations};

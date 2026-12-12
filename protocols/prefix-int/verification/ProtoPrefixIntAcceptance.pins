@@ -1,5 +1,5 @@
 theorem PrefixIntRefines.decode_at_rfc
-statement 2739611313
+statement 497489130
 spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits 787096179775303183
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
 spec PrefixInt.Spec.ProtoSpec PrefixInt.Represents 17665042468171220766
@@ -30,7 +30,7 @@ spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_1 919345920869
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize.ofValid._proof_2 4257734759798267347
 
 theorem PrefixIntRefines.decode_rfc
-statement 357473048
+statement 227626393
 spec PrefixInt.Spec.ProtoSpec PrefixInt.DecoderMust 14362261683061749618
 spec PrefixInt.Spec.ProtoSpec PrefixInt.HasRep 6324483099655279862
 spec PrefixInt.Spec.ProtoSpec PrefixInt.Limits 787096179775303183
@@ -165,7 +165,7 @@ spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel._f 1998461060498385450
 spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel.match_1 9670613349213521216
 
 theorem PrefixIntRefines.roundtrip_rfc
-statement 2122133759
+statement 1494949672
 spec PrefixInt.Spec.ProtoSpec PrefixInt.PrefixSize 17409669497029216812
 spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncode 1505350170321185093
 spec PrefixInt.Spec.ProtoSpec PrefixInt.contEncodeFuel 11479677240697567613

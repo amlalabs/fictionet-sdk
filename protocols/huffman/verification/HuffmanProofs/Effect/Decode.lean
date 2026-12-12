@@ -262,7 +262,7 @@ structure NextNone (d : huffman.Decode) (r : Option (core.result.Result U8 huffm
   resEq : r = none
   stateUnchanged : d' = d
 
-/-- Outcome of `Decode::next`. -/
+/-- Outcome of `Decode::symbol`. -/
 inductive NextStep (d : huffman.Decode) (r : Option (core.result.Result U8 huffman.Error))
     (d' : huffman.Decode) : Prop where
   | emit (h : NextEmit d r d')
@@ -270,9 +270,9 @@ inductive NextStep (d : huffman.Decode) (r : Option (core.result.Result U8 huffm
   | none (h : NextNone d r d')
 
 theorem decode_next_effect (d : huffman.Decode) :
-    ∃ r d', huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next d = ok (r, d') ∧
+    ∃ r d', huffman.Decode.symbol d = ok (r, d') ∧
       NextStep d r d' := by
-  unfold huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
+  unfold huffman.Decode.symbol
   by_cases h0 : d.count.val = 0
   · have : ¬ d.count != 0#u8 := by simp; scalar_tac
     simp only [this]

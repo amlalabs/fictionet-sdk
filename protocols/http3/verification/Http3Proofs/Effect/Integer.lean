@@ -26,7 +26,7 @@ theorem default_eq :
     quic.varint.Integer.Insts.CoreDefaultDefault.default = ok quic.varint.Integer.EMPTY := rfl
 
 theorem int_next_eq (s : quic.varint.Integer) :
-    quic.varint.Integer.Insts.Fictionet_codecMachineSourceResultFedVarIntFlaw.next s =
+    quic.varint.Integer.Insts.Fictionet_codecParseParseVarIntFlaw.next s =
       ok (s.out, { s with out := none }) := rfl
 
 /-- `take` on a reader with no octet yet. -/

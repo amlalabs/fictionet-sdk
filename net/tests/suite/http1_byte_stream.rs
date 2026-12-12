@@ -10,11 +10,10 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, SM, Source, Up, Wake};
 use fictionet_core::Time;
 use fictionet_engine_http1::{
     BodyKind, Command, Config as HttpConfig, Event, Field, Head, Http1, Limits, NoClock, Octets,
-    RequestContext, ResponseContext, StreamCommand, StreamEvent, Version,
+    RequestContext, ResponseContext, Version,
 };
 use fictionet_interface_byte_stream::Event as ByteEvent;
 use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
@@ -253,7 +252,8 @@ impl proto::Knowledge for Knowledge {
 
 type Engine = Http1<Buf, Parts, 1024, 270, 4, 12, 6, Knowledge, NoClock>;
 type Cmd = Command<Buf, Parts>;
-type Stream = SocketStream<Buf, 16>;
+const STREAM_N: usize = 16;
+type Stream = SocketStream<Buf, STREAM_N>;
 
 const SEGMENT: usize = 1460;
 
@@ -279,22 +279,6 @@ fn http_config(segment: usize) -> HttpConfig {
         stream_segment: segment,
         stream_backing: 4096,
         failed_pipeline: false,
-    }
-}
-
-struct CmdQueue(VecDeque<Cmd>);
-
-impl Source<Down<Cmd>> for CmdQueue {
-    fn next(&mut self) -> Option<Down<Cmd>> {
-        self.0.pop_front().map(Down)
-    }
-}
-
-struct EmptyEvents;
-
-impl Source<Up<StreamEvent<Buf>>> for EmptyEvents {
-    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-        None
     }
 }
 
@@ -327,7 +311,7 @@ impl Endpoint {
     }
 
     fn pull_app(&mut self) {
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut self.engine) {
+        while let Some(event) = self.engine.event() {
             match event {
                 Event::RequestHead { .. } => {
                     let head = *self.engine.request();
@@ -359,21 +343,44 @@ impl Endpoint {
         }
     }
 
-    fn step(&mut self, sock: &mut tcp::Member<'_>, now: Time) {
-        let mut cmds = CmdQueue(std::mem::take(&mut self.pending));
-        let _ = SM::<Down<Cmd>>::step(&mut self.engine, now, &mut cmds);
-        self.pending = cmds.0;
+    /// The engine's commands for the stream, a batch of at most the
+    /// stream's `STREAM_N` while it has room.
+    fn down(&mut self) {
+        let mut remaining = STREAM_N;
+        while remaining > 0 && self.stream.command_room() {
+            let Some(command) = self.engine.stream_command() else {
+                break;
+            };
+            self.stream.command(command);
+            remaining -= 1;
+        }
+    }
 
-        let _ = SM::<Down<StreamCommand<Buf>>>::step(&mut self.stream, now, &mut self.engine);
+    fn step(&mut self, sock: &mut tcp::Member<'_>, now: Time) {
+        while self.engine.room_above() {
+            let Some(command) = self.pending.pop_front() else {
+                break;
+            };
+            self.engine.take_command(now, command);
+        }
+        self.engine.step(now);
+
+        self.down();
         let _ = self.stream.drive(sock, &mut BufAlloc);
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut self.engine, now, &mut self.stream);
+        while self.engine.room_below() {
+            let Some(event) = self.stream.give() else {
+                break;
+            };
+            self.engine.take_event(now, event);
+        }
+        self.engine.step(now);
         self.pull_app();
 
-        if Wake::wake(&self.engine).is_some_and(|due| due.0 <= now.0) {
-            let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut self.engine, now, &mut EmptyEvents);
+        if self.engine.wake().is_some_and(|due| due.0 <= now.0) {
+            self.engine.step(now);
             self.pull_app();
         }
-        let _ = SM::<Down<StreamCommand<Buf>>>::step(&mut self.stream, now, &mut self.engine);
+        self.down();
         let _ = self.stream.drive(sock, &mut BufAlloc);
     }
 }

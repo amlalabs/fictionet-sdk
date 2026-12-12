@@ -6,8 +6,6 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::{Span, rest};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_pz::network_endian::{U16, U32};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -294,7 +292,7 @@ impl Setting {
     ///
     /// # Errors
     ///
-    /// The refusal [`setting_fault`] gives.
+    /// The error for a setting with an invalid value.
     #[inline]
     pub const fn validate(&self) -> Result<(), Error> {
         let id = self.id.get();
@@ -610,19 +608,12 @@ impl Bytewise for HeaderParser {
         self.advance_byte(byte);
     }
 }
-impl SM<u8> for HeaderParser {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<FrameHeader>, Error>> for HeaderParser {
-    fn next(&mut self) -> Option<Result<Fed<FrameHeader>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for HeaderParser {
     type Out = FrameHeader;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<FrameHeader>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.read == 0 || self.given {
             Ok(())
@@ -1071,19 +1062,12 @@ impl FrameParser {
         count
     }
 }
-impl SM<u8> for FrameParser {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Frame>, Error>> for FrameParser {
-    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for FrameParser {
     type Out = Frame;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Frame>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.read == 0 || self.state == State::Given {
             Ok(())
@@ -1452,6 +1436,7 @@ fn show_bytes<V: View>(name: &'static str, span: Span, bytes: &[u8], base: usize
 #[cfg(test)]
 mod tests {
     use super::*;
+    use fictionet_codec::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
 
@@ -1466,8 +1451,8 @@ mod tests {
     fn read(bytes: &[u8], cut: usize) -> Result<Frame, Error> {
         let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
         let (before, after) = bytes.split_at(cut);
-        parser.step(Time(0), &mut Piece::new(before));
-        parser.step(Time(0), &mut Piece::new(after));
+        parser.feed(&mut Piece::new(before));
+        parser.feed(&mut Piece::new(after));
         let Some(value) = parser.next() else {
             return Err(Error::Cut);
         };
@@ -1554,12 +1539,12 @@ mod tests {
         pair.extend_from_slice(&bytes);
         let mut input = Piece::new(pair);
         let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         assert_eq!(input.as_ref().len(), bytes.len());
-        assert!(parser.step(Time(0), &mut input).is_none());
+        assert!(!parser.feed(&mut input));
         assert!(parser.next().is_some());
         parser.reset();
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         assert_eq!(input.as_ref(), []);
         assert!(parser.next().is_some());
         Ok(())
@@ -1572,7 +1557,7 @@ mod tests {
         let mut parser = Frame::parser(DEFAULT_FRAME_SIZE as u32);
         let taken = if whole {
             let mut piece = Piece::new(wire);
-            parser.step(Time(0), &mut piece);
+            parser.feed(&mut piece);
             wire.len() - piece.len()
         } else {
             let mut taken = 0;

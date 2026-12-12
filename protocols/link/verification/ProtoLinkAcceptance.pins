@@ -919,7 +919,7 @@ spec Link.Spec.Wire Link.Nd.RawOption.type 11485318095050393882
 spec Link.Spec.Wire Link.Nd.maskPrefix._proof_2 14959581516075897859
 
 theorem LinkRfc.nd_receive_rfc
-statement 3184392701
+statement 3681109983
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040
@@ -1152,7 +1152,7 @@ spec WirePrelude Wire.beBytes.match_1 9670613349213521216
 spec Link.Spec.Wire Link.Nd.maskPrefix._proof_2 14959581516075897859
 
 theorem LinkRfc.nd_rejects_rfc
-statement 1679345818
+statement 1466082090
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.be32At 9054282128647716040

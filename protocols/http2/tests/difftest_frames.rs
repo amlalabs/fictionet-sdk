@@ -18,9 +18,10 @@
 //! acknowledgment), that part waits for the engine's frame input; the list
 //! of those cases is in the lane's findings file.
 
+use fictionet_codec::Feed;
+use fictionet_codec::Parse;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_http2::http2::{
     DEFAULT_FRAME_SIZE, Error, Frame, MAX_FRAME_SIZE, Payload, Setting,
 };
@@ -43,7 +44,7 @@ fn parse(bytes: &[u8]) -> (Option<Result<Frame, Error>>, usize) {
 fn parse_within(bytes: &[u8], limit: u32) -> (Option<Result<Frame, Error>>, usize) {
     let mut parser = Frame::parser(limit);
     let mut input = Piece::new(bytes);
-    parser.step(Time(0), &mut input);
+    parser.feed(&mut input);
     let out = parser
         .next()
         .map(|fed| fed.map(fictionet_codec::Fed::found));
@@ -810,13 +811,13 @@ fn every_case_gives_the_same_answer_at_every_cut() {
         for cut in 0..bytes.len() {
             let mut parser = Frame::parser(LIMIT);
             let mut first = Piece::new(&bytes[..cut]);
-            parser.step(Time(0), &mut first);
+            parser.feed(&mut first);
             let early = parser
                 .next()
                 .map(|fed| fed.map(fictionet_codec::Fed::found));
             let answer = early.or_else(|| {
                 let mut second = Piece::new(&bytes[cut..]);
-                parser.step(Time(0), &mut second);
+                parser.feed(&mut second);
                 parser
                     .next()
                     .map(|fed| fed.map(fictionet_codec::Fed::found))

@@ -15,14 +15,14 @@
 #[path = "../../../base/codec/tests/drive/mod.rs"]
 pub mod drive;
 
+use fictionet_codec::Feed;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::vec::Vec;
 
 use drive::{emit_in, same_however_cut};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_dns::dns_framing::StreamMessage;
 use fictionet_proto_dns::dns_message::{
     Error, Event, Message, Name, Question, Record, Scratch, Section, SenderFault,
@@ -70,7 +70,7 @@ fn read_ours(wire: &[u8]) -> Result<(Vec<Event>, usize), Error> {
     let mut events = Vec::new();
     loop {
         let before = piece.len();
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         match parser.next() {
             Some(out) => {
                 let fed = out?;
@@ -242,7 +242,7 @@ fn our_name(buf: &[u8], at: usize) -> Result<(Labels, usize), Error> {
     let mut piece = Piece::new(&buf[at..]);
     loop {
         let before = piece.len();
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         match parser.next() {
             Some(out) => {
                 let name = out?.found();

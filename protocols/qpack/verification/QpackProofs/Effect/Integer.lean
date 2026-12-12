@@ -143,7 +143,7 @@ theorem read_int_after (block : Slice U8) (here : Usize) (p : U8) (L : decoder.L
     (h0 : fictionet_proto_prefix_int.prefix_int.Integer.with_limits p decoder.VALUE_MAX i = ok s0)
     (hloop : decoder.read_int_loop block s0 here = ok (s1, pos)) :
     decoder.read_int block here p L = (do
-      let (o, _) ← fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1
+      let (o, _) ← fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s1
       match o with
       | none => ok (core.result.Result.Err decoder.Fail.Truncated)
       | some r =>
@@ -173,7 +173,7 @@ private structure DecodeFromOut (N : PrefixInt.PrefixSize) (p : U8) (mv : U64) (
     (s0 : fictionet_proto_prefix_int.prefix_int.Integer) (input : List U8) where
   o : Option (core.result.Result (fictionet_codec.parse.Fed U64) fictionet_proto_prefix_int.prefix_int.Error)
   s2 : fictionet_proto_prefix_int.prefix_int.Integer
-  nextEq : fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+  nextEq : fictionet_proto_prefix_int.prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next
     (feed fullF byteF s0 input).1 = ok (o, s2)
   out : PrefixInt.Outcome
   outEq : outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out

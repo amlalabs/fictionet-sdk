@@ -25,7 +25,6 @@ its link holds, and a row per link in each part of `firsts`.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetLookupBuild
-open fictionet_codec.machine
 open NetHeap NetRanked
 
 namespace NetModel
@@ -53,15 +52,10 @@ abbrev Tables := fictionet_network.Tables Unit Packet (Slice fictionet_network.s
 def tval (t : Time) : Nat := @UScalar.val UScalarTy.U64 t
 
 /-- A step's packets, handed over in order. -/
-def listSource : Source (List Packet) Packet where
+def listSource : core.iter.traits.iterator.Iterator (List Packet) Packet where
   next l := match l with
     | [] => ok (none, [])
     | x :: xs => ok (some x, xs)
-  ready := Source.ready.default Packet
-  skip := Source.skip.default Packet
-  front l := ok l.head?
-  discard l := ok l.tail
-  octets := Source.octets.default Packet
 
 /-- A step's drop notes, collected in order. -/
 def collect : core.ops.function.FnMut (List (fictionet_network.Dropped Packet))

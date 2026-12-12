@@ -128,8 +128,8 @@ theorem advance_spec (s : ndp.Message R) (b : U8) (hroom : s.total.val < MAX) :
     have : (UScalar.cast .Usize core.num.U32.MAX : Usize).val ≤ s.total.val := h
     omega
   simp only [hlt, ↓reduceIte, lift, ht, bind_ok, core.option.Option.ok_or]
-  obtain ⟨p, tick, rest, hp, hs⟩ := step_buffer (fun a : Array U8 1#usize => a.to_slice)
-    (Array.Insts.CoreConvertAsRefSlice U8 1#usize) array_as_ref s.sum 0#u64
+  obtain ⟨p, did, rest, hp, hs⟩ := feed_buffer (fun a : Array U8 1#usize => a.to_slice)
+    (Array.Insts.CoreConvertAsRefSlice U8 1#usize) array_as_ref s.sum
     (Array.make 1#usize [b])
   simp only [Array.val_to_slice] at hs
   simp only [Library.result_branch_ok, bind_ok]

@@ -11,7 +11,6 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-fictionet-core = { path = "../../base/core" }
 fictionet-interface-byte-stream = { path = "../byte-stream" }
 fictionet-interface-datagrams-with-ports = { path = "../datagrams-with-ports" }
 fictionet-interface-streams = { path = "../streams" }

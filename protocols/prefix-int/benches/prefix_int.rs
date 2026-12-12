@@ -6,9 +6,9 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
+use fictionet_codec::Feed;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_prefix_int::prefix_int::{Error, Integer, MAX_BYTES, PutInteger};
 use std::hint::black_box;
 
@@ -23,7 +23,7 @@ fn read(prefix: u8, max_value: u64, limit: usize, wire: &[u8], chunk: usize) -> 
     let mut used = 0;
     for part in wire.chunks(chunk) {
         let mut input = Piece::new(part);
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         used += part.len() - input.len();
         if let Some(value) = parser.next() {
             return (Some(value.map(|fed| fed.found())), used, parser.end());
@@ -247,7 +247,7 @@ fn many(wire: &[u8], chunk: usize) -> (usize, u64) {
     for part in wire.chunks(chunk) {
         let mut input = Piece::new(part);
         while !input.is_empty() {
-            parser.step(Time(0), &mut input);
+            parser.feed(&mut input);
             let value = parser
                 .next()
                 .expect("complete integer")
@@ -331,7 +331,7 @@ fn mixed(wire: &[u8], sizes: &[u8]) -> Option<u64> {
     let mut input = Piece::new(wire);
     for &prefix in sizes {
         let mut parser = Integer::new(prefix);
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         match parser.next() {
             Some(Ok(Fed::Last(value))) => sum = sum.wrapping_add(value),
             _ => return None,

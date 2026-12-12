@@ -5,12 +5,12 @@
 //! Parsers retain values and absolute spans. The byte holder calls `check`
 //! after each event to validate comparisons between encoded fields.
 
+use fictionet_codec::Feed;
 use fictionet_codec::emit::{PutBytes, room};
-use fictionet_codec::parse::{Borrowed, Span, rest};
+use fictionet_codec::parse::{Borrowed, Bytewise, Span, rest};
 use fictionet_codec::view::{Name as ViewName, Place, Value as ViewValue, View};
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{One, SM, Source};
-use fictionet_core::{Piece, Time as Now};
+use fictionet_core::Piece;
 use fictionet_proto_asn1::asn1::{self, Class, Header, Length, Rules, Tag};
 
 /// Maximum encoded certificate or certificate body length in bytes.
@@ -917,25 +917,6 @@ choice!(Value);
 choice!(Time);
 choice!(GeneralName);
 
-impl SM<Tag> for Frame {
-    fn step<I: Source<Tag>>(&mut self, now: Now, inputs: &mut I) -> Option<Now> {
-        if self.out.is_some() {
-            return None;
-        }
-        let Some(tag) = inputs.next() else {
-            return None;
-        };
-        let result = self.field(tag);
-        self.out = Some(result);
-        Some(now)
-    }
-}
-impl Source<Result<(Kind, usize), Error>> for Frame {
-    fn next(&mut self) -> Option<Result<(Kind, usize), Error>> {
-        self.out.take()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1023,7 +1004,7 @@ mod tests {
                     }
                     break;
                 }
-                let progress = parser.step(Now(0), &mut piece).is_some();
+                let progress = parser.feed(&mut piece);
                 let mut output = false;
                 while let Some(out) = parser.next() {
                     output = true;
@@ -1174,7 +1155,7 @@ mod tests {
         for chunk in chunks {
             let mut piece = Piece::new(*chunk);
             loop {
-                let progress = parser.step(Now(0), &mut piece).is_some();
+                let progress = parser.feed(&mut piece);
                 let mut output = false;
                 while let Some(out) = parser.next() {
                     output = true;
@@ -1450,10 +1431,10 @@ mod tests {
         for _ in 0..2 {
             loop {
                 let before = piece.len();
-                let progress = parser.step(Now(11), &mut piece).is_some();
+                let progress = parser.feed(&mut piece);
                 let left = piece.len();
                 assert_eq!(progress, left < before);
-                assert!(parser.step(Now(11), &mut piece).is_none());
+                assert!(!parser.feed(&mut piece));
                 assert_eq!(piece.len(), left);
                 let event = parser.next().ok_or(Error::Shape)??;
                 if event.is_last() {
@@ -1461,7 +1442,7 @@ mod tests {
                 }
             }
             let left = piece.len();
-            assert!(parser.step(Now(11), &mut piece).is_none());
+            assert!(!parser.feed(&mut piece));
             assert_eq!(piece.len(), left);
             parser.reset();
         }
@@ -1880,7 +1861,7 @@ impl Get {
                 }
                 stopped = true;
             } else {
-                let progress = self.step(Now(0), &mut piece).is_some();
+                let progress = self.feed(&mut piece);
                 match self.next() {
                     Some(Ok(_)) => result = self.check_with(held),
                     Some(Err(error)) => result = Err(error),
@@ -1948,8 +1929,7 @@ impl Get {
         let Some(parent) = self.frames.get_mut(index) else {
             return Err(Error::Shape);
         };
-        parent.step(Now(0), &mut One(Some(tag)));
-        parent.next().ok_or(Error::Shape)?
+        parent.field(tag)
     }
     fn kind_and_slot(&self, index: Option<usize>) -> Option<(Kind, usize)> {
         let Some(index) = index else {
@@ -2623,7 +2603,7 @@ fn equal(held: &impl Fn(usize) -> Option<u8>, left: Span, right: Span) -> Result
     }
     result
 }
-impl fictionet_codec::parse::Bytewise for Get {
+impl Bytewise for Get {
     fn full(&self) -> bool {
         self.done || self.out.is_some() || self.der.full()
     }
@@ -2640,12 +2620,9 @@ impl fictionet_codec::parse::Bytewise for Get {
     }
 }
 
-impl SM<u8> for Get {
-    fn step<I: Source<u8>>(&mut self, now: Now, inputs: &mut I) -> Option<Now> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Event>, Error>> for Get {
+impl Parse for Get {
+    type Out = Event;
+    type Error = Error;
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
         let (event, byte) = if let Some(event) = self.out.take() {
             (event, self.byte.take())
@@ -2668,10 +2645,6 @@ impl Source<Result<Fed<Event>, Error>> for Get {
         }
         Some(out)
     }
-}
-impl Parse for Get {
-    type Out = Event;
-    type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
         self.der.end().map_err(Error::from)
     }
@@ -3214,7 +3187,7 @@ impl PemBlocks {
         Ok(Some(Fed::More(PemEvent::Data { bytes, len })))
     }
 }
-impl fictionet_codec::parse::Bytewise for PemBlocks {
+impl Bytewise for PemBlocks {
     fn full(&self) -> bool {
         self.state == 3 || self.out.is_some()
     }
@@ -3234,19 +3207,12 @@ impl fictionet_codec::parse::Bytewise for PemBlocks {
         };
     }
 }
-impl SM<u8> for PemBlocks {
-    fn step<I: Source<u8>>(&mut self, now: Now, inputs: &mut I) -> Option<Now> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<PemEvent>, Error>> for PemBlocks {
-    fn next(&mut self) -> Option<Result<Fed<PemEvent>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for PemBlocks {
     type Out = PemEvent;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<PemEvent>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.state == 0 || self.state == 3 {
             Ok(())
@@ -3282,7 +3248,6 @@ impl Parse for PemBlocks {
 
 #[derive(Copy, Debug)]
 struct Frame {
-    out: Option<Result<(Kind, usize), Error>>,
     kind: Kind,
     tag: Tag,
     span: Span,
@@ -3294,8 +3259,7 @@ struct Frame {
     flags: u8,
 }
 
-// Written out: a derived clone names `Option::clone` and `Result::clone` for
-// `out`, which Aeneas leaves as axioms.
+// Written out, as Aeneas translates it without axioms.
 #[allow(clippy::expl_impl_clone_on_copy)]
 impl Clone for Frame {
     fn clone(&self) -> Self {
@@ -3563,7 +3527,6 @@ impl Frame {
     }
 
     const EMPTY: Self = Self {
-        out: None,
         kind: Kind::Raw,
         tag: Tag::NULL,
         span: Span::EMPTY,

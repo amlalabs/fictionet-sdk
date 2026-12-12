@@ -2,7 +2,6 @@ import RestsOnFoundations
 import Entropy
 import Queue
 import Timers
-import Pool
 
 /-! The release theorems of the library `core`: each rests on Lean's
 foundations alone (`RestsOnFoundations`). -/
@@ -17,6 +16,3 @@ foundations alone (`RestsOnFoundations`). -/
   QueueProofs.discard_spec
   QueueProofs.move_to_back_spec
   TimersProofs.timers_refines
-  PoolProofs.laws
-  PoolProofs.new_spec
-  PoolProofs.kept_handle

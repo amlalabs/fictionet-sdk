@@ -10,8 +10,6 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
 
 pub const BOOTREQUEST: u8 = 1;
 pub const BOOTREPLY: u8 = 2;
@@ -265,7 +263,7 @@ impl ReadMessage {
         } else if self.have < 44 {
             self.address_byte(byte)?;
         } else if self.have >= MIN_MESSAGE {
-            self.options.step(Time(0), &mut Piece::new([byte]));
+            self.options.byte(byte);
             self.options.result?;
         } else if self.have >= 236 && MAGIC.get(self.have.saturating_sub(236)) != Some(&byte) {
             return Err(Error::Magic);
@@ -326,21 +324,13 @@ impl Bytewise for ReadMessage {
         count
     }
 }
-impl SM<u8> for ReadMessage {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Message>, Error>> for ReadMessage {
-    fn next(&mut self) -> Option<Result<Fed<Message>, Error>> {
-        self.out.take()
-    }
-}
 
 impl Parse for ReadMessage {
     type Out = Message;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Message>, Error>> {
+        self.out.take()
+    }
 
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.have == 0 {
@@ -422,13 +412,25 @@ impl Parse for ReadMessage {
     }
 }
 
-impl SM<u8> for Options {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while self.result.is_ok() {
-            let Some(byte) = inputs.next() else {
+impl Bytewise for Options {
+    fn full(&self) -> bool {
+        self.result.is_err()
+    }
+
+    fn run(&mut self, bytes: &[u8]) -> usize {
+        let mut taken = 0;
+        for &byte in bytes {
+            if self.full() {
                 break;
-            };
+            }
+            self.byte(byte);
+            taken += 1;
+        }
+        taken
+    }
+
+    fn byte(&mut self, byte: u8) {
+        if self.result.is_ok() {
             self.result = (|| {
                 if self.ended {
                     return if byte == opt::PAD {
@@ -466,8 +468,6 @@ impl SM<u8> for Options {
                 }
                 Ok(())
             })();
-            did = true;
         }
-        if did { Some(now) } else { None }
     }
 }

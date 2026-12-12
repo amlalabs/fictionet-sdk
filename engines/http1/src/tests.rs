@@ -10,12 +10,11 @@ use std::vec;
 use std::vec::Vec;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, SM, Source, Up};
 use fictionet_core::Time;
 use fictionet_proto_http1::http1 as proto;
 
 use fictionet_interface_byte_stream::Failure;
-use fictionet_interface_byte_stream::pipe::{First, Pipe, Second};
+use fictionet_interface_byte_stream::pipe::Pipe;
 
 use crate::{
     Admission, BodyKind, Command, Config, Error, Event, Field, Head, Http1, Limits, Octets,
@@ -331,13 +330,47 @@ fn see(engine: &Engine, event: Event<Buf>, seen: &mut Vec<Seen>) {
     seen.push(next);
 }
 
-/// Commands waiting for an engine to pull them.
+/// Commands waiting for an engine to take them.
 struct Commands(VecDeque<Cmd>);
 
-impl Source<Down<Cmd>> for Commands {
-    fn next(&mut self) -> Option<Down<Cmd>> {
-        self.0.pop_front().map(Down)
+/// The application's commands into `engine` while it has room for them,
+/// then everything they enable. When nothing was taken or done, when the
+/// engine next has work.
+fn step_commands<C: crate::Clock>(
+    engine: &mut Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, C>,
+    now: Time,
+    commands: &mut VecDeque<Cmd>,
+) -> Option<Time> {
+    let mut did = false;
+    while engine.room_above() {
+        let Some(command) = commands.pop_front() else {
+            break;
+        };
+        engine.take_command(now, command);
+        did = true;
     }
+    did |= engine.step(now);
+    if did { Some(now) } else { engine.wake() }
+}
+
+/// The stream's events into `engine` while it has room for them, each with
+/// everything it enables. When nothing was taken or done, when the engine
+/// next has work.
+fn step_events<C: crate::Clock>(
+    engine: &mut Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, C>,
+    now: Time,
+    events: &mut VecDeque<StreamEvent<Buf>>,
+) -> Option<Time> {
+    let mut did = false;
+    while engine.room_below() {
+        let Some(event) = events.pop_front() else {
+            break;
+        };
+        engine.take_event(now, event);
+        did = true;
+    }
+    did |= engine.step(now);
+    if did { Some(now) } else { engine.wake() }
 }
 
 /// How a message's content is sent.
@@ -515,35 +548,48 @@ impl End {
         // A step with no input does something exactly when the engine says
         // it has work waiting.
         let due = self.engine.wake().is_some_and(|at| at <= now);
-        let wake = SM::<Down<Cmd>>::step(&mut *self.engine, now, &mut Commands(VecDeque::new()));
+        let wake = step_commands(&mut self.engine, now, &mut VecDeque::new());
         assert_eq!(due, wake == Some(now), "wake and step disagree");
         let mut moved = due;
         let before = self.commands.0.len();
-        let _ = SM::<Down<Cmd>>::step(&mut *self.engine, now, &mut self.commands);
+        let _ = step_commands(&mut self.engine, now, &mut self.commands.0);
         moved |= self.commands.0.len() != before;
         self.check();
         if self.wired {
-            let downs = Checked(&mut self.engine);
-            let took = if end {
-                SM::<Down<Second<StreamCommand<Buf>>>>::step(pipe, now, &mut AsSecond(downs))
-            } else {
-                SM::<Down<First<StreamCommand<Buf>>>>::step(pipe, now, &mut AsFirst(downs))
-            };
-            moved |= took.is_some();
-            let wake = if end {
-                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromSecond(pipe))
-            } else {
-                SM::<Up<StreamEvent<Buf>>>::step(&mut *self.engine, now, &mut FromFirst(pipe))
-            };
+            // The engine's commands to its end of the pipe, at most a
+            // batch of the pipe's eight while it has room, each checked against what the engine says it holds.
+            let mut remaining = 8;
+            while remaining > 0 && pipe.command_room(end) {
+                let holds = self.engine.holds_down();
+                let next = self.engine.stream_command();
+                assert_eq!(
+                    holds,
+                    next.is_some(),
+                    "holds_down and stream_command disagree"
+                );
+                let Some(command) = next else { break };
+                pipe.command(end, command);
+                moved = true;
+                remaining -= 1;
+            }
+            // The pipe's events for this end, while the engine has room.
+            let mut did = false;
+            while self.engine.room_below() {
+                let Some(event) = pipe.give(end) else { break };
+                self.engine.take_event(now, event);
+                did = true;
+            }
+            did |= self.engine.step(now);
+            let wake = if did { Some(now) } else { self.engine.wake() };
             moved |= wake == Some(now);
             self.check();
         }
         if self.pulls {
             loop {
                 let holds = self.engine.holds_up();
-                let next = Source::<Up<Event<Buf>>>::next(&mut *self.engine);
-                assert_eq!(holds, next.is_some(), "holds_up and next disagree");
-                let Some(Up(event)) = next else { break };
+                let next = self.engine.event();
+                assert_eq!(holds, next.is_some(), "holds_up and event disagree");
+                let Some(event) = next else { break };
                 see(&self.engine, event, &mut self.seen);
                 moved = true;
             }
@@ -568,50 +614,6 @@ impl End {
                 assert!(kept <= HEAD);
             }
         }
-    }
-}
-
-/// The engine's commands for the stream, checked against what it says it
-/// holds.
-struct Checked<'a>(&'a mut Engine);
-
-impl Source<Down<StreamCommand<Buf>>> for Checked<'_> {
-    fn next(&mut self) -> Option<Down<StreamCommand<Buf>>> {
-        let holds = self.0.holds_down();
-        let next = Source::<Down<StreamCommand<Buf>>>::next(self.0);
-        assert_eq!(holds, next.is_some(), "holds_down and next disagree");
-        next
-    }
-}
-
-/// The adapters between an engine's stream items and the items of one end
-/// of the pipe.
-struct AsFirst<'a>(Checked<'a>);
-struct AsSecond<'a>(Checked<'a>);
-struct FromFirst<'a>(&'a mut Pipe<Buf, 8>);
-struct FromSecond<'a>(&'a mut Pipe<Buf, 8>);
-
-impl Source<Down<First<StreamCommand<Buf>>>> for AsFirst<'_> {
-    fn next(&mut self) -> Option<Down<First<StreamCommand<Buf>>>> {
-        self.0.next().map(|Down(command)| Down(First(command)))
-    }
-}
-
-impl Source<Down<Second<StreamCommand<Buf>>>> for AsSecond<'_> {
-    fn next(&mut self) -> Option<Down<Second<StreamCommand<Buf>>>> {
-        self.0.next().map(|Down(command)| Down(Second(command)))
-    }
-}
-
-impl Source<Up<StreamEvent<Buf>>> for FromFirst<'_> {
-    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-        Source::<Up<First<StreamEvent<Buf>>>>::next(self.0).map(|Up(First(event))| Up(event))
-    }
-}
-
-impl Source<Up<StreamEvent<Buf>>> for FromSecond<'_> {
-    fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-        Source::<Up<Second<StreamEvent<Buf>>>>::next(self.0).map(|Up(Second(event))| Up(event))
     }
 }
 
@@ -1315,7 +1317,7 @@ fn the_wait_for_100_ends_at_its_deadline() {
         .0
         .push_back(request("PUT", "/doc", &fields, &body, true));
     while client.round(&mut pipe, false, Time(5)) {}
-    let wake = SM::<Down<Cmd>>::step(&mut *client.engine, Time(5), &mut client.commands);
+    let wake = step_commands(&mut client.engine, Time(5), &mut client.commands.0);
     assert_eq!(wake, Some(Time(1005)));
     assert!(!client.seen.contains(&Seen::MayProceed(0)));
     while client.round(&mut pipe, false, Time(1004)) {}
@@ -1332,7 +1334,7 @@ fn an_idle_connection_times_out() {
     let mut server = End::new(settings, true);
     let mut pipe = Pipe::new(CAPACITY, CAPACITY, 4096).expect("a pipe");
     let mut raw = Raw::new(Vec::new(), false);
-    let wake = SM::<Down<Cmd>>::step(&mut *server.engine, Time(0), &mut server.commands);
+    let wake = step_commands(&mut server.engine, Time(0), &mut server.commands.0);
     assert_eq!(wake, Some(Time(30)));
     for now in [10, 29, 30] {
         loop {
@@ -1667,12 +1669,6 @@ fn utc_clock_controls_application_and_generated_response_dates() {
             Some(DATE)
         }
     }
-    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-    impl Source<Up<StreamEvent<Buf>>> for Events {
-        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-            self.0.pop_front()
-        }
-    }
     type Server = Http1<Buf, Parts, HEAD, LINES, PENDING, USER, WIRE, AppKnowledge, Utc>;
     for malformed in [false, true] {
         let mut server = Server::new(config(), true, AppKnowledge, Utc).unwrap();
@@ -1681,18 +1677,18 @@ fn utc_clock_controls_application_and_generated_response_dates() {
         } else {
             b"GET / HTTP/1.1\r\nHost: h\r\n\r\n".as_slice()
         };
-        let mut source = Events(VecDeque::from([Up(StreamEvent::Data {
+        let mut source = VecDeque::from([(StreamEvent::Data {
             span: Octets::new(Buf::of(request)),
-        })]));
+        })]);
         for _ in 0..8 {
-            SM::<Up<StreamEvent<Buf>>>::step(&mut server, Time(7), &mut source);
-            while Source::<Up<Event<Buf>>>::next(&mut server).is_some() {}
+            step_events(&mut server, Time(7), &mut source);
+            while server.event().is_some() {}
         }
         if !malformed {
             let mut commands = response_date_commands(&DATE);
             for _ in 0..8 {
-                SM::<Down<Cmd>>::step(&mut server, Time(7), &mut commands);
-                while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut server) {
+                step_commands(&mut server, Time(7), &mut commands.0);
+                while let Some(event) = server.event() {
                     assert!(matches!(
                         event,
                         Event::Refused {
@@ -1704,7 +1700,7 @@ fn utc_clock_controls_application_and_generated_response_dates() {
             assert!(commands.0.is_empty());
         }
         let mut wire = Vec::new();
-        while let Some(Down(command)) = Source::<Down<StreamCommand<Buf>>>::next(&mut server) {
+        while let Some(command) = server.stream_command() {
             if let StreamCommand::Write { span } = command {
                 wire.extend_from_slice(span.bytes());
             }
@@ -1811,12 +1807,6 @@ fn nothing_is_pipelined_behind_a_request_that_cannot_be_repeated() {
 /// incomplete.
 #[test]
 fn a_truncated_response_is_incomplete() {
-    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-    impl Source<Up<StreamEvent<Buf>>> for Events {
-        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-            self.0.pop_front()
-        }
-    }
     for terminal in [
         StreamEvent::Ended(ReceiveEnd::Truncated),
         StreamEvent::ReadFailed(Failure { code: 11 }),
@@ -1834,18 +1824,18 @@ fn a_truncated_response_is_incomplete() {
         while client.round(&mut pipe, false, Time(0)) {}
         let octets = b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort";
         let mut events = VecDeque::from([
-            Up(StreamEvent::Data {
+            (StreamEvent::Data {
                 span: Octets::new(Buf::of(octets)),
             }),
-            Up(terminal),
+            terminal,
         ]);
-        let mut source = Events(std::mem::take(&mut events));
+        let mut source = std::mem::take(&mut events);
         for _ in 0..10 {
-            let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
-            while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+            let _ = step_events(&mut client.engine, Time(0), &mut source);
+            while let Some(event) = client.engine.event() {
                 see(&client.engine, event, &mut client.seen);
             }
-            while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
+            while client.engine.stream_command().is_some() {}
         }
         assert_eq!(content_of(&client.seen, 0), b"short");
         assert!(client.seen.contains(&Seen::Error {
@@ -1979,12 +1969,6 @@ fn a_417_asks_for_the_request_without_expect() {
 /// Feeds a client that has one GET outstanding these response octets, in
 /// segments of `size`, and gives what its application saw.
 fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
-    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-    impl Source<Up<StreamEvent<Buf>>> for Events {
-        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-            self.0.pop_front()
-        }
-    }
     let mut config = config();
     config.stream_segment = size;
     let mut client = End::new(config, false);
@@ -1998,20 +1982,20 @@ fn answer_raw(octets: &[u8], size: usize) -> Vec<Seen> {
     ));
     while client.round(&mut pipe, false, Time(0)) {}
     let mut segments: VecDeque<&[u8]> = octets.chunks(size).collect();
-    let mut source = Events(VecDeque::new());
+    let mut source = VecDeque::new();
     for _ in 0..(4 * octets.len() + 20) {
-        if source.0.is_empty()
+        if source.is_empty()
             && let Some(segment) = segments.pop_front()
         {
-            source.0.push_back(Up(StreamEvent::Data {
+            source.push_back(StreamEvent::Data {
                 span: Octets::new(Buf::of(segment)),
-            }));
+            });
         }
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+        let _ = step_events(&mut client.engine, Time(0), &mut source);
+        while let Some(event) = client.engine.event() {
             see(&client.engine, event, &mut client.seen);
         }
-        while Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine).is_some() {}
+        while client.engine.stream_command().is_some() {}
         client.check();
     }
     client.seen
@@ -2138,19 +2122,11 @@ fn content_outside_a_body_is_not_carried() {
 /// after these response octets arrive for one outstanding GET, and then
 /// after the application asks for a second GET.
 fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<&'static str>) {
-    struct Events(VecDeque<Up<StreamEvent<Buf>>>);
-    impl Source<Up<StreamEvent<Buf>>> for Events {
-        fn next(&mut self) -> Option<Up<StreamEvent<Buf>>> {
-            self.0.pop_front()
-        }
-    }
     fn drain(client: &mut End, downs: &mut Vec<&'static str>) {
-        while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(&mut *client.engine) {
+        while let Some(event) = client.engine.event() {
             see(&client.engine, event, &mut client.seen);
         }
-        while let Some(Down(command)) =
-            Source::<Down<StreamCommand<Buf>>>::next(&mut *client.engine)
-        {
+        while let Some(command) = client.engine.stream_command() {
             downs.push(match command {
                 StreamCommand::Write { .. } => "write",
                 StreamCommand::FinishWrite => "finish",
@@ -2168,12 +2144,12 @@ fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<
         .push_back(request("GET", "/", &host, &Body::None, false));
     while client.round(&mut pipe, false, Time(0)) {}
     client.seen.clear();
-    let mut source = Events(VecDeque::from([Up(StreamEvent::Data {
+    let mut source = VecDeque::from([(StreamEvent::Data {
         span: Octets::new(Buf::of(octets)),
-    })]));
+    })]);
     let mut downs = Vec::new();
     for _ in 0..10 {
-        let _ = SM::<Up<StreamEvent<Buf>>>::step(&mut *client.engine, Time(0), &mut source);
+        let _ = step_events(&mut client.engine, Time(0), &mut source);
         drain(&mut client, &mut downs);
     }
     let first = std::mem::take(&mut client.seen);
@@ -2183,7 +2159,7 @@ fn client_after(octets: &[u8]) -> (Vec<Seen>, Vec<&'static str>, Vec<Seen>, Vec<
         .push_back(request("GET", "/2", &host, &Body::None, false));
     let mut later = Vec::new();
     for _ in 0..10 {
-        let _ = SM::<Down<Cmd>>::step(&mut *client.engine, Time(0), &mut client.commands);
+        let _ = step_commands(&mut client.engine, Time(0), &mut client.commands.0);
         drain(&mut client, &mut later);
     }
     (first, downs, client.seen, later)

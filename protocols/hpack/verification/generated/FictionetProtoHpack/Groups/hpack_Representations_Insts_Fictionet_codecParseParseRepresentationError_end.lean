@@ -2,13 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHpack.Groups.hpack_Error
 public import FictionetProtoHpack.Groups.hpack_Name
 public import FictionetProtoHpack.Groups.hpack_State
 public import FictionetProtoHpack.Groups.hpack_Kind
-public import FictionetProtoHpack.Groups.hpack_show_index
-public import FictionetProtoHpack.Groups.hpack_Representations_Insts_Fictionet_codecParseParseRepresentationError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -60,24 +57,5 @@ def
                   (fictionet_codec.parse.Fed.Last
                   hpack.Representation.End)))
           })
-
-/-- Trait implementation: [fictionet_proto_hpack::hpack::{impl fictionet_codec::parse::Parse<fictionet_proto_hpack::hpack::Representation, fictionet_proto_hpack::hpack::Error> for fictionet_proto_hpack::hpack::Representations}]
-    Source: 'protocols/hpack/src/hpack.rs' -/
-@[reducible]
-def hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError :
-  fictionet_codec.parse.Parse hpack.Representations hpack.Representation
-  hpack.Error := {
-  machineSMSelfU8Inst := hpack.Representations.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    hpack.Representations.Insts.Fictionet_codecMachineSourceResultFedRepresentationError
-  «end» :=
-    hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.end
-  reset :=
-    hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    hpack.Representations.Insts.Fictionet_codecParseParseRepresentationError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_hpack

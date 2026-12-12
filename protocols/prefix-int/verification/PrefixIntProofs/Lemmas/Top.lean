@@ -61,7 +61,7 @@ structure DecodeRun (N : PrefixSize) (p : U8) (mv : U64) (mo : Usize) (input : S
   s2 : prefix_int.Integer
   init : prefix_int.Integer.with_limits p mv mo = ok s0
   run : prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s0 input = ok (taken, s1)
-  next : prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 = ok (out, s2)
+  next : prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s1 = ok (out, s2)
   must : DecodeMustOut N mv mo input taken out
 
 theorem decode_rfc_run (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
@@ -113,7 +113,7 @@ theorem decode_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo :
     (input : Slice U8) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
     ∃ n s1, prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s0 input = ok (n, s1) ∧
-    ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 = ok (o, s2) ∧
+    ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s1 = ok (o, s2) ∧
       match o with
       | none => DecoderMust N ⟨mv.val, mo.val⟩ (input.val.map fun b => UInt8.ofNat b.val) .needMore
       | some (.Ok (.Last v)) =>
@@ -238,7 +238,7 @@ theorem roundtrip_rfc (N : PrefixSize) (p : U8) (hp : p.val = N.n) (flags : U8)
         ok ((n, true), e', out') ∧
     ∃ s0, prefix_int.Integer.new p = ok s0 ∧
     ∃ m s1, prefix_int.Integer.Insts.Fictionet_codecParseBytewise.run s0 out' = ok (m, s1) ∧
-    ∃ s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 =
+    ∃ s2, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s1 =
         ok (some (.Ok (.Last value)), s2) ∧ m = n := by
   have hflen : (rfcEncode N (flags.val / 2 ^ N.n) value.val).length =
       (rfcEncode N 0 value.val).length := rfcEncode_length_flags' N _ _ _

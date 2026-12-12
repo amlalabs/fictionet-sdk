@@ -9,8 +9,6 @@ use fictionet_codec::parse::{Be, Seq, Span};
 use fictionet_codec::utf8::{self, BadUtf8, Utf8};
 use fictionet_codec::view::{Name, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_pz::network_endian::U16;
 
 /// EDNS option code for Extended DNS Errors.
@@ -257,21 +255,13 @@ impl Bytewise for ReadEde {
         }
     }
 }
-impl SM<u8> for ReadEde {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Ede>, Error>> for ReadEde {
-    fn next(&mut self) -> Option<Result<Fed<Ede>, Error>> {
-        self.out.take()
-    }
-}
 
 impl Parse for ReadEde {
     type Out = Ede;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Ede>, Error>> {
+        self.out.take()
+    }
 
     fn end(&mut self) -> Result<(), Error> {
         if self.done {
@@ -385,6 +375,7 @@ impl fmt::Display for EdeCode {
 mod tests {
     use super::*;
     use crate::drive::{emit_in, run, same_however_cut};
+    use fictionet_codec::Feed;
     use fictionet_core::Piece;
 
     #[test]
@@ -506,10 +497,10 @@ mod tests {
         assert!(run(Ede::parser(), &[&wire]).is_err());
         let mut parser = Ede::parser();
         let mut piece = Piece::new([0, 0, 0xff, 0, 0]);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         assert!(parser.next().ok_or(Flaw::Cut)?.is_err());
         let left = piece.len();
-        assert!(parser.step(Time(0), &mut piece).is_none());
+        assert!(!parser.feed(&mut piece));
         assert_eq!(piece.len(), left);
         Ok(())
     }

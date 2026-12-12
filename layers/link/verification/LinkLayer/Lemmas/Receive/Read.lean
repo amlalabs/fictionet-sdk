@@ -15,7 +15,7 @@ import LinkLayer.Lemmas.U64
 
 /-! # Link layer receive: Ethernet framing, `ndwire.envelope`, and `ndwire.read`
 
-This file: `ndp_pull_loop_drive`, `read_loop_eq_drive`, `read_spec`, `arpFailureUpdate_step`. -/
+This file: `ndp_feed_loop_drive`, `read_loop_eq_drive`, `read_spec`, `arpFailureUpdate_step`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -26,13 +26,12 @@ namespace LinkLayerReceive
 
 local notation "wire " p => List.map _root_.Link.ofWire (Slice.val p)
 
-/-- What `ndp_pull_loop_drive` gives about `s1`, `input1`, `did1`. -/
-structure NdpPullLoopDrivePost (R : Type) (inst : fictionet_proto_link.ndp.ReceiverView R) (v : R) (s : fictionet_proto_link.ndp.Message R) (input : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did : Bool) (more : Bool) (s1 : fictionet_proto_link.ndp.Message R) (input1 : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did1 : Bool) : Prop where
-  run : fictionet_codec.parse.pull_loop
+/-- What `ndp_feed_loop_drive` gives about `s1`, `input1`, `did1`. -/
+structure NdpFeedLoopDrivePost (R : Type) (inst : fictionet_proto_link.ndp.ReceiverView R) (v : R) (s : fictionet_proto_link.ndp.Message R) (input : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did : Bool) (more : Bool) (s1 : fictionet_proto_link.ndp.Message R) (input1 : fictionet_core.piece.Piece fictionet_codec.parse.Borrowed) (did1 : Bool) : Prop where
+  run : fictionet_codec.parse.Feed.Blanket.feed_loop
       (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-      (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
-      s input did more = ok (s1, input1, did1)
+      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+      s input did more = ok (did1, s1, input1)
   valid : CodecMeaning.pieceValid id input1
   receiver : s1.receiver = some v
   consumed : ∃ consumed,
@@ -42,7 +41,7 @@ structure NdpPullLoopDrivePost (R : Type) (inst : fictionet_proto_link.ndp.Recei
       (CodecMeaning.pieceHeld id input1 = [] ∨ LinkNdRun.Full s1) ∧
       (CodecMeaning.pieceHeld id input ≠ [] → 0 < consumed.length)
 
-theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
+theorem ndp_feed_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView R)
     (rx : _root_.Link.Nd.Receiver) (v : R)
     (hcalls : LinkNdHeader.ReceiverCalls inst v rx)
     (hans : LinkNdRun.Answers inst (some v)) :
@@ -58,7 +57,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
       more = true →
       s.total.val + (CodecMeaning.pieceHeld id input).length ≤ 65535 →
       (CodecMeaning.pieceHeld id input).foldl (LinkNdDrive.step inst) (ok (.ok (evs, s))) = ok final →
-      ∃ s1 input1 did1, NdpPullLoopDrivePost R inst v s input did more s1 input1 did1 := by
+      ∃ s1 input1 did1, NdpFeedLoopDrivePost R inst v s input did more s1 input1 did1 := by
   have hfifo := CodecMeaning.piece_fifo (view := id)
     fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 CodecMeaning.borrowed_as_ref
   have hrx_of : ∀ s : fictionet_proto_link.ndp.Message R, s.receiver = some v →
@@ -83,11 +82,10 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
       Or.inl hhj, fun h => absurd hemp h⟩
     have hchunk : CodecMeaning.Work.Chunk
         (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
         s input s input false := .empty hr hrnil
     rw [hmore]
-    simpa using CodecMeaning.Work.pullRounds_refines (.empty hchunk hfull_s hnext)
+    simpa using CodecMeaning.Work.feedRounds_refines (.empty hchunk hfull_s hnext)
   | succ k ih =>
     intro s input did more evs final hk hv hrec hsd hso hmore hmax hfold
     obtain ⟨r, hr, hrv⟩ := CodecMeaning.piece_ready id
@@ -103,11 +101,10 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
         Or.inl hhj, fun h => absurd hemp h⟩
       have hchunk : CodecMeaning.Work.Chunk
           (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
           s input s input false := .empty hr hre
       rw [hmore]
-      simpa using CodecMeaning.Work.pullRounds_refines (.empty hchunk hfull_s hnext)
+      simpa using CodecMeaning.Work.feedRounds_refines (.empty hchunk hfull_s hnext)
     · have hne : CodecMeaning.pieceHeld id input ≠ [] := by rwa [← hrv]
       obtain ⟨n, s2, run_loop_total_post⟩ :=
         run_loop_total inst rx r r.val.length s 0#usize rfl (Nat.zero_le _)
@@ -121,8 +118,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
       obtain ⟨i2, hskip, hv2, hh2⟩ := hfifo.skip_eq input hv r hr n hn_le
       have hchunk : CodecMeaning.Work.Chunk
           (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
           s input s2 i2 (n != 0#usize) := .taken hr hre hrun hn_le hskip
       have hfull2 : (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst).full s2 =
           ok (s2.done || s2.out.isSome) := LinkNdRun.full_spec inst s2
@@ -145,7 +141,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
         unfold CodecMeaning.Work.afterChunk
         rw [hfull2, hf2, Std.bind_ok]
         simp only [↓reduceIte]
-        exact pull_loop_stop _ _ s2 i2 (did || (n != 0#usize))
+        exact CodecInputProofs.feed_loop_stop _ _ s2 i2 (did || (n != 0#usize))
       · have hf2' : (s2.done || s2.out.isSome) = false := by
           cases h : (s2.done || s2.out.isSome) with | false => rfl | true => exact absurd h hf2
         have hs2d : s2.done = false := by simp at hf2'; exact hf2'.1
@@ -166,7 +162,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
             by rw [List.length_take, Nat.min_eq_left hn_le]; exact htot2,
             Or.inl hhj, fun _ => by rw [List.length_take, Nat.min_eq_left hn_le]; exact hn_pos⟩
           rw [hmore]
-          exact CodecMeaning.Work.pullRounds_refines (.empty hchunk (by rw [hfull2, hf2']) hnext)
+          exact CodecMeaning.Work.feedRounds_refines (.empty hchunk (by rw [hfull2, hf2']) hnext)
         | cons b rest =>
           rw [hh2_cases] at hnext_m
           obtain ⟨i3, hnext, hv3, hh3⟩ := hnext_m
@@ -229,7 +225,7 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
               change fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.full inst s3 = ok true
               rw [hfull3, hf3]
             rw [hmore]
-            exact CodecMeaning.Work.pullRounds_refines
+            exact CodecMeaning.Work.feedRounds_refines
               (.byte hchunk (by rw [hfull2, hf2']) hnext hstep_b hstep_f (.stop _ _ _))
           · have hf3' : (s3.done || s3.out.isSome) = false := by
               cases h : (s3.done || s3.out.isSome) with | false => rfl | true => exact absurd h hf3
@@ -255,16 +251,14 @@ theorem ndp_pull_loop_drive {R : Type} (inst : fictionet_proto_link.ndp.Receiver
             · have hafter : ∀ (t : Bool),
                   CodecMeaning.Work.afterChunk
                     (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-                    (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-                      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+                    fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
                     s2 i2 t =
-                  fictionet_codec.parse.pull_loop
+                  fictionet_codec.parse.Feed.Blanket.feed_loop
                     (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise inst)
-                    (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-                      fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+                    fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
                     s3 i3 true true := by
                 intro t
-                have hnext' : fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
+                have hnext' : fictionet_core.piece.Piece.take_byte
                     fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8 i2 = ok (some b, i3) := hnext
                 simp [CodecMeaning.Work.afterChunk, LinkNdRun.full_spec, hf2', hnext', hs3_eq, hs3d, hs3o]
               rw [hmore, CodecMeaning.Work.chunk_refines hchunk did, hafter]
@@ -334,21 +328,19 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
   · simp only [hemp, decide_false]
     -- Run one `ndwire.parse_step`
     obtain ⟨s1, i1, did1, hloop, hv1, hrec1, consumed, hsplit, hfeed1, htot1, hstop1, hpos1⟩ :=
-      ndp_pull_loop_drive ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView rx v hcalls hans
+      ndp_feed_loop_drive ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView rx v hcalls hans
         (CodecMeaning.pieceHeld id input).length parser input false true evs final
         (le_refl _) hv hrec hsd hso rfl hmax hfold
-    have hstep_pull : fictionet_proto_link.ndp.Message.Insts.Fictionet_codecMachineSMU8.step
-        ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView
-        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
-        parser 0#u64 input = ok (if did1 then some 0#u64 else none, s1, i1) := by
-      unfold fictionet_proto_link.ndp.Message.Insts.Fictionet_codecMachineSMU8.step
-        fictionet_codec.parse.pull
+    have hstep_feed : fictionet_codec.parse.Feed.Blanket.feed
+        (fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise
+          ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView)
+        fictionet_codec.parse.Borrowed.Insts.CoreConvertAsRefSliceU8
+        parser input = ok (did1, s1, i1) := by
+      unfold fictionet_codec.parse.Feed.Blanket.feed
       have hfull_p : fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseBytewise.full
           ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView parser = ok false := by
         simpa [hsd, hso] using LinkNdRun.full_spec ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView parser
       simp [hfull_p, hloop]
-      cases did1 <;> rfl
     have hfeed_props : ((s1.done = false ∧ (s1.out = none ∨ ∃ ev, s1.out = some (.Ok (.More ev)))) ∨
         (s1.done = true ∧ ∃ e, s1.out = some (.Err e))) ∧ s1.ended = false := by
       have hgen : ∀ (xs : List U8) (u w : fictionet_proto_link.ndp.Message ndwire.View),
@@ -378,7 +370,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
             exact ⟨Or.inr ⟨hmd, e, hmo⟩, hme'⟩
       exact hgen consumed parser s1 hfeed1 hsd hso hse
     obtain ⟨hfeed_props, hs1e⟩ := hfeed_props
-    have hnext_eq : fictionet_proto_link.ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+    have hnext_eq : fictionet_proto_link.ndp.Message.Insts.Fictionet_codecParseParseEventError.next
         ndwire.View.Insts.Fictionet_proto_linkNdpReceiverView s1 =
         ok (s1.out, { s1 with out := none }) := by
       rw [LinkNdControl.next_spec]
@@ -405,7 +397,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
           · rw [hs1d] at h; cases h
           · rw [hs1o] at h; cases h
       have hpstep : ndwire.parse_step parser input got = ok (true, { s1 with out := none }, i1, got) := by
-        simp [ndwire.parse_step, hstep_pull, hnext_eq, hs1o]
+        simp [ndwire.parse_step, hstep_feed, hnext_eq, hs1o]
       rw [hpstep, Std.bind_ok]
       have hs1_eq : { s1 with out := none } = s1 := by cases s1; simp_all
       rw [hs1_eq]
@@ -415,7 +407,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
     · -- `s1.done = false`, `s1.out = some (.Ok (.More ev))`
       have hpstep : ndwire.parse_step parser input got =
           ok (true, { s1 with out := none }, i1, gatherOne got ev) := by
-        simp [ndwire.parse_step, hstep_pull, hnext_eq, hs1o, gather_eq]
+        simp [ndwire.parse_step, hstep_feed, hnext_eq, hs1o, gather_eq]
       rw [hpstep, Std.bind_ok]
       rw [hs1o] at hfold
       have hgot' : gatherOne got ev =
@@ -426,7 +418,7 @@ theorem read_loop_eq_drive (rx : _root_.Link.Nd.Receiver) (v : ndwire.View)
     · -- `s1.done = true`, `s1.out = some (.Err e)`
       have hpstep : ndwire.parse_step parser input got =
           ok (false, { s1 with out := none }, i1, got) := by
-        simp [ndwire.parse_step, hstep_pull, hnext_eq, hs1o]
+        simp [ndwire.parse_step, hstep_feed, hnext_eq, hs1o]
       rw [hpstep, Std.bind_ok]
       rw [hs1o, LinkNdDrive.fold_error] at hfold
       have hfin : final = .error e := (ok_inj hfold).symm

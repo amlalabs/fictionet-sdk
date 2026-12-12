@@ -3,8 +3,8 @@ import MptcpProofs.Lemmas.Dispatch
 
 /-! # The MPTCP option parser fed one octet at a time
 
-`MptcpOption::parser()` fed octets through `Bytewise::byte`, as `pull`
-feeds it, keeps them in its buffer (`Pre`), refuses a Kind other than 30
+The parser from `MptcpOption::parser()` takes octets through `Bytewise::byte`,
+keeps them in its buffer (`Pre`), refuses a Kind other than 30
 and a Length outside 3 to 40 at once, and decodes the option when Length
 octets are in. `run`: whatever octets it is fed, what it then holds is
 what `MptcpSpec.decode` says of their prefixes (`Outcome`). -/

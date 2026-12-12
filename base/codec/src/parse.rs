@@ -2,9 +2,8 @@
 
 use crate::error::Cut;
 use crate::view::{Name, Place, Value, View};
-use crate::{SM, Source};
 use core::marker::PhantomData;
-use fictionet_core::Time;
+use fictionet_core::Piece;
 
 /// What a parser gives: part of a value, or the last part.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,12 +34,15 @@ impl<T> Fed<T> {
     }
 }
 
-/// A byte machine whose outputs hold values and positions, never input buffers.
-pub trait Parse: SM<u8> + Source<Result<Fed<Self::Out>, Self::Error>> {
+/// A byte parser whose outputs hold values and positions, never input
+/// buffers.
+pub trait Parse: Bytewise {
     /// What the parser gives for each part of a value.
     type Out;
     /// Each way the input can fail to be a value.
     type Error;
+    /// The next part of a value, or `None` when there is none now.
+    fn next(&mut self) -> Option<Result<Fed<Self::Out>, Self::Error>>;
     /// Tells the parser the input has ended. Some parsers give their last
     /// output, or report a cut input, from `next` after this.
     ///
@@ -69,32 +71,45 @@ pub trait Bytewise {
     }
 }
 
-/// Takes visible runs and individual bytes until full or out of input.
-#[inline]
-pub fn pull<P: Bytewise, I: Source<u8>>(parser: &mut P, now: Time, inputs: &mut I) -> Option<Time> {
-    let mut did = false;
-    let mut going = !parser.full();
-    while going {
-        let ready = inputs.ready();
-        if !ready.is_empty() {
-            let taken = parser.run(ready);
-            inputs.skip(taken);
-            did = did || taken != 0;
-        }
-        if parser.full() {
-            going = false;
-        } else {
-            match inputs.next() {
-                Some(byte) => {
-                    parser.byte(byte);
-                    did = true;
-                    going = !parser.full();
+/// Feeding bytes to a [`Bytewise`] parser: one implementation for every
+/// parser (a blanket impl), not a provided method of [`Bytewise`] that each
+/// parser's impl would carry.
+pub trait Feed {
+    /// Takes bytes from the front of `input`, runs first and then single
+    /// bytes, until the parser is full or `input` is empty. Whether it took
+    /// any.
+    fn feed<B: AsRef<[u8]>>(&mut self, input: &mut Piece<B>) -> bool;
+}
+
+impl<T: Bytewise + ?Sized> Feed for T {
+    #[inline]
+    fn feed<B: AsRef<[u8]>>(&mut self, input: &mut Piece<B>) -> bool {
+        let mut did = false;
+        let mut going = !self.full();
+        while going {
+            // `Piece`'s own `as_ref`, not the `&mut` forwarding impl, which
+            // the translation can only state as an axiom.
+            let ready: &[u8] = AsRef::<[u8]>::as_ref(&*input);
+            if !ready.is_empty() {
+                let taken = self.run(ready);
+                input.skip(taken);
+                did = did || taken != 0;
+            }
+            if self.full() {
+                going = false;
+            } else {
+                match input.take_byte() {
+                    Some(byte) => {
+                        self.byte(byte);
+                        did = true;
+                        going = !self.full();
+                    }
+                    None => going = false,
                 }
-                None => going = false,
             }
         }
+        did
     }
-    if did { Some(now) } else { None }
 }
 
 /// Positions counted from the first byte of a value.
@@ -163,7 +178,7 @@ pub fn last_byte(bytes: &[u8]) -> Option<u8> {
     }
 }
 
-/// Borrowed bytes as the buffer of a [`Piece`](fictionet_core::Piece). `&[u8]` reaches
+/// Borrowed bytes as the buffer of a [`Piece`]. `&[u8]` reaches
 /// `AsRef<[u8]>` only through the standard library's blanket impls, which
 /// the translation leaves as axioms; this impl is plain code.
 #[derive(Clone, Copy, Debug)]
@@ -435,12 +450,9 @@ impl<const N: usize, E: Endian, T: Number> Bytewise for Uint<N, E, T> {
         taken
     }
 }
-impl<const N: usize, E: Endian, T: Number> SM<u8> for Uint<N, E, T> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl<const N: usize, E, T> Source<Result<Fed<T>, UintError>> for Uint<N, E, T> {
+impl<const N: usize, E: Endian, T: Number> Parse for Uint<N, E, T> {
+    type Out = T;
+    type Error = UintError;
     fn next(&mut self) -> Option<Result<Fed<T>, UintError>> {
         if !self.given && (N == 0 || N > 8) {
             self.given = true;
@@ -448,10 +460,6 @@ impl<const N: usize, E, T> Source<Result<Fed<T>, UintError>> for Uint<N, E, T> {
         }
         self.out.take()
     }
-}
-impl<const N: usize, E: Endian, T: Number> Parse for Uint<N, E, T> {
-    type Out = T;
-    type Error = UintError;
     fn end(&mut self) -> Result<(), UintError> {
         if self.given || self.have == 0 {
             Ok(())
@@ -548,12 +556,9 @@ impl<const N: usize> Bytewise for ReadArray<N> {
         taken
     }
 }
-impl<const N: usize> SM<u8> for ReadArray<N> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for ReadArray<N> {
+impl<const N: usize> Parse for ReadArray<N> {
+    type Out = [u8; N];
+    type Error = Cut;
     fn next(&mut self) -> Option<Result<Fed<[u8; N]>, Cut>> {
         if !self.given && N == 0 {
             self.given = true;
@@ -561,10 +566,6 @@ impl<const N: usize> Source<Result<Fed<[u8; N]>, Cut>> for ReadArray<N> {
         }
         self.out.take()
     }
-}
-impl<const N: usize> Parse for ReadArray<N> {
-    type Out = [u8; N];
-    type Error = Cut;
     fn end(&mut self) -> Result<(), Cut> {
         if self.given || self.have == 0 {
             Ok(())
@@ -653,19 +654,12 @@ impl<const DELIM: u8> Bytewise for Until<DELIM> {
         count
     }
 }
-impl<const DELIM: u8> SM<u8> for Until<DELIM> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl<const DELIM: u8> Source<Result<Fed<Span>, LineError>> for Until<DELIM> {
-    fn next(&mut self) -> Option<Result<Fed<Span>, LineError>> {
-        self.out.take()
-    }
-}
 impl<const DELIM: u8> Parse for Until<DELIM> {
     type Out = Span;
     type Error = LineError;
+    fn next(&mut self) -> Option<Result<Fed<Span>, LineError>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), LineError> {
         if self.given || self.len == 0 {
             Ok(())
@@ -755,14 +749,9 @@ impl<A: Parse + Bytewise, B: Parse + Bytewise> Bytewise for Seq<A, B> {
         }
     }
 }
-impl<A: Parse + Bytewise, B: Parse + Bytewise> SM<u8> for Seq<A, B> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Error, B::Error>>>
-    for Seq<A, B>
-{
+impl<A: Parse + Bytewise, B: Parse + Bytewise> Parse for Seq<A, B> {
+    type Out = Part<A::Out, B::Out>;
+    type Error = SeqError<A::Error, B::Error>;
     fn next(&mut self) -> Option<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Error, B::Error>>> {
         if self.given {
             return None;
@@ -806,10 +795,6 @@ impl<A: Parse, B: Parse> Source<Result<Fed<Part<A::Out, B::Out>>, SeqError<A::Er
             }
         }
     }
-}
-impl<A: Parse + Bytewise, B: Parse + Bytewise> Parse for Seq<A, B> {
-    type Out = Part<A::Out, B::Out>;
-    type Error = SeqError<A::Error, B::Error>;
     fn end(&mut self) -> Result<(), Self::Error> {
         if self.given {
             return Ok(());
@@ -888,12 +873,9 @@ impl<P: Parse + Bytewise> Bytewise for Repeat<P> {
         }
     }
 }
-impl<P: Parse + Bytewise> SM<u8> for Repeat<P> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repeat<P> {
+impl<P: Parse + Bytewise> Parse for Repeat<P> {
+    type Out = Item<P::Out>;
+    type Error = RepeatError<P::Error>;
     fn next(&mut self) -> Option<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> {
         if self.given {
             return None;
@@ -918,10 +900,6 @@ impl<P: Parse> Source<Result<Fed<Item<P::Out>>, RepeatError<P::Error>>> for Repe
             None => None,
         }
     }
-}
-impl<P: Parse + Bytewise> Parse for Repeat<P> {
-    type Out = Item<P::Out>;
-    type Error = RepeatError<P::Error>;
     fn end(&mut self) -> Result<(), Self::Error> {
         if self.given {
             return Ok(());

@@ -5,10 +5,10 @@
 
 use divan::Bencher;
 use fictionet_bench_support::Bench;
-use fictionet_codec::SM;
+use fictionet_codec::Feed;
 use fictionet_codec::checksum::{Internet, internet};
 use fictionet_codec::parse::{Borrowed, Bytewise};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use std::hint::black_box;
 
 fn main() {
@@ -71,7 +71,7 @@ fn cut(bencher: Bencher<'_, '_>, size: usize) {
         .run(|| {
             let mut state = Internet::new();
             state.byte(black_box(first[0]));
-            state.step(Time(0), &mut Piece::new(Borrowed(black_box(second))));
+            state.feed(&mut Piece::new(Borrowed(black_box(second))));
             if state.value() != expected {
                 wrong += 1;
             }

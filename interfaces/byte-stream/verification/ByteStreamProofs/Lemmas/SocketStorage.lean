@@ -24,7 +24,6 @@ public import ByteStreamProofs.Effect.Socket.RecvOne
 public import ByteStreamProofs.Effect.Socket.DriveRecvLoop
 public import ByteStreamProofs.Effect.Socket.DriveRecv
 public import ByteStreamProofs.Effect.Socket.DriveReset
-public import ByteStreamProofs.Effect.Socket.StreamRefresh
 public import ByteStreamProofs.Effect.Socket.StreamDrive
 public import ByteStreamProofs.Effect.Socket.OctetsSlice
 
@@ -477,14 +476,11 @@ theorem stream_drive_storage (inst : core.convert.AsRef B (Slice U8))
       ok (moved, st', tcp', make')) :
     HasStorage view limits st'.state := by
   cases (stream_drive_effect inst asMut cl facade mk st tcp make moved st' tcp' make').mp hcall with
-  | step h1 h2 h3 h4 h5 =>
+  | step h1 h2 h3 h4 =>
     have hp1 := drive_abort_storage inst facade hst h1
     have hp2 := drive_send_storage inst facade hp1 h2
     have hp3 := drive_recv_storage inst asMut cl facade mk view law hp2 h3
-    have hp4 := drive_reset_storage inst facade hp3 h4
-    obtain ⟨ev, _, hst'⟩ := (stream_refresh_effect inst cl _ st').mp h5
-    subst hst'
-    exact hp4
+    exact drive_reset_storage inst facade hp3 h4
 
 #print axioms storage_memory_bounds
 #print axioms new_storage

@@ -18,7 +18,7 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
 
 /-- Exact run relation of `rules.Http1.give_down`. -/
 inductive GiveDownRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (out : Option (fictionet_codec.machine.Down (fictionet_interface_byte_stream.Command B))) : Prop where
+    (out : Option (fictionet_interface_byte_stream.Command B)) : Prop where
   | empty (hf : s.front = none) (ho : out = none) (hs' : s' = { s with front := none })
   | octetsSplit (bytes : fictionet_core.byte_stream.octets.Octets B) (content : Bool)
       (hf : s.front = some (.Octets bytes content))
@@ -54,7 +54,7 @@ inductive GiveDownRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
 
 /-- Two-way effect lemma for `rules.Http1.give_down`. -/
 theorem give_down_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (out : Option (fictionet_codec.machine.Down (fictionet_interface_byte_stream.Command B))) :
+    (out : Option (fictionet_interface_byte_stream.Command B)) :
     rules.Http1.give_down aR aM cB hH kK cC s = ok (out, s') ↔
       GiveDownRun aR cB s s' out := by
   unfold rules.Http1.give_down core.option.Option.take

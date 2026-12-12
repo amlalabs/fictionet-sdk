@@ -39,7 +39,6 @@ mod tests;
 
 use alloc::vec::Vec;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
 use fictionet_core::{Queue, Table, Time};
 use fictionet_proto_http1::http1 as proto;
 
@@ -734,89 +733,35 @@ impl<
         }
         did
     }
-}
 
-/// From below: pull only when the held segment slot is free. The provider
-/// retains subsequent ranges while parsing or application output is blocked.
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> SM<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn step<I: Source<Up<StreamEvent<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    /// From below: one event of the stream, taken only while `room_below`,
+    /// so the stream keeps what follows while parsing or the application's
+    /// output is blocked. Brings the engine to `now` and does everything
+    /// the event enables.
+    pub fn take_event(&mut self, now: Time, event: StreamEvent<B>) {
         self.time(now);
-        let mut did = false;
-        while self.room_below() {
-            let Some(Up(event)) = inputs.next() else {
-                break;
-            };
-            self.take_below(event);
-            self.settle();
-            did = true;
-        }
-        if self.settle() {
-            did = true;
-        }
-        if did { Some(now) } else { self.wake() }
+        self.take_below(event);
+        self.settle();
     }
-}
 
-/// From above: the application's commands. One is pulled only while the
-/// queues have room for everything a command can cause.
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> SM<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn step<I: Source<Down<Command<B, H>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    /// From above: one of the application's commands, taken only while
+    /// `room_above`, so the queues have room for everything it can cause.
+    /// Brings the engine to `now`; what the command enables is done by the
+    /// next `step`.
+    pub fn take_command(&mut self, now: Time, command: Command<B, H>) {
         self.time(now);
-        let mut did = false;
-        let mut going = self.takes_command();
-        while going {
-            match inputs.next() {
-                Some(Down(command)) => {
-                    self.command(command);
-                    did = true;
-                    going = self.takes_command();
-                }
-                None => going = false,
-            }
-        }
-        if self.settle() {
-            did = true;
-        }
-        if did { Some(now) } else { self.wake() }
+        self.command(command);
     }
-}
 
-/// Upward: the application's events, oldest first (`drainUser`).
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Source<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn next(&mut self) -> Option<Up<Event<B>>> {
+    /// Brings the engine to `now` and does everything that is enabled and
+    /// has room. Whether it did anything.
+    pub fn step(&mut self, now: Time) -> bool {
+        self.time(now);
+        self.settle()
+    }
+
+    /// Upward: the application's next event, oldest first (`drainUser`).
+    pub fn event(&mut self) -> Option<Event<B>> {
         let Some(event) = self.user.pop() else {
             return None;
         };
@@ -831,110 +776,13 @@ impl<
             Event::EndMessage { trailers, .. } if *trailers > 0 => self.unpark(),
             _ => {}
         }
-        Some(Up(event))
+        Some(event)
     }
-}
 
-/// Downward: what the stream is asked to do (`drainTransport`, as octets).
-/// Queued writes and controls in order, transferring one owner per pull.
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Source<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn next(&mut self) -> Option<Down<StreamCommand<B>>> {
+    /// Downward: what the stream is asked to do next (`drainTransport`, as
+    /// octets). Queued writes and controls in order, transferring one owner
+    /// per call.
+    pub fn stream_command(&mut self) -> Option<StreamCommand<B>> {
         self.give_down()
-    }
-}
-
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Holds<Up<Event<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn holds(&self) -> bool {
-        self.holds_up()
-    }
-}
-
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Holds<Down<StreamCommand<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn holds(&self) -> bool {
-        self.holds_down()
-    }
-}
-
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Room<Up<StreamEvent<B>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn room(&self) -> bool {
-        self.room_below()
-    }
-}
-
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Room<Down<Command<B, H>>> for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn room(&self) -> bool {
-        self.room_above()
-    }
-}
-
-impl<
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    H: Head,
-    const HEAD: usize,
-    const LINES: usize,
-    const PENDING: usize,
-    const USER: usize,
-    const WIRE: usize,
-    K: proto::Knowledge,
-    C: Clock,
-> Wake for Http1<B, H, HEAD, LINES, PENDING, USER, WIRE, K, C>
-{
-    fn wake(&self) -> Option<Time> {
-        Self::wake(self)
     }
 }

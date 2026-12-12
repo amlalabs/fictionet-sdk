@@ -35,7 +35,7 @@ theorem frame_priority_rfc (input : List U8) (hlen : input.length < Usize.max) :
     ∃ s o s', (do
         let p ← http3.Frame.parser
         input.foldlM http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
+      http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next s = ok (o, s') ∧
       ∀ (r : Http3Spec.RawFrame) (rest : Http3Spec.Bytes),
         Http3Spec.splitFrame (OCTS input) = some (r, rest) →
         r.type = 984832 ∨ r.type = 984833 →
@@ -71,7 +71,7 @@ theorem frames_priority_rfc (s0 : http3.ReadFrame) (input : List U8)
     ∃ s o s', (do
         let p ← http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset s0
         input.foldlM http3.ReadFrame.Insts.Fictionet_codecParseBytewise.byte p) = ok s ∧
-      http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError.next s = ok (o, s') ∧
+      http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.next s = ok (o, s') ∧
       ∀ (r : Http3Spec.RawFrame) (fs : List Http3Spec.RawFrame) (left : Http3Spec.Bytes),
         Http3Spec.splitFrames (OCTS input) = (r :: fs, left) →
         r.type = 984832 ∨ r.type = 984833 →

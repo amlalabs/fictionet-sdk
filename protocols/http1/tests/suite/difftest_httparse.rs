@@ -9,6 +9,8 @@
 //! what the grammar rules out.
 
 use crate::run;
+use fictionet_codec::Feed;
+use fictionet_codec::Parse;
 
 #[path = "../difftest/heads.rs"]
 mod heads;
@@ -17,8 +19,7 @@ mod heads;
 mod httparse_cases;
 
 use fictionet_codec::parse::Fed;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_http1::http1::{Asked, ChunkLine, ChunkLineError, ChunkSize};
 pub use heads::Side;
 use heads::{Fields, Head, head_at_every_cut, with_host};
@@ -426,7 +427,7 @@ fn httparse_chunk(line: &[u8]) -> Chunk {
 fn our_chunk(line: &[u8]) -> Chunk {
     let mut reader = ChunkLine::new(u64::MAX, false);
     let mut input = Piece::new(line);
-    reader.step(Time(0), &mut input);
+    reader.feed(&mut input);
     match reader.next() {
         Some(Ok(Fed::Last(ChunkSize::Exact(size)))) => Chunk::Line {
             length: input.start(),

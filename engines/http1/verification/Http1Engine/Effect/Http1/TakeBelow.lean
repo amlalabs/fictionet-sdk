@@ -99,6 +99,19 @@ theorem http1_take_below_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | writeFinished hev hs' => simp [hev, hs']
     | closed hev hs' => simp [hev, hs']
 
+/-- A transport span within the configured limits is loaded at offset zero. -/
+theorem take_below_data (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (span : fictionet_core.byte_stream.octets.Octets B) (len backing : Usize)
+    (hlen : fictionet_core.byte_stream.octets.Octets.len aR span = ok len)
+    (hbacking : fictionet_core.byte_stream.octets.Octets.backing_len aR span = ok backing)
+    (fits : ((core.option.Option.is_some s.segment || decide (len > s.config.stream_segment)) ||
+      decide (backing > s.config.stream_backing)) = false) :
+    ∃ held, rules.Http1.take_below aR aM cB hH kK cC s (.Data span) =
+      ok { s with segment := some held } ∧ held.bytes = span ∧ held.«at» = 0#usize := by
+  unfold rules.Http1.take_below
+  simp only [hlen, bind_ok, hbacking, fits, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl, rfl, rfl⟩
+
 /-- Postcondition of `rules.Http1.take_below`. -/
 inductive TakeBelowOutcome (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
   | sameCore (h : SameCore { s with below := s'.below } s') (hu : s'.user = s.user)

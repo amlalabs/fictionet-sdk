@@ -379,50 +379,48 @@ theorem internet_checksum (l : Bytes) :
   rw [new_spec, bind_ok, internet_feed]
   exact value_holds _ _ (by simpa using holds_foldl l _ [] holds_new)
 
-/-- `step` takes every byte an ordered source holds, as `byte` would one at
-a time, and leaves the source empty. -/
-theorem step_spec {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
-    (valid : I → Prop) (hI : Fifo src held valid) (s : checksum.Internet)
-    (now : fictionet_core.Time) (i : I) (hi : valid i) :
-    ∃ tick s1 i1, checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i =
-      ok (tick, s1, i1) ∧ valid i1 ∧ held i1 = [] ∧ s1 = (held i).foldl ibyte s := by
-  obtain ⟨tick, s1, i1, hpull, hv, hf⟩ :=
-    pull_refines internetBytes src (fullMeaning internetBytes) ibyte held valid
-      internet_lawful hI s now i hi
+/-- `feed` takes every byte a `Piece` holds in order, as `byte` would one
+at a time, and leaves the piece empty. -/
+theorem feed_spec {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8) (valid : fictionet_core.piece.Piece B → Prop)
+    (hI : Fifo asRef held valid) (s : checksum.Internet) (i : fictionet_core.piece.Piece B)
+    (hi : valid i) :
+    ∃ did s1 i1, parse.Feed.Blanket.feed internetBytes asRef s i =
+      ok (did, s1, i1) ∧ valid i1 ∧ held i1 = [] ∧ s1 = (held i).foldl ibyte s := by
+  obtain ⟨did, s1, i1, hfeed, hv, hf⟩ :=
+    feed_refines internetBytes asRef (fullMeaning internetBytes) ibyte held valid
+      internet_lawful hI s i hi
   rw [internet_feed] at hf
-  exact ⟨tick, s1, i1, hpull, hv, (Prod.mk.inj hf).2.symm, (Prod.mk.inj hf).1.symm⟩
+  exact ⟨did, s1, i1, hfeed, hv, (Prod.mk.inj hf).2.symm, (Prod.mk.inj hf).1.symm⟩
 
-/-- Constructing a piece and stepping the checksum consumes its whole buffer.
+/-- Constructing a piece and feeding the checksum consumes its whole buffer.
 The state is the same byte fold used for arbitrary chunk boundaries. -/
-theorem step_buffer {B : Type} (view : B → Slice U8)
+theorem feed_buffer {B : Type} (view : B → Slice U8)
     (asRef : core.convert.AsRef B (Slice U8))
-    (hv : ∀ b, asRef.as_ref b = ok (view b)) (s : checksum.Internet)
-    (now : fictionet_core.Time) (b : B) :
-    ∃ p tick rest,
+    (hv : ∀ b, asRef.as_ref b = ok (view b)) (s : checksum.Internet) (b : B) :
+    ∃ p did rest,
       fictionet_core.piece.Piece.new asRef b = ok p ∧
-      checksum.Internet.Insts.Fictionet_codecMachineSMU8.step
-        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef) s now p =
-        ok (tick, (view b).val.foldl ibyte s, rest) := by
+      parse.Feed.Blanket.feed internetBytes asRef s p =
+        ok (did, (view b).val.foldl ibyte s, rest) := by
   let p : fictionet_core.piece.Piece B := ⟨b, 0#usize, Slice.len (view b)⟩
   have hp : pieceValid view p := by simp [pieceValid, p]
-  obtain ⟨tick, next, rest, hs, _, _, he⟩ := step_spec
-    (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8 asRef)
-    (pieceHeld view) (pieceValid view) (piece_fifo view asRef hv) s now p hp
+  obtain ⟨did, next, rest, hs, _, _, he⟩ := feed_spec asRef
+    (pieceHeld view) (pieceValid view) (piece_fifo view asRef hv) s p hp
   have held : pieceHeld view p = (view b).val := by simp [pieceHeld, p, List.slice]
   rw [held] at he
   subst next
-  exact ⟨p, tick, rest, piece_new asRef b (view b) (hv b), hs⟩
+  exact ⟨p, did, rest, piece_new asRef b (view b) (hv b), hs⟩
 
-/-- From `Internet::new()`, one `step` over any ordered source, then `value`:
-the Internet checksum of the bytes the source held. -/
-theorem step_checksum {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
-    (valid : I → Prop) (hI : Fifo src held valid) (now : fictionet_core.Time) (i : I)
-    (hi : valid i) :
+/-- From `Internet::new()`, one `feed` over any `Piece` that holds its bytes
+in order, then `value`: the Internet checksum of the bytes the piece held. -/
+theorem feed_checksum {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8) (valid : fictionet_core.piece.Piece B → Prop)
+    (hI : Fifo asRef held valid) (i : fictionet_core.piece.Piece B) (hi : valid i) :
     (do
       let s ← checksum.Internet.new
-      let (_, s1, _) ← checksum.Internet.Insts.Fictionet_codecMachineSMU8.step src s now i
+      let (_, s1, _) ← parse.Feed.Blanket.feed internetBytes asRef s i
       checksum.Internet.value s1) ⦃ v => v.val = internetChecksum (held i) ⦄ := by
-  obtain ⟨tick, s1, i1, hstep, _, _, hs1⟩ := step_spec src held valid hI _ now i hi
+  obtain ⟨did, s1, i1, hstep, _, _, hs1⟩ := feed_spec asRef held valid hI _ i hi
   rw [new_spec, bind_ok, hstep, bind_ok]
   subst hs1
   exact value_holds _ _ (by simpa using holds_foldl (held i) _ [] holds_new)

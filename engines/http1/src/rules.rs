@@ -24,7 +24,6 @@ use crate::{
     Receiving, Refusal, SendClose, Sending, Wire, Write,
 };
 use crate::{Octets, Short, StreamCommand, StreamEvent};
-use fictionet_codec::Down;
 use fictionet_core::Time;
 use fictionet_interface_byte_stream::ReceiveEnd;
 
@@ -2516,29 +2515,30 @@ impl<
         }
     }
 
-    /// Reserve the owned segment slot before pulling any stream event.
+    /// Whether `take_event` may be called now: the owned segment slot is
+    /// free.
     pub const fn room_below(&self) -> bool {
         !self.handed & self.segment.is_none()
     }
 
-    /// Whether a step takes a command now.
+    /// Whether `take_command` may be called now.
     pub const fn room_above(&self) -> bool {
         self.takes_command()
     }
 
-    /// Whether a pull gives the application an event now.
+    /// Whether `event` gives the application an event now.
     pub const fn holds_up(&self) -> bool {
         !self.user.is_empty()
     }
 
-    /// Whether a pull gives the stream a command now.
+    /// Whether `stream_command` gives the stream a command now.
     pub const fn holds_down(&self) -> bool {
         self.front.is_some()
     }
 
     /// Transfer the next range, cutting it without copying to the joint
     /// segment limit. Controls remain ordered after all preceding bytes.
-    pub(crate) fn give_down(&mut self) -> Option<Down<StreamCommand<B>>> {
+    pub(crate) fn give_down(&mut self) -> Option<StreamCommand<B>> {
         match self.front.take() {
             Some(Wire::Octets { bytes, content }) => {
                 let length = bytes.len();
@@ -2557,15 +2557,15 @@ impl<
                     self.front = self.wire.pop();
                     bytes
                 };
-                Some(Down(StreamCommand::Write { span }))
+                Some(StreamCommand::Write { span })
             }
             Some(Wire::Finish) => {
                 self.front = self.wire.pop();
-                Some(Down(StreamCommand::FinishWrite))
+                Some(StreamCommand::FinishWrite)
             }
             Some(Wire::Close) => {
                 self.front = self.wire.pop();
-                Some(Down(StreamCommand::Close))
+                Some(StreamCommand::Close)
             }
             None => None,
         }

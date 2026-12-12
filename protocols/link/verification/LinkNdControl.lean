@@ -22,8 +22,8 @@ def takeOutput {R : Type} (s : ndp.Message R) :
     else (none, { s with out := none })
 
 theorem next_spec {R : Type} (inst : ndp.ReceiverView R) (s : ndp.Message R) :
-    ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next inst s = ok (takeOutput s) := by
-  unfold ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+    ndp.Message.Insts.Fictionet_codecParseParseEventError.next inst s = ok (takeOutput s) := by
+  unfold ndp.Message.Insts.Fictionet_codecParseParseEventError.next
   simp only [Library.option_take]
   cases h : s.out <;> simp only [h, takeOutput]
   · cases s.ended <;> rfl

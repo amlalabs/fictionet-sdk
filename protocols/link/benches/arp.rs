@@ -4,10 +4,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Emit;
+use fictionet_codec::Feed;
 use fictionet_codec::Parse;
 use fictionet_codec::parse::Borrowed;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_link::{arp, ethernet, ndp};
 use std::hint::black_box;
 
@@ -260,7 +260,7 @@ fn nd_read(bytes: &[u8]) -> bool {
     .expect("hop limit");
     let mut piece = Piece::new(Borrowed(black_box(bytes)));
     loop {
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         if let Some(out) = parser.next()
             && black_box(out).is_err()
         {

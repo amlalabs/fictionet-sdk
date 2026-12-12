@@ -1,61 +1,19 @@
 module
-public import Http1Engine.Effect.Http1.StepBelow
-public import Http1Engine.Effect.Http1.StepAbove
 public import Http1Engine.Effect.OverPipe.OverNew
 public import Http1Engine.Effect.OverPipe.StatusEnded
 @[expose] public section
 
-/-! # Accessors for `Streams.Over` specifications
+/-! # Stream adapter run accessors
 
-Reads `Streams.Over.SendInv`, `Streams.Over.Refused`, and `Streams.Over.poll_run`
-by fact type rather than tuple position, keeping external specification unpacking
-out of `Effect/`. -/
+Read the pipe-specific results of `Streams.Over.up_run` and
+`Streams.Over.down_run` through named fields. -/
 
-open Aeneas Aeneas.Std Result fictionet_engine_http1 fictionet_interface_streams
+open Aeneas Aeneas.Std Result fictionet_interface_streams
 open Machines.Streams
 
 namespace Http1EngineOverPipe
 
-open Http1EngineLengthBody
-
-variable {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
-variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
-  (cB : core.clone.Clone B) (hH : fields.Head H)
-  (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
-
-/-- The source of one event `Over` steps its user with. -/
-abbrev One (B : Type) := fictionet_interface_streams.over.One
-  (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B))
-
-theorem one_next_some (ev : fictionet_interface_byte_stream.Event B) :
-    fictionet_interface_streams.over.One.Insts.Fictionet_codecMachineSource.next (some ev : One B) =
-      ok (some ev, none) := rfl
-
-theorem one_next_none :
-    fictionet_interface_streams.over.One.Insts.Fictionet_codecMachineSource.next (none : One B) =
-      ok (none, none) := rfl
-
-theorem one_next_some' (ev : fictionet_interface_byte_stream.Event B) :
-    (Streams.Over.one B).next (some ev : One B) = ok (some ev, none) := rfl
-
-theorem one_next_none' : (Streams.Over.one B).next (none : One B) = ok (none, none) := rfl
-
-/-- The clock step leaves the engine's `Room` as it was. -/
-theorem time_room (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
-    (h : rules.Http1.time aR aM cB hH kK cC s now = ok s') :
-    rules.Http1.room_below aR aM cB hH kK cC s' = rules.Http1.room_below aR aM cB hH kK cC s :=
-  Http1EngineRuns.http1_time_room_below aR aM cB hH kK cC s s' now h
-
-/-- A step from below of an engine whose `Room` said yes takes the single event. -/
-theorem step_one_takes (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (now : fictionet_core.Time) (ev : fictionet_interface_byte_stream.Event B)
-    (x : Option fictionet_core.Time) (rest : One B)
-    (hroom : rules.Http1.room_below aR aM cB hH kK cC u = ok true)
-    (hstep : Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC (Streams.Over.one B)
-      u now (some ev : One B) = ok (x, u₁, rest)) :
-    rest = none :=
-  step_below_takes_one aR aM cB hH kK cC (Streams.Over.one B) (some ev) none ev
-    (one_next_some ev) one_next_none u u₁ now x rest hroom hstep
+variable {B : Type} (aR : core.convert.AsRef B (Slice U8)) (cB : core.clone.Clone B)
 
 /-- What the adapter SENT, while no write was dropped, is a prefix of what was written. -/
 theorem sendInv_prefix {o : over.Over pipe.End B}
@@ -104,25 +62,75 @@ theorem refused_stopped_prefix {N : Usize} {p₀ : pipe.Pipe N} {e : pipe.End}
   rw [ends_eq] at hq₀
   exact ⟨pre, hpre', Streams.Pipe.refused_stopped h₀ hq₀ hw hl hn hc hne⟩
 
-/-- Named summary of `Streams.Over.poll_run` for an HTTP/1 engine over the pipe. -/
-structure PollSummary {N : Usize}
-    (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice U8))
-    (cB : core.clone.Clone B) (hH : fields.Head H)
-    (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
+/-- One provider read and the exact optional event handed up. -/
+structure UpSummary {N : Usize}
+    (aR : core.convert.AsRef B (Slice U8))
     (p₀ p' : pipe.Pipe N) (o o' : over.Over pipe.End B)
-    (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (log Δ : List (Side × Op)) (acts : List (Streams.Over.Act B))
-    (ws' : List (List U8)) : Prop where
+    (log Δ : List (Side × Op))
+    (ev : Option (fictionet_interface_byte_stream.Event B)) : Prop where
+  slot : o'.slot = o.slot
+  out : o'.out = o.out
+  done : o'.done = o.done
+  control : o'.control = o.control
+  reached : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
+    Streams.Pipe.Ends p₀ p' (log ++ Δ)
+  side : ∀ x ∈ Δ, x.1 = Streams.Pipe.side o.slot
+  data : Streams.Over.DataOf aR (ev.toList.map .fed) (received (atEnd (Streams.Pipe.side o.slot) Δ))
+  ended : (∃ e, ev = some (.Ended e)) ↔ (Streams.Pipe.side o.slot, Op.ended) ∈ Δ
+  noControl : (atEnd (Streams.Pipe.side o.slot) Δ).filter Streams.Over.isControl = []
+  noSend : sent (atEnd (Streams.Pipe.side o.slot) Δ) = []
+
+/-- Read back the provider steps and exposed event of `Over::up`. -/
+theorem up_summary {M : Type} {N : Usize} {mk : over.Make M B}
+    (hmk : Streams.Over.MakeLaw aR mk)
+    {p₀ p p' : pipe.Pipe N} {log : List (Side × Op)}
+    (hr : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
+      Streams.Pipe.Ends p₀ p log)
+    {o o' : over.Over pipe.End B} {ev : Option (fictionet_interface_byte_stream.Event B)}
+    {m m' : M} {t : fictionet_core.Time}
+    (hp : over.Over.up aR cB (Streams.Pipe.inPlace N) (Streams.Pipe.calls N)
+      pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk o p m t = ok (ev, o', p', m')) :
+    ∃ Δ, UpSummary aR p₀ p' o o' log Δ ev := by
+  have hr' : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
+      (Streams.Over.Ends pipe.Status.Insts.Fictionet_interface_streamsOverEnding) p₀ p log := by
+    rw [ends_eq]; exact hr
+  obtain ⟨hslot, hout, hrest⟩ := Streams.Over.up_run hmk hr' hp
+  obtain ⟨hdone, hcontrol, Δ, hbody⟩ := hrest
+  revert hbody
+  simp only [and_imp]
+  intro hrΔ hΔ hdata hend hctl hsent
+  rw [ends_eq] at hrΔ
+  exact ⟨Δ, {
+    slot := hslot
+    out := hout
+    done := hdone
+    control := hcontrol
+    reached := hrΔ
+    side := hΔ
+    data := hdata
+    ended := hend
+    noControl := hctl
+    noSend := hsent
+  }⟩
+
+/-- One provider write run and the commands the closure supplied in order. -/
+structure DownSummary {N : Usize} {Q : Type}
+    (aR : core.convert.AsRef B (Slice U8))
+    (p₀ p' : pipe.Pipe N) (o o' : over.Over pipe.End B)
+    (log Δ : List (Side × Op))
+    (cm : core.ops.function.FnMut Q Unit (Option (fictionet_interface_byte_stream.Command B)))
+    (u u' : Q) (acts : List (Streams.Over.Act B)) (ws' : List (List U8)) : Prop where
   slot : o'.slot = o.slot
   reached : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
     Streams.Pipe.Ends p₀ p' (log ++ Δ)
   side : ∀ x ∈ Δ, x.1 = Streams.Pipe.side o.slot
-  acts_ok : Streams.Over.Acts
-    (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-    (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-    (Http1.Insts.Fictionet_codecMachineSourceDownCommand HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-    u acts u'
-  data : Streams.Over.DataOf aR acts (received (atEnd (Streams.Pipe.side o.slot) Δ))
+  gives : Streams.Over.Gives cm u acts u'
+  commands : ∀ a ∈ acts, (∃ cmd, a = .gave cmd) ∨ a = .idle
+  noReceive : received (atEnd (Streams.Pipe.side o.slot) Δ) = []
+  noEnd : (Streams.Pipe.side o.slot, Op.ended) ∉ Δ
+  controls : List.Sublist
+    ((atEnd (Streams.Pipe.side o.slot) Δ).filter Streams.Over.isControl ++ Streams.Over.heldOp o'.control)
+    (Streams.Over.heldOp o.control ++ acts.flatMap Streams.Over.control)
   writes : Streams.Over.WritesOf aR acts ws'
   send : ∀ ws d, Streams.Over.SendInv aR o (sent (atEnd (Streams.Pipe.side o.slot) log)) ws d →
     ∃ d', Streams.Over.SendInv aR o' (sent (atEnd (Streams.Pipe.side o.slot) (log ++ Δ)))
@@ -134,41 +142,33 @@ structure PollSummary {N : Usize}
         (d = false →
           List.IsPrefix (sent (atEnd (Streams.Pipe.side o.slot) (log ++ Δ))) (ws ++ ws').flatten))
 
-/-- Unpack `Streams.Over.poll_run` into `PollSummary`. -/
-theorem poll_summary {M : Type} {N : Usize} {mk : over.Make M B}
-    (hroom : Streams.Over.RoomLaw
-      (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC))
-    (hmk : Streams.Over.MakeLaw aR mk)
+/-- Read back the provider and command closure steps of `Over::down`. -/
+theorem down_summary {Q : Type} {N : Usize}
+    {cm : core.ops.function.FnMut Q Unit (Option (fictionet_interface_byte_stream.Command B))}
     {p₀ p p' : pipe.Pipe N} {log : List (Side × Op)}
     (hr : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
       Streams.Pipe.Ends p₀ p log)
-    {o o' : over.Over pipe.End B} {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
-    {m m' : M} {t : fictionet_core.Time} {tk : U64}
-    (hp : over.Over.poll aR cB
-      (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineSourceDownCommand HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
-      (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
-      pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk o u p m t =
-        ok (tk, o', u', p', m')) :
-    ∃ Δ acts ws', PollSummary aR aM cB hH kK cC p₀ p' o o' u u' log Δ acts ws' := by
+    {o o' : over.Over pipe.End B} {u u' : Q} {t : fictionet_core.Time}
+    (hp : over.Over.down aR cB (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) cm o p t u = ok (o', p', u')) :
+    ∃ Δ acts ws', DownSummary aR p₀ p' o o' log Δ cm u u' acts ws' := by
   have hr' : Streams.Reached (Streams.Pipe.inPlace N) (Streams.Pipe.calls N) Streams.Pipe.side
       (Streams.Over.Ends pipe.Status.Insts.Fictionet_interface_streamsOverEnding) p₀ p log := by
     rw [ends_eq]; exact hr
-  obtain ⟨hslot, Δ, acts, hbody⟩ := Streams.Over.poll_run hroom hmk hr' hp
+  obtain ⟨hslot, Δ, acts, hbody⟩ := Streams.Over.down_run hr' hp
   revert hbody
   simp only [and_imp]
-  intro hrΔ hΔ hacts hdata _ _ _ _ hwsEx hsend
+  intro hrΔ hΔ hg hcmd hrv hend hctl hwsEx hsend
   obtain ⟨ws', hws'⟩ := hwsEx
   rw [ends_eq] at hrΔ
   exact ⟨Δ, acts, ws', {
     slot := hslot
     reached := hrΔ
     side := hΔ
-    acts_ok := hacts
-    data := hdata
+    gives := hg
+    commands := hcmd
+    noReceive := hrv
+    noEnd := hend
+    controls := hctl
     writes := hws'
     send := fun ws d hinv => hsend ws d hinv ws' hws'
   }⟩

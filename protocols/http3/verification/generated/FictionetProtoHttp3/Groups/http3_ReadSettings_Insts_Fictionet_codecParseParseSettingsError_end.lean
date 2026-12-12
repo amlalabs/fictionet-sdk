@@ -3,12 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
 public import FictionetProtoHttp3.Groups.http3_span_at
 public import FictionetProtoHttp3.Groups.http3_SettingList
-public import FictionetProtoHttp3.Groups.http3_SettingItems
-public import FictionetProtoHttp3.Groups.http3_ReadSettings_Insts_Fictionet_codecParseParseSettingsError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -56,24 +53,5 @@ def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end
                 (fictionet_codec.parse.Fed.Last
                 { entries := sl })))
         })
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Settings, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadSettings}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError :
-  fictionet_codec.parse.Parse http3.ReadSettings http3.Settings http3.Error
-  := {
-  machineSMSelfU8Inst := http3.ReadSettings.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadSettings.Insts.Fictionet_codecMachineSourceResultFedSettingsError
-  «end» :=
-    http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.end
-  reset :=
-    http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.ReadSettings.Insts.Fictionet_codecParseParseSettingsError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_http3

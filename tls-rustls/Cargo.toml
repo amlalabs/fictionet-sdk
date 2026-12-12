@@ -11,13 +11,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-fictionet-codec = { path = "../base/codec" }
-fictionet-core = { path = "../base/core" }
 fictionet-crypto = { path = "../base/crypto" }
 fictionet-interface-byte-stream = { path = "../interfaces/byte-stream" }
 rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
 
 [dev-dependencies]
+fictionet-codec = { path = "../base/codec" }
+fictionet-core = { path = "../base/core" }
 fictionet-engine-http1 = { path = "../engines/http1" }
 fictionet-net = { path = "../net" }
 fictionet-proto-http1 = { path = "../protocols/http1" }

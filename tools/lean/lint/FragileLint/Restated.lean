@@ -16,7 +16,7 @@ namespace FragileLint
 /-- The modules of the shared lemma libraries, by their first name
 component: the roots of `codec` and `core` in the root `lakefile.lean`. -/
 def sharedRoots : List Name :=
-  [`Library, `Proofs, `Driver, `SourceRefines, `CodecMeaning, `CodecRfc,
+  [`Library, `Proofs, `Driver, `CodecMeaning, `CodecRfc,
     `Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes, `Kept,
     `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts,

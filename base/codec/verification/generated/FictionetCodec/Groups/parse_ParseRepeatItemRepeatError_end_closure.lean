@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Bytewise
 public import FictionetCodec.Groups.parse_Span
-public import FictionetCodec.Groups.parse_Item
 public import FictionetCodec.Groups.parse_RepeatError
 public import FictionetCodec.Groups.parse_Repeat
 @[expose] public section
@@ -92,27 +91,5 @@ def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
             Unit (core.convert.FromSame (parse.RepeatError Clause0_Error))
             residual
         ok (r2, { self with part := t })
-
-/-- Trait implementation: [fictionet_codec::parse::{impl fictionet_codec::parse::Parse<fictionet_codec::parse::Item<Clause0_Out>, fictionet_codec::parse::RepeatError<Clause0_Error>> for fictionet_codec::parse::Repeat<P>}]
-    Source: 'base/codec/src/parse.rs' -/
-@[reducible]
-def parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError {P : Type _}
-  {Clause0_Out : Type _} {Clause0_Error : Type _} (ParseInst : parse.Parse P
-  Clause0_Out Clause0_Error) (BytewiseInst : parse.Bytewise P) : parse.Parse
-  (parse.Repeat P) (parse.Item Clause0_Out) (parse.RepeatError Clause0_Error)
-  := {
-  machineSMSelfU8Inst := parse.Repeat.Insts.Fictionet_codecMachineSMU8
-    ParseInst BytewiseInst
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    parse.Repeat.Insts.Fictionet_codecMachineSourceResultFedItemRepeatError
-    ParseInst
-  «end» := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.end
-    ParseInst BytewiseInst
-  reset := parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.reset
-    ParseInst BytewiseInst
-  «show» := fun {V : Type} (viewViewInst : view.View V) =>
-    parse.Repeat.Insts.Fictionet_codecParseParseItemRepeatError.show ParseInst
-    BytewiseInst viewViewInst
-}
 
 end fictionet_codec

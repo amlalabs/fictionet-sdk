@@ -2,15 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoDns.Groups.dns_message_SenderFault
 public import FictionetProtoDns.Groups.dns_message_Error_Insts_CoreConvertFromFlaw_from
-public import FictionetProtoDns.Groups.dns_message_Name
 public import FictionetProtoDns.Groups.dns_message_Compressed
-public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecMachineSourceResultFedNameError_next
-public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_show
-public import FictionetProtoDns.Groups.dns_message_ReadName_Insts_Fictionet_codecParseParseNameError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -45,22 +39,5 @@ def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.end
         core.convert.IntoFrom.into dns_message.Error.Insts.CoreConvertFromFlaw
           fictionet_codec.error.Flaw.Cut
       ok (core.result.Result.Err e, { self with done := true })
-
-/-- Trait implementation: [fictionet_proto_dns::dns_message::{impl fictionet_codec::parse::Parse<fictionet_proto_dns::dns_message::Name, fictionet_proto_dns::dns_message::Error> for fictionet_proto_dns::dns_message::ReadName<'_0>}]
-    Source: 'protocols/dns/src/dns/message.rs' -/
-@[reducible]
-def dns_message.ReadName.Insts.Fictionet_codecParseParseNameError :
-  fictionet_codec.parse.Parse dns_message.ReadName dns_message.Name
-  dns_message.Error := {
-  machineSMSelfU8Inst := dns_message.ReadName.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    dns_message.ReadName.Insts.Fictionet_codecMachineSourceResultFedNameError
-  «end» := dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.end
-  reset := dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    dns_message.ReadName.Insts.Fictionet_codecParseParseNameError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_dns

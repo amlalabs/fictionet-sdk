@@ -3,9 +3,10 @@
 //! written at every cut of the input.
 
 use crate::drive;
+use fictionet_codec::Feed;
+use fictionet_codec::parse::Bytewise;
 
 use drive::{Varied, emit_in, run, same_however_cut, same_in_any_room};
-use fictionet_codec::FromIter;
 use fictionet_codec::ascii::{self, PercentDecode};
 use fictionet_codec::base64::{self, Decode, Encode, Padding};
 use fictionet_codec::ber::{Base128, Base128Error, Extent, Length, LengthError, PutBase128};
@@ -16,8 +17,7 @@ use fictionet_codec::parse::{
     Be, Item, Le, LineError, Part, ReadArray, Repeat, Seq, Span, Uint, UintError, Until,
 };
 use fictionet_codec::{Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 
 macro_rules! numbers {
     ($($width:literal),*) => {
@@ -59,20 +59,20 @@ fn numeric_limits_and_partial_numbers_report_errors() {
     for width in [0usize, 1] {
         let mut bad = Uint::<0, Be>::new();
         let mut source = Piece::new([u8::try_from(width).unwrap()]);
-        bad.step(Time(0), &mut source);
+        bad.feed(&mut source);
         assert!(matches!(bad.next(), Some(Err(UintError::Large))));
         assert!(!source.is_empty());
     }
     let mut input = Piece::new([1, 0, 0]);
     let mut narrow = Uint::<2, Be, u8>::new();
-    narrow.step(Time(0), &mut input);
+    narrow.feed(&mut input);
     assert!(matches!(narrow.next(), Some(Err(UintError::Large))));
     assert!(!input.is_empty(), "errors stop at the failing field");
-    assert!(narrow.step(Time(0), &mut input).is_none());
+    assert!(!narrow.feed(&mut input));
     let mut partial = Uint::<4, Be>::new();
-    partial.step(Time(0), &mut Piece::new([1, 2]));
+    partial.feed(&mut Piece::new([1, 2]));
     assert!(matches!(partial.end(), Err(UintError::Cut)));
-    partial.step(Time(0), &mut Piece::new([3, 4]));
+    partial.feed(&mut Piece::new([3, 4]));
     assert!(matches!(partial.next(), Some(Ok(Fed::Last(_)))));
 }
 
@@ -93,12 +93,12 @@ fn arrays_round_trip_and_empty_arrays_leave_input_alone() -> Result<(), fictione
     );
     let mut empty = ReadArray::<0>::new();
     let mut piece = Piece::new(bytes);
-    empty.step(Time(0), &mut piece);
+    empty.feed(&mut piece);
     assert!(matches!(empty.next(), Some(Ok(Fed::Last([])))));
     assert_eq!(piece.as_ref(), bytes);
-    assert!(empty.step(Time(0), &mut piece).is_none());
+    assert!(!empty.feed(&mut piece));
     let mut partial = ReadArray::<3>::new();
-    partial.step(Time(0), &mut Piece::new([1]));
+    partial.feed(&mut Piece::new([1]));
     assert!(partial.end().is_err());
     Ok(())
 }
@@ -118,7 +118,7 @@ fn lines_are_positions_in_the_message_at_every_cut() -> Result<(), LineError> {
         .collect();
     assert_eq!(found, expected);
     let mut partial = Until::<b'\n'>::new();
-    partial.step(Time(0), &mut Piece::new(b"unfinished"));
+    partial.feed(&mut Piece::new(b"unfinished"));
     assert!(partial.end().is_err());
     let line = b"an emitted line";
     if let Ok(emitter) = PutLine::<b'\n'>::new(line) {
@@ -177,7 +177,7 @@ fn repeated_values_end_once_without_taking_the_next_message()
     assert_eq!(found, expected);
     let mut empty = Repeat::new(Uint::<1, Be>::new(), 0);
     let mut piece = Piece::new([8]);
-    empty.step(Time(0), &mut piece);
+    empty.feed(&mut piece);
     assert!(matches!(empty.next(), Some(Ok(Fed::Last(Item::End)))));
     assert!(!piece.is_empty());
     assert!(empty.next().is_none());
@@ -341,8 +341,8 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
         for cut in 0..=data.len() {
             let (before, after) = data.split_at(cut);
             let mut internet = Internet::new();
-            internet.step(Time(0), &mut Piece::new(before));
-            internet.step(Time(0), &mut Piece::new(after));
+            internet.feed(&mut Piece::new(before));
+            internet.feed(&mut Piece::new(after));
             assert_eq!(internet.value(), checksum::internet(&data));
             for polynomial in [0xedb8_8320, 0x82f6_3b78] {
                 let mut model = !0u32;
@@ -360,8 +360,8 @@ fn checksums_follow_their_definitions_and_are_independent_of_chunks() {
                 assert_eq!(actual, !model);
             }
             let mut crc = Crc::<0xedb8_8320>::new();
-            crc.step(Time(0), &mut Piece::new(before));
-            crc.step(Time(0), &mut Piece::new(after));
+            crc.feed(&mut Piece::new(before));
+            crc.feed(&mut Piece::new(after));
             assert_eq!(crc.value(), checksum::crc32(&data));
         }
     }
@@ -375,11 +375,11 @@ fn checksum_of_all_ones_folds_every_carry() {
     ] {
         let bytes = vec![0xffu8; length];
         let mut byte = Internet::new();
-        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        one_by_one(&mut byte, &bytes);
         assert_eq!(checksum::internet(&bytes), byte.value());
         let mut split = Internet::new();
-        split.step(Time(0), &mut Piece::new(&bytes[..3]));
-        split.step(Time(0), &mut Piece::new(&bytes[3..]));
+        split.feed(&mut Piece::new(&bytes[..3]));
+        split.feed(&mut Piece::new(&bytes[3..]));
         assert_eq!(split.value(), byte.value());
     }
 }
@@ -393,16 +393,16 @@ fn checksum_of_every_short_length_matches_bytes_one_at_a_time() {
     for length in 0..=72 {
         let data = &bytes[1..=length];
         let mut byte = Internet::new();
-        byte.step(Time(0), &mut FromIter(data.iter().copied()));
+        one_by_one(&mut byte, data);
         assert_eq!(checksum::internet(data), byte.value());
         let mut run = Internet::new();
-        run.step(Time(0), &mut Piece::new(data));
+        run.feed(&mut Piece::new(data));
         assert_eq!(run.value(), byte.value());
         let mut odd = Internet::new();
-        odd.step(Time(0), &mut Piece::new(&bytes[..1]));
-        odd.step(Time(0), &mut Piece::new(data));
+        odd.feed(&mut Piece::new(&bytes[..1]));
+        odd.feed(&mut Piece::new(data));
         let mut odd_bytes = Internet::new();
-        odd_bytes.step(Time(0), &mut FromIter(bytes[..=length].iter().copied()));
+        one_by_one(&mut odd_bytes, &bytes[..=length]);
         assert_eq!(odd.value(), odd_bytes.value());
     }
 }
@@ -413,11 +413,11 @@ fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
         let mut run = Crc::<POLY>::new();
         let mut byte = Crc::<POLY>::new();
         let mut piece = Piece::new(bytes);
-        run.step(Time(0), &mut piece);
-        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        run.feed(&mut piece);
+        one_by_one(&mut byte, bytes);
         assert!(piece.is_empty());
         assert_eq!(run.value(), byte.value());
-        assert!(run.step(Time(0), &mut piece).is_none());
+        assert!(!run.feed(&mut piece));
     }
 
     let mut varied = Varied(37);
@@ -425,15 +425,15 @@ fn checksum_runs_and_byte_sources_agree_across_words_and_fold_boundaries() {
         let bytes = varied.bytes(length);
         let mut run = Internet::new();
         let mut byte = Internet::new();
-        run.step(Time(0), &mut Piece::new(bytes.as_slice()));
-        byte.step(Time(0), &mut FromIter(bytes.iter().copied()));
+        run.feed(&mut Piece::new(bytes.as_slice()));
+        one_by_one(&mut byte, &bytes);
         assert_eq!(run.value(), byte.value());
         for cut in [0, 1, 3, 4, 7, 8, length / 2, length] {
             if let Some((first, last)) = bytes.split_at_checked(cut) {
                 let mut split = Internet::new();
-                split.step(Time(0), &mut Piece::new(first));
+                split.feed(&mut Piece::new(first));
                 let _ = split.value();
-                split.step(Time(0), &mut Piece::new(last));
+                split.feed(&mut Piece::new(last));
                 assert_eq!(split.value(), run.value());
             }
         }
@@ -454,10 +454,10 @@ fn checksum_copies_and_runs_of_every_length_to_300_match_bytes_one_at_a_time() {
     for length in 0..=300 {
         let data = &bytes[1..=length];
         let mut byte = Internet::new();
-        byte.step(Time(0), &mut FromIter(data.iter().copied()));
+        one_by_one(&mut byte, data);
         assert_eq!(checksum::internet(data), byte.value());
         let mut run = Internet::new();
-        run.step(Time(0), &mut Piece::new(data));
+        run.feed(&mut Piece::new(data));
         assert_eq!(run.value(), byte.value());
         let mut copied = Internet::new();
         let mut to = vec![0u8; length];
@@ -465,9 +465,9 @@ fn checksum_copies_and_runs_of_every_length_to_300_match_bytes_one_at_a_time() {
         assert_eq!(to.as_slice(), data);
         assert_eq!(copied.value(), byte.value());
         let mut odd_bytes = Internet::new();
-        odd_bytes.step(Time(0), &mut FromIter(bytes[..=length].iter().copied()));
+        one_by_one(&mut odd_bytes, &bytes[..=length]);
         let mut odd = Internet::new();
-        odd.step(Time(0), &mut Piece::new(&bytes[..1]));
+        odd.feed(&mut Piece::new(&bytes[..1]));
         let mut to = vec![0u8; length];
         assert_eq!(odd.copy(data, &mut to), length);
         assert_eq!(to.as_slice(), data);
@@ -488,5 +488,16 @@ fn checksum_copies_and_runs_of_every_length_to_300_match_bytes_one_at_a_time() {
         assert_eq!(refused.copy(data, &mut short), 0);
         assert!(short.iter().all(|&b| b == 0));
         assert_eq!(refused.value(), Internet::new().value());
+    }
+}
+
+/// Gives `parser` the bytes one call of `byte` at a time, never a bulk
+/// `run`, until it is full.
+fn one_by_one<P: Bytewise>(parser: &mut P, bytes: &[u8]) {
+    for &byte in bytes {
+        if parser.full() {
+            break;
+        }
+        parser.byte(byte);
     }
 }

@@ -6,9 +6,10 @@
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Fed;
+use fictionet_codec::Feed;
+use fictionet_codec::Parse;
 use fictionet_codec::parse::Span;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_proto_ssh::ident::{self, IdentError, IdentMode};
 use fictionet_proto_ssh::packet::{self, Framing, NoMac};
 use fictionet_proto_ssh::ssh::{Line, Lines, Message};
@@ -55,7 +56,7 @@ fn message(bytes: &[u8]) -> bool {
 /// The old line reader on a whole identification line.
 fn old_line(bytes: &[u8]) -> Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>> {
     let mut parser = Lines::new();
-    parser.step(Time(0), &mut Piece::new(bytes));
+    parser.feed(&mut Piece::new(bytes));
     parser.next()
 }
 
@@ -63,7 +64,7 @@ fn old_line(bytes: &[u8]) -> Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::
 fn old_line_bytes(bytes: &[u8]) -> Option<Result<Fed<Line>, fictionet_proto_ssh::ssh::Error>> {
     let mut parser = Lines::new();
     for byte in bytes {
-        parser.step(Time(0), &mut Piece::new(std::slice::from_ref(byte)));
+        parser.feed(&mut Piece::new(std::slice::from_ref(byte)));
     }
     parser.next()
 }

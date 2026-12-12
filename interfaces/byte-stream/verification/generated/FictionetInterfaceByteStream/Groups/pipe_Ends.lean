@@ -336,4 +336,169 @@ def pipe.Ends.give
   let g ← pipe.Ends.choose coreconvertAsRefBSliceU8Inst self «end»
   pipe.Ends.apply coreconvertAsRefBSliceU8Inst self «end» g
 
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Ends<B, N>}::command]:
+    Source: 'interfaces/byte-stream/src/pipe.rs' -/
+def pipe.Ends.command
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (self : pipe.Ends B N) («end» : Bool)
+  (command : Command B) :
+  Result (pipe.Ends B N)
+  := do
+  let (r, self1) ←
+    pipe.Ends.take coreconvertAsRefBSliceU8Inst self «end» command
+  match r with
+  | core.result.Result.Ok _ => ok self1
+  | core.result.Result.Err _ =>
+    pipe.Ends.fail coreconvertAsRefBSliceU8Inst
+      { self1 with invalid_input := true } { code := 3#u64 }
+
+/-- [fictionet_interface_byte_stream::pipe::Pipe]
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+structure pipe.Pipe (B : Type _) (N : Std.Usize) where
+  ends : pipe.Ends B N
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::new]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.new
+  {B : Type _} (N : Std.Usize) (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (capacity : Std.Usize) (segment : Std.Usize) (backing : Std.Usize) :
+  Result (Option (pipe.Pipe B N))
+  := do
+  let o ←
+    pipe.Ends.new N coreconvertAsRefBSliceU8Inst capacity segment backing
+  match o with
+  | none => ok none
+  | some ends => ok (some { ends })
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::charged]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.charged
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) :
+  Result Std.Usize
+  := do
+  pipe.Ends.charged coreconvertAsRefBSliceU8Inst self.ends «end»
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::room]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.room
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) :
+  Result Bool
+  := do
+  pipe.Ends.room coreconvertAsRefBSliceU8Inst self.ends «end»
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::command_room]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.command_room
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) :
+  Result Bool
+  := do
+  pipe.Ends.command_room coreconvertAsRefBSliceU8Inst self.ends «end»
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::invalid_input]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.invalid_input
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) :
+  Result Bool
+  := do
+  ok self.ends.invalid_input
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::segment_limit]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.segment_limit
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) :
+  Result Std.Usize
+  := do
+  let w ← Array.index_usize self.ends.ways 0#usize
+  buffers.Buffers.segment_limit coreconvertAsRefBSliceU8Inst w.writes
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::fail]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.fail
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) (cause : Failure) :
+  Result (pipe.Pipe B N)
+  := do
+  let e ← pipe.Ends.fail coreconvertAsRefBSliceU8Inst self.ends cause
+  ok { ends := e }
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::take]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.take
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) (c : Command B) :
+  Result ((core.result.Result Unit (Command B)) × (pipe.Pipe B N))
+  := do
+  let (r, e) ←
+    pipe.Ends.take coreconvertAsRefBSliceU8Inst self.ends «end» c
+  ok (r, { ends := e })
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::command]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.command
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) (c : Command B) :
+  Result (pipe.Pipe B N)
+  := do
+  let e ← pipe.Ends.command coreconvertAsRefBSliceU8Inst self.ends «end» c
+  ok { ends := e }
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::control]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.control
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) (c : Control) :
+  Result (pipe.Pipe B N)
+  := do
+  let e ← pipe.Ends.control coreconvertAsRefBSliceU8Inst self.ends «end» c
+  ok { ends := e }
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::holds]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.holds
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) :
+  Result Bool
+  := do
+  pipe.Ends.holds coreconvertAsRefBSliceU8Inst self.ends «end»
+
+/-- [fictionet_interface_byte_stream::pipe::{fictionet_interface_byte_stream::pipe::Pipe<B, N>}::give]:
+    Source: 'interfaces/byte-stream/src/pipe.rs'
+    Visibility: public -/
+def pipe.Pipe.give
+  {B : Type _} {N : Std.Usize} (coreconvertAsRefBSliceU8Inst :
+  core.convert.AsRef B (Slice Std.U8)) (corecloneCloneInst : core.clone.Clone
+  B) (self : pipe.Pipe B N) («end» : Bool) :
+  Result ((Option (Event B)) × (pipe.Pipe B N))
+  := do
+  let (o, e) ← pipe.Ends.give coreconvertAsRefBSliceU8Inst self.ends «end»
+  ok (o, { ends := e })
+
 end fictionet_interface_byte_stream

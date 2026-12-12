@@ -15,9 +15,9 @@ used as written:
 
 * `decode_refines`: the reader, fed any input one octet at a time from a
   fresh `Integer::with_limits`, reports what `DecoderMust` requires for
-  that input under the reader's limits. `pull_refines` and `feed_any_cut`
-  (proved in codec) carry this to `step` over any ordered source, however
-  the input is cut: `step_refines`.
+  that input under the reader's limits. `feed_refines` and `feed_any_cut`
+  (proved in codec) carry this to `feed` over any piece, however the input
+  is cut: `step_refines`.
 * `encode_refines`: what `PutInteger::new` followed by any sequence of
   `emit` calls writes is allowed by `EncoderMay`, and is the RFC's own
   minimal encoding. `Integer::new`'s limits meet `QpackLimits`.

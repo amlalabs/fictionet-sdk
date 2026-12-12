@@ -1,9 +1,7 @@
 //! Unsigned LEB128 numbers and zigzag mappings.
-use crate::parse::{Bytewise, pull};
+use crate::parse::Bytewise;
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
-use crate::{SM, Source};
-use fictionet_core::Time;
 
 /// Why bytes are not an unsigned LEB128 number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,19 +74,12 @@ impl Bytewise for Leb128 {
     }
 }
 
-impl SM<u8> for Leb128 {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<u64>, Leb128Error>> for Leb128 {
-    fn next(&mut self) -> Option<Result<Fed<u64>, Leb128Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Leb128 {
     type Out = u64;
     type Error = Leb128Error;
+    fn next(&mut self) -> Option<Result<Fed<u64>, Leb128Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Leb128Error> {
         if self.given || self.have == 0 {
             Ok(())

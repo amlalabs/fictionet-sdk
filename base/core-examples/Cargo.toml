@@ -3,7 +3,7 @@ name = "fictionet-core-examples"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-description = "A small engine on Fictionet's core, translated and proved with it: an engine on a pool."
+description = "A small engine on Fictionet's core, translated and proved with it: RFC 863's Discard service as a layer, and a stack over it."
 license.workspace = true
 publish.workspace = true
 

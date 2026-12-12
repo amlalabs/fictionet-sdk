@@ -6,7 +6,6 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, SM, Source, Up};
 use fictionet_core::Time;
 use fictionet_engine_http1::{
     BodyKind, Command, Config, Event, Field, Head, Http1, Limits, NoClock, Octets, RequestContext,
@@ -166,14 +165,6 @@ pub fn engine(server: bool) -> Engine {
     Engine::new(config(), server, Knowledge, NoClock).expect("the configuration fits")
 }
 
-struct Commands(VecDeque<Cmd>);
-
-impl Source<Down<Cmd>> for Commands {
-    fn next(&mut self) -> Option<Down<Cmd>> {
-        self.0.pop_front().map(Down)
-    }
-}
-
 /// `GET /` to `example.test`.
 pub fn get() -> Cmd {
     let (head, spans) = Parts::new(
@@ -223,9 +214,13 @@ pub fn ok(body: &[u8]) -> Vec<Cmd> {
 
 /// Gives `engine` the application's commands it takes now; the rest wait.
 pub fn command(engine: &mut Engine, now: u64, pending: &mut VecDeque<Cmd>) {
-    let mut source = Commands(std::mem::take(pending));
-    let _ = SM::<Down<Cmd>>::step(engine, Time(now), &mut source);
-    *pending = source.0;
+    while engine.room_above() {
+        let Some(command) = pending.pop_front() else {
+            break;
+        };
+        engine.take_command(Time(now), command);
+    }
+    engine.step(Time(now));
 }
 
 /// What an application saw.
@@ -239,7 +234,7 @@ pub struct Seen {
 
 /// Pulls every event `engine` has for its application.
 pub fn pull(engine: &mut Engine, seen: &mut Seen) {
-    while let Some(Up(event)) = Source::<Up<Event<Buf>>>::next(engine) {
+    while let Some(event) = engine.event() {
         match event {
             Event::RequestHead { .. } => {
                 let head = *engine.request();

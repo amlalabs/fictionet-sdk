@@ -5,7 +5,7 @@ public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_new
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_with_limits
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise_full
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSourceResultFedU64Error_next
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_next
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_end
 public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseParseU64Error_reset
 public import PrefixIntProofs.Effect.Constants
@@ -34,9 +34,9 @@ theorem full_effect (s : prefix_int.Integer) :
   cases s.phase <;> rfl
 
 theorem next_effect (s : prefix_int.Integer) :
-    prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s =
+    prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s =
       ok (s.out, { s with out := none }) := by
-  simp [prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next,
+  simp [prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next,
     core.option.Option.take]
 
 theorem end_effect (s : prefix_int.Integer) :

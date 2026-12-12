@@ -1093,7 +1093,6 @@ dependencies = [
 name = "fictionet-interface-byte-stream"
 version = "0.1.0"
 dependencies = [
- "fictionet-codec",
  "fictionet-core",
 ]
 
@@ -1128,7 +1127,6 @@ dependencies = [
 name = "fictionet-interface-sockets"
 version = "0.1.0"
 dependencies = [
- "fictionet-core",
  "fictionet-interface-byte-stream",
  "fictionet-interface-datagrams-with-ports",
  "fictionet-interface-streams",
@@ -1138,7 +1136,6 @@ dependencies = [
 name = "fictionet-interface-streams"
 version = "0.1.0"
 dependencies = [
- "fictionet-codec",
  "fictionet-core",
  "fictionet-interface-byte-stream",
 ]
@@ -1240,7 +1237,6 @@ dependencies = [
 name = "fictionet-network"
 version = "0.1.0"
 dependencies = [
- "fictionet-codec",
  "fictionet-core",
 ]
 

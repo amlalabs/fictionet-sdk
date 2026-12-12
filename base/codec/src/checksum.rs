@@ -1,8 +1,8 @@
 //! Checksums over consecutive bytes, with equivalent byte and word transitions.
 
-use crate::parse::{Borrowed, Bytewise, pull};
-use crate::{SM, Source};
-use fictionet_core::{Piece, Time};
+use crate::parse::Feed;
+use crate::parse::{Borrowed, Bytewise};
+use fictionet_core::Piece;
 
 mod vector;
 pub use vector::internet_simd;
@@ -486,13 +486,6 @@ const fn swapped(sum: u16) -> u16 {
     sum.rotate_left(8)
 }
 
-impl SM<u8> for Internet {
-    #[inline]
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-
 /// The checksum of a complete message; a correctly checksummed message gives zero.
 #[inline]
 #[must_use]
@@ -667,13 +660,6 @@ impl<const POLY: u32> Bytewise for Crc<POLY> {
     }
 }
 
-impl<const POLY: u32> SM<u8> for Crc<POLY> {
-    #[inline]
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-
 #[inline]
 fn entry(table: &[u32; 256], index: u32) -> u32 {
     match table.get(usize::from(index as u8)) {
@@ -687,7 +673,7 @@ fn entry(table: &[u32; 256], index: u32) -> u32 {
 #[must_use]
 pub fn crc32(bytes: &[u8]) -> u32 {
     let mut state = Crc32::new();
-    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
+    state.feed(&mut Piece::new(Borrowed(bytes)));
     state.value()
 }
 
@@ -696,7 +682,7 @@ pub fn crc32(bytes: &[u8]) -> u32 {
 #[must_use]
 pub fn crc32c(bytes: &[u8]) -> u32 {
     let mut state = Crc32c::new();
-    state.step(Time(0), &mut Piece::new(Borrowed(bytes)));
+    state.feed(&mut Piece::new(Borrowed(bytes)));
     state.value()
 }
 

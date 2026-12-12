@@ -2,7 +2,7 @@ module
 public import Http1Engine.Effect.Http1.Unpark
 @[expose] public section
 
-/-! # Effect lemma for `Http1.SourceUpEvent.next` -/
+/-! # Effect lemma for `Http1.event` -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 open Http1EngineLengthBody (ok_eq_ok)
@@ -22,9 +22,9 @@ def pullUnparks {B : Type} : Event B → Bool
   | .EndMessage _ trailers => decide (trailers > 0#usize)
   | _ => false
 
-/-- Exact run relation of `Http1.SourceUpEvent.next`. -/
+/-- Exact run relation of `Http1.event`. -/
 inductive PullRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (out : Option (fictionet_codec.machine.Up (Event B))) : Prop where
+    (out : Option (Event B)) : Prop where
   | empty (q : fictionet_core.queue.Queue (Event B) USER)
       (hpop : fictionet_core.queue.Queue.pop s.user = ok (none, q))
       (ho : out = none) (hs' : s' = { s with user := q })
@@ -45,12 +45,12 @@ inductive PullRun (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
       (hncont : ∀ n b, ev ≠ .Content n b)
       (ho : out = some ev) (hs' : s' = { s with user := q })
 
-/-- Two-way effect lemma for `Http1.SourceUpEvent.next`. -/
+/-- Two-way effect lemma for `Http1.event`. -/
 theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    (out : Option (fictionet_codec.machine.Up (Event B))) :
-    Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok (out, s') ↔
+    (out : Option (Event B)) :
+    Http1.event aR aM cB hH kK cC s = ok (out, s') ↔
       PullRun aR aM cB hH kK cC s s' out := by
-  unfold Http1.Insts.Fictionet_codecMachineSourceUpEvent.next
+  unfold Http1.event
   constructor
   · intro h
     ok_simp h
@@ -111,9 +111,9 @@ theorem pull_iff (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
         simp [hpop, ho, hs']
 
 theorem http1_pull_core (s : Http1 B H K C HEAD LINES PENDING USER WIRE)
-    {r : Option (fictionet_codec.machine.Up (Event B)) ×
+    {r : Option (Event B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok r) :
+    (h : Http1.event aR aM cB hH kK cC s = ok r) :
     SameCore s r.2 := by
   cases (pull_iff aR aM cB hH kK cC s r.2 r.1).mp h with
   | empty _ _ _ hs' | content _ _ _ _ _ _ _ hs' | other _ _ _ _ _ _ hs' =>

@@ -1,5 +1,20 @@
 import RfcAcceptance
 import Http1Engine.Top.LengthBodyRfc
+import Http1Engine.Accept.InlineHead
+import Http1Engine.Accept.RequestHead
+import Http1Engine.Accept.RequestFields
+import Http1Engine.Effect.Http1.New
+import Http1Engine.Effect.Http1.RoomBelow
+import Http1Engine.Accept.HeadRun
+import Http1Engine.Accept.FirstExchange
+import Http1Engine.Effect.Fields.Part
+import Http1Engine.Effect.Http1.ServerHead
+import Http1Engine.Effect.Http1.ReceivedRequest
+import Http1Engine.Effect.Rules.EmptyBody
+import Http1Engine.Effect.Rules.New
+import Http1Engine.Effect.Rules.ReceiveFirst
+import Http1Engine.Effect.Rules.Owed
+import Queue
 import Http1BridgeDecoder
 import Http1BridgeEncoderState
 import Http1Engine.Top.OverPipe
@@ -150,16 +165,383 @@ theorem new_ok : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#us
   simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
   exact ⟨_, rfl, rfl, by simp, by simp⟩
 
+private abbrev FixtureEngine := Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
+
+private abbrev FixtureDecoder := fictionet_proto_http1.http1.decoder.Decoder 1024#usize 270#usize
+
+private abbrev fixtureClock := NoClock.Insts.Fictionet_engine_http1Clock
+
+private structure FreshServer (s : FixtureEngine) : Prop where
+  config : s.config = cfg
+  server : s.server = true
+  read : s.read = .Head
+  write : s.write = .Ready
+  live : s.connection.live = true
+  peer : s.connection.peer_ended = false
+  below : s.below = .Open
+  started : s.reading.started = false
+  users : s.user.len = 0#usize
+  userHead : s.user.head = 0#usize
+  userBytes : s.user_octets = 0#usize
+  wire : s.wire.len = 0#usize
+  parked : s.parked = 0#usize
+  rules : connection.Rules.new 1#usize false = ok s.rules
+  table : fictionet_core.table.Table.new U64 (Exchange Unit) 1#usize = ok s.exchanges
+
+private structure LoadedRequestHead (s : FixtureEngine) (held : Held Unit)
+    (d₀ d₁ : FixtureDecoder) (answer : fictionet_proto_http1.http1.decoder.Step)
+    (bytes : Slice U8) : Prop where
+  newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
+    aRU aMU cBU hHU kKU fixtureClock cfg true () () = ok (some s)
+  fresh : FreshServer s
+  room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock s = ok true
+  load : rules.Http1.take_below aRU aMU cBU hHU kKU fixtureClock s
+    (.Data Http1AcceptanceInlineHead.headOctets) = ok { s with segment := some held }
+  heldBytes : held.bytes = Http1AcceptanceInlineHead.headOctets
+  cursor : held.at = 0#usize
+  prepare : fictionet_proto_http1.http1.decoder.Decoder.impl.request s.decoder = ok d₀
+  readback : Http1AcceptanceRequestHead.PostHeadReadback d₀ d₁ Http1AcceptanceInlineHead.headSlice bytes answer
+
+/-- The normal fixed-length fixture uses the successful server constructor,
+native byte admission and the native decoder's accepted head. -/
+private theorem load_request_head :
+    ∃ s held d₀ d₁ answer bytes, LoadedRequestHead s held d₀ d₁ answer bytes := by
+  obtain ⟨s, newCall, _, userHead, userLen⟩ := new_ok
+  have created := (Http1EngineRuns.http1_new_iff aRU aMU cBU hHU kKU fixtureClock
+    cfg true () () (some s)).1 newCall
+  cases created with
+  | unfit _ impossible | noDecoder _ _ impossible => cases impossible
+  | created _ initial serverCall _ _ _ initialRules _ initialTable wire wireMade _ _ root same fields =>
+    have chosen := Option.some.inj same
+    subst root
+    obtain ⟨emptyWire, emptyWireMade, holds⟩ := QueueProofs.new_spec (Wire Unit) 6#usize
+    have eqWire := Result.ok_injective (wireMade.symm.trans emptyWireMade)
+    have wireLen : s.wire.len = 0#usize := by
+      apply UScalar.eq_of_val_eq
+      simpa [fields.wire_eq, eqWire] using holds.1
+    have room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock s = ok true := by
+      rw [Http1EngineRuns.room_below_eq]
+      simp [fields.handed_eq, fields.segment_eq]
+    have enough : 48#usize ≤ s.config.stream_segment := by
+      rw [fields.config_eq]
+      decide
+    obtain ⟨held, load, bytesEq, cursor⟩ := Http1AcceptanceInlineHead.take_head
+      aRU aMU cBU hHU kKU fixtureClock s fields.segment_eq enough
+    have preparedExists : ∃ prepared,
+        fictionet_proto_http1.http1.decoder.Decoder.impl.request initial = ok prepared := by
+      obtain ⟨_, _, begins⟩ := Http1BridgeDecoder.begin_spec initial
+      exact ⟨_, (Http1BridgeDecoder.request_spec initial).trans begins⟩
+    obtain ⟨prepared, prepare⟩ := preparedExists
+    have sameBytes : Http1Bridge.sb Http1AcceptanceInlineHead.headSlice =
+        Http1AcceptanceRequestHead.postHead := by decide +kernel
+    obtain ⟨answer, finish, bytes, readback⟩ := Http1AcceptanceRequestHead.step_post_length
+      (by simpa using serverCall) prepare (by scalar_tac)
+      rfl rfl rfl rfl rfl Http1AcceptanceInlineHead.headSlice sameBytes
+    refine ⟨s, held, ?_⟩
+    refine ⟨prepared, finish, ?_⟩
+    exact ⟨answer, bytes, {
+      newCall := newCall
+      fresh := {
+        config := fields.config_eq
+        server := fields.server_eq
+        read := fields.read_eq
+        write := fields.write_eq
+        live := fields.live_eq
+        peer := fields.peer_ended_eq
+        below := fields.below_eq
+        started := fields.started_eq
+        users := UScalar.eq_of_val_eq (by simpa using userLen)
+        userHead := UScalar.eq_of_val_eq (by simpa using userHead)
+        userBytes := fields.user_octets_eq
+        wire := wireLen
+        parked := fields.parked_eq
+        rules := by rw [fields.rules_eq]; exact initialRules
+        table := by rw [fields.exchanges_eq]; exact initialTable
+      }
+      room := room
+      load := load
+      heldBytes := bytesEq
+      cursor := cursor
+      prepare := by rw [fields.decoder_eq]; exact prepare
+      readback := readback
+    }⟩
+
+private theorem room_for_head (s : FixtureEngine) (needsUser needsWire : Usize)
+    (userLen : s.user.len = 0#usize) (wireLen : s.wire.len = 0#usize)
+    (userFits : needsUser ≤ 6#usize) (wireFits : needsWire ≤ 6#usize) :
+    rules.Http1.room aRU aMU cBU hHU kKU fixtureClock s needsUser needsWire = ok true := by
+  apply (Http1EngineRuns.room_iff aRU aMU cBU hHU kKU fixtureClock s needsUser needsWire true).2
+  refine .checked (by rw [userLen]; decide) (by rw [wireLen]; decide)
+    6#usize (by rw [userLen]; exact usize_sub_eq _ _ _ (by simp) (by simp))
+    userFits 6#usize (by rw [wireLen]; exact usize_sub_eq _ _ _ (by simp) (by simp)) ?_
+  simp [wireFits]
+
+private theorem fresh_head_step_ready (s : FixtureEngine) (held : Held Unit)
+    (fresh : FreshServer s) (heldBytes : held.bytes = Http1AcceptanceInlineHead.headOctets)
+    (cursor : held.at = 0#usize) :
+    rules.Http1.own_work aRU aMU cBU hHU kKU fixtureClock { s with segment := some held } = ok none ∧
+    rules.Http1.readable aRU aMU cBU hHU kKU fixtureClock { s with segment := some held } = ok true := by
+  let loaded := { s with segment := some held }
+  have initial := Http1EngineRules.rules_new_post fresh.rules
+  have pending : loaded.rules.pending = 0#usize := initial.pending
+  have ownRoom := room_for_head loaded rules.RULE_EVENTS rules.RULE_WRITES fresh.users fresh.wire
+    (by rw [rules.RULE_EVENTS]; decide) (by rw [rules.RULE_WRITES]; decide)
+  have readRoom : rules.Http1.read_room aRU aMU cBU hHU kKU fixtureClock loaded = ok true := by
+    apply (Http1EngineRuns.read_room_iff aRU aMU cBU hHU kKU fixtureClock loaded true).2
+    refine .checked fresh.parked 2#usize
+      (by rw [pending]; exact Http1EngineLengthBody.usize_zero_add _) ?_
+    apply room_for_head loaded _ _ fresh.users fresh.wire
+    · unfold Http1EngineRuns.readRoomEvents
+      rw [rules.HEAD_EVENTS]
+      decide
+    · rw [rules.READ_WRITES]
+      decide
+  refine ⟨?_, ?_⟩
+  · apply (Http1EngineRuns.own_work_iff aRU aMU cBU hHU kKU fixtureClock loaded none).2
+    refine .timeoutChecked ownRoom ?_ (fun _ _ => Or.inr ⟨?_, ?_⟩) false ?_ rfl
+    · have ready : loaded.write = .Ready := fresh.write
+      simp [Http1EngineRuns.writeTickDue, ready]
+    · exact (Http1EngineRules.owed_iff loaded.rules .Idle).2 (.idleEmpty pending rfl)
+    · have peer : loaded.connection.peer_ended = false := fresh.peer
+      have head : loaded.read = .Head := fresh.read
+      simp [peer, head, Http1EngineRuns.readIsDiscard]
+    · apply Http1EngineRuns.timed_out_none
+      exact congrArg Config.idle_timeout fresh.config
+  · apply Http1EngineRuns.loaded_head_readable aRU aMU cBU hHU kKU fixtureClock
+      loaded held 48#usize readRoom fresh.read fresh.started fresh.server rfl
+    · rw [heldBytes]
+      exact Http1AcceptanceInlineHead.headOctets_len aRU
+    · rw [cursor]
+      decide
+    · rw [pending]
+      decide
+
+private theorem publish_origin_head (s : FixtureEngine) (bytes : Slice U8)
+    (origin : s.decoder.request.form = .Origin) (kind : s.decoder.request.kind = .Length 5#u64)
+    (methodStart : s.decoder.request.method.start.val ≤ s.decoder.request.method.end.val)
+    (methodEnd : s.decoder.request.method.end.val ≤ bytes.val.length)
+    (octets : Http1.octets aRU aMU cBU hHU kKU fixtureClock s = ok bytes)
+    (receive : ∀ info : connection.Info, info.error = none → ∃ next,
+      connection.Rules.receive_request s.rules info = ok (some 0#u64, next))
+    (freshTable : fictionet_core.table.Table.new U64 (Exchange Unit) 1#usize = ok s.exchanges)
+    (userHead : s.user.head = 0#usize) (userLen : s.user.len = 0#usize)
+    (userBytes : s.user_octets = 0#usize) (parked : s.parked = 0#usize)
+    (metadata : ∀ view : FixtureEngine,
+      view.decoder = s.decoder → view.segment = s.segment → view.head_at = s.head_at →
+      ∃ req, rules.Http1.received_request aRU aMU cBU hHU kKU fixtureClock view = ok req) :
+    ∃ out, rules.Http1.server_head aRU aMU cBU hHU kKU fixtureClock s = ok out ∧
+      Http1EngineLengthBody.Pushed s.user out.user [.RequestHead 0#u64] ∧ out.decoder = s.decoder := by
+  obtain ⟨method, part, _⟩ := Http1EngineRuns.part_spec bytes
+    s.decoder.request.method.start s.decoder.request.method.end methodStart methodEnd
+  let facts := Http1EngineRuns.method_facts_spec method
+  let modern := (Http1Bridge.Head.specVersion s.decoder.request.version).atLeast11
+  let info := { connection.Info.IDLE with
+    asked := facts.asked
+    close := s.decoder.request.close
+    received := false
+    work := .Waiting
+    upgrade := s.decoder.request.connection_upgrade
+    error := none
+    traits := { connection.Info.IDLE.traits with
+      modern := modern
+      safe := facts.safe
+      idempotent := facts.idem }
+    expect := { connection.Info.IDLE.expect with
+      continue_due := modern && s.decoder.request.expect_continue && !false
+      sent100 := false
+      expects := s.decoder.request.expect_continue } }
+  obtain ⟨nextRules, readRules⟩ := receive info rfl
+  let callPrefix : Http1EngineRuns.ServerHeadPrefix aRU aMU cBU hHU kKU fixtureClock s := {
+    oc := bytes
+    s1 := method
+    asked := facts.asked
+    safe := facts.safe
+    idem := facts.idem
+    modern := modern
+    empty := false
+    info := info
+    o := some 0#u64
+    rr := nextRules
+    hoct := octets
+    hpart := part
+    hmf := facts.eq
+    hmod := Http1EngineRuns.at_least_11_spec _
+    hemp := by rw [kind, Http1EngineRules.empty_body_eq]; rfl
+    hinfo := {
+      asked_eq := rfl, close_eq := rfl, received_eq := rfl, work_eq := rfl
+      upgrade_eq := rfl, error_eq := rfl, modern_eq := rfl, safe_eq := rfl
+      idempotent_eq := rfl, continue_due_eq := rfl, sent100_eq := rfl, expects_eq := rfl
+    }
+    hrr := readRules
+  }
+  let initialExchange : Exchange Unit := Exchange.mk (head := none)
+    (request := RequestFacts.mk (method := alloc.vec.Vec.new U8)
+      (version := fictionet_proto_http1.http1.start.Version.HTTP_11) (te := none) (upgrade := none))
+  obtain ⟨nextTable, back, inserted, slot⟩ :=
+    Http1AcceptanceFirstExchange.insert_get_mut s.exchanges initialExchange freshTable
+  let afterInsert := { s with
+    rules := nextRules
+    exchanges := nextTable
+    oldest := if nextRules.pending = 1#usize then 0#usize else s.oldest }
+  have insertCall : rules.Http1.insert aRU aMU cBU hHU kKU fixtureClock
+      { s with rules := nextRules } 0#u64 none = ok (some 0#usize, afterInsert) := by
+    apply (Http1EngineRuns.http1_insert_iff aRU aMU cBU hHU kKU fixtureClock _ _ _ _ _).2
+    exact .inserted initialExchange {
+      head_eq := rfl, method_eq := rfl, version_eq := rfl, te_eq := rfl, upgrade_eq := rfl
+    } 0#usize nextTable inserted rfl rfl
+  obtain ⟨req, readMetadata⟩ := metadata afterInsert rfl rfl rfl
+  let exchange := { initialExchange with request := req }
+  let withExchange := { afterInsert with exchanges := back (some exchange) }
+  let exposed := { withExchange with visible_fields := none }
+  have exposeCall : rules.Http1.expose_request_fields aRU aMU cBU hHU kKU fixtureClock
+      withExchange (Http1EngineRuns.formIsAbsolute s.decoder.request.form) = ok exposed := by
+    rw [origin]
+    exact (Http1EngineRuns.expose_request_fields_iff aRU aMU cBU hHU kKU fixtureClock _ _ false).2
+      (.relative rfl rfl)
+  let boundary := ReceiveBoundary.mk (connect := Http1EngineRuns.askedIsConnect facts.asked)
+    (close_after := false) (explicit := false)
+  let body := Receiving.mk (number := 0#u64) (close := s.decoder.request.close)
+    (to_close := false) (discard := false) (after := boundary)
+  let reading := { exposed with
+    read := Read.Body body
+    connection := { exposed.connection with peer11 := exposed.connection.peer11 || modern } }
+  let active := { reading with last_activity := reading.now }
+  obtain ⟨out, emitted, queued, decoder⟩ := Http1EngineRuns.emit_first_request_head
+    aRU aMU cBU hHU kKU fixtureClock active 0#u64 userHead userLen userBytes parked (by decide)
+  refine ⟨out, ?_, queued, decoder⟩
+  apply (Http1EngineRuns.server_head_iff aRU aMU cBU hHU kKU fixtureClock s out).2
+  refine .accepted callPrefix 0#u64 0#usize afterInsert exposed active out req (some initialExchange)
+    back (.Body body) rfl insertCall readMetadata slot exposeCall (Or.inr ?_)
+    (Http1EngineRuns.active_eq aRU aMU cBU hHU kKU fixtureClock reading) emitted rfl
+  refine ⟨rfl, body, ?_, rfl⟩
+  exact {
+    number_eq := rfl, close_eq := rfl, to_close_eq := rfl, discard_eq := rfl
+    connect_eq := rfl, close_after_eq := rfl, explicit_eq := rfl
+  }
+
+private structure FixedHeadRun (start loaded finish : FixtureEngine) : Prop where
+  newCall : Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize
+    aRU aMU cBU hHU kKU fixtureClock cfg true () () = ok (some start)
+  room : rules.Http1.room_below aRU aMU cBU hHU kKU fixtureClock start = ok true
+  load : rules.Http1.take_below aRU aMU cBU hHU kKU fixtureClock start
+    (.Data Http1AcceptanceInlineHead.headOctets) = ok loaded
+  advance : rules.Http1.advance aRU aMU cBU hHU kKU fixtureClock loaded = ok (true, finish)
+  queued : Event.RequestHead 0#u64 ∈ Http1EngineLengthBody.madeOf loaded.user finish.user
+  request : ∃ head, Http1.request aRU aMU cBU hHU kKU fixtureClock finish = ok head ∧ head.kind = .Length 5#u64
+
+private theorem run_fixed_head : ∃ start loaded finish, FixedHeadRun start loaded finish := by
+  obtain ⟨start, held, parsedRun⟩ := load_request_head
+  obtain ⟨prepared, updated, parsedRun⟩ := parsedRun
+  obtain ⟨answer, bytes, evidence⟩ := parsedRun
+  let loaded := { start with segment := some held }
+  let afterHeld := { held with «at» := answer.consumed }
+  let dispatch := { loaded with
+    decoder := updated
+    segment := some afterHeld
+    reading := { loaded.reading with
+      started := core.option.Option.is_none answer.stop
+      again := core.option.Option.is_some answer.event && core.option.Option.is_none answer.stop }
+    head_at := held.at }
+  have heldBytes : fictionet_core.byte_stream.octets.Octets.bytes aRU held.bytes =
+      ok Http1AcceptanceInlineHead.headSlice := by
+    rw [evidence.heldBytes]
+    exact Http1AcceptanceInlineHead.headOctets_bytes aRU
+  have tail : fields.tail Http1AcceptanceInlineHead.headSlice held.at =
+      ok Http1AcceptanceInlineHead.headSlice := by
+    rw [evidence.cursor, Http1EngineLengthBody.tail_eq]
+    congr 1
+  have dispatchOctets : ∀ view : FixtureEngine, view.decoder = dispatch.decoder →
+      view.segment = dispatch.segment → view.head_at = dispatch.head_at →
+      Http1.octets aRU aMU cBU hHU kKU fixtureClock view = ok bytes := by
+    intro view decoder segment headAt
+    apply Http1EngineRuns.http1_octets_of_held aRU aMU cBU hHU kKU fixtureClock
+      view segment headAt heldBytes tail
+    rw [decoder]
+    exact evidence.readback.octets
+  have origin : updated.request.form = .Origin := evidence.readback.parsed.form
+  have bounds := evidence.readback.parsed.methodIn
+  have receiveFirst (info : connection.Info) (clean : info.error = none) :
+      ∃ next, connection.Rules.receive_request dispatch.rules info = ok (some 0#u64, next) := by
+    obtain ⟨next, got, _⟩ := Http1EngineRules.receive_first start.rules info evidence.fresh.rules clean
+    exact ⟨next, got⟩
+  obtain ⟨finish, publish, queued, keptDecoder⟩ := publish_origin_head dispatch bytes origin
+    evidence.readback.kind bounds.1 bounds.2 (dispatchOctets dispatch rfl rfl rfl)
+    receiveFirst evidence.fresh.table evidence.fresh.userHead evidence.fresh.users
+    evidence.fresh.userBytes evidence.fresh.parked (by
+      intro view decoder segment headAt
+      have reads := dispatchOctets view decoder segment headAt
+      change view.decoder = updated at decoder
+      obtain ⟨te, upgrade⟩ := Http1AcceptanceRequestFields.request_option_fields_absent
+        aRU aMU cBU hHU kKU fixtureClock view decoder evidence.readback reads
+      have methodStart : view.decoder.request.method.start.val ≤ view.decoder.request.method.end.val := by
+        rw [decoder]
+        exact bounds.1
+      have methodEnd : view.decoder.request.method.end.val ≤ bytes.val.length := by
+        rw [decoder]
+        exact bounds.2
+      obtain ⟨method, part, methodBytes⟩ := Http1EngineRuns.part_spec bytes
+        view.decoder.request.method.start view.decoder.request.method.end methodStart methodEnd
+      have methodReads : method.val.map (fun b : U8 => UInt8.ofNat b.val) =
+          Http1AcceptanceRequestHead.postLine.method := by
+        rw [methodBytes, decoder]
+        exact evidence.readback.parsed.method
+      have methodLen := congrArg List.length methodReads
+      have fits : method.val.length < Usize.max := by
+        have fixed : Http1AcceptanceRequestHead.postLine.method.length = 4 := by decide +kernel
+        rw [List.length_map, fixed] at methodLen
+        rw [methodLen]
+        scalar_tac
+      exact Http1EngineRuns.received_request_no_offers aRU aMU cBU hHU kKU fixtureClock
+        view bytes method reads part fits te upgrade)
+  have ready := fresh_head_step_ready start held evidence.fresh evidence.heldBytes evidence.cursor
+  have below : loaded.below ≠ .Failed := by
+    have openBelow : loaded.below = .Open := evidence.fresh.below
+    simp [openBelow]
+  have heldLength : fictionet_core.byte_stream.octets.Octets.len aRU held.bytes = ok 48#usize := by
+    rw [evidence.heldBytes]
+    exact Http1AcceptanceInlineHead.headOctets_len aRU
+  have remaining : held.at < 48#usize := by rw [evidence.cursor]; decide
+  have consumed : held.at + answer.consumed = ok answer.consumed := by
+    rw [evidence.cursor]
+    exact Http1EngineLengthBody.usize_zero_add _
+  have advance := Http1EngineRuns.advance_started_request_head aRU aMU cBU hHU kKU fixtureClock
+    loaded finish held 48#usize answer.consumed Http1AcceptanceInlineHead.headSlice
+    Http1AcceptanceInlineHead.headSlice prepared updated answer evidence.fresh.live below
+    ready.1 ready.2 evidence.fresh.read evidence.fresh.server evidence.fresh.started rfl heldLength
+    remaining heldBytes tail evidence.prepare evidence.readback.step consumed evidence.readback.event publish
+  refine ⟨start, loaded, finish, {
+    newCall := evidence.newCall
+    room := evidence.room
+    load := evidence.load
+    advance := advance
+    queued := ?_
+    request := ?_
+  }⟩
+  · rw [Http1EngineLengthBody.madeOf_pushed queued]
+    simp
+  · refine ⟨updated.request, ?_, evidence.readback.kind⟩
+    change fictionet_proto_http1.http1.decoder.Decoder.request_head finish.decoder = ok updated.request
+    exact (Http1EngineRuns.decoder_request_head_eq _).trans
+      (congrArg (fun d : FixtureDecoder => ok d.request) keptDecoder)
+
 end Http1EngineAcceptance
 
 open Http1EngineAcceptance
 
 #rfc_acceptance Http1EngineLengthBody.length_body_rfc
   (witness :=
-    let ⟨s0, hnew, _⟩ := new_ok
+    let ⟨start, loaded, finish, run⟩ := run_fixed_head
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
-      aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock, cfg, true, (), (),
-      s0, hnew, trivial⟩)
+      aRU, aMU, cBU, hHU, kKU, fixtureClock, cfg, true, (), (), start, run.newCall, 2,
+      (fun i => if i = 0 then start else if i = 1 then loaded else finish),
+      (fun i => if i = 0 then 1 else 2),
+      (fun _ => 0#u64), (fun _ => .Data Http1AcceptanceInlineHead.headOctets),
+      (fun _ => .Close), (fun _ => true), (fun _ => none), (fun _ => none), rfl,
+      (fun i hi => by
+        match i, hi with
+        | 0, _ => exact ⟨run.room, run.load⟩
+        | 1, _ => exact run.advance),
+      1, 0#u64, 5#u64, by decide, by decide, Or.inl ⟨run.queued, run.request⟩, trivial⟩)
   (mutant rules.Http1.advance := @mutAdvance)
   (refutes := fun claim => by
     obtain ⟨s0, hnew, hread, hhead, hlen⟩ := new_ok
@@ -170,7 +552,7 @@ open Http1EngineAcceptance
     -- Two `advance` steps of the mutant: the head of message 0 declaring 3
     -- octets, then the end of message 0 with none of them.
     have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock cfg true () ()
-      s0 hnew).1 2
+      s0 hnew) 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
       (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
       (fun _ => none) (fun _ => none) rfl
@@ -189,7 +571,7 @@ open Http1EngineAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 16424872733950188719)
+  (pin := 2034705461999397422)
 
 /-! ## HTTP/1 over the in-memory pipe
 
@@ -197,8 +579,8 @@ open Http1EngineAcceptance
 joint run from `Pipe::new` (four octets), two `Over::new` and two engines
 from `Http1::new` with the configuration of the engine's own tests (a client
 at end `A`, a server at end `B`), over a world whose `Make` makes no buffer:
-`Over::poll` at `A`, `Over::poll` at `B`, then the server's application
-pulls; nothing is ready, so nothing moves. The mutant is the `advance`
+`Over::up` and `Over::down` at each end, then the server's application
+reads its event queue. Each call succeeds and leaves the fresh states unchanged. The mutant is the `advance`
 above, refuted on the server engine. -/
 
 namespace Http1OverPipeAcceptance
@@ -213,12 +595,6 @@ theorem mkU_law : ∀ (m : Unit) (first second : Slice U8) (buf : Unit) (m' : Un
     ∃ s, aRU.as_ref buf = ok s ∧ s.val = first.val ++ second.val := by
   intro m first second buf m' h
   simp [mkU] at h
-
-/-- An application with no commands. -/
-def appU : fictionet_codec.machine.Source Unit (fictionet_codec.machine.Down (Command Unit Unit)) :=
-  { next := fun u => ok (none, u), ready := fun _ => ok (Slice.new _), skip := fun u _ => ok u,
-    front := fun _ => ok none, discard := fun u => ok u,
-    octets := fun _ => ok (Slice.new _, Slice.new _) }
 
 theorem client_ok :
     ∃ d, fictionet_proto_http1.http1.decoder.Decoder.client 1024#usize 270#usize cfg.decoder
@@ -246,11 +622,9 @@ def overAt (e : pipe.End) : over.Over pipe.End Unit :=
 
 theorem over_new (e : pipe.End) : over.Over.new aRU cBU e 64#usize = ok (overAt e) := rfl
 
-/-- The fresh engine's parts a quiet poll and pull read. -/
+/-- The fresh engine's queue fields. -/
 structure Fresh {B H K C : Type} {HEAD LINES PENDING USER WIRE : Usize}
     (s : Http1 B H K C HEAD LINES PENDING USER WIRE) : Prop where
-  handed : s.handed = false
-  segment : s.segment = none
   front : s.front = none
   user : s.user.len = 0#usize
 
@@ -265,7 +639,7 @@ theorem server_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usiz
   unfold Http1.new
   rw [fits_ok]
   simp only [bind_ok, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, rfl, rfl⟩
 
 theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize,
     Http1.new 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU cBU hHU kKU
@@ -278,7 +652,7 @@ theorem client_fresh : ∃ s0 : Http1 Unit Unit Unit NoClock 1024#usize 270#usiz
   unfold Http1.new
   rw [fits_ok]
   simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, hd, he, ht, hq, hu, connection.Rules.new]
-  exact ⟨_, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨_, rfl, rfl, rfl⟩
 
 abbrev E := Http1 Unit Unit Unit NoClock 1024#usize 270#usize 1#usize 6#usize 6#usize
 
@@ -306,80 +680,67 @@ theorem readableE (e : pipe.End) :
 
 def infoE : pipe.Status := { ready := 0#u64, queued := 0#u64, ending := .Open }
 
+private theorem cast_empty_length :
+    UScalar.cast .U64 (0#usize) = 0#u64 :=
+  UScalar.eq_of_val_eq (by rw [Streams.Over.cast_u64]; rfl)
+
 theorem statusE (e : pipe.End) :
     pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.status pipeE e = ok (some infoE) := by
   cases e <;> simp [pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus.status,
     pipe.Pipe.aborted, pipeE, pipe.Pipe.info, pipe.incoming, pipe.outgoing, Array.index_usize, ringE,
-    lift, infoE, Streams.Over.Example.cast_0_u64]
+    lift, infoE, cast_empty_length]
 
-theorem room_fresh {s : E} (h : Fresh s) :
-    rules.Http1.room_below aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s = ok true := by
-  simp [rules.Http1.room_below, h.handed, h.segment, core.option.Option.is_none]
-
-theorem give_down_fresh {s : E} (h : Fresh s) :
-    rules.Http1.give_down aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s = ok (none, s) := by
-  simp [rules.Http1.give_down, h.front, core.option.Option.take]
+theorem stream_command_fresh {s : E} (h : Fresh s) :
+    Http1.stream_command aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
+      ok (none, s) := by
+  simp [Http1.stream_command, rules.Http1.give_down, h.front, core.option.Option.take]
   rw [← h.front]
 
 theorem pull_fresh {s : E} (h : Fresh s) :
-    Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aRU aMU cBU hHU kKU
-      NoClock.Insts.Fictionet_engine_http1Clock s = ok (none, s) := by
-  simp [Http1.Insts.Fictionet_codecMachineSourceUpEvent.next, fictionet_core.queue.Queue.pop, h.user]
+    Http1.event aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock s =
+      ok (none, s) := by
+  simp [Http1.event, fictionet_core.queue.Queue.pop, h.user]
 
-abbrev smE := Http1.Insts.Fictionet_codecMachineSMUpEvent 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU
-  cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-abbrev rmE := Http1.Insts.Fictionet_codecMachineRoomUpEvent 1024#usize 270#usize 1#usize 6#usize 6#usize aRU aMU
-  cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-abbrev srcE := Http1.Insts.Fictionet_codecMachineSourceDownCommand 1024#usize 270#usize 1#usize 6#usize 6#usize
-  aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-abbrev inPl := pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus 4#usize
-abbrev cls := pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError 4#usize
+abbrev inPl := Streams.Pipe.inPlace 4#usize
+abbrev cls := Streams.Pipe.calls 4#usize
 abbrev ending := pipe.Status.Insts.Fictionet_interface_streamsOverEnding
 
-theorem len_sE : sE.len = 0#usize := UScalar.eq_of_val_eq (by simp [sE])
-theorem lit_add64_0_0 : (0#u64 + 0#u64) = ok 0#u64 := Streams.Over.uadd_eq (by simp)
+theorem len_sE : sE.len = 0#usize := UScalar.eq_of_val_eq (by rfl)
 
 theorem cutE (e : pipe.End) : over.Over.cut aRU cBU inPl mkU (overAt e) pipeE () = ok (none, ()) := by
   unfold over.Over.cut
   simp [overAt, readableE, len_sE, lit_add_0_0]
 
-theorem pieceE {s : E} (h : Fresh s) (e : pipe.End) :
-    over.Over.piece aRU cBU smE rmE inPl cls mkU (overAt e) s pipeE () 0#u64 = ok (0#u64, s, pipeE, ()) := by
+theorem pieceE (e : pipe.End) :
+    over.Over.piece aRU cBU inPl cls mkU (overAt e) pipeE () 0#u64 = ok (none, pipeE, ()) := by
   unfold over.Over.piece
-  simp only [Http1.Insts.Fictionet_codecMachineRoomUpEvent.room, room_fresh h, bind_ok, ite_true, cutE,
-    uncurry_apply_pair]
+  simp only [cutE, bind_ok, uncurry_apply_pair]
 
-theorem upE {s : E} (h : Fresh s) (e : pipe.End) :
-    over.Over.up aRU cBU smE rmE inPl cls mkU (overAt e) s pipeE () 0#u64 = ok (0#u64, s, pipeE, ()) := by
-  simp only [over.Over.up]
-  rw [over.Over.up_loop.eq_1]
-  simp only [ite_true, pieceE h, bind_ok, uncurry_apply_pair, lit_add64_0_0]
-  rw [over.Over.up_loop.eq_1]
-  simp
-
-theorem endE (s : E) (e : pipe.End) :
-    over.Over.end aRU cBU smE rmE inPl ending (overAt e) s pipeE 0#u64 = ok (overAt e, s) := by
+theorem endE (e : pipe.End) :
+    over.Over.end aRU cBU inPl ending (overAt e) pipeE = ok (none, overAt e) := by
   unfold over.Over.end
   simp [overAt, statusE, pipe.Status.Insts.Fictionet_interface_streamsOverEnding.ended, infoE]
 
-theorem reportE (s : E) (e : pipe.End) :
-    over.Over.report aRU cBU smE rmE inPl ending (overAt e) s pipeE 0#u64 = ok (overAt e, s) := by
+theorem reportE (e : pipe.End) :
+    over.Over.report aRU cBU inPl ending (overAt e) pipeE = ok (none, overAt e) := by
   unfold over.Over.report over.Over.report_finish
   simp [overAt, statusE, pipe.Status.Insts.Fictionet_interface_streamsOverEnding.queued, infoE]
 
+theorem upE (e : pipe.End) :
+    over.Over.up aRU cBU inPl cls ending mkU (overAt e) pipeE () 0#u64 =
+      ok (none, overAt e, pipeE, ()) := by
+  unfold over.Over.up
+  simp only [pieceE, endE, reportE, bind_ok, uncurry_apply_pair]
+
 theorem downE {s : E} (h : Fresh s) (e : pipe.End) :
-    over.Over.down aRU cBU srcE inPl cls (overAt e) s pipeE 0#u64 = ok (overAt e, s, pipeE) := by
+    over.Over.down aRU cBU inPl cls
+        (Http1EngineOverPipe.streamCommands aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock)
+        (overAt e) pipeE 0#u64 s = ok (overAt e, pipeE, s) := by
   simp only [over.Over.down]
   rw [over.Over.down_loop.eq_1]
-  simp [overAt, over.Over.next_command, srcE, Http1.Insts.Fictionet_codecMachineSourceDownCommand,
-    Http1.Insts.Fictionet_codecMachineSourceDownCommand.next, give_down_fresh h]
+  simp [overAt, over.Over.next_command, Http1EngineOverPipe.streamCommands, stream_command_fresh h]
   rw [over.Over.down_loop.eq_1]
   simp
-
-theorem poll_fresh {s : E} (h : Fresh s) (e : pipe.End) :
-    over.Over.poll aRU cBU smE rmE srcE inPl cls ending mkU (overAt e) s pipeE () 0#u64 =
-      ok (0#u64, overAt e, s, pipeE, ()) := by
-  simp only [over.Over.poll, upE h, endE, reportE, downE h, bind_ok, uncurry_apply_pair]
 
 end Http1OverPipeAcceptance
 
@@ -392,17 +753,20 @@ open Http1OverPipeAcceptance
     ⟨Unit, Unit, Unit, NoClock, Unit, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize, 4#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
       fun _ => cfg, isServer, fun _ => (), fun _ => (), fun _ => 64#usize, mkU, mkU_law,
-      Unit, appU, 3, fun _ => pipeE, fun _ e => overAt e,
+      5, fun _ => pipeE, fun _ e => overAt e,
       fun _ e => match e with | .A => sA | .B => sB,
-      fun _ => (), fun i => if i = 0 then .A else .B, fun i => if i = 2 then 2 else 0,
-      fun _ => 0#u64, fun _ => 0#u64, fun _ => (), fun _ => (), fun _ => none, fun _ => none,
+      fun _ => (), fun i => if i < 2 then .A else .B,
+      fun i => if i = 4 then 4 else if i = 1 ∨ i = 3 then 1 else 0,
+      fun _ => 0#u64, fun _ => none, fun _ => .Close, fun _ => false, fun _ => none,
       pipeE_new, fun e => over_new e,
       fun e => match e with | .A => hA | .B => hB,
       fun i hi => by
         match i, hi with
-        | 0, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, poll_fresh fA .A⟩
-        | 1, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, poll_fresh fB .B⟩
-        | 2, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, pull_fresh fB, rfl, rfl, rfl⟩,
+        | 0, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, upE .A, rfl⟩
+        | 1, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, downE fA .A, rfl⟩
+        | 2, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, upE .B, rfl⟩
+        | 3, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, downE fB .B, rfl⟩
+        | 4, _ => exact ⟨fun _ _ => ⟨rfl, rfl⟩, pull_fresh fB, rfl, rfl, rfl⟩,
       trivial⟩)
   (mutant rules.Http1.advance := @mutAdvance)
   (refutes := fun claim => by
@@ -416,10 +780,10 @@ open Http1OverPipeAcceptance
     -- mutant, the head of message 0 declaring 3 octets, then the end of message 0
     -- with none of them.
     have hrun := (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
-      (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law appU 0
+      (fun _ => cfg) isServer (fun _ => ()) (fun _ => ()) (fun _ => 64#usize) mkU mkU_law 0
       (fun _ => pipeE) (fun _ e => overAt e) (fun _ e => match e with | .A => sA | .B => s0)
-      (fun _ => ()) (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => 0#u64) (fun _ => ())
-      (fun _ => ()) (fun _ => none) (fun _ => none) pipeE_new (fun e => over_new e)
+      (fun _ => ()) (fun _ => .A) (fun _ => 0) (fun _ => 0#u64) (fun _ => none)
+      (fun _ => .Close) (fun _ => false) (fun _ => none) pipeE_new (fun e => over_new e)
       (fun e => match e with | .A => hA | .B => hnew)
       (fun i hi => absurd hi (Nat.not_lt_zero i))).1 .B 2
       (fun i => if i = 0 then s0 else if i = 1 then (mutStep s0).2 else (mutStep (mutStep s0).2).2)
@@ -438,7 +802,7 @@ open Http1OverPipeAcceptance
     exact absurd ((hrun.2 [.declared 3] .complete [] rfl).1 rfl)
       (by simp [Http1Spec.LengthBodyEvent.received])
   )
-  (pin := 8375973508320014773)
+  (pin := 1491029349417729573)
 
 /-! ## Full HTTP/1.1 server and client engine runs against `Http1Connection`
 
@@ -554,12 +918,17 @@ open Http1EngineRunsAcceptance
 
 #rfc_acceptance Http1EngineRuns.http1_server_meets_rfc
   (witness :=
-    let ⟨s0, hnew, _⟩ := new_ok
+    let ⟨s0, hnew, fresh⟩ := server_fresh
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
       Http1Spec.Ref.serverChoices, cfg, (), (),
       strictServer_serverChoices, rfl, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
-      s0, hnew, trivial⟩)
+      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => 0#u64, fun _ => .Closed,
+      fun _ => .Close, fun _ => false, fun _ => none, fun _ => none, rfl,
+      fun i hi => by
+        match i, hi with
+        | 0, _ => exact pull_fresh fresh,
+      trivial⟩)
   (mutant rules.Http1.command := @mutServerCommand)
   (refutes := fun claim => by
     obtain ⟨s0, hnew, htakes, hlen⟩ := server_new_cmd_ok
@@ -567,7 +936,7 @@ open Http1EngineRunsAcceptance
       (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
         Http1Spec.Ref.serverChoices cfg () ()
         strictServer_serverChoices rfl rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
-        s0 hnew).1 1
+        s0 hnew) 1
         (fun _ => s0) (fun _ => 3) (fun _ => 0#u64) (fun _ => .Closed)
         (fun _ => .Process 0#u64) (fun _ => false) (fun _ => none) (fun _ => none)
         rfl (fun i hi => by
@@ -581,16 +950,21 @@ open Http1EngineRunsAcceptance
       exact hno2 (fun i hi => by match i, hi with | 0, _ => decide) k m v fs
         (hsplit ▸ List.mem_append_left _ hrecv)
   )
-  (pin := 9463970615778983098)
+  (pin := 6038016140714023188)
 
 #rfc_acceptance Http1EngineRuns.http1_client_meets_rfc
   (witness :=
-    let ⟨s0, hnew, _⟩ := client_new_ok
+    let ⟨s0, hnew, fresh⟩ := client_fresh
     ⟨Unit, Unit, Unit, NoClock, 1024#usize, 270#usize, 1#usize, 6#usize, 6#usize,
       aRU, aMU, cBU, hHU, kKU, NoClock.Insts.Fictionet_engine_http1Clock,
       Http1Spec.Ref.clientChoices, cfg, (), (),
       strictClient_clientChoices, rfl, rfl, by scalar_tac, by simp [cfg]; scalar_tac,
-      s0, hnew, trivial⟩)
+      s0, hnew, 1, fun _ => s0, fun _ => 4, fun _ => 0#u64, fun _ => .Closed,
+      fun _ => .Close, fun _ => false, fun _ => none, fun _ => none, rfl,
+      fun i hi => by
+        match i, hi with
+        | 0, _ => exact pull_fresh fresh,
+      trivial⟩)
   (mutant rules.Http1.advance := @mutClientAdvance)
   (refutes := fun claim => by
     obtain ⟨s0, hnew, hhead, hlen⟩ := client_new_ok
@@ -598,7 +972,7 @@ open Http1EngineRunsAcceptance
       (claim aRU aMU cBU hHU kKU NoClock.Insts.Fictionet_engine_http1Clock
         Http1Spec.Ref.clientChoices cfg () ()
         strictClient_clientChoices rfl rfl (by scalar_tac) (by simp [cfg]; scalar_tac)
-        s0 hnew).1 1
+        s0 hnew) 1
         (fun i => if i = 0 then s0 else (mutClientStep s0).2)
         (fun _ => 2) (fun _ => 0#u64) (fun _ => .Closed) (fun _ => .Close) (fun _ => true)
         (fun _ => none) (fun _ => none)
@@ -616,7 +990,7 @@ open Http1EngineRunsAcceptance
     rw [hnil] at hhead_m
     cases hhead_m
   )
-  (pin := 17192289936566759283)
+  (pin := 11486092729479608807)
 
 #rfc_coverage (spec := Http1Connection)
   Http1Spec.LengthBodyTraceOk => Http1EngineLengthBody.length_body_rfc

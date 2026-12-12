@@ -43,87 +43,6 @@ theorem get_new_effect (root : keys.Kind) : Nonempty (GetNewOutcome root) := by
     depthEq := rfl
   }⟩
 
-/-! ## `Piece` and `Frame::step` on one octet -/
-
-/-- Outcome of `Piece::new` on a one-octet array. -/
-structure PieceOneOutcome (b : U8) where
-  piece : fictionet_core.piece.Piece (Std.Array U8 1#usize)
-  call : fictionet_core.piece.Piece.new
-    (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) (Std.Array.make 1#usize [b]) = ok piece
-  bytesEq : piece.bytes = Std.Array.make 1#usize [b]
-  startEq : piece.start = 0#usize
-  endVal : piece.end.val = 1
-
-theorem piece_one_effect (b : U8) : Nonempty (PieceOneOutcome b) := by
-  refine ⟨{
-    piece := _
-    call := by
-      simp only [fictionet_core.piece.Piece.new,
-        Std.Array.Insts.CoreConvertAsRefSlice.as_ref, bind_ok]
-      rfl
-    bytesEq := rfl
-    startEq := rfl
-    endVal := by simp [Slice.len]
-  }⟩
-
-theorem piece_next_one_effect (b : U8) (P : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hb : P.bytes = Std.Array.make 1#usize [b]) (hs : P.start = 0#usize) (he : P.end.val = 1) :
-    ∃ Q, fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
-      (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) P = ok (some b, Q) ∧
-      fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
-        (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) Q = ok (none, Q) := by
-  have h1 : Usize.checked_add 0#usize 1#usize = some 1#usize := cadd1 _ _ (by simp)
-  have hlt : ¬ (P.end ≤ 0#usize) := by intro h; have : P.end.val ≤ 0 := h; omega
-  refine ⟨{ P with start := 1#usize }, ?_, ?_⟩
-  · simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
-      fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hs, hb, hlt,
-      Std.Array.Insts.CoreConvertAsRefSlice.as_ref, core.slice.Slice.get,
-      Slice.getElem?_Usize_eq, h1, lift]
-  · have hge : P.end ≤ 1#usize := by show P.end.val ≤ (1#usize).val; simp [he]
-    simp [fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
-      fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hge]
-
-theorem frame_step_loop_end_effect (f : keys.Frame)
-    (Q : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hq : fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
-        (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) Q = ok (none, Q)) :
-    keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
-        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f Q true =
-      ok (f.result, f.kind, f.fields, f.next, f.slot, f.version, f.first, f.second, f.nonzero,
-        f.length, f.oid, f.algorithm, f.curve_len, f.key_len, Q, true) := by
-  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop]
-  cases h : f.result <;> simp [core.result.Result.is_ok, hq]
-
-theorem frame_step_loop_one_effect (f : keys.Frame) (b : U8) (hres : f.result = .Ok ())
-    (P Q : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hq : fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next
-        (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize) P = ok (some b, Q)) :
-    keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
-        (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f P false =
-      (do
-        let (r, f1) ← keys.Frame.advance_byte f b
-        keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) { f1 with result := r } Q true) := by
-  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step_loop]
-  simp [core.result.Result.is_ok, hres, hq]
-
-theorem frame_step_one_effect (f : keys.Frame) (b : U8) (hres : f.result = .Ok ())
-    (r : core.result.Result Unit keys.Error) (f1 : keys.Frame)
-    (hb : keys.Frame.advance_byte f b = ok (r, f1))
-    (P : fictionet_core.piece.Piece (Std.Array U8 1#usize))
-    (hpb : P.bytes = Std.Array.make 1#usize [b]) (hps : P.start = 0#usize) (hpe : P.end.val = 1) :
-    ∃ t q, keys.Frame.Insts.Fictionet_codecMachineSMU8.step
-          (fictionet_codec.fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-            (Std.Array.Insts.CoreConvertAsRefSlice U8 1#usize)) f 0#u64 P =
-        ok (t, { f1 with result := r }, q) := by
-  obtain ⟨Q, hq1, hq2⟩ := piece_next_one_effect b P hpb hps hpe
-  refine ⟨some 0#u64, Q, ?_⟩
-  rw [keys.Frame.Insts.Fictionet_codecMachineSMU8.step, frame_step_loop_one_effect f b hres P Q hq1]
-  simp [hb, frame_step_loop_end_effect _ Q hq2]
-
 /-! ## `Get::event` and `Get::close` -/
 
 theorem event_closure_effect (a b : fictionet_proto_asn1.asn1.Tag) :
@@ -209,8 +128,6 @@ theorem event_contents_effect (g : keys.Get) (sp : Span) (b : U8) (p d : Usize)
     keys.Get.event g (.More (.Contents sp)) (some b) =
       ok (.Ok (.More (.Contents sp)),
         { g with frames := g.frames.set p { f' with result := .Ok () }, done := false }) := by
-  obtain ⟨po⟩ := piece_one_effect b
-  obtain ⟨t, q, hst⟩ := frame_step_one_effect f b hres _ f' hadv po.piece po.bytesEq po.startEq po.endVal
   have hpl : p.val < g.frames.val.length := by rw [frames_len]; omega
   have hrsa : ¬ (f'.kind = .ImplicitBits ∧ f'.algorithm = keys.alg.RSA ∧ 1 < f'.length.val) := by
     rw [alg_RSA_effect]; rintro ⟨h1, h2, -⟩
@@ -222,8 +139,8 @@ theorem event_contents_effect (g : keys.Get) (sp : Span) (b : U8) (p d : Usize)
   simp [keys.Get.event, fictionet_codec.parse.Fed.is_last, fictionet_codec.parse.Fed.found,
     keys.Get.contents, hd, csub1 d p hp, core.option.Option.ok_or, Library.result_branch_ok, lift,
     Std.Array.to_slice_mut, core.slice.Slice.get_mut,
-    Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hpl, hf', po.call, hst, kind_eq_effect,
-    frames_back, hrsa]
+    Slice.getElem?_Usize_eq, List.getElem?_eq_getElem hpl, hf', core.result.Result.is_ok, hres,
+    hadv, kind_eq_effect, frames_back, hrsa]
 
 theorem event_end_root_effect (g : keys.Get) (t : fictionet_proto_asn1.asn1.Tag) (sp : Span)
     (hd : g.depth = 1#usize) (fr : keys.Frame) (hfr : g.frames.val[0]? = some fr)

@@ -34,7 +34,7 @@ theorem parser_full_effect (s : mptcp.Parser) :
   cases s.done <;> cases s.out <;> simp [core.option.Option.is_some]
 
 theorem parser_next_effect (s : mptcp.Parser) :
-    mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next s =
+    mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next s =
       ok (s.out, { s with out := none }) := rfl
 
 theorem parser_byte_done_effect (s : mptcp.Parser) (hs : s.done = true) (b : U8) :

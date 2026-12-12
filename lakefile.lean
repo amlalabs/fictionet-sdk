@@ -120,8 +120,8 @@ target executables : FilePath := do
 
 @[default_target] lean_lib codec where
   srcDir := "base/codec/verification"
-  roots := #[`Library, `Proofs, `Driver, `SourceRefines, `CodecMeaning, `CodecRfc]
-  globs := #[`Library, `Proofs, `Driver, `SourceRefines, .andSubmodules `CodecMeaning,
+  roots := #[`Library, `Proofs, `Driver, `CodecMeaning, `CodecRfc]
+  globs := #[`Library, `Proofs, `Driver, .andSubmodules `CodecMeaning,
     .submodules `CodecRfc]
   plugins := #[`@fictionet/FragileLint:shared]
 

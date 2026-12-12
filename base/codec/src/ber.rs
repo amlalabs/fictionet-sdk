@@ -1,9 +1,7 @@
 //! BER lengths and base-128 numbers.
-use crate::parse::{Bytewise, pull};
+use crate::parse::Bytewise;
 use crate::view::{Name, Place, Value, View};
 use crate::{Emit, Fed, Parse};
-use crate::{SM, Source};
-use fictionet_core::Time;
 
 /// What a BER length says about the contents that follow it (X.690
 /// section 8.1.3).
@@ -116,19 +114,12 @@ impl Bytewise for Length {
     }
 }
 
-impl SM<u8> for Length {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Extent>, LengthError>> for Length {
-    fn next(&mut self) -> Option<Result<Fed<Extent>, LengthError>> {
-        self.out.take()
-    }
-}
 impl Parse for Length {
     type Out = Extent;
     type Error = LengthError;
+    fn next(&mut self) -> Option<Result<Fed<Extent>, LengthError>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), LengthError> {
         if self.given || self.left == 0 {
             Ok(())
@@ -225,19 +216,12 @@ impl Bytewise for Base128 {
     }
 }
 
-impl SM<u8> for Base128 {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<u128>, Base128Error>> for Base128 {
-    fn next(&mut self) -> Option<Result<Fed<u128>, Base128Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Base128 {
     type Out = u128;
     type Error = Base128Error;
+    fn next(&mut self) -> Option<Result<Fed<u128>, Base128Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Base128Error> {
         if self.given || !self.inside {
             Ok(())

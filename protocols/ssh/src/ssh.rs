@@ -14,12 +14,12 @@
 //! checks as reading. Cookies are supplied by the caller, which is
 //! responsible for randomness.
 
+#[cfg(test)]
+use fictionet_codec::Feed;
 use fictionet_codec::emit::{PutBytes, room};
 use fictionet_codec::parse::{Bytewise, Span, byte_at};
 use fictionet_codec::view::{Name, Place, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_pz::network_endian::{U32, U64};
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -1699,19 +1699,12 @@ impl Bytewise for Lines {
         }
     }
 }
-impl SM<u8> for Lines {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<Line>, Error>> for Lines {
-    fn next(&mut self) -> Option<Result<Fed<Line>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Lines {
     type Out = Line;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Line>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.used == 0 {
             Ok(())
@@ -2430,8 +2423,8 @@ pub(crate) mod tests {
             for cut in 0..wire.len() {
                 let (first, second) = wire.split_at(cut);
                 let mut parser = Lines::new();
-                parser.step(Time(0), &mut Piece::new(first));
-                parser.step(Time(0), &mut Piece::new(second));
+                parser.feed(&mut Piece::new(first));
+                parser.feed(&mut Piece::new(second));
                 let found = parser.next().ok_or(Flaw::Cut)??.found();
                 let mut tree = Tree::default();
                 parser.show(

@@ -9,8 +9,6 @@ use fictionet_codec::parse::Bytewise;
 use fictionet_codec::parse::Span;
 use fictionet_codec::view::{Name as ViewName, Place, Value, View};
 use fictionet_codec::{Emit, Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 use fictionet_pz::network_endian::U16;
 use fictionet_pz::{FromBytes, Immutable, IntoBytes, KnownLayout, Unaligned};
 
@@ -890,21 +888,13 @@ impl Bytewise for ReadName<'_> {
         self.settle(result);
     }
 }
-impl SM<u8> for ReadName<'_> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Name>, Error>> for ReadName<'_> {
-    fn next(&mut self) -> Option<Result<Fed<Name>, Error>> {
-        self.out.take()
-    }
-}
 
 impl Parse for ReadName<'_> {
     type Out = Name;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Name>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.offset == self.scan.start {
             Ok(())
@@ -2533,21 +2523,13 @@ impl Bytewise for ReadMessage {
         taken
     }
 }
-impl SM<u8> for ReadMessage {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Event>, Error>> for ReadMessage {
-    fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
-        self.out.take()
-    }
-}
 
 impl Parse for ReadMessage {
     type Out = Event;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.offset == 0 || matches!(self.stage, Stage::Done) {
             Ok(())
@@ -3314,6 +3296,7 @@ impl DataRule {
 mod tests {
     use super::*;
     use crate::drive::{Tree, emit_in, run, same_however_cut};
+    use fictionet_codec::Feed;
     use fictionet_core::Piece as Input;
     use hickory_proto::op::{Message as OtherMessage, Query};
     use hickory_proto::rr::{Name as OtherName, RData, Record as OtherRecord, RecordType, rdata};
@@ -4045,7 +4028,7 @@ mod tests {
         let mut reader = Message::parser();
         let mut input = Input::new(wire);
         loop {
-            reader.step(Time(0), &mut input);
+            reader.feed(&mut input);
             match reader.next() {
                 Some(Ok(fed)) if fed.is_last() => return None,
                 Some(Err(error)) => return Some((error, reader.opt_present())),
@@ -4490,15 +4473,15 @@ mod tests {
         let mut input = Input::new(bytes.as_slice());
         let mut parser = Message::parser();
         for _ in 0..2 {
-            parser.step(Time(0), &mut input);
+            parser.feed(&mut input);
             let left = input.len();
-            assert!(parser.step(Time(0), &mut input).is_none());
+            assert!(!parser.feed(&mut input));
             assert_eq!(input.len(), left);
             assert!(!parser.next().ok_or(Flaw::Cut)??.is_last());
-            parser.step(Time(0), &mut input);
+            parser.feed(&mut input);
             assert!(parser.next().ok_or(Flaw::Cut)??.is_last());
             let left = input.len();
-            assert!(parser.step(Time(0), &mut input).is_none());
+            assert!(!parser.feed(&mut input));
             assert_eq!(input.len(), left);
             parser.reset();
         }
@@ -4663,7 +4646,7 @@ mod tests {
         let mut input = Input::new(wire);
         let mut found = Vec::new();
         loop {
-            reader.step(Time(0), &mut input);
+            reader.feed(&mut input);
             let Some(out) = reader.next() else {
                 reader.end()?;
                 return Ok(found);

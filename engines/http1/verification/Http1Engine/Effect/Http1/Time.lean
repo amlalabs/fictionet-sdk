@@ -1,4 +1,5 @@
 module
+public import FictionetEngineHttp1.Groups.rules_Http1_room_above
 public import Http1Engine.Effect.Http1.RoomBelow
 @[expose] public section
 
@@ -35,6 +36,16 @@ theorem http1_time_room_below (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE
     (now : fictionet_core.Time)
     (h : rules.Http1.time aR aM cB hH kK cC s now = ok s') :
     rules.Http1.room_below aR aM cB hH kK cC s' = rules.Http1.room_below aR aM cB hH kK cC s := by
+  rw [http1_time_eq, ok_eq_ok] at h
+  subst h
+  split <;> rfl
+
+/-- The clock step preserves the admission result of the public room check. -/
+theorem http1_time_room_above (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (now : fictionet_core.Time)
+    (h : rules.Http1.time aR aM cB hH kK cC s now = ok s') :
+    rules.Http1.takes_command aR aM cB hH kK cC s' =
+      rules.Http1.room_above aR aM cB hH kK cC s := by
   rw [http1_time_eq, ok_eq_ok] at h
   subst h
   split <;> rfl

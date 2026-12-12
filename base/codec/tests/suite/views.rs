@@ -3,13 +3,13 @@
 
 use crate::drive;
 use drive::{Kept, Tree, emit_in};
+use fictionet_codec::Feed;
 use fictionet_codec::ber::{Base128, PutBase128};
 use fictionet_codec::leb128::{Leb128, PutLeb128};
-use fictionet_codec::parse::{Be, Bytewise, Repeat, Seq, Span, Uint, Until, pull};
+use fictionet_codec::parse::{Be, Bytewise, Repeat, Seq, Span, Uint, Until};
 use fictionet_codec::view::{Moved, Name, Place, Print, View, read};
 use fictionet_codec::{Fed, Flaw, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 
 /// Every byte to the end of the input: a parser whose only output comes
 /// from `end`, with the span of the bytes it counted.
@@ -36,21 +36,12 @@ impl Bytewise for Tail {
     }
 }
 
-impl SM<u8> for Tail {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        pull(self, now, inputs)
-    }
-}
-
-impl Source<Result<Fed<Span>, Flaw>> for Tail {
-    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
-        self.out.take()
-    }
-}
-
 impl Parse for Tail {
     type Out = Span;
     type Error = Flaw;
+    fn next(&mut self) -> Option<Result<Fed<Span>, Flaw>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Flaw> {
         if !self.given {
             self.out = Some(Ok(Fed::Last(Span {
@@ -80,9 +71,9 @@ fn split_lines_are_shown_from_the_owners_bytes() -> Result<(), fictionet_codec::
     for cut in 0..=end {
         let (before, after) = input.split_at(cut);
         let mut parser = Until::<b'\n'>::new();
-        parser.step(Time(0), &mut Piece::new(before));
+        parser.feed(&mut Piece::new(before));
         let mut piece = Piece::new(after);
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let out = parser.next().transpose()?;
         assert!(out.is_some());
         if let Some(Fed::Last(span)) = out {

@@ -183,9 +183,9 @@ theorem server_give_down_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
     {s : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
     (hI : ServerInv ctx s log)
-    {r : Option (fictionet_codec.machine.Down (fictionet_interface_byte_stream.Command B)) ×
+    {r : Option (fictionet_interface_byte_stream.Command B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC s = ok r) :
+    (h : Http1.stream_command aR aM cB hH kK cC s = ok r) :
     ServerInv ctx r.2 log :=
   hI.of_sameCore (http1_give_down_core aR aM cB hH kK cC s h).1
 
@@ -193,9 +193,9 @@ theorem server_pull_step {ch : Choices} {config : Config}
     {ctx : ServerCtx ch config HEAD LINES}
     {s : Http1 B H K C HEAD LINES PENDING USER WIRE} {log : List ServerEvent}
     (hI : ServerInv ctx s log)
-    {r : Option (fictionet_codec.machine.Up (Event B)) ×
+    {r : Option (Event B) ×
       Http1 B H K C HEAD LINES PENDING USER WIRE}
-    (h : Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok r) :
+    (h : Http1.event aR aM cB hH kK cC s = ok r) :
     ServerInv ctx r.2 log :=
   hI.of_sameCore (http1_pull_core aR aM cB hH kK cC s h)
 

@@ -3,32 +3,15 @@ import Http1Engine.Lemmas.OverPipe.Joint
 
 /-! # HTTP/1.1 over a stream that keeps the promise
 
-`Http1EngineOverPipe.http1_over_pipe`: two HTTP/1 engines made by
-`Http1::new`, one at each end of the in-memory pipe made by `Pipe::new`
-(`interfaces/streams/src/pipe.rs`), each moved over the stream by its own
-`Over` made by `Over::new` (`interfaces/streams/src/over.rs`), as
-`engines/http1/tests/over_pipe.rs` runs them. A joint run is any
-interleaving, with any times, of: `Over::poll` at an end with that end's
-engine; a step of an engine from above (`SM<Down<Command>>::step`) with
-its application's commands; an event an application pulls up
-(`Source<Up<Event>>::next`). In every such run:
+Each directed call is made at one end of the in-memory pipe. A provider
+read delivers its optional event to the engine once, and provider writes
+draw the engine's stream commands in order. Application commands, engine
+steps and application event reads can run between those calls.
 
-1. every run of either engine's own steps from its start meets
-   `Http1Spec.LengthBodyTraceOk` for every Content-Length body
-   (`length_body_rfc`), and
-2. the engine states the joint run went through are such a run of each
-   engine (`L`, `st`, `kind`, ...: its own steps, passing the joint run's
-   state at step `i` at `ix i`), every `Data` event it took and every
-   `Write` it gave reads (`Octets::bytes`), and the octets each engine took
-   from below are, in order, a prefix of the octets the other engine gave
-   down in its `Write`s.
-
-Part 2 is the engine's theorem over the stream promise at each end, joined
-with the pipe's (`Streams.Pipe.pipe_keeps`) by `Machines.Streams.over_both`
-(`Http1EngineOverPipe.over_pipe`), each poll read by `Streams.Over.poll_run`.
-The two laws `poll_run` takes: the engine's `Room` law is proved
-(`room_law`); the world's `Make` law (`makeLaw`) is the one hypothesis, as
-it is the world's, not the stack's. -/
+Each engine's run satisfies the Content-Length trace rules. The engine
+runs pass through the joint states, every data event and write is readable
+as octets, and the octets taken below at either end are a prefix of the
+other engine's writes. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1 fictionet_interface_streams
 
@@ -49,31 +32,43 @@ theorem http1_over_pipe
     (makeLaw : ∀ (m : M) (first second : Slice U8) (buf : B) (m' : M),
       mk.make m first second = ok (some buf, m') →
       ∃ s, aR.as_ref buf = ok s ∧ s.val = first.val ++ second.val)
-    {J : Type} (inst : fictionet_codec.machine.Source J (fictionet_codec.machine.Down (Command B H)))
     (T : Nat) (pp : Nat → pipe.Pipe N) (ov : Nat → pipe.End → over.Over pipe.End B)
     (eng : Nat → pipe.End → Http1 B H K C HEAD LINES PENDING USER WIRE) (mw : Nat → M)
-    (who : Nat → pipe.End) (act : Nat → Nat) (now : Nat → fictionet_core.Time) (taken : Nat → U64)
-    (asrc asrc' : Nat → J) (wake : Nat → Option fictionet_core.Time) (up : Nat → Option (Event B))
+    (who : Nat → pipe.End) (act : Nat → Nat) (now : Nat → fictionet_core.Time)
+    (fed : Nat → Option (fictionet_interface_byte_stream.Event B))
+    (command : Nat → Command B H) (did : Nat → Bool) (up : Nat → Option (Event B))
     (hpipe : pipe.Pipe.new N = ok (pp 0))
     (hover : ∀ e, over.Over.new aR cB e (segment e) = ok (ov 0 e))
     (hnew : ∀ e, Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC (config e) (server e)
       (knowledge e) (clock e) = ok (some (eng 0 e)))
-    (hrun : ∀ i < T, (∀ e, e ≠ who i → ov (i + 1) e = ov i e ∧ eng (i + 1) e = eng i e) ∧
+    (hrun : ∀ i < T,
+      (∀ e, e ≠ who i → ov (i + 1) e = ov i e ∧ eng (i + 1) e = eng i e) ∧
       match act i with
-      | 0 => over.Over.poll aR cB
-          (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-          (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-          (Http1.Insts.Fictionet_codecMachineSourceDownCommand HEAD LINES PENDING USER WIRE aR aM cB hH
-            kK cC)
-          (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
+      | 0 => over.Over.up aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
           (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
           pipe.Status.Insts.Fictionet_interface_streamsOverEnding mk
-          (ov i (who i)) (eng i (who i)) (pp i) (mw i) (now i) =
-            ok (taken i, ov (i + 1) (who i), eng (i + 1) (who i), pp (i + 1), mw (i + 1))
-      | 1 => Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst
-            (eng i (who i)) (now i) (asrc i) = ok (wake i, eng (i + 1) (who i), asrc' i) ∧
+          (ov i (who i)) (pp i) (mw i) (now i) =
+            ok (fed i, ov (i + 1) (who i), pp (i + 1), mw (i + 1)) ∧
+          (match fed i with
+          | none => eng (i + 1) (who i) = eng i (who i)
+          | some ev => rules.Http1.room_below aR aM cB hH kK cC (eng i (who i)) = ok true ∧
+              Http1.take_event aR aM cB hH kK cC (eng i (who i)) (now i) ev =
+                ok (eng (i + 1) (who i)))
+      | 1 => over.Over.down aR cB (pipe.Pipe.Insts.Fictionet_interface_streamsInPlaceEndStatus N)
+          (pipe.Pipe.Insts.Fictionet_interface_streamsCallsEndTupleTupleStatusError N)
+            { FnOnceInst := { call_once := fun s _ => do
+                let (cmd, _) ← Http1.stream_command aR aM cB hH kK cC s
+                ok cmd }
+              call_mut := fun s _ => Http1.stream_command aR aM cB hH kK cC s } (ov i (who i)) (pp i) (now i) (eng i (who i)) =
+              ok (ov (i + 1) (who i), pp (i + 1), eng (i + 1) (who i)) ∧ mw (i + 1) = mw i
+      | 2 => (Http1.take_command aR aM cB hH kK cC (eng i (who i)) (now i) (command i) =
+            ok (eng (i + 1) (who i)) ∧
+          rules.Http1.room_above aR aM cB hH kK cC (eng i (who i)) = ok true) ∧
           ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i
-      | _ => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (eng i (who i)) =
+      | 3 => Http1.step aR aM cB hH kK cC (eng i (who i)) (now i) =
+            ok (did i, eng (i + 1) (who i)) ∧
+          ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i
+      | _ => Http1.event aR aM cB hH kK cC (eng i (who i)) =
             ok (up i, eng (i + 1) (who i)) ∧
           ov (i + 1) (who i) = ov i (who i) ∧ pp (i + 1) = pp i ∧ mw (i + 1) = mw i) :
     (∀ e : pipe.End, ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
@@ -88,9 +83,9 @@ theorem http1_over_pipe
            | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
            | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                   rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-           | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+           | 4 => Http1.event aR aM cB hH kK cC (st i)
                     = ok (up i, st (i + 1))
-           | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+           | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                     = ok (down i, st (i + 1))) →
          ∀ (i0 : Nat) (m len : U64), i0 < N → kind i0 ≠ 4 →
            ((Event.RequestHead m ∈
@@ -205,9 +200,9 @@ theorem http1_over_pipe
           | 2 => rules.Http1.advance aR aM cB hH kK cC (st e j) = ok (did e j, st e (j + 1))
           | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st e j) = ok true ∧
                  rules.Http1.command aR aM cB hH kK cC (st e j) (cmd e j) = ok (st e (j + 1))
-          | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st e j)
+          | 4 => Http1.event aR aM cB hH kK cC (st e j)
                    = ok (upi e j, st e (j + 1))
-          | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st e j)
+          | _ => Http1.stream_command aR aM cB hH kK cC (st e j)
                    = ok (down e j, st e (j + 1))) ∧
         (∀ j < L e, kind e j = 1 → ∀ sp, ev e j = .Data sp →
           ∃ s, fictionet_core.byte_stream.octets.Octets.bytes aR sp = ok s) ∧
@@ -232,12 +227,12 @@ theorem http1_over_pipe
               | _ => []
             | _ => []
           else []) := by
-  refine ⟨fun e => (length_body_rfc aR aM cB hH kK cC (config e) (server e) (knowledge e) (clock e)
-    (eng 0 e) (hnew e)).1, ?_⟩
+  refine ⟨fun e => length_body_rfc aR aM cB hH kK cC (config e) (server e) (knowledge e) (clock e)
+    (eng 0 e) (hnew e), ?_⟩
   have ho : ∀ e, (ov 0 e).slot = e ∧ (ov 0 e).out = none := fun e =>
     over_new_post aR cB e (segment e) (ov 0 e) (hover e)
   obtain ⟨r, hop⟩ :=
-    over_pipe aR aM cB hH kK cC mk inst pp ov eng mw who act now taken asrc asrc' wake up hpipe
+    over_pipe aR aM cB hH kK cC mk pp ov eng mw who act now fed command did up hpipe
       makeLaw ho hrun
   let lr : pipe.End → List (Step B H K C HEAD LINES PENDING USER WIRE) := fun e =>
     match e with

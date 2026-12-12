@@ -16,8 +16,6 @@ use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::Time;
 
 /// The TCP option kind every MPTCP option has.
 pub const KIND: u8 = 30;
@@ -210,13 +208,6 @@ impl Sequence {
         match self {
             Self::Short(_) => 4,
             Self::Long(_) => 8,
-        }
-    }
-
-    fn push_byte(&mut self, byte: u8) {
-        match self {
-            Self::Short(value) => *value = (*value << 8) | u32::from(byte),
-            Self::Long(value) => *value = (*value << 8) | u64::from(byte),
         }
     }
 }
@@ -866,19 +857,12 @@ impl Bytewise for Parser {
         }
     }
 }
-impl SM<u8> for Parser {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl Source<Result<Fed<MptcpOption>, Error>> for Parser {
-    fn next(&mut self) -> Option<Result<Fed<MptcpOption>, Error>> {
-        self.out.take()
-    }
-}
 impl Parse for Parser {
     type Out = MptcpOption;
     type Error = Error;
+    fn next(&mut self) -> Option<Result<Fed<MptcpOption>, Error>> {
+        self.out.take()
+    }
     fn end(&mut self) -> Result<(), Error> {
         if self.done || self.at == 0 {
             Ok(())
@@ -1213,21 +1197,11 @@ impl Emit for Encoder {
     }
 }
 
-impl SM<u8> for Sequence {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        let mut did = false;
-        while let Some(byte) = inputs.next() {
-            self.push_byte(byte);
-            did = true;
-        }
-        if did { Some(now) } else { None }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::drive::{emit_in, same_however_cut};
+    use fictionet_codec::Feed;
     use fictionet_core::Piece;
     use std::vec::Vec;
     fn samples() -> Vec<(MptcpOption, Vec<u8>)> {
@@ -1443,24 +1417,21 @@ mod tests {
             );
             for cut in 1..bytes.len() {
                 let mut parser = MptcpOption::parser();
-                parser.step(
-                    Time(0),
-                    &mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?),
-                );
+                parser.feed(&mut Piece::new(bytes.get(..cut).ok_or(Error::Length)?));
                 assert!(parser.end().is_err());
             }
             let mut repeated = bytes.clone();
             repeated.extend(&bytes);
             let mut piece = Piece::new(repeated);
             let mut parser = MptcpOption::parser();
-            parser.step(Time(0), &mut piece);
+            parser.feed(&mut piece);
             assert!(piece.len() == bytes.len());
             let before = piece.start();
-            assert!(parser.step(Time(0), &mut piece).is_none());
+            assert!(!parser.feed(&mut piece));
             assert!(piece.start() == before);
             assert!(parser.next().is_some());
             parser.reset();
-            parser.step(Time(0), &mut piece);
+            parser.feed(&mut piece);
             assert!(piece.is_empty());
             assert!(parser.next().is_some());
         }

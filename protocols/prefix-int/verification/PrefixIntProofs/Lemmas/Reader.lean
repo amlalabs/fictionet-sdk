@@ -1,6 +1,6 @@
 module
 
-public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecMachineSMU8_step
+public import FictionetProtoPrefixInt.Groups.prefix_int_Integer_Insts_Fictionet_codecParseBytewise
 public import PrefixIntProofs.Effect.Constants
 public import PrefixIntProofs.Effect.Integer.Init
 public import PrefixIntProofs.Effect.Integer.Step
@@ -76,7 +76,7 @@ theorem full_eq' (s : prefix_int.Integer) :
   full_effect s
 
 theorem next_out (s : prefix_int.Integer) :
-    prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s =
+    prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s =
       ok (s.out, { s with out := none }) :=
   next_effect s
 
@@ -378,7 +378,7 @@ structure DecodeFromOutcome (N : PrefixSize) (mv : U64) (mo : Usize)
     (o : Option (core.result.Result (fictionet_codec.parse.Fed U64) prefix_int.Error))
     (s2 : prefix_int.Integer) (out : Outcome) : Prop where
   suffix : (feed fullF byteF s0 input).2 <:+ input
-  next : prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+  next : prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next
     (feed fullF byteF s0 input).1 = ok (o, s2)
   outcomeEq : outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out
   must : DecoderMust N (lim mv mo) (input.map oct) out
@@ -409,7 +409,7 @@ theorem decode_from_effect (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U6
 theorem decode_from (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
     (s0 : prefix_int.Integer) (hinv : Inv N p mv mo s0 []) (input : List U8) :
     (feed fullF byteF s0 input).2 <:+ input ∧
-      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next
           (feed fullF byteF s0 input).1 = ok (o, s2) ∧
         ∃ out, outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out ∧
           DecoderMust N (lim mv mo) (input.map oct) out := by
@@ -426,7 +426,7 @@ theorem decode_refines (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (
     (input : List U8) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
       (feed fullF byteF s0 input).2 <:+ input ∧
-      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next
+      ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next
           (feed fullF byteF s0 input).1 = ok (o, s2) ∧
         ∃ out, outcome o (input.length - (feed fullF byteF s0 input).2.length) = some out ∧
           DecoderMust N (lim mv mo) (input.map oct) out := by
@@ -439,44 +439,53 @@ theorem decode_any_cut (s0 : prefix_int.Integer) (pieces : List (List U8)) :
     feedPieces fullF byteF s0 pieces = feed fullF byteF s0 pieces.flatten :=
   feed_any_cut fullF byteF s0 pieces
 
-/-- Named witness from `pull_refines` on `Integer::step`. -/
-structure PullStepWitness {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
-    (valid : I → Prop) (s0 : prefix_int.Integer) (now : fictionet_core.Time) (i : I) where
-  tick : Option fictionet_core.Time
+/-- Named witness from `feed_refines` on `Integer`'s `feed`. -/
+structure FeedWitness {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8)
+    (valid : fictionet_core.piece.Piece B → Prop) (s0 : prefix_int.Integer)
+    (i : fictionet_core.piece.Piece B) where
+  did : Bool
   s1 : prefix_int.Integer
-  i1 : I
-  call : prefix_int.Integer.Insts.Fictionet_codecMachineSMU8.step src s0 now i = ok (tick, s1, i1)
+  i1 : fictionet_core.piece.Piece B
+  call : fictionet_codec.parse.Feed.Blanket.feed BI asRef s0 i = ok (did, s1, i1)
   validOut : valid i1
   feedEq : feed fullF byteF s0 (held i) = (s1, held i1)
 
-theorem pull_step_witness {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
-    (valid : I → Prop) (hI : Fifo src held valid) (s0 : prefix_int.Integer)
-    (now : fictionet_core.Time) (i : I) (hi : valid i) :
-    Nonempty (PullStepWitness src held valid s0 now i) := by
-  rcases pull_refines BI src fullF byteF held valid integer_lawful hI s0 now i hi with
-    ⟨tick, s1, i1, hpost⟩
-  exact ⟨{ tick := tick, s1 := s1, i1 := i1, call := hpost.1, validOut := hpost.2.1, feedEq := hpost.2.2 }⟩
+theorem feed_witness {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8)
+    (valid : fictionet_core.piece.Piece B → Prop) (hI : Fifo asRef held valid)
+    (s0 : prefix_int.Integer) (i : fictionet_core.piece.Piece B) (hi : valid i) :
+    Nonempty (FeedWitness asRef held valid s0 i) := by
+  rcases feed_refines BI asRef fullF byteF held valid integer_lawful hI s0 i hi with
+    ⟨did, s1, i1, hpost⟩
+  exact ⟨{ did := did
+           s1 := s1
+           i1 := i1
+           call := hpost.1
+           validOut := hpost.2.1
+           feedEq := hpost.2.2 }⟩
 
-/-- The same through the translated `step` (the codec's `pull`) over any
-source that holds its octets in order, whatever runs it exposes. -/
-theorem step_refines {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8)
-    (valid : I → Prop) (hI : Fifo src held valid) (N : PrefixSize) (p : U8)
-    (hp : p.val = N.n) (mv : U64) (mo : Usize) (now : fictionet_core.Time) (i : I)
-    (hi : valid i) :
+/-- The same through the translated `feed` over any piece that holds its
+octets in order, whatever buffer it cuts them from. -/
+theorem step_refines {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8)
+    (valid : fictionet_core.piece.Piece B → Prop) (hI : Fifo asRef held valid)
+    (N : PrefixSize) (p : U8) (hp : p.val = N.n) (mv : U64) (mo : Usize)
+    (i : fictionet_core.piece.Piece B) (hi : valid i) :
     ∃ s0, prefix_int.Integer.with_limits p mv mo = ok s0 ∧
-      ∃ tick s1 i1, prefix_int.Integer.Insts.Fictionet_codecMachineSMU8.step src s0 now i =
-          ok (tick, s1, i1) ∧ valid i1 ∧ held i1 <:+ held i ∧
-        ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecMachineSourceResultFedU64Error.next s1 =
+      ∃ did s1 i1, fictionet_codec.parse.Feed.Blanket.feed BI asRef s0 i =
+          ok (did, s1, i1) ∧ valid i1 ∧ held i1 <:+ held i ∧
+        ∃ o s2, prefix_int.Integer.Insts.Fictionet_codecParseParseU64Error.next s1 =
             ok (o, s2) ∧
           ∃ out, outcome o ((held i).length - (held i1).length) = some out ∧
             DecoderMust N (lim mv mo) ((held i).map oct) out := by
   obtain ⟨s0, h0, hinv⟩ := with_limits_spec N p hp mv mo
-  obtain ⟨pw⟩ := pull_step_witness src held valid hI s0 now i hi
+  obtain ⟨pw⟩ := feed_witness asRef held valid hI s0 i hi
   obtain ⟨hsuf, rest⟩ := decode_from N p hp mv mo s0 hinv (held i)
   rw [pw.feedEq] at hsuf rest
   exists s0
   refine ⟨h0, ?_⟩
-  exists pw.tick, pw.s1, pw.i1
+  exists pw.did, pw.s1, pw.i1
   exact ⟨pw.call, pw.validOut, hsuf, rest⟩
 
 end PrefixIntRefines

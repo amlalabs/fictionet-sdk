@@ -15,7 +15,6 @@ it, with the network's own memory, to `Network::new`.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetLookupBuild NetModel
-open fictionet_codec.machine
 
 namespace NetCreate
 

@@ -41,7 +41,6 @@
 extern crate alloc;
 
 use crate::heap::{Before, Ranked};
-use fictionet_codec::Source;
 use fictionet_core::{Prefix, Time};
 
 mod header;
@@ -417,7 +416,7 @@ impl<M: Memory> Network<M> {
     /// Returns whether the port has a link, and the next time the network
     /// wants a step. What the network does not take stays in `inputs`: all
     /// of it at a port with no link, and everything once `taken` is full.
-    pub fn step<I: Source<M::Packet>, F: FnMut(Dropped<M::Packet>)>(
+    pub fn step<I: Iterator<Item = M::Packet>, F: FnMut(Dropped<M::Packet>)>(
         &mut self,
         now: Time,
         inputs: &mut I,
@@ -433,9 +432,16 @@ impl<M: Memory> Network<M> {
         (attached, self.wake())
     }
 
+    /// The earliest due packet for the current port, first taken among
+    /// equals.
+    pub fn delivery(&mut self) -> Option<Delivery<M::Packet>> {
+        let port = self.at;
+        self.deliver(port)
+    }
+
     /// Takes the packets in `inputs` from the current port, while `taken`
     /// can count them.
-    fn take<I: Source<M::Packet>, F: FnMut(Dropped<M::Packet>)>(
+    fn take<I: Iterator<Item = M::Packet>, F: FnMut(Dropped<M::Packet>)>(
         &mut self,
         inputs: &mut I,
         notes: &mut F,
@@ -471,14 +477,6 @@ impl<M: Memory> Network<M> {
                 );
             }
         }
-    }
-}
-
-/// The earliest due packet for the current port.
-impl<M: Memory> Source<Delivery<M::Packet>> for Network<M> {
-    fn next(&mut self) -> Option<Delivery<M::Packet>> {
-        let port = self.at;
-        self.deliver(port)
     }
 }
 

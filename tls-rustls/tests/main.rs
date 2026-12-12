@@ -7,7 +7,6 @@ use std::io::{self, Cursor, Read, Write};
 use std::sync::Arc;
 
 use fictionet_codec::parse::Span;
-use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
 use fictionet_core::Time;
 use fictionet_crypto::{EcdsaP256Sha256, Random, Sign};
 use fictionet_engine_http1::{
@@ -240,90 +239,65 @@ const fn default_config() -> Config {
     }
 }
 
-struct One<T>(Option<T>);
-
-impl<T> One<T> {
-    const fn new(item: T) -> Self {
-        Self(Some(item))
-    }
-
-    const fn is_empty(&self) -> bool {
-        self.0.is_none()
-    }
-}
-
-impl<T> Source<T> for One<T> {
-    fn next(&mut self) -> Option<T> {
-        self.0.take()
-    }
-
-    fn front(&self) -> Option<&T> {
-        self.0.as_ref()
-    }
-
-    fn discard(&mut self) {
-        self.0 = None;
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        (&[], &[])
-    }
-}
-
-const NOW: Time = Time(1);
-
 fn send_upper(
     tls: &mut TlsServer<Vec<u8>, VecMake>,
     cmd: Command<Vec<u8>>,
 ) -> Result<(), Command<Vec<u8>>> {
-    let mut src = One::new(Down(cmd));
-    let _ = SM::<Down<Command<Vec<u8>>>>::step(tls, NOW, &mut src);
-    match src.0 {
-        None => Ok(()),
-        Some(Down(cmd)) => Err(cmd),
-    }
+    tls.take_command(cmd)
 }
 
 fn send_control(tls: &mut TlsServer<Vec<u8>, VecMake>, control: Control) {
-    let mut src = One::new(Down(control));
-    let _ = SM::<Down<Control>>::step(tls, NOW, &mut src);
-    assert!(src.is_empty(), "Control must always be accepted");
+    tls.take_control(control);
 }
 
 fn recv_upper(tls: &mut TlsServer<Vec<u8>, VecMake>) -> Option<Event<Vec<u8>>> {
-    if !Holds::<Up<Event<Vec<u8>>>>::holds(tls) {
+    if !tls.holds_event() {
         return None;
     }
-    Source::<Up<Event<Vec<u8>>>>::next(tls).map(|Up(ev)| ev)
+    tls.give_event()
 }
 
 fn send_lower(
     tls: &mut TlsServer<Vec<u8>, VecMake>,
     event: Event<Vec<u8>>,
 ) -> Result<(), Event<Vec<u8>>> {
-    let mut src = One::new(Up(event));
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(tls, NOW, &mut src);
-    match src.0 {
-        None => Ok(()),
-        Some(Up(ev)) => Err(ev),
-    }
+    tls.take_event(event)
 }
 
 fn recv_lower(tls: &mut TlsServer<Vec<u8>, VecMake>) -> Option<Command<Vec<u8>>> {
-    if !Holds::<Down<Command<Vec<u8>>>>::holds(tls) {
+    if !tls.holds_command() {
         return None;
     }
-    Source::<Down<Command<Vec<u8>>>>::next(tls).map(|Down(cmd)| cmd)
+    tls.give_command()
 }
 
 fn pump_lower_stream<const N: usize>(
     tls: &mut TlsServer<Vec<u8>, VecMake>,
     stream: &mut SocketStream<Vec<u8>, N>,
-    now: Time,
 ) {
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(tls, now, stream);
-    let _ = SM::<Down<Command<Vec<u8>>>>::step(stream, now, tls);
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(tls, now, stream);
+    stream_up(tls, stream);
+    let mut left = N;
+    while left > 0 && stream.command_room() {
+        let Some(command) = tls.give_command() else {
+            break;
+        };
+        assert!(stream.take(command).is_ok(), "the stream refused a command");
+        left -= 1;
+    }
+    stream_up(tls, stream);
+}
+
+/// The stream's events into the server while it has room for any.
+fn stream_up<const N: usize>(
+    tls: &mut TlsServer<Vec<u8>, VecMake>,
+    stream: &mut SocketStream<Vec<u8>, N>,
+) {
+    while tls.event_room() {
+        let Some(event) = stream.give() else {
+            break;
+        };
+        assert!(tls.take_event(event).is_ok(), "room for any event");
+    }
 }
 
 fn pump_direct(
@@ -335,7 +309,7 @@ fn pump_direct(
     for _ in 0..64 {
         let mut moved = false;
 
-        while client.wants_write() && Room::<Up<Event<Vec<u8>>>>::room(tls) {
+        while client.wants_write() && tls.event_room() {
             let mut buf = Vec::new();
             let n = client.write_tls(&mut buf).expect("client write_tls");
             if n == 0 {
@@ -503,7 +477,7 @@ fn close_sends_close_notify_and_close_down_then_passes_write_finished_and_closed
     assert!(matches!(recv_upper(&mut tls), Some(Event::WriteFinished)));
     assert!(matches!(recv_upper(&mut tls), Some(Event::Closed)));
     assert!(recv_upper(&mut tls).is_none());
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 }
 
 #[test]
@@ -519,7 +493,7 @@ fn abort_sends_abort_down_immediately_without_close_notify() {
     assert!(send_lower(&mut tls, Event::Closed).is_ok());
     assert!(matches!(recv_upper(&mut tls), Some(Event::Closed)));
     assert!(recv_upper(&mut tls).is_none());
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 }
 
 #[test]
@@ -749,7 +723,7 @@ fn plaintext_backpressure_preserves_data_and_normal_end_order() {
     );
     // Plaintext queue is at capacity before EOF arrives; Room<Up<Event>> must be false
     // and further Data from below is refused without losing bytes.
-    assert!(!Room::<Up<Event<Vec<u8>>>>::room(&tls));
+    assert!(!tls.event_room());
     let Err(Event::Data { span: returned }) = send_lower(
         &mut tls,
         Event::Data {
@@ -831,7 +805,7 @@ fn record_backpressure_refuses_write_without_losing_span_while_accepting_control
         )
         .is_ok()
     );
-    assert!(!Room::<Down<Command<Vec<u8>>>>::room(&tls));
+    assert!(!tls.command_room());
 
     // A refused Write returns its exact span untouched.
     let Err(Command::Write { span: returned }) = send_upper(
@@ -845,7 +819,6 @@ fn record_backpressure_refuses_write_without_losing_span_while_accepting_control
     assert_eq!(returned.bytes(), b"kept");
 
     // Control is still accepted even when data room is full.
-    assert!(Room::<Down<Control>>::room(&tls));
     send_control(&mut tls, Control::FinishWrite);
 
     let (controls, client_got) = pump_direct(&mut tls, &mut client);
@@ -1049,11 +1022,15 @@ fn step_http_over_tls(
     now: Time,
     responses_sent: &mut usize,
 ) {
-    let _ = SM::<Down<Command<Vec<u8>>>>::step(tls, now, engine);
-    if Room::<Up<Event<Vec<u8>>>>::room(engine) && Holds::<Up<Event<Vec<u8>>>>::holds(tls) {
-        let _ = SM::<Up<Event<Vec<u8>>>>::step(engine, now, tls);
+    engine_down(engine, tls);
+    while engine.room_below() {
+        let Some(event) = tls.give_event() else {
+            break;
+        };
+        engine.take_event(now, event);
     }
-    while let Some(Up(ev)) = Source::<Up<HttpEvent<Vec<u8>>>>::next(engine) {
+    let _ = engine.step(now);
+    while let Some(ev) = engine.event() {
         if let HttpEvent::EndMessage { number, .. } = ev {
             *responses_sent += 1;
             let body: &[u8] = if *responses_sent == 1 {
@@ -1064,8 +1041,8 @@ fn step_http_over_tls(
             let (mut head, reason) = TestHead::new(b"OK");
             head.push_field(b"Content-Length", body.len().to_string().as_bytes());
             let cmds = [
-                Down(HttpCommand::Process(number)),
-                Down(HttpCommand::Response {
+                HttpCommand::Process(number),
+                HttpCommand::Response {
                     head,
                     context: ResponseContext {
                         get_length: None,
@@ -1078,16 +1055,31 @@ fn step_http_over_tls(
                     room: vec![0u8; 512],
                     kind: BodyKind::Length(body.len() as u64),
                     drain: false,
-                }),
-                Down(HttpCommand::Content(Octets::new(body.to_vec()))),
-                Down(HttpCommand::Finish),
-                Down(HttpCommand::Processed(number)),
+                },
+                HttpCommand::Content(Octets::new(body.to_vec())),
+                HttpCommand::Finish,
+                HttpCommand::Processed(number),
             ];
-            let mut iter = fictionet_codec::FromIter(cmds.into_iter());
-            let _ = SM::<Down<HttpCommand<Vec<u8>, TestHead>>>::step(engine, now, &mut iter);
+            for command in cmds {
+                if !engine.room_above() {
+                    break;
+                }
+                engine.take_command(now, command);
+            }
+            let _ = engine.step(now);
         }
     }
-    let _ = SM::<Down<Command<Vec<u8>>>>::step(tls, now, engine);
+    engine_down(engine, tls);
+}
+
+/// The engine's stream commands into the server while it has room.
+fn engine_down(engine: &mut TestHttp1, tls: &mut TlsServer<Vec<u8>, VecMake>) {
+    while tls.command_room() {
+        let Some(command) = engine.stream_command() else {
+            break;
+        };
+        assert!(tls.take_command(command).is_ok(), "room for any command");
+    }
 }
 
 #[test]
@@ -1112,7 +1104,7 @@ fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_request
         pump_client_socket(&mut client, &mut sock, &mut client_responses);
 
         let _ = stream.drive(&mut sock, &mut make);
-        pump_lower_stream(&mut tls, &mut stream, now);
+        pump_lower_stream(&mut tls, &mut stream);
         let _ = stream.drive(&mut sock, &mut make);
 
         if http.is_none()
@@ -1127,7 +1119,7 @@ fn http1_server_runs_unchanged_over_tls_server_and_socket_stream_for_two_request
             step_http_over_tls(engine, &mut tls, now, &mut responses_sent);
         }
 
-        pump_lower_stream(&mut tls, &mut stream, now);
+        pump_lower_stream(&mut tls, &mut stream);
         let _ = stream.drive(&mut sock, &mut make);
 
         let text = String::from_utf8_lossy(&client_responses);
@@ -1235,9 +1227,8 @@ fn no_busy_wake_after_bytes_following_close_notify() {
     assert!(send_lower(&mut tls, Event::Ended(ReceiveEnd::Normal)).is_ok());
     while recv_upper(&mut tls).is_some() {}
     while recv_lower(&mut tls).is_some() {}
-    assert_eq!(
-        Wake::wake(&tls),
-        None,
+    assert!(
+        !tls.has_work(),
         "wake stays due with nothing that can progress"
     );
 }
@@ -1284,7 +1275,7 @@ fn empty_lower_data_span_is_ignored_without_eof_or_busy_wake() {
         )
         .is_ok()
     );
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
     assert!(recv_upper(&mut tls).is_none());
 
     let _ = pump_direct(&mut tls, &mut client);
@@ -1299,7 +1290,7 @@ fn empty_lower_data_span_is_ignored_without_eof_or_busy_wake() {
         )
         .is_ok()
     );
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
     assert!(recv_upper(&mut tls).is_none());
 
     client.writer().write_all(b"still-alive").expect("write");
@@ -1309,7 +1300,7 @@ fn empty_lower_data_span_is_ignored_without_eof_or_busy_wake() {
         got.extend_from_slice(span.bytes());
     }
     assert_eq!(got, b"still-alive");
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 }
 
 fn drain_client_wire(client: &mut ClientConnection) -> Vec<u8> {
@@ -1442,9 +1433,8 @@ fn no_busy_wake_on_writes_before_handshake() {
         }
     }
     let _ = drain_server_wire(&mut tls);
-    assert_eq!(
-        Wake::wake(&tls),
-        None,
+    assert!(
+        !tls.has_work(),
         "wake due with nothing that can move (accepted {accepted} writes of 4096)"
     );
 }
@@ -1465,7 +1455,7 @@ fn pre_handshake_buffered_writes_deliver_after_handshake() {
         }
     }
     assert!(accepted > 0);
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 
     let mut received = Vec::new();
     for _ in 0..200 {
@@ -1506,7 +1496,7 @@ fn pre_handshake_buffered_writes_deliver_after_handshake() {
         }
     }
     assert_eq!(received.len(), accepted * 4096);
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 }
 
 #[derive(Clone)]
@@ -1533,7 +1523,7 @@ fn step_controlled_handshake(
     client: &mut ClientConnection,
 ) {
     for _ in 0..32 {
-        while let Some(Down(cmd)) = Source::<Down<Command<Vec<u8>>>>::next(tls) {
+        while let Some(cmd) = tls.give_command() {
             if let Command::Write { span } = cmd {
                 let mut cur = Cursor::new(span.bytes());
                 let _ = client.read_tls(&mut cur).expect("read");
@@ -1544,10 +1534,9 @@ fn step_controlled_handshake(
         if wire.is_empty() {
             break;
         }
-        let mut s = One::new(Up(Event::Data {
+        let _ = tls.take_event(Event::Data {
             span: Octets::new(wire),
-        }));
-        let _ = SM::<Up<Event<Vec<u8>>>>::step(tls, Time(2), &mut s);
+        });
     }
 }
 
@@ -1573,19 +1562,19 @@ fn allocator_none_stalls_without_busy_wake_and_recovers() {
 
     // Outbound stall: ClientHello triggers server flight, but allocator returns None.
     let hello = drain_client_wire(&mut client);
-    let mut one = One::new(Up(Event::Data {
-        span: Octets::new(hello),
-    }));
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(0), &mut one);
-    assert!(one.is_empty());
-    assert!(!Holds::<Down<Command<Vec<u8>>>>::holds(&tls));
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(
+        tls.take_event(Event::Data {
+            span: Octets::new(hello),
+        })
+        .is_ok()
+    );
+    assert!(!tls.holds_command());
+    assert!(!tls.has_work());
 
     // Restore allocator and recover server flight.
     mode.store(ALLOC_NORMAL, Ordering::SeqCst);
-    let mut empty = One::<Up<Event<Vec<u8>>>>(None);
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(1), &mut empty);
-    assert!(Holds::<Down<Command<Vec<u8>>>>::holds(&tls));
+    tls.pump();
+    assert!(tls.holds_command());
     step_controlled_handshake(&mut tls, &mut client);
     assert!(tls.session().is_some());
 
@@ -1596,23 +1585,21 @@ fn allocator_none_stalls_without_busy_wake_and_recovers() {
         .expect("write");
     let app_wire = drain_client_wire(&mut client);
     mode.store(ALLOC_NONE, Ordering::SeqCst);
-    let mut s = One::new(Up(Event::Data {
+    let _ = tls.take_event(Event::Data {
         span: Octets::new(app_wire),
-    }));
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(3), &mut s);
-    assert!(!Holds::<Up<Event<Vec<u8>>>>::holds(&tls));
-    assert_eq!(Wake::wake(&tls), None);
+    });
+    assert!(!tls.holds_event());
+    assert!(!tls.has_work());
 
     // Restore allocator and recover the plaintext cleanly.
     mode.store(ALLOC_NORMAL, Ordering::SeqCst);
-    let mut empty = One::<Up<Event<Vec<u8>>>>(None);
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(4), &mut empty);
+    tls.pump();
     let mut got = Vec::new();
-    while let Some(Up(Event::Data { span })) = Source::<Up<Event<Vec<u8>>>>::next(&mut tls) {
+    while let Some(Event::Data { span }) = tls.give_event() {
         got.extend_from_slice(span.bytes());
     }
     assert_eq!(got, b"hello-after-stall");
-    assert_eq!(Wake::wake(&tls), None);
+    assert!(!tls.has_work());
 }
 
 #[test]
@@ -1636,24 +1623,19 @@ fn allocator_overlong_buffer_does_not_busy_wake() {
     .expect("client");
 
     let hello = drain_client_wire(&mut client);
-    let mut one = One::new(Up(Event::Data {
+    let _ = tls.take_event(Event::Data {
         span: Octets::new(hello),
-    }));
-    let _ = SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(0), &mut one);
-    assert!(!Holds::<Down<Command<Vec<u8>>>>::holds(&tls));
-    assert_eq!(
-        Wake::wake(&tls),
-        None,
+    });
+    assert!(!tls.holds_command());
+    assert!(
+        !tls.has_work(),
         "must not busy-wake when allocator returns over-long buffer"
     );
 
     // Stepping with an empty source while allocator still returns over-long buffers stays quiet.
-    let mut empty = One::<Up<Event<Vec<u8>>>>(None);
-    assert_eq!(
-        SM::<Up<Event<Vec<u8>>>>::step(&mut tls, Time(1), &mut empty),
-        None
-    );
-    assert_eq!(Wake::wake(&tls), None);
+    tls.pump();
+    assert!(!tls.has_work());
+    assert!(!tls.has_work());
     let _ = mode.load(Ordering::SeqCst);
 }
 

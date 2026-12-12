@@ -1525,9 +1525,7 @@ private def pieceValidOn (options : Slice U8) (p : fictionet_core.piece.Piece (S
   CodecMeaning.pieceValid id p ∧ p.bytes = options ∧ p.end = Slice.len options
 
 private theorem piece_fifo_on (options : Slice U8) :
-    CodecInputProofs.Fifo
-      (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-        parse.Borrowed.Insts.CoreConvertAsRefSliceU8)
+    CodecInputProofs.Fifo parse.Borrowed.Insts.CoreConvertAsRefSliceU8
       (CodecMeaning.pieceHeld id) (pieceValidOn options) where
   next_eq := by
     intro p ⟨⟨h1, h2⟩, hb, he⟩
@@ -1546,7 +1544,6 @@ private theorem piece_fifo_on (options : Slice U8) :
             have h2' : p.end.val ≤ p.bytes.val.length := h2
             omega
           simp only [
-            fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
             fictionet_core.piece.Piece.take_byte,
             fictionet_core.piece.Piece.is_empty, hne, decide_false, Bool.false_eq_true,
             ↓reduceIte, bind_ok, CodecMeaning.borrowed_as_ref, core.slice.Slice.get,
@@ -1559,8 +1556,7 @@ private theorem piece_fifo_on (options : Slice U8) :
       rw [hh]
       refine ⟨p, ?_, ⟨⟨h1, h2⟩, hb, he⟩, hh⟩
       have hge : p.start ≥ p.end := (UScalar.le_equiv _ _).mpr (by omega)
-      simp [fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.next,
-        fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hge]
+      simp [fictionet_core.piece.Piece.take_byte, fictionet_core.piece.Piece.is_empty, hge]
   ready_eq := by
     intro p ⟨hp, _, _⟩
     obtain ⟨r, hr, hrv⟩ := CodecMeaning.piece_ready id
@@ -1570,7 +1566,7 @@ private theorem piece_fifo_on (options : Slice U8) :
     intro p ⟨⟨h1, h2⟩, hb, he⟩ r hr n hn
     obtain ⟨r', hr', hrv⟩ := CodecMeaning.piece_ready id
       parse.Borrowed.Insts.CoreConvertAsRefSliceU8 CodecMeaning.borrowed_as_ref p ⟨h1, h2⟩
-    have hr2 : fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.ready
+    have hr2 : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref
         parse.Borrowed.Insts.CoreConvertAsRefSliceU8 p = ok r := hr
     rw [hr2] at hr'
     have hrr : r = r' := by simpa using hr'
@@ -1584,8 +1580,7 @@ private theorem piece_fifo_on (options : Slice U8) :
       rw [← hst, Library.usize_sat_add_val, core.cmp.impls.OrdUsize.min_val, CodecMeaning.usize_sat_sub_val]
       omega
     refine ⟨{ p with start := st }, ?_, ⟨⟨by simp only; omega, h2⟩, hb, he⟩, ?_⟩
-    · simp [fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8.skip,
-        fictionet_core.piece.Piece.skip, fictionet_core.piece.Piece.len, lift, hst]
+    · simp [fictionet_core.piece.Piece.skip, fictionet_core.piece.Piece.len, lift, hst]
     · simp only [CodecMeaning.pieceHeld]; rw [hsum, CodecMeaning.slice_drop]
 
 /-- `view.read_loop` from `BetweenSend` checks `sendOpts` and accumulates the exact option octets
@@ -1612,13 +1607,12 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
       simp [CodecMeaning.pieceHeld, piece, List.slice, List.take_of_length_le]
     have hsstate : SendState s := ⟨hb.receiver, hb.header_done, hb.ended⟩
     have hfifo := piece_fifo_on options
-    obtain ⟨tick, s1, p1, hpull, ⟨hv1, hp1_bytes, hp1_end⟩, hfeed⟩ :=
-      CodecInputProofs.pull_refines_on _ _ _ _ _ _ SendState send_lawful hfifo s hsstate 0#u64 piece hvalid
+    obtain ⟨did, s1, p1, hpull, ⟨hv1, hp1_bytes, hp1_end⟩, hfeed⟩ :=
+      CodecInputProofs.feed_refines_on _ _ _ _ _ _ SendState send_lawful hfifo s hsstate piece hvalid
     rw [hheld] at hfeed
-    have hstep_eq : ndp.Message.Insts.Fictionet_codecMachineSMU8.step rawInst
-        (fictionet_core.piece.Piece.Insts.Fictionet_codecMachineSourceU8
-          parse.Borrowed.Insts.CoreConvertAsRefSliceU8) s 0#u64
-        { bytes := options, start := pos, «end» := Slice.len options } = ok (tick, s1, p1) := hpull
+    have hstep_eq : parse.Feed.Blanket.feed parseInst.BytewiseInst
+        parse.Borrowed.Insts.CoreConvertAsRefSliceU8 s
+        { bytes := options, start := pos, «end» := Slice.len options } = ok (did, s1, p1) := hpull
     -- Helper to close when `s1.out = some (.Err e)`
     have err_out : ∀ e, s1.out = some (.Err e) →
         sendOpts H env.source (options.val.drop pos.val) = none →
@@ -1634,9 +1628,9 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hstep_eq, bind_ok]
       simp only [uncurry_apply_pair]
-      have hnext : ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next rawInst s1 =
+      have hnext : ndp.Message.Insts.Fictionet_codecParseParseEventError.next rawInst s1 =
           ok (some (.Err e), { s1 with out := none }) := by
-        simp [ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+        simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
           core.option.Option.take, he]
       rw [hnext, bind_ok]
       simp only [uncurry_apply_pair, fictionet_core.piece.Piece.impl.start, lift, bind_ok]
@@ -1667,9 +1661,9 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hstep_eq, bind_ok]
       simp only [uncurry_apply_pair]
-      have hnext : ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next rawInst s1 = ok (none, s1) := by
+      have hnext : ndp.Message.Insts.Fictionet_codecParseParseEventError.next rawInst s1 = ok (none, s1) := by
         have hno : { s1 with out := none, ended := false } = s1 := by cases s1; simp_all
-        simp [ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+        simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
           core.option.Option.take, ho, he]
         exact hno
       rw [hnext, bind_ok]
@@ -1706,10 +1700,10 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
       simp only [Bool.false_eq_true, ↓reduceIte]
       rw [hstep_eq, bind_ok]
       simp only [uncurry_apply_pair]
-      have hnext1 : ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next rawInst s = ok (none, s) := by
+      have hnext1 : ndp.Message.Insts.Fictionet_codecParseParseEventError.next rawInst s = ok (none, s) := by
         have hno : { s with out := none, ended := false } = s := by
           have ho' := hb.out; have he' := hb.ended; cases s; simp_all
-        simp [ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+        simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
           core.option.Option.take, hb.out, hb.ended]
         exact hno
       rw [hnext1, bind_ok]
@@ -1719,10 +1713,10 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
           ok (.Ok (), { s with done := true, ended := true }) := by
         simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.end,
           hb.done, hb.header_done, hb.have0, hb.sending]
-      have hnext2 : ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next rawInst
+      have hnext2 : ndp.Message.Insts.Fictionet_codecParseParseEventError.next rawInst
           { s with done := true, ended := true } =
           ok (some (.Ok (.Last .End)), { s with done := true, ended := false }) := by
-        simp [ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+        simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
           core.option.Option.take, hb.out]
       have hshow : ndp.Message.Insts.Fictionet_codecParseParseEventError.show rawInst ignoreInst
           { s with done := true, ended := false } .End
@@ -2140,9 +2134,9 @@ theorem view_read_loop_sending (env : ndp.Envelope) (H : ndp.Header) (hdrBytes :
                   simp only [Bool.false_eq_true, ↓reduceIte]
                   rw [hstep_eq, bind_ok]
                   simp only [uncurry_apply_pair]
-                  have hnext : ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next rawInst s_opt =
+                  have hnext : ndp.Message.Insts.Fictionet_codecParseParseEventError.next rawInst s_opt =
                       ok (some (.Ok (.More (.Option found))), s_next) := by
-                    simp [ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+                    simp [ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
                       core.option.Option.take, s_opt, s_next]
                   have hshow : ndp.Message.Insts.Fictionet_codecParseParseEventError.show rawInst ignoreInst s_next
                       (.Option found)

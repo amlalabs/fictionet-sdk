@@ -1,5 +1,8 @@
 module
 public import Http1Engine.Lemmas.OverPipe.Room
+public import Http1Engine.Effect.Http1.SettleLoop
+public import Http1Engine.Effect.Http1.DirectedStep
+public import StreamsProofs.Top.Over
 @[expose] public section
 
 /-! # The engine's own steps, run by run
@@ -9,13 +12,8 @@ of `RunStep` (`Http1EngineLengthBodyRun.lean`) read on a list of steps.
 `upOf` is the octets of every `Data` event an engine took from below, in
 order; `wsOf` the octets of every `Write` it gave down, write by write.
 
-What each call an engine is made is, as a run of its own steps:
-* `acts_run`: the events and commands `Over::poll` moved (`Streams.Over.Acts`):
-  each event fed is one step from below with that event taken once
-  (`one_step`), each command given one `next` of `Source<Down<Command>>`;
-* `above_run`: a step from above (`entry_above`), which takes no event and
-  gives nothing down;
-* `pull_run`: one event pulled up. -/
+A received event, application command, engine step, stream command and
+application event each have a run of the corresponding engine operations. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 
@@ -51,8 +49,8 @@ def RS (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slice 
   | 2 => rules.Http1.advance aR aM cB hH kK cC s = ok (x.did, s')
   | 3 => rules.Http1.takes_command aR aM cB hH kK cC s = ok true ∧
          rules.Http1.command aR aM cB hH kK cC s x.cmd = ok s'
-  | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok (x.up, s')
-  | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC s = ok (x.down, s')
+  | 4 => Http1.event aR aM cB hH kK cC s = ok (x.up, s')
+  | _ => Http1.stream_command aR aM cB hH kK cC s = ok (x.down, s')
 
 /-- The octets of a `Data` event. -/
 def dataOct (aR : core.convert.AsRef B (Slice U8)) (ev : fictionet_interface_byte_stream.Event B) :
@@ -205,11 +203,11 @@ structure FedRunPost
 /-- A step from below with one event that it took: a run in which that
 event is taken once and nothing is given down. -/
 theorem fed_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
-    (ev : fictionet_interface_byte_stream.Event B) (x : Option fictionet_core.Time)
-    (h : Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC (Streams.Over.one B) u
-      now (some ev : One B) = ok (x, u₁, (none : One B))) :
+    (ev : fictionet_interface_byte_stream.Event B)
+    (room : rules.Http1.room_below aR aM cB hH kK cC u = ok true)
+    (taken : Http1.take_event aR aM cB hH kK cC u now ev = ok u₁) :
     ∃ l, FedRunPost aR aM cB hH kK cC u u₁ ev l := by
-  obtain ⟨d, hp⟩ := one_step aR aM cB hH kK cC u u₁ now ev x h
+  obtain ⟨d, hp⟩ := one_step aR aM cB hH kK cC u u₁ now ev room taken
   let pay : Nat → Pay B H := fun i =>
     { now := d.tm i, ev := d.evs i, cmd := .Close, did := d.did i, up := none, down := none }
   have hk : ∀ i < d.len, d.kind i ≤ 2 := by
@@ -257,155 +255,210 @@ theorem fed_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fic
     show d.kind i ≠ 5
     omega
 
+/-- A caller feeds the optional event once. When no event is returned
+the engine state is unchanged. -/
+def Feed (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (t : fictionet_core.Time) (ev : Option (fictionet_interface_byte_stream.Event B)) : Prop :=
+  match ev with
+  | none => u' = u
+  | some x => rules.Http1.room_below aR aM cB hH kK cC u = ok true ∧
+      Http1.take_event aR aM cB hH kK cC u t x = ok u'
+
+private theorem dataOf_one (ev : fictionet_interface_byte_stream.Event B) {os : List U8}
+    (data : Streams.Over.DataOf aR [.fed ev] os) :
+    dataOct aR ev = os ∧ ∀ sp, ev = .Data sp →
+      ∃ s, fictionet_core.byte_stream.octets.Octets.bytes aR sp = ok s := by
+  cases data with
+  | data reads tail =>
+    cases tail
+    obtain ⟨bytes, hbytes, rfl⟩ := reads
+    refine ⟨by simp [dataOct, hbytes], fun sp h => ?_⟩
+    cases h
+    exact ⟨bytes, hbytes⟩
+  | other noData tail =>
+    cases tail
+    refine ⟨?_, fun sp h => False.elim (noData sp (congrArg Streams.Over.Act.fed h))⟩
+    cases ev with
+    | Data sp => exact False.elim (noData sp rfl)
+    | _ => rfl
+
+structure FeedRunPost (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE)) (os : List U8) : Prop where
+  run : Run (RS aR aM cB hH kK cC) u l u'
+  observed : upOf aR l = os
+  reads : DataReads aR l
+  noWrites : wsOf aR l = []
+  writeReads : WriteReads aR l
+
+/-- The engine takes exactly the octets observed by the stream adapter
+    and gives no command down during this call. -/
+theorem feed_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
+    {t : fictionet_core.Time} {ev : Option (fictionet_interface_byte_stream.Event B)}
+    {os : List U8} (feed : Feed aR aM cB hH kK cC u u' t ev)
+    (data : Streams.Over.DataOf aR (ev.toList.map .fed) os) :
+    ∃ l, FeedRunPost aR aM cB hH kK cC u u' l os := by
+  cases ev with
+  | none =>
+    have state : u' = u := feed
+    subst u'
+    cases data
+    exact ⟨[], {
+      run := .nil _
+      observed := rfl
+      reads := by simp [DataReads]
+      noWrites := rfl
+      writeReads := by simp [WriteReads]
+    }⟩
+  | some ev =>
+    obtain ⟨room, taken⟩ := (show _ ∧ _ from feed)
+    obtain ⟨l, h⟩ := fed_run aR aM cB hH kK cC u u' t ev room taken
+    obtain ⟨observed, read⟩ := dataOf_one aR ev data
+    refine ⟨l, {
+      run := h.run
+      observed := h.up.trans observed
+      reads := ?_
+      noWrites := h.ws
+      writeReads := ?_
+    }⟩
+    · intro y hy kind sp hev
+      exact read sp ((h.ev_eq y hy kind).symm.trans hev)
+    · intro y hy kind
+      exact False.elim (h.no_down y hy kind)
+
 /-- One command given down, or none. -/
 theorem gave_run (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (d : Option (fictionet_interface_byte_stream.Command B))
-    (h : Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC u = ok (d, u₁)) :
+    (h : Http1.stream_command aR aM cB hH kK cC u = ok (d, u₁)) :
     Run (RS aR aM cB hH kK cC) u
       [(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := d }, u₁)] u₁ :=
   .cons h (.nil _)
 
-/-- A step from above: the engine's own steps, taking no event and giving
-nothing down. -/
-theorem above_run {J : Type}
-    (inst : fictionet_codec.machine.Source J (fictionet_codec.machine.Down (Command B H)))
-    (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (src src' : J)
-    (w : Option fictionet_core.Time)
-    (h : Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst s t src
-      = ok (w, s', src')) :
-    ∃ l, Run (RS aR aM cB hH kK cC) s l s' ∧ (∀ y ∈ l, y.1 ≠ 1 ∧ y.1 ≠ 5) := by
-  obtain ⟨d, hp⟩ := entry_above_post aR aM cB hH kK cC s s' t J inst src src' w h
-  let pay : Nat → Pay B H := fun i =>
-    { now := d.now i, ev := .Closed, cmd := d.cmd i, did := d.did i, up := none, down := none }
-  have hk : ∀ i < d.len, d.kind i = 0 ∨ d.kind i = 2 ∨ d.kind i = 3 := by
-    intro i hi
-    have := hp.steps i hi
-    match hki : d.kind i, this with
-    | 0, _ => omega
-    | 1, h' => exact h'.elim
-    | 2, _ => omega
-    | 3, _ => omega
-    | k + 4, h' => exact h'.elim
-  have hrs : ∀ i < d.len, RS aR aM cB hH kK cC (d.st i) (d.kind i) (pay i) (d.st (i + 1)) := by
-    intro i hi
-    have := hp.steps i hi
-    match hki : d.kind i, this with
-    | 0, h' => exact h'
-    | 1, h' => exact h'.elim
-    | 2, h' => exact h'
-    | 3, h' => exact h'
-    | k + 4, h' => exact h'.elim
-  have hr := run_of_fn d.len d.st d.kind pay hrs
-  rw [hp.st0, hp.stL] at hr
-  refine ⟨_, hr, fun y hy => ?_⟩
-  simp only [List.mem_map, List.mem_range] at hy
-  obtain ⟨i, hi, rfl⟩ := hy
-  have := hk i hi
-  show d.kind i ≠ 1 ∧ d.kind i ≠ 5
-  omega
+/-- The engine advances its clock before taking one admitted command. -/
+theorem above_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (t : fictionet_core.Time) (cmd : Command B H)
+    (room : ∀ u, rules.Http1.time aR aM cB hH kK cC s t = ok u →
+      rules.Http1.takes_command aR aM cB hH kK cC u = ok true)
+    (h : Http1.take_command aR aM cB hH kK cC s t cmd = ok s') :
+    ∃ l, Run (RS aR aM cB hH kK cC) s l s' ∧ ∀ y ∈ l, y.1 ≠ 1 ∧ y.1 ≠ 5 := by
+  rw [take_command_eq] at h
+  obtain ⟨u, time, command⟩ := Streams.Over.bind_ok_inv h
+  let x : Pay B H := { now := t, ev := .Closed, cmd, did := false, up := none, down := none }
+  refine ⟨[(0, x, u), (3, x, s')], .cons time (.cons ⟨room u time, command⟩ (.nil _)), ?_⟩
+  simp
 
-/-- The events and commands one poll moved, as a run of the engine's own
-steps: what it took from below is the octets of the `Data` events fed, what
-it gave down the octets of the `Write`s given, all of them read. -/
-theorem acts_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
+/-- An engine step advances its clock and runs its enabled internal steps. -/
+theorem step_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (t : fictionet_core.Time) (did : Bool)
+    (h : Http1.step aR aM cB hH kK cC s t = ok (did, s')) :
+    ∃ l, Run (RS aR aM cB hH kK cC) s l s' ∧ ∀ y ∈ l, y.1 ≠ 1 ∧ y.1 ≠ 5 := by
+  rw [step_eq] at h
+  obtain ⟨u, time, settle⟩ := Streams.Over.bind_ok_inv h
+  let pay : Bool → Pay B H := fun b =>
+    { now := t, ev := .Closed, cmd := .Close, did := b, up := none, down := none }
+  rw [settle_eq aR aM cB hH kK cC] at settle
+  obtain ⟨l, run, kinds⟩ := settle_loop_run aR aM cB hH kK cC
+    (RS aR aM cB hH kK cC) pay (fun _ _ _ advance => advance) u false _ settle
+  refine ⟨(0, pay false, u) :: l, .cons time run, ?_⟩
+  intro y hy
+  rcases List.mem_cons.mp hy with rfl | hy
+  · change (0 : Nat) ≠ 1 ∧ (0 : Nat) ≠ 5
+    decide
+  · simp [kinds y hy]
+
+/-- The stream's command closure calls the engine once, returning the
+    command and the exact engine state after the call. -/
+def streamCommands :
+    core.ops.function.FnMut (Http1 B H K C HEAD LINES PENDING USER WIRE) Unit
+      (Option (fictionet_interface_byte_stream.Command B)) where
+  FnOnceInst := { call_once := fun s _ => do
+    let (cmd, _) ← Http1.stream_command aR aM cB hH kK cC s
+    ok cmd }
+  call_mut := fun s _ => Http1.stream_command aR aM cB hH kK cC s
+
+structure GivesRunPost (u u' : Http1 B H K C HEAD LINES PENDING USER WIRE)
+    (l : List (Step B H K C HEAD LINES PENDING USER WIRE))
+    (acts : List (Streams.Over.Act B)) : Prop where
+  run : Run (RS aR aM cB hH kK cC) u l u'
+  noUp : upOf aR l = []
+  reads : DataReads aR l
+  writes : ∀ ws, Streams.Over.WritesOf aR acts ws → wsOf aR l = ws ∧ WriteReads aR l
+
+/-- Every command observed by the stream comes from the engine, in the
+same order and with the same octets. The call gives no input to the engine. -/
+theorem gives_run {u u' : Http1 B H K C HEAD LINES PENDING USER WIRE}
     {acts : List (Streams.Over.Act B)}
-    (h : Streams.Over.Acts
-      (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineSourceDownCommand HEAD LINES PENDING USER WIRE aR aM cB hH kK
-        cC) u acts u') :
-    ∃ l, Run (RS aR aM cB hH kK cC) u l u' ∧
-      (∀ os, Streams.Over.DataOf aR acts os → upOf aR l = os ∧ DataReads aR l) ∧
-      (∀ ws, Streams.Over.WritesOf aR acts ws → wsOf aR l = ws ∧ WriteReads aR l) := by
+    (h : Streams.Over.Gives (streamCommands aR aM cB hH kK cC) u acts u') :
+    ∃ l, GivesRunPost aR aM cB hH kK cC u u' l acts := by
   induction h with
   | nil u =>
-    refine ⟨[], .nil _, fun os hd => ?_, fun ws hw => ?_⟩
-    · cases hd; exact ⟨rfl, by simp [DataReads]⟩
-    · cases hw; exact ⟨rfl, by simp [WriteReads]⟩
-  | @fed u u₁ u' acts ev now x hroom hstep _ ih =>
-    obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    obtain ⟨l₁, hfed⟩ := fed_run aR aM cB hH kK cC u u₁ now ev x hstep
-    refine ⟨l₁ ++ l₂, hfed.run.append hr₂, fun os hd => ?_, fun ws hw => ?_⟩
-    · rw [upOf_append, hfed.up]
-      cases hd with
-      | @data sp w os' _ hrd hd' =>
-        obtain ⟨hu, hra⟩ := hd₂ os' hd'
-        obtain ⟨s, hs, rfl⟩ := hrd
-        refine ⟨by simp [dataOct, hs, hu], DataReads.append (fun y hy hy1 sp' he => ?_) hra⟩
-        rw [hfed.ev_eq y hy hy1] at he
-        cases he
-        exact ⟨s, hs⟩
-      | other hne hd' =>
-        obtain ⟨hu, hra⟩ := hd₂ _ hd'
-        refine ⟨?_, DataReads.append (fun y hy hy1 sp' he => ?_) hra⟩
-        · have : dataOct aR ev = [] := by
-            cases ev with
-            | Data sp => exact absurd rfl (hne sp)
-            | _ => rfl
-          rw [this, hu]; rfl
-        · rw [hfed.ev_eq y hy hy1] at he
-          exact absurd (by rw [he]) (hne sp')
-    · rw [wsOf_append, hfed.ws, List.nil_append]
+    refine ⟨[], { run := .nil _, noUp := rfl, reads := by simp [DataReads], writes := ?_ }⟩
+    intro ws hw
+    cases hw
+    exact ⟨rfl, by simp [WriteReads]⟩
+  | @gave u u₁ u' acts cmd call _ ih =>
+    obtain ⟨l, previous⟩ := ih
+    let pay : Pay B H :=
+      { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := some cmd }
+    refine ⟨(5, pay, u₁) :: l, {
+      run := .cons call previous.run
+      noUp := ?_
+      reads := ?_
+      writes := ?_
+    }⟩
+    · simpa [upOf] using previous.noUp
+    · intro y hy kind sp ev
+      rcases List.mem_cons.mp hy with rfl | hy
+      · simp at kind
+      · exact previous.reads y hy kind sp ev
+    · intro ws hw
       cases hw with
-      | other _ hw' =>
-        obtain ⟨hw, hra⟩ := hw₂ _ hw'
-        exact ⟨hw, WriteReads.append (fun y hy hy5 => absurd hy5 (hfed.no_down y hy)) hra⟩
-  | @gave u u₁ u' acts cmd hn _ ih =>
-    obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    refine ⟨(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := some cmd }, u₁) :: l₂,
-      .cons (gave_run aR aM cB hH kK cC u u₁ (some cmd) hn |> fun h => by cases h; assumption) hr₂,
-      fun os hd => ?_, fun ws hw => ?_⟩
-    · cases hd with
-      | other _ hd' =>
-        obtain ⟨hu, hra⟩ := hd₂ _ hd'
-        refine ⟨by simp [upOf] at hu ⊢; exact hu, fun y hy hy1 => ?_⟩
-        rcases List.mem_cons.mp hy with rfl | hy
-        · simp at hy1
-        · exact hra y hy hy1
-    · cases hw with
       | @write sp w ws' _ hrd hw' =>
-        obtain ⟨hw, hra⟩ := hw₂ _ hw'
-        obtain ⟨s, hs, rfl⟩ := hrd
-        refine ⟨by simp [wsOf, writeOf, writeOct, hs] at hw ⊢; exact hw, fun y hy hy5 sp' he => ?_⟩
+        obtain ⟨hw, hra⟩ := previous.writes _ hw'
+        obtain ⟨bytes, hbytes, rfl⟩ := hrd
+        refine ⟨by simp [wsOf, pay, writeOf, writeOct, hbytes] at hw ⊢; exact hw,
+          fun y hy hy5 sp' he => ?_⟩
         rcases List.mem_cons.mp hy with rfl | hy
-        · simp only [Option.some.injEq, fictionet_interface_byte_stream.Command.Write.injEq] at he
+        · simp only [pay, Option.some.injEq, fictionet_interface_byte_stream.Command.Write.injEq] at he
           subst he
-          exact ⟨s, hs⟩
+          exact ⟨bytes, hbytes⟩
         · exact hra y hy hy5 sp' he
       | other hne hw' =>
-        obtain ⟨hw, hra⟩ := hw₂ _ hw'
-        have hnw : writeOf aR (some cmd) = none := by
+        obtain ⟨hw, hra⟩ := previous.writes _ hw'
+        have noWrite : writeOf aR (some cmd) = none := by
           cases cmd with
           | Write sp => exact absurd rfl (hne sp)
           | _ => rfl
-        refine ⟨by simp [wsOf, hnw] at hw ⊢; exact hw, fun y hy hy5 sp' he => ?_⟩
+        refine ⟨by simp [wsOf, pay, noWrite] at hw ⊢; exact hw, fun y hy hy5 sp' he => ?_⟩
         rcases List.mem_cons.mp hy with rfl | hy
-        · simp only [Option.some.injEq] at he
-          exact absurd (by rw [he]) (hne sp')
+        · exact False.elim (hne sp' (congrArg Streams.Over.Act.gave (Option.some.inj he)))
         · exact hra y hy hy5 sp' he
-  | @idle u u₁ u' acts hn _ ih =>
-    obtain ⟨l₂, hr₂, hd₂, hw₂⟩ := ih
-    refine ⟨(5, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }, u₁) :: l₂,
-      .cons (gave_run aR aM cB hH kK cC u u₁ none hn |> fun h => by cases h; assumption) hr₂,
-      fun os hd => ?_, fun ws hw => ?_⟩
-    · cases hd with
-      | other _ hd' =>
-        obtain ⟨hu, hra⟩ := hd₂ _ hd'
-        refine ⟨by simp [upOf] at hu ⊢; exact hu, fun y hy hy1 => ?_⟩
-        rcases List.mem_cons.mp hy with rfl | hy
-        · simp at hy1
-        · exact hra y hy hy1
-    · cases hw with
+  | @idle u u₁ u' acts call _ ih =>
+    obtain ⟨l, previous⟩ := ih
+    let pay : Pay B H :=
+      { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := none, down := none }
+    refine ⟨(5, pay, u₁) :: l, {
+      run := .cons call previous.run
+      noUp := ?_
+      reads := ?_
+      writes := ?_
+    }⟩
+    · simpa [upOf] using previous.noUp
+    · intro y hy kind sp ev
+      rcases List.mem_cons.mp hy with rfl | hy
+      · simp at kind
+      · exact previous.reads y hy kind sp ev
+    · intro ws hw
+      cases hw with
       | other _ hw' =>
-        obtain ⟨hw, hra⟩ := hw₂ _ hw'
-        refine ⟨by simp [wsOf, writeOf] at hw ⊢; exact hw, fun y hy hy5 sp' he => ?_⟩
+        obtain ⟨hw, hra⟩ := previous.writes _ hw'
+        refine ⟨by simp [wsOf, pay, writeOf] at hw ⊢; exact hw, fun y hy hy5 sp' he => ?_⟩
         rcases List.mem_cons.mp hy with rfl | hy
-        · simp at he
+        · simp [pay] at he
         · exact hra y hy hy5 sp' he
 
 /-- One event pulled up. -/
 theorem pull_run (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (up : Option (Event B))
-    (h : Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC s = ok (up, s')) :
+    (h : Http1.event aR aM cB hH kK cC s = ok (up, s')) :
     Run (RS aR aM cB hH kK cC) s
       [(4, { now := 0#u64, ev := .Closed, cmd := .Close, did := false, up := up, down := none }, s')] s' :=
   .cons h (.nil _)

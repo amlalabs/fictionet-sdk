@@ -10,7 +10,7 @@
 
 use super::names;
 use fictionet_codec::parse::{Bytewise, Span};
-use fictionet_codec::{Fed, Parse, Source};
+use fictionet_codec::{Fed, Parse};
 use fictionet_proto_dns::dns_message::{Event, Message as ProtoMessage, Section};
 
 /// The first question of a query: where its name is in the query (it may

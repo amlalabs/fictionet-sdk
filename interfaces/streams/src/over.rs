@@ -2,15 +2,15 @@
 //! (`fictionet-interface-byte-stream`): HTTP/1, TLS, SSH, Modbus, DNS over
 //! TCP.
 //!
-//! The user is any machine of the byte-stream interface: it takes
-//! [`Event`]s from below (`SM<Up<Event<B>>>`, with `Room` for one more)
-//! and gives [`Command`]s down (`Source<Down<Command<B>>>`). The stream is
-//! any provider of [`InPlace`] and [`Calls`] on the slot [`Over`] names: a
-//! TCP connection, a TLS connection's plaintext, a QUIC stream, a test
+//! The user is any user of the byte-stream interface: it takes [`Event`]s
+//! from below and gives [`Command`]s down. The stream is any provider of
+//! [`InPlace`] and [`Calls`] on the slot [`Over`] names: a TCP connection, a
+//! TLS connection's plaintext, a QUIC stream, a test
 //! [`Pipe`](crate::pipe::Pipe).
 //!
-//! [`Over::poll`] moves what is ready:
-//! - Up, one piece at a time while the user has room: the ready octets,
+//! [`Over::up`] gives the user its next event, called while the user has
+//! room for one; [`Over::down`] takes the user's commands:
+//! - Up, one piece at a time: the ready octets,
 //!   read where they sit, at most `segment` of them, copied once into a
 //!   buffer the world makes ([`Make`]); RECEIVE of exactly those octets;
 //!   once the provider took it, the piece goes up as [`Event::Data`]. So the
@@ -26,7 +26,6 @@
 //!   and `Close` are CLOSE (RFC 9293 3.9.1.4); `Abort` is ABORT (3.9.1.6).
 
 use crate::{Call, Called, Calls, InPlace};
-use fictionet_codec::{Down, Room, SM, Source, Up};
 use fictionet_core::Time;
 use fictionet_interface_byte_stream::{Command, Control, Event, Failure, Octets, ReceiveEnd};
 
@@ -43,15 +42,6 @@ pub trait Ending {
     fn ended(&self) -> bool;
     /// How many octets the user sent that are still in the send buffer.
     fn queued(&self) -> u64;
-}
-
-/// One item for a machine's `step`.
-struct One<T>(Option<T>);
-
-impl<T> Source<T> for One<T> {
-    fn next(&mut self) -> Option<T> {
-        self.0.take()
-    }
 }
 
 /// What the user asked of the sending half.
@@ -119,84 +109,49 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
         &self.slot
     }
 
-    /// One poll: the ready octets up, the end, what became of the stream,
-    /// and the user's writes and controls down. Answers how many octets
-    /// went up.
-    pub fn poll<E, P, M, N, T, I, C>(
+    /// The user's next event, for a user with room for one: the next ready
+    /// piece, else the end once, else what became of the stream. `None`
+    /// when there is nothing for the user now.
+    pub fn up<P, M, N, T, I, C>(
         &mut self,
-        user: &mut E,
         provider: &mut P,
         make: &mut M,
         now: Time,
-    ) -> u64
+    ) -> Option<Event<B>>
     where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>> + Source<Down<Command<B>>>,
         P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
         N: Ending,
         M: Make<B>,
     {
-        let taken = self.up(user, provider, make, now);
-        self.end(user, provider, now);
-        self.report(user, provider, now);
-        self.down(user, provider, now);
-        taken
-    }
-
-    /// The ready octets up, one piece at a time while the user has room.
-    fn up<E, P, M, N, T, I, C>(
-        &self,
-        user: &mut E,
-        provider: &mut P,
-        make: &mut M,
-        now: Time,
-    ) -> u64
-    where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
-        P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
-        M: Make<B>,
-    {
-        let mut taken: u64 = 0;
-        let mut going = true;
-        while going {
-            let count = self.piece(user, provider, make, now);
-            taken += count;
-            going = count != 0;
+        if let Some(event) = self.piece(provider, make, now) {
+            return Some(event);
         }
-        taken
+        if let Some(event) = self.end(provider) {
+            return Some(event);
+        }
+        self.report(provider)
     }
 
     /// One piece: the first ready octets, at most `segment`, in the
-    /// world's buffer; RECEIVE of them; once taken, up. Answers how many.
-    fn piece<E, P, M, N, T, I, C>(
-        &self,
-        user: &mut E,
-        provider: &mut P,
-        make: &mut M,
-        now: Time,
-    ) -> u64
+    /// world's buffer; RECEIVE of them; once taken, the data event.
+    fn piece<P, M, N, T, I, C>(&self, provider: &mut P, make: &mut M, now: Time) -> Option<Event<B>>
     where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
         P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
         M: Make<B>,
     {
-        if !user.room() {
-            return 0;
-        }
         let Some((bytes, count)) = self.cut(provider, make) else {
-            return 0;
+            return None;
         };
         let call = Call::Receive {
             count: count as u64,
         };
         let answer = provider.call(now, &self.slot, call);
         if !matches!(answer, Called::Taken) {
-            return 0;
+            return None;
         }
-        let event = Event::Data {
+        Some(Event::Data {
             span: Octets::new(bytes),
-        };
-        let _ = user.step(now, &mut One(Some(Up(event))));
-        count as u64
+        })
     }
 
     /// The first ready octets, at most `segment`, copied into a buffer of
@@ -228,85 +183,68 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
         }
     }
 
-    /// Tells the user once that the receiving direction ended, when STATUS
-    /// says so and no octet is ready.
-    fn end<E, P, N>(&mut self, user: &mut E, provider: &P, now: Time)
+    /// The end of the receiving direction, once, when STATUS says so and no
+    /// octet is ready.
+    fn end<P, N>(&mut self, provider: &P) -> Option<Event<B>>
     where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
         P: InPlace<S, Info = N>,
         N: Ending,
     {
         let told = self.told;
         if !matches!(told, Told::Nothing) {
-            return;
+            return None;
         }
         let ended = match provider.status(&self.slot) {
             Some(info) => info.ended(),
             None => false,
         };
         if !ended {
-            return;
+            return None;
         }
         let (first, second) = provider.readable(&self.slot);
         if first.len() + second.len() != 0 {
-            return;
+            return None;
         }
-        if !user.room() {
-            return;
-        }
-        let _ = user.step(now, &mut One(Some(Up(Event::Ended(ReceiveEnd::Normal)))));
         self.told = Told::Ended;
+        Some(Event::Ended(ReceiveEnd::Normal))
     }
 
-    /// Tells the user what became of the stream: its finish left the send
-    /// buffer, or the slot names no stream.
-    fn report<E, P, N>(&mut self, user: &mut E, provider: &P, now: Time)
+    /// What became of the stream: the user's finish left the send buffer,
+    /// or the slot names no stream.
+    fn report<P, N>(&mut self, provider: &P) -> Option<Event<B>>
     where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
         P: InPlace<S, Info = N>,
         N: Ending,
     {
         match provider.status(&self.slot) {
-            Some(info) => self.report_finish(user, now, info.queued()),
-            None => self.report_gone(user, now),
+            Some(info) => self.report_finish(info.queued()),
+            None => self.report_gone(),
         }
     }
 
     /// `WriteFinished` once the user's finish left the send buffer.
-    fn report_finish<E>(&mut self, user: &mut E, now: Time, queued: u64)
-    where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
-    {
+    const fn report_finish(&mut self, queued: u64) -> Option<Event<B>> {
         let sending = self.sending;
         let finish = self.finish;
         if !matches!(sending, Sending::Finished) {
-            return;
+            return None;
         }
         if matches!(finish, Finish::Told) {
-            return;
+            return None;
         }
         if queued != 0 {
-            return;
+            return None;
         }
-        if !user.room() {
-            return;
-        }
-        let _ = user.step(now, &mut One(Some(Up(Event::WriteFinished))));
         self.finish = Finish::Told;
+        Some(Event::WriteFinished)
     }
 
     /// The slot names no stream: `Closed` after the user's close, `Failed`
     /// otherwise (a reset, RFC 9293 3.10.7.4: "connection reset").
-    fn report_gone<E>(&mut self, user: &mut E, now: Time)
-    where
-        E: SM<Up<Event<B>>> + Room<Up<Event<B>>>,
-    {
+    const fn report_gone(&mut self) -> Option<Event<B>> {
         let told = self.told;
         if matches!(told, Told::Gone) {
-            return;
-        }
-        if !user.room() {
-            return;
+            return None;
         }
         let sending = self.sending;
         let event = if matches!(sending, Sending::Closed) {
@@ -314,16 +252,20 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
         } else {
             Event::Failed(Failure { code: 0 })
         };
-        let _ = user.step(now, &mut One(Some(Up(event))));
         self.told = Told::Gone;
+        Some(event)
     }
 
     /// The user's writes and controls down, in order, while the provider
-    /// takes them. A command the provider cannot take now (`Waits`) is held
-    /// and tried again at the next poll; nothing after it goes down first.
-    fn down<E, P, N, T, I, C>(&mut self, user: &mut E, provider: &mut P, now: Time)
-    where
-        E: Source<Down<Command<B>>>,
+    /// takes them; `commands` gives the user's next command. A command the
+    /// provider cannot take now (`Waits`) is held and tried again at the
+    /// next call; nothing after it goes down first.
+    pub fn down<P, N, T, I, C>(
+        &mut self,
+        provider: &mut P,
+        now: Time,
+        commands: &mut impl FnMut() -> Option<Command<B>>,
+    ) where
         P: InPlace<S, Info = N> + Calls<S, (), T, I, C>,
     {
         let mut going = true;
@@ -333,17 +275,14 @@ impl<S, B: AsRef<[u8]> + Clone> Over<S, B> {
             } else if self.control.is_some() {
                 self.carry_control(provider, now)
             } else {
-                self.next_command(user)
+                self.next_command(commands)
             };
         }
     }
 
     /// Takes the user's next command and holds it. Whether there was one.
-    fn next_command<E>(&mut self, user: &mut E) -> bool
-    where
-        E: Source<Down<Command<B>>>,
-    {
-        let Some(Down(command)) = user.next() else {
+    fn next_command(&mut self, commands: &mut impl FnMut() -> Option<Command<B>>) -> bool {
+        let Some(command) = commands() else {
             return false;
         };
         match command {
@@ -459,7 +398,6 @@ mod tests {
     use super::{Make, Over};
     use crate::pipe::{End, Ending, Error, Pipe, Status};
     use crate::{Call, Called, Calls, InPlace};
-    use fictionet_codec::{Down, Room, SM, Source, Up};
     use fictionet_core::Time;
     use fictionet_interface_byte_stream::{Command, Event, Octets};
 
@@ -489,33 +427,33 @@ mod tests {
         ended: bool,
     }
 
-    impl SM<Up<Event<Buf>>> for User {
-        fn step<I: Source<Up<Event<Buf>>>>(&mut self, _: Time, inputs: &mut I) -> Option<Time> {
-            while let Some(Up(event)) = inputs.next() {
-                match event {
-                    Event::Data { span } => self.data.extend_from_slice(span.bytes()),
-                    Event::Ended(_) => self.ended = true,
-                    _ => {}
-                }
+    impl User {
+        fn take(&mut self, event: Event<Buf>) {
+            match event {
+                Event::Data { span } => self.data.extend_from_slice(span.bytes()),
+                Event::Ended(_) => self.ended = true,
+                _ => {}
             }
-            None
         }
-    }
 
-    impl Room<Up<Event<Buf>>> for User {
-        fn room(&self) -> bool {
-            true
-        }
-    }
-
-    impl Source<Down<Command<Buf>>> for User {
-        fn next(&mut self) -> Option<Down<Command<Buf>>> {
+        fn command(&mut self) -> Option<Command<Buf>> {
             if self.commands.is_empty() {
                 None
             } else {
-                Some(Down(self.commands.remove(0)))
+                Some(self.commands.remove(0))
             }
         }
+    }
+
+    /// Everything ready up to `user`, then its commands down.
+    fn poll<P>(over: &mut Over<End, Buf>, user: &mut User, provider: &mut P, now: Time)
+    where
+        P: InPlace<End, Info = Status> + Calls<End, (), (), Status, Error>,
+    {
+        while let Some(event) = over.up(provider, &mut Heap, now) {
+            user.take(event);
+        }
+        over.down(provider, now, &mut || user.command());
     }
 
     /// The pipe, answering the first `waits` calls on end `A` with `Waits`.
@@ -590,8 +528,8 @@ mod tests {
         let mut a = Over::<End, Buf>::new(End::A, 8);
         let mut b = Over::<End, Buf>::new(End::B, 8);
         for now in 0..4 {
-            a.poll(&mut writer, &mut slow, &mut Heap, Time(now));
-            b.poll(&mut reader, &mut slow, &mut Heap, Time(now));
+            poll(&mut a, &mut writer, &mut slow, Time(now));
+            poll(&mut b, &mut reader, &mut slow, Time(now));
         }
         assert_eq!(reader.data, b"abc");
         assert!(reader.ended);
@@ -606,8 +544,8 @@ mod tests {
         let mut reader = user(Vec::new());
         let mut a = Over::<End, Buf>::new(End::A, 8);
         let mut b = Over::<End, Buf>::new(End::B, 8);
-        a.poll(&mut writer, &mut pipe, &mut Heap, Time(0));
-        b.poll(&mut reader, &mut pipe, &mut Heap, Time(0));
+        poll(&mut a, &mut writer, &mut pipe, Time(0));
+        poll(&mut b, &mut reader, &mut pipe, Time(0));
         assert_eq!(reader.data, b"x");
         assert!(reader.ended);
     }

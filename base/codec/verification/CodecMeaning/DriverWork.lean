@@ -6,8 +6,8 @@ public import CodecMeaning.Pull
 
 set_option autoImplicit false
 
-/-! Work of `parse.pull` at its callback boundary. Each continuing round
-consumes a byte through `Source.next`, even if the bulk parser consumed zero.
+/-! Work of `feed` at its callback boundary. Each continuing round
+consumes a byte through `Piece::take_byte`, even if the bulk parser consumed zero.
 This bounds callback invocations and driver control; parser/source callback
 internals have separate obligations. The premises below are the existing
 semantic FIFO and parser laws, not assumptions about callback work.
@@ -20,45 +20,45 @@ namespace CodecMeaning.Work
 
 theorem bool_not (value : Bool) : decide (¬ value = true) = !value := by cases value <;> rfl
 
-inductive Chunk {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8) :
-    P → I → P → I → Bool → Prop where
-  | empty {state : P} {input : I} {ready : Slice U8}
-      (exposed : source.ready input = ok ready) (empty : ready.val = []) :
+inductive Chunk {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8)) :
+    P → (fictionet_core.piece.Piece B) → P → (fictionet_core.piece.Piece B) → Bool → Prop where
+  | empty {state : P} {input : (fictionet_core.piece.Piece B)} {ready : Slice U8}
+      (exposed : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref source input = ok ready) (empty : ready.val = []) :
       Chunk parser source state input state input false
-  | taken {state next : P} {input rest : I} {ready : Slice U8} {count : Usize}
-      (exposed : source.ready input = ok ready) (nonempty : ready.val ≠ [])
+  | taken {state next : P} {input rest : (fictionet_core.piece.Piece B)} {ready : Slice U8} {count : Usize}
+      (exposed : fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref source input = ok ready) (nonempty : ready.val ≠ [])
       (parsed : parser.run state ready = ok (count, next))
-      (bounded : count.val ≤ ready.val.length) (skipped : source.skip input count = ok rest) :
+      (bounded : count.val ≤ ready.val.length) (skipped : fictionet_core.piece.Piece.skip source input count = ok rest) :
       Chunk parser source state input next rest (count != 0#usize)
 
-def afterChunk {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8)
-    (state : P) (input : I) (did : Bool) : Result (P × I × Bool) := do
+def afterChunk {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8))
+    (state : P) (input : (fictionet_core.piece.Piece B)) (did : Bool) : Result (Bool × P × (fictionet_core.piece.Piece B)) := do
   let full ← parser.full state
-  if full then parse.pull_loop parser source state input did false else
-    let (next, rest) ← source.next input
+  if full then parse.Feed.Blanket.feed_loop parser source state input did false else
+    let (next, rest) ← fictionet_core.piece.Piece.take_byte source input
     match next with
-    | none => parse.pull_loop parser source state rest did false
+    | none => parse.Feed.Blanket.feed_loop parser source state rest did false
     | some byte =>
       let nextState ← parser.byte state byte
       let full ← parser.full nextState
-      parse.pull_loop parser source nextState rest true (¬ full)
+      parse.Feed.Blanket.feed_loop parser source nextState rest true (¬ full)
 
-theorem chunk_refines {P I : Type} {parser : parse.Bytewise P} {source : fictionet_codec.machine.Source I U8}
-    {state next : P} {input rest : I} {taken : Bool} (trace : Chunk parser source state input next rest taken)
-    (did : Bool) : parse.pull_loop parser source state input did true =
+theorem chunk_refines {P B : Type} {parser : parse.Bytewise P} {source : core.convert.AsRef B (Slice U8)}
+    {state next : P} {input rest : (fictionet_core.piece.Piece B)} {taken : Bool} (trace : Chunk parser source state input next rest taken)
+    (did : Bool) : parse.Feed.Blanket.feed_loop parser source state input did true =
       afterChunk parser source next rest (did || taken) := by
   cases trace with
   | empty exposed empty =>
-    rw [parse.pull_loop]
+    rw [parse.Feed.Blanket.feed_loop]
     simp [exposed, core.slice.Slice.is_empty, Slice.length, empty, afterChunk]; rfl
   | taken exposed nonempty parsed bounded skipped =>
-    rw [parse.pull_loop]
+    rw [parse.Feed.Blanket.feed_loop]
     cases did <;> simp [exposed, core.slice.Slice.is_empty, Slice.length, nonempty,
       parsed, skipped, afterChunk] <;> rfl
 
-theorem chunk_keeps {P I : Type} {parser : parse.Bytewise P} {source : fictionet_codec.machine.Source I U8}
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    {state next : P} {input rest : I} {taken : Bool} (trace : Chunk parser source state input next rest taken)
+theorem chunk_keeps {P B : Type} {parser : parse.Bytewise P} {source : core.convert.AsRef B (Slice U8)}
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop) (fifo : Fifo source held valid)
+    {state next : P} {input rest : (fictionet_core.piece.Piece B)} {taken : Bool} (trace : Chunk parser source state input next rest taken)
     (inputValid : valid input) : valid rest ∧ (held rest).length ≤ (held input).length := by
   cases trace with
   | empty => exact ⟨inputValid, Nat.le_refl _⟩
@@ -68,10 +68,10 @@ theorem chunk_keeps {P I : Type} {parser : parse.Bytewise P} {source : fictionet
     cases same
     exact ⟨good, by rw [remaining, List.length_drop]; omega⟩
 
-theorem next_consumes {I : Type} {source : fictionet_codec.machine.Source I U8}
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    {input rest : I} {byte : U8} (inputValid : valid input)
-    (read : source.next input = ok (some byte, rest)) :
+theorem next_consumes {B : Type} {source : core.convert.AsRef B (Slice U8)}
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop) (fifo : Fifo source held valid)
+    {input rest : (fictionet_core.piece.Piece B)} {byte : U8} (inputValid : valid input)
+    (read : fictionet_core.piece.Piece.take_byte source input = ok (some byte, rest)) :
     valid rest ∧ (held rest).length + 1 = (held input).length := by
   have next := fifo.next_eq input inputValid
   cases contents : held input with
@@ -88,49 +88,49 @@ theorem next_consumes {I : Type} {source : fictionet_codec.machine.Source I U8}
     subst expected
     exact ⟨good, by rw [remaining]; simp⟩
 
-inductive PullRounds {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8) :
-    P → I → Bool → Bool → P → I → Bool → Nat → Prop where
-  | stop (state : P) (input : I) (did : Bool) : PullRounds parser source state input did false state input did 0
-  | full {state next : P} {input rest : I} {did taken : Bool}
+inductive FeedRounds {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8)) :
+    P → (fictionet_core.piece.Piece B) → Bool → Bool → P → (fictionet_core.piece.Piece B) → Bool → Nat → Prop where
+  | stop (state : P) (input : (fictionet_core.piece.Piece B)) (did : Bool) : FeedRounds parser source state input did false state input did 0
+  | full {state next : P} {input rest : (fictionet_core.piece.Piece B)} {did taken : Bool}
       (chunk : Chunk parser source state input next rest taken) (full : parser.full next = ok true) :
-      PullRounds parser source state input did true next rest (did || taken) 1
-  | empty {state next : P} {input middle rest : I} {did taken : Bool}
+      FeedRounds parser source state input did true next rest (did || taken) 1
+  | empty {state next : P} {input middle rest : (fictionet_core.piece.Piece B)} {did taken : Bool}
       (chunk : Chunk parser source state input next middle taken) (notFull : parser.full next = ok false)
-      (ended : source.next middle = ok (none, rest)) :
-      PullRounds parser source state input did true next rest (did || taken) 1
-  | byte {state middle next last : P} {input middleInput rest lastInput : I}
+      (ended : fictionet_core.piece.Piece.take_byte source middle = ok (none, rest)) :
+      FeedRounds parser source state input did true next rest (did || taken) 1
+  | byte {state middle next last : P} {input middleInput rest lastInput : (fictionet_core.piece.Piece B)}
       {did taken full lastDid : Bool} {byte : U8} {cost : Nat}
       (chunk : Chunk parser source state input middle middleInput taken)
-      (notFull : parser.full middle = ok false) (read : source.next middleInput = ok (some byte, rest))
+      (notFull : parser.full middle = ok false) (read : fictionet_core.piece.Piece.take_byte source middleInput = ok (some byte, rest))
       (parsed : parser.byte middle byte = ok next) (fullResult : parser.full next = ok full)
-      (tail : PullRounds parser source next rest true (!full) last lastInput lastDid cost) :
-      PullRounds parser source state input did true last lastInput lastDid (cost + 1)
+      (tail : FeedRounds parser source next rest true (!full) last lastInput lastDid cost) :
+      FeedRounds parser source state input did true last lastInput lastDid (cost + 1)
 
-theorem pullRounds_refines {P I : Type} {parser : parse.Bytewise P} {source : fictionet_codec.machine.Source I U8}
-    {state last : P} {input rest : I} {did going lastDid : Bool} {cost : Nat}
-    (trace : PullRounds parser source state input did going last rest lastDid cost) :
-    parse.pull_loop parser source state input did going = ok (last, rest, lastDid) := by
+theorem feedRounds_refines {P B : Type} {parser : parse.Bytewise P} {source : core.convert.AsRef B (Slice U8)}
+    {state last : P} {input rest : (fictionet_core.piece.Piece B)} {did going lastDid : Bool} {cost : Nat}
+    (trace : FeedRounds parser source state input did going last rest lastDid cost) :
+    parse.Feed.Blanket.feed_loop parser source state input did going = ok (lastDid, last, rest) := by
   induction trace with
-  | stop => exact pull_loop_stop _ _ _ _ _
-  | full chunk full => rw [chunk_refines chunk]; simp [afterChunk, full, pull_loop_stop]
-  | empty chunk notFull ended => rw [chunk_refines chunk]; simp [afterChunk, notFull, ended, pull_loop_stop]
+  | stop => exact feed_loop_stop _ _ _ _ _
+  | full chunk full => rw [chunk_refines chunk]; simp [afterChunk, full, feed_loop_stop]
+  | empty chunk notFull ended => rw [chunk_refines chunk]; simp [afterChunk, notFull, ended, feed_loop_stop]
   | byte chunk notFull read parsed fullResult tail ih =>
     rw [chunk_refines chunk]
     simp only [afterChunk, notFull, bind_ok, Bool.false_eq_true, ↓reduceIte, read, bool_not]
     change (do
       let nextState ← parser.byte _ _
       let isFull ← parser.full nextState
-      parse.pull_loop parser source nextState _ true (!isFull)) = _
+      parse.Feed.Blanket.feed_loop parser source nextState _ true (!isFull)) = _
     rw [parsed]
     simp only [bind_tc_ok]
     rw [fullResult]
     simp only [bind_tc_ok]
     exact ih
 
-theorem pullRounds_bound {P I : Type} {parser : parse.Bytewise P} {source : fictionet_codec.machine.Source I U8}
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    {state last : P} {input rest : I} {did going lastDid : Bool} {cost : Nat}
-    (trace : PullRounds parser source state input did going last rest lastDid cost)
+theorem feedRounds_bound {P B : Type} {parser : parse.Bytewise P} {source : core.convert.AsRef B (Slice U8)}
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop) (fifo : Fifo source held valid)
+    {state last : P} {input rest : (fictionet_core.piece.Piece B)} {did going lastDid : Bool} {cost : Nat}
+    (trace : FeedRounds parser source state input did going last rest lastDid cost)
     (inputValid : valid input) : cost ≤ (held input).length + 1 := by
   induction trace with
   | stop => omega
@@ -142,10 +142,10 @@ theorem pullRounds_bound {P I : Type} {parser : parse.Bytewise P} {source : fict
     have tailBound := ih remaining.1
     omega
 
-theorem chunk_exists {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8)
+theorem chunk_exists {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8))
     (full : P → Bool) (byte : P → U8 → P) (inv : P → Prop) (laws : LawfulOn parser full byte inv)
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    (state : P) (input : I) (stateValid : inv state) (inputValid : valid input) (stateOpen : full state = false) :
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop) (fifo : Fifo source held valid)
+    (state : P) (input : (fictionet_core.piece.Piece B)) (stateValid : inv state) (inputValid : valid input) (stateOpen : full state = false) :
     ∃ next rest taken, Chunk parser source state input next rest taken ∧ inv next ∧ valid rest ∧
       (held rest).length ≤ (held input).length := by
   obtain ⟨ready, exposed, _prefix⟩ := fifo.ready_eq input inputValid
@@ -158,12 +158,12 @@ theorem chunk_exists {P I : Type} (parser : parse.Bytewise P) (source : fictione
     exact ⟨next, rest, _, .taken exposed empty parsed bounded skipped, nextValid, restValid,
       by rw [remaining, List.length_drop]; omega⟩
 
-theorem pullRounds_exists {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8)
+theorem feedRounds_exists {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8))
     (full : P → Bool) (byte : P → U8 → P) (inv : P → Prop) (laws : LawfulOn parser full byte inv)
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    (state : P) (input : I) (did going : Bool) (stateValid : inv state) (inputValid : valid input)
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop) (fifo : Fifo source held valid)
+    (state : P) (input : (fictionet_core.piece.Piece B)) (did going : Bool) (stateValid : inv state) (inputValid : valid input)
     (enabled : going = !full state) :
-    ∃ last rest lastDid cost, PullRounds parser source state input did going last rest lastDid cost := by
+    ∃ last rest lastDid cost, FeedRounds parser source state input did going last rest lastDid cost := by
   generalize size : (held input).length = remaining
   induction remaining using Nat.strongRecOn generalizing state input did going with
   | ind remaining ih =>
@@ -197,25 +197,27 @@ theorem pullRounds_exists {P I : Type} (parser : parse.Bytewise P) (source : fic
             (by rw [laws.full_eq _ middleValid, middleOpen]) read (laws.byte_eq _ middleValid first)
             (laws.full_eq _ nextValid) tailTrace⟩
 
-/-- A translated pull has a complete callback trace with at most 32
+/-- A translated `feed` has a complete callback trace with at most 32
 callback/control units per input byte plus one final round and initial full
-test. Arbitrary parser/source callback internals are not given this bound. -/
-theorem pull_work {P I : Type} (parser : parse.Bytewise P) (source : fictionet_codec.machine.Source I U8)
+test. Arbitrary parser callback internals are not given this bound. -/
+theorem feed_work {P B : Type} (parser : parse.Bytewise P) (source : core.convert.AsRef B (Slice U8))
     (full : P → Bool) (byte : P → U8 → P) (inv : P → Prop) (laws : LawfulOn parser full byte inv)
-    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
-    (state : P) (input : I) (now : fictionet_core.Time) (stateValid : inv state) (inputValid : valid input) :
-    ∃ tick last rest lastDid rounds, parse.pull parser source state now input = ok (tick, last, rest) ∧
-      PullRounds parser source state input false (!full state) last rest lastDid rounds ∧
+    (held : (fictionet_core.piece.Piece B) → List U8) (valid : (fictionet_core.piece.Piece B) → Prop)
+    (fifo : Fifo source held valid)
+    (state : P) (input : (fictionet_core.piece.Piece B)) (stateValid : inv state) (inputValid : valid input) :
+    ∃ last rest lastDid rounds, parse.Feed.Blanket.feed parser source state input = ok (lastDid, last, rest) ∧
+      FeedRounds parser source state input false (!full state) last rest lastDid rounds ∧
       32 * rounds + 1 ≤ 32 * ((held input).length + 1) + 1 := by
-  obtain ⟨last, rest, lastDid, rounds, trace⟩ := pullRounds_exists parser source full byte inv laws
+  obtain ⟨last, rest, lastDid, rounds, trace⟩ := feedRounds_exists parser source full byte inv laws
     held valid fifo state input false (!full state) stateValid inputValid rfl
-  have translated := pullRounds_refines trace
-  have bound := pullRounds_bound held valid fifo trace inputValid
-  refine ⟨if lastDid then some now else none, last, rest, lastDid, rounds, ?_, trace, ?_⟩
-  · cases lastDid <;> simp [parse.pull, laws.full_eq _ stateValid, translated]
+  have translated := feedRounds_refines trace
+  have bound := feedRounds_bound held valid fifo trace inputValid
+  refine ⟨last, rest, lastDid, rounds, ?_, trace, ?_⟩
+  · simp only [parse.Feed.Blanket.feed, laws.full_eq _ stateValid, bind_ok]
+    simpa [bool_not] using translated
   · omega
 
-#print axioms pullRounds_bound
-#print axioms pull_work
+#print axioms feedRounds_bound
+#print axioms feed_work
 
 end CodecMeaning.Work

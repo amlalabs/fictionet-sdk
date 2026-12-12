@@ -1,17 +1,15 @@
 //! Two-sided byte-stream TLS server provider backed by `rustls::ServerConnection`.
 //!
-//! [`TlsServer`] consumes a lower byte stream of TLS records (`Up<Event<B>>` in,
-//! `Down<Command<B>>` out) and provides an upper byte stream of decrypted
-//! plaintext (`Down<Command<B>>` and `Down<Control>` in, `Up<Event<B>>` out).
-//! Protocol engines such as `fictionet-engine-http1` run over [`TlsServer`]
-//! unchanged, using the same `SM`, `Room`, `Source`, `Holds`, and `Wake` traits
-//! they use over `Pipe` or `SocketStream`.
+//! [`TlsServer`] consumes a lower byte stream of TLS records (`Event<B>` in
+//! with [`TlsServer::take_event`], `Command<B>` out with
+//! [`TlsServer::give_command`]) and provides an upper byte stream of decrypted
+//! plaintext (`Command<B>` and `Control` in with [`TlsServer::take_command`]
+//! and [`TlsServer::take_control`], `Event<B>` out with
+//! [`TlsServer::give_event`]). Each call takes or gives one item.
 
 use std::collections::VecDeque;
 use std::io::{self, Cursor, Read, Write};
 
-use fictionet_codec::{Down, Holds, Room, SM, Source, Up, Wake};
-use fictionet_core::Time;
 pub use fictionet_interface_byte_stream::socket::MakeBuffer;
 pub use fictionet_interface_byte_stream::{Command, Control, Event, Failure, Octets, ReceiveEnd};
 pub use rustls;
@@ -153,9 +151,9 @@ pub struct TlsServer<B, M> {
     stall: StallState,
     pending_cipher: Option<Octets<B>>,
     pending_plain: Option<Octets<B>>,
-    up_queue: VecDeque<Up<Event<B>>>,
+    up_queue: VecDeque<Event<B>>,
     up_plaintext_bytes: usize,
-    down_queue: VecDeque<Down<Command<B>>>,
+    down_queue: VecDeque<Command<B>>,
     down_record_bytes: usize,
     send: SendState,
     recv: RecvState,
@@ -389,7 +387,7 @@ where
         } else if !self.down.close_queued {
             self.down.close_queued = true;
             self.down.end_queued = true;
-            self.down_queue.push_back(Down(Command::Abort));
+            self.down_queue.push_back(Command::Abort);
         }
     }
 
@@ -475,7 +473,7 @@ where
     fn emit_failure(&mut self, failure: Failure) {
         if !self.lifecycle.closed && !self.reports.failure {
             self.reports.failure = true;
-            self.up_queue.push_back(Up(Event::Failed(failure)));
+            self.up_queue.push_back(Event::Failed(failure));
         }
     }
 
@@ -484,9 +482,9 @@ where
             self.recv.status = RecvStatus::Failed;
             self.recv.plaintext_pending = false;
             self.up_queue
-                .retain(|item| matches!(item.0, Event::WriteFinished | Event::Failed(_)));
+                .retain(|item| matches!(item, Event::WriteFinished | Event::Failed(_)));
             self.up_plaintext_bytes = 0;
-            self.up_queue.push_back(Up(Event::Closed));
+            self.up_queue.push_back(Event::Closed);
             self.lifecycle.closed = true;
         }
     }
@@ -635,7 +633,7 @@ where
             self.stall.writer_blocked = false;
             let span = Octets::new(buf).part(0, written);
             self.down_record_bytes += span.len();
-            self.down_queue.push_back(Down(Command::Write { span }));
+            self.down_queue.push_back(Command::Write { span });
             moved = true;
         }
         moved
@@ -664,12 +662,12 @@ where
                     return false;
                 }
                 self.down.end_queued = true;
-                self.down_queue.push_back(Down(Command::FinishWrite));
+                self.down_queue.push_back(Command::FinishWrite);
             }
             DownEnd::Close => {
                 self.down.end_queued = true;
                 self.down.close_queued = true;
-                self.down_queue.push_back(Down(Command::Close));
+                self.down_queue.push_back(Command::Close);
             }
         }
         true
@@ -700,15 +698,14 @@ where
                         self.recv.status = RecvStatus::Ended;
                         self.recv.plaintext_pending = false;
                         self.pending_cipher = None;
-                        self.up_queue
-                            .push_back(Up(Event::Ended(ReceiveEnd::Normal)));
+                        self.up_queue.push_back(Event::Ended(ReceiveEnd::Normal));
                         return true;
                     }
                     Ok(n) => {
                         let taken = n.min(cap);
                         let span = Octets::new(buf).part(0, taken);
                         self.up_plaintext_bytes += span.len();
-                        self.up_queue.push_back(Up(Event::Data { span }));
+                        self.up_queue.push_back(Event::Data { span });
                         moved = true;
                     }
                     Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
@@ -719,8 +716,7 @@ where
                     Err(_) => {
                         self.recv.status = RecvStatus::Ended;
                         self.recv.plaintext_pending = false;
-                        self.up_queue
-                            .push_back(Up(Event::Ended(ReceiveEnd::Truncated)));
+                        self.up_queue.push_back(Event::Ended(ReceiveEnd::Truncated));
                         return true;
                     }
                 }
@@ -737,7 +733,7 @@ where
                 ReceiveEnd::Truncated
             };
             self.recv.status = RecvStatus::Ended;
-            self.up_queue.push_back(Up(Event::Ended(end)));
+            self.up_queue.push_back(Event::Ended(end));
             moved = true;
         }
         moved
@@ -752,7 +748,7 @@ where
             && !self.conn.wants_write()
         {
             self.reports.write_finished = true;
-            self.up_queue.push_back(Up(Event::WriteFinished));
+            self.up_queue.push_back(Event::WriteFinished);
             true
         } else {
             false
@@ -812,113 +808,85 @@ fn failure_when_no_alert_sent(err: &rustls::Error) -> Failure {
     }
 }
 
-impl<B, M> Wake for TlsServer<B, M>
+impl<B, M> TlsServer<B, M>
 where
     B: AsRef<[u8]> + AsMut<[u8]> + Clone,
     M: MakeBuffer<B>,
 {
-    fn wake(&self) -> Option<Time> {
-        if self.has_internal_work() {
-            Some(Time(0))
-        } else {
-            None
-        }
+    /// Whether the server has work it does with no new input: a [`pump`]
+    /// now does something.
+    ///
+    /// [`pump`]: Self::pump
+    #[must_use]
+    pub fn has_work(&self) -> bool {
+        self.has_internal_work()
     }
-}
 
-impl<B, M> Room<Down<Command<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn room(&self) -> bool {
+    /// Does the work that needs no new input.
+    pub fn pump(&mut self) {
+        self.stall.alloc_stalled = false;
+        self.pump_internal();
+    }
+
+    /// Whether [`take_command`](Self::take_command) takes any command now.
+    #[must_use]
+    pub const fn command_room(&self) -> bool {
         self.upper_command_room()
     }
 
-    fn room_for(&self, item: &Down<Command<B>>) -> bool {
-        match item.0 {
+    /// Whether [`take_command`](Self::take_command) takes `command` now:
+    /// finishing, closing and aborting always; a write while
+    /// [`command_room`](Self::command_room).
+    #[must_use]
+    pub const fn command_room_for(&self, command: &Command<B>) -> bool {
+        match command {
             Command::Write { .. } => self.upper_command_room(),
             Command::FinishWrite | Command::Close | Command::Abort => true,
         }
     }
-}
 
-impl<B, M> SM<Down<Command<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn step<I: Source<Down<Command<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    /// One command from above, then the work it enables. The command comes
+    /// back, and nothing is taken, when there is no room for it. A write
+    /// with room that the server still refuses fails the stream (code 3).
+    ///
+    /// # Errors
+    ///
+    /// `command` itself when [`command_room_for`](Self::command_room_for)
+    /// is false.
+    pub fn take_command(&mut self, command: Command<B>) -> Result<(), Command<B>> {
         self.stall.alloc_stalled = false;
-        let mut did = false;
-        loop {
-            let can_take = match inputs.front() {
-                Some(item) => self.room_for(item),
-                None => self.upper_command_room(),
-            };
-            if !can_take {
-                break;
-            }
-            let Some(Down(command)) = inputs.next() else {
-                break;
-            };
+        let result = if self.command_room_for(&command) {
             if self.take_upper(command).is_err() {
                 self.send.failed = true;
                 self.recv.status = RecvStatus::Failed;
                 self.emit_failure(Failure { code: 3 });
             }
-            did = true;
-        }
+            Ok(())
+        } else {
+            Err(command)
+        };
         self.pump_internal();
-        if did { Some(now) } else { self.wake() }
+        result
     }
-}
 
-impl<B, M> Room<Down<Control>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn room(&self) -> bool {
-        true
-    }
-}
-
-impl<B, M> SM<Down<Control>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn step<I: Source<Down<Control>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    /// One control from above, always taken, then the work it enables.
+    pub fn take_control(&mut self, control: Control) {
         self.stall.alloc_stalled = false;
-        let mut did = false;
-        while let Some(Down(control)) = inputs.next() {
-            self.control_upper(control);
-            did = true;
-        }
+        self.control_upper(control);
         self.pump_internal();
-        if did { Some(now) } else { self.wake() }
     }
-}
 
-impl<B, M> Holds<Up<Event<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn holds(&self) -> bool {
+    /// Whether [`give_event`](Self::give_event) gives an event now.
+    #[must_use]
+    pub fn holds_event(&self) -> bool {
         !self.up_queue.is_empty()
     }
-}
 
-impl<B, M> Source<Up<Event<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn next(&mut self) -> Option<Up<Event<B>>> {
+    /// The next event for above, oldest first, then the work its freed room
+    /// enables.
+    pub fn give_event(&mut self) -> Option<Event<B>> {
         let item = self.up_queue.pop_front()?;
-        if let Up(Event::Data { ref span }) = item {
+        if let Event::Data { ref span } = item {
             self.up_plaintext_bytes = self.up_plaintext_bytes.saturating_sub(span.len());
         }
         self.stall.alloc_stalled = false;
@@ -926,33 +894,17 @@ where
         Some(item)
     }
 
-    fn front(&self) -> Option<&Up<Event<B>>> {
-        self.up_queue.front()
-    }
-
-    fn discard(&mut self) {
-        let _ = Source::<Up<Event<B>>>::next(self);
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        match self.up_queue.front() {
-            Some(Up(Event::Data { span })) => (span.bytes(), &[]),
-            _ => (&[], &[]),
-        }
-    }
-}
-
-impl<B, M> Room<Up<Event<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn room(&self) -> bool {
+    /// Whether [`take_event`](Self::take_event) takes any event now.
+    #[must_use]
+    pub const fn event_room(&self) -> bool {
         self.has_lower_data_room()
     }
 
-    fn room_for(&self, item: &Up<Event<B>>) -> bool {
-        match item.0 {
+    /// Whether [`take_event`](Self::take_event) takes `event` now: every
+    /// event but data always; data while [`event_room`](Self::event_room).
+    #[must_use]
+    pub const fn event_room_for(&self, event: &Event<B>) -> bool {
+        match event {
             Event::Data { .. } => self.has_lower_data_room(),
             Event::Ended(_)
             | Event::ReadFailed(_)
@@ -962,72 +914,41 @@ where
             | Event::Closed => true,
         }
     }
-}
 
-impl<B, M> SM<Up<Event<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn step<I: Source<Up<Event<B>>>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
+    /// One event from below, then the work it enables. The event comes
+    /// back, and nothing is taken, when there is no room for it.
+    ///
+    /// # Errors
+    ///
+    /// `event` itself when [`event_room_for`](Self::event_room_for) is
+    /// false.
+    pub fn take_event(&mut self, event: Event<B>) -> Result<(), Event<B>> {
         self.stall.alloc_stalled = false;
-        let mut did = false;
-        loop {
-            let can_take = match inputs.front() {
-                Some(item) => self.room_for(item),
-                None => self.has_lower_data_room(),
-            };
-            if !can_take {
-                break;
-            }
-            let Some(Up(event)) = inputs.next() else {
-                break;
-            };
+        let result = if self.event_room_for(&event) {
             let _ = self.take_lower(event);
-            did = true;
-        }
+            Ok(())
+        } else {
+            Err(event)
+        };
         self.pump_internal();
-        if did { Some(now) } else { self.wake() }
+        result
     }
-}
 
-impl<B, M> Holds<Down<Command<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn holds(&self) -> bool {
+    /// Whether [`give_command`](Self::give_command) gives a command now.
+    #[must_use]
+    pub fn holds_command(&self) -> bool {
         !self.down_queue.is_empty()
     }
-}
 
-impl<B, M> Source<Down<Command<B>>> for TlsServer<B, M>
-where
-    B: AsRef<[u8]> + AsMut<[u8]> + Clone,
-    M: MakeBuffer<B>,
-{
-    fn next(&mut self) -> Option<Down<Command<B>>> {
+    /// The next command for below, oldest first, then the work its freed
+    /// room enables.
+    pub fn give_command(&mut self) -> Option<Command<B>> {
         let item = self.down_queue.pop_front()?;
-        if let Down(Command::Write { ref span }) = item {
+        if let Command::Write { ref span } = item {
             self.down_record_bytes = self.down_record_bytes.saturating_sub(span.len());
         }
         self.stall.alloc_stalled = false;
         self.pump_internal();
         Some(item)
-    }
-
-    fn front(&self) -> Option<&Down<Command<B>>> {
-        self.down_queue.front()
-    }
-
-    fn discard(&mut self) {
-        let _ = Source::<Down<Command<B>>>::next(self);
-    }
-
-    fn octets(&self) -> (&[u8], &[u8]) {
-        match self.down_queue.front() {
-            Some(Down(Command::Write { span })) => (span.bytes(), &[]),
-            _ => (&[], &[]),
-        }
     }
 }

@@ -4,7 +4,7 @@ import Http2Proofs.Effect.Header
 
 Owns `dependency`, `pad_fault`, `FrameParser::begin_body`, `FrameParser::advance`,
 `FrameParser::advance_byte`, `FrameParser::settle`, `Bytewise::full`,
-`Bytewise::byte`, `Source::next`, and `Parse::end`.
+`Bytewise::byte`, `Parse::next`, and `Parse::end`.
 No RFC specifications are imported here. -/
 
 open Aeneas Aeneas.Std Result fictionet_proto_http2
@@ -780,7 +780,7 @@ theorem byte_eq (c : Cfg) (hc : c.Fits) (hh : c.state = .Header → c.hp.read.va
       simp [hp, hpm, http2.FrameParser.settle, parser_eq, refusal_toP, settleC]
 
 theorem next_eq (c : Cfg) :
-    http2.FrameParser.Insts.Fictionet_codecMachineSourceResultFedFrameError.next c.toP =
+    http2.FrameParser.Insts.Fictionet_codecParseParseFrameError.next c.toP =
       ok (c.out, ({ c with out := none } : Cfg).toP) := rfl
 
 theorem stop_eq (c : Cfg) (hc : c.Fits) :

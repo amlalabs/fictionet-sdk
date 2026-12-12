@@ -97,6 +97,21 @@ theorem octets_bytes (o : fictionet_core.byte_stream.octets.Octets B) :
       right
       simp [Array.to_slice]
 
+/-- Reading a valid inline span returns its array prefix. -/
+theorem short_bytes_run (s : fictionet_core.byte_stream.octets.Short)
+    (fits : s.len.val ≤ s.octets.val.length) :
+    ∃ bytes, fictionet_core.byte_stream.octets.Octets.bytes aR (.Short s) = ok bytes ∧
+      bytes.val = s.octets.val.take s.len.val := by
+  unfold fictionet_core.byte_stream.octets.Octets.bytes fictionet_core.byte_stream.octets.Short.bytes
+  simp only [lift, bind_ok, core.slice.Slice.get, core.slice.index.SliceIndexRangeToUsizeSlice.get]
+  split
+  · simp only [bind_ok]
+    exact ⟨_, rfl, by simp [List.slice, Array.to_slice]⟩
+  · rename_i outside
+    exfalso
+    apply outside
+    simpa [UScalar.le_equiv, Slice.length, Array.to_slice] using fits
+
 /-- The copy loop of `Short::part` ends having counted one octet for each
 place from `from` up to `stop`. -/
 theorem short_part_loop (a : Array U8 64#usize) (stop : Usize) :

@@ -20,7 +20,7 @@ namespace MptcpAcceptance
   (mutant mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     have h := claim [30#u8, 4#u8, 1#u8, 1#u8]
-    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next,
+    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next,
       core.option.Option.take] at h
     exact h ⟨true, false, false⟩ 4 (.capable (.synV1 1 ⟨false, false, 1⟩)) (by rfl))
   (pin := 13428856582101556695)
@@ -30,7 +30,7 @@ namespace MptcpAcceptance
   (mutant mptcp.Parser.Insts.Fictionet_codecParseBytewise.byte := fun s _ => ok s)
   (refutes := fun claim => by
     have h := claim [30#u8, 4#u8, 1#u8, 1#u8]
-    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecMachineSourceResultFedMptcpOptionError.next,
+    simp [mptcp.MptcpOption.parser, mptcp.Parser.Insts.Fictionet_codecParseParseMptcpOptionError.next,
       core.option.Option.take] at h
     exact h ⟨true, false, false⟩ 4 ⟨.capable (.synV1 1 ⟨false, false, 1⟩), by rfl⟩)
   (pin := 516746546394101997)

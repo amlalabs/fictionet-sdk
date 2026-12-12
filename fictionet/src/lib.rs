@@ -10,8 +10,8 @@
 //! - [`stack`]: the four layers joined into one host.
 //! - [`net`]: that host behind smoltcp's interface.
 //! - [`wire`]: the wire between hosts.
-//! - [`codec`] (the codec building blocks and the byte machines,
-//!   `codec::SM`), [`crypto`], [`kdf`], [`pz`] and
+//! - [`codec`] (the codec building blocks and the byte parsers,
+//!   `codec::Parse`), [`crypto`], [`kdf`], [`pz`] and
 //!   [`simd`]: the parts the crates above are made of.
 //!
 //! ```

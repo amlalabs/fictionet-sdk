@@ -303,12 +303,12 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     obtain ⟨sum, -, hrecv⟩ := LinkNdDriveHeader.receiving_spec viewU envU ()
     rw [hrecv] at hr
     simp [envU, LinkNdDriveHeader.init, endSkips,
-      ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+      ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
       core.option.Option.take] at hr
     subst hr
     obtain ⟨H, os, he, -⟩ := hm
     simp at he)
-  (pin := 828647045330424799)
+  (pin := 9101915053320945253)
 
 #rfc_acceptance LinkRfc.nd_rejects_rfc
   (witness := ⟨Unit, viewU, (), rxU, rxU_wf, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
@@ -325,11 +325,11 @@ theorem byte133 (sum : fictionet_codec.checksum.Internet) :
     simp only [envU] at hb
     rw [hrecv] at hr
     simp [envU, hb, LinkNdRun.full_spec, hd, ho, endSkips,
-      ndp.Message.Insts.Fictionet_codecMachineSourceResultFedEventError.next,
+      ndp.Message.Insts.Fictionet_codecParseParseEventError.next,
       core.option.Option.take] at hr
     subst hr
     exact hm .hostReceivedRs ⟨rxU_wf, .routerSolicitation, rfl, by simp [Link.Nd.broken, rxU]⟩)
-  (pin := 6645737660765634186)
+  (pin := 7321159878287957737)
 
 #rfc_acceptance LinkRfc.nd_put_message_rfc
   (witness := ⟨envRs, .RouterSolicitation, sl [], Link.Examples.rsIp, by decide, rs_dst_eq,

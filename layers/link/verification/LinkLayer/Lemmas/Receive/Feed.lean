@@ -755,11 +755,4 @@ theorem mbyte_total_eq {R : Type} (inst : fictionet_proto_link.ndp.ReceiverView 
   · rw [h_ob_tot _ _ _ hadv]; exact hval
   · rw [h_hb_tot _ _ _ hadv]; exact hval
 
-/-- `parse.pull_loop` for `ndp.Message` on a `Piece Borrowed` agrees with `LinkNdDrive.step`
-when the fold of `LinkNdDrive.step` over the remaining input terminates cleanly. -/
-theorem pull_loop_stop {P I : Type} (PI : fictionet_codec.parse.Bytewise P)
-    (src : fictionet_codec.machine.Source I U8) (s : P) (i : I) (did : Bool) :
-    fictionet_codec.parse.pull_loop PI src s i did false = ok (s, i, did) := by
-  rw [fictionet_codec.parse.pull_loop]; rfl
-
 end LinkLayerReceive

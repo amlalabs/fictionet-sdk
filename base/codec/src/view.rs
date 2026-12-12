@@ -1,7 +1,8 @@
 //! Packet views borrow the bytes from their owner.
 
+use crate::parse::Feed;
 use crate::parse::{Borrowed, Parse, Span, rest};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 
 mod text;
 
@@ -145,7 +146,7 @@ pub fn read<P: Parse, V: View>(
     let mut done = false;
     let mut result = Ok(from);
     while !done {
-        let progress = parser.step(Time(0), &mut piece);
+        let progress = parser.feed(&mut piece);
         let out = match parser.next() {
             Some(out) => Some(out),
             None if piece.is_empty() && !ended => {
@@ -183,7 +184,7 @@ pub fn read<P: Parse, V: View>(
             }
             None if !done => {
                 result = Ok(used);
-                done = ended || progress.is_none();
+                done = ended || !progress;
             }
             None => {}
         }

@@ -22,7 +22,7 @@ namespace HpackParserWork
 abbrev Decoder := huffman.Decode
 abbrev Status := core.result.Result Unit hpack.Error
 
-abbrev next := huffman.Decode.Insts.Fictionet_codecMachineSourceResultU8Error.next
+abbrev next := huffman.Decode.symbol
 
 theorem symbol_closure_spec (capture : hpack.LiteralParser.advance_byte.closure) (symbol : U8) :
     hpack.LiteralParser.advance_byte.closure.Insts.CoreOpsFunctionFnOnceTupleU8Tuple.call_once

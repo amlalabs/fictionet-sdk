@@ -258,7 +258,7 @@ theorem gh_length_effect (tag : asn1.Tag) (number : ber.Base128) (L : ber.Length
     | (rename_i h _; exact absurd h (by decide))
     | (rename_i h _ _; exact absurd h (by decide))
     | skip
-  simp only [hl, ber.Length.Insts.Fictionet_codecMachineSourceResultFedExtentLengthError.next,
+  simp only [hl, ber.Length.Insts.Fictionet_codecParseParseExtentLengthError.next,
     Library.option_take, bind_ok]
   rcases hlo : l.out with _ | r
   · simp
@@ -388,7 +388,7 @@ theorem gh_number_effect (tag : asn1.Tag) (N : ber.Base128) (L : ber.Length) (oc
     | (rename_i h _; exact absurd h (by decide))
     | (rename_i h _ _; exact absurd h (by decide))
     | skip
-  simp only [hn, ber.Base128.Insts.Fictionet_codecMachineSourceResultFedU128Base128Error.next,
+  simp only [hn, ber.Base128.Insts.Fictionet_codecParseParseU128Base128Error.next,
     Library.option_take, bind_ok]
   rcases hno : n.out with _ | r
   · simp

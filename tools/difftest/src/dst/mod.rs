@@ -1,6 +1,6 @@
 //! `--part dst`: deterministic simulation testing of TCP/IP and UDP.
 //!
-//! Each seed generates a whole scenario ([`gen`]): several TCP connections
+//! Each seed generates a whole scenario: several TCP connections
 //! opened at random simulated times (actively, passively, simultaneously,
 //! to a closed port), scripts of application calls at times or on entering
 //! a state (send, read pauses, read sizes, CLOSE, ABORT, every socket
@@ -16,7 +16,7 @@
 //! The seed runs on every in-process stack as the stack under test against
 //! one peer the seed draws (Fictionet, smoltcp, or lwIP with the `lwip`
 //! feature), and, for one seed in `--linux-every`, against Linux in the
-//! guest. Every run is judged by [`judge`]; differences between stacks on
+//! guest. Every run is judged by [`judge()`]; differences between stacks on
 //! the same seed are classified as one stack wrong (with the RFC section),
 //! or as an allowed choice (the rule and its RFC section, in code). A
 //! failing seed replays exactly with `--seed S --seeds 1`, and `--shrink`

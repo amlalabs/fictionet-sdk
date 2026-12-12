@@ -2,9 +2,9 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.parse_Fed
-public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecMachineSourceResultFedEventError_next
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseBytewise_full
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoDns.Groups.dns_message_ReadMessage_Insts_Fictionet_codecParseParseEventError_next
 public import FictionetProtoDns.Groups.dns_message_ReadMessage_opt_present
 public import FictionetProtoDns.Groups.dns_message_Stage
 public import FictionetEngineDns.Groups.responder_read_Opt
@@ -71,7 +71,7 @@ def responder.read.read_loop
           reader rest
       let pos1 ← lift (core.num.Usize.saturating_add pos n)
       let (o, reader2) ←
-        fictionet_proto_dns.dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+        fictionet_proto_dns.dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
           reader1
       let (reader3, query1, events1, ended1) ←
         match o with

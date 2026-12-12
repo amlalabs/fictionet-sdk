@@ -2424,7 +2424,7 @@ theorem record_step (msg : Slice U8) (m : RM) (tbl : Dns.Table)
 theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
     ∃ p0, dns_message.Message.parser = ok p0 ∧
       dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (0#usize, p0) ∧
-      dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p0 = ok (none, p0) ∧
+      dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p0 = ok (none, p0) ∧
       dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end p0 = ok (.Ok (), p0) ∧
       dns_message.ReadMessage.opt_present p0 = ok false := by
   obtain ⟨p0, hp0, hp0_eq⟩ : ∃ p0 : RM, dns_message.Message.parser = ok p0 ∧
@@ -2459,7 +2459,7 @@ theorem header_stage_empty (msg : Slice U8) (h0 : msg.val.length = 0) :
       simp [core.num.Usize.saturating_add_val_eq, UScalar.max_USize_eq]
     rw [hsat, dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run_loop]; simp
   refine ⟨p0, hp0, hrun, ?_, ?_, ?_⟩
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
     cases p0; simp at hout; subst hout; rfl
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
     simp [hoff]
@@ -2469,7 +2469,7 @@ theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : m
     ∃ p0 tf p1, dns_message.Message.parser = ok p0 ∧
       dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run p0 msg = ok (tf, p1) ∧
       tf.val = msg.val.length ∧
-      dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1 = ok (none, p1) ∧
+      dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1 = ok (none, p1) ∧
       dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end p1 =
         ok (.Err (.Shape .Cut), { p1 with stage := .Done }) ∧
       dns_message.ReadMessage.opt_present { p1 with stage := .Done } = ok false := by
@@ -2490,7 +2490,7 @@ theorem header_stage_short (msg : Slice U8) (hpos : 0 < msg.val.length) (h12 : m
     change 0 + msg.val.length = 0 at this; omega
   refine ⟨p0, tf, p1, hp0, ?_, by simpa using htfv, ?_, ?_, ?_⟩
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseBytewise.run; exact hloop
-  · unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+  · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
     simp [p1, hout, core.option.Option.take]
   · unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.end
     simp [p1, hof_ne0, hst, core.convert.IntoFrom.into,
@@ -2509,7 +2509,7 @@ def parseStep (msg : Slice U8) (st : ParseState) (_ : Nat) : Result ParseState :
       st.2.1 (Slice.drop msg st.1)
     let pos1 := core.num.Usize.saturating_add st.1 t
     let (ev, p2) ←
-      dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+      dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1
     match ev with
     | some (.Ok (.More e)) => ok (pos1, p2, st.2.2.1 ++ [e], none, false)
     | some (.Ok (.Last e)) => ok (pos1, p2, st.2.2.1 ++ [e], none, true)
@@ -2538,15 +2538,15 @@ theorem fold_step_cons (msg : Slice U8) (x : Nat) (xs : List Nat) (st st1 : Pars
 /-- Helper for `ReadMessage::next` clearing `out`. -/
 theorem next_some (p : RM) (v : core.result.Result (fictionet_codec.parse.Fed dns_message.Event) dns_message.Error)
     (ho : p.out = some v) :
-    dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p =
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p =
       ok (some v, { p with out := none }) := by
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
   simp [ho, core.option.Option.take]
 
 theorem next_none (p : RM) (ho : p.out = none) :
-    dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p =
+    dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p =
       ok (none, p) := by
-  unfold dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next
+  unfold dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next
   cases p; simp at ho; subst ho; rfl
 
 theorem end_cut (p : RM) (hoff : p.offset ≠ 0#usize)
@@ -2674,7 +2674,7 @@ theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
     let c3' := if m.section.val = 3 then c3 - 1 else c3
     let rem0 := (m.section.val ≤ 0 ∧ c0' ≠ 0) ∨ (m.section.val ≤ 1 ∧ c1' ≠ 0) ∨
       (m.section.val ≤ 2 ∧ c2' ≠ 0) ∨ (m.section.val ≤ 3 ∧ c3' ≠ 0)
-    (dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next m' =
+    (dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next m' =
       ok (some (.Ok (if m'.stage = .Done then .Last ev else .More ev)), m2)) ∧
     (m'.stage = .Done ↔ ¬ rem0) ∧
     (m'.stage = .Done → m2.opt_seen = optSeen ∧ m2.have = 0#usize ∧ m2.offset = pos' ∧
@@ -2689,7 +2689,7 @@ theorem completed_to_next (msg : Slice U8) (m m' : RM) (ev : dns_message.Event)
   have hnext0 := next_some m' _ hout'
   have hstage_iff : m'.stage = .Done ↔ 4 ≤ s'.val := by
     rw [hst']; by_cases h4 : 4 ≤ s'.val <;> simp [h4]
-  have hnext : dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next m' =
+  have hnext : dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next m' =
       ok (some (.Ok (if m'.stage = .Done then .Last ev else .More ev)), { m' with out := none }) := by
     rw [hnext0]; by_cases h4 : 4 ≤ s'.val <;> simp [h4, hstage_iff]
   have hcs_new : m'.counts.val =
@@ -4913,7 +4913,7 @@ theorem read_message_rfc (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
               st.2.1 (Slice.drop msg st.1)
             let pos1 := core.num.Usize.saturating_add st.1 n
             let (out, p2) ←
-              dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+              dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1
             match out with
             | some (.Ok (.More ev)) =>
               ok (pos1, p2, st.2.2.1 ++ [ev], none, false)

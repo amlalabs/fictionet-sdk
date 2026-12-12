@@ -376,7 +376,7 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (rest : List U8) :
       (do let q ← asn1.Header.parser .Der
           (p.bytes.val.take p.len.val ++ rest).foldlM
             asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte q) = ok s ∧
-      asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+      asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
         ok (some (.Ok (.Last (asn1.Header.mk tag (.Definite n)))), s') ∧
       ((p.bytes.val.take p.len.val ++ rest).drop s.octets.val).map (fun b => UInt8.ofNat b.val) =
         rest.map (fun b => UInt8.ofNat b.val) := by
@@ -400,7 +400,7 @@ theorem header_round_trip (tag : asn1.Tag) (n : Usize) (rest : List U8) :
     Asn1Header.header_decode_complete _ t tag.constructed _ _ n.val hid hlen
       (by simp [t]; scalar_tac) (by scalar_tac)
   have hrun : (do let q ← asn1.Header.parser .Der; (p.bytes.val.take p.len.val ++ rest).foldlM asn1.GetHeader.Insts.Fictionet_codecParseBytewise.byte q) = ok s := by tauto
-  have hnext : asn1.GetHeader.Insts.Fictionet_codecMachineSourceResultFedHeaderError.next s =
+  have hnext : asn1.GetHeader.Insts.Fictionet_codecParseParseHeaderError.next s =
       ok (some (.Ok (.Last h)), s') := by tauto
   have ht : t = ⟨Asn1Spec.TagClass.ofBits (asn1.Class.read_discriminant h.tag.class).val.toNat,
       h.tag.number.val⟩ := by tauto

@@ -18,7 +18,7 @@ public import WireProofs.Step.Take
 the configuration needs, builds the configuration over it with the
 translated setup calls and hands it to `Network::new`; a step picks the port
 with the translated `at` and calls the translated `step`; a pull picks the
-port and calls the network's translated `Source::next`.
+port and calls the network's translated `Network::delivery`.
 
 `step_spec` is the theorem of the translated `step`, composed of the theorems
 of the functions it calls via `WireEffectNetwork.step_eq` and `WireInvNet`.
@@ -29,7 +29,6 @@ bounds (`MemoryBound`).
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetSetup NetModel WireEffectNetwork WireInvNet
-open fictionet_codec.machine
 
 namespace NetRefines
 
@@ -142,11 +141,11 @@ def stepAt (m : Net) (now : Nat) (port : Nat) (packets : List Packet) :
   | some t => NetCreate.toOption (stepCall m t port packets)
 
 /-- The port picked with the translated `at`, then the network's translated
-`Source::next`. -/
+`Network::delivery`. -/
 def nextCall (m : Net) (port : Nat) :
     Result (Net × Option (fictionet_network.Delivery Packet)) := do
   let (m1, _) ← fictionet_network.Network.impl.at mem m (usizeSat port)
-  let (o, m2) ← (fictionet_network.Network.Insts.Fictionet_codecMachineSourceDelivery mem).next m1
+  let (o, m2) ← fictionet_network.Network.delivery mem m1
   ok (m2, o)
 
 /-- A pull. -/

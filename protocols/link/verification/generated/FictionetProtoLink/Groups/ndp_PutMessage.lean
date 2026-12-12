@@ -16,7 +16,7 @@ public import FictionetProtoLink.Groups.ndp_checksum
 public import FictionetProtoLink.Groups.ndp_checksum_value
 public import FictionetProtoLink.Groups.ndp_validate_header
 public import FictionetProtoLink.Groups.ndp_MessageRawReceiver_raw
-public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_end
+public import FictionetProtoLink.Groups.ndp_Message_Insts_Fictionet_codecParseParseEventError_next
 public import FictionetProtoLink.Groups.ndp_sent_header
 public import FictionetProtoLink.Groups.ndp_Ignore
 @[expose] public section

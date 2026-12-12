@@ -1,17 +1,12 @@
 module
 public import Http1Engine.Lemmas.OverPipe.StreamsAccess
+public import Http1Engine.Effect.Http1.TakeEvent
 @[expose] public section
 
-/-! # The engine takes the one event `Over` steps it with
+/-! # Taking the event returned by the stream adapter
 
-`Over::poll` steps its user only after the user's `Room` said yes, with a
-source of one event, and drops the source the step hands back
-(`Streams.Over.RoomLaw`). `room_law`: the HTTP/1 engine's step from below
-takes that event. Its `Room` is `room_below`, which the clock step that
-opens every step leaves as it was, so the step's loop pulls the event.
-
-`one_step`: such a step is the engine's own steps (`entry_below_post`) with
-that event taken once, by one `take_below`, and nothing else taken. -/
+A caller checks room before requesting an event. One `take_event` then
+runs the clock step, takes that event once, and settles enabled work. -/
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 
@@ -24,14 +19,11 @@ variable (aR : core.convert.AsRef B (Slice U8)) (aM : core.convert.AsMut B (Slic
   (cB : core.clone.Clone B) (hH : fields.Head H)
   (kK : fictionet_proto_http1.http1.send.Knowledge K) (cC : Clock C)
 
-/-- **The `Room` law.** A step from below of an engine whose `Room` said yes,
-with a source of one event, takes the event: the source comes back empty. -/
-theorem room_law :
-    Streams.Over.RoomLaw
-      (Http1.Insts.Fictionet_codecMachineSMUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC)
-      (Http1.Insts.Fictionet_codecMachineRoomUpEvent HEAD LINES PENDING USER WIRE aR aM cB hH kK cC) :=
-  fun u now ev x u₁ rest hroom hstep =>
-    step_one_takes aR aM cB hH kK cC u u₁ now ev x rest hroom hstep
+/-- The clock step leaves the engine's receive room unchanged. -/
+theorem time_room (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
+    (h : rules.Http1.time aR aM cB hH kK cC s now = ok s') :
+    rules.Http1.room_below aR aM cB hH kK cC s' = rules.Http1.room_below aR aM cB hH kK cC s :=
+  Http1EngineRuns.http1_time_room_below aR aM cB hH kK cC s s' now h
 
 /-- Trace data of a single-event step from below. -/
 structure OneStepData (B H K C : Type) (HEAD LINES PENDING USER WIRE : Usize) where
@@ -56,48 +48,46 @@ structure OneStepPost (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE)
     | _ => False
   taken : ((List.range d.len).filter fun i => d.kind i = 1).map d.evs = [ev]
 
-/-- A step from below with one event that it took is the engine's own steps
-(`entry_below_post`) in which exactly that event is taken. -/
+/-- An admitted `take_event` is a run that takes exactly the supplied event. -/
 theorem one_step (u u₁ : Http1 B H K C HEAD LINES PENDING USER WIRE) (now : fictionet_core.Time)
-    (ev : fictionet_interface_byte_stream.Event B) (x : Option fictionet_core.Time)
-    (h : Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC (Streams.Over.one B) u
-      now (some ev : One B) = ok (x, u₁, (none : One B))) :
+    (ev : fictionet_interface_byte_stream.Event B)
+    (hroom : rules.Http1.room_below aR aM cB hH kK cC u = ok true)
+    (h : Http1.take_event aR aM cB hH kK cC u now ev = ok u₁) :
     ∃ d : OneStepData B H K C HEAD LINES PENDING USER WIRE,
       OneStepPost aR aM cB hH kK cC u u₁ ev d := by
-  obtain ⟨d, hp⟩ := entry_below_post aR aM cB hH kK cC u u₁ now (One B) (Streams.Over.one B)
-    (some ev) none x h
+  obtain ⟨timed, fed, did, readback⟩ := Http1EngineRuns.take_event_readback
+    aR aM cB hH kK cC u u₁ now ev h
+  have hroomTimed : rules.Http1.room_below aR aM cB hH kK cC timed = ok true :=
+    (time_room aR aM cB hH kK cC u timed now readback.time).trans hroom
+  obtain ⟨tailSteps, htail, tailKind⟩ := settle_loop_run aR aM cB hH kK cC
+    (StepBelow aR aM cB hH kK cC) (fun d => { now := now, ev := .Closed, did := d })
+    (fun _ _ _ ha => ha) fed false (did, u₁) (settle_eq aR aM cB hH kK cC fed ▸ readback.settle)
+  let clockPay : BelowPay B := { now := now, ev := .Closed, did := false }
+  let inputPay : BelowPay B := { now := now, ev := ev, did := false }
+  let steps := (0, clockPay, timed) :: (1, inputPay, fed) :: tailSteps
+  have hrun : Run (StepBelow aR aM cB hH kK cC) u steps u₁ :=
+    .cons readback.time (.cons ⟨hroomTimed, readback.feed⟩ htail)
+  let defaultStep : Nat × BelowPay B × Http1 B H K C HEAD LINES PENDING USER WIRE :=
+    (0, clockPay, u)
+  obtain ⟨hsteps, hlast⟩ := hrun.steps defaultStep
+  have htailEmpty : tailSteps.filter (fun e => e.1 = 1) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro e he
+    simp [tailKind e he]
   refine ⟨{
-    len := d.len, st := d.st, kind := d.kind, tm := d.now, evs := d.ev, did := d.did
+    len := steps.length
+    st := stOf u steps
+    kind := fun i => (nth defaultStep steps i).1
+    tm := fun i => (nth defaultStep steps i).2.1.now
+    evs := fun i => (nth defaultStep steps i).2.1.ev
+    did := fun i => (nth defaultStep steps i).2.1.did
   }, {
-    st0 := hp.st0
-    stL := hp.stL
-    steps := hp.steps
+    st0 := rfl
+    stL := hlast
+    steps := hsteps
     taken := ?_
   }⟩
-  rw [hp.items_eq]
-  -- What a source of one event hands out: that event, once.
-  have hfeeds := hp.feeds
-  have hend := hp.src_end
-  generalize d.items = items at hfeeds hend ⊢
-  match items with
-  | [] =>
-    exfalso
-    simp only [List.length_nil] at hend
-    rcases hend with h' | h'
-    · rw [hp.ss0] at h'; cases h'
-    · rw [hp.ss0, one_next_some] at h'; simp at h'
-  | [a] =>
-    have h1 := hfeeds 0 (by simp)
-    rw [hp.ss0, one_next_some'] at h1
-    simp only [ok_eq_ok, Prod.mk.injEq, Option.some.injEq] at h1
-    simp [h1.1]
-  | a :: b :: rest =>
-    exfalso
-    have h1 := hfeeds 0 (by simp)
-    have h2 := hfeeds 1 (by simp)
-    rw [hp.ss0, one_next_some'] at h1
-    simp only [ok_eq_ok, Prod.mk.injEq] at h1
-    rw [← h1.2, one_next_none'] at h2
-    simp at h2
+  rw [range_filter_map defaultStep (fun e => decide (e.1 = 1)) (fun e => e.2.1.ev) steps]
+  simp [steps, htailEmpty, inputPay]
 
 end Http1EngineOverPipe

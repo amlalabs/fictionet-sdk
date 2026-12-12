@@ -1632,7 +1632,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// section 3.8.5, MUST-33).
     #[cfg(fictionet_model)]
     #[must_use]
-    pub const fn urgent_remaining(&self) -> u64 {
+    pub(crate) const fn urgent_remaining(&self) -> u64 {
         sub0(
             self.incarnation.recv.urgent,
             self.incarnation.recv_cold.consumed,
@@ -1698,6 +1698,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             };
         }
         if self.reports.urgent {
+            // The proofs use this getter, while reports keep a snapshot of the count.
+            #[cfg(fictionet_model)]
+            if false {
+                let _ = Self::urgent_remaining;
+            }
             self.reports.urgent = false;
             let remaining = self.reports.urgent_remaining;
             self.refresh_has_report();

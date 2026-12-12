@@ -4,9 +4,10 @@
 //! `chaddr`, `sname`, `file` and `option` read the remaining values from the
 //! payload at the positions in RFC 2131 Figure 1.
 
+use fictionet_codec::Feed;
 use fictionet_codec::ascii::{Class, leading};
-use fictionet_codec::parse::{Borrowed, Bytewise, pull};
-use fictionet_core::{Piece, Time};
+use fictionet_codec::parse::{Borrowed, Bytewise};
+use fictionet_core::Piece;
 
 /// The UDP port of a DHCP server (RFC 2131 §4.1).
 pub const SERVER_PORT: u16 = 67;
@@ -488,7 +489,7 @@ impl Area {
 fn scan(bytes: &[u8], start: usize, end: usize) -> Area {
     let mut area = Area::START;
     let mut piece = Piece::new(Borrowed(&bytes[start..end]));
-    let _ = pull(&mut area, Time(0), &mut piece);
+    let _ = area.feed(&mut piece);
     area
 }
 
@@ -2761,7 +2762,7 @@ mod tests {
         let mut area = Area::START;
         let options = [53, 3, 1, 2, 3, 224, 2, 0, 0, 0, 255, 9];
         let mut piece = Piece::new(Borrowed(&options));
-        let _ = pull(&mut area, Time(0), &mut piece);
+        let _ = area.feed(&mut piece);
         let mut bytewise = Area::START;
         for byte in options {
             if !bytewise.full() {

@@ -15,7 +15,6 @@ link has room.
 
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel
-open fictionet_codec.machine
 
 namespace NetTake
 

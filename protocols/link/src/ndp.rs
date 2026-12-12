@@ -10,14 +10,14 @@
 //! on receipt and emitted as zero. IPv6 framing and neighbor state belong
 //! to the caller.
 
+use fictionet_codec::Feed;
 use fictionet_codec::parse::{Bytewise, Seq};
 use fictionet_codec::view::{Name, Place, Value as ViewValue, View};
 
 use fictionet_codec::emit::{PutArray, PutBytes, room};
 use fictionet_codec::parse::Span;
 use fictionet_codec::{Emit, Fed, Parse};
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_pz::network_endian::{U16, U32};
 
 mod fixed;
@@ -680,7 +680,7 @@ impl<R: ReceiverView> Message<R> {
             return Err(Error::Length);
         }
         self.total = self.total.checked_add(1).ok_or(Error::Length)?;
-        self.sum.step(Time(0), &mut Piece::new([byte]));
+        self.sum.feed(&mut Piece::new([byte]));
         if self.header_done {
             self.option_byte(byte)
         } else {
@@ -738,12 +738,9 @@ impl<R: ReceiverView> Bytewise for Message<R> {
         taken
     }
 }
-impl<R: ReceiverView> SM<u8> for Message<R> {
-    fn step<I: Source<u8>>(&mut self, now: Time, inputs: &mut I) -> Option<Time> {
-        fictionet_codec::parse::pull(self, now, inputs)
-    }
-}
-impl<R: ReceiverView> Source<Result<Fed<Event>, Error>> for Message<R> {
+impl<R: ReceiverView> Parse for Message<R> {
+    type Out = Event;
+    type Error = Error;
     fn next(&mut self) -> Option<Result<Fed<Event>, Error>> {
         if let Some(output) = self.out.take() {
             return Some(output);
@@ -755,10 +752,6 @@ impl<R: ReceiverView> Source<Result<Fed<Event>, Error>> for Message<R> {
             None
         }
     }
-}
-impl<R: ReceiverView> Parse for Message<R> {
-    type Out = Event;
-    type Error = Error;
     fn end(&mut self) -> Result<(), Error> {
         if self.done {
             return Ok(());
@@ -1579,9 +1572,9 @@ mod tests {
         );
         let mut parser = Message::raw(envelope())?;
         let mut piece = Piece::new(bytes.as_slice());
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         let mut unread = Piece::new([1; 8]);
-        assert!(parser.step(Time(0), &mut unread).is_none() && unread.start() == 0);
+        assert!(!parser.feed(&mut unread) && unread.start() == 0);
         parser.end()?;
         assert!(matches!(
             parser.next(),
@@ -1812,7 +1805,7 @@ mod tests {
         );
         let mut parser = Message::receiving(envelope(), receiver(Role::Host))?;
         let mut piece = Piece::new(rs.as_slice());
-        parser.step(Time(0), &mut piece);
+        parser.feed(&mut piece);
         assert_eq!(parser.next(), Some(Err(Error::Receiver)));
         parser.end()?;
         assert!(parser.next().is_none());
@@ -1884,7 +1877,7 @@ mod tests {
                     bytes.resize(bytes.len() + usize::from(units) * 8 - 2, 0);
                     bytes[2..4].fill(0);
                     let mut sum = checksum(envelope());
-                    sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
+                    sum.feed(&mut Piece::new(bytes.as_slice()));
                     let check = checksum_value(sum, bytes.len())?;
                     bytes[2..4].copy_from_slice(&check.to_be_bytes());
                     let result = run(Message::raw(envelope())?, &[&bytes]);
@@ -1931,7 +1924,7 @@ mod tests {
         *changed.get_mut(10).ok_or(Error::Length)? = 255;
         changed.get_mut(2..4).ok_or(Error::Length)?.fill(0);
         let mut sum = checksum(envelope());
-        sum.step(Time(0), &mut Piece::new(changed.as_slice()));
+        sum.feed(&mut Piece::new(changed.as_slice()));
         let checksum = checksum_value(sum, changed.len())?;
         changed
             .get_mut(2..4)
@@ -2036,7 +2029,7 @@ mod tests {
         let mut bytes = vec![0; 24];
         assert_eq!(fixed::emit(header, 0, &mut bytes)?, 24);
         let mut sum = checksum(env);
-        sum.step(Time(0), &mut Piece::new(bytes.as_slice()));
+        sum.feed(&mut Piece::new(bytes.as_slice()));
         let check = checksum_value(sum, bytes.len())?;
         fixed::emit(header, check, &mut bytes)?;
         let found = same_however_cut(|| Message::raw(env).expect("valid hop limit"), &bytes)?;

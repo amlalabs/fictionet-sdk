@@ -6,10 +6,10 @@ public import WireProofs.Record.Net
 
 @[expose] public section
 
-/-! # Effect lemma for `Network::deliver` and `Source::next`
+/-! # Effect lemma for `Network::deliver` and `Network::delivery`
 
 Machine-level effect specification (`DeliverRun`) for `Network::deliver` and
-the `Source::next` implementation in `network/src/lib.rs`, independent of
+the `Network::delivery` method in `network/src/lib.rs`, independent of
 `NetworkSpec` transitions.
 -/
 
@@ -164,7 +164,7 @@ theorem deliver_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config 
                 delivered_eq := hi4
                 delivery_eq := rfl }
 
-/-- Machine-level effect of the network's `Source::next` (pulls at `m.«at»`). -/
+/-- Machine-level effect of `Network::delivery` (pulls at `m.«at»`). -/
 theorem next_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
     (hll : m.lanes.val.length = c.links.length) (hfirsts : RInv u128Lt m.firsts c.links.length)
     (hheaps : ∀ t (ht : t < m.lanes.val.length),
@@ -172,7 +172,7 @@ theorem next_effect (c : NetworkSpec.Config) (m : Net) (hcfg : CInv m.config c)
     (hheld : ∀ t (ht : t < m.lanes.val.length), 0 < (m.lanes.val[t]).scheduled.val → 0 < m.held.val)
     (hdel : ∀ t (ht : t < m.lanes.val.length),
       0 < (m.lanes.val[t]).scheduled.val → m.delivered.val < U64.max) :
-    (fictionet_network.Network.Insts.Fictionet_codecMachineSourceDelivery mem).next m ⦃ x =>
+    fictionet_network.Network.delivery mem m ⦃ x =>
       DeliverRun m m.«at» c.links.length x.1 x.2 ⦄ :=
   deliver_effect c m hcfg hll hfirsts hheaps hheld hdel m.«at»
 

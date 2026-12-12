@@ -3,10 +3,6 @@ Regenerate this crate's translation from the repository root with
 The translation is `base/core-examples/verification/generated/FictionetCoreExamples.lean`; it imports `FictionetCore`
 for the core items it names.
 
-- `PoolExample.lean`: the example engine of `base/core-examples/src/pool.rs`, whose
-  connections own the buffers they were opened with. `open_close`: over any
-  pool with the laws of `PoolProofs.Laws`, a connection opened on two buffers
-  and closed hands back exactly those buffers.
 - `DiscardExample.lean`: RFC 863's Discard service of
   `base/core-examples/src/discard.rs` as a layer, whose top theorem
   (`discard_meets_rfc`) has the shape `#stack_shape` accepts.

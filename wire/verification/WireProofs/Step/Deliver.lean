@@ -7,7 +7,7 @@ public import WireProofs.Inv.Net.Frame
 
 /-! # The pull
 
-`Network::deliver` and the network's `Source::next` refine the spec's `next`:
+`Network::deliver` and `Network::delivery` refine the spec's `next`:
 on a machine that stands for a reachable model state, a pull at a port hands
 over the bytes of the row the spec chooses and leaves a machine that stands
 for the spec's next state.
@@ -16,7 +16,6 @@ for the spec's next state.
 open Aeneas Aeneas.Std Result ControlFlow WP
 open fictionet_core NetBasic NetSetup NetHeap NetRanked NetModel NetBasics
 open WireEffectNetwork WireInvNet
-open fictionet_codec.machine
 
 namespace NetDeliver
 
@@ -471,10 +470,10 @@ theorem deliver_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
       some (NetworkSpec.Delivery.erase ⟨port.val, h.packet⟩)
     simp [NetworkSpec.Delivery.erase, e'.1, e'.2.1, e'.2.2.2]
 
-/-- The network's `Source::next` pulls at the port the machine is set to. -/
+/-- `Network::delivery` pulls at the port the machine is set to. -/
 theorem next_spec (c : NetworkSpec.Config) (m : Net) (s : NetworkSpec.State)
     (inv : Inv c m s) (r : NetReach.Reach c s) :
-    (fictionet_network.Network.Insts.Fictionet_codecMachineSourceDelivery mem).next m ⦃ x =>
+    fictionet_network.Network.delivery mem m ⦃ x =>
       Inv c x.2 (NetworkSpec.next s m.«at».val).1 ∧
       x.1.map deliveryOf = (NetworkSpec.next s m.«at».val).2.map NetworkSpec.Delivery.erase ∧
       x.2.config = m.config ∧ x.2.«at» = m.«at» ⦄ :=

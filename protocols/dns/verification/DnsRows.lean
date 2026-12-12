@@ -109,7 +109,7 @@ theorem reader_no_binary_labels :
               st.2.1 (Slice.drop msg st.1)
             let pos1 := core.num.Usize.saturating_add st.1 n
             let (out, p2) ←
-              dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+              dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1
             match out with
             | some (.Ok (.More ev)) =>
               ok (pos1, p2, st.2.2.1 ++ [ev], none, false)
@@ -149,7 +149,7 @@ theorem reader_middlebox_limit (limit : Nat) (h512 : 512 < limit)
               st.2.1 (Slice.drop msg st.1)
             let pos1 := core.num.Usize.saturating_add st.1 n
             let (out, p2) ←
-              dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+              dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1
             match out with
             | some (.Ok (.More ev)) =>
               ok (pos1, p2, st.2.2.1 ++ [ev], none, false)
@@ -205,7 +205,7 @@ theorem reader_mustReply (msg : Slice U8) (hmax : msg.val.length + 65600 ≤ Usi
               st.2.1 (Slice.drop msg st.1)
             let pos1 := core.num.Usize.saturating_add st.1 n
             let (out, p2) ←
-              dns_message.ReadMessage.Insts.Fictionet_codecMachineSourceResultFedEventError.next p1
+              dns_message.ReadMessage.Insts.Fictionet_codecParseParseEventError.next p1
             match out with
             | some (.Ok (.More ev)) =>
               ok (pos1, p2, st.2.2.1 ++ [ev], none, false)

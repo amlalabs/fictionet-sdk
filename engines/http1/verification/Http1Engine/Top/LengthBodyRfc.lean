@@ -1,5 +1,4 @@
 import Http1Engine.Lemmas.LengthBody.Run
-import Http1Engine.Lemmas.LengthBody.Entry
 
 open Aeneas Aeneas.Std Result fictionet_engine_http1
 
@@ -15,7 +14,7 @@ theorem length_body_rfc
     (s0 : Http1 B H K C HEAD LINES PENDING USER WIRE)
     (hnew : Http1.new HEAD LINES PENDING USER WIRE aR aM cB hH kK cC config server knowledge clock
       = ok (some s0)) :
-    (∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
+    ∀ (N : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
        (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
        (cmd : Nat → Command B H) (did : Nat → Bool)
        (up : Nat → Option (Event B)) (down : Nat → Option (fictionet_interface_byte_stream.Command B)),
@@ -27,9 +26,9 @@ theorem length_body_rfc
          | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
          | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
                 rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-         | 4 => Http1.Insts.Fictionet_codecMachineSourceUpEvent.next aR aM cB hH kK cC (st i)
+         | 4 => Http1.event aR aM cB hH kK cC (st i)
                   = ok (up i, st (i + 1))
-         | _ => Http1.Insts.Fictionet_codecMachineSourceDownCommand.next aR aM cB hH kK cC (st i)
+         | _ => Http1.stream_command aR aM cB hH kK cC (st i)
                   = ok (down i, st (i + 1))) →
        ∀ (i0 : Nat) (m len : U64), i0 < N → kind i0 ≠ 4 →
          ((Event.RequestHead m ∈
@@ -127,46 +126,7 @@ theorem length_body_rfc
                  | [] => acc
                  | _ => (acc.1 ++ [Http1Spec.LengthBodyEvent.close], 3)
                | _ => acc)
-             ([], 0)).1) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (I : Type)
-       (inst : fictionet_codec.machine.Source I
-         (fictionet_codec.machine.Up (fictionet_interface_byte_stream.Event B)))
-       (src src' : I) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMUpEvent.step aR aM cB hH kK cC inst s t src = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (ev : Nat → fictionet_interface_byte_stream.Event B)
-         (did : Nat → Bool) (items : List (fictionet_interface_byte_stream.Event B)) (ss : Nat → I),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 1 => rules.Http1.room_below aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.take_below aR aM cB hH kK cC (st i) (ev i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 1).map ev = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) ∧
-    (∀ (s s' : Http1 B H K C HEAD LINES PENDING USER WIRE) (t : fictionet_core.Time) (J : Type)
-       (inst : fictionet_codec.machine.Source J (fictionet_codec.machine.Down (Command B H)))
-       (src src' : J) (w : Option fictionet_core.Time),
-       Http1.Insts.Fictionet_codecMachineSMDownCommand.step aR aM cB hH kK cC inst s t src
-         = ok (w, s', src') →
-       ∃ (L : Nat) (st : Nat → Http1 B H K C HEAD LINES PENDING USER WIRE) (kind : Nat → Nat)
-         (now : Nat → fictionet_core.Time) (cmd : Nat → Command B H)
-         (did : Nat → Bool) (items : List (Command B H)) (ss : Nat → J),
-         0 < L ∧ st 0 = s ∧ st L = s' ∧ kind 0 = 0 ∧ now 0 = t ∧
-         (∀ i < L, match kind i with
-           | 0 => rules.Http1.time aR aM cB hH kK cC (st i) (now i) = ok (st (i + 1))
-           | 2 => rules.Http1.advance aR aM cB hH kK cC (st i) = ok (did i, st (i + 1))
-           | 3 => rules.Http1.takes_command aR aM cB hH kK cC (st i) = ok true ∧
-                  rules.Http1.command aR aM cB hH kK cC (st i) (cmd i) = ok (st (i + 1))
-           | _ => False) ∧
-         ((List.range L).filter fun i => kind i = 3).map cmd = items ∧
-         ss 0 = src ∧
-         (∀ k (hk : k < items.length), inst.next (ss k) = ok (some items[k], ss (k + 1))) ∧
-         (src' = ss items.length ∨ inst.next (ss items.length) = ok (none, src'))) := by
-  refine ⟨?_, entry_below aR aM cB hH kK cC, entry_above aR aM cB hH kK cC⟩
+             ([], 0)).1 := by
   intro N st kind now ev cmd did up down h0 hrun i0 m len hi0 hk4 hocc
   have hk' : ∀ i < N, RunStep aR aM cB hH kK cC st kind now ev cmd did up down i := hrun
   have hmade : made st kind i0 = madeOf (st i0).user (st (i0 + 1)).user := by

@@ -2,14 +2,8 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.error_Flaw
-public import FictionetCodec.Groups.parse_Span
 public import FictionetProtoHttp3.Groups.http3_Error
-public import FictionetProtoHttp3.Groups.http3_PriorityUpdate
 public import FictionetProtoHttp3.Groups.http3_FrameAt
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_payload_byte
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecMachineSourceResultFedFrameError_next
-public import FictionetProtoHttp3.Groups.http3_Frame_wire_size
-public import FictionetProtoHttp3.Groups.http3_ReadFrame_Insts_Fictionet_codecParseParseFrameError_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -46,21 +40,5 @@ def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end
         core.convert.IntoFrom.into http3.Error.Insts.CoreConvertFromFlaw
           fictionet_codec.error.Flaw.Cut
       ok (core.result.Result.Err e, self)
-
-/-- Trait implementation: [fictionet_proto_http3::http3::{impl fictionet_codec::parse::Parse<fictionet_proto_http3::http3::Frame, fictionet_proto_http3::http3::Error> for fictionet_proto_http3::http3::ReadFrame}]
-    Source: 'protocols/http3/src/http3.rs' -/
-@[reducible]
-def http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError :
-  fictionet_codec.parse.Parse http3.ReadFrame http3.Frame http3.Error := {
-  machineSMSelfU8Inst := http3.ReadFrame.Insts.Fictionet_codecMachineSMU8
-  machineSourceSelfResultFedSelf_ErrorInst :=
-    http3.ReadFrame.Insts.Fictionet_codecMachineSourceResultFedFrameError
-  «end» := http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.end
-  reset := http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.reset
-  «show» := fun {V : Type} (fictionet_codecviewViewInst :
-    fictionet_codec.view.View V) =>
-    http3.ReadFrame.Insts.Fictionet_codecParseParseFrameError.show
-    fictionet_codecviewViewInst
-}
 
 end fictionet_proto_http3

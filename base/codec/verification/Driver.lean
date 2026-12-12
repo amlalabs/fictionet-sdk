@@ -268,39 +268,48 @@ theorem feed_inv {P : Type} (full : P → Bool) (byte : P → U8 → P) (inv : P
     · simpa [feed, hf] using hs
     · simpa [feed, hf] using ih (byte s b) (hb s hs b)
 
-/-- An input holds bytes in order: `next` gives the first, `ready` shows some
-of the first ones, and `skip` takes that many. -/
-structure Fifo {I : Type} (src : fictionet_codec.machine.Source I U8) (held : I → List U8) (valid : I → Prop) : Prop where
+/-- A `Piece` holds bytes in order: `take_byte` gives the first, `as_ref`
+shows some of the first ones, and `skip` takes that many. -/
+structure Fifo {B : Type} (asRef : core.convert.AsRef B (Slice U8))
+    (held : fictionet_core.piece.Piece B → List U8)
+    (valid : fictionet_core.piece.Piece B → Prop) : Prop where
   next_eq : ∀ i, valid i → match held i with
-    | [] => ∃ i1, src.next i = ok (none, i1) ∧ valid i1 ∧ held i1 = []
-    | b :: tail => ∃ i1, src.next i = ok (some b, i1) ∧ valid i1 ∧ held i1 = tail
-  ready_eq : ∀ i, valid i → ∃ r, src.ready i = ok r ∧ r.val <+: held i
-  skip_eq : ∀ i, valid i → ∀ r, src.ready i = ok r → ∀ n : Usize, n.val ≤ r.val.length →
-    ∃ i1, src.skip i n = ok i1 ∧ valid i1 ∧ held i1 = (held i).drop n.val
-
+    | [] => ∃ i1, fictionet_core.piece.Piece.take_byte asRef i = ok (none, i1) ∧ valid i1 ∧
+        held i1 = []
+    | b :: tail => ∃ i1, fictionet_core.piece.Piece.take_byte asRef i = ok (some b, i1) ∧
+        valid i1 ∧ held i1 = tail
+  ready_eq : ∀ i, valid i → ∃ r,
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref asRef i = ok r ∧
+      r.val <+: held i
+  skip_eq : ∀ i, valid i → ∀ r,
+    fictionet_core.piece.Piece.Insts.CoreConvertAsRefSliceU8.as_ref asRef i = ok r →
+    ∀ n : Usize, n.val ≤ r.val.length →
+    ∃ i1, fictionet_core.piece.Piece.skip asRef i n = ok i1 ∧ valid i1 ∧
+      held i1 = (held i).drop n.val
 
 section Driver
 
-variable {P I : Type} (PI : parse.Bytewise P) (src : fictionet_codec.machine.Source I U8)
-variable (full : P → Bool) (byte : P → U8 → P) (held : I → List U8) (valid : I → Prop)
+variable {P B : Type} (PI : parse.Bytewise P) (asRef : core.convert.AsRef B (Slice U8))
+variable (full : P → Bool) (byte : P → U8 → P)
+  (held : fictionet_core.piece.Piece B → List U8) (valid : fictionet_core.piece.Piece B → Prop)
 
-theorem pull_loop_stop (s : P) (i : I) (did : Bool) :
-    parse.pull_loop PI src s i did false = ok (s, i, did) := by
-  rw [parse.pull_loop]
+theorem feed_loop_stop (s : P) (i : fictionet_core.piece.Piece B) (did : Bool) :
+    parse.Feed.Blanket.feed_loop PI asRef s i did false = ok (did, s, i) := by
+  rw [parse.Feed.Blanket.feed_loop]
   rfl
 
-theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
-    (hI : Fifo src held valid)
-    (s : P) (i : I) (did going : Bool) (hi : valid i) (hs : inv s)
+theorem feed_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
+    (hI : Fifo asRef held valid)
+    (s : P) (i : fictionet_core.piece.Piece B) (did going : Bool) (hi : valid i) (hs : inv s)
     (hg : going = !full s ∨ (going = false ∧ held i = [])) :
-    ∃ s1 i1 did1, parse.pull_loop PI src s i did going = ok (s1, i1, did1) ∧
+    ∃ s1 i1 did1, parse.Feed.Blanket.feed_loop PI asRef s i did going = ok (did1, s1, i1) ∧
       valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
   generalize hk : (held i).length = k
   induction k using Nat.strong_induction_on generalizing s i did going with
   | _ k ih =>
     cases going with
     | false =>
-      refine ⟨s, i, did, pull_loop_stop PI src s i did, hi, ?_⟩
+      refine ⟨s, i, did, feed_loop_stop PI asRef s i did, hi, ?_⟩
       rcases hg with hg | ⟨_, hg⟩
       · exact feed_full full byte s _ (by simpa using hg.symm)
       · simp [hg, feed]
@@ -310,24 +319,25 @@ theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
         · simpa using hg.symm
         · simp at hg
       obtain ⟨r, hr, hpre⟩ := hI.ready_eq i hi
-      have after (s2 : P) (i2 : I) (did2 : Bool) (hv2 : valid i2) (hs2 : inv s2)
-          (hle : (held i2).length ≤ k) :
+      have after (s2 : P) (i2 : fictionet_core.piece.Piece B) (did2 : Bool) (hv2 : valid i2)
+          (hs2 : inv s2) (hle : (held i2).length ≤ k) :
           ∃ s1 i1 did1,
             (do
               let b1 ← PI.full s2
-              if b1 then parse.pull_loop PI src s2 i2 did2 false
+              if b1 then parse.Feed.Blanket.feed_loop PI asRef s2 i2 did2 false
               else
-                let (o, i3) ← src.next i2
+                let (o, i3) ← fictionet_core.piece.Piece.take_byte asRef i2
                 match o with
-                | none => parse.pull_loop PI src s2 i3 did2 false
+                | none => parse.Feed.Blanket.feed_loop PI asRef s2 i3 did2 false
                 | some b =>
                   let s3 ← PI.byte s2 b
                   let b2 ← PI.full s3
-                  parse.pull_loop PI src s3 i3 true (¬ b2)) = ok (s1, i1, did1) ∧
+                  parse.Feed.Blanket.feed_loop PI asRef s3 i3 true (¬ b2)) =
+              ok (did1, s1, i1) ∧
             valid i1 ∧ feed full byte s2 (held i2) = (s1, held i1) := by
         by_cases hf2 : full s2 = true
         · refine ⟨s2, i2, did2, ?_, hv2, feed_full full byte s2 _ hf2⟩
-          simp [hP.full_eq s2 hs2, hf2, pull_loop_stop]
+          simp [hP.full_eq s2 hs2, hf2, feed_loop_stop]
         · have hf2n : full s2 = false := by simpa using hf2
           have hn := hI.next_eq i2 hv2
           cases he : held i2 with
@@ -335,7 +345,7 @@ theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
             rw [he] at hn
             obtain ⟨i3, hn, hv3, hh3⟩ := hn
             refine ⟨s2, i3, did2, ?_, hv3, ?_⟩
-            · simp [hP.full_eq s2 hs2, hf2n, hn, pull_loop_stop]
+            · simp [hP.full_eq s2 hs2, hf2n, hn, feed_loop_stop]
             · simp [hh3, feed]
           | cons b rest =>
             rw [he] at hn
@@ -354,11 +364,11 @@ theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
       by_cases hre : r.val = []
       · obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ := after s i did hi hs (le_of_eq hk)
         refine ⟨s1, i1, did1, ?_, hv1, hf1⟩
-        rw [parse.pull_loop]
+        rw [parse.Feed.Blanket.feed_loop]
         simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hP.full_eq s hs,
           hP.byte_eq s hs, hfs] at hloop ⊢
         apply Eq.trans _ hloop
-        apply congrArg (Std.bind (src.next i))
+        apply congrArg (Std.bind (fictionet_core.piece.Piece.take_byte asRef i))
         funext p
         rcases p with ⟨o, j⟩
         cases o <;> rfl
@@ -381,7 +391,7 @@ theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
         obtain ⟨s1, i1, did1, hloop, hv1, hf1⟩ :=
           after s2 i2 (did || (n != 0#usize)) hv2 hs2 hle
         refine ⟨s1, i1, did1, ?_, hv1, by rw [hsplit]; exact hf1⟩
-        rw [parse.pull_loop]
+        rw [parse.Feed.Blanket.feed_loop]
         cases did <;>
           simp [hr, core.slice.Slice.is_empty, Slice.length, hre, hrun, hskip,
             hP.full_eq s2 hs2] at hloop ⊢ <;>
@@ -389,57 +399,60 @@ theorem pull_loop_refines (inv : P → Prop) (hP : LawfulOn PI full byte inv)
         all_goals simp [hf] at hloop ⊢
         all_goals exact hloop
 
-/-- The translated driver agrees with individual byte transitions for any
-source that exposes ordered prefixes, regardless of their lengths, from a
+/-- The translated `feed` agrees with individual byte transitions on any
+`Piece` that holds its bytes in order, however `as_ref` cuts them, from a
 state of an invariant on which the parser is lawful. -/
-theorem pull_refines_on (inv : P → Prop) (hP : LawfulOn PI full byte inv)
-    (hI : Fifo src held valid) (s : P) (hs : inv s) (now : fictionet_core.Time) (i : I)
+theorem feed_refines_on (inv : P → Prop) (hP : LawfulOn PI full byte inv)
+    (hI : Fifo asRef held valid) (s : P) (hs : inv s) (i : fictionet_core.piece.Piece B)
     (hi : valid i) :
-    ∃ tick s1 i1, parse.pull PI src s now i = ok (tick, s1, i1) ∧
+    ∃ did s1 i1, parse.Feed.Blanket.feed PI asRef s i = ok (did, s1, i1) ∧
       valid i1 ∧ feed full byte s (held i) = (s1, held i1) := by
   obtain ⟨s1, i1, did, hloop, hv1, hf1⟩ :=
-    pull_loop_refines PI src full byte held valid inv hP hI s i false (!full s) hi hs
+    feed_loop_refines PI asRef full byte held valid inv hP hI s i false (!full s) hi hs
       (Or.inl rfl)
-  refine ⟨if did then some now else none, s1, i1, ?_, hv1, hf1⟩
-  cases did <;> simp [parse.pull, hP.full_eq s hs, hloop]
+  refine ⟨did, s1, i1, ?_, hv1, hf1⟩
+  simp only [parse.Feed.Blanket.feed, hP.full_eq s hs, bind_ok]
+  simpa using hloop
 
-/-- The translated driver agrees with individual byte transitions for any
-source that exposes ordered prefixes, regardless of their lengths. -/
-theorem pull_refines (hP : Lawful PI full byte) (hI : Fifo src held valid)
-    (s : P) (now : fictionet_core.Time) (i : I) (hi : valid i) :
-    ∃ tick s1 i1, parse.pull PI src s now i = ok (tick, s1, i1) ∧
+/-- The translated `feed` agrees with individual byte transitions on any
+`Piece` that holds its bytes in order. -/
+theorem feed_refines (hP : Lawful PI full byte) (hI : Fifo asRef held valid)
+    (s : P) (i : fictionet_core.piece.Piece B) (hi : valid i) :
+    ∃ did s1 i1, parse.Feed.Blanket.feed PI asRef s i = ok (did, s1, i1) ∧
       valid i1 ∧ feed full byte s (held i) = (s1, held i1) :=
-  pull_refines_on PI src full byte held valid _ hP.on hI s trivial now i hi
+  feed_refines_on PI asRef full byte held valid _ hP.on hI s trivial i hi
 
 end Driver
 
-/-- Two ordered sources holding the same bytes leave the same parser and
-unconsumed bytes, whatever run boundaries either source exposes. -/
-theorem pull_cut_independent {P I J : Type} (PI : parse.Bytewise P)
-    (left : fictionet_codec.machine.Source I U8) (right : fictionet_codec.machine.Source J U8)
+/-- Two pieces holding the same bytes leave the same parser and unconsumed
+bytes, whatever runs either shows. -/
+theorem feed_cut_independent {P B C : Type} (PI : parse.Bytewise P)
+    (left : core.convert.AsRef B (Slice U8)) (right : core.convert.AsRef C (Slice U8))
     (full : P → Bool) (byte : P → U8 → P)
-    (heldLeft : I → List U8) (heldRight : J → List U8)
-    (validLeft : I → Prop) (validRight : J → Prop)
+    (heldLeft : fictionet_core.piece.Piece B → List U8)
+    (heldRight : fictionet_core.piece.Piece C → List U8)
+    (validLeft : fictionet_core.piece.Piece B → Prop)
+    (validRight : fictionet_core.piece.Piece C → Prop)
     (hP : Lawful PI full byte) (hL : Fifo left heldLeft validLeft)
-    (hR : Fifo right heldRight validRight) (s : P) (now : fictionet_core.Time)
-    (i : I) (j : J) (hi : validLeft i) (hj : validRight j)
+    (hR : Fifo right heldRight validRight) (s : P)
+    (i : fictionet_core.piece.Piece B) (j : fictionet_core.piece.Piece C)
+    (hi : validLeft i) (hj : validRight j)
     (same : heldLeft i = heldRight j) :
-    ∃ ti tj si sj i1 j1,
-      parse.pull PI left s now i = ok (ti, si, i1) ∧
-      parse.pull PI right s now j = ok (tj, sj, j1) ∧
+    ∃ di dj si sj i1 j1,
+      parse.Feed.Blanket.feed PI left s i = ok (di, si, i1) ∧
+      parse.Feed.Blanket.feed PI right s j = ok (dj, sj, j1) ∧
       si = sj ∧ heldLeft i1 = heldRight j1 := by
-  obtain ⟨ti, si, i1, hli, _, hfi⟩ :=
-    pull_refines PI left full byte heldLeft validLeft hP hL s now i hi
-  obtain ⟨tj, sj, j1, hrj, _, hfj⟩ :=
-    pull_refines PI right full byte heldRight validRight hP hR s now j hj
+  obtain ⟨di, si, i1, hli, _, hfi⟩ :=
+    feed_refines PI left full byte heldLeft validLeft hP hL s i hi
+  obtain ⟨dj, sj, j1, hrj, _, hfj⟩ :=
+    feed_refines PI right full byte heldRight validRight hP hR s j hj
   have he : (si, heldLeft i1) = (sj, heldRight j1) := by
     rw [← hfi, ← hfj, same]
-  exact ⟨ti, tj, si, sj, i1, j1, hli, hrj, (Prod.mk.inj he).1, (Prod.mk.inj he).2⟩
+  exact ⟨di, dj, si, sj, i1, j1, hli, hrj, (Prod.mk.inj he).1, (Prod.mk.inj he).2⟩
 
-#print axioms pull_refines_on
-#print axioms pull_refines
-#print axioms pull_cut_independent
+#print axioms feed_refines_on
+#print axioms feed_refines
+#print axioms feed_cut_independent
 #print axioms feed_any_cut
 
 end CodecInputProofs
-

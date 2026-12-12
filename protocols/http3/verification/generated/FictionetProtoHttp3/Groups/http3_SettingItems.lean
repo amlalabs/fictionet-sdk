@@ -10,6 +10,7 @@ public import FictionetCodec.Groups.view_Name
 public import FictionetProtoHttp3.Groups.http3_Setting
 public import FictionetProtoHttp3.Groups.http3_ReadPair
 public import FictionetProtoHttp3.Groups.http3_span_at
+public import FictionetProtoHttp3.Groups.http3_ReadPair_Insts_Fictionet_codecParseParseTError_next
 public import FictionetProtoHttp3.Groups.http3_Setting_parser
 public import FictionetProtoHttp3.Groups.http3_Setting_size
 public import FictionetProtoHttp3.Groups.http3_Setting_show
@@ -57,8 +58,8 @@ def http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next_loop
         http3.Setting.Insts.Fictionet_proto_http3Http3Pair parser byte
     let used1 ← lift (core.num.Usize.saturating_add used 1#usize)
     let (o1, parser2) ←
-      http3.ReadPair.Insts.Fictionet_codecMachineSourceResultFedError.next
-        parser1
+      http3.ReadPair.Insts.Fictionet_codecParseParseTError.next
+        http3.Setting.Insts.Fictionet_proto_http3Http3Pair parser1
     match o1 with
     | none =>
       http3.SettingItems.Insts.CoreIterTraitsIteratorIteratorSetting.next_loop

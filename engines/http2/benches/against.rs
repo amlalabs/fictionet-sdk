@@ -32,6 +32,7 @@
 //! the lists RFC 7541 gives, on both sides; the timed calls return the
 //! field and frame counts, checked after.
 
+use fictionet_codec::Feed;
 use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
@@ -39,8 +40,7 @@ use std::task::{Context, Poll, Waker};
 use divan::Bencher;
 use fictionet_bench_support::Bench;
 use fictionet_codec::Parse;
-use fictionet_codec::{SM, Source};
-use fictionet_core::{Piece, Time};
+use fictionet_core::Piece;
 use fictionet_engine_http2::hpack::{Fields, Table};
 use fictionet_proto_http2::http2::{Frame, Payload};
 use futures_core::Stream;
@@ -246,7 +246,7 @@ fn ours(
     let mut at = 0;
     while at < wire.len() {
         let mut input = Piece::new(&wire[at..]);
-        parser.step(Time(0), &mut input);
+        parser.feed(&mut input);
         let Some(Ok(fed)) = parser.next() else {
             panic!("a frame the RFC allows was refused")
         };
