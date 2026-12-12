@@ -6,7 +6,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Header, Layer, PairRefusal, Sending, Takes};
-use fictionet_interface_datagrams::{IpSend, PortUnreachable, SendRefusal, Up, Upward};
+use fictionet_interface_datagrams::{DfMode, IpSend, PortUnreachable, SendRefusal, Up, Upward};
 use fictionet_interface_packets::{Frame, IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Above, Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -42,7 +42,7 @@ fn send(from: u32, to: u32) -> IpSend<u32, ()> {
         protocol: 6,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: DfMode::Want,
         options: (),
         payload: 20,
         receiver_limit: None,
@@ -650,10 +650,10 @@ fn an_ipv4_send_uses_the_learned_path_limit() {
 }
 
 /// A Fragmentation Needed reporting an IPv4 MTU below 552 leaves the path
-/// at 552, Linux's `net.ipv4.route.min_pmtu`, and datagrams to it go without
-/// DF, each with its own identification, so a router before the small link
-/// fragments them (RFC 1191 section 3; RFC 791 section 3.2; RFC 6864
-/// section 4.1). A report of 552 or more is taken as it is, DF kept.
+/// at 552, Linux's `net.ipv4.route.min_pmtu`. In discovery mode `Want`,
+/// datagrams to that path can be fragmented and get their own identification
+/// (RFC 1191 section 3, RFC 791 section 3.2, RFC 6864 section 4.1). A first
+/// report of 552 or more keeps DF set.
 #[test]
 fn an_ipv4_report_below_552_keeps_552_and_clears_df() {
     for (reported, path, df) in [
@@ -706,6 +706,47 @@ fn an_ipv4_report_below_552_keeps_552_and_clears_df() {
             );
         }
     }
+}
+
+#[test]
+fn ipv4_df_modes_use_the_same_path_limit_and_distinct_header_rules() {
+    let mut ip = layer();
+    let emit = |ip: &mut Ip<Heap>, at, mode| {
+        let mut request = send(ME, YOU);
+        request.df_mode = mode;
+        request.protocol = if mode == DfMode::Want { 6 } else { 17 };
+        let mut packet = [0; 40];
+        ip.wrap(at, &request, &mut packet);
+        let header = header4(&packet).unwrap();
+        (header.dont_fragment, header.identification)
+    };
+    let report = |mtu| fictionet_interface_datagrams::TooBig {
+        destination: Address::v4(YOU),
+        mtu,
+        quoted: (1500, 20),
+    };
+
+    assert_eq!(emit(&mut ip, 0, DfMode::Want), (true, 0));
+    assert_eq!(emit(&mut ip, 0, DfMode::Dont), (false, 1));
+    ip.path_too_big(1, report(68));
+    for mode in [DfMode::Do, DfMode::Dont, DfMode::Want] {
+        let mut request = send(ME, YOU);
+        request.df_mode = mode;
+        request.payload = 533;
+        assert!(matches!(
+            ip.header(&request),
+            Sending::Never(SendRefusal::TooLarge)
+        ));
+    }
+    assert_eq!(emit(&mut ip, 1, DfMode::Do), (true, 0));
+    assert_eq!(emit(&mut ip, 1, DfMode::Want), (false, 2));
+    assert_eq!(emit(&mut ip, 1, DfMode::Dont), (false, 3));
+
+    ip.path_too_big(2, report(552));
+    assert_eq!(emit(&mut ip, 2, DfMode::Want), (false, 4));
+    let expired = 1 + fictionet_layer_ip::PATH_MTU_EXPIRY_MS;
+    assert_eq!(emit(&mut ip, expired, DfMode::Want), (true, 0));
+    assert_eq!(emit(&mut ip, expired, DfMode::Dont), (false, 5));
 }
 
 #[test]

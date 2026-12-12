@@ -8,7 +8,7 @@
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
 use fictionet_core::layer::{Holds, Layer, Pulled, Takes};
-use fictionet_interface_datagrams::{IpSend, SendRefusal};
+use fictionet_interface_datagrams::{DfMode, IpSend, SendRefusal};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr4, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6,
@@ -131,7 +131,7 @@ fn later6() -> IpSend<u32, ()> {
         protocol: 17,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: DfMode::Dont,
         options: (),
         payload: 20,
         receiver_limit: None,

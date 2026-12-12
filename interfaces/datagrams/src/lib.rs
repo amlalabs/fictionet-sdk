@@ -352,6 +352,18 @@ pub struct TransportError<B, M> {
     pub message: M,
 }
 
+/// IPv4 Don't Fragment policy for a transport send.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[repr(u8)]
+pub enum DfMode {
+    /// Allow IP fragmentation.
+    Dont,
+    /// Set DF unless the path estimate is held at the IPv4 minimum.
+    Want,
+    /// Set DF even when the path estimate is held at the IPv4 minimum.
+    Do,
+}
+
 /// A transport's SEND, `StackBoundary.IpSend`.
 ///
 /// RFC 1122 3.4: `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt =>
@@ -377,8 +389,8 @@ pub struct IpSend<B, O = B> {
     pub tos: u8,
     /// `hopLimit`: TTL, or IP's default when none (RFC 1122 3.2.1.7).
     pub hop_limit: Option<u8>,
-    /// `dontFragment`: DF.
-    pub dont_fragment: bool,
+    /// `dfMode`: the policy for setting DF.
+    pub df_mode: DfMode,
     /// `options`: opt.
     pub options: O,
     /// `payload`: the transport's datagram; when the datagram is written in

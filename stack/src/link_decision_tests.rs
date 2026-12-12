@@ -7,6 +7,7 @@ extern crate std;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Layer, Sending};
+use fictionet_interface_datagrams::DfMode;
 use fictionet_interface_datagrams_with_ports::{BindOutcome, BindRequest, SendRequest, ToUdp};
 use fictionet_interface_packets::Frame;
 use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
@@ -414,7 +415,7 @@ fn ip_medium_datagrams_over_the_link_mtu_are_refused_by_ip() {
             protocol: 17,
             tos: 0,
             hop_limit: None,
-            dont_fragment: false,
+            df_mode: DfMode::Dont,
             options: (),
             payload,
             receiver_limit: None,

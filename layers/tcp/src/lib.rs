@@ -99,7 +99,8 @@ use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sendi
 use fictionet_core::layer::{Places, Rows};
 use fictionet_core::{Address, CookieKey};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, TooBig, Up, Upward, length,
+    Datagram, DfMode, Errored, IpSend, LinkCast, PortUnreachable, SendRefusal, TooBig, Up, Upward,
+    length,
 };
 use fictionet_interface_streams::Notice;
 use fictionet_interface_streams::tcp::{
@@ -552,9 +553,8 @@ pub(crate) const fn network_of(source: Address, destination: Address) -> Option<
 /// The SEND of a segment over `network` with per-connection `tos` (Diffserv /
 /// ECN, RFC 9293 MUST-48, RFC 3168) and `hop_limit` (TTL, RFC 9293 MUST-49).
 ///
-/// Its addresses and protocol, DF set (RFC 7323 section 5.7: "The only way
-/// to protect against incorrect IP fragment reassembly is to not allow the
-/// segments to be fragmented"), no options; the segment's length (RFC 1122
+/// Its addresses and protocol, path MTU discovery when allowed by the path,
+/// no options, and the segment's length (RFC 1122
 /// 3.4 SEND's `len`), the segment written in place behind IP's header.
 #[must_use]
 pub(crate) const fn send_of_with(
@@ -570,7 +570,7 @@ pub(crate) const fn send_of_with(
         protocol: PROTOCOL,
         tos,
         hop_limit,
-        dont_fragment: true,
+        df_mode: DfMode::Want,
         options: (),
         payload: length(len),
         receiver_limit: None,

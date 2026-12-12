@@ -5,7 +5,8 @@
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{
-    Datagram, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up, Upward,
+    Datagram, DfMode, Errored, LinkCast, Query, Reply, SendRefusal, SendResult, Specific, Up,
+    Upward,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, FromUdp, SendOutcome,
@@ -699,7 +700,7 @@ fn under_any_ip_a_source_the_host_does_not_hold_is_left_to_ip() {
     };
     assert!(matches!(
         u.call(0, ToUdp::Send(send(site)), &mut scratch),
-        Some(FromUdp::Sent(SendOutcome::Sent { .. }))
+        Some(FromUdp::Sent(SendOutcome::Sent { o, .. })) if matches!(o.df_mode, DfMode::Dont)
     ));
     assert!(matches!(
         u.call(0, ToUdp::Send(send(Address::v4(0xe000_0005))), &mut scratch),
@@ -709,6 +710,7 @@ fn under_any_ip_a_source_the_host_does_not_hold_is_left_to_ip() {
     ));
     let h = u.prepare(0).expect("IP answers for the source");
     assert_eq!(h.requested.source, site);
+    assert!(matches!(h.requested.df_mode, DfMode::Dont));
     let mut buf = vec![0u8; h.len];
     u.emit(0, &mut buf);
     assert_eq!(buf, udp(site, you, 80, 4000, b"site", Checksum::Computed));
@@ -1344,10 +1346,10 @@ fn bind_refuses_non_local_and_family_mismatch_and_send_propagates_df_and_errors(
         Some(FromUdp::Sent(SendOutcome::Sent {
             o,
             reported_source: Some(src)
-        })) if o.dont_fragment && src == Address::v4(ME)
+        })) if matches!(o.df_mode, DfMode::Do) && src == Address::v4(ME)
     ));
     let h = u.prepare(0).expect("queued send");
-    assert!(h.requested.dont_fragment);
+    assert!(matches!(h.requested.df_mode, DfMode::Do));
     u.unsent(0, SendRefusal::TooLarge);
     assert!(u.prepare(0).is_none(), "waits for pull");
     assert!(matches!(

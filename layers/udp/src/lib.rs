@@ -27,8 +27,8 @@ use fictionet_core::Address;
 use fictionet_core::layer::Rows;
 use fictionet_core::layer::{Arrival, Header, Holds, Layer, NoUnit, Pulled, Sending, Takes};
 use fictionet_interface_datagrams::{
-    Control, Datagram, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query, Reply,
-    SendRefusal, SendResult, Specific, TransportError, Up, Upward, length,
+    Control, Datagram, DfMode, Errored, IcmpMessage, IpSend, LinkCast, PortUnreachable, Query,
+    Reply, SendRefusal, SendResult, Specific, TransportError, Up, Upward, length,
 };
 use fictionet_interface_datagrams_with_ports::{
     BindOutcome, BindRefusal, BindRequest, BootstrapOutcome, Delivered, FromUdp, Held, IpAddrs,
@@ -1387,7 +1387,7 @@ const fn matches_remote(remote: Option<(Address, u16)>, dest: &Address, dst_port
 }
 
 /// The SEND of a datagram of `len` octets from `local` to `remote` with
-/// the TOS, TTL and DF flag its entry carries, and `initializing` when it
+/// the TOS, TTL and DF choice its entry carries, and `initializing` when it
 /// goes from the unspecified address as its socket's address acquisition
 /// allows (`bootstrap_send`; RFC 1122 3.2.1.3 (a), 3.4, 4.1.4).
 const fn send_of(
@@ -1409,7 +1409,11 @@ const fn send_of(
             protocol: PROTOCOL,
             tos,
             hop_limit,
-            dont_fragment,
+            df_mode: if dont_fragment {
+                DfMode::Do
+            } else {
+                DfMode::Dont
+            },
             options: (),
             payload: length(len),
             receiver_limit: None,
@@ -1421,7 +1425,7 @@ const fn send_of(
             protocol: PROTOCOL,
             tos: 0,
             hop_limit: None,
-            dont_fragment: false,
+            df_mode: DfMode::Dont,
             options: (),
             payload: length(len),
             receiver_limit: None,
@@ -2458,7 +2462,11 @@ impl<M: Memory> Udp<M> {
                 protocol: PROTOCOL,
                 tos,
                 hop_limit: req.ttl,
-                dont_fragment: req.dont_fragment,
+                df_mode: if req.dont_fragment {
+                    DfMode::Do
+                } else {
+                    DfMode::Dont
+                },
                 options: (),
                 payload: (),
                 receiver_limit: None,

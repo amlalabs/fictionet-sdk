@@ -7,7 +7,7 @@
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Holds, Layer, Sending, Takes};
-use fictionet_interface_datagrams::{IpSend, Up, Upward};
+use fictionet_interface_datagrams::{DfMode, IpSend, Up, Upward};
 use fictionet_interface_packets::{IpInput, ToIp};
 use fictionet_layer_ip::{
     Arenas, Cidr6, Config, FREE, Ip, Limits, Memory, Message, NO_CIDR4, NO_CIDR6, NO_MESSAGE,
@@ -86,7 +86,7 @@ fn send(destination: u128, payload: u32) -> IpSend<u32, ()> {
         protocol: 17,
         tos: 0,
         hop_limit: None,
-        dont_fragment: false,
+        df_mode: DfMode::Dont,
         options: (),
         payload,
         receiver_limit: None,
