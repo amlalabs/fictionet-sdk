@@ -5253,17 +5253,22 @@ fn reg_zero_send_mss_persist_never_sends_text() {
         source: B_IP,
         destination: A_IP,
     };
-    a.connect_on_device(
-        0,
-        Ends {
-            network: a_net,
-            local_port: 4000,
-            remote_port: 80,
-        },
-        100,
-        40,
-    )
-    .expect("connect");
+    // Seed a SYN-SENT row with no send room to exercise its receive path.
+    // The host now refuses an open on this device before creating a row.
+    let generation = a.generation + 1;
+    a.rows[0]
+        .open_active_on_device(
+            Ends {
+                network: a_net,
+                local_port: 4000,
+                remote_port: 80,
+            },
+            100,
+            generation,
+            40,
+        )
+        .expect("seed the row");
+    a.generation = generation;
     let syn = drain_2h(&mut a, 100);
     let iss = syn[0].0;
     let mut o = Summary::absent();

@@ -54,7 +54,13 @@ fn active(now: u64) -> (Host, u32) {
 /// this end's MSS (`mtu - 40` on IPv4).
 fn active_syn_on_device(mtu: u32, timestamps: bool) -> (Host, Decoded) {
     let mut a = made(1, 65536, 7);
-    a.connect_on_device(0, a_ends(), 0, mtu).unwrap();
+    // Seed the row to exercise handshake behavior even when the host would
+    // reject opening a new connection on this device.
+    let generation = a.generation + 1;
+    a.rows[0]
+        .open_active_on_device(a_ends(), 0, generation, mtu)
+        .unwrap();
+    a.generation = generation;
     a.rows[0].set_timestamps(timestamps);
     let got = drain(&mut a, 0);
     assert_eq!(got.len(), 1);
