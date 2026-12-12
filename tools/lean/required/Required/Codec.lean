@@ -6,5 +6,5 @@ import CodecMeaning.DriverWork
 foundations alone (`RestsOnFoundations`). -/
 
 #rests_on_foundations
-  CodecInputProofs.pull_refines
+  CodecInputProofs.feed_refines
   CodecMeaning.Work.chunk_refines
