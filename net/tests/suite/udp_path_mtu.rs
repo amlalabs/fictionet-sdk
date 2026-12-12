@@ -224,6 +224,42 @@ fn default_udp_sends_remain_atomic_in_a_same_instant_burst() {
 }
 
 #[test]
+fn ipv4_identification_retry_at_poll_deadline_sends_queued_udp() {
+    let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
+    host.socket().set_df_mode(DfMode::Dont);
+
+    for peer in 2..66 {
+        let address = IpAddress::v4(192, 168, 1, peer);
+        let packet = host.send(IpEndpoint::new(address, REMOTE_PORT), 1);
+        assert_eq!(&packet[4..8], &[0, 1, 0, 0]);
+    }
+
+    let peer = IpAddress::v4(192, 168, 1, 66);
+    host.socket().send_slice(&[7], (peer, REMOTE_PORT)).unwrap();
+    host.poll();
+    assert!(host.outbound.borrow().is_empty());
+    let expires = Instant::from_millis(120_000);
+    assert_eq!(host.iface.poll_at(Instant::ZERO, &host.set), Some(expires));
+
+    let early = Instant::from_millis(119_999);
+    let _ = host.iface.poll_egress(early, &mut host.wire, &mut host.set);
+    assert!(host.outbound.borrow().is_empty());
+    assert_eq!(host.iface.poll_at(early, &host.set), Some(expires));
+
+    let _ = host
+        .iface
+        .poll_egress(expires, &mut host.wire, &mut host.set);
+    let packet = host
+        .outbound
+        .borrow_mut()
+        .pop_front()
+        .expect("queued datagram");
+    assert_eq!(&packet[4..8], &[0, 1, 0, 0]);
+    assert_eq!(host.socket().send_queue(), 0);
+    assert_eq!(host.iface.poll_at(expires, &host.set), None);
+}
+
+#[test]
 fn reducing_reassembly_timeout_keeps_outstanding_ipv4_identifications() {
     let mut host = Host::new(IpCidr::new(IpAddress::Ipv4(LOCAL4), 24));
     let to = IpEndpoint::new(REMOTE4.into(), REMOTE_PORT);

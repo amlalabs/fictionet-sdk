@@ -866,7 +866,12 @@ impl Layers {
         let a = Layer::wake(&self.link);
         let mut b = Layer::wake(&self.ip);
         if (b == 0) && self.ip_head_waits_on_link() {
-            b = self.ip.host.want_wake.min(self.ip.reasm.wake());
+            b = self
+                .ip
+                .host
+                .want_wake
+                .min(self.ip.reasm.wake())
+                .min(self.ip.host.identification_wake());
         }
         a.min(b)
     }
@@ -1053,7 +1058,8 @@ fn layered_reads(l: &Layers, up: &Up, raw: u64) -> Reads {
         needs_link_drain: (l.link.owed_len > 0) | (l.last_now >= l.link_due()),
         needs_ip_drain: (host.icmp.len > 0)
             | (l.ip.reasm.wake() <= l.last_now)
-            | (host.want_wake <= l.last_now),
+            | (host.want_wake <= l.last_now)
+            | (host.identification_wake() <= l.last_now),
         has_ip_owed: (host.icmp.len > 0) && !l.ip_head_waits_on_link(),
         ip_head_waits_on_link: l.ip_head_waits_on_link(),
         lower_wake: l.lower_wake(),

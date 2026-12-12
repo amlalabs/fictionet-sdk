@@ -978,8 +978,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Earliest millisecond deadline at which the lower stack (link or IP) has
     /// scheduled work, or `u64::MAX` for never. An ICMP message that waits on
     /// the link ([`Self::ip_head_waits_on_link`]) is due at the link's
-    /// deadline, not at once; IP's own reassembly and route timers still
-    /// count.
+    /// deadline. IP reassembly and retry deadlines still count.
     #[must_use]
     pub fn lower_wake(&self) -> u64 {
         let a = self.link.wake();
@@ -988,6 +987,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             let rw = self.ip.reasm.wake();
             let ww = self.ip.host.want_wake;
             b = if ww < rw { ww } else { rw };
+            let ident = self.ip.host.identification_wake();
+            if ident < b {
+                b = ident;
+            }
         }
         if a < b { a } else { b }
     }

@@ -173,12 +173,12 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         (self.link.owed_len > 0) | (now >= self.link_due)
     }
 
-    /// Whether the IP layer has queued ICMP messages, expired reassembly slots,
-    /// or an expired `want_wake` timer at `self.last_now`.
+    /// Whether IP has queued ICMP, due reassembly, or a due retry at
+    /// `self.last_now`.
     #[must_use]
     #[allow(
         clippy::inline_always,
-        reason = "hot-path ICMP and reassembly check in egress_loop"
+        reason = "hot-path IP drain check in egress_loop"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn needs_ip_drain(&self) -> bool {
@@ -186,6 +186,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         (self.ip.host.icmp.len > 0)
             | (self.ip.reasm.wake() <= now)
             | (self.ip.host.want_wake <= now)
+            | (self.ip.host.identification_wake() <= now)
     }
 
     /// Whether the IP layer currently has queued ICMP messages to send that

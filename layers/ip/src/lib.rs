@@ -1493,9 +1493,11 @@ impl<M: Memory> Host<M> {
         }
     }
 
-    /// The last callable time still reports a pending retry when its exact
-    /// deadline lies beyond the clock's range. It does not expire the hold.
-    const fn identification_wake(&self) -> u64 {
+    /// Earliest queued IPv4 identification retry, or `u64::MAX` for none.
+    /// A saturated hold still reports the last callable time.
+    #[must_use]
+    #[inline]
+    pub const fn identification_wake(&self) -> u64 {
         match self.ident4_wake {
             0 => u64::MAX,
             u64::MAX => u64::MAX - 1,

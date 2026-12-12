@@ -400,6 +400,55 @@ fn icmp_error_poll_at_while_arp_pending() {
     );
 }
 
+#[test]
+fn ipv4_identification_deadline_precedes_pending_icmp_resolution() {
+    let (mut da, db) = pair_pipes(Medium::Ethernet);
+    let mut a = host_a(&mut da);
+    let mut sa = SocketSet::new(vec![]);
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 256]),
+        udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 256]),
+    );
+    u.bind(40000).unwrap();
+    u.set_df_mode(udp::DfMode::Dont);
+    let hu = sa.add(u);
+
+    for group in 1..=64 {
+        sa.get_mut::<udp::Socket<'_>>(hu)
+            .send_slice(b"a", (IpAddress::v4(239, 0, 0, group), 9000))
+            .unwrap();
+        let _ = a.poll(Instant::ZERO, &mut da, &mut sa);
+        let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
+        assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
+    }
+
+    sa.get_mut::<udp::Socket<'_>>(hu)
+        .send_slice(b"b", (IpAddress::v4(239, 0, 0, 65), 9000))
+        .unwrap();
+    let _ = a.poll(Instant::ZERO, &mut da, &mut sa);
+    assert!(db.rx.borrow().is_empty());
+    let expires = Instant::from_millis(120_000);
+    assert_eq!(a.poll_at(Instant::ZERO, &sa), Some(expires));
+
+    let arp_at = Instant::from_millis(119_999);
+    da.rx.borrow_mut().push_back(udp_to_a(40200));
+    let _ = a.poll(arp_at, &mut da, &mut sa);
+    let arp = db
+        .rx
+        .borrow_mut()
+        .pop_front()
+        .expect("ARP request for ICMP");
+    assert_eq!(&arp[12..14], &[0x08, 0x06]);
+    assert!(db.rx.borrow().is_empty());
+    assert_eq!(a.poll_at(arp_at, &sa), Some(expires));
+
+    let _ = a.poll_egress(expires, &mut da, &mut sa);
+    let frame = db.rx.borrow_mut().pop_front().expect("multicast UDP");
+    assert_eq!(&frame[18..22], &[0, 1, 0, 0]);
+    assert_eq!(&frame[30..34], &[239, 0, 0, 65]);
+    assert!(a.poll_at(expires, &sa).is_some_and(|at| at > expires));
+}
+
 /// Once ARP resolves, the parked Port Unreachable goes out on the next poll.
 #[test]
 fn arp_reply_unblocks_deferred_icmp_error() {
