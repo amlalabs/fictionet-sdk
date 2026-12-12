@@ -183,10 +183,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub const fn needs_ip_drain(&self) -> bool {
         let now = self.last_now;
-        (self.ip.host.icmp.len > 0)
-            | (self.ip.reasm.wake() <= now)
-            | (self.ip.host.want_wake <= now)
-            | self.ip.host.identification_retry_due(now)
+        self.ip.host.identification_retry_due(now)
+            || ((self.ip.host.icmp.len > 0)
+                | (self.ip.reasm.wake() <= now)
+                | (self.ip.host.want_wake <= now))
     }
 
     /// Whether the IP layer currently has queued ICMP messages to send that
