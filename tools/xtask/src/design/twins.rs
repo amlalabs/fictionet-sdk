@@ -10,10 +10,14 @@ use std::io::{self, Error, Write};
 use std::path::{Path, PathBuf};
 
 use syn::punctuated::Punctuated;
-use syn::{Attribute, Block, Expr, ImplItem, Item, Meta, Stmt, Token, TraitItem, Type};
+use syn::{
+    Attribute, Block, Expr, ImplItem, Item, Meta, Signature, Stmt, Token, TraitItem, Type,
+    Visibility,
+};
 
 use super::receive;
 use super::text::{self, shown};
+use super::{CLEANUP_BASE, git};
 
 /// The suffixes that mark a twin; `_with_` takes anything after it.
 const SUFFIXES: [&str; 7] = [
@@ -94,10 +98,19 @@ struct Delegate {
     associated: bool,
 }
 
+#[derive(PartialEq, Eq)]
+struct Shape {
+    signature: Signature,
+    body: Option<Block>,
+    visibility: Visibility,
+    folder: PathBuf,
+}
+
 struct Definition {
     file: String,
     owner: Option<String>,
     delegate: Option<Delegate>,
+    reviewed_shape: Option<Box<Shape>>,
 }
 
 type Functions = BTreeMap<String, Vec<Definition>>;
@@ -165,19 +178,40 @@ struct Place<'a> {
     folder: PathBuf,
 }
 
-fn items(place: &Place<'_>, items: &[Item], found: &mut Functions) -> io::Result<()> {
+fn items(
+    place: &Place<'_>,
+    items: &[Item],
+    found: &mut Functions,
+    follow_modules: bool,
+) -> io::Result<()> {
     let file = shown(place.root, place.file);
-    let add = |found: &mut Functions, name: String, owner, body: Option<&Block>| {
+    let crate_name = file.rsplit_once("/src/").map_or("", |(folder, _)| folder);
+    let add = |found: &mut Functions,
+               signature: &Signature,
+               owner,
+               body: Option<&Block>,
+               visibility: &Visibility| {
+        let name = signature.ident.to_string();
+        let reviewed_shape =
+            (deferred_file(crate_name, base(&name)) == Some(file.as_str())).then(|| {
+                Box::new(Shape {
+                    signature: signature.clone(),
+                    body: body.cloned(),
+                    visibility: visibility.clone(),
+                    folder: place.folder.clone(),
+                })
+            });
         found.entry(name).or_default().push(Definition {
             file: file.clone(),
             owner,
             delegate: body.and_then(delegate),
+            reviewed_shape,
         });
     };
     for item in items {
         match item {
             Item::Fn(f) if !test_only(&f.attrs) => {
-                add(found, f.sig.ident.to_string(), None, Some(f.block.as_ref()));
+                add(found, &f.sig, None, Some(f.block.as_ref()), &f.vis);
             }
             Item::Impl(i) if !test_only(&i.attrs) => {
                 let owner = match i.self_ty.as_ref() {
@@ -188,12 +222,7 @@ fn items(place: &Place<'_>, items: &[Item], found: &mut Functions) -> io::Result
                     if let ImplItem::Fn(f) = item
                         && !test_only(&f.attrs)
                     {
-                        add(
-                            found,
-                            f.sig.ident.to_string(),
-                            owner.clone(),
-                            Some(&f.block),
-                        );
+                        add(found, &f.sig, owner.clone(), Some(&f.block), &f.vis);
                     }
                 }
             }
@@ -204,14 +233,15 @@ fn items(place: &Place<'_>, items: &[Item], found: &mut Functions) -> io::Result
                     {
                         add(
                             found,
-                            f.sig.ident.to_string(),
+                            &f.sig,
                             Some(t.ident.to_string()),
                             f.default.as_ref(),
+                            &Visibility::Inherited,
                         );
                     }
                 }
             }
-            Item::Mod(m) if !test_only(&m.attrs) => module(place, m, found)?,
+            Item::Mod(m) if follow_modules && !test_only(&m.attrs) => module(place, m, found)?,
             _ => {}
         }
     }
@@ -227,7 +257,7 @@ fn module(place: &Place<'_>, m: &syn::ItemMod, found: &mut Functions) -> io::Res
             file: place.file,
             folder: place.folder.join(&name),
         };
-        return items(&inner_place, inner, found);
+        return items(&inner_place, inner, found, true);
     }
     let file = path_attribute(&m.attrs).map_or_else(
         || {
@@ -249,6 +279,10 @@ fn source(root: &Path, file: &Path, found: &mut Functions) -> io::Result<()> {
         .map_err(|e| Error::other(format!("{}: {e}", shown(root, file))))?;
     let parsed =
         syn::parse_file(&text).map_err(|e| Error::other(format!("{}: {e}", shown(root, file))))?;
+    items(&place(root, file), &parsed.items, found, true)
+}
+
+fn place<'a>(root: &'a Path, file: &'a Path) -> Place<'a> {
     let stem = file.file_stem().and_then(|s| s.to_str()).unwrap_or("");
     let parent = file.parent().unwrap_or(root);
     let folder = if matches!(stem, "lib" | "main" | "mod") {
@@ -256,8 +290,7 @@ fn source(root: &Path, file: &Path, found: &mut Functions) -> io::Result<()> {
     } else {
         parent.join(stem)
     };
-    let place = Place { root, file, folder };
-    items(&place, &parsed.items, found)
+    Place { root, file, folder }
 }
 
 type Function<'a> = (&'a str, &'a str);
@@ -308,9 +341,52 @@ fn pure_forwarders(left: (&str, &Definition), right: (&str, &Definition)) -> boo
                 .is_some_and(|call| Some(call) == right.1.delegate.as_ref()))
 }
 
-/// The twins of the crate in `folder`: groups of names with one base and
-/// at least one unapproved pair.
-fn crate_twins(root: &Path, folder: &Path, out: &mut impl Write) -> io::Result<Vec<Vec<String>>> {
+/// The audited boundaries deferred to the layer API work.
+fn deferred_file(crate_name: &str, family: &str) -> Option<&'static str> {
+    match (crate_name, family) {
+        ("layers/tcp", "listen_syn_would_owe_reset" | "take") => Some("layers/tcp/src/lib.rs"),
+        ("layers/tcp", "plan") => Some("layers/tcp/src/output.rs"),
+        ("protocols/tcp", "options" | "options_received") => Some("protocols/tcp/src/segment.rs"),
+        _ => None,
+    }
+}
+
+fn baseline_definitions(root: &Path, relative: &str) -> io::Result<Functions> {
+    let revision_path = format!("{CLEANUP_BASE}:{relative}");
+    let source = git(root, &["show", &revision_path])?;
+    let text = String::from_utf8(source.stdout).map_err(Error::other)?;
+    let parsed = syn::parse_file(&text).map_err(Error::other)?;
+    let file = root.join(relative);
+    let mut definitions = Functions::new();
+    items(&place(root, &file), &parsed.items, &mut definitions, false)?;
+    Ok(definitions)
+}
+
+type Member<'a> = (&'a str, &'a Definition);
+
+fn matches_baseline(family: &str, members: &[Member<'_>], baseline: &Functions) -> bool {
+    let original = baseline
+        .iter()
+        .filter(|(name, _)| base(name) == family)
+        .flat_map(|(name, definitions)| definitions.iter().map(|item| (name.as_str(), item)));
+    let mut current = members.iter().copied();
+    for (name, expected) in original {
+        let Some((actual_name, actual)) = current.next() else {
+            return false;
+        };
+        if actual_name != name
+            || actual.file != expected.file
+            || actual.owner != expected.owner
+            || expected.reviewed_shape.is_none()
+            || actual.reviewed_shape != expected.reviewed_shape
+        {
+            return false;
+        }
+    }
+    current.next().is_none()
+}
+
+fn crate_functions(root: &Path, folder: &Path) -> io::Result<Functions> {
     let mut found = Functions::new();
     let src = folder.join("src");
     let mut entries = vec![src.join("lib.rs"), src.join("main.rs")];
@@ -320,7 +396,14 @@ fn crate_twins(root: &Path, folder: &Path, out: &mut impl Write) -> io::Result<V
     for entry in entries.into_iter().filter(|e| e.exists()) {
         source(root, &entry, &mut found)?;
     }
-    let mut by_base: BTreeMap<&str, Vec<(&str, &Definition)>> = BTreeMap::new();
+    Ok(found)
+}
+
+/// The twins of the crate in `folder`: groups of names with one base and
+/// at least one unapproved pair.
+fn crate_twins(root: &Path, folder: &Path, out: &mut impl Write) -> io::Result<Vec<Vec<String>>> {
+    let found = crate_functions(root, folder)?;
+    let mut by_base: BTreeMap<&str, Vec<Member<'_>>> = BTreeMap::new();
     for (name, files) in &found {
         by_base
             .entry(base(name))
@@ -329,7 +412,9 @@ fn crate_twins(root: &Path, folder: &Path, out: &mut impl Write) -> io::Result<V
     }
     let mut groups = Vec::new();
     let mut forwarding = BTreeSet::new();
-    for members in by_base.values() {
+    let crate_name = shown(root, folder);
+    let mut baselines = BTreeMap::new();
+    for (family, members) in by_base {
         let mut invalid = BTreeSet::new();
         for (at, &left) in members.iter().enumerate() {
             for &right in &members[at + 1..] {
@@ -345,14 +430,39 @@ fn crate_twins(root: &Path, folder: &Path, out: &mut impl Write) -> io::Result<V
                 }
             }
         }
-        if !invalid.is_empty() {
-            groups.push(
-                invalid
-                    .into_iter()
-                    .map(|(name, file)| format!("{name} ({file})"))
-                    .collect(),
+        let reviewed_file = deferred_file(&crate_name, family);
+        if invalid.is_empty() {
+            if reviewed_file.is_none()
+                || members.first().map(|member| member.0) == members.last().map(|member| member.0)
+            {
+                continue;
+            }
+            invalid.extend(
+                members
+                    .iter()
+                    .map(|(name, item)| (*name, item.file.as_str())),
             );
         }
+        let group: Vec<_> = invalid
+            .into_iter()
+            .map(|(name, file)| format!("{name} ({file})"))
+            .collect();
+        if let Some(file) = reviewed_file {
+            use std::collections::btree_map::Entry;
+            let baseline = match baselines.entry(file) {
+                Entry::Occupied(entry) => entry.into_mut(),
+                Entry::Vacant(entry) => entry.insert(baseline_definitions(root, file)?),
+            };
+            if matches_baseline(family, &members, baseline) {
+                writeln!(
+                    out,
+                    "twins: deferred to layer APIs: {}",
+                    group.join(" and ")
+                )?;
+                continue;
+            }
+        }
+        groups.push(group);
     }
     for (left, right, file) in forwarding {
         writeln!(out, "twins: forwarding API {left} and {right} ({file})")?;
@@ -380,10 +490,7 @@ pub fn check(root: &Path, out: &mut impl Write) -> io::Result<bool> {
         }
     }
     if count == 0 {
-        writeln!(
-            out,
-            "twins: no two functions in a crate differ only by a twin suffix"
-        )?;
+        writeln!(out, "twins: no new or changed collisions")?;
     }
     Ok(count == 0)
 }
@@ -414,5 +521,39 @@ mod tests {
             ("decode_with_fcs", ethernet)
         ));
         assert!(!permitted_pair(("decode", arp), ("decode_with_fcs", arp)));
+    }
+    #[test]
+    fn deferred_groups_require_the_same_members_and_shapes() {
+        fn definitions(source: &str) -> Functions {
+            let root = Path::new(".");
+            let file = root.join("layers/tcp/src/lib.rs");
+            let parsed = syn::parse_file(source).unwrap();
+            let mut definitions = Functions::new();
+            items(&place(root, &file), &parsed.items, &mut definitions, false).unwrap();
+            definitions
+        }
+
+        let baseline = definitions("fn take(n: u8) -> u8 { n } fn take_general() {}");
+        for (source, matches) in [
+            (
+                "// comment\n #[inline] fn take(n: u8) -> u8 { n } fn take_general() {}",
+                true,
+            ),
+            ("fn take(n: u8) -> u8 { n + 1 } fn take_general() {}", false),
+            ("fn take(n: u16) -> u16 { n } fn take_general() {}", false),
+            ("pub fn take(n: u8) -> u8 { n } fn take_general() {}", false),
+            (
+                "fn take(n: u8) -> u8 { n } fn take_general() {} fn take_new() {}",
+                false,
+            ),
+            ("fn take(n: u8) -> u8 { n }", false),
+        ] {
+            let current = definitions(source);
+            let members = current
+                .iter()
+                .flat_map(|(name, defs)| defs.iter().map(|item| (name.as_str(), item)))
+                .collect::<Vec<_>>();
+            assert_eq!(matches_baseline("take", &members, &baseline), matches);
+        }
     }
 }

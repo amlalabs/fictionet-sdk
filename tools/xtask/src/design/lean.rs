@@ -24,9 +24,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
-use std::process::{Command, Output};
 
 use super::text::{self, shown};
+use super::{CLEANUP_BASE, git};
 
 /// The most lines a hand-written Lean file may have (owner 2026-12-01: "a
 /// shit ton of small lean files", "no large files").
@@ -282,23 +282,8 @@ pub fn check_reachable(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     Ok(found.is_empty())
 }
 
-/// The checked tree at the start of the cleanup queue.
-const SIZE_BASE: &str = "b93678cfe5bfaa5296331ca1cdd07d88238b3a04";
-
 /// The fixture used to test Lean's size lint.
 const SIZE_FIXTURE: &str = "tools/lean/lint/test/LongFile.lean";
-
-fn git(root: &Path, args: &[&str]) -> io::Result<Output> {
-    let output = Command::new("git").current_dir(root).args(args).output()?;
-    if !output.status.success() {
-        return Err(io::Error::other(format!(
-            "Lean size baseline: git {}: {}",
-            args.join(" "),
-            String::from_utf8_lossy(&output.stderr).trim()
-        )));
-    }
-    Ok(output)
-}
 
 fn git_paths(root: &Path, args: &[&str]) -> io::Result<BTreeSet<String>> {
     let output = git(root, args)?;
@@ -325,7 +310,7 @@ pub fn check_sizes(root: &Path, out: &mut impl Write) -> io::Result<bool> {
             "--diff-filter=ACMRT",
             "--no-renames",
             "-z",
-            SIZE_BASE,
+            CLEANUP_BASE,
             "--",
             "*.lean",
         ],
@@ -355,14 +340,14 @@ pub fn check_sizes(root: &Path, out: &mut impl Write) -> io::Result<bool> {
     over.sort_by(|a, b| b.cmp(a));
     let mut held = true;
     let mut inherited = 0;
-    let baseline = git_paths(root, &["ls-tree", "-r", "--name-only", "-z", SIZE_BASE])?;
+    let baseline = git_paths(root, &["ls-tree", "-r", "--name-only", "-z", CLEANUP_BASE])?;
     for (lines, file) in over {
         let grows = if !changed.contains(&file) {
             false
         } else if !baseline.contains(&file) {
             true
         } else {
-            let old_path = format!("{SIZE_BASE}:{file}");
+            let old_path = format!("{CLEANUP_BASE}:{file}");
             let old = git(root, &["show", &old_path])?;
             let old = String::from_utf8_lossy(&old.stdout);
             let now = fs::read_to_string(root.join(&file))?;
