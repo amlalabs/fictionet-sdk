@@ -288,7 +288,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
       simp only [hd, hc, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, ↓reduceIte,
         bind_ok, Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.true_and, Bool.and_false,
         Bool.false_and, Bool.not_not] <;>
-      first | rfl | (rw [hg]; simp only [transportLocalGroup]; ac_rfl)
+      (rw [hg]; simp only [transportLocalGroup]; ac_rfl)
 
 /-- `syn_ignored_at`, the test `syn_ignored` makes of a SYN, read the same
 way: for a SYN `seg` in the datagram `d` over `n` it holds exactly when
@@ -305,7 +305,7 @@ theorem syn_ignored_at_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8
     simp only [hd, hc, Bool.true_or, Bool.or_true, Bool.false_or, Bool.or_false, ↓reduceIte,
       bind_ok, Bool.false_eq_true, Bool.not_false, Bool.not_true, Bool.true_and, Bool.and_false,
       Bool.false_and, Bool.not_not] <;>
-    first | rfl | (rw [hg]; simp only [transportLocalGroup]; ac_rfl)
+    (rw [hg]; simp only [transportLocalGroup]; ac_rfl)
 
 /-- `syn_ignored_at` answers. -/
 theorem syn_ignored_at_total (syns : Syns) (n : fictionet_proto_tcp.segment.Network) :

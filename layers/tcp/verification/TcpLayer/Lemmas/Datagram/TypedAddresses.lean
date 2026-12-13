@@ -37,7 +37,7 @@ theorem dg_typed_addresses (d : fictionet_interface_datagrams.Datagram (Slice U8
         fictionet_core.addresses.Address.v4, lift]
     cases e
     refine ⟨by simp [tcpToAddr, tcpDgSource, TcpEffect.u32_from_to_be],
-      by simp [tcpToAddr, tcpDgDestination, TcpEffect.u32_from_to_be], by first | rfl | simp [h], ?_⟩
+      by simp [tcpToAddr, tcpDgDestination, TcpEffect.u32_from_to_be], by simp, ?_⟩
     exact Or.inl ⟨_, _, rfl, rfl, by simp [h, TcpEffect.endpointsNetwork, TcpEffect.u32_from_to_be]⟩
   | V6 s t =>
     have e : (src, dst) = (.V6 (core.num.U128.to_be_bytes s), .V6 (core.num.U128.to_be_bytes t)) := by
@@ -47,7 +47,7 @@ theorem dg_typed_addresses (d : fictionet_interface_datagrams.Datagram (Slice U8
         fictionet_core.addresses.Address.v6, lift]
     cases e
     refine ⟨by simp [tcpToAddr, tcpDgSource, TcpEffect.u128_from_to_be],
-      by simp [tcpToAddr, tcpDgDestination, TcpEffect.u128_from_to_be], by first | rfl | simp [h], ?_⟩
+      by simp [tcpToAddr, tcpDgDestination, TcpEffect.u128_from_to_be], by simp, ?_⟩
     exact Or.inr ⟨_, _, rfl, rfl, by simp [h, TcpEffect.endpointsNetwork, TcpEffect.u128_from_to_be]⟩
 
 end TcpLayerDatagram
