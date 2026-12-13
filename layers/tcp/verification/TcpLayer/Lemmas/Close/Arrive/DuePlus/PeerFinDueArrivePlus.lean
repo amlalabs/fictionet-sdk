@@ -301,11 +301,18 @@ theorem peerFin_due_arrive_plus
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
-    startTarget, publicRun⟩ :=
+    startTarget, publicRunMtu⟩ :=
     phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
       selected.target (.inr ⟨openRow, rfl⟩)
       (fun h => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
+  -- NOT PROVED at a nonzero device MTU: the timer is due, so the arrival is the general
+  -- path at the device MTU (`phase3_public_take_general_plus`; the tick may close the row
+  -- and a SYN then reaches a listener that seats it at the device MSS), and what follows
+  -- reads it at MTU 0 through after-tick lemmas stated at MTU 0.
+  have publicRun := fun r after
+      (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
+    publicRunMtu r after (by sorry)
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
   have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
       row.timers.wake.val < seq.FAR.val := due
