@@ -74,7 +74,7 @@ scoped notation:max "erroredN " e:max =>
             (fictionet_interface_datagrams.Errored.end e).val ≤ (fictionet_interface_datagrams.Errored.packet e).length then
           octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice (fictionet_interface_datagrams.Errored.upper e).val (fictionet_interface_datagrams.Errored.end e).val)
         else []
-      message := fictionet_interface_datagrams.Errored.icmp e } : TcpProtoSpec.IcmpError fictionet_interface_datagrams.IcmpMessage))
+      message := fictionet_interface_datagrams.Errored.icmp e } : TcpProtoSpec.IcmpError fictionet_interface_datagrams.IcmpMessage)
 
 def netOf : fictionet_proto_tcp.segment.Network → TcpProtoSpec.Network
   | .V4 s d => .ipv4 s.bv d.bv

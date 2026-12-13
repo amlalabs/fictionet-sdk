@@ -107,7 +107,7 @@ theorem malformed_header_iff (v6 : Bool) (x : U16) :
   have hC : x > 60#u16 ↔ 60 < x.val := by constructor <;> intro h <;> scalar_tac
   cases v6 <;>
     by_cases h1 : x.val % 4 = 0 <;> by_cases h2 : x.val < 20 <;> by_cases h3 : 60 < x.val <;>
-    simp_all [ipv4HeaderLengthOk] <;> omega
+    simp_all [ipv4HeaderLengthOk]
 
 theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
