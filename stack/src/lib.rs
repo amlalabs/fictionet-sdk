@@ -1010,7 +1010,7 @@ pub trait Upper {
     fn unblocked(&mut self) {}
 
     /// Delivers a failed IPv6 neighbour resolution to the waiting transports.
-    fn failed_v6(&mut self, _now: u64, _hop: u128) {}
+    fn failed_v6(&mut self, _now: u64, _hop: u64) {}
 
     /// What a transport took of the ICMP error last handed to it: the path
     /// a Fragmentation Needed or Packet Too Big about a packet it sent
@@ -1235,12 +1235,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
                 & ((frame[0] & 1) == 0)
-                & (frame[0] == addr[0])
-                & (frame[1] == addr[1])
-                & (frame[2] == addr[2])
-                & (frame[3] == addr[3])
-                & (frame[4] == addr[4])
-                & (frame[5] == addr[5]))
+                & (frame[..addr.len()] == addr))
         {
             self.link.advance(now);
             let packet = fictionet_interface_packets::ToIp::Packet(

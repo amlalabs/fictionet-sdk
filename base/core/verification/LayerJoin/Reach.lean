@@ -1102,8 +1102,17 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
             cases pair
             simp at hpull
         | Taken =>
-          obtain ⟨_,eu,-⟩ := m₂.lawful.unblocked ⟨_, r₂'⟩
-          simp [eu] at hpull
+          cases read : lo.LayerInst.take_failed_v6 u₁ <;> simp [read] at hpull
+          rename_i result
+          obtain ⟨notice, _⟩ := result
+          cases notice with
+          | none =>
+            obtain ⟨_, eu, -⟩ := m₂.lawful.unblocked ⟨_, r₂'⟩
+            simp [eu] at hpull
+          | some token =>
+            cases report : up.LayerInst.failed_v6 t₂ now token <;> simp [report] at hpull
+            rename_i upperWaiting
+            cases unblocked : up.LayerInst.unblocked upperWaiting <;> simp [unblocked] at hpull
         | Nothing =>
           simp [epu₂] at hpull
           cases p₂ with

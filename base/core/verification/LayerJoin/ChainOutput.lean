@@ -220,16 +220,18 @@ theorem chain_grown {X P₁ P₂ : Prop} {now : Nat} {H : List (Ev Bl Ab' Rq' Ur
   · rw [gH'.aboves_eq, g₂.aboves_eq]; exact ea
   · rw [gH'.losts_eq]; exact eh
 
-/-- The extra calls a join makes while an output waits on the layer
-below: the lower layer's `want_retry` makes the same state change as its
-`want`; the upper layer's `deferred_for` keeps what its `deferred` keeps,
-for any retry; and its `lower_progress` changes nothing that crossed. The
-defaults of `base/core/src/layer.rs` meet these (`JoinCalls.defaults`). -/
+/-- The calls a join makes while an output waits on the layer below.
+Recording a resolving hop and scheduling retries keep the upper layer's
+invariant after it defers the selected output. -/
 structure JoinCalls {L U Rq Rd N Rq' H : Type}
     (lower : layer.Layer L Rq Rd N) (upper : layer.Layer U Rq' Rq N)
     (inv : U → H → Prop) : Prop where
   want : ∀ {l l' now q w}, lower.want l now q = ok l' → lower.wake l' = ok w →
     ∃ r, lower.want_retry l now q = ok (r,l')
+  resolving : ∀ l q, ∃ hop, lower.resolving_v6 l q = ok (hop, l)
+  waiting : ∀ {u u' h now}, upper.deferred u now = ok u' → inv u' h →
+    ∀ hop, ∃ waiting deferred, upper.waiting_for_v6 u hop = ok waiting ∧
+      upper.deferred waiting now = ok deferred ∧ inv deferred h
   defer : ∀ {u u' h now}, upper.deferred u now = ok u' → inv u' h →
     ∀ r, ∃ v, upper.deferred_for u now r = ok v ∧ inv v h
   progress : ∀ {u h}, inv u h → ∃ v, upper.lower_progress u = ok v ∧ inv v h
@@ -248,28 +250,43 @@ theorem JoinCalls.later {L U Rq Rd N Rq' H : Type}
     (f : lower.wake l₃ = ok w)
     (g : upper.deferred u₁ now = ok u₂) (i : inv u₂ h) :
     ∃ v, layer.prepare_through lower upper l u pending now = ok (next,l₃,v,p) ∧ inv v h := by
-  have k := laws.defer g i
+  obtain ⟨hop, hopRead⟩ := laws.resolving l₂ hd.requested
+  obtain ⟨waiting, deferred, hopSaved, defers, kept⟩ :
+      ∃ waiting deferred,
+        (match hop with
+         | none => ok u₁
+         | some addr => upper.waiting_for_v6 u₁ addr) = ok waiting ∧
+        upper.deferred waiting now = ok deferred ∧ inv deferred h := by
+    cases hop with
+    | none => exact ⟨u₁, u₂, rfl, g, i⟩
+    | some addr => exact laws.waiting g i addr
+  have k := laws.defer defers kept
   have r := k .OnLowerProgress
   obtain ⟨v,dv,iv⟩ := r
   obtain ⟨t,dt,it⟩ := k (.At w)
   cases retry with
-  | none => exact ⟨u₂, by simp [layer.prepare_through,a,b,c,d,e,g], i⟩
+  | none =>
+    refine ⟨deferred, ?_, kept⟩
+    cases hop <;> simp_all [layer.prepare_through]
   | some r =>
     cases r with
     | At x =>
       obtain ⟨v',dv',iv'⟩ := k (.At x)
-      exact ⟨v', by simp [layer.prepare_through,a,b,c,d,e,dv'], iv'⟩
+      refine ⟨v', ?_, iv'⟩
+      cases hop <;> simp_all [layer.prepare_through]
     | OnLowerProgress =>
-      simp only [layer.prepare_through,a,b,c,d,e,bind_ok,uncurry_apply_pair]
-      split
-      · rw [f]
-        simp only [bind_ok]
+      cases hop <;>
+        simp only [layer.prepare_through,a,b,c,d,hopRead,hopSaved,e,bind_ok,uncurry_apply_pair]
+      all_goals
         split
-        · split
-          · exact ⟨t,by simp only [dt,bind_ok],it⟩
+        · rw [f]
+          simp only [bind_ok]
+          split
+          · split
+            · exact ⟨t,by simp only [dt,bind_ok],it⟩
+            · exact ⟨v,by simp only [dv,bind_ok],iv⟩
           · exact ⟨v,by simp only [dv,bind_ok],iv⟩
         · exact ⟨v,by simp only [dv,bind_ok],iv⟩
-      · exact ⟨v,by simp only [dv,bind_ok],iv⟩
 
 /-- Layers that keep the defaults of `base/core/src/layer.rs` for these
 calls (`want_retry` calls `want` and asks no retry, `deferred_for` calls
@@ -278,9 +295,13 @@ theorem JoinCalls.defaults {L U Rq Rd N Rq' H : Type}
     {lower : layer.Layer L Rq Rd N} {upper : layer.Layer U Rq' Rq N} {inv : U → H → Prop}
     (want : ∀ l now q, lower.want_retry l now q = layer.Layer.want_retry.default lower l now q)
     (defer : ∀ u now r, upper.deferred_for u now r = layer.Layer.deferred_for.default upper u now r)
-    (progress : ∀ u, upper.lower_progress u = layer.Layer.lower_progress.default Rq' Rq N u) :
+    (progress : ∀ u, upper.lower_progress u = layer.Layer.lower_progress.default Rq' Rq N u)
+    (resolving : ∀ l q, lower.resolving_v6 l q = ok (none, l))
+    (waiting : ∀ u hop, upper.waiting_for_v6 u hop = ok u) :
     JoinCalls lower upper inv where
   want := fun {l l' now q w} e _ => ⟨none, by simp [want, layer.Layer.want_retry.default, e]⟩
+  resolving := fun l q => ⟨none, resolving l q⟩
+  waiting := fun {u u' h now} e i hop => ⟨u, u', waiting u hop, e, i⟩
   defer := fun {u u' h now} e i r => ⟨u', by simp [defer, layer.Layer.deferred_for.default, e], i⟩
   progress := fun {u h} i => ⟨u, by simp [progress, layer.Layer.lower_progress.default], i⟩
 
@@ -599,7 +620,7 @@ theorem chain_lawful (lessons : HeldLessons lo up tells learns I₁ I₂ backM b
     Lawful (chainT up lo tells learns) (chainApi (L := L) api₂) (b₁ + b₂)
       back backU (ChainInv lo up I₁ I₂) szU szD okT (ChainInside lo up dL dU) okL where
   arrive now ht b okb inv := chain_arrive lessons hl ha hu hand now ht b okb inv
-  pull now ht inv := chain_pull lessons.toLessons hl ha hu hand now ht inv
+  pull now ht inv := chain_pull lessons hl ha hu hand now ht inv
   call now ht q ha inv := chain_call hu now ht q ha inv
   header rq inv := chain_header hl hu hpu hb rq inv
   want now ht rq inv := chain_want hl hu now ht rq inv
@@ -632,12 +653,14 @@ abbrev JoinLessons.Operations (_ : JoinLessons lo up tells learns I₁ I₂ back
 `none` and leaves it as it was, so no lesson reaches the lower layer. -/
 theorem JoinLessons.of_stutter
     {tell : layer.Told L layer.NoLesson} {read : layer.Learns U layer.NoLesson}
-    (stutter : ∀ s, read.learned s = ok (none, s)) :
+    (stutter : ∀ s, read.learned s = ok (none, s))
+    (noFailure : ∀ l, lo.LayerInst.take_failed_v6 l = ok (none, l)) :
     JoinLessons lo up tell read I₁ I₂ backM backU okT (fun _ => False) where
   learned := fun {s h} kept => ⟨none, s, stutter s, kept, by simp⟩
   told := fun _ _ impossible => False.elim impossible
   release := fun _ _ _ _ impossible => False.elim impossible
   held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
+  resolution := fun {l u} _ h k => ⟨none, l, u, noFailure l, rfl, h, k⟩
   compat := by
     intro s s' v o h now why _ learned answer kept
     rw [stutter] at learned
@@ -722,8 +745,10 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
       | Taken => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
       | Nothing => simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, e₂] at ep
     | Taken =>
-      obtain ⟨_,eu',-⟩ := hu.unblocked i₂
-      simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, eu'] at ep
+      obtain ⟨notice, _, reported, read, report, _, kept⟩ := lessons.resolution ht j₁ i₂
+      obtain ⟨_,eu',-⟩ := hu.unblocked kept
+      cases notice <;>
+        simp_all [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through]
     | Up x =>
       have okx := hand _ _ x j₁ (by simp [pulled])
       obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x okx i₂

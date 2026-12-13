@@ -1812,7 +1812,7 @@ pub struct Ip<M: Memory> {
     /// at that clock. `u64::MAX` for none.
     pub deferred_at: u64,
     retry: Option<(Address, Retry)>,
-    failed_v6: u128,
+    failed_v6: u64,
 }
 
 impl<M: Memory> Ip<M> {
@@ -2241,10 +2241,10 @@ impl<M: Memory> Ip<M> {
     /// behind them.
     #[cold]
     #[inline(never)]
-    fn unreachable(&mut self, hop: Address) {
+    fn unreachable(&mut self, hop: Address, resolution: u64) {
         self.host.icmp.drop_to(hop);
-        if let Address::V6(a) = hop {
-            self.failed_v6 = u128::from_be_bytes(a);
+        if matches!(hop, Address::V6(_)) {
+            self.failed_v6 = resolution;
         }
     }
 
@@ -2299,7 +2299,7 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
                 v6::arrive(self, now, cast6(multicast), bytes)
             }
             ToIp::Unreachable(u) => {
-                self.unreachable(u.next_hop);
+                self.unreachable(u.next_hop, u.resolution);
                 self.lower_progress();
                 Arrival::Done
             }
@@ -2560,10 +2560,14 @@ impl<M: Memory> Layer for Ip<M> {
         }
     }
 
-    fn take_failed_v6(&mut self) -> Option<u128> {
-        let hop = self.failed_v6;
+    fn take_failed_v6(&mut self) -> Option<u64> {
+        let resolution = self.failed_v6;
         self.failed_v6 = 0;
-        if hop == 0 { None } else { Some(hop) }
+        if resolution == 0 {
+            None
+        } else {
+            Some(resolution)
+        }
     }
 
     /// The layer below may now take what it deferred.
