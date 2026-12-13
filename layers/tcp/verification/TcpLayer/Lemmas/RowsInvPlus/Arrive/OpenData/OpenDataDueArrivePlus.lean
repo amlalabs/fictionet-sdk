@@ -309,7 +309,7 @@ theorem openData_due_arrive_plus
       -- header-predicted path declines it (`take_with_mtu_route_due`).
       have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
       have hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val)
-          (.accept (TcpLayerCalls.takeSeg hdec)) := by
+          (.accept (TcpLayerTopDataGeneralGoHost.takeSeg hdec)) := by
         have h1 := hspec.1; revert h1; cases net <;> exact id
       have hwake : row.timers.wake.val ≤ max (Machines.callTime now) s.clock.val ∧
           row.timers.wake < seq.FAR := by
@@ -328,7 +328,7 @@ theorem openData_due_arrive_plus
         exact hwake
       obtain ⟨eff, s0, hstep_s, heq0, hroute⟩ :=
         TcpLayerCookieStash.take_with_mtu_route_due now net bytes sy false decoded
-          (TcpLayerCalls.takeSeg hdec) hrel0 hdec
+          (TcpLayerTopDataGeneralGoHost.takeSeg hdec) hrel0 hdec
           (fun j rj hfj hsj _ => hdue_at j rj hfj hsj) (fun j rj hfj hsj _ => hdue_at j rj hfj hsj)
           hrec_raw hspec.2.1
       obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
