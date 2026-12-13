@@ -94,6 +94,8 @@ inductive Fld where
   | receive_mss_ok
   /-- The send MSS and the Timestamps room within the device MSS. -/
   | device_mss_sync
+  /-- A live row's SMSS is at most its send MSS. -/
+  | smss_le_send_mss
   | path_room
   | syn_unacked_no_text
   | syn_ack_peer_sync
@@ -442,6 +444,7 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
   | .device_mss_sync => HasFourTuple row.state →
     row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val
+  | .smss_le_send_mss => HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val
   | .path_room => ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
@@ -666,7 +669,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h.state_sync, h.fin_called_iff, h.fin_in_closing, h.fin_sent_iff, h.snd_sync,
       h.unsent_syn_no_syns, h.rcv_sync, h.rx_ack_window_sync, h.rx_urgent_sync, h.agreed_sync,
       h.our_syns_ws, h.ts_sync, h.settings_sync, h.cong_sync, h.cubic_sync, h.ecn_sync, h.owed_sync,
-      h.receive_mss_ok, h.device_mss_sync, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
+      h.receive_mss_ok, h.device_mss_sync, h.smss_le_send_mss, h.path_room, h.syn_unacked_no_text, h.syn_ack_peer_sync,
       h.ecn_setup_syn_ack, h.urgent_sync, h.alive_sync, h.ack_allowance_sync, h.ack_owed_read,
       h.ack_timer_unacked, h.syn_probe_unanswered, (fun stayed => ⟨h.tw_una_max stayed, h.tw_probe_clear stayed⟩),
       h.tw_retransmit_clear, h.settings_reads, h.retrans_sync,
@@ -691,7 +694,7 @@ theorem rowMatchesInc_iff (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawf
       h Fld.snd_sync, h Fld.unsent_syn_no_syns, h Fld.rcv_sync, h Fld.rx_ack_window_sync,
       h Fld.rx_urgent_sync, h Fld.agreed_sync, h Fld.our_syns_ws, h Fld.ts_sync,
       h Fld.settings_sync, h Fld.cong_sync, h Fld.cubic_sync, h Fld.ecn_sync, h Fld.owed_sync,
-      h Fld.receive_mss_ok, h Fld.device_mss_sync, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
+      h Fld.receive_mss_ok, h Fld.device_mss_sync, h Fld.smss_le_send_mss, h Fld.path_room, h Fld.syn_unacked_no_text, h Fld.syn_ack_peer_sync,
       h Fld.ecn_setup_syn_ack, h Fld.urgent_sync, h Fld.alive_sync, h Fld.ack_allowance_sync, h Fld.ack_owed_read,
       h Fld.ack_timer_unacked, h Fld.syn_probe_unanswered, (fun stayed => (h Fld.tw_una_max stayed).1), (fun stayed => (h Fld.tw_una_max stayed).2),
       h Fld.tw_retransmit_clear, h Fld.settings_reads,

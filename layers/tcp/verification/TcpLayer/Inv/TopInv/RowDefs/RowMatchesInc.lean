@@ -328,6 +328,11 @@ structure RowMatchesInc {Bf Rn : Type}
   device_mss_sync   : HasFourTuple row.state →
     row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val
+  /-- A live row's SMSS (`congestion.mss`) is at most its send MSS: an OPEN and an
+  established SYN set both together (`Congestion::opened`, user.rs and arrive.rs), and
+  `lower_send_mss` (icmp.rs) lowers the SMSS with the send MSS. Natively the two are equal
+  on every live row (checked in lib.rs `assert_flights` over the layers/tcp suite). -/
+  smss_le_send_mss  : HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
