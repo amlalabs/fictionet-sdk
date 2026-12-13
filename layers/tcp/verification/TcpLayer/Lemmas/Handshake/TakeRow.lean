@@ -29,6 +29,8 @@ import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
+import TcpLayer.Lemmas.Handshake.Listen.IgnoredMtuFree
+import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -327,13 +329,13 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
         next hmut notTimeWait hends true room).2 canTake
 
 /-- The listener reached after a closing tick consumes an ignored segment
-and writes its actual clock without queuing a reset. The segment has RST or no
-ACK, so it is no cookie confirmation, at any key. -/
+and writes its actual clock without queuing a reset, at any device MTU `mtu`.
+The segment has RST or no ACK, so it is no cookie confirmation, at any key. -/
 theorem take_general_after_tick_listen_ignore
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
-    (sy : Syns) (ce : Bool) (now clock : U64)
+    (sy : Syns) (ce : Bool) (now clock : U64) (mtu : U32)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (initial index : Usize) (row : conn.Conn Bf Rn) (ends : conn.Ends)
     (advance : Tcp.step_clock mem s now = ok (clock, clocked))
@@ -353,72 +355,124 @@ theorem take_general_after_tick_listen_ignore
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) :
     ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
-      Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
+      Tcp.take_general_with_mtu mem s net bytes sy ce now mtu = ok (.Row index,
         { ticked with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || ticked.reports_owed }) := by
-  let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
-  let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
-  let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
-  let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
-  let ready := { row with now := clock }
   have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows index =
       ok (some row) := by obtain ⟨_, _, _, read⟩ := slot; exact read
-  obtain ⟨observed, back, read, mutate⟩ := laws.rows.1 ticked.rows index
-  rw [readRow] at read
-  obtain rfl := Result.ok_injective read
-  have readyRun : arrive_row_with bR bM eR eM row ticked.key decoded seg bytes net
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
-      listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
-        decoded.options.sack_permitted seg ends clock := by
-    simp only [TcpEffect.arrive_row_with_eq]
-    have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
-      split
-      · rfl
-      · congr 1
-        exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
-    have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
-      rw [wakeFar]; exact TcpLayerTier1.reached_far _
-    rw [bump, bind_ok, wake, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ready, show row.incarnation.state = .Listen from listens, readEnds]
-  have silent : listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted seg ends clock = ok (.None, ready) := by
-    have spec := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready ticked.key
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock
-    rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
-    · exact spec.1 (bne_iff_ne.mpr reset)
-    · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
-  have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
-    rcases ignore with reset | ⟨notReset, notAck, _⟩
-    · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
-    · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens notReset, notAck]; simp
-  have second : TcpEffect.synResetWithoutDevice mem ticked index seg decoded.options.mss = ok false := by
-    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
-      readRow listens]
-    rcases ignore with reset | ⟨_, _, hdrop⟩
-    · have bit := TcpLayerArrive.has_rst seg.flags
-      rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr reset] at bit
-      simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false, Bool.false_and]
-    · rcases hdrop with notSyn | hasFin
-      · have bit := TcpLayerArrive.has_syn seg.flags
-        rw [TcpLayerHas.has_eq seg.flags, notSyn] at bit
-        simp only [bne_self_eq_false] at bit
-        simp only [← Result.ok_injective bit, Bool.false_and]
-      · have bit := TcpLayerArrive.has_fin seg.flags
-        rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr hasFin] at bit
-        simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false]
   have quiet : TcpLayerCookieQuiet.ConfirmQuiet s row seg := by
     refine Or.inr (Or.inr ?_)
     rcases ignore with reset | ⟨_, noAck, _⟩
     · exact TcpLayerCookieListenSplit.confirmBits_ne_of_rst reset
     · exact TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck
-  obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
-    decoded seg initial index clocked ticked row back ends present echo advance decode segment keep
-    stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; nofun) readEnds false false (fun _ => first) (fun _ => second)
-  have marks : ResetMarks bR bM eR eM ready 0#u8 none :=
-    ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
+  -- The take at MTU 0, then the same run at `mtu`: the confirm hook finds no
+  -- confirmation and the listener ignores the segment at every MTU.
+  obtain ⟨back, mutate, zero⟩ : ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+      ticked.rows index = ok (some row, back) ∧
+      Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
+        { ticked with
+          rows := back (some { row with now := clock })
+          reports_owed := row.reports.pending || ticked.reports_owed }) := by
+    let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
+    let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
+    let ready := { row with now := clock }
+    obtain ⟨observed, back, read, mutate⟩ := laws.rows.1 ticked.rows index
+    rw [readRow] at read
+    obtain rfl := Result.ok_injective read
+    have readyRun : arrive_row_with bR bM eR eM row ticked.key decoded seg bytes net
+        decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
+        listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
+          decoded.options.sack_permitted seg ends clock := by
+      simp only [TcpEffect.arrive_row_with_eq]
+      have bump : (if clock > row.now then (ok clock : Result U64) else ok row.now) = ok clock := by
+        split
+        · rfl
+        · congr 1
+          exact UScalar.eq_of_val_eq (Nat.le_antisymm rowClock (Nat.le_of_not_gt ‹_›))
+      have wake : seq.reached row.incarnation.timers.wake clock = ok false := by
+        rw [wakeFar]; exact TcpLayerTier1.reached_far _
+      rw [bump, bind_ok, wake, bind_ok]
+      simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, ready, show row.incarnation.state = .Listen from listens, readEnds]
+    have silent : listen bR bM eR eM ready ticked.key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted seg ends clock = ok (.None, ready) := by
+      have spec := TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready ticked.key
+        decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted seg ends clock
+      rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
+      · exact spec.1 (bne_iff_ne.mpr reset)
+      · exact spec.2.2.2 notReset notAck (hdrop.imp id (fun hfin => bne_iff_ne.mpr hfin))
+    have first : Tcp.row_would_owe_reset mem ticked index seg = ok false := by
+      rcases ignore with reset | ⟨notReset, notAck, _⟩
+      · exact TcpLayerRowWouldOweReset.reset_eq mem readRow reset
+      · rw [TcpLayerRowWouldOweReset.listen_eq mem readRow listens notReset, notAck]; simp
+    have second : TcpEffect.synResetWithoutDevice mem ticked index seg decoded.options.mss = ok false := by
+      rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem ticked index row seg decoded.options.mss
+        readRow listens]
+      rcases ignore with reset | ⟨_, _, hdrop⟩
+      · have bit := TcpLayerArrive.has_rst seg.flags
+        rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr reset] at bit
+        simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false, Bool.false_and]
+      · rcases hdrop with notSyn | hasFin
+        · have bit := TcpLayerArrive.has_syn seg.flags
+          rw [TcpLayerHas.has_eq seg.flags, notSyn] at bit
+          simp only [bne_self_eq_false] at bit
+          simp only [← Result.ok_injective bit, Bool.false_and]
+        · have bit := TcpLayerArrive.has_fin seg.flags
+          rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr hasFin] at bit
+          simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false]
+    obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
+    obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
+      decoded seg initial index clocked ticked row back ends present echo advance decode segment keep
+      stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; nofun) readEnds false false (fun _ => first) (fun _ => second)
+    have marks : ResetMarks bR bM eR eM ready 0#u8 none :=
+      ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
+    exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
+  refine ⟨back, mutate, ?_⟩
+  have quietRun : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked index net decoded seg sy
+      clock 0#u32 = ok ticked := TcpLayerCookieQuiet.open_cookie_listener_quiet mem
+    (selected_row_read mem laws ticked index row back mutate) (quiet.after_tick mem advance tick)
+  have free : TcpLayerTimeWaitRoute.ConfirmsNone ticked seg := by
+    refine .inr ?_
+    rcases ignore with reset | ⟨_, noAck, _⟩
+    · exact TcpLayerCookieListenSplit.confirmBits_ne_of_rst reset
+    · exact TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck
+  cases TcpLayerTakeGeneral.to_run mem zero with
+  | kept c d g k found =>
+    rw [advance] at c
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj c)
+    rw [decode] at d
+    injection Library.ok_inj d with sameDecoded
+    subst sameDecoded
+    rw [segment] at g
+    obtain rfl := Library.ok_inj g
+    cases found with
+    | cookie f _ => rw [find] at f; cases Library.ok_inj f
+    | row f t _ _ =>
+      rw [find] at f
+      obtain rfl := Option.some.inj (Library.ok_inj f)
+      rw [tick] at t
+      cases (Prod.mk.inj (Library.ok_inj t)).1
+    | goneCookie f t fa _ =>
+      rw [find] at f
+      obtain rfl := Option.some.inj (Library.ok_inj f)
+      rw [tick] at t
+      obtain rfl := (Prod.mk.inj (Library.ok_inj t)).2
+      rw [next] at fa
+      cases Library.ok_inj fa
+    | moved f t fa conf atRow =>
+      rw [find] at f
+      obtain rfl := Option.some.inj (Library.ok_inj f)
+      rw [tick] at t
+      obtain rfl := (Prod.mk.inj (Library.ok_inj t)).2
+      rw [next] at fa
+      obtain rfl := Option.some.inj (Library.ok_inj fa)
+      rw [quietRun] at conf
+      obtain rfl := Library.ok_inj conf
+      exact TcpLayerTakeGeneral.of_run_with_mtu mem (.kept advance decode segment keep
+        (.moved find tick next (TcpLayerTimeWaitRoute.confirm_cookie_mtu_free mem free quietRun)
+          (TcpLayerListenIgnoredMtu.atRow_listen_ignored mem readRow listens ignore atRow)))
 
 #print axioms take_general_after_tick_listen_ignore
 
