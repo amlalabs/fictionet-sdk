@@ -1509,7 +1509,7 @@ fn report_failed_udp_v6<const REV: bool>(
     slots: &mut [SocketStorage<'_>],
     addresses: &UdpAddresses,
     now: u64,
-    hop: u128,
+    hop: u64,
     changed: &mut bool,
 ) {
     let mut udp = state.make_full_view::<REV>(slots, addresses);
@@ -2087,7 +2087,7 @@ impl<'a> SocketSet<'a> {
     }
 
     #[cold]
-    fn report_failed_v6(&mut self, now: u64, hop: u128) {
+    fn report_failed_v6(&mut self, now: u64, hop: u64) {
         self.tcp.host.failed_v6(now, hop);
         let slice = self
             .tcp
@@ -2489,7 +2489,7 @@ impl Upper for DirectSockets<'_, '_> {
         self.sockets.unblocked_cold();
     }
 
-    fn failed_v6(&mut self, now: u64, hop: u128) {
+    fn failed_v6(&mut self, now: u64, hop: u64) {
         self.sockets.report_failed_v6(now, hop);
     }
 
@@ -2522,7 +2522,7 @@ impl Upper for SocketSet<'_> {
         self.unblocked_cold();
     }
 
-    fn failed_v6(&mut self, now: u64, hop: u128) {
+    fn failed_v6(&mut self, now: u64, hop: u64) {
         self.report_failed_v6(now, hop);
     }
 

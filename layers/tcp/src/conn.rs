@@ -967,6 +967,9 @@ pub struct Incarnation {
     pub(crate) recv: Receiving,
     /// RFC 5681's state.
     pub(crate) congestion: Congestion,
+    /// Address resolution of the last segment the link put off. A
+    /// subsequent resolution of the same neighbour has a different identifier.
+    pub(crate) wait_v6: u64,
     /// RTT (RFC 6298).
     pub(crate) rtt: Estimator,
     /// Smallest RTT sample taken in the current incarnation.
@@ -1003,8 +1006,6 @@ pub struct Incarnation {
     /// The last soft ICMP error about the connection, for the application
     /// (RFC 1122 section 4.2.3.9).
     pub(crate) soft_error: Option<IcmpMessage>,
-    /// IPv6 next hop of the segment waiting for neighbour resolution.
-    pub(crate) wait_v6: u128,
     /// R1/R2 retransmission thresholds and negative advice (RFC 9293 §3.8.3).
     pub(crate) retrans: RetransLimits,
     /// Non-Timestamp Karn RTT state (RFC 6298 §3).

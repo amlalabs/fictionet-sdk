@@ -373,20 +373,26 @@ theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
     ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩
   · intro g T
     apply JoinLessons.of_stutter
-    intro s
-    cases s
-    simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
-      quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+    · intro s
+      cases s
+      simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
+        quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+    · intro l
+      rfl
   · intro g T
     apply JoinLessons.of_stutter
-    intro s
-    cases s
-    simp [layer.Chain.Insts.Fictionet_coreLayerLearns.learned,
-      quiet_stack.Middle.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+    · intro s
+      cases s
+      simp [layer.Chain.Insts.Fictionet_coreLayerLearns.learned,
+        quiet_stack.Middle.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+    · intro l
+      rfl
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
+      (fun _ _ => rfl) (fun _ _ => rfl)
   · intro g T
     exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
+      (fun _ _ => rfl) (fun _ _ => rfl)
 
 /-- The translated stack meets the stack form from every state accepted by its constructor. -/
 theorem quiet_stack_meets_rfc (port : U16) (s₀ : QuietState)

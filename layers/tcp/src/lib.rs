@@ -2226,7 +2226,6 @@ impl<M: Memory> Tcp<M> {
                     if now > conn.now {
                         conn.now = now;
                     }
-                    conn.incarnation.wait_v6 = 0;
                     conn.sent(&self.built, now);
                 }
                 // The row after it is looked at first next: a row that
@@ -3895,7 +3894,7 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     #[cold]
-    fn waiting_for_v6(&mut self, hop: u128) {
+    fn waiting_for_v6(&mut self, hop: u64) {
         if let Prepared::Row(row) = self.prepared
             && let Some(conn) = self.rows.row_mut(row)
         {
@@ -3904,7 +3903,7 @@ impl<M: Memory> Layer for Tcp<M> {
     }
 
     #[cold]
-    fn failed_v6(&mut self, _now: u64, hop: u128) {
+    fn failed_v6(&mut self, _now: u64, hop: u64) {
         let count = self.rows.count();
         let mut at = 0;
         while at < count {

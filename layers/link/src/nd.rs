@@ -705,6 +705,8 @@ pub const NO_OWN: Own = Own {
 pub struct Neighbour6 {
     /// The neighbour's address; zero for an empty place.
     pub address: u128,
+    /// The current address resolution's identifier, or zero when absent.
+    pub resolution: u64,
     /// The entry.
     pub entry: Entry,
     /// When the entry's current state timer was set.
@@ -728,6 +730,7 @@ pub struct Neighbour6 {
 /// An empty Neighbor Cache place.
 pub const NO_NEIGHBOUR6: Neighbour6 = Neighbour6 {
     address: 0,
+    resolution: 0,
     entry: Entry {
         reach: Reach::Incomplete,
         link: [0; 6],

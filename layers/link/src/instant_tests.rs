@@ -72,6 +72,7 @@ pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
         },
         keep_ms: l.keep_ms,
         unreachable_ms: l.unreachable_ms,
+        resolution_serial: l.resolution_serial,
         nd: Nd {
             own: l.nd.own,
             own_len: l.nd.own_len,
@@ -760,4 +761,45 @@ fn resolved_ethernet_prepare_matches_layer_header_state() {
         fast_prepared, joined_prepared,
         "neighbor hint after prepare"
     );
+}
+
+#[test]
+fn a_later_resolution_of_the_same_neighbour_has_its_own_failure() {
+    use crate::discovery::Confirmed;
+    use crate::nd::{Event, IsRouter, NO_ACTIONS, na_update, nud_step};
+    use fictionet_interface_packets::ToIp;
+
+    let mut link = Link::new(
+        &Config::DEFAULT,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        sources(1),
+        crate::MTU,
+    )
+    .unwrap();
+    let request = Frame {
+        next_hop: Address::v6(ROUTER),
+        bytes: 64,
+        tos: 0,
+    };
+    let (incomplete, solicit) = nud_step(None, Event::Send(IsRouter::No));
+    link.apply6(0, ROUTER, incomplete, solicit, Confirmed::No);
+    let first = link.resolving_v6(&request).expect("the first resolution");
+
+    let (reachable, send) = na_update(true, true, true, Some([2, 0, 0, 0, 0, 2]), incomplete);
+    link.apply6(1, ROUTER, reachable, send, Confirmed::Yes);
+    assert_eq!(link.resolving_v6(&request), None);
+    link.apply6(2, ROUTER, None, NO_ACTIONS, Confirmed::No);
+    link.apply6(3, ROUTER, incomplete, solicit, Confirmed::No);
+    let second = link.resolving_v6(&request).expect("the second resolution");
+    assert_ne!(first, second);
+
+    let (failed, unreachable) = nud_step(incomplete, Event::RetransTimeout(3));
+    link.apply6(4, ROUTER, failed, unreachable, Confirmed::No);
+    let Pulled::Up(ToIp::Unreachable(notice)) = link.pull(4) else {
+        panic!("the second resolution failed");
+    };
+    assert_eq!(notice.next_hop, request.next_hop);
+    assert_eq!(notice.resolution, second);
 }

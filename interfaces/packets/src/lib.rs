@@ -248,6 +248,9 @@ pub struct LinkParameters {
 pub struct AddressUnreachable<B> {
     /// `nextHop`: the hop whose resolution failed.
     pub next_hop: Address,
+    /// The IPv6 address resolution that failed. Zero when there was no
+    /// transport offer waiting for address resolution.
+    pub resolution: u64,
     /// `packet`: the packet.
     pub packet: B,
 }
