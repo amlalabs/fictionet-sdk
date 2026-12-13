@@ -301,7 +301,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         (procInc inc (Entry.received x m ::
           (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
-    (hreads : RowReads c inc)
+    (hreads : RowReads deviceMtu c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :

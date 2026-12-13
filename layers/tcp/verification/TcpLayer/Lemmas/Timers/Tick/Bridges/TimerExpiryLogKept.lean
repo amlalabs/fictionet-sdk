@@ -565,7 +565,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (noRetry : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.timerExpired t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    ∀ o ∈ timerExpiryKept, o.Kept nm l inc
+    ∀ o ∈ timerExpiryKept, o.Kept deviceMtu nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired t)⟩)])
       [Ev.entry (.timerExpired t)] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.timerExpired t)]).log =

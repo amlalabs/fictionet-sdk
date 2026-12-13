@@ -123,7 +123,7 @@ theorem awaitedLog_of_reads {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (reads : RowReads row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (reads : RowReads deviceMtu row inc)
     (hsr : row.state = .SynReceived) (haw : row.incarnation.send_cold.crossing = .Awaited)
     (hphase : phase inc.agreed inc.proto = .synReceived) :
     AwaitedLog row inc.proto ∧ (row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) := by
@@ -213,7 +213,7 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
-    (reads : RowReads row inc) :
+    (reads : RowReads deviceMtu row inc) :
     ∃ a' : Agreed,
       SynRecvCrossingLog mem config key cookieKey deviceMtu l now cs (slotRecordId at_ row) init inc
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

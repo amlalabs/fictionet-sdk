@@ -76,7 +76,7 @@ def RObs.Kept (deviceMtu : Aeneas.Std.U32) (inc inc' : Inc Msg) : RObs → Prop
   | .lost => synLost inc'.proto = synLost inc.proto
 
 /-- Every group is kept by a log and itself. -/
-theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept inc inc := by
+theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept deviceMtu inc inc := by
   cases o
   case owed => exact rfl
   case bytes => show ∀ t, bytesSent inc.proto t = bytesSent inc.proto t; exact fun _ => rfl
@@ -102,13 +102,13 @@ theorem RObs.kept_refl (o : RObs) (inc : Inc Msg) : o.Kept inc inc := by
 
 /-- A step that leaves the log as it was keeps every group. -/
 theorem RObs.kept_of_eq {inc inc' : Inc Msg} (e : inc' = inc) (os : List RObs) :
-    ∀ o ∈ os, o.Kept inc inc' := by
+    ∀ o ∈ os, o.Kept deviceMtu inc inc' := by
   intro o _
   rw [e]
   exact o.kept_refl inc
 
 /-- No group is claimed kept (a step that proves every clause reading the log). -/
-theorem RObs.kept_nil {inc inc' : Inc Msg} : ∀ o ∈ ([] : List RObs), o.Kept inc inc' :=
+theorem RObs.kept_nil {inc inc' : Inc Msg} : ∀ o ∈ ([] : List RObs), o.Kept deviceMtu inc inc' :=
   fun _ h => absurd h List.not_mem_nil
 
 /-- Every group. -/
@@ -124,7 +124,7 @@ def RObs.protoGroups : List RObs :=
 /-- A step that keeps the Agreed and the protocol events keeps every group
 reading only those. -/
 theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
-    (hp : inc'.proto = inc.proto) : ∀ o ∈ RObs.protoGroups, o.Kept inc inc' := by
+    (hp : inc'.proto = inc.proto) : ∀ o ∈ RObs.protoGroups, o.Kept deviceMtu inc inc' := by
   intro o ho
   cases o
   case owed => show owedReplies inc'.agreed inc'.proto = _; rw [hag, hp]
@@ -176,7 +176,7 @@ timer or call entry) keeps every group. -/
 theorem RObs.kept_of_quiet {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es)
     (hp : inc'.proto = inc.proto) (quiet : ∀ e ∈ es, NoRedEntry e) :
-    ∀ o ∈ RObs.all, o.Kept inc inc' := by
+    ∀ o ∈ RObs.all, o.Kept deviceMtu inc inc' := by
   intro o _
   cases o
   case challenge => exact RObs.challenge_of_append hag es hlog
@@ -188,7 +188,7 @@ nothing and closes nothing (`Quiet`, and not `.closed`, which clears the
 owed replies), keeping the Agreed, keeps every group reading only those. -/
 theorem RObs.kept_of_quietEv {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed) {ev : Event}
     (hp : inc'.proto = inc.proto ++ [ev]) (hq : TcpProtoSpec.Progress.Quiet ev)
-    (hnc : ∀ t r, ev ≠ .closed t r) : ∀ o ∈ RObs.protoGroups, o.Kept inc inc' := by
+    (hnc : ∀ t r, ev ≠ .closed t r) : ∀ o ∈ RObs.protoGroups, o.Kept deviceMtu inc inc' := by
   have hrx : rxs inc'.proto = rxs inc.proto := by
     rw [hp]; exact TcpProtoSpec.Progress.rxs_quiet hq _
   have htx : txs inc'.proto = txs inc.proto := by

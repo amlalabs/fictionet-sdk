@@ -39,7 +39,7 @@ def protoKept : List Obs :=
 /-- Entries with no protocol event keep every group of `protoKept`. -/
 theorem protoKept_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (h : proj (entries sfx) = []) :
-    ∀ o ∈ protoKept, o.Kept nm l inc l' sfx := by
+    ∀ o ∈ protoKept, o.Kept deviceMtu nm l inc l' sfx := by
   have hp : (Inc.appendOwn inc sfx).proto = inc.proto := by
     rw [appendOwn_proto, h, List.append_nil]
   intro o ho

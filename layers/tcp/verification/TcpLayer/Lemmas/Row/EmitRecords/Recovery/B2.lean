@@ -338,7 +338,7 @@ theorem emit_syn_resent_timeout (C : EmitRecCtx mem laws config key cookieKey de
         split <;> simp only [List.filter_cons, List.filter_nil] <;> (try split) <;> simp
       omega
     have one : 1 ≤ ((ourSyns inc.proto).filter (·.isInitialSyn)).length := by omega
-    have reads : RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+    have reads : RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
     have fresh := reads.syn_sent st0
     exact fresh.rewound_timeout (iss_lt_max_of_ourSyn fresh.our_syn one)
       (C.hplan.1.synSent_next_iss st0)

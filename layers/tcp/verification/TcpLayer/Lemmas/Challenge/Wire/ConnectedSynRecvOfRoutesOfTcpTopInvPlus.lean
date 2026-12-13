@@ -95,7 +95,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 four-tuple row. -/
 theorem challengeCount_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
-    (reads : RowReads row inc) (four : HasFourTuple row.state) :
+    (reads : RowReads deviceMtu row inc) (four : HasFourTuple row.state) :
     row.incarnation.challenge.count.val ≤
       challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val :=
@@ -111,7 +111,7 @@ theorem challengeTriple_of_rowReads
     {L : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (hm : RowMatchesInc deviceMtu lwB lwE L nm row inc)
-    (reads : RowReads row inc) (four : HasFourTuple row.state) :
+    (reads : RowReads deviceMtu row inc) (four : HasFourTuple row.state) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤
@@ -122,8 +122,8 @@ theorem challengeTriple_of_rowReads
 
 /-- Moving a row's clock forward preserves `RowReads` against the same incarnation. -/
 theorem rowReads_of_now_bump {row : conn.Conn Bf Rn} {inc : Inc Msg} {now' : U64}
-    (reads : RowReads row inc) (hle : row.now.val ≤ now'.val) :
-    RowReads { row with now := now' } inc :=
+    (reads : RowReads deviceMtu row inc) (hle : row.now.val ≤ now'.val) :
+    RowReads deviceMtu { row with now := now' } inc :=
   TcpLayerTopRowReads.RowReads.frame reads [] (by parts_same) [] (by xparts_same)
     TcpLayerTopRowReads.RObs.all (TcpLayerTopRowReads.RObs.kept_of_eq rfl _)
     TcpLayerTopRowReads.allStates (TcpLayerTopRowReads.mem_allStates _) (by reads_rest)
@@ -134,7 +134,7 @@ theorem rowReads_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hrec : RecordsInv deviceMtu laws s cs) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
-    RowReads row inc :=
+    RowReads deviceMtu row inc :=
   ((hrec i row slot).last inc last).2.1
 
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus`, `SlotSome`,
@@ -159,7 +159,7 @@ theorem challengeTriple_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 /-- Extract `CrossingTaken` (`(peerSyns inc.proto).any (·.isSynAck) = true`) from
 `RowReads` on a `SynReceived` row that sent an initial SYN and has `crossing ≠ .Awaited`. -/
 theorem crossingTaken_of_rowReads {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : RowReads row inc) (hsr : row.state = .SynReceived)
+    (reads : RowReads deviceMtu row inc) (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
     (initial : (ourSyns inc.proto).any (·.isInitialSyn) = true) :
     (peerSyns inc.proto).any (·.isSynAck) = true :=

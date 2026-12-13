@@ -237,7 +237,7 @@ theorem synSent_backoff_proto_eq {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
-    (reads : RowReads row inc)
+    (reads : RowReads deviceMtu row inc)
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (c' : congestion.Congestion) (clk : U64) :

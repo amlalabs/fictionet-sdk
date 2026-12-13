@@ -372,7 +372,7 @@ theorem rowRecovery_synRecv_nonProc
 theorem rowReads_synRecv_nonProc
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
-    (old : RowReads row inc)
+    (old : RowReads deviceMtu row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hne : x.d.action ≠ .process)
@@ -390,7 +390,7 @@ theorem rowReads_synRecv_nonProc
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val)) :
-    RowReads (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
+    RowReads deviceMtu (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
   let c' := owing { row with now := eff } ak ow ch ece cm invAt
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]

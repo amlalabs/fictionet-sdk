@@ -262,7 +262,7 @@ theorem rowMatchesInc_after_emit_of_minimal
   have hobs := emit_obs_kept_all (mem := mem) (laws := laws) (config := config) (key := key)
     (l := l) (at_ := at_) (row := row) (inc := inc) (planSeq := s'.built.plan.seq) (tx := tx) (more := more)
     hft hrm0 hloc hno_rst htr0 ht_le hvu' hobl hsyn_ack_ts opened
-  have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
+  have hobs' : ∀ o ∈ emitAllKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
     intro o ho; simpa only [evs, hxt] using hobs o ho
   have hwf0 := (hRows.slot_wf at_ row hslot).connected hft
   have f_iss_una := hwf0.iss_le_una

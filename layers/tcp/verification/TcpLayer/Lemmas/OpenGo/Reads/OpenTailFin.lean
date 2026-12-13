@@ -569,7 +569,7 @@ variable {Bf Rn : Type} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 count with the idle machinery on; with it off, keep-alives are off
 (`hfar`) and the old row counted none (`ka_off_probes`). -/
 theorem reads_probes_zero (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (old : RowReads c inc) (hfar : c.idle = .Off → c.keep_alive_ms = seq.FAR) :
+    (old : RowReads deviceMtu c inc) (hfar : c.idle = .Off → c.keep_alive_ms = seq.FAR) :
     c'.probes_unanswered = 0#u8 := by
   cases hid : c.idle with
   | On => exact gk.probes_on hid
@@ -578,7 +578,7 @@ theorem reads_probes_zero (gk : GoKeeps c c') (four : HasFourTuple c.state)
 /-- **ECN not agreed: no ECN-Echo owed** (`ecn_off_quiet`): the agreement is
 kept and an ECN-Echo owed after the step was owed before. -/
 theorem reads_ecnOffQuiet (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (old : RowReads c inc) :
+    (old : RowReads deviceMtu c inc) :
     HasFourTuple c'.state → c'.agreed.ecn = conn.Ecn.Off → c'.ecn.ece_owed = false := by
   intro _ off
   rw [gk.agreed] at off
@@ -596,7 +596,7 @@ theorem reads_ecnOffQuiet (gk : GoKeeps c c') (four : HasFourTuple c.state)
 section 7): the challenge state and the clock are kept and the log only grows
 (`challengeCountSince_le_append`). -/
 theorem reads_challengeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed)
+    (old : RowReads deviceMtu c inc) (hag : inc'.agreed = inc.agreed)
     {es : List (Entry Msg)} (hlog : entries inc'.log = entries inc.log ++ es) :
     HasFourTuple c'.state → c'.challenge.window_ms.val ≤ c'.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), c'.challenge.count.val ≤
@@ -613,7 +613,7 @@ theorem reads_challengeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
 probe mark is kept, the effective probes of the log are kept (`eff`), and the
 probe answer is kept or set on a row that had seen a probe. -/
 theorem reads_probeSync (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (old : RowReads c inc)
+    (old : RowReads deviceMtu c inc)
     (eff : effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto) :
     HasFourTuple c'.state →
       (c'.retrans.probe_seen = true ↔
@@ -643,7 +643,7 @@ theorem reads_twNoHandoff (hrc : RowRecovery c' inc') :
 kept, and SND.UNA only rises from at least ISS, so SND.UNA = ISS after the step
 only where it was before. -/
 theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
-    (ntw : c.state ≠ .TimeWait) (old : RowReads c inc)
+    (ntw : c.state ≠ .TimeWait) (old : RowReads deviceMtu c inc)
     (iss_le : c.send.iss.val ≤ c.send.una.val) :
     c'.state ≠ .TimeWait → TcpLayerTopRowSynUnacked.SynUnackedUnseen c' := by
   intro _
@@ -659,7 +659,7 @@ theorem reads_synUnseen (gk : GoKeeps c c') (four : HasFourTuple c.state)
 log grows past the peer's SYN by one arrival that is no passive SYN retry
 (`head_snoc_received_synced`) and congestion reductions (`head_append_cwnd`). -/
 theorem reads_synackHead (four : HasFourTuple c.state) (ntw : c.state ≠ .TimeWait)
-    (old : RowReads c inc) (hag : inc'.agreed = inc.agreed) {x : Rx} {ws : List Event}
+    (old : RowReads deviceMtu c inc) (hag : inc'.agreed = inc.agreed) {x : Rx} {ws : List Event}
     (hp : inc'.proto = inc.proto ++ [.received x] ++ ws)
     (hps : (peerSyn inc.proto).isSome = true)
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)

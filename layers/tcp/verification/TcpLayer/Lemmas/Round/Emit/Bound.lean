@@ -320,7 +320,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The prepared plan in fast recovery comes from the native planner. -/
 theorem round_plan_of_emit
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
-    (four : HasFourTuple row.state) (reads : RowReads row inc)
+    (four : HasFourTuple row.state) (reads : RowReads deviceMtu row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -398,7 +398,7 @@ theorem round_plan_of_emit
 /-- Preserve the recovery round bound at a row emit from the open rounds on the old row. -/
 theorem row_recovery_round_ok {nm : Nat}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
-    (four : HasFourTuple row.state) (reads : RowReads row inc)
+    (four : HasFourTuple row.state) (reads : RowReads deviceMtu row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)

@@ -352,7 +352,7 @@ theorem rowRecords_synRecv_rto_backoff
         (by rw [htimeout]; exact fun h0 => nomatch h0))
         (TcpLayerTopRowRecovery.R1Row.tick_rto hinv matched old.1 hbr hrun retry)
   -- 2. `RowReads row1 afterInc`
-  have hReads1 : RowReads row1 afterInc := by
+  have hReads1 : RowReads deviceMtu row1 afterInc := by
     have hag : row1.agreed = row.agreed := keptParts .agreed (by decide)
     have hecn_eq : row1.agreed.ecn = row.agreed.ecn := congrArg (·.ecn) hag
     have hstamps_eq : row1.agreed.stamps = row.agreed.stamps := congrArg (·.stamps) hag

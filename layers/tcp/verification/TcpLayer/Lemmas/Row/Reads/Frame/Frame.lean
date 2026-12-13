@@ -47,7 +47,7 @@ variable {Bf Rn : Type}
 observers it reads. -/
 theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hs : RowAgree c.rowReads row row') (hx : XAgree c.xReads row row')
-    (hk : ∀ o ∈ c.logReads, o.Kept inc inc') (h : c.holds row inc) : c.holds row' inc' := by
+    (hk : ∀ o ∈ c.logReads, o.Kept deviceMtu inc inc') (h : c.holds deviceMtu row inc) : c.holds deviceMtu row' inc' := by
   cases c
   case ka_off_probes =>
     exact kaOffProbes_of_same h (hs .state (by decide)) (hs .keepAliveMs (by decide))
@@ -322,14 +322,14 @@ end
 the states `sts`, keeps every clause that reads none of them; the step proves
 the touched clauses that are not vacuous in every state of `sts`. -/
 theorem RowReads.frame {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowReads row inc)
+    (h : RowReads deviceMtu row inc)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (changedX : List XPart) (hrowX : ∀ p, p ∉ changedX → p.Same row row')
-    (kept : List RObs) (hlog : ∀ o ∈ kept, o.Kept inc inc')
+    (kept : List RObs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu inc inc')
     (sts : List conn.State) (hst : row'.state ∈ sts)
     (hrest : ∀ c : Clause, c.Touched changed changedX kept = true →
-      sts.all c.offIn = false → c.holds row' inc') :
-    RowReads row' inc' := by
+      sts.all c.offIn = false → c.holds deviceMtu row' inc') :
+    RowReads deviceMtu row' inc' := by
   refine RowReads.ofClauses fun c => ?_
   cases ht : c.Touched changed changedX kept with
   | true =>

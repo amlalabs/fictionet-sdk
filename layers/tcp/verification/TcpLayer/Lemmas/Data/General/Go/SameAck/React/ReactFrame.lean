@@ -269,7 +269,7 @@ keeps every group of log observers it reads. Every field but `agreed_sync` is
 theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (hf : f ≠ .retrans_sync)
-    (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
+    (hk : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx)
     (h : f.holds deviceMtu lwB lwE l nm row inc) :
     f.holds deviceMtu lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
   cases hs : f.swapFrames
@@ -333,7 +333,7 @@ open TcpLayerTopTimersTickRtoRmiQuiet in
 with any host events `rest`, keep every group in `reactKept`. -/
 theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (rest : List (CallsEv Msg)) (es : List (Entry Msg)) (hes : ∀ e ∈ es, QuietEntry e) :
-    ∀ o ∈ reactKept, o.Kept nm l inc (l ++ rest) (es.map Ev.entry) := by
+    ∀ o ∈ reactKept, o.Kept deviceMtu nm l inc (l ++ rest) (es.map Ev.entry) := by
   have hreact : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e :=
     fun e he => quietEntry_react (hes e he)
   have hburst : ∀ e ∈ es, BurstEntry e := fun e he => quietEntry_burst (hes e he)
