@@ -98,7 +98,7 @@ theorem tick_quiet_timers {B E : Type}
         have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         exact UScalar.eq_of_val_eq (by omega)
       refine ⟨fun hne => absurd hack_far hne, fun hlt => ?_,
-        fun hft' => absurd hft' hft, fun hft' _ _ => absurd hft' hft, hwf_now.live_no_reset, hweq⟩
+        fun hft' => absurd hft' hft, fun hft' => absurd hft' hft, hwf_now.live_no_reset, hweq⟩
       rw [hwake_far] at hweq
       have hwg : now.val < min row.incarnation.timers.retransmit.val (min row.incarnation.timers.ack.val
           (min row.incarnation.timers.time_wait.val (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))) := by

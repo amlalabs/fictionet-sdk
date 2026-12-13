@@ -109,7 +109,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val :=
       matched.device_mss_sync hft
     have dm := deviceMss_le_of_range row.incarnation.ends.network hRel.clock_inv.device_mtu_range
-    omega
+    cases hs : row.incarnation.agreed.stamps <;> simp only [hs] at fits ⊢ <;> omega
   · intro hft
     have facts := hwf.connected hft
     have span := facts.send_room
