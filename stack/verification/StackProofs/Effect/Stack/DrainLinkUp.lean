@@ -17,6 +17,7 @@ import StackProofs.Effect.Stack.LowerWake
 import StackProofs.Effect.Stack.NextPollMs
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.DrainNotice
+import IpLayer.Top.Rfc.IpRelCore
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -531,11 +532,16 @@ private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
     `Stack.next_poll_ms` after `last_now` exactly when the independent IPv4
     identification wake is after `last_now`, if a poll is scheduled. The
     upper layer is told after each notice, and its `unblocked` answers. 
-The premise `six.len ≤ 8` is needed: IP walks its eight IPv6 slots up to
-`six.len` on an address report (native run 2026-12-13 on the current code:
-every other premise held, one address report owed up, `six.len = 9`;
-`drain_link_up` panicked in `Ip::address6`, index 8 out of bounds, which
-the translation answers with failure). -/
+`six.len ≤ 8` is stated over the translated state, as the acceptance check
+requires; IP's relation proves it of every related state
+(`IpLayerTop.IpRelHosts.six_len`), so `drain_link_up_quiescent_of_rel` states
+this theorem without it. IP walks its eight IPv6 slots up to `six.len` on an
+address report.
+The ARP premise is needed: with the ARP timer due and nothing else owed,
+the drain leaves the timer due and the stack polls at once (native run
+2026-12-13 on the current code: all other premises held, IP's
+identification wake idle, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
+answered 5); due ARP work is covered by `drain_link_up_due_arp`. -/
 theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
@@ -624,24 +630,14 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
         omega
       · simp only [hle, ↓reduceIte]
         exact ⟨_, rfl, hlast_due⟩
-  -- With no ICMP message owed, IP's wake does not read its retry state.
-  obtain ⟨iw, iwRun0, iwEffect⟩ :=
-    IpEffect.ip_wake_effect (StackEffect.stackMem R MB) { s'.ip with retry := none } rfl
-  have iwRun : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      (StackEffect.stackMem R MB) s'.ip = ok iw := by
-    rw [← iwRun0]
-    change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake _ ip' =
-      fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake _
-        { ip' with retry := none }
-    unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-    simp [ipQuiet]
+  -- With no ICMP message owed, IP's wake is its three clocks.
+  have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
+  obtain ⟨iw, iwRun, heq⟩ := IpEffect.ip_wake_quiet (StackEffect.stackMem R MB) s'.ip empty
   have iwVal : iw.val = IpEffect.identificationWake s.ip.host.ident4_wake := by
-    have empty : s'.ip.host.icmp.len.val = 0 := congrArg UScalar.val ipQuiet
     have iwBound : IpEffect.identificationWake s.ip.host.ident4_wake ≤ U64.max := by
       simp only [IpEffect.identificationWake]
       split <;> omega
     have hmax := LinkLayerState.u64_max_val
-    have heq := iwEffect.quiet empty
     change iw.val = min (IpEffect.identificationWake ip'.host.ident4_wake)
       (min ip'.host.want_wake.val ip'.reasm.earliest.val) at heq
     rw [ident, want, reasm, hwant, hreasm, hmax, Nat.min_self, Nat.min_eq_left iwBound] at heq
@@ -695,6 +691,41 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
       rw [← hnext]
       omega
 
+
+/-- `drain_link_up_quiescent_rfc` for an IP the IP relation relates: the
+relation gives IP's bound on its IPv6 addresses. -/
+theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper : U)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
+    (hstart : s.link.owed_up_start.val < 16)
+    (hlnow : s.link.now.val < s.link.due.val)
+    (hnow : s.last_now.val < s.link.due.val)
+    (harp : s.last_now.val < s.link.arp_due.val)
+    (howed : s.link.owed_len = 0#usize)
+    (hicmp : s.ip.host.icmp.len = 0#usize)
+    (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
+    (hwant : s.ip.host.want_wake = core.num.U64.MAX)
+    {H : FictionetSpec.Ip.Host.Whole.Hosts} {c₀ : fictionet_layer_ip.Config}
+    {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : FictionetSpec.Ip.Host.Whole.State → Prop} {l : List FictionetSpec.Ip.Host.Whole.Ev}
+    {h : List IpLayerTop.IpEv}
+    (hip : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct s.ip l h) :
+    ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
+      s'.link.owed_up_len = 0#usize ∧
+      s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
+      Link.Nd.Host.Variables.parameters
+        ⟨s'.link.nd.link_mtu.val, s'.link.nd.cur_hop_limit.val,
+         s'.link.nd.base_reachable_ms.val, s'.link.nd.reachable_ms.val,
+         s'.link.nd.retrans_ms.val⟩ =
+      Link.Nd.Host.Variables.parameters
+        ⟨s.link.nd.link_mtu.val, s.link.nd.cur_hop_limit.val,
+         s.link.nd.base_reachable_ms.val, s.link.nd.reachable_ms.val,
+         s.link.nd.retrans_ms.val⟩ ∧
+      (∀ w, Stack.next_poll_ms s' s'.last_now core.num.U64.MAX = ok (some w) →
+        (s'.last_now.val < w.val ↔
+          s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
+            else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
+  drain_link_up_quiescent_rfc UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
+    (IpLayerTop.IpRelHosts.six_len hip)
 end StackDifftest
 
 open Aeneas Aeneas.Std Result ControlFlow Error

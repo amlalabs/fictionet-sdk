@@ -472,9 +472,9 @@ private theorem quiet_ip_wake_at (s : StdStack) (quiet : s.ip.host.icmp.len.val 
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 7172#usize 3000#usize)
       s.ip = ok 1000#u64 := by
-  obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_effect _ s.ip
+  obtain ⟨time, run, effect⟩ := IpEffect.ip_wake_quiet _ s.ip quiet
   rw [run, Result.ok.injEq]
-  exact UScalar.eq_of_val_eq ((effect.quiet quiet).trans deadline)
+  exact UScalar.eq_of_val_eq (effect.trans deadline)
 
 example : tx.Stack.needs_ip_drain stackWithWantWake = ok true := by
   apply (StackDifftest.needs_ip_drain_complete_rfc stackWithWantWake).1 1000#u64
