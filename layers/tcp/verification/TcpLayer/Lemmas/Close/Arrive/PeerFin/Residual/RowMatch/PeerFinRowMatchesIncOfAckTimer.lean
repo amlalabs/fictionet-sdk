@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Frame.BindingKept
 import TcpLayer.Lemmas.Frame.Outer.AckWithKeepsBinding
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -723,6 +724,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact hmatch0.receive_mss_ok hft
     case device_mss_sync =>
       exact TcpLayerTopFrame.device_mss_sync_kept hmatch0.device_mss_sync (fun _ => hft) hagr' hends'
+    case v6_device =>
+      exact TcpLayerTopFrame.v6_device_frame hmatch0.v6_device (fun _ => hft) (by rw [hends'])
     case path_room =>
       intro e he t n hmtu
       rw [hproto] at he
