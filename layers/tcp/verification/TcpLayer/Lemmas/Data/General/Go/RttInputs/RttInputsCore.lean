@@ -310,7 +310,7 @@ theorem ts_sample_witness (rb : Usize) (key : Std.Array U8 32#usize) (net : Netw
       · simp only [tsSample, hst, hstamps, age, ↓reduceIte, Option.some.injEq] at hs
         subst hs
         have negotiated : tsOkNow a p = true := by rw [tsNow]; simp [rxTsOn, hst]
-        have rttm := TcpLayerTopDataGeneralGoHost.rttm_ok_open_native_timestamp rb key net
+        have rttm := TcpLayerTopDataGeneralGoHost.rttm_ok_open_native_timestamp (deviceMtu := deviceMtu) rb key net
           (p := p) (bytes := bytes) (ce := ceHon) (queued := queued)
           decode hstamps hst negotiated noSyn noRst isAck (offset (Or.inl hst)) tsval (acks _ rfl rfl)
         obtain ⟨-, -, -, -, -, q, hq, htsv, hsample⟩ := rttm

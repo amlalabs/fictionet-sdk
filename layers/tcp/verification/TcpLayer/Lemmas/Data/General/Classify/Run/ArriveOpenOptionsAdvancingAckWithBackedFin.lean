@@ -200,7 +200,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
       have hwp := hpaced rb key
       simp [act, paceable, openRxWithThrottle, openRx, hwp, Bool.and_assoc]
     · intro rb' k'
-      have hel := invalidAckPaceEligible_bad_ack rb' k' a p
+      have hel := invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
         (Or.inl env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss has env.our_syns
         (by rw [env.phase]; exact hbad)
@@ -289,7 +289,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         env.phase, env.time_wait, hwp,
           passiveSynRetry_of_synchronized a p _ env.phase]
     · intro rb' k'
-      have hel := invalidAckPaceEligible_paws rb' k' a p
+      have hel := invalidAckPaceEligible_paws (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
         (Or.inl env.phase) env.time_wait hact_or hrs hv
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =

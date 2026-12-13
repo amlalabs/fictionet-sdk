@@ -35,6 +35,8 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopDataArriveText
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTotal
 
 variable {M B E Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
