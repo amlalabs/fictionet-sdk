@@ -91,7 +91,7 @@ the option counts at least `minSendMss` (`listenSynMssUsable_always`). -/
 theorem listen_zero_mss_reply_ok {mmsS : Nat} {B E : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (incoming : Arrival) (reply : Segment) (offer : Bool)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (_options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
     (_offerRead : row.settings.offer_timestamps = offer)
     (_admitted : discardsSyn incoming = false)
@@ -122,7 +122,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (rowTime : row.now.val ≤ eff.val) (wake : row.timers.wake = seq.FAR)
     (listening : row.incarnation.state = .Listen) (passive : row.incarnation.opened = .Passive)
     (_ordinary : row.reopen.from_tw = false)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (_stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
     (flags : wire.header.flags = Flags.ofNat sg.flags.val)
     (sequence : wire.header.seq = UInt32.ofNat sg.seq.val)

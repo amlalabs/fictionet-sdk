@@ -170,10 +170,10 @@ theorem dispatch_listener_after_timeout
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
     (onAccept : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
-      TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded → P)
+      TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded → P)
     (_onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
-      ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
+      ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
     (quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after) :
     P := by

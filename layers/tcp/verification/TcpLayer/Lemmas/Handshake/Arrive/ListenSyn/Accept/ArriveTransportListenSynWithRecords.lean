@@ -127,7 +127,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hloc_grp_false : (netSwap (netOf net)).localGroup = false)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (usableMss : ListenSynMssUsable row decoded)
+    (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (eff : U64) (ts_off : U32) (s2 : Tcp M Bf Rn Rw Ow) (row' : conn.Conn Bf Rn)
     (sg : arrive.Seg) (ends : conn.Ends)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -616,7 +616,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (hloc_grp_false : (netSwap (netOf net)).localGroup = false)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
-    (usableMss : ListenSynMssUsable row decoded)
+    (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))

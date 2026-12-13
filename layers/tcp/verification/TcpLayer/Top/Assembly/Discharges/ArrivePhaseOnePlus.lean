@@ -530,7 +530,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).ack = false →
     (Flags.ofNat decoded.fields.flags.val).syn = true →
     (Flags.ofNat decoded.fields.flags.val).fin = false →
-    ListenSynMssUsable row decoded →
+    ListenSynMssUsable deviceMtu net row decoded →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

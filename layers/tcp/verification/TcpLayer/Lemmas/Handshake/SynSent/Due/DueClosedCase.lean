@@ -371,7 +371,7 @@ theorem finish_synSent_due_closed_case
             TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg hseg
           have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
             rw [stamps, Option.isSome_map]
-          by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded
+          by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded
           · exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now eff proto dg
               haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
               listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after

@@ -79,27 +79,35 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 1: Stepping `Tcp.arrive` for `Listen + SYN → SynReceived` -/
 
-/-- The listener's MSS guard (`Tcp::listen_syn_would_owe_reset`) passes: the
-SYN's MSS option, taken at least `minSendMss` (`flooredMss`), leaves room past
-the header and the Timestamps option. -/
-def ListenSynMssUsable {B E : Type} (row : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
-  decoded.options.mss.any (fun m => decide (flooredMss m.val + 20 ≤
-    synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome))) = false
+/-- The listener's MSS guard (`Tcp::syn_would_owe_reset` on a LISTEN row)
+passes: the device MSS at `deviceMtu` exceeds the SYN,ACK's option overhead,
+the twelve octets of the Timestamps option when the row offers them and the
+SYN carries them, else none (RFC 9293 section 3.7.1: MMS_S above the
+SYN,ACK's TCP header leaves Eff.snd.MSS room). -/
+def ListenSynMssUsable {B E : Type} (deviceMtu : U32) (net : fictionet_proto_tcp.segment.Network)
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
+  (if row.settings.offer_timestamps && decoded.options.timestamps.isSome then 12 else 0) <
+    (TcpEffect.deviceMss net deviceMtu).val
 
-/-- Every SYN passes the listener's MSS guard: a peer's MSS counts at least
-`minSendMss`, more than the Timestamps option. -/
-theorem listenSynMssUsable_always {B E : Type} (row : conn.Conn B E)
-    (decoded : fictionet_proto_tcp.segment.Decoded) : ListenSynMssUsable row decoded := by
+/-- At the standalone MTU 0, and above an IP MTU of 52 (IPv4) or 72 (IPv6),
+every SYN passes the listener's MSS guard: the device MSS exceeds twelve. -/
+theorem listenSynMssUsable_of_valid {B E : Type} (deviceMtu : U32)
+    (net : fictionet_proto_tcp.segment.Network) (row : conn.Conn B E)
+    (decoded : fictionet_proto_tcp.segment.Decoded)
+    (valid : TcpLayerDeviceMss.ValidMssRoomMtu net deviceMtu) :
+    ListenSynMssUsable deviceMtu net row decoded := by
+  have room := TcpLayerDeviceMss.deviceMss_gt_12_of_valid net deviceMtu valid
   unfold ListenSynMssUsable
-  cases decoded.options.mss with
-  | none => rfl
-  | some m =>
-    show decide (flooredMss m.val + 20 ≤
-      synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)) = false
-    apply decide_eq_false
-    unfold flooredMss minSendMss synHdrSize
-    split <;> omega
+  split <;> omega
+
+/-- A SYN failing the listener's MSS guard arrives at a nonzero device MTU:
+at MTU 0 the device MSS is the default, above twelve. -/
+theorem listenSynMssUsable_ne_zero_of_not {B E : Type} {deviceMtu : U32}
+    {net : fictionet_proto_tcp.segment.Network} {row : conn.Conn B E}
+    {decoded : fictionet_proto_tcp.segment.Decoded}
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded) : deviceMtu ≠ 0#u32 := by
+  intro zero
+  exact rejected (listenSynMssUsable_of_valid deviceMtu net row decoded (Or.inl zero))
 
 /-- `accept_syn` on a SYN whose MSS option is usable (above the Timestamps
 allowance when both sides stamp, RFC 9293 section 3.7.1) agrees a positive
@@ -143,8 +151,6 @@ theorem listen_initial_syn_of_accept {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
--- WIP: the sorry below (IPv6 device MTU 68 to 72, both ends stamping) waits for `ListenSynMssUsable` at the device MSS.
-set_option warningAsError false in
 theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -174,7 +180,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
         window := UInt16.ofNat decoded.fields.window.val
         checksum := UInt16.ofNat decoded.fields.checksum.val
         urgent := UInt16.ofNat decoded.fields.urgent.val })
-    (_usableMss : ListenSynMssUsable row decoded)
+    (usableMss : ListenSynMssUsable deviceMtu net row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
@@ -295,29 +301,9 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       sg ends eff deviceMtu
   have roomNet : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
       (TcpEffect.deviceMss net deviceMtu).val := by
-    rcases hRel.clock_inv.device_mtu_range with hz | ⟨lo, -⟩
-    · have big := TcpEffect.deviceMss_zero_gt_12 net
-      rw [hz]; split <;> omega
-    · generalize net = n
-      cases n with
-      | V4 src dst =>
-        have big := TcpLayerDeviceMss.deviceMss_gt_12_of_valid (.V4 src dst) deviceMtu (Or.inr (by omega))
-        split <;> omega
-      | V6 src dst =>
-        by_cases big : 73 ≤ deviceMtu.val
-        · have room := TcpLayerDeviceMss.deviceMss_gt_12_of_valid (.V6 src dst) deviceMtu (Or.inr big)
-          split <;> omega
-        · have small : 8 ≤ (TcpEffect.deviceMss (.V6 src dst) deviceMtu).val := by
-            rw [TcpEffect.deviceMss_val, TcpEffect.deviceMssNat_v6 src dst (by omega)]
-            omega
-          split
-          · -- NOT PROVED: IPv6 at a device MTU of 68 to 72 leaves a device MSS of 8 to 12;
-            -- when the listener offers Timestamps and the SYN carries them the native
-            -- listener resets (RFC 9293 section 3.7.1; layers/tcp/tests/suite/
-            -- listen_small_device_mtu.rs), so this step's statement is false here until
-            -- `ListenSynMssUsable` reads the device MSS.
-            sorry
-          · omega
+    have same : sg.stamps.isSome = decoded.options.timestamps.isSome := by
+      rw [gstamps, Option.isSome_map]
+    rw [same]; exact usableMss
   have roomEnds : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
       (TcpEffect.deviceMss ends.network deviceMtu).val := by
     have sameNet : ends.network = swapNet net := by cases net <;> exact hen

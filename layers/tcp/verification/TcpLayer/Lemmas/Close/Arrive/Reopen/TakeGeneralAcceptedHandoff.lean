@@ -285,7 +285,7 @@ theorem accepted_handoff_of_initial_syn (laws : TcpStorageLaws mem)
     (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
     (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
-    (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded)
+    (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net next decoded)
     (listenerWake : next.timers.wake = seq.FAR) (listenerClock : next.now.val ≤ clock.val) :
     ∃ closed prepared accepted final initial ends offset,
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
@@ -368,7 +368,7 @@ theorem accepted_handoff_of_selected
       (⟨boundToAddr next.bound, UInt16.ofNat next.ends.local_port.val, none⟩ :
         TcpProtoSpec.Lookup.Awaits AddressesRoutes.Address).takes pair ∧
       firstMatchingListener cs (toHostLog l) pair = some (slotRecordId listener next) ∧
-      TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded ∧
+      TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net next decoded ∧
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
@@ -395,7 +395,7 @@ theorem accepted_handoff_of_selected
   have stamps : seg.stamps = TcpEffect.segStamps decoded.options := by
     cases TcpEffect.seg_of_to_run segment
     rfl
-  have usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable next decoded := by
+  have usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net next decoded := by
     have decision := TcpLayerTier1.listen_syn_would_owe_reset_spec mem host listener next seg
       decoded.options.mss nextRead state
     rw [TcpEffect.listen_syn_would_owe_reset_with_zero_mtu mem host listener seg decoded.options.mss net decision,
