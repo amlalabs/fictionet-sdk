@@ -572,8 +572,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem slotWf_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {n' : U64}
-    (hwf : SlotWf laws config last l nm row) (hle : row.now.val ≤ n'.val) :
-    SlotWf laws config last l nm { row with now := n' } := by
+    (hwf : SlotWf deviceMtu laws config last l nm row) (hle : row.now.val ≤ n'.val) :
+    SlotWf deviceMtu laws config last l nm { row with now := n' } := by
   have h1 := hwf.recv_ring
   have hli := hwf.listener
   have hft := hwf.connected
@@ -594,9 +594,9 @@ theorem listenRow_slotWf {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {d : Inc Msg}
     (rs : conn.ReopenState) (hst : row.state = .SynReceived)
-    (hwf : SlotWf laws config last l nm row)
+    (hwf : SlotWf deviceMtu laws config last l nm row)
     (hm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm (listenRow row rs) d) :
-    SlotWf laws config (some d) l' nm (listenRow row rs) := by
+    SlotWf deviceMtu laws config (some d) l' nm (listenRow row rs) := by
   unfold SlotWf at hwf ⊢
   have a1 := hwf.recv_ring
   have a2 := hwf.send_ring
@@ -630,8 +630,8 @@ row's facts read neither. -/
 theorem slotWf_listen_cold {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {last : Option (Inc Msg)}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} (cm : U8) (ch : Bool)
-    (hst : r.state = .Listen) (hwf : SlotWf laws config last l nm r) :
-    SlotWf laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
+    (hst : r.state = .Listen) (hwf : SlotWf deviceMtu laws config last l nm r) :
+    SlotWf deviceMtu laws config last l nm { r with incarnation.cold_mask := cm, changed := ch } := by
   have h1 := hwf.recv_ring
   have hli := hwf.listener
   refine { hwf with

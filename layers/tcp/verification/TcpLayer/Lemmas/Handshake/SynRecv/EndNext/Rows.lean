@@ -69,7 +69,7 @@ row is not CLOSED. -/
 theorem slotWf_match {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     {laws' : TcpStorageLaws mem'} {c : Inc Msg} {last : Option (Inc Msg)}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
-    (h : SlotWf laws' config last l0 nm r) (hlast : last = some c) (hne : r.state ≠ .Closed) :
+    (h : SlotWf deviceMtu laws' config last l0 nm r) (hlast : last = some c) (hne : r.state ≠ .Closed) :
     RowMatchesInc deviceMtu (bufLaw laws') (runsLaw laws') l0 nm r c := by
   unfold SlotWf at h
   have hL := h.listener
@@ -92,7 +92,7 @@ theorem slotWf_mono {Bf' Rn' : Type} {mem' : memory.Memory M Bf' Rn' Rw Ow}
     {l0 l1 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf' Rn'}
     (hmono : ∀ c, RowMatchesInc deviceMtu (bufLaw laws') (runsLaw laws') l0 nm r c →
       RowMatchesInc deviceMtu (bufLaw laws') (runsLaw laws') l1 nm r c)
-    (h : SlotWf laws' config last l0 nm r) : SlotWf laws' config last l1 nm r := by
+    (h : SlotWf deviceMtu laws' config last l0 nm r) : SlotWf deviceMtu laws' config last l1 nm r := by
   unfold SlotWf at h ⊢
   have hL := h.listener
   have hF := h.connected
@@ -364,14 +364,14 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey deviceMtu
     intro i r0 hs'
     rcases endNext_slot_rel H i r0 hs' with ⟨hi, hr⟩ | ⟨hne_i, hs⟩
     · rw [hi, hr]
-      show SlotWf laws config (cs2 (slotRecordId at_ row')).getLast? l' (slotRecordId at_ row') row'
+      show SlotWf deviceMtu laws config (cs2 (slotRecordId at_ row')).getLast? l' (slotRecordId at_ row') row'
       rw [hrec']
       have hg : (cs2 nm).getLast? = some d := by
         show (endCs cs nm init inc x m d nm).getLast? = some d
         rw [endCs_nm]; simp
       rw [hg]
       exact H.slot_wf
-    · show SlotWf laws config (cs2 (slotRecordId i r0)).getLast? l' (slotRecordId i r0) r0
+    · show SlotWf deviceMtu laws config (cs2 (slotRecordId i r0)).getLast? l' (slotRecordId i r0) r0
       rw [hslot_cs i r0 hne_i]
       exact slotWf_mono (fun c hm => endNext_matchOther H i r0 c hne_i hm) (slotWf_of_rowsInv hRows hs)
   · -- closed_inc_ended
