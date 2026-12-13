@@ -62,6 +62,12 @@ theorem sizeNext_start (inc : Inc Msg) (t L : Nat) (current : Option CongestionV
 theorem sizeNext_carried (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
     (sizeNext inc t L current).carried = inc.carried := rfl
 
+theorem sizeNext_rebuilt (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
+    (sizeNext inc t L current).own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
+  cases current <;>
+    simp [sizeNext, extendOwn, sizeReductionHostTags, sizeCongestionTail, List.any_append,
+      Ev.isRebuilt]
+
 /-- The suffix the reduction and its record add to the log's entries. -/
 def sizeSuffix (t L : Nat) (current : Option CongestionVars) : List (Entry Msg) :=
   .wire (.pathMtuReduced t L) :: sizeCongestionTail t current

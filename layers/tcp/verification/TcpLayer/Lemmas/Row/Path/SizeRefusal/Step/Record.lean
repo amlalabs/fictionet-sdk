@@ -28,12 +28,6 @@ set_option autoImplicit false
 
 namespace TcpLayerSizeRefusal
 
-theorem sizeNext_rebuilt (inc : Inc Msg) (t L : Nat) (current : Option CongestionVars) :
-    (sizeNext inc t L current).own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
-  cases current <;>
-    simp [sizeNext, extendOwn, sizeReductionHostTags, sizeCongestionTail, List.any_append,
-      Ev.isRebuilt]
-
 variable {B E : Type}
   {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
