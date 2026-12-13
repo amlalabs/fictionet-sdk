@@ -1,12 +1,13 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 610608996
-spec StackBoundary StackBoundary.LinkParameters 11333133111021486229
-spec StackBoundary StackBoundary.LinkParameters.mk 3731264875044951243
+statement 3473812374
+spec StackBoundary StackBoundary.LinkParameters 12093483734618353266
+spec Link.Spec.Interface Link.Nd.Ip6 18048150728350328710
+spec StackBoundary StackBoundary.LinkParameters.mk 16419403229079795972
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
 spec Link.Spec.NdHost Link.Nd.Host.Variables.curHopLimit 6225683612466885477
 spec Link.Spec.NdHost Link.Nd.Host.Variables.linkMtu 3604758307574798241
 spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
-spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 5481647141607825420
+spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 17135496736742689620
 
 theorem StackDifftest.has_link_owed_iff_ready_rfc
 statement 3944927379
