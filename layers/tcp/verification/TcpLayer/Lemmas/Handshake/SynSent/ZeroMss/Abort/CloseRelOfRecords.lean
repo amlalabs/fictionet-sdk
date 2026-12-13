@@ -205,7 +205,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue', hne, hfit hRel'.clock_inv hRel'.host_queue hRows'⟩)
     (rel_of_slot_update_log
-      (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; rfl)
+      (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection (proj_closeEntries now.val adv fresh expired cause r) notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>

@@ -64,6 +64,11 @@ def closeEv (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) : Entry Msg →
   | .negativeAdvice t => .negativeAdvice nm p t
   | e => .host (.conn nm (tickTag p e))
 
+/-- A close-time event is no size refusal. -/
+theorem closeEv_sizeQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (e : Entry Msg) :
+    (closeEv nm p e).sizeQuiet = true := by
+  cases e <;> rfl
+
 theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) :
     ∀ E : List (Entry Msg),
       toHostLog (E.map (closeEv nm p)) = (E.map (tickTag p)).map (HostEv.conn nm)

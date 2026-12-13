@@ -935,7 +935,7 @@ theorem deferred_backoff_branch
           exact orphanDeadlineStep_backoff logEq rfl hwf.state hwf.orphaned
             hwf.timers_time_wait hwf.tw_at_far)
     have framed := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-      (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; rfl)
+      (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (stillReopen := fun _ => hwf.reopen)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         rw [hentriesB]
