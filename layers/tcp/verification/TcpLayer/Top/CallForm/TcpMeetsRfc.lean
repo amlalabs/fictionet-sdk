@@ -286,7 +286,7 @@ theorem tcp_meets_rfc {Secret : Type}
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by
-          simp only [TcpEffect.Tcp.takes_arrive_eq]
+          simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
           rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
         let ev : TcpProtoSpec.HostCalls.CallsEv Msg :=
           .unmatchedPath t (toAddrN pn.source) (toAddrN pn.destination) pn.tos.val pn.mtu.val
@@ -318,7 +318,7 @@ theorem tcp_meets_rfc {Secret : Type}
           let sClk' : Tcp M Bf Rn Rw Ow := { sClk with too_big := none }
           have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
               mem s now (.Upward (.Error proto e)) = ok (.Done, sClk') := by
-            simp only [TcpEffect.Tcp.takes_arrive_eq]
+            simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
             rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok, sClk']
           let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unmatchedIcmp t (erroredN e)
           have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=

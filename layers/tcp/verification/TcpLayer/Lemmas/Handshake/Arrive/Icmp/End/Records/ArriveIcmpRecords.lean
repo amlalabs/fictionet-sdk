@@ -107,7 +107,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
       (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := fun s' hrep => by
     simp only [tcpTakes,
-      TcpEffect.Tcp.takes_arrive_eq,
+      TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq,
       hclk, bind_ok, uncurry_apply_pair, s1]
     rw [hrep, bind_ok]
   have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →

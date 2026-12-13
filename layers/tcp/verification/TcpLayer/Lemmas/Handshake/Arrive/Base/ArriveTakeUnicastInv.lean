@@ -102,7 +102,7 @@ theorem arrive_take_unicast_inv
           else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) := by
     change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem after eff (.Upward (.Transport proto dg)) = _
-    simp only [TcpEffect.Tcp.takes_arrive_eq]
+    simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
     rw [TcpLayerHost.transport_network_readback dg src dst net haddr hnet]
     split
     · exfalso

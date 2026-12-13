@@ -35,6 +35,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Connection
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -192,86 +193,32 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
         have hge8 : 8 ≤ quoted.length := by
           have : ¬ (Slice.len quoted).val < 8 := hshort
           rw [Slice.len_val] at this; omega
-        obtain ⟨orig, horig'⟩ : ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig :=
-          ⟨_, DatagramsEffect.errored_original_header_eq e⟩
-        rw [horig', bind_ok]
-        obtain ⟨oq, hoq, hoq_net⟩ := quoted_ends_ok orig
-        rw [hoq, bind_ok]
-        cases oq with
-        | none => rfl
-        | some p =>
-          obtain ⟨src, dst⟩ := p
-          obtain ⟨net, hnet⟩ := hoq_net src dst rfl
-          simp only [uncurry]
-          rw [hnet, bind_ok]
-          dsimp only
-          obtain ⟨v6, hv6⟩ : ∃ v6, fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok v6 :=
-            ⟨_, DatagramsEffect.errored_ipv6_eq e⟩
-          rw [hv6, bind_ok]
-          cases net <;>
-          (simp only [bind_ok]
-           split
-           · rfl
-           · have hqt : ∃ qt qi, (if v6 then ok (0#u16, 0#u16) else
-                 let i2 := Slice.len orig
-                 if i2 >= 4#usize then do
-                   let i3 ← Slice.index_usize orig 2#usize
-                   let i4 ← lift (core.convert.num.FromU16U8.from i3)
-                   let i5 ← i4 <<< 8#i32
-                   let i6 ← Slice.index_usize orig 3#usize
-                   let i7 ← lift (core.convert.num.FromU16U8.from i6)
-                   let i8 ← lift (i5 ||| i7)
-                   let i9 ← Slice.index_usize orig 0#usize
-                   let i10 ← lift (i9 &&& 15#u8)
-                   let i11 ← lift (core.convert.num.FromU16U8.from i10)
-                   let i12 ← i11 * 4#u16
-                   ok (i8, i12)
-                 else ok (0#u16, 0#u16)) = ok (qt, qi) := by
-               by_cases hv : v6
-               · exact ⟨0#u16, 0#u16, by simp [hv]⟩
-               · by_cases h4 : Slice.len orig >= 4#usize
-                 · have h4' : 4 ≤ orig.length := by simpa [Slice.len_val, Slice.length] using h4
-                   obtain ⟨o2, ho2, -⟩ := ok_of_spec (Slice.index_usize_spec orig 2#usize (by show 2 < orig.length; omega))
-                   obtain ⟨o3, ho3, -⟩ := ok_of_spec (Slice.index_usize_spec orig 3#usize (by show 3 < orig.length; omega))
-                   obtain ⟨o0, ho0, -⟩ := ok_of_spec (Slice.index_usize_spec orig 0#usize (by show 0 < orig.length; omega))
-                   obtain ⟨sh, hsh, -⟩ := ok_of_spec
-                     (U16.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from o2) 8#i32 (by decide) (by decide))
-                   have hle15 : (core.convert.num.FromU16U8.from (o0 &&& 15#u8)).val ≤ 15 := by
-                     simp only [core.convert.num.FromU16U8.from, UScalar.val_and]
-                     exact Nat.le_trans Nat.and_le_right (by decide)
-                   obtain ⟨mul, hmul, -⟩ := ok_of_spec
-                     (UScalar.mul_spec (x := core.convert.num.FromU16U8.from (o0 &&& 15#u8)) (y := 4#u16)
-                       (by scalar_tac))
-                   refine ⟨sh ||| core.convert.num.FromU16U8.from o3, mul, ?_⟩
-                   simp only [hv, Bool.false_eq_true, ↓reduceIte, h4, ho2, ho3, ho0, hsh, hmul, lift, bind_ok]
-                 · exact ⟨0#u16, 0#u16, by simp [hv, h4]⟩
-             obtain ⟨qt, qi, hqt⟩ := hqt
-             rw [hqt, bind_ok]
-             simp only [uncurry_apply_pair]
-             obtain ⟨b0, hb0, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 0#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b1, hb1, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 1#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b2, hb2, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 2#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b3, hb3, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 3#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b4, hb4, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 4#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b5, hb5, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 5#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b6, hb6, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 6#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨b7, hb7, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 7#usize (by simp [Slice.length] at hge8 ⊢; omega))
-             obtain ⟨s1, hs1, -⟩ := ok_of_spec
-               (U16.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from b0) 8#i32 (by decide) (by decide))
-             obtain ⟨s2, hs2, -⟩ := ok_of_spec
-               (U16.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from b2) 8#i32 (by decide) (by decide))
-             obtain ⟨s3, hs3, -⟩ := ok_of_spec
-               (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b4) 24#i32 (by decide) (by decide))
-             obtain ⟨s4, hs4, -⟩ := ok_of_spec
-               (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b5) 16#i32 (by decide) (by decide))
-             obtain ⟨s5, hs5, -⟩ := ok_of_spec
-               (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b6) 8#i32 (by decide) (by decide))
-             simp only [hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok]
-             have hconn : ∀ e_ends : conn.Ends, Tcp.connection mem { s with too_big := none } e_ends = ok none := fun e_ends => by
-               simp only [TcpEffect.Tcp.connection_eq]
-               rw [hcl.1, bind_ok]
-               exact connection_loop_closed hRows s.rows n hcl e_ends n.val 0#usize (by simp)
-             rw [hconn, bind_ok])
+        rw [TcpEffect.transport_network_eq, bind_ok]
+        have hconn : ∀ e_ends : conn.Ends, Tcp.connection mem { s with too_big := none } e_ends = ok none := fun e_ends => by
+          simp only [TcpEffect.Tcp.connection_eq]
+          rw [hcl.1, bind_ok]
+          exact connection_loop_closed hRows s.rows n hcl e_ends n.val 0#usize (by simp)
+        obtain ⟨b0, hb0, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 0#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b1, hb1, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 1#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b2, hb2, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 2#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b3, hb3, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 3#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b4, hb4, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 4#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b5, hb5, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 5#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b6, hb6, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 6#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨b7, hb7, -⟩ := ok_of_spec (Slice.index_usize_spec quoted 7#usize (by simp [Slice.length] at hge8 ⊢; omega))
+        obtain ⟨s1, hs1, -⟩ := ok_of_spec
+          (U16.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from b0) 8#i32 (by decide) (by decide))
+        obtain ⟨s2, hs2, -⟩ := ok_of_spec
+          (U16.ShiftLeft_IScalar_spec (core.convert.num.FromU16U8.from b2) 8#i32 (by decide) (by decide))
+        obtain ⟨s3, hs3, -⟩ := ok_of_spec
+          (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b4) 24#i32 (by decide) (by decide))
+        obtain ⟨s4, hs4, -⟩ := ok_of_spec
+          (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b5) 16#i32 (by decide) (by decide))
+        obtain ⟨s5, hs5, -⟩ := ok_of_spec
+          (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b6) 8#i32 (by decide) (by decide))
+        cases hc : e.control_endpoints <;> cases hqe : e.quoted_endpoints <;>
+          simp [TcpEffect.endpointsNetwork, hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2,
+            hs3, hs4, hs5, lift, bind_ok, hconn]
 
 private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

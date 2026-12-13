@@ -87,7 +87,7 @@ theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
     (h : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem s now b = ok (a, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
-  rw [TcpEffect.Tcp.takes_arrive_eq] at h
+  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at h
   simp only [zero] at h
   rw [TcpEffect.Tcp.arrive_slow_eq] at h
   simp only [TcpEffect.Tcp.take_with_mtu_zero] at h
