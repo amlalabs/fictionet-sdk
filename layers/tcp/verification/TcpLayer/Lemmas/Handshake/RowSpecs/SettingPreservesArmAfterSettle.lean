@@ -51,7 +51,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 Reusable thin `*_spec` lemmas (named projections only) for:
 * `ends_of_spec`, `arrive.seg_of_spec`,
-* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`, `quoted_ends_spec`,
+* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`,
 * `open_passive_spec`, `listen_spec`,
 * `take_falls_to_general_of_not_estab` (for all Phase 1 arrivals not hitting an
   `Established` row),

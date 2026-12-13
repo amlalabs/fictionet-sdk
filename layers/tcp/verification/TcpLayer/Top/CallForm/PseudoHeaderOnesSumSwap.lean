@@ -89,7 +89,7 @@ scoped notation:max "ipRefusalN " f:max =>
         StackBoundary.SendRefusal.arguments
     | fictionet_interface_datagrams.SendRefusal.NoRoute =>
         StackBoundary.SendRefusal.noRoute
-    | fictionet_interface_datagrams.SendRefusal.TooLarge =>
+    | fictionet_interface_datagrams.SendRefusal.TooLarge _ =>
         StackBoundary.SendRefusal.tooLarge
     | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
         StackBoundary.SendRefusal.localNetwork)
@@ -342,11 +342,6 @@ theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
       simp only [lift, bind_ok]
       rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]
       exact ⟨_, rfl⟩
-
-theorem quoted_ends_loop_ok (orig : Slice U8) (h40 : 40 ≤ orig.length) :
-    ∀ (k : Nat) (s d : Std.Array U8 16#usize) (at' : Usize), 16 - at'.val ≤ k →
-      ∃ res, quoted_ends_loop orig s d at' = ok res
-  | _, s, d, at', _ => TcpLayerQuotedEnds.quoted_ends_loop_total orig h40 s d at'
 
 /-! ### All-closed rows invariants -/
 
