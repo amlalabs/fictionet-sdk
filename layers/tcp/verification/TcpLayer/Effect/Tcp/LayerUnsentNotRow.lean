@@ -25,6 +25,7 @@ theorem Tcp.layer_unsent_not_row
   cases why with
   | Arguments | NoRoute | LocalNetwork => rfl
   | TooLarge limit =>
+    show Tcp.too_large_chosen mem s now (.Segment limit) = _
     rw [Tcp.too_large_chosen_eq]
     cases prepared : s.prepared with
     | Nothing | Reset => rfl

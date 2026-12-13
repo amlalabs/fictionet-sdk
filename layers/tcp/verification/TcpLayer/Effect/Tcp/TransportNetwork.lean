@@ -89,10 +89,10 @@ theorem network_of_addresses (d : fictionet_interface_datagrams.Datagram (Slice 
     (network : network_of source destination = ok (some n)) :
     transport_network d.endpoints = ok n := by
   obtain ⟨s', t', a', n', -⟩ := typed_network d
-  rw [addresses] at a'
-  cases a'
-  rw [n'] at network
-  cases network
+  rw [addresses, Result.ok.injEq, Prod.mk.injEq] at a'
+  obtain ⟨rfl, rfl⟩ := a'
+  rw [n', Result.ok.injEq, Option.some.injEq] at network
+  subst network
   exact transport_network_eq _
 
 end TcpEffect
