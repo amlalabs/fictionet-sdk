@@ -46,7 +46,8 @@ pub use reasm::{
 };
 pub use routes::{
     NO_ROUTE4, NO_ROUTE6, ROUTES, Route4, Route6, common_prefix_len6, earliest_expiry4,
-    is_unicast4, is_unicast6, lookup4, lookup6, prefer6, scope6, select_source4, select_source6,
+    is_unicast4, is_unicast6, lookup4, lookup6, prefer6, prefer6_avoiding, scope6, select_source4,
+    select_source6, select_source6_avoiding,
 };
 pub use v4::HEADER as HEADER4;
 pub use v6::{HEADER as HEADER6, Problem};
@@ -164,9 +165,12 @@ pub const CONFIGURED6: usize = 2 * ADDRESSES;
 ///
 /// IP holds an address once the link reports it unique (RFC 4862 section
 /// 5.4: "Once an address is determined to be unique, it may be assigned to
-/// an interface"), and never a duplicate (5.4.5), in the order configured.
-/// It routes through the configured router, else the one the link names
-/// (RFC 4861 section 6.3.6).
+/// an interface"), and never a duplicate (5.4.5): the preferred ones first,
+/// then the deprecated ones (5.5.4: a deprecated address "SHOULD NOT be used
+/// to initiate new communications if an alternate (non-deprecated) address
+/// of sufficient scope can easily be used instead"), each in the order
+/// configured. It routes through the configured router, else the one the
+/// link names (RFC 4861 section 6.3.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Configured6 {
     /// The configured addresses, the first `len`.
@@ -175,6 +179,9 @@ pub struct Configured6 {
     pub len: usize,
     /// Which of `addresses` the link reported unique.
     pub assigned: [bool; CONFIGURED6],
+    /// Which of `addresses` the link reported deprecated, and not preferred
+    /// again since (RFC 4862 section 5.5.4).
+    pub deprecated: [bool; CONFIGURED6],
     /// The configured default router, zero for none.
     pub gateway: u128,
     /// The default router the link last named, zero for none.
@@ -189,6 +196,7 @@ pub const NO_CONFIGURED6: Configured6 = Configured6 {
     addresses: [NO_CIDR6; CONFIGURED6],
     len: 0,
     assigned: [false; CONFIGURED6],
+    deprecated: [false; CONFIGURED6],
     gateway: 0,
     router: 0,
     changes: 0,
@@ -1186,6 +1194,18 @@ impl<M: Memory> Host<M> {
         self.last6_until = u64::MAX;
     }
 
+    /// Adds the configured IPv6 addresses the link found unique and
+    /// `deprecated` or not, in the order configured.
+    fn hold6(&mut self, deprecated: bool) {
+        let mut at = 0;
+        while at < self.six.len {
+            if self.six.assigned[at] & (self.six.deprecated[at] == deprecated) {
+                let _ = self.add6(self.six.addresses[at]);
+            }
+            at += 1;
+        }
+    }
+
     /// Selects the best IPv4 source address for `destination` (multi-homed
     /// longest matching connected prefix, else first valid interface address).
     #[must_use]
@@ -1194,10 +1214,20 @@ impl<M: Memory> Host<M> {
     }
 
     /// Selects the best IPv6 source address for `destination` under RFC 6724
-    /// section 5 (Rules 1, 2, and 8).
+    /// section 5 (Rules 1, 2, 3, and 8): Rule 3 avoids the addresses the
+    /// link reported deprecated (RFC 4862 section 5.5.4).
     #[must_use]
     pub fn source_for6(&self, destination: u128) -> Option<u128> {
-        select_source6(self.v6.as_ref(), self.v6_len, destination)
+        let six = &self.six;
+        let mut deprecated = [0; CONFIGURED6];
+        let mut at = 0;
+        while at < six.len {
+            if six.deprecated[at] {
+                deprecated[at] = six.addresses[at].address;
+            }
+            at += 1;
+        }
+        select_source6_avoiding(self.v6.as_ref(), self.v6_len, &deprecated, destination)
     }
 
     /// The IPv4 next hop for `destination`, as a raw IPv4 address, at
@@ -2040,6 +2070,7 @@ impl<M: Memory> Ip<M> {
         while (at < addresses.len()) & (at < CONFIGURED6) {
             six.addresses[at] = addresses[at];
             six.assigned[at] = false;
+            six.deprecated[at] = false;
             at += 1;
         }
         six.len = at;
@@ -2049,7 +2080,8 @@ impl<M: Memory> Ip<M> {
 
     /// What became of a configured IPv6 address (`AddressReport`, RFC 4862
     /// section 5.4): IP holds it once unique, and not once a duplicate or
-    /// invalid.
+    /// invalid; a deprecated one it holds behind the preferred ones, until
+    /// it is preferred again (5.5.4, 5.5.3 e)).
     #[cold]
     #[inline(never)]
     fn address6(&mut self, now: u64, report: AddressReport) {
@@ -2057,7 +2089,14 @@ impl<M: Memory> Ip<M> {
             AddressReport::Assigned(a) => (a, true),
             AddressReport::Duplicate { address, .. } => (address, false),
             AddressReport::Invalid(a) => (a, false),
-            AddressReport::Deprecated(_) | AddressReport::Preferred(_) => return,
+            AddressReport::Deprecated(a) => {
+                self.deprecate6(now, a, true);
+                return;
+            }
+            AddressReport::Preferred(a) => {
+                self.deprecate6(now, a, false);
+                return;
+            }
         };
         let six = &mut self.host.six;
         let mut changed = false;
@@ -2065,6 +2104,26 @@ impl<M: Memory> Ip<M> {
         while at < six.len {
             if (six.addresses[at].address == address) & (six.assigned[at] != assigned) {
                 six.assigned[at] = assigned;
+                changed = true;
+            }
+            at += 1;
+        }
+        if changed {
+            self.apply6(now);
+        }
+    }
+
+    /// The configured IPv6 address `address` is deprecated (`deprecated`) or
+    /// preferred again (RFC 4862 section 5.5.4).
+    #[cold]
+    #[inline(never)]
+    fn deprecate6(&mut self, now: u64, address: u128, deprecated: bool) {
+        let six = &mut self.host.six;
+        let mut changed = false;
+        let mut at = 0;
+        while at < six.len {
+            if (six.addresses[at].address == address) & (six.deprecated[at] != deprecated) {
+                six.deprecated[at] = deprecated;
                 changed = true;
             }
             at += 1;
@@ -2088,22 +2147,17 @@ impl<M: Memory> Ip<M> {
     }
 
     /// IP's IPv6 addresses and default router from [`Configured6`]: the
-    /// addresses the link found unique, in the order configured, and the
-    /// configured router, else the link's. What IP kept of the old ones
-    /// (the source it chose last, the ICMP messages it owes) is checked
-    /// again.
+    /// addresses the link found unique, the preferred ones before the
+    /// deprecated ones, each in the order configured, and the configured
+    /// router, else the link's. What IP kept of the old ones (the source it
+    /// chose last, the ICMP messages it owes) is checked again.
     #[cold]
     #[inline(never)]
     fn apply6(&mut self, now: u64) {
         let host = &mut self.host;
         host.v6_len = 0;
-        let mut at = 0;
-        while at < host.six.len {
-            if host.six.assigned[at] {
-                let _ = host.add6(host.six.addresses[at]);
-            }
-            at += 1;
-        }
+        host.hold6(false);
+        host.hold6(true);
         host.config.gateway6 = if host.six.gateway != 0 {
             host.six.gateway
         } else {
