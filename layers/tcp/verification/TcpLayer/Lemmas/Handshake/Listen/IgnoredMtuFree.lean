@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.NoSyn
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
+import TcpLayer.Effect.Tcp.TimeWaitHandoff
 
 /-! # A segment a listener ignores reads no device MTU on the listener
 
@@ -85,9 +85,10 @@ theorem atRow_listen_ignored {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     (listens : row.incarnation.state = .Listen) (ignore : ListenIgnores sg)
     (run : AtRow mem h at_ network bytes decoded sg ce eff mtu r t) :
     AtRow mem h at_ network bytes decoded sg ce eff mtu' r t := by
-  obtain ⟨x, hx, hx'⟩ := TcpLayerArriveSynMtu.time_wait_handoff_quiet mem rowAt
-    (by rw [listens]; nofun) network decoded.fields.source_port decoded.fields.destination_port sg
-    decoded.options.mss mtu
+  have hx' := fun m => TcpEffect.time_wait_handoff_non_tw_eq mem h at_ network
+    decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss m row rowAt
+    (by rw [listens]; nofun)
+  have hx := hx' mtu
   have sw := fun m => syn_would_owe_reset_listen_ignored mem rowAt listens sg decoded.options.mss
     network m ignore
   cases run with
