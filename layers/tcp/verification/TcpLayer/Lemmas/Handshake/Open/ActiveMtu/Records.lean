@@ -63,6 +63,8 @@ import TcpLayer.Effect.Conn.SendColdEmpty
 import TcpLayer.Effect.Flight.Clear
 import TcpLayer.Lemmas.PathRetry.Keeps
 import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
+import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.SendMssLe
+import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.CongestionMss
 
 /-! # `RowRecords` of a row the active OPEN took at a device MTU
 
@@ -105,14 +107,15 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
     (href : user.Conn.open_active_refusal c ends = ok none)
     (hoa : user.Conn.open_active_with_mtu bR bM eR eM c ends eff generation mtu = ok (.Ok (), row'))
     (hcar : inc.carried = [])
-    (hown : inc.own = [.entry (.user t (.openActive la b rem))]) :
+    (hown : inc.own = [.entry (.user t (.openActive la b rem))])
+    (hmtu : mtu = deviceMtu := by rfl) :
     let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
     LastRecords deviceMtu lwE row_ts [inc] := by
   intro row_ts
   obtain ⟨r0, rowFacts, emptyEst⟩ :=
     TcpLayerTopHandshakeOpenMtu.open_active_mtu_full_spec bR bM eR eM lwB c ends eff generation mtu hpos href
   rw [hoa] at rowFacts
-  obtain ⟨heq0, hr'_st, _, _, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
+  obtain ⟨heq0, hr'_st, _, hr'_ends, hr'_op, hr'_now, _, _, _, _, _, _, _, hr'_iss, hr'_una, hr'_nxt, hr'_max, _, _, hr'_sfin,
     _, _, _, _, hr'_rnxt, hr'_redg, _, _, _, _, _, _, _, hr'_sl, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, hr'_ch, hr'_ecn, _, _, _, _, _, _, _, _, _, hr'_ta, _, _⟩ := rowFacts
   obtain rfl := (Prod.mk.inj (ok_inj heq0)).2
@@ -302,7 +305,22 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max])
   have hpath : TcpLayerTopRowPath.RowPathCong deviceMtu row_ts inc :=
-    TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
+    TcpLayerTopRowPath.RowPathCong.fresh
+      (csend := fun _ _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)
+      (csendTw := fun _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)
+      (opening := fun _ => by
+        -- `open_active_with_mtu`: the send MSS is at most the device MSS, the opening MMS_S
+        -- less the TCP header, and SYN-SENT carries no Timestamps option
+        have le := TcpLayerTopHandshakeOpenMtu.open_active_mtu_send_mss_le hoa
+        have mss := TcpLayerTopRowPath.deviceMss_val_mms row_ts mtu
+        have net : row_ts.ends.network = ends.network := by
+          change row'.ends.network = _; rw [hr'_ends]
+        rw [net] at mss
+        unfold TcpLayerTopRowPath.openingMss TcpLayerTopRowPath.rowOptions
+        rw [← hmtu, show row_ts.agreed.stamps = .Off from hr'_stamps_off]
+        show row'.agreed.send_mss.val + 0 ≤ _
+        omega)
+      hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
     TcpLayerTopRowSack.RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))) (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
       (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by

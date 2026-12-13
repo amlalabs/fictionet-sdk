@@ -437,7 +437,7 @@ theorem arrive_discard_group_delivery (s : Tcp M Bf Rn Rw Ow) (now : U64) (proto
 
 /-- The clock-only native arrival is the host form's silent discard for
 a decoded segment the carrier delivered to a group. -/
-theorem arrive_discard_group_delivery_rfc {Message : Type}
+theorem arrive_discard_group_delivery_rfc {Message : Type} {mmsS : TcpProtoSpec.IpVersion → Nat}
     (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8) (t : Nat)
     (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (n : fictionet_proto_tcp.segment.Network)

@@ -112,7 +112,7 @@ theorem open_active_records_fields {B E : Type}
     c'.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
     c'.send_cold.first_syn_ack = .Gone ∧
     c'.flight = TcpEffect.flightCleared c.flight ∧
-    c'.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c' ≤ TcpLayerTopRowPath.openingMss c' ∧
+    c'.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c' ≤ TcpLayerTopRowPath.openingMss 0#u32 c' ∧
     c'.congestion.mss = c'.agreed.send_mss := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rmss smss cg1 _ resetSettings _ _ _ _ hs1 hmss hcg1 refreshColdMask =>
@@ -195,12 +195,12 @@ theorem open_active_records_fields {B E : Type}
       · rw [conn.DEFAULT_MSS_V6_val]
     refine ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
       hmss_ss, f13, f14, ?_, ?_⟩
-    · unfold TcpLayerTopRowPath.rowOptions TcpLayerTopRowPath.openingMss
+    · unfold TcpLayerTopRowPath.rowOptions TcpLayerTopRowPath.openingMss TcpLayerTopRowPath.rowIpVersion
       show smss.val + (match s1.agreed.stamps with | .On => 12 | .Off => 0) ≤
-        (match s1.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220)
+        tcpDeviceMms (match s1.ends.network with | .V4 _ _ => .v4 | .V6 _ _ => .v6) (0#u32 : U32).val - 20
       rw [f15, f16]
       revert hopen
-      cases ends.network <;> intro hopen <;> simp only at hopen ⊢ <;> omega
+      cases ends.network <;> intro hopen <;> simp only [tcpDeviceMms, UScalar.ofNat_val_eq] at hopen ⊢ <;> omega
     · show cg1.mss = smss
       rw [hceq]
       exact hcgo_mss

@@ -29,11 +29,9 @@ namespace TcpLayerSizeRefusal
 
 /-- The opening MMS_S less the TCP header, as the congestion clause bounds the SMSS. -/
 theorem opening_room {Bf Rn : Type} (row : conn.Conn Bf Rn) (rb : Usize) (key : Std.Array U8 32#usize) :
-    (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) =
-      cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
+    openingMss deviceMtu row = cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
   rw [cfgPath_nil]
-  unfold rowIpVersion fixedHeaderLen
-  cases row.ends.network <;> rfl
+  rfl
 
 theorem options_read {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     (match row.agreed.stamps with | .On => 12 | .Off => 0) = rowOptions row := by
@@ -60,7 +58,6 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     by_cases synced : row.state = .SynSent
     · have h := hp.syn_sent_open synced
       rw [← opening_room row rb key]
-      unfold openingMss at h
       exact h
     obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
     rw [cfgPath_nil]

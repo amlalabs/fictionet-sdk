@@ -79,13 +79,11 @@ theorem deviceMss_val_mms {Bf Rn : Type} (row : conn.Conn Bf Rn) (mtu : Aeneas.S
   unfold TcpEffect.deviceMssNat tcpDeviceMms rowIpVersion
   cases row.ends.network <;> split <;> simp <;> omega
 
-/-- The opening MMS_S of the row's IP version (RFC 9293 section 3.7.1): the
-default path, 1500 octets for IPv4 and 1280 for IPv6, less the IP and TCP
-headers. -/
-def openingMss {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.ends.network with
-  | .V4 _ _ => 1460
-  | .V6 _ _ => 1220
+/-- The opening MMS_S of the row's IP version on the device (RFC 9293 section
+3.7.1, `tcpDeviceMms`) less the TCP header: at device MTU 0 the default
+path, 1500 octets for IPv4 and 1280 for IPv6, less the IP and TCP headers. -/
+def openingMss (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  tcpDeviceMms (rowIpVersion row) deviceMtu.val - 20
 
 /-- The path limit of the TCP layer's configuration for IP version `v`
 after `p`. -/
@@ -105,7 +103,7 @@ structure RowPathCong (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Co
   send_path : HasFourTuple row.state → row.send_cold.path_mss ≠ seq.FAR →
     row.agreed.send_mss.val + rowOptions row ≤ row.send_cold.path_mss.val
   /-- In SYN-SENT the send MSS with its options fits the opening MMS_S. -/
-  syn_sent_open : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row
+  syn_sent_open : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss deviceMtu row
   /-- On a live row the congestion SMSS is the send MSS (RFC 5681 section 2). -/
   cong_send : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss
   /-- In TIME-WAIT too the congestion SMSS is the send MSS: no step in TIME-WAIT
@@ -267,7 +265,7 @@ theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     rw [pm, sm, ag]
     exact h.send_path (RowPathCong.four_before st tw four) (pm ▸ learned)
   syn_sent_open := fun syn => by
-    unfold rowOptions openingMss
+    unfold rowOptions openingMss rowIpVersion
     rw [sm, ag, en]
     exact h.syn_sent_open (ss syn)
   cong_send := fun four live => by
@@ -338,7 +336,7 @@ new connection (`start_sending` sets `path_mss := FAR`). -/
 theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (far : row.send_cold.path_mss = seq.FAR)
     (pl : ∀ cfg, pathLimit cfg inc.proto = pathLimit cfg [])
-    (opening : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row)
+    (opening : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss deviceMtu row)
     (csend : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss)
     (csendTw : row.state = .TimeWait → row.congestion.mss = row.agreed.send_mss) :
     RowPathCong deviceMtu row inc where
@@ -371,7 +369,7 @@ theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto)
     (sfits : HasFourTuple row'.state → row'.send_cold.path_mss ≠ seq.FAR →
       row'.agreed.send_mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
-    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row')
+    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss deviceMtu row')
     (csend : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.congestion.mss = row'.agreed.send_mss)
     (csendTw : row'.state = .TimeWait → row'.congestion.mss = row'.agreed.send_mss)
     (tw : row'.state = .TimeWait → HasFourTuple row.state := by
@@ -468,7 +466,7 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
   syn_sent_open := fun syn => by
     have old := h.syn_sent_open (ss syn)
     have hopt : rowOptions row' = rowOptions row := by unfold rowOptions; rw [ag]
-    have hop : openingMss row' = openingMss row := by unfold openingMss; rw [en]
+    have hop : openingMss deviceMtu row' = openingMss deviceMtu row := by unfold openingMss rowIpVersion; rw [en]
     rw [hopt, hop, sm]
     omega
   cong_send := fun four live => by
@@ -493,7 +491,7 @@ theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (cm : row'.congestion.mss.val = row.congestion.mss.val - 12)
     (sm : row'.agreed.send_mss.val = row.agreed.send_mss.val - 12)
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto)
-    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row')
+    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss deviceMtu row')
     (tw : row'.state = .TimeWait → HasFourTuple row.state := by
       first
         | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl

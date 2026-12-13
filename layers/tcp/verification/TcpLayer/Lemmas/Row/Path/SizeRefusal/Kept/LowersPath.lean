@@ -35,8 +35,8 @@ theorem cfgPath_indep (rb rb' : Usize) (key key' : Std.Array U8 32#usize) (v : I
     (p : List Event) : cfgPath deviceMtu rb key v p = cfgPath deviceMtu rb' key' v p := by
   unfold cfgPath
   apply pathLimit_congr
-  have first := tcpLocalConfigOf_path_limits rb key
-  have second := tcpLocalConfigOf_path_limits rb' key'
+  have first := tcpLocalConfigOf_path_limits rb deviceMtu key
+  have second := tcpLocalConfigOf_path_limits rb' deviceMtu key'
   cases v
   · exact first.1.trans second.1.symm
   · exact first.2.trans second.2.symm
