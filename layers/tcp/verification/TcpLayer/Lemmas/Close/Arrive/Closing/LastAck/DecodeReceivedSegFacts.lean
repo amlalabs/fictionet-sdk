@@ -337,7 +337,7 @@ theorem lastAck_close_take_general_ticked
     decoded.fields.source_port decoded.fields.destination_port
   have hreset := hRows.live_no_reset i row hact.1
     (by rw [hla]; exact conn.State.noConfusion)
-  have hwf0 : SlotWf laws config cs l i { row with now := now1 } :=
+  have hwf0 : SlotWf deviceMtu laws config cs l i { row with now := now1 } :=
     slotWf_now laws config (hRows.slot_wf i row hact.1) rfl hle
   have hwake0 : ¬ (({ row with now := now1 } : conn.Conn Bf Rn).timers.wake ≤
       ({ row with now := now1 } : conn.Conn Bf Rn).now ∧

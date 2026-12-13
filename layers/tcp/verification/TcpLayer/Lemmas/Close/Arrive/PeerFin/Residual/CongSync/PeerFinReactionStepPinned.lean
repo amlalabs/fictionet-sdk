@@ -208,8 +208,8 @@ point, the received segments and the congestion history all read the same before
 and `established` ignores the protocol event it adds. -/
 theorem cong_sync_snoc_cwndReduced {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {es : List (Entry Msg)} {t : Nat}
-    (h : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l nm row (procInc inc es)) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' row
+    (h : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l nm row (procInc inc es)) :
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' row
       (procInc inc (es ++ [Entry.wire (.cwndReduced t)])) := by
   dsimp only [Fld.holds] at h ⊢
   set tr := entries inc.log ++ es with htr
@@ -322,7 +322,7 @@ theorem peerFin_est_bare_nonAdv_cong_sync
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hnadv : ¬ c.send.una.val < ack.val) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t none optUrg none false ++
         pinReaction c c2 c' ack sg c.now.val))) := by
   intro x

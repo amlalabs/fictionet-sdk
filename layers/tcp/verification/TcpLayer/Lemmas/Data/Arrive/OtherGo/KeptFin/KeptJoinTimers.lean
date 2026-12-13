@@ -636,11 +636,11 @@ theorem kept_join_recv
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     ReceiveQueueOk inc.agreed inc.proto x ∧
-    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-    Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
-    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
+    Fld.rcv_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.recv_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.recv_early_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.early_above_next.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
+    Fld.kept_fin_backed.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
   intro x _ inc'
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1

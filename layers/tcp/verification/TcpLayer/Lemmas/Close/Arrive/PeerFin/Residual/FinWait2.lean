@@ -202,7 +202,7 @@ theorem peerFin_finWait2_same_ack_cong_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hle : a.val ≤ c.send.una.val)
     (reduced : Bool) (u : Option Nat) :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' x.t reduced))) := by
@@ -402,7 +402,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have h2 := congrArg UScalar.val g_max
     have h3 := congrArg UScalar.val hum
     omega
-  have hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     intro hft' hlt
     have h0 := peerFin_bare_snd_sync (l' := l ++ r_evs) (m := m) (x := x) hR hcs_nm hmatch0 env
@@ -421,7 +421,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     cases hid : c.idle with
     | On => exact (hon_pr (hidle'.trans hid)).1
     | Off => rw [hpr_off_eq hid, hpr_off hid]
-  have halive' : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have halive' : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc (l := l) (nm := slotRecordId at_ c)
       hmatch0.alive_sync hft
@@ -431,7 +431,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
             (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun hntw => absurd htw_st hntw)
-  have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have howed' : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun h => by
@@ -440,15 +440,15 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       rfl hverd hes hack_owed'
       hnext_ge_in hnext_le_in
       hedge'
-  have hretrans' : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hretrans' : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := fun _ hlt => by rw [hum'] at hlt; omega
-  have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
+  have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) :=
     fun _ _ hlt => by rw [hum'] at hlt; omega
   have hrecv' := TcpLayerTopCloseArrivePeerFinInOrderRecv.peerFin_in_order_recv_fields (l' := l ++ r_evs) (nm' := slotRecordId at_ c)
     (m := m) (es := es) hRows hslot hmatch0 env (Or.inr (Or.inr hfw2)) hfresh hnoKept hseg
     hrst hsyn hack hfin hverd hbytes hdata hgo hrun htaken none (Bool.or_eq_true_iff.mpr (Or.inl hready)) hes
-  have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hcong' : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     have hrid : slotRecordId at_ c' = slotRecordId at_ c := by unfold slotRecordId; rw [hgen]
     have h := peerFin_finWait2_same_ack_cong_sync (l' := l ++ r_evs) (m := m) (bts := bts) hR hRows hslot hcs_nm
@@ -463,7 +463,7 @@ theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   -- no duplicate ACK; the ECN state is the `handle_ece` step's (`same_ack_ecn_walk`,
   -- `same_ack_handle_ece`) with the tail's CE and `<CWR>` steps (`peerFin_tail_ecn`); the row enters
   -- TIME-WAIT, whose retransmission timer is off (`seq.FAR`).
-  have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hecn' : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
     have hle : ack.val ≤ c.send.una.val := by rw [hum]; exact hack_le

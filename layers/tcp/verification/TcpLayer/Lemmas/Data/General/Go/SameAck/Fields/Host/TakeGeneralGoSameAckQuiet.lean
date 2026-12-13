@@ -384,8 +384,8 @@ theorem take_general_go_same_ack_quiet
     -- the fields of the processed row not proved here, one by one
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (_hclock : eceBlock c sg = true → c.now.val + c.rtt.rto.val < seq.FAR.val)
-    (halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
-    (hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l'
+    (halive : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+    (hretrans : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc')
     (hrtimer_armed : c.timers.retransmit = seq.FAR → c.send.una.val < c.send.max.val →
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
@@ -443,7 +443,7 @@ theorem take_general_go_same_ack_quiet
     (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
   -- `retrans_timer_ge_lastSend` and `ack_allowance_sync` against the arrival alone, carried
   -- over the reaction (`react_frame`, `react_kept`)
-  have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws)
+  have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     same_ack_retrans_timer_ge_lastSend hmatch0 hft
@@ -453,7 +453,7 @@ theorem take_general_go_same_ack_quiet
         rw [env.peer_syn, (hmatch0.snd_sync hft (Nat.lt_of_lt_of_le oldSynAcked env.una_le_max)).2.2.2.1,
           decide_eq_true oldSynAcked]
         rfl))
-  have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
+  have hallow1 : Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     same_ack_ack_allowance_sync (x := x) hmatch0 hft (by rw [hest]; intro h; cases h)
@@ -476,13 +476,13 @@ theorem take_general_go_same_ack_quiet
   have hl1 : l' = (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) ++
       (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) := by
     rw [hl']; simp
-  have hrtimer : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) l'
+  have hrtimer : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     rw [hsplit, hl1]
     exact react_frame .retrans_timer_ge_lastSend (by decide)
       (fun o ho => hkept o (by simp only [Fld.logReads, List.mem_singleton] at ho; subst ho; decide))
       hrtimer1
-  have hallow : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l'
+  have hallow : Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     rw [hsplit, hl1]
     exact react_frame .ack_allowance_sync (by decide)
@@ -490,7 +490,7 @@ theorem take_general_go_same_ack_quiet
         simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
         rcases ho with rfl | rfl <;> decide))
       hallow1
-  have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact TcpLayerTopDataGeneralGoSameAckCong.same_ack_cong_sync_slice (u := none) (bufLaw laws)
@@ -498,7 +498,7 @@ theorem take_general_go_same_ack_quiet
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes
       oldSynAcked rfl hnoadv (fun h ⟨a, b, g, _⟩ => hquietc h ⟨a, b, g⟩) hrecKept (Or.inl hsentKept) (decide (eceCut c sg)) hlatch
-  have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l'
+  have hcubic : Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l'
       (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     obtain ⟨view, _, _, _, _, _, _⟩ :=
@@ -509,7 +509,7 @@ theorem take_general_go_same_ack_quiet
     exact same_ack_cubic_sync_quiet (u := none) env hmatch0 (Or.inl hest) oldSynAcked
       (by rw [hx]; exact hseg) (by rw [hx]; exact hnoadv) hgo view.2.2.2.2.1 view.2.2.2.2.2.1
       sameSettings sameIss sameUna (by rw [hx]; exact t_est)
-  have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact TcpLayerTopDataGeneralGoReact.same_ack_karn_quiet (optUrg := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
@@ -521,14 +521,14 @@ theorem take_general_go_same_ack_quiet
     have h1 := hest1
     rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc] at h1
     simpa [proj, procInc] using h1
-  have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hecn : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact same_ack_ecn_sync_quiet (hsfin := fun at' h => by rw [hRows.est_fin_none at_ c hslot hest] at h; cases h) (u := none) (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
       timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
       (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv oldSynAcked rfl rfl rfl hestL1 hoff
       (fun ack hf => hquietc ack ⟨hf.1, hf.2.1, hf.2.2.1⟩) hmay hrecKept hcwL
-  have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have howed : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     subst hx
     exact same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring
@@ -547,7 +547,7 @@ theorem take_general_go_same_ack_quiet
   -- the congestion closures (`stream_closed`): an arrival with no ECN-Echo cut, and the quiet
   -- record, which lowers cwnd only as the SACK recovery window in fast recovery
   -- (`same_ack_quiet_drop_sack`), the recovery's deflation (`deflation_of_sack`)
-  have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+  have hsc : Fld.stream_closed.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
     show StreamClosed deviceMtu (network inc.pair) inc.agreed (entries (procInc inc (Entry.received x m ::
       TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))).log)

@@ -1212,7 +1212,7 @@ theorem close_sync_transition
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .invalid_ack_sync
       exact TcpLayerTopInv.invalidAckSync_of_nonReceived hm.invalid_ack_sync (fun _ => hft_r)
         (by rw [hr1_eq']) rfl hinc1_proto (fun _ h => by cases h)
-  have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 :=
+  have hwf_r1 : SlotWf deviceMtu laws config cs' (l ++ es) nm.row r1 :=
     slotWf_close_queued hwfI hft_r hr1_eq' hfin_none hst1_ne_cl hst1_cases hX.1 hgen1
       (by rw [show slotRecordId nm.row r1 = nmId from by show slotRecordId nm.row r1 = slotRecordId nm.row r; unfold slotRecordId; rw [hgen1], hcs'_nm]; simp)
       hrmi_r1

@@ -88,7 +88,7 @@ theorem peerFin_bare_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hack_owed' : c'.ack_owed = true)
     (hmono : c.recv.next.val ≤ c'.recv.next.val) (hcap : c'.recv.next.val ≤ c.recv.edge.val)
     (hedge' : c'.recv.edge = c.recv.edge) :
-    Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro _ r hr
   have hws := cwndOnly_proj hes

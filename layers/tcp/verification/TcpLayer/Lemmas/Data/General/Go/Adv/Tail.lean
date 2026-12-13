@@ -505,7 +505,7 @@ theorem orphan_release_after_open_ack {M Bf Rn Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sack_len = ok (.Go, c2))
     (tail : ackView final = ackView c2) (log : entries inc'.log = entries inc.log ++ es) :
     final.orphaned = c.orphaned ∧
-      TcpLayerTopFrame.Fld.orphan_release.holds (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
+      TcpLayerTopFrame.Fld.orphan_release.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' final inc' := by
   obtain ⟨ownerAck, settingsAck, finAck⟩ := TcpLayerTopOpenGoRowRecords.ack_go_release_frame env run
   simp only [ackView, Prod.mk.injEq] at tail
   obtain ⟨_, send, _, _, _, _, _, _, _, _, _, _, _, _, _, ownerTail, settingTail⟩ := tail

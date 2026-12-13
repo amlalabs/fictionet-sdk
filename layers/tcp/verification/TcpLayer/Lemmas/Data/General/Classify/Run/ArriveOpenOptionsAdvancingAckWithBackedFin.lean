@@ -98,7 +98,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
         (arv.segment.header.seq = rxRcvNxt c ∨
           (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt c + 1))))
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hfl := hseg.flags
   have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
@@ -221,7 +221,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
       ok (reply, c'))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
@@ -485,7 +485,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh

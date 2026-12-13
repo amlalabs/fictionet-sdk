@@ -682,7 +682,7 @@ theorem kept_join_ts_sync
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
   intro _ _ _
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1

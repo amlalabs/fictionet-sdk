@@ -224,7 +224,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv))])).una = UInt32.ofNat ack.val →
       established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv))]) = true →
-      Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
@@ -232,7 +232,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
           (sampOf c sg.stamps ack tv)) m ::
           (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))) →
-      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
@@ -240,7 +240,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
           (sampOf c sg.stamps ack tv)) m ::
           (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))) ∧
-      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
@@ -248,7 +248,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q
           (sampOf c sg.stamps ack tv)) m ::
           (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))) ∧
-      Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process
           (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
@@ -282,7 +282,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
             (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))
           (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) ∧
         (sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))])).una = UInt32.ofNat ack.val ∧
-        Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
+        Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
           (slotRecordId at_ c') c'
@@ -465,7 +465,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     · exact hrs_rtt e he
   let L' := l ++ procEv (slotRecordId at_ c) inc.pair x m ::
     advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emit rs
-  have hrto_est : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
+  have hrto_est : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hia : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg
     · exact ((hissGen hia).2.2 q optUrg).1.rto
@@ -502,7 +502,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
   have hefin := TcpLayerTopDataGeneralGoProcFields.adv_early_fin_below_edge hRows hslot hmatch0 env
     hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hgeometry history hfin hverd hce_back hbytes
     hdata samp (fun q0 sample hs => hsamp bts (ce && ecnOn c) q0 sample hs)
-  have hco : Fld.crossing_offers.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
+  have hco : Fld.crossing_offers.holds deviceMtu (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) := by
     intro _ he
     have hestP : established inc.agreed (inc.proto ++ [.received x] ++ proj es) =
@@ -514,10 +514,10 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     rw [show (procInc inc _).agreed = inc.agreed from rfl,
       TcpLayerTopDataGeneralGoAckObs.proto_procInc, hestP, hestAfter] at he
     cases he
-  have hkept' : Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
+  have hkept' : Fld.kept_fin_backed.holds deviceMtu (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) :=
     hkept _ _ _
-  have hefin' : Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
+  have hefin' : Fld.early_fin_below_edge.holds deviceMtu (bufLaw laws) (runsLaw laws) L' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: es)) :=
     hefin _ _ _
   have hres := hfinish (fun f =>

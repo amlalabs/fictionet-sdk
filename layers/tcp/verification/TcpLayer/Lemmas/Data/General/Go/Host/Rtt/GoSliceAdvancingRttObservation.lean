@@ -109,7 +109,7 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
     change rxTsVal c arv.segment = _
     unfold rxTsVal rxTsOn
     simp only [enabled, Bool.true_eq, ↓reduceIte, List.head?_map, optionHead, Option.map_some]
-  have clock := tx_tsval_config_clock rb key net
+  have clock := tx_tsval_config_clock (deviceMtu := deviceMtu) rb key net
     arv.segment.header.dstPort arv.segment.header.srcPort offset tsval
   have measured : ticks =
       UInt32.ofNat tv.val - UInt32.ofNat echo.val := by

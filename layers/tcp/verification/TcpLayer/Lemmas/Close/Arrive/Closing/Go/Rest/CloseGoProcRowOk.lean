@@ -969,7 +969,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (named : CloseGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
-    (cubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (cubic : Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
       (Entry.received x m :: es) 0 (Entry.received x m))

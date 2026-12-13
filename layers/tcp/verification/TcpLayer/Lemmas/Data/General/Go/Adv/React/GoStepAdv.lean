@@ -564,7 +564,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         f ≠ .last_send_rto → f ≠ .unacked_rx_le → f ≠ .probe_at_sync →
         f ≠ .early_last_newest → f ≠ .ka_owed_rxs_due → f ≠ .invalid_ack_sync →
         f ≠ .passive_binding_sync → f ≠ .release_orphaned →
-        f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
+        f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc') →
         (TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
           TcpLayerTopDataGeneralGoAdvRow.IssAdvRow deviceMtu (bufLaw laws) (runsLaw laws) l'
             (slotRecordId at_ c') c c' inc inc' x) →
@@ -628,8 +628,8 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
   -- the arrival and its reactions are no user calls and open nothing; the run keeps the row's
   -- generation, listener port, bound address and released flag
   have advBinding :
-      Fld.passive_binding_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
-      Fld.release_orphaned.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      Fld.passive_binding_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' ∧
+      Fld.release_orphaned.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     have hft := hest.hasFourTuple
     have hwf := hRows.slot_wf at_ c hslot
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ackTail, _⟩ :=

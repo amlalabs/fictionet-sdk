@@ -217,7 +217,7 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock ∨
         c'.state = .Listen)
     (hreads : TcpLayerTopRowReads.RowReads deviceMtu c inc)
-    (hnpo : Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
+    (hnpo : Fld.no_pending_obl.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))
     (rest : CloseGoRestFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)))

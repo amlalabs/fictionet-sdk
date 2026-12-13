@@ -59,9 +59,9 @@ theorem same_ack_send_fields {mem : memory.Memory M Bf Rn Rw Ow}
     (t_max : c'.send.max = c.send.max) (t_send_buf : c'.send_buffer = c.send_buffer)
     (t_fin_eq : c'.send.fin = c.send.fin) :
     let inc' := procInc inc [Entry.received x m]
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .sent_before ∧
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .written_eq ∧
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .send_buf_bytes := by
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' .sent_before ∧
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' .written_eq ∧
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' .send_buf_bytes := by
   intro inc'
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     change (procInc inc [Entry.received x m]).proto = _
@@ -137,8 +137,8 @@ theorem same_ack_agreed_rto_fields
     (hno_syn : x.seg.header.flags.syn = false)
     (t_agr : c'.agreed = c.agreed) (t_ends : c'.ends = c.ends) (t_rtt : c'.rtt = c.rtt) :
     let inc' := procInc inc [Entry.received x m]
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .agreed_sync ∧
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' .rto_sync ∧
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' .agreed_sync ∧
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' .rto_sync ∧
     (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
@@ -241,7 +241,7 @@ theorem same_ack_last_send_rto_slice {mem : memory.Memory M Bf Rn Rw Ow}
     (hproto : inc'.proto = inc.proto ++ [.received x])
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (hno_syn : x.seg.header.flags.syn = false) :
-    TcpLayerTopFrame.Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    TcpLayerTopFrame.Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   -- SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left): the log stays
   -- unestablished across the arrival, so the field holds vacuously.

@@ -137,13 +137,13 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (es.filter Entry.isCongestion).length ≤ 1)
     (saved : established inc.agreed inc.proto = true → c.congestion.recovery = .Fast →
       c.send_cold.loss_flight.val ≤ 1073741821)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)))
-    (recorded : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (recorded : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)))
     (synEpoch : c.send.una = c.send.iss → c'.cc.cubic.epoch_active = true →
       c'.state = .TimeWait) :
-    Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro four' live' active
   have four : HasFourTuple c.state := open_data_has_four_tuple hst

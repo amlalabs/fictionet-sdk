@@ -350,14 +350,14 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
   have hunack := TcpLayerTopDataGeneralGoSameAck.go_slice_unack
     (bufLaw laws) (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe
     (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
-  have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws)
+  have hrtimer1 : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoSameAck.same_ack_retrans_timer_ge_lastSend hmatch0 hft
       (TcpLayerTopDataGeneralGoLog.procInc_entries inc _) rfl sameUna sameMax timer
       (same_ack_rtimer_armed_of_finite hrel hR hcs_nm hmatch0 env hnow hest oldSynAcked)
       (synRtoReinit_false_of_established _ hestL)
-  have hallow1 : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
+  have hallow1 : Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoSameAck.same_ack_ack_allowance_sync (x := x) hmatch0 hft
@@ -401,14 +401,14 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         procInc_cons_split inc _ _
       have hl1 : l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest =
           (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) ++ rest := by simp
-      have hrtimer : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws)
+      have hrtimer : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [hsplit, hl1]
         exact react_frame .retrans_timer_ge_lastSend (by decide)
           (fun o ho => hkept o (by simp only [Fld.logReads, List.mem_singleton] at ho; subst ho; decide))
           hrtimer1
-      have hallow : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
+      have hallow : Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [hsplit, hl1]
@@ -417,7 +417,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl <;> decide))
           hallow1
-      have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+      have hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
@@ -434,7 +434,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         · cases u
           · exact Or.inl rfl
           · exact Or.inr ⟨_, _, rfl⟩
-      have hkarn : Fld.karn_sync.holds (bufLaw laws) (runsLaw laws)
+      have hkarn : Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
@@ -444,7 +444,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           ⟨sameUna, sameMax⟩ (by rw [t_agr])
           (fun e he => ((TcpLayerTopDataGeneralGoReact.lossSuffix_reaction c c' c.now.val
             (ecnOn c)) e he).1)
-      have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+      have hecn : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [← hesdef]
@@ -452,32 +452,32 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           (runsLaw laws) env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg
           hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hak oldSynAcked rfl rfl rfl t_est
           hrb.ecn_off_quiet (Or.inr ⟨fun h => hnt ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.2⟩, hentered⟩)
-      have howed : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws)
+      have howed : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_owed_sync_slice (bufLaw laws) (runsLaw laws)
           env hmatch0 timerWf.recv_ring timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack
           hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
-      have halive : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws)
+      have halive : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         est_proc_alive_sync (x := x) (m := m) (es := es) hR hRows hslot hcs_nm hmatch0
           hrec.2.1 env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes
           rfl rfl rfl (fun e he => quietEntry_react (hesQ e he))
-      have hretrans : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws)
+      have hretrans : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         same_ack_retrans_sync_any (hkiss := hkiss) (x := x) (m := m) (rs := es) hR hRows hslot hcs_nm hmatch0
           env hseg hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry hfin hverd hbytes hnoadv rfl rfl rfl
           (fun e he => quietEntry_react (hesQ e he))
-      have hcubic : Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws)
+      have hcubic : Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) :=
         TcpLayerTopDataGeneralGoSameAckFields.same_ack_cubic_sync_loss (x := x)
           env hmatch0 (by rcases hest with e | e | e <;> simp [e]) oldSynAcked hseg hnoadv hgo
           vcc fast
-      have haor : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws)
+      have haor : Fld.ack_owed_read.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         rw [hsplit, hl1]
@@ -486,7 +486,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
             simp only [Fld.logReads, List.mem_cons, List.mem_nil_iff, or_false] at ho
             rcases ho with rfl | rfl | rfl <;> decide))
           (TcpLayerTopFrame.ackOwedRead_of_received (p := inc.proto) (x := x) (by rw [TcpLayerTopDataGeneralGoAckObs.proto_procInc]; simp [proj]))
-      have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws)
+      have hsc : Fld.stream_closed.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
           (slotRecordId at_ c') c' (procInc inc (Entry.received x m :: es)) := by
         show StreamClosed deviceMtu (network inc.pair) inc.agreed

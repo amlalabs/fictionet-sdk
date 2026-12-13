@@ -360,7 +360,7 @@ theorem slotWf_tw_stay
       some (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))))
     (hrmi' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)))) :
-    SlotWf laws config cs' l' i c' := by
+    SlotWf deviceMtu laws config cs' l' i c' := by
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hwf0 := hRows.slot_wf i row hact.1
   have h1 := hwf0.recv_ring

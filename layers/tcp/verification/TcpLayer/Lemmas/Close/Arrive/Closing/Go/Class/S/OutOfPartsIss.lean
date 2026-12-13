@@ -535,13 +535,13 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
         burstEs c.now.val (rttOf c sg.stamps ack tv) none optCong emit) rr)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
       (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
-    (hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    (hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
-    (hecn : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+    (hecn : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr) →
-      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
@@ -677,7 +677,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
   have hcfg := (TcpLayerTopTimersTickCloseRow.tick_premises
     (TcpLayerTopTimersTickSlot.slotInv_of_invs H.rel.clock_inv H.rel.host_queue hRows H.nb H.due
       H.slot) hft).2.2.2.2.1
-  have hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws)
+  have hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (procInc inc (Entry.received X m ::
         (TcpLayerTopDataProcBurst.optEntry (rttOf c sg.stamps ack tv) (Entry.rtt (X).t) ++
@@ -731,11 +731,11 @@ theorem adv_ecn_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hnoCong : congestionNow (entries inc.log) = none)
-    (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+    (hrto : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) [])
         NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) [])) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) [])
         NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) []) := by

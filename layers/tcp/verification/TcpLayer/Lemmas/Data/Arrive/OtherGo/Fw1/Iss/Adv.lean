@@ -253,7 +253,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
   have hsndX : ∀ (x : Rx) (es : List (Entry Msg)) (l' : List (CallsEv Msg)) (nm' : Nat),
       x.arrival = arv → x.d.action = .process →
       (∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) →
-      Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+      Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: es)) :=
     fun x es l' nm' hxa hxact hes =>
       TcpLayerTopCloseArriveClosingGoMatch.go_snd_sync_syn (bufLaw laws) (runsLaw laws)
@@ -263,7 +263,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
   have haliveX : ∀ (x : Rx) (es : List (Entry Msg)) (l' : List (CallsEv Msg)),
       x.arrival = arv → x.d.action = .process → x.t = c.now.val →
       (∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) →
-      Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+      Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
         (procInc inc (Entry.received x m :: es)) := by
     intro x es l' harr_x hact_x hxt hes
     exact est_proc_alive_sync (l' := l') (x := x) (m := m) (es := es)
@@ -580,7 +580,7 @@ theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey deviceMtu) 
       -- `retrans_timer_ge_lastSend` (RFC 6298 section 5.3): the run restarts the timer at now
       -- plus the RTO, turns it off, or leaves nothing outstanding (`AckAdvancingTimers`); SND.UNA's
       -- last send is an old send, at most now, its RTO at most the row's (`lastSend_rto_le`)
-      have hretT : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws)
+      have hretT : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws)
           (l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false [])
           (slotRecordId at_ c') c'

@@ -181,10 +181,10 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     -- the fields of the processed row's match other than `ts_sync`, `ack_timer_unacked`
     -- and `snd_sync`
     (hfields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync → f ≠ .orphan_release →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- at SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in SYN-RECEIVED left), `snd_sync` of the
     -- processed row against the log with the arrival alone
-    (hsndIss : c.send.una = c.send.iss → Fld.snd_sync.holds (bufLaw laws) (runsLaw laws)
+    (hsndIss : c.send.una = c.send.iss → Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair x m]) (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]))
     -- the other clauses of `ProcRowOk`
@@ -417,7 +417,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
   subst hx
   -- `snd_sync` against the log with the arrival alone: `go_snd_sync` past our SYN, `hsndIss` at
   -- SND.UNA = ISS
-  have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws)
+  have hsnd1 : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ c) inc.pair
         (openRx c c.now.val bts arv .process (ce && ecnOn c)
           (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
@@ -815,7 +815,7 @@ theorem take_general_go_slice_react
       f ≠ .early_last_newest → f ≠ .orphan_release → f ≠ .passive_binding_sync → f ≠ .release_orphaned →
       f ≠ .ka_owed_rxs_due →
       f ≠ .invalid_ack_sync →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
@@ -978,7 +978,7 @@ theorem take_general_go_slice_react
       rs.map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c)) := by
     rw [hl']; simp
   have hmatch_fields : ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
-      f ≠ .orphan_release → f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      f ≠ .orphan_release → f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     intro f hts hack_timer hsnd _
     by_cases ho : f = .no_pending_obl
     · subst f
