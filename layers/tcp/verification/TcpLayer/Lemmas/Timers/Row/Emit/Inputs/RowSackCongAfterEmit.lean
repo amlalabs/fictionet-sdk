@@ -479,6 +479,7 @@ theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     (congrArg conn.Ends.network hcore.ends_eq)
     hpm hcm
     (congrArg conn.Agreed.stamps hcore.agreed_eq)
+    (sm := congrArg conn.Agreed.send_mss hcore.agreed_eq)
     (by rw [appendOwn_entries])
     (fun e he t0 n0 => by
       simp only [entries, List.mem_singleton] at he

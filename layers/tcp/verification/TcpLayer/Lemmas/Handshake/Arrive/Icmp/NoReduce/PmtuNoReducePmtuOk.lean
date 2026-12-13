@@ -127,10 +127,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       Nat.le_refl _, Nat.le_refl _, id, id, id, fun _ => ⟨rfl, rfl⟩,
       ⟨fun _ lowered => absurd lowered (lt_irrefl _), fun _ lowered => absurd lowered (lt_irrefl _),
         fun _ lowered => absurd lowered (lt_irrefl _), fun _ => rfl⟩, rfl⟩
-    exact {
-      path_sync := fun f lv rb' key' => by rw [hproto]; exact path.path_sync f lv rb' key'
-      mss_path := path.mss_path
-      path_floor := path.path_floor }
+    exact path.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => by rw [hproto])
   · have legal : fixedHeaderLen ≤ reported.val - rowIpHeader row := by
       unfold fixedHeaderLen; omega
     have noDecrease : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),

@@ -258,7 +258,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
         rcases st' with e | e <;> rw [e] <;> exact conn.State.noConfusion)⟩
   · exact path.of_append (es := []) (inc' := inc)
       (fun _ _ => ⟨four, by rw [est]; intro e; cases e⟩) (by rw [ends])
-      (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (List.append_nil _).symm
+      (by rw [sendCold]) (by rw [congestion]) (by rw [agreed]) (sm := by rw [agreed]) (List.append_nil _).symm
       (fun _ hm => nomatch hm)
   · exact sack.of_quiet (es := []) (inc' := inc) (fun _ => four) rfl (List.append_nil _).symm
       (fun _ hm => nomatch hm) send sacked resend (by rw [congestion]) (by rw [sendCold])

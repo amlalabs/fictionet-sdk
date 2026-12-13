@@ -388,7 +388,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
     · rw [hoff hid]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · obtain ⟨tm, heq, -⟩ := hon hid; rw [heq]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   have agreeKeep : c2.send_cold = c1.send_cold ∧ c2.sacked = c1.sacked ∧ c2.reopen = c1.reopen ∧
-      c2.congestion.mss = v := by
+      c2.congestion.mss = v ∧ c2.incarnation.agreed.send_mss = v := by
     have hsmss0 := (TcpLayerTier1.agree_parts _ _ _ _ _ _ _ _ _ _ _ hagree).1
     have hsmss_eq : c2.incarnation.agreed.send_mss = v := by
       obtain ⟨sendCold, _, _, offer, network, _, receiveMss⟩ := heardParts
@@ -418,45 +418,48 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
       intro anyRow
       unfold TcpEffect.agreeCongestion
       cases TcpEffect.agreeKeepSingleCwnd anyRow <;> exact hcgn_mss
-    exact ⟨rfl, rfl, rfl, (hcg1_mss _).trans hsmss_eq⟩
+    exact ⟨rfl, rfl, rfl, (hcg1_mss _).trans hsmss_eq, hsmss_eq⟩
   rw [stampsEq] at tsParts
   have hpath_after : after.send_cold.path_mss = row.send_cold.path_mss := by
     rw [afterShape]; exact congrArg (·.path_mss) (agreeKeep.1.trans heardParts.1)
   have hcmss_after : after.congestion.mss = v := by
-    rw [afterShape]; exact agreeKeep.2.2.2
+    rw [afterShape]; exact agreeKeep.2.2.2.1
+  have hsm_after : after.agreed.send_mss = v := by
+    rw [afterShape]; exact agreeKeep.2.2.2.2
   have hsacked_after : after.sacked = row.sacked := by
     rw [afterShape]; exact agreeKeep.2.1.trans heardParts.2.1
   refine ⟨?_, ?_⟩
-  · refine path.of_mss (fun _ _ => ⟨fourTuple, by rw [state]; exact conn.State.noConfusion⟩)
-      (congrArg (·.network) endsAfter) hpath_after ?_ (fun cfg => by
+  · have fitsBase : v.val + rowOptions after ≤ after.send_cold.path_mss.val := by
+      have hle_p : v.val + (if core.option.Option.is_some sg.stamps &&
+          TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true } then 12 else 0) ≤
+          row.send_cold.path_mss.val := send_mss_for_le_path_sub room positive
+      rw [hpath_after]
+      have hopt_le : rowOptions after ≤ (if core.option.Option.is_some sg.stamps &&
+          TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true } then 12 else 0) := by
+        unfold rowOptions
+        rw [stampsAfter]
+        cases hstA : c2.agreed.stamps
+        · simp
+        · have hts_on : (core.option.Option.is_some sg.stamps &&
+              TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true }) = true := by
+            by_cases hoff : TcpLayerUser.connSynTimestampOffer row = true
+            · cases hsg : decoded.options.timestamps with
+              | none =>
+                have := (tsParts.2 (heardParts.2.2.2.1.trans hoff)).1 (by rw [hsg]; rfl)
+                rw [this] at hstA; cases hstA
+              | some ts0 =>
+                have : core.option.Option.is_some sg.stamps = true := by rw [stampsEq, hsg]; rfl
+                change (core.option.Option.is_some sg.stamps && TcpLayerUser.connSynTimestampOffer row) = true
+                rw [this, hoff]; rfl
+            · have := (tsParts.1 (heardParts.2.2.2.1.trans (Bool.eq_false_iff.mpr hoff))).1
+              rw [this] at hstA; cases hstA
+          rw [hts_on]; decide
+      omega
+    refine path.of_mss (fun _ _ => ⟨fourTuple, by rw [state]; exact conn.State.noConfusion⟩)
+      (congrArg (·.network) endsAfter) hpath_after (fun _ _ _ => hcmss_after ▸ fitsBase) (fun cfg => by
         rw [crossingInc_proto]; exact pathLimit_append_quiet cfg inc.proto [.received x]
           (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩))
-    intro _ _ _
-    have hle_p : v.val + (if core.option.Option.is_some sg.stamps &&
-        TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true } then 12 else 0) ≤
-        row.send_cold.path_mss.val := send_mss_for_le_path_sub room positive
-    rw [hpath_after, hcmss_after]
-    have hopt_le : rowOptions after ≤ (if core.option.Option.is_some sg.stamps &&
-        TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true } then 12 else 0) := by
-      unfold rowOptions
-      rw [stampsAfter]
-      cases hstA : c2.agreed.stamps
-      · simp
-      · have hts_on : (core.option.Option.is_some sg.stamps &&
-            TcpLayerUser.connSynTimestampOffer { row with now := nativeClock, owes := true }) = true := by
-          by_cases hoff : TcpLayerUser.connSynTimestampOffer row = true
-          · cases hsg : decoded.options.timestamps with
-            | none =>
-              have := (tsParts.2 (heardParts.2.2.2.1.trans hoff)).1 (by rw [hsg]; rfl)
-              rw [this] at hstA; cases hstA
-            | some ts0 =>
-              have : core.option.Option.is_some sg.stamps = true := by rw [stampsEq, hsg]; rfl
-              change (core.option.Option.is_some sg.stamps && TcpLayerUser.connSynTimestampOffer row) = true
-              rw [this, hoff]; rfl
-          · have := (tsParts.1 (heardParts.2.2.2.1.trans (Bool.eq_false_iff.mpr hoff))).1
-            rw [this] at hstA; cases hstA
-        rw [hts_on]; decide
-    omega
+      (fun _ _ _ => hsm_after ▸ fitsBase)
   · -- no SYN of the peer processed yet: SACK is not agreed before the crossing SYN, so
     -- neither history holds a block
     have hps : peerSyn inc.proto = none :=

@@ -285,18 +285,8 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     case rto_armed => exact hrto hrd0.rto_armed
     case syn_recv_unheld => exact fun st => hhold (hrd0.syn_recv_unheld (hstate ▸ st))
     case syn_timers_quiet => exact hsynTimers hrd0.syn_timers_quiet
-  · have hv : TcpLayerTopRowPath.rowIpVersion r1 = TcpLayerTopRowPath.rowIpVersion r0 := by
-      unfold TcpLayerTopRowPath.rowIpVersion; rw [hends]
-    have ho : TcpLayerTopRowPath.rowOptions r1 = TcpLayerTopRowPath.rowOptions r0 := by
-      unfold TcpLayerTopRowPath.rowOptions; rw [hag]
-    exact
-      { path_sync := fun hf hntw rb k => by
-          rw [hscold, hv]; rw [hstate] at hntw; exact hpath0.path_sync (hft.mp hf) hntw rb k
-        mss_path := fun hf hntw hfar => by
-          rw [hcong, ho, hscold]; rw [hstate] at hntw; rw [hscold] at hfar
-          exact hpath0.mss_path (hft.mp hf) hntw hfar
-        path_floor := fun hf hntw => by
-          rw [hscold]; rw [hstate] at hntw; exact hpath0.path_floor (hft.mp hf) hntw }
+  · exact hpath0.of_same (fun f t => ⟨hft.mp f, by rw [hstate] at t; exact t⟩) (by rw [hends])
+      (by rw [hscold]) (by rw [hcong]) (by rw [hag]) (fun _ => rfl) (sm := by rw [hag])
   · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
       (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked]) (by
         rcases hresend with hr | hr
