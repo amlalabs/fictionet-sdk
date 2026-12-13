@@ -33,7 +33,7 @@ structure V6GatherPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   gather_ok : v6.gather mem s now cast p h at_f = ok (a, s')
   arrival : ∃ s1 q0 pre, GatherArrival6 mem c e4 e6 g4 g6 s q now t cast p h at_f a s'
-        (V6ZeroOk (hostOf c e4 e6 g4 g6)) (ReasmV6Inv (hostOf c e4 e6 g4 g6))
+        (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) (ReasmV6Inv (hostOf c e4 e6 g4 g6))
         (fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log)) s1 q0 pre
 
 theorem v6_gather_spec
@@ -582,7 +582,7 @@ abbrev ArriveBody6
       ReasmV6Inv (hostOf c e4 e6 g4 g6))
     (heldOk : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Whole.State → Prop :=
       fun state log => Nonempty (V6HeldData mem c e4 e6 g4 g6 state log))
-    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) : Prop :=
   (match a with | .Refused _ => False | _ => True) ∧
   ((a = .Done ∧ s' = s ∧ IpLayerFrontFitting.LeftOwed mem s.host now ∧
     ((∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire p.val) 58 pos) ∨

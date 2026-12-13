@@ -27,7 +27,7 @@ theorem emit_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H :
     {s s' s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     {q : Whole.State} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)} {out out' : Slice U8}
-    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6)) s l h q)
+    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       ok (some hd, s'))
     (hout_len : out.length = hd.len.val)
@@ -71,7 +71,7 @@ theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) {H
     {q : Whole.State} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)}
     {why : fictionet_interface_datagrams.SendRefusal}
-    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6)) s l h q)
+    (hrq : IpRelAt mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s l h q)
     (hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       ok (some hd, s'))
     (hunsent : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s' now why =

@@ -196,6 +196,8 @@ structure IpInv0
   sixLen : s.host.six.len.val ≤ 8
   /-- The RFC state's IPv6 addresses and router are those of the native table. -/
   six : SixRel s.host.six e6 c.gateway6 q.six
+  /-- The configured IPv6 addresses fit IP's address table. -/
+  sixFit : SixFit mem s.host
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/

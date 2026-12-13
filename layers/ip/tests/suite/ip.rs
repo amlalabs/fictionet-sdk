@@ -2163,3 +2163,130 @@ fn ipv6_addresses_and_default_router_follow_the_link() {
         "RFC 4861 6.3.6: the link's default router"
     );
 }
+
+/// RFC 4862 5.4, 5.4.5: IP holds the configured addresses the link reported
+/// unique, in the order configured; an address reported unique again comes
+/// back in its place, not at the end.
+#[test]
+fn ipv6_addresses_stay_in_their_configured_order() {
+    let limits = Limits::new(1500, 1504);
+    let at = |n: u128| Cidr6 {
+        address: 0x2001_0db8_0000_0000_0000_0000_0000_0000 + n,
+        prefix: 64,
+    };
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[at(1), at(2), at(3)],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    let report = |l: &mut Ip<Heap>, r| {
+        let _ = l.arrive(0, ToIp::Address(r));
+    };
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Duplicate {
+            address: at(2).address,
+            ipv6_disabled: false,
+        },
+    );
+    assert_eq!(l.host.addresses6(), &[at(1), at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Invalid(at(1).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(2).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(2), at(3)]);
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(1).address),
+    );
+    assert_eq!(l.host.addresses6(), &[at(1), at(2), at(3)]);
+    assert_eq!(
+        l.host.configured6().changes,
+        4,
+        "each change reconfigured IP"
+    );
+    report(
+        &mut l,
+        fictionet_interface_packets::AddressReport::Assigned(at(1).address),
+    );
+    assert_eq!(
+        l.host.configured6().changes,
+        4,
+        "a report that changes nothing does not"
+    );
+}
+
+/// RFC 4861 5.3, 6.3.5: when the default router changes, the owed IPv6
+/// messages go to the new first hop; an owed message from an address IP
+/// no longer holds is dropped (RFC 4862 5.4.5: a duplicate is not
+/// assigned, so nothing is sent from it).
+#[test]
+fn owed_ipv6_messages_follow_a_reconfiguration() {
+    let limits = Limits::new(1500, 1504);
+    let a = 0x2001_0db8_0001_0000_0000_0000_0000_0001;
+    let b = 0x2001_0db8_0001_0000_0000_0000_0000_0002;
+    let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[
+            Cidr6 {
+                address: a,
+                prefix: 64,
+            },
+            Cidr6 {
+                address: b,
+                prefix: 64,
+            },
+        ],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
+    let parameters = |router| {
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 0,
+            router,
+        })
+    };
+    let _ = l.arrive(0, parameters(YOU6));
+    let refuse = |l: &mut Ip<Heap>, to: u128| {
+        let packet = v6(17, remote, to, &[0, 1, 0, 2, 0, 8, 0, 0]);
+        let Up::Upward(Upward::Transport { d, .. }) = handed(arrive6(l, &packet)) else {
+            panic!("a datagram");
+        };
+        l.refused(0, PairRefusal::Refused(PortUnreachable { datagram: d }));
+    };
+    refuse(&mut l, a);
+    assert_eq!(
+        l.host.icmp.front().unwrap().requested.next_hop,
+        Address::v6(YOU6)
+    );
+    let _ = l.arrive(0, parameters(YOU6 + 1));
+    assert_eq!(
+        l.host.icmp.front().unwrap().requested.next_hop,
+        Address::v6(YOU6 + 1),
+        "the new default router"
+    );
+    let _ = l.arrive(
+        0,
+        ToIp::Address(fictionet_interface_packets::AddressReport::Duplicate {
+            address: a,
+            ipv6_disabled: false,
+        }),
+    );
+    assert!(l.prepare(0).is_none(), "nothing goes from a duplicate");
+}

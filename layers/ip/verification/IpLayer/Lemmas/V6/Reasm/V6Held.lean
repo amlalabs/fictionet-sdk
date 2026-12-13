@@ -831,7 +831,7 @@ theorem v6_timed_out_stored_spec
   apply v6_timed_out_static_spec mem c e4 e6 g4 g6 s q hinv atIdx now hnow_eq hat ss bs
     hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
   intro z zero
-  have facts := ((hinv6 k r hmem keyV6).1 z zero).toV6ZeroStored
+  have facts := (hinv6 k r hmem keyV6).1 z zero
   exact sameProtocol ▸ facts
 
 

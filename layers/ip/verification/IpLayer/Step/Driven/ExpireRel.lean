@@ -60,7 +60,7 @@ theorem ip_expire_keeps
     rw [← hnow]
     change _ = (callNow now).val
     rw [ht]
-  have pre : IpRelPre mem H c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6)) s1 (l ++ es) h q1 :=
+  have pre : IpRelPre mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) s1 (l ++ es) h q1 :=
     { runs := hrun1C, host := hH1, inv := P.inv, v6_entries := P.inv6, kept := hF.kept, now_eq := hF.now_eq }
   have haged := IpLayerRuns.runs_aged_at P.runs (fun e he => Or.inr (P.io e he).time)
   have hmove : q1.aged = s1.host.now.val ∨ s1.host.now.val = eff.val :=

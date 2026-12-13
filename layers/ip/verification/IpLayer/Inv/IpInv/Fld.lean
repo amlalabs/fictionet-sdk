@@ -29,7 +29,7 @@ inductive Fld where
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
-  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | sixLen | six
+  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | sixLen | six | sixFit
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -81,6 +81,7 @@ def Fld.reads : Fld → List Part
   | .acquiring4 => [.acquiring4]
   | .sixLen => [.six]
   | .six => [.six]
+  | .sixFit => [.six, .addressLimits, .v6, .config]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def Fld.specReads : Fld → List SpecPart
@@ -129,6 +130,7 @@ def Fld.specReads : Fld → List SpecPart
   | .acquiring4 => [.acquiring4]
   | .sixLen => []
   | .six => [.six]
+  | .sixFit => []
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -197,6 +199,7 @@ def Fld.holds (f : Fld)
   | .acquiring4 => q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
   | .sixLen => s.host.six.len.val ≤ 8
   | .six => SixRel s.host.six e6 c.gateway6 q.six
+  | .sixFit => SixFit mem s.host
 
 /-- Every field holds of a state satisfying `IpInv0`. -/
 theorem Fld.ofInv
@@ -253,6 +256,7 @@ theorem Fld.ofInv
   | acquiring4 => exact h.acquiring4
   | sixLen => exact h.sixLen
   | six => exact h.six
+  | sixFit => exact h.sixFit
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld)
@@ -533,6 +537,15 @@ theorem Fld.frame (f : Fld)
     simp only [Fld.holds] at h ⊢
     simp only [e0, g0]
     exact h
+  | sixFit =>
+    have e0 : s'.host.six = s.host.six := ha .six (by decide)
+    have e1 : s'.host.address_limits = s.host.address_limits := ha .addressLimits (by decide)
+    have e2 : s'.host.v6 = s.host.v6 := ha .v6 (by decide)
+    have e3 : s'.host.config = s.host.config := ha .config (by decide)
+    simp only [Fld.holds] at h ⊢
+    obtain ⟨valid, limit, arena, mtu⟩ := h
+    exact ⟨by rw [e0]; exact valid, by rw [e0, e1]; exact limit,
+      by rw [e0, e2]; exact arena, by rw [e0, e3]; exact mtu⟩
 
 /-- One field of `IpInv`: a field of `IpInv0`, or `holdNone`. -/
 inductive InvFld where

@@ -67,7 +67,7 @@ abbrev IpRelCore
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) :=
-  IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6))
+  IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
 
 /-- `c` is the configuration `c₀` with an IPv6 gateway of its own (the configured one, else the one
 the link named). -/

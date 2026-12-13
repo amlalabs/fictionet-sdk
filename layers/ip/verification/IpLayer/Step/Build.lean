@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Build
+import IpLayer.Lemmas.BuildRoom
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Effect.New
@@ -279,6 +280,10 @@ theorem ip_build_spec
   have post1 := build_add6_post mem hlaws add6 []
     ⟨sa6', by rw [post0.v6_eq, v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
       by rw [post0.v6_len_eq, v6LenEq]; simp, by rw [post0.v6_len_eq, v6LenEq]; simp⟩
+  have room6 := build_add6_room mem hlaws add6
+    ⟨sa6', by rw [post0.v6_eq, v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
+      by rw [post0.v6_len_eq, v6LenEq]; simp⟩
+    (by rw [post0.v6_len_eq, v6LenEq]; simp)
   have post2 := build_group4_post mem group4 []
     (by rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
     (by intro x; rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
@@ -566,7 +571,42 @@ theorem ip_build_spec
         have hgw' : six.gateway = config.gateway6 := by rw [hgw, hcfg4]
         show SixRel six addrs6.val config.gateway6
           (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
-        exact IpLayerSix.sixRel_held6 hlen haddr hasg hgw' hrt }
+        exact IpLayerSix.sixRel_held6 hlen haddr hasg hgw' hrt
+      sixFit := by
+        obtain ⟨hlen, haddr, -, -, -⟩ := IpLayerSix.held6_spec heldSix
+        obtain ⟨s6f, hs6f, hlef, htakef⟩ := haddr6_fin
+        have hlen6 : addrs6.length = ip2.host.v6_len.val := by
+          have l := congrArg List.length htakef
+          simp only [List.length_take] at l
+          have : s6f.val.length = s6f.length := rfl
+          have : addrs6.val.length = addrs6.length := rfl
+          omega
+        have hlimits : ip4.host.address_limits = ip2.host.address_limits :=
+          (build_group6_limits mem group6).trans (build_group4_limits mem group4)
+        have hv6 : ip4.host.v6 = ip2.host.v6 := post3.v6_eq.trans post2.v6_eq
+        refine ⟨?_, ?_, ?_, ?_⟩
+        · show ∀ e ∈ six.addresses.val.take six.len.val, _
+          rw [haddr]
+          intro e he
+          exact hv6_ok e (List.mem_of_mem_take he)
+        · show six.len.val ≤ ip4.host.address_limits.2.val
+          rw [hlimits]
+          have := room6.2
+          omega
+        · intro s6 hs6
+          change mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip4.host.v6 = ok s6 at hs6
+          rw [hv6, hs6f, Result.ok.injEq] at hs6
+          subst hs6
+          show six.len.val ≤ s6f.length
+          omega
+        · intro hne
+          show 1280 ≤ ip4.host.config.mtu.val
+          rw [hcfg4]
+          have hne6 : addrs6.val ≠ [] := by
+            intro e
+            rw [hlen] at hne
+            simp [Slice.length, e] at hne
+          simpa [hne6] using hmtu_lo }
 
 /-- Any configuration accepted by `Ip.build` enforces the per-family path MTU
 expiry minima (`600_000` ms for IPv4, `300_000` ms for IPv6). -/

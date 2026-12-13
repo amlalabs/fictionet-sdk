@@ -425,6 +425,7 @@ structure Wrapped4
   pmtu4 : host_new.pmtu4 = s.host.pmtu4
   ident4_wake : host_new.ident4_wake = s.host.ident4_wake
   six : host_new.six = s.host.six := by rfl
+  address_limits : host_new.address_limits = s.host.address_limits := by rfl
   identification :
     ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4) ∨
       ∃ (lifetime : U64) (issued : Nat),

@@ -16,7 +16,7 @@ namespace IpLayerV6
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
-/-! ## `V6HeldData` and `v6_reassembled_spec` -/
+/-! ## `V6HeldData` -/
 
 /-- All invariants and RFC proof data carried when `v6.reassembled` returns
 `Arrival.Held` — lets `IpLayerTop` discharge `HeldThen` in a few lines. -/

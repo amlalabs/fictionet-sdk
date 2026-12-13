@@ -48,7 +48,7 @@ def ArrivalPre6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
-    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
   (∃ ev0, ArrivalExpired6 mem c e4 e6 g4 g6 eff s s1 q q0 pre zeroOk ev0)
 

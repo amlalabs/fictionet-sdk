@@ -640,7 +640,7 @@ theorem header_spec_v4
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
                             hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.path_mtu_entries,
                             hw4.has_pmtu4, hw4.has_pmtu6, hw4.link_mtu6, hw4.acquiring4,
-                            hw4.pmtu4, hw4.ident4_wake, hw4.six])
+                            hw4.pmtu4, hw4.ident4_wake, hw4.six, hw4.address_limits])
                       (by ip_frame_same)
                       (by
                         ip_frame_rest

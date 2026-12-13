@@ -65,10 +65,13 @@ def ReasmV6Entries (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (∀ z, r.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination)
 
-abbrev ReasmV6Inv (cfg : HostConfig) := ReasmV6Entries (V6ZeroOk cfg)
-
 abbrev ReasmV6Stored (protocol : FictionetSpec.Ip.Ipv6Config) :=
   ReasmV6Entries (V6ZeroStored protocol)
+
+/-- What holds of the IPv6 reassemblies in every state: the stored packet facts, not that the
+first fragment is still addressed to the host (`V6ZeroOk`). The link's reports may take that
+address away while the reassembly waits: `Whole.Reconfigured` keeps the reassemblies. -/
+abbrev ReasmV6Inv (cfg : HostConfig) := ReasmV6Stored (protocolConfig6 cfg)
 
 theorem reasmV6Entries_nil (zeroOk : FictionetSpec.Ip.Host.Zero → Prop) :
     ReasmV6Entries zeroOk [] := by
@@ -124,26 +127,13 @@ theorem reasmV6Inv_filter {cfg : HostConfig}
 theorem reasmV6Inv_stored {cfg : HostConfig}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (h : ReasmV6Inv cfg qr) : ReasmV6Stored (protocolConfig6 cfg) qr :=
-  reasmV6Entries_map (fun _ zero => zero.toV6ZeroStored) h
+  h
 
 /-- Retained packet facts are unconditional. Live admission is preserved
 only when it held for the original table. -/
 abbrev ReasmV6Carried (cfg : HostConfig) (live : Prop)
     (qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)) : Prop :=
   ReasmV6Stored (protocolConfig6 cfg) qr ∧ (live → ReasmV6Inv cfg qr)
-
-theorem reasmV6Carried_iff_entries {cfg : HostConfig} {live : Prop}
-    {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)} :
-    ReasmV6Carried cfg live qr ↔
-      ReasmV6Entries (fun z => V6ZeroStored (protocolConfig6 cfg) z ∧ (live → V6ZeroOk cfg z)) qr := by
-  constructor
-  · rintro ⟨stored, admitted⟩ k r member keyV6
-    obtain ⟨zero, positive, keyed⟩ := stored k r member keyV6
-    exact ⟨fun z present => ⟨zero z present, fun input => (admitted input k r member keyV6).1 z present⟩,
-      positive, keyed⟩
-  · intro entries
-    refine ⟨reasmV6Entries_map (fun _ zero => zero.1) entries, fun input => ?_⟩
-    exact reasmV6Entries_map (fun _ zero => zero.2 input) entries
 
 theorem reasmV6Carried_input {cfg : HostConfig}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
@@ -161,7 +151,7 @@ theorem reasmV6Carried_append_v6 {cfg : HostConfig} {live : Prop}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (entries : ReasmV6Carried cfg live qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
     (stored : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 cfg) z)
-    (admitted : live → ∀ z, r.zero = some z → V6ZeroOk cfg z)
+    (admitted : live → ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 cfg) z)
     (positive : ∀ f ∈ r.fragments, f.start < f.finish)
     (keyed : ∀ z, r.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination) :
@@ -176,7 +166,7 @@ theorem reasmV6Inv_stored_for_host {c : Config} {e4 : List Cidr4} {e6 : List Cid
     (saved : ReasmV6Inv (hostOf c e4 e6 g4 g6) qr)
     (c' : Config) (e4' : List Cidr4) (e6' : List Cidr6) (g4' : List U32) (g6' : List U128) :
     ReasmV6Stored (protocolConfig6 (hostOf c' e4' e6' g4' g6')) qr :=
-  reasmV6Entries_map (fun _ zero => zero.stored_for_host c' e4' e6' g4' g6') saved
+  saved
 
 theorem reasmV6Stored_filter {protocol : FictionetSpec.Ip.Ipv6Config}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}

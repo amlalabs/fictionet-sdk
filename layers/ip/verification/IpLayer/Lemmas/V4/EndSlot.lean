@@ -200,12 +200,8 @@ theorem end_slot4_spec
     have hinv_m := hto.inv
     have hlim1 := hto.limit
     have hnow1 := hto.now_kept
-    have hww1 := hto.want_wake
-    have hcnt_h1 := hto.icmp_count
-    have hlen_h1 := hto.icmp_len
-    have hsz_owe := hto.owe_size
     have hinv1 := hmk_inv h1 { q with owed := q.owed ++ owe } hinv_m rfl
-    refine ⟨h1, r1, owe, {
+    refine ⟨h1, r1, owe, { hto with
       run := ?_,
       step := hstep,
       inv := hinv1,
@@ -214,11 +210,6 @@ theorem end_slot4_spec
       holding := hhold1,
       now_eq := ?_,
       limit_last := ?_,
-      want_wake := hww1,
-      ident4_wake := hto.ident4_wake, six := hto.six,
-      icmp_count := hcnt_h1,
-      icmp_len := hlen_h1,
-      owe_size := hsz_owe,
       slots_free := hslices }⟩
     · have hto_ok' : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_ok
       have hv4' : sl.key.version = .V4 := hv4

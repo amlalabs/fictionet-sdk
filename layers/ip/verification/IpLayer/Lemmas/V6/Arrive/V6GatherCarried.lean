@@ -319,7 +319,7 @@ theorem v6_gather_carried_spec
         rcases hqb with hbase | rfl
         · exact (hinv6.1 k q_base hbase hk_v6).1 z hz
         · cases hz
-      have hqbase_live : live → ∀ z, q_base.zero = some z → V6ZeroOk (hostOf c e4 e6 g4 g6) z := by
+      have hqbase_live : live → ∀ z, q_base.zero = some z → V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)) z := by
         intro input z hz
         rcases hqb with hbase | rfl
         · exact (hinv6.2 input k q_base hbase hk_v6).1 z hz
@@ -826,7 +826,8 @@ theorem v6_gather_carried_spec
                 obtain ⟨a', s', hgf⟩ :=
                   v6_gather_finish_spec mem c e4 e6 g4 g6 s q hinv live hinv6 eff t heff_val heff_ge heff_lt key rfl k hk_v6 r_new
                     (fun z stored => (hzok5_current z stored).toV6ZeroStored)
-                    (fun _ => hzok5_current) (fun z stored => (hzok5_current z stored).headerAddr)
+                    (fun _ z stored => (hzok5_current z stored).toV6ZeroStored)
+                    (fun z stored => (hzok5_current z stored).headerAddr)
                     hpos_new zeroKeyDestination5
                     atIdx r5 (by rw [hcnt5]; exact hat_lt0) (hcnt5.trans hcnt0) (hdm5.trans hdm0) (hhold5.trans hhold0) q1 kr
                     (by simp only [q1, hrnext_eq, qrRest]) hrinv5
