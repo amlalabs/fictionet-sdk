@@ -59,7 +59,7 @@ theorem owe_with_ts_cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow}
   unfold Tcp.owe_with_ts Tcp.queue_owed
   cases reply <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true] <;>
     (try rfl) <;>
-    (cases mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed with
+    (cases mem.coreconvertAsMutSelf_OwedSliceOwedInst.as_mut s.owed using Aeneas.Std.Result.casesOn with
      | ok p => (obtain ⟨places, back⟩ := p; simp only [bind_ok, uncurry_apply_pair]; split <;>
           (try rfl) <;> (simp only [bind_assoc]; rfl))
      | fail _ => rfl
@@ -82,7 +82,7 @@ theorem take_general_looked_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn R
   simp only [find_for_closed hRows s n hcl, find_for_closed hRows _ n hcl',
     cookie_overflow_closed hRows s n hcl, cookie_overflow_closed hRows _ n hcl', bind_ok,
     uncurry_apply_pair]
-  cases fictionet_proto_tcp.segment.decode_received net bytes with
+  cases fictionet_proto_tcp.segment.decode_received net bytes using Aeneas.Std.Result.casesOn with
   | fail _ => rfl
   | div => rfl
   | ok r =>
@@ -90,12 +90,12 @@ theorem take_general_looked_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn R
     | Err _ => rfl
     | Ok decoded =>
       simp only [bind_ok]
-      cases arrive.seg_of decoded (Slice.len bytes) with
+      cases arrive.seg_of decoded (Slice.len bytes) using Aeneas.Std.Result.casesOn with
       | fail _ => rfl
       | div => rfl
       | ok sg =>
         simp only [bind_ok]
-        cases syn_ignored sg.flags syns net with
+        cases syn_ignored sg.flags syns net using Aeneas.Std.Result.casesOn with
         | fail _ => rfl
         | div => rfl
         | ok b =>
@@ -103,24 +103,24 @@ theorem take_general_looked_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn R
           cases b
           · simp only [Bool.false_eq_true, ↓reduceIte]
             cases hst : sg.stamps <;> simp only [bind_ok, uncurry_apply_pair] <;>
-              (cases mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed with
+              (cases mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed using Aeneas.Std.Result.casesOn with
                | fail _ => rfl
                | div => rfl
                | ok places =>
                  simp only [bind_ok]
                  split
                  · rfl
-                 · cases ends_of net decoded.fields.source_port decoded.fields.destination_port with
+                 · cases ends_of net decoded.fields.source_port decoded.fields.destination_port using Aeneas.Std.Result.casesOn with
                    | fail _ => rfl
                    | div => rfl
                    | ok ends =>
                      simp only [bind_ok]
-                     cases arrive.reset_for _ with
+                     cases arrive.reset_for _ using Aeneas.Std.Result.casesOn with
                      | fail _ => rfl
                      | div => rfl
                      | ok rr =>
                        simp only [bind_ok, owe_with_ts_cookie_ack_mtu]
-                       cases Tcp.owe_with_ts mem s ends rr 0#u8 none _ 0#u32 _ <;> rfl)
+                       cases Tcp.owe_with_ts mem s ends rr 0#u8 none _ 0#u32 _ using Aeneas.Std.Result.casesOn <;> rfl)
           · rfl
 
 theorem take_general_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn Rw Ow}
@@ -136,10 +136,10 @@ theorem take_general_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpLayerStepClock.stepped; split <;> rfl
   have hcl' : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n
       (TcpLayerStepClock.stepped s now).rows := rows ▸ hcl
-  have stepped : TcpLayerStepClock.stepped { s with cookie_ack_mtu := m } now =
-      { TcpLayerStepClock.stepped s now with cookie_ack_mtu := m } := by
+  have stepped : TcpLayerStepClock.stepped ({ s with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow) now =
+      ({ TcpLayerStepClock.stepped s now with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow) := by
     unfold TcpLayerStepClock.stepped; split <;> rfl
-  have eff : TcpLayerStepClock.effNow { s with cookie_ack_mtu := m } now =
+  have eff : TcpLayerStepClock.effNow ({ s with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow) now =
       TcpLayerStepClock.effNow s now := rfl
   unfold Tcp.take_general Tcp.take_general_with_mtu
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_eq, bind_ok, bind_ok, bind_ok,
