@@ -961,6 +961,19 @@ theorem sizeRefusalOk_congr {lcfg : LocalConfig} {cs : Nat → List (Inc Message
     | refused _ => exact Iff.rfl
   | _ => exact Iff.rfl
 
+/-- An event whose one host event is not a connection's is no size refusal. -/
+theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv Message}
+    (h : toHostLog [e] = [he]) (hnc : ∀ nm x, he ≠ .conn nm x) : e.sizeQuiet = true := by
+  cases e with
+  | pathLimited _ _ _ _ _ _ lost =>
+    exfalso
+    cases lost <;> simp [toHostLog] at h <;> exact hnc _ _ h.symm
+  | unsentSeg _ _ _ _ _ =>
+    exfalso
+    simp [toHostLog] at h
+    exact hnc _ _ h.symm
+  | _ => rfl
+
 /-- An event with no host event is no size refusal. -/
 theorem CallsEv.sizeQuiet_of_hostless {e : CallsEv Message} (h : toHostLog [e] = []) :
     e.sizeQuiet = true := by

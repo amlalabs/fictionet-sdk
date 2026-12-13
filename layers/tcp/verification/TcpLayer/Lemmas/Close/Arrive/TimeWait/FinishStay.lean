@@ -731,7 +731,8 @@ theorem finish_tw_stay
   have quietEs : ∀ x ∈ es, x.sizeQuiet = true := by
     intro ev member
     simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
-    rcases member with rfl | rfl <;> rfl
+    subst member
+    rfl
   have hPath' : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
     pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs
   -- `Kept`
