@@ -655,7 +655,12 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
     emitCallsEvs_projections nm pair t tx more aux haux hxt
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · refine ⟨⟨cs', hR'⟩, howed, hprs, hnd, ?_,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (by
+        intro event memEv
+        unfold emitCallsEvs at memEv
+        obtain ⟨_, _, rfl⟩ := List.mem_map.mp memEv
+        rfl)⟩
     apply unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1
     intro event memEv t0 fb eq
     rw [eq] at memEv

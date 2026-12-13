@@ -121,14 +121,14 @@ theorem allowed_droppedReply_snoc {l : List (CallsEv Message)} {st : OwedState}
     (hle : (form Message cfgOf secret tolPpm cfg cookies).latest l ≤ 18446744073709551614) :
     (form Message cfgOf secret tolPpm cfg cookies).Allowed (l ++ [.droppedReply 18446744073709551614]) ∧
       owedState (l ++ [.droppedReply 18446744073709551614]) = some { st with replies := rest } := by
-  obtain ⟨hhost, -, ⟨prs, hprs⟩, hnd, hicmp, hch⟩ := h
+  obtain ⟨hhost, -, ⟨prs, hprs⟩, hnd, hicmp, hch, hpath⟩ := h
   have hlog : toHostLog (l ++ [CallsEv.droppedReply (Message := Message) 18446744073709551614]) =
       toHostLog l := by
     rw [toHostLog_append]; simp [toHostLog]
   have howed : owedState (l ++ [.droppedReply 18446744073709551614]) = some { st with replies := rest } := by
     rw [owedState_append, hst]
     simp [owedFrom, owedStep, hq]
-  refine ⟨⟨?_, ⟨_, howed⟩, ⟨prs, ?_⟩, ?_, ?_, ?_⟩, howed⟩
+  refine ⟨⟨?_, ⟨_, howed⟩, ⟨prs, ?_⟩, ?_, ?_, ?_, ?_⟩, howed⟩
   · rw [hlog]; exact hhost
   · rw [pendingReports_append, hprs]; rfl
   · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
@@ -139,6 +139,7 @@ theorem allowed_droppedReply_snoc {l : List (CallsEv Message)} {st : OwedState}
   · unfold HostChallengeThrottleOk at hch ⊢
     rw [hlog]
     exact hch
+  · exact pathLimitOk_append hpath (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
 
 /-- Below the clock's ceiling no log that drops a reply is `Allowed`. -/
 theorem witness_droppedReply_below_ceiling_rejected {t : Nat} (ht : t < 18446744073709551614)

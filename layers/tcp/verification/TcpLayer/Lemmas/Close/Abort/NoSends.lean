@@ -386,10 +386,11 @@ theorem call_abort_no_sends
     simpa [es, List.append_assoc] using h2
   have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
       (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
-    obtain ⟨⟨-, -, -, -, hicmp_k, -⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
+    obtain ⟨⟨-, -, -, -, hicmp_k, -, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR2⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, x2, e1, e2, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]
@@ -865,6 +866,7 @@ theorem call_abort_no_sends
         (fun e he => by rw [List.mem_singleton] at he; subst he; rfl),
         List.cons_ne_nil _ _, hend2⟩)
         (by simp [es])
+        (by simp [es, CallsEv.sizeQuiet])
 
 end main
 

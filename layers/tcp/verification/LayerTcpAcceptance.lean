@@ -4512,6 +4512,9 @@ private theorem toHostLog_above_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
     | keepAliveAbortOwe _ _ _ _ _ =>
       simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
         TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above] using ih h.2
+    | pathLimited _ _ _ _ _ _ lost =>
+      cases lost <;> simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
+        TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above] using ih h.2
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.above,
         TcpProtoSpec.HostForm.Tagged.above, TcpProtoSpec.Ev.above,
@@ -4543,6 +4546,8 @@ private theorem toHostLog_below_nil {Msg : Type} (l : List (TcpProtoSpec.HostCal
     | release t n startsClose =>
       cases startsClose <;> simpa [TcpProtoSpec.HostCalls.toHostLog, TcpProtoSpec.HostForm.HostEv.below,
         TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] using ih h.2
+    | pathLimited =>
+      simp [TcpProtoSpec.HostCalls.CallsEv.below] at h
     | _ =>
       simp only [TcpProtoSpec.HostCalls.toHostLog]
       exact ih h.2
@@ -4575,6 +4580,8 @@ private theorem toHostLog_down_nil {Msg : Type} (l : List (TcpProtoSpec.HostCall
       simp only [TcpProtoSpec.HostCalls.toHostLog, List.flatMap_cons, hhe, List.nil_append] at hd
       exact ih h.2 hzs d hd
     | unsentSeg _ _ _ _ _ =>
+      simp [TcpProtoSpec.HostCalls.CallsEv.down] at h
+    | pathLimited =>
       simp [TcpProtoSpec.HostCalls.CallsEv.down] at h
     | negativeAdvice nm pair t =>
       intro d hd src dst b ec df m hseg
@@ -4677,7 +4684,8 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     simp only [List.nil_append] at hat2 hnone2 hRel2
     have hrec0 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).Recoverable [] 0 :=
       TcpProtoSpec.HostCalls.recoverable_of_hostFinished TcpProtoSpec.HostForm.form_finished_nil rfl rfl List.Pairwise.nil
-        (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h) 0
+        (fun _ _ _ h => by cases h) (fun _ _ _ _ _ _ _ h => by cases h)
+        (fun _ _ h => by cases h) 0
     have hclk0 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).clock [] 0#u64 = 0 := rfl
     have hrec1 : (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage topCfgOf () 0 topEndpointCfg).Recoverable es1 0 := by
       rw [hclk0] at hon1

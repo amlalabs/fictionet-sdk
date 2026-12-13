@@ -170,7 +170,7 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       exact ⟨⟨cs, hreads,
         (fun nm hm => by rw [hnames] at hm; cases hm),
         (fun nm hm => by rw [hnames] at hm; cases hm)⟩, hoq, hprs, hnd,
-        unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc⟩
+        unmatchedIcmp_of_noConn hnc, hostThrottle_of_noConn hnc, pathLimit_of_noConn hnc⟩
   | cons head rest =>
     have h0_raw := hqm.entry 0 (by simp)
     obtain ⟨a, r, bs, hhead_eq, -, -, -, -⟩ := h0_raw

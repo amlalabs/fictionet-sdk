@@ -710,10 +710,11 @@ theorem call_abort_records
       -- `Kept`
       have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
           (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
-        obtain ⟨⟨-, -, -, -, hicmp_k, -⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
+        obtain ⟨⟨-, -, -, -, hicmp_k, -, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
         refine ⟨⟨⟨cs', hR3⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp_k (by simp [es]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
         · rw [List.flatMap_append, hbe, tookBelow_append]; simp [tookBelow, es, CallsEv.below]; rfl
         · rw [List.flatMap_append, hab_k, tookAbove_append]
           simp [tookAbove, es, CallsEv.above, tcpReading, hnm_eq]; rfl

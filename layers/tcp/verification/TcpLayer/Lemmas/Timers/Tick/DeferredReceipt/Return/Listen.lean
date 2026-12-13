@@ -582,6 +582,7 @@ theorem deferred_return_listen_branch
       hRel.clock_inv hR hRows framed.1.clock_inv framed.1.host_queue postReads postRows
       (fun e member => List.mem_append_left _ member) hlat.le ?_ ?_ ?_
       framed.1.kept.allowed.2.2.2.2.1
+      framed.1.kept.allowed.2.2.2.2.2.2
     · rw [← framed.1.clock_inv.clock_eq]; exact clockBound
     · intro j actual current active
       rcases (slot_cases hup0 hslot j actual).mp active.1 with ⟨rfl, rfl⟩ | ⟨other, _⟩

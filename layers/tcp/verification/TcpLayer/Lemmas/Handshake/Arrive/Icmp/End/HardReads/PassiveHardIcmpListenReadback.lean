@@ -860,7 +860,9 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       slotInv, recordClosed, finalLive, notClosed⟩
     (fun n c old named present clean listen consistent time =>
       closed_record_of_post_icmp_readback old postReads named present clean listen consistent time)
-    noUnmatched (passive_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie reported
+    noUnmatched (pathLimitOk_append rel.kept.allowed.2.2.2.2.2.2
+      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
+    (passive_hard_icmp_kept rel.kept nm s.clock.val inc.pair ie reported
       (passiveHardIcmpAbandon row) lower)
   obtain ⟨postRel, readback, postRows, postNotBefore, postDue, otherRecords⟩ := rel'
   have namesBefore : ∀ n, n ∈ names (toHostLog (l ++ logs)) → n ∈ names (toHostLog l) := by
@@ -915,6 +917,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recoverable
     rel.clock_inv reads rows postRel.clock_inv postRel.host_queue readback postRows
     (fun e member => List.mem_append_left _ member) (by rw [← rel.clock_inv.clock_eq]) ?_ ?_ ?_ noUnmatched
+    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable recoverable)
+      (fun x hx => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp hx; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
   · rw [← postRel.clock_inv.clock_eq, update.clock]
   · intro j actual current present
     rcases (TcpLayerTopTimersTickFrame.slot_cases update active.1 j actual).mp present.1 with

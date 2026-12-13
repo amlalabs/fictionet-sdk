@@ -371,10 +371,11 @@ theorem close_sync_transition
     simpa [es] using this
   have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
       (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
-    obtain ⟨⟨_, _, _, _, hicmp, _⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
+    obtain ⟨⟨_, _, _, _, hicmp, _, hpathOk⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR1⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
       unmatchedIcmpOk_append hicmp (by simp [es]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hpathOk (by simp [es, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]
       simp [tookBelow, es, tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below, x1, e1, TcpProtoSpec.Ev.below]
     · rw [List.flatMap_append, hab_k, tookAbove_append]

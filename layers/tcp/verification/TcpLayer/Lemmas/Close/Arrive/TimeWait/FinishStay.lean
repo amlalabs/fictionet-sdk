@@ -728,11 +728,18 @@ theorem finish_tw_stay
     cases impossible
   have hThrottle' : HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
+  have quietEs : ∀ x ∈ es, x.sizeQuiet = true := by
+    intro ev member
+    simp only [es, List.mem_cons, List.mem_nil_iff, or_false] at member
+    subst member
+    rfl
+  have hPath' : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) :=
+    pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs
   -- `Kept`
   have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
-        ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle'⟩, ?_, ?_, ?_, ?_⟩
+        ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle', hPath'⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hb_eq]
       have hbl := below_transport_exact h proto dg haddr hnet hbytes
@@ -791,6 +798,7 @@ theorem finish_tw_stay
     have haf_inc' := ack_and_fin_snoc_tw_stay (es := es)
       (hack_l nmId hrmi.in_names inc hinc_mem) (hlive_l i row inc hact) hrs hdone hxt
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ hIcmp'
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) quietEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

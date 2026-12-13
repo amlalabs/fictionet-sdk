@@ -879,7 +879,11 @@ theorem arrive_reset_step_with
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs2, hR2⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd2, unmatched,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
+        intro x hx
+        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl <;> rfl)⟩
   have hkept' : Kept r tcpReading (l ++ [ev1, ev2]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall_exact
   -- 10. `At` & `OnTime`:
@@ -897,6 +901,10 @@ theorem arrive_reset_step_with
     have hsub : ∀ z ∈ l, z ∈ l ++ [ev1, ev2] := fun _ hz => List.mem_append_left _ hz
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR2 hRows'
       hsub hle_l (by rw [hlat2]) ?_ ?_ unmatched
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by
+        intro x hx
+        simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at hx
+        rcases hx with rfl | rfl <;> rfl))
     · intro i r0 inc0 hact_i
       have hne_i := (hact_to_old i r0 inc0 hact_i).1
       left

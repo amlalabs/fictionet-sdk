@@ -106,6 +106,7 @@ theorem onTime_path_reduction
     recoverable old.clock_inv reads rows post.clock_inv post.host_queue nextReads nextRows
     (fun event member => List.mem_append_left _ member) ?_ ?_ ?_ ?_
     post.kept.allowed.2.2.2.2.1
+    post.kept.allowed.2.2.2.2.2.2
   · rw [← old.clock_inv.clock_eq]
     exact oldClock
   · rw [← post.clock_inv.clock_eq]

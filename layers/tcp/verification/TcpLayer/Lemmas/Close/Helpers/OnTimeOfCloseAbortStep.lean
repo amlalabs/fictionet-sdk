@@ -77,7 +77,8 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
       (∃ ext, inc'.proto = inc.proto ++ ext ∧
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
-    (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err) :
+    (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
+    (quiet : ∀ e ∈ es, e.sizeQuiet = true := by size_quiet) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   set nmId := slotRecordId nmRow r
@@ -110,6 +111,7 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     · rwa [hcs'_ne n hnn] at hc'
   refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' ht' ?_ ?_ ?_
     (unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec) noUnmatched)
+    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) quiet)
   · intro n hn c hc'
     by_cases hself : n = nmId ∧ c = inc'
     · obtain ⟨rfl, rfl⟩ := hself; exact hself_ack_fin.1

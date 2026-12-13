@@ -235,6 +235,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     ∃ pre inc, cs nm = pre ++ [inc] ∧ cs' nm = pre ++ [extendLast inc (.entry release)]
   have hframed :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
+      (quiet := fun e he => by rw [List.mem_singleton] at he; rw [he]; rfl)
       (s := s) (s' := raiseFlags row1 { s with rows := back (some row1) })
       (l := l) (h := h) (at_ := at_) (row := row) (row' := row1)
       (es := [e0]) (xs := [tag]) (cs := cs) (recordsFit := recordStep)

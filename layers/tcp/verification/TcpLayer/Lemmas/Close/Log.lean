@@ -226,7 +226,8 @@ theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
       rw [List.mem_singleton] at hx
       subst x
       exact he.2.2.2)
-  · simpa only [HostChallengeThrottleOk, hh] using ht
+  · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
+      by simpa using (pathLimitOk_insert_hostless (l := l) (m := []) he.1).mpr (by simpa using ht.2)⟩
 
 /-- `Finished` of `l ++ m` gives `Finished` of `l ++ [e] ++ m` for a neutral
 `e` at `t` between them. -/
@@ -256,7 +257,8 @@ theorem finished_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
   · exact nonDecreasing_insert hnd het
       (fun x hx tx htx => Nat.le_trans (time_le_latest rb key l x hx tx htx) hlt) hm
   · exact (unmatched_neutral rb key he).mpr hi
-  · simpa only [HostChallengeThrottleOk, hh] using ht
+  · exact ⟨by simpa only [HostChallengeThrottleOk, hh] using ht.1,
+      (pathLimitOk_insert_hostless he.1).mpr ht.2⟩
 
 /-- `Finished` of `l ++ [e] ++ m` gives `Finished` of `l ++ m` for a neutral
 `e` that is no deferral. -/
@@ -287,7 +289,8 @@ theorem finished_drop_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg}
   · rw [← pendingReports_neutral he]; exact hp
   · exact List.Pairwise.sublist ((List.sublist_append_left l [e]).append (List.Sublist.refl m)) hnd'
   · exact (unmatched_neutral rb key he).mp hi
-  · simpa only [HostChallengeThrottleOk, ← hh] using ht
+  · exact ⟨by simpa only [HostChallengeThrottleOk, ← hh] using ht.1,
+      (pathLimitOk_insert_hostless he.1).mp ht.2⟩
 
 /-- A log recoverable from `t` after a neutral event that is no deferral was
 recoverable from any time up to `t` before it. -/

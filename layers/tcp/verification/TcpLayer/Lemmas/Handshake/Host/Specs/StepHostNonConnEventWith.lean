@@ -555,6 +555,94 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         exact hostReads_drop (toHostLog post) cs' reads)
         j nm tag rx more index' entry withheld
       cases limit
+  have pathInsert (post : List (CallsEv Msg))
+      (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
+      PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          ((l ++ [.host he]) ++ post) (tcpCookieTags cookieKey) ↔
+        PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+          (l ++ post) (tcpCookieTags cookieKey) := by
+    have tk : ∀ (a r : List (CallsEv Msg)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
+      intro a r j
+      rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
+    have lowers : ∀ (cs' : Nat → List (Inc Msg)) (k : Nat) nm pair limit,
+        lowersPath (tcpLocalConfigOf config.receive_bytes key) cs'
+            (toHostLog l ++ [he] ++ toHostLog (post.take k)) nm pair limit =
+          lowersPath (tcpLocalConfigOf config.receive_bytes key) cs'
+            (toHostLog l ++ toHostLog (post.take k)) nm pair limit := by
+      intro cs' k nm pair limit
+      unfold lowersPath
+      rw [subLog_insert_non_conn nm _ _ he hnc]
+    have postTake : ∀ k, ∀ b ∈ toHostLog (post.take k), ∀ tb, b.time = some tb → t ≤ tb := by
+      intro k b hb tb htb
+      apply postTime b _ tb htb
+      rw [← List.take_append_drop k post, toHostLog_append]
+      exact List.mem_append_left _ hb
+    have hostIns : ∀ k, toHostLog (((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k)) =
+        toHostLog l ++ [he] ++ toHostLog (post.take k) := by
+      intro k
+      have h1 : ((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k) =
+          (l ++ [.host he]) ++ post.take k := by
+        have := tk (l ++ [CallsEv.host he]) post k
+        simpa using this
+      rw [h1]; simp only [toHostLog_append, hthl]
+    have hostPlain : ∀ k, toHostLog ((l ++ post).take (l.length + k)) =
+        toHostLog l ++ toHostLog (post.take k) := by
+      intro k
+      rw [tk, toHostLog_append]
+    constructor
+    · intro h i x hi cs' reads
+      by_cases hlt : i < l.length
+      · have hi' : ((l ++ [.host he]) ++ post)[i]? = some x := by
+          rw [List.append_assoc, List.getElem?_append_left hlt]
+          rwa [List.getElem?_append_left hlt] at hi
+        have ht1 : ((l ++ [CallsEv.host he]) ++ post).take i = l.take i := by
+          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)]
+        have ht2 : (l ++ post).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
+        rw [ht2] at reads ⊢
+        have := h i x hi' cs' (by rwa [ht1])
+        rwa [ht1] at this
+      · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hlt)
+        have hi' : ((l ++ [.host he]) ++ post)[l.length + 1 + k]? = some x := by
+          rw [List.append_assoc, List.getElem?_append_right (by omega),
+            List.getElem?_append_right (by simp; omega)]
+          rw [List.getElem?_append_right (by omega)] at hi
+          simpa [show l.length + 1 + k - l.length - 1 = k by omega,
+            show l.length + k - l.length = k by omega] using hi
+        rw [hostPlain] at reads ⊢
+        have reads' := hostReads_insert (toHostLog (post.take k)) cs' reads (postTake k)
+        have := h (l.length + 1 + k) x hi' cs' (by rw [hostIns]; exact reads')
+        rw [hostIns] at this
+        exact (sizeRefusalOk_congr (lowers cs' k)).mp this
+    · intro h i x hi cs' reads
+      by_cases hlt : i < l.length
+      · have hi' : (l ++ post)[i]? = some x := by
+          rw [List.getElem?_append_left hlt]
+          rwa [List.append_assoc, List.getElem?_append_left hlt] at hi
+        have ht1 : ((l ++ [CallsEv.host he]) ++ post).take i = l.take i := by
+          rw [List.append_assoc, List.take_append_of_le_length (Nat.le_of_lt hlt)]
+        have ht2 : (l ++ post).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
+        rw [ht1] at reads ⊢
+        have := h i x hi' cs' (by rwa [ht2])
+        rwa [ht2] at this
+      · by_cases heq : i = l.length
+        · subst heq
+          have : x = .host he := by
+            rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _)] at hi
+            simpa using hi.symm
+          subst this
+          trivial
+        · obtain ⟨k, rfl⟩ : ∃ k, i = l.length + 1 + k := ⟨i - l.length - 1, by omega⟩
+          have hi' : (l ++ post)[l.length + k]? = some x := by
+            rw [List.getElem?_append_right (by omega)]
+            rw [List.append_assoc, List.getElem?_append_right (by omega),
+              List.getElem?_append_right (by simp; omega)] at hi
+            simpa [show l.length + 1 + k - l.length - 1 = k by omega,
+              show l.length + k - l.length = k by omega] using hi
+          rw [hostIns] at reads ⊢
+          have reads' := hostReads_drop (toHostLog (post.take k)) cs' reads
+          have := h (l.length + k) x hi' cs' (by rw [hostPlain]; exact reads')
+          rw [hostPlain] at this
+          exact (sizeRefusalOk_congr (lowers cs' k)).mpr this
   have hrec_back : r.Recoverable (l ++ [.host he]) (r.latest (l ++ [.host he])) → r.Recoverable l (r.latest l) := by
     rintro ⟨tail, hown, hfrom, ⟨cs_t, hreads_t, hack_t, hfin_t⟩, hf2, hf3, hf4⟩
     rw [toHostLog_append, hthl] at hreads_t hack_t hfin_t
@@ -611,20 +699,24 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, HostCalls.reportsStep] at hf3
         exact hf3
-    · obtain ⟨times, unmatched, throttle⟩ := hf4
-      refine ⟨?_, (icmpInsert tail postTime).mp unmatched, (throttleInsert tail postTime).mp throttle⟩
+    · obtain ⟨times, unmatched, throttle, path⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mp unmatched, (throttleInsert tail postTime).mp throttle,
+        (pathInsert tail postTime).mp path⟩
       unfold NonDecreasing at times ⊢
       rw [List.pairwise_append] at times
       rw [List.pairwise_append]
       exact ⟨hRel.clock_inv.non_decreasing, times.2.1,
         fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
   have hAllow' : r.Allowed (l ++ [.host he]) := by
-    obtain ⟨_, hq_some, hpr_some, _, unmatched, throttle⟩ := hRel.kept.allowed
-    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_⟩
+    obtain ⟨_, hq_some, hpr_some, _, unmatched, throttle, path⟩ := hRel.kept.allowed
+    refine ⟨⟨cs, hreads'⟩, ?_, ?_, hnd', icmpAppend unmatched, ?_, ?_⟩
     · rw [howed_eq]; exact hq_some
     · rw [hrep_eq]; exact hpr_some
     · have safe := (throttleInsert [] (by simp [toHostLog])).mpr
           (by simpa only [List.append_nil] using throttle)
+      simpa only [List.append_nil] using safe
+    · have safe := (pathInsert [] (by simp [toHostLog])).mpr
+          (by simpa only [List.append_nil] using path)
       simpa only [List.append_nil] using safe
   have hKept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
@@ -847,8 +939,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [Option.bind_some] at hf3 ⊢
         simp only [List.singleton_append, pendingReportsFrom, HostCalls.reportsStep, Option.bind_some]
         exact hf3
-    · obtain ⟨times, unmatched, throttle⟩ := hf4
-      refine ⟨?_, (icmpInsert tail postTime).mpr unmatched, (throttleInsert tail postTime).mpr throttle⟩
+    · obtain ⟨times, unmatched, throttle, path⟩ := hf4
+      refine ⟨?_, (icmpInsert tail postTime).mpr unmatched, (throttleInsert tail postTime).mpr throttle,
+        (pathInsert tail postTime).mpr path⟩
       unfold NonDecreasing at times ⊢
       rw [List.pairwise_append] at times
       rw [List.pairwise_append]
