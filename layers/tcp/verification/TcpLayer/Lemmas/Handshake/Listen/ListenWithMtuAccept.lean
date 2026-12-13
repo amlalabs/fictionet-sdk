@@ -84,7 +84,8 @@ theorem listen_with_mtu_syn_spec {B E : Type}
     TcpLayerHas.has_eq _ _
   rw [TcpEffect.listen_with_mtu_eq]
   simp only [hhas, bind_ok, noRst, noAck, noFin, bne_self_eq_false, Bool.false_eq_true,
-    ↓reduceIte, syn, Bool.not_false, Bool.and_self, decide_true, Bool.and_true]
+    ↓reduceIte, syn]
+  rw [if_pos (by decide)]
   congr 1
   funext accepted
   cases h : accepted.settings.offer_timestamps <;>

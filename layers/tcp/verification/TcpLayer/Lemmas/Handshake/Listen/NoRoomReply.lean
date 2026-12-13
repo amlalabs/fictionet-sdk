@@ -29,7 +29,7 @@ theorem stamps_isSome_of_rep {decoded : fictionet_proto_tcp.segment.Decoded} {se
     !(seg.options.filterMap fun | .timestamps v e => some (v, e) | _ => none).isEmpty
   have same : (seg.options.filterMap TcpSegmentRfc.tsOf) =
       (seg.options.filterMap fun | .timestamps v e => some (v, e) | _ => none) := by
-    congr 1; funext o; cases o <;> rfl
+    congr 1
   rw [same]
   cases (seg.options.filterMap fun | .timestamps v e => some (v, e) | _ => none) <;> rfl
 
