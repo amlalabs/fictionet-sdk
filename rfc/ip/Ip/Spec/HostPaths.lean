@@ -246,6 +246,12 @@ most 1280 octets (RFC 8201 1). -/
 def HostPaths.sendLimit (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Nat :=
   if discovers cfg k.ipv6 then st.estimate cfg k else if k.ipv6 then 1280 else cfg.mtu4
 
+/-- A lower packet-size refusal advertises a transport payload limit after
+removing the IP header selected for the refused datagram, including its
+options or extension headers (RFC 1122 §3.3.3, RFC 8201 §5.4). -/
+def RefusedPayloadLimit (packetLimit headerSize transportLimit : Nat) : Prop :=
+  transportLimit = packetLimit - headerSize
+
 /-! ## The first hop (RFC 1122 3.3.1.1-3.3.1.5; RFC 4861 5.2) -/
 
 /- RFC text (verbatim):

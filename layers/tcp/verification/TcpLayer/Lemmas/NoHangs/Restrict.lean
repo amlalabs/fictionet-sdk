@@ -90,10 +90,10 @@ theorem MeetsRfc.restrict {P : S → Prop}
     have keeps := kp.header ⟨l, h, rel⟩ p e
     refine ⟨o, prepared, e, ⟨related, keeps⟩, stable, fun hd ho => ?_, later, fun f hf now => ?_⟩
     · obtain ⟨b1, b2, wraps, unsends⟩ := ready hd ho
-      refine ⟨b1, b2, fun now out le sz => ?_, fun f => ?_⟩
+      refine ⟨b1, b2, fun now out le sz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', es, ew, len, drop, szd, rel', at_, on⟩ := wraps now out le sz
         exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap ⟨l, h, related⟩ keeps ew⟩, at_, on⟩
-      · obtain ⟨g, forwarded, unsent⟩ := unsends f
+      · obtain ⟨g, forwarded, unsent⟩ := unsends f selected
         refine ⟨g, forwarded, fun now => ?_⟩
         obtain ⟨es, rel', at_, on⟩ := unsent now
         exact ⟨es, ⟨rel', keeps⟩, at_, on⟩

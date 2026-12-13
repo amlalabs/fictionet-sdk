@@ -159,7 +159,7 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Inv s' (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-      ∀ f : N, ∃ g, m.LayerInst.forward_refusal prepared f = ok g ∧ ∀ (now : U64), okT now →
+      ∀ (f : N) (selected : Bool), ∃ g, headerRefusal m.LayerInst prepared hd.len selected f = ok g ∧ ∀ (now : U64), okT now →
         Inv prepared (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f,
           .up (.never g)])) ∧
     ∀ f, o = .Never f → ∀ (now : U64), okT now →
@@ -244,10 +244,10 @@ theorem MeetsRfc.lawful {al : Bool} {ev : Option (Bl → Prop)}
     obtain ⟨o, prepared, e, relPrepared, stable, k, -, kn⟩ := hm.header rq rel
     refine ⟨o, prepared, e, ⟨l, relPrepared⟩, stable, fun hd ho => ?_, fun f ho now _ => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨bd, bl, fun now _ out hl hsz => ?_, fun f => ?_⟩
+      refine ⟨bd, bl, fun now _ out hl hsz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', es, ew, l', d', sd', r', -⟩ := k now out hl hsz
         exact ⟨s', out', ew, l', d', sd', _, r'⟩
-      · obtain ⟨g, eg, kg⟩ := ku f
+      · obtain ⟨g, eg, kg⟩ := ku f selected
         refine ⟨g, eg, fun now _ => ?_⟩
         obtain ⟨es, r', -⟩ := kg now
         exact ⟨_, r'⟩
@@ -844,7 +844,8 @@ abbrev ChainHeader (tells : layer.Told L Lesson) (learns : layer.Learns U Lesson
         szD hd.requested (pad hd.least.val out'.val).length ∧
         ChainInv lo up I₁ I₂ s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
           .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-    ∀ f : N, ∃ g, (chainT up lo tells learns).LayerInst.forward_refusal s f = ok g ∧
+    ∀ (f : N) (selected : Bool), ∃ g,
+      headerRefusal (chainT up lo tells learns).LayerInst s hd.len selected f = ok g ∧
       ∀ (now : U64), okT now → ChainInv lo up I₁ I₂ s (H ++ [.above (.request rq),
         .down (.request hd.requested), .unsent f, .up (.never g)])) ∧
   ∀ f, o = .Never f → ∀ (now : U64), okT now →

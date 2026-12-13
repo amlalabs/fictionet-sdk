@@ -243,11 +243,11 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     obtain ⟨o, prepared, e, related, stable, k, -, kn⟩ := hm.header rq rel
     refine ⟨o, prepared, e, ⟨l, related, hl⟩, stable, fun hd ho => ?_, fun f ho now hn => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f => ?_⟩
+      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f selected => ?_⟩
       · subst hn
         obtain ⟨s', out', es, ew, l', d', sd', r', at', on⟩ := k now out hl' hsz
         exact ⟨s', out', ew, l', d', sd', Within.grow hl r' at' on⟩
-      · obtain ⟨g, eg, kg⟩ := ku f
+      · obtain ⟨g, eg, kg⟩ := ku f selected
         refine ⟨g, eg, fun now hn => ?_⟩
         subst hn
         obtain ⟨es, r', at', on⟩ := kg now

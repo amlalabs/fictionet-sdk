@@ -1283,6 +1283,26 @@ private theorem fixturePath
     exact encoded.1 .badVersion bad)
   (pin := 15990015783771687957)
 
+#rfc_acceptance IpLayerTop.prepared_size_refusal_rfc
+  (witness := by
+    obtain ⟨s, _⟩ := ip_starts_net_default
+    exact ⟨Unit, Slice Cidr4, Slice Cidr6, Slice routes.Route4, Slice routes.Route6,
+      Slice reasm.Slot, Slice U8, Slice icmp.Message, Slice U8, Slice PathMtu4, Slice Pmtu6,
+      testMem, s, 1280#u32, 40#usize, trivial⟩)
+  (mutant Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal :=
+    fun _ _ reason _ => ok reason)
+  (refutes := by
+    intro claim
+    obtain ⟨s, _⟩ := ip_starts_net_default
+    obtain ⟨limit, returned, policy⟩ := claim testMem s 1280#u32 40#usize
+    have size : limit = 1280#u32 := by
+      have reason := Result.ok_injective returned
+      cases reason
+      rfl
+    subst limit
+    exact (by decide : ¬ FictionetSpec.Ip.Host.RefusedPayloadLimit 1280 40 1280) policy)
+  (pin := 0)
+
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 
 Each witness constructs a concrete 2-fragment UDP datagram (two 8-byte fragments,

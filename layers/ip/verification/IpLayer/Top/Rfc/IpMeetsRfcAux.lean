@@ -1,3 +1,4 @@
+import IpLayer.Top.Rfc.PreparedRefusal
 import IpLayer.Lemmas.SpecFields.StepArrive
 import IpLayer.Top.Rfc.IpProgressAux
 import IpLayer.Top.Rfc.ArrivalPre
@@ -651,17 +652,27 @@ theorem ip_meets_rfc_aux
           by show (Machines.Calls.pad hd.least.val out'.val).length = hd.requested.bytes.val
              rw [hpad_eq]; show out'.length = hd.requested.bytes.val; rw [hout'_len, hout_eq, hbytes_eq],
           ⟨c, e6, hc, q_c, hrel_c⟩, hat_c, hon_c⟩
-      · intro f
-        refine ⟨f, rfl, fun now => ?_⟩
+      · intro f selected
+        have mapped : ∃ g, Machines.Calls.headerRefusal m.LayerInst s hd.len selected f = ok g ∧
+            sendRefusalOf g = sendRefusalOf f := by
+          cases selected
+          · exact ⟨f, rfl, rfl⟩
+          · cases f with
+            | TooLarge limit =>
+              obtain ⟨payloadLimit, effect, _⟩ := prepared_size_refusal_rfc mem s limit hd.len
+              exact ⟨.TooLarge payloadLimit, effect, rfl⟩
+            | Arguments | NoRoute | LocalNetwork => exact ⟨_, rfl, rfl⟩
+        obtain ⟨g, forward, sameReason⟩ := mapped
+        refine ⟨g, forward, fun now => ?_⟩
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig)
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
         have hkept' := kept_step (xs := [.above (.request rq), .down (.request hd.requested),
-            .unsent f, .up (.never f)]) hrun' hkept
+            .unsent f, .up (.never g)]) hrun' hkept
           (by simp [Whole.below_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookBelow, RfcFormIpReading.ipReading, hbel, ipSendRefusalOf_eq])
           (by simp [Whole.above_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.tookAbove, RfcFormIpReading.ipReading, habv, ipSendOf_eq])
           (by simp [Whole.up_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil,
-                RfcFormIpReading.ipReading, hup, ipSendRefusalOf_eq])
+                RfcFormIpReading.ipReading, hup, ipSendRefusalOf_eq, sameReason])
           (by simp [Whole.down_fixed H (hostOf c e4 e6 g4 g6), Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil,
                 RfcFormIpReading.ipReading, hdwn, ipAddrOf_eq])
         refine ⟨[e], ⟨c, e6, hc, q, { aged := hrq.aged, runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := ?_ }⟩,

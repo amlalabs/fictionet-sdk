@@ -66,7 +66,8 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, stable₂, stable₁]
     | Never f =>
       -- The upper layer translates the lower layer's refusal of its unit.
-      obtain ⟨g, eg, j₂⟩ := u₂ f
+      obtain ⟨g, eg, j₂⟩ := u₂ f true
+      change up.LayerInst.forward_prepared_refusal prepared₂ f inner.len = ok g at eg
       refine ⟨.Never g, afterBoth, ?_, bothInv, ?_, (And.intro (fun hd h => by cases h) ?_)⟩
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, eh₂, eh₁, eg]
       · simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, afterBoth, stable₂, stable₁, eg]
@@ -96,7 +97,7 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
           rcases hleC with e | ⟨-, e⟩
           · rw [e]; omega
           · omega
-        refine ⟨by rw [hlC]; omega, hlb, fun now hok out hout hszU => ?_, fun f => ?_⟩
+        refine ⟨by rw [hlC]; omega, hlb, fun now hok out hout hszU => ?_, fun f selected => ?_⟩
         · rw [hlC] at hout hszU ⊢
           simp only [Slice.length] at hout hszU
           have hol : outer.len.val ≤ out.length := by simp only [Slice.length]; omega
@@ -141,9 +142,9 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL 
           · rw [hrC, hp2]; exact sd1
           all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hd1, hlen, hunit,
             hp1, hp2, hrC]
-        · obtain ⟨g₁, eg₁, j₁⟩ := u₁ f
-          obtain ⟨g, eg, j₂⟩ := u₂ g₁
-          refine ⟨g, chain_forward_refusal eg₁ eg, fun now hok => ⟨_, _, j₁ now hok, j₂ now hok,
+        · obtain ⟨g₁, eg₁, j₁⟩ := u₁ f false
+          obtain ⟨g, eg, j₂⟩ := u₂ g₁ false
+          refine ⟨g, by cases selected <;> exact chain_forward_refusal eg₁ eg, fun now hok => ⟨_, _, j₁ now hok, j₂ now hok,
             ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩⟩
           all_goals simp [dk.lower, dk.upper, Item.asked, lk.up, lk.down, eb, ev, ed, eu, ea, eh, hrC]
       by_cases c : outer.least.val < il.val
@@ -550,7 +551,8 @@ theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
             ChainInv lo up I₁ I₂ s'' (H₂ ++ [.down (.request outer.requested), .unsent f]) := by
           intro f
           -- The lower layer translates the refusal for the upper layer.
-          obtain ⟨g, eg, ju⟩ := uw f
+          obtain ⟨g, eg, ju⟩ := uw f false
+          change lo.LayerInst.forward_refusal prepared₁ f = ok g at eg
           obtain ⟨s₂', eus, j₂'⟩ := ku₂ g
           refine ⟨{ s with lower := prepared₁, upper := s₂', pending := .Nothing }, ?_, _, _, ju now ht, j₂',
             ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -758,7 +760,7 @@ theorem chain_padsNothing (hl : Lawful lo api₁ b₁ back backM I₁ szM szD ok
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂,
         eh₁] at e
     | Never f =>
-      cases mapped : up.LayerInst.forward_refusal prepared₂ f <;>
+      cases mapped : up.LayerInst.forward_prepared_refusal prepared₂ f inner.len <;>
         simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header,
           layer.header_through, eh₂, eh₁, mapped] at e
     | Now outer =>

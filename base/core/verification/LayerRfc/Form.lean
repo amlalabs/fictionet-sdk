@@ -811,6 +811,12 @@ abbrev withArrivalEvidence (check : Option (Bl → Prop)) (b : Bl) (result : Pro
   | none => result
   | some evidence => evidence b → result
 
+/-- A refusal during header selection uses the selected length. A later
+refusal of an outstanding output uses the layer's ordinary forwarding. -/
+def headerRefusal {S Rq Rd N : Type} (m : layer.Layer S Rq Rd N) (s : S)
+    (len : Usize) (selected : Bool) (why : N) : Result N :=
+  if selected then m.forward_prepared_refusal s why len else m.forward_refusal s why
+
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
@@ -873,7 +879,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   from above and make the buffer, padded to `hd.least`, an output down; and
   if the layer below can never send what this layer asks of it, the error it
   answers is this SEND's (its events take the SEND, hand down the request,
-  take the error and hand up what `forward_refusal` makes of it). With `Later`, the layer has work after
+  take the error and hand up the translated refusal). With `Later`, the layer has work after
   `want` (and a finite wake if `prepare` returns `none`). With `Never f`,
   events at any time take the SEND from above and hand up its error `f`
   (RFC 1122 3.4), the state as it is. -/
@@ -890,7 +896,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-      ∀ f : N, ∃ g, m.LayerInst.forward_refusal prepared f = ok g ∧ ∀ now : U64, ∃ es,
+      ∀ (f : N) (selected : Bool), ∃ g, headerRefusal m.LayerInst prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
         Rel prepared (l ++ es) (h ++ [.above (.request rq),
           .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧

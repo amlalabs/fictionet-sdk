@@ -454,7 +454,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal s f = ok g ∧ ∀ now : U64,
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, DisabledV6EthRel c s (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -646,8 +647,8 @@ private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
             ⟨q, hrun', hkept', inv'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
             disabled_onTime hrun' inv' _ _⟩
-        · intro f
-          refine ⟨f, rfl, fun now => ?_⟩
+        · intro f selected
+          refine ⟨f, by cases selected <;> rfl, fun now => ?_⟩
           let ev := _root_.Link.Calls.Ev.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)
           have hst : _root_.Link.Calls.Step c q ev q := rfl
           have hrun' := runs_append hrun (runs_single hst)
@@ -925,7 +926,8 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal prepared f = ok g ∧ ∀ now : U64,
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, DisabledV6EthRel c prepared (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧

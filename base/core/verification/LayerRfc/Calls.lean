@@ -425,6 +425,7 @@ def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf
     wrap := fun s _ _ out => ok (s, out)
     wake := fun _ => ok wake
     forward_refusal := fun _ why => ok why
+    forward_prepared_refusal := fun _ why _ => ok why
     want_retry := fun s _ _ => ok (none, s)
     deferred_for := fun s _ _ => ok s
     lower_progress := fun s => ok s }

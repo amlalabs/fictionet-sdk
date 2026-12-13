@@ -211,7 +211,8 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal s f = ok g ∧ ∀ now : U64,
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c s (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -267,7 +268,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       subst heq
       obtain ⟨rfl, hwrap⟩ := hnow _ rfl
       have hle_mtu := header_v4_now_le_mtu inv rq a hhop ho
-      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f => ⟨f, rfl, fun now => hnow_devref _ now f⟩⟩
+      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f selected => ⟨f, by cases selected <;> rfl, fun now => hnow_devref _ now f⟩⟩
       intro now out hout_ge hout_eq
       obtain ⟨s', out', q_step, hwr, hs'_f, inv', hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
       rw [hq_eq] at hstep inv'
@@ -637,7 +638,7 @@ private theorem link_header_answer_spec {c : _root_.Link.Calls.Config} (deps : T
       obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := hnow _ rfl
       have hmtu_le : s.nd.link_mtu.val ≤ c.station.deviceMtu := by
         rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
-      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f => ⟨f, rfl, fun now => hnow_devref _ now f⟩⟩
+      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f selected => ⟨f, by cases selected <;> rfl, fun now => hnow_devref _ now f⟩⟩
       intro now out hout_ge hout_eq
       obtain ⟨s1, out', es, q1, wrap_v6_full_post⟩ :=
         wrap_v6_full inv rq a hhop _ ho now out hout_ge hout_eq
@@ -823,7 +824,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal prepared f = ok g ∧ ∀ now : U64,
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c prepared (l ++ es)
               (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧

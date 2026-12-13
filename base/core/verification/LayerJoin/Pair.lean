@@ -494,7 +494,8 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
             szD hd.requested (pad hd.least.val out'.val).length ∧
             PairInv num IA IB s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-        ∀ f : N, ∃ g, (pairT num lb la).LayerInst.forward_refusal prepared f = ok g ∧
+        ∀ (f : N) (selected : Bool), ∃ g,
+          headerRefusal (pairT num lb la).LayerInst prepared hd.len selected f = ok g ∧
           ∀ (now : U64), okT now → PairInv num IA IB prepared (H ++ [.above (.request rq),
             .down (.request hd.requested), .unsent f, .up (.never g)])) ∧
       ∀ f, o = .Never f → ∀ (now : U64), okT now →
@@ -508,7 +509,7 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e]
     · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, stable]
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now ht out hl hsz => ?_, fun f => ?_⟩
+      refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now ht out hl hsz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', ew, l', d', sd', j'⟩ := k now ht out hl hsz
         refine ⟨{ s with first := s' }, out', by
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
@@ -516,10 +517,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         simpa [Ev.lift, Asked.lift, Item.lift] using
           Merge.first [.above (.unit r (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
-      · obtain ⟨g, eg, kg⟩ := ku f
-        rw [fwdA] at eg
+      · obtain ⟨g, eg, kg⟩ := ku f false
+        simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdA] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by simp [layer.Layer.forward_refusal.default], fun now ht => ?_⟩
+        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
         refine ⟨_, h₂, kg now ht, i₂, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.first [.above (.request r), .down (.request hd.requested), .unsent f,
@@ -534,7 +535,7 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
     · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e]
     · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, stable]
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now ht out hl hsz => ?_, fun f => ?_⟩
+      refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now ht out hl hsz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', ew, l', d', sd', j'⟩ := k now ht out hl hsz
         refine ⟨{ s with second := s' }, out', by
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
@@ -542,10 +543,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
         simpa [Ev.lift, Asked.lift, Item.lift] using
           Merge.second [.above (.unit r (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
-      · obtain ⟨g, eg, kg⟩ := ku f
-        rw [fwdB] at eg
+      · obtain ⟨g, eg, kg⟩ := ku f false
+        simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdB] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by simp [layer.Layer.forward_refusal.default], fun now ht => ?_⟩
+        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
         refine ⟨h₁, _, i₁, kg now ht, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.second [.above (.request r), .down (.request hd.requested), .unsent f,
