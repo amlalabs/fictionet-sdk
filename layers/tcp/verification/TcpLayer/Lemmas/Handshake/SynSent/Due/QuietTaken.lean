@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 
 /-! # A quiet `SYN-SENT` arrival as `TakenArriveObl`
 
@@ -175,7 +176,7 @@ theorem takenArrive_selected_of_general_step_unicast
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff event rel effVal hostTime
       (fun _ _ hc => by simp [event] at hc) rfl rfl
-      (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving inputLocal accepted group)
+      (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs (toHostLog l) t arriving inputLocal accepted group)
       (fun _ _ _ hc => by simp [event] at hc)
       (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
       (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -193,7 +194,7 @@ theorem takenArrive_selected_of_general_step_unicast
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
+    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/)
       mem s after now proto dg addr network datagram syns hce ht unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked
@@ -664,8 +665,14 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       reads matched.in_names list pairNetwork hostTimes rfl matched.not_ended
       matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
       matched.no_pending_obl phaseStarted flightBound matched.path_room
-      (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
-        TcpLayerTopCloseArriveUntaken.netSwap, TcpSegmentRfc.netOf]) rfl
+      (by
+        cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen, TcpLayerTopCloseArriveUntaken.netSwap, TcpSegmentRfc.netOf]
+        · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+            baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
+        · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
+            IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
+            tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+            (Conn/Rst/Log). -/) rfl
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))

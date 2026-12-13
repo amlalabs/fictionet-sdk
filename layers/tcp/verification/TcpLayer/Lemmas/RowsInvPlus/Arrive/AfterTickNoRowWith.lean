@@ -116,7 +116,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
   rw [syns] at syns'
   obtain rfl := ok_inj syns'
   rw [mark] at mark'
-  obtain rfl := ok_inj mark'
+  obtain rfl := mark'
   have localAddress : input.facts.broadcastDestination = false := broadcast.trans unicast
   obtain ⟨segment, received, header, rep⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode

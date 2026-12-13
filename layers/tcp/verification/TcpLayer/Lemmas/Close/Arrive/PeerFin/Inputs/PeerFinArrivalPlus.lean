@@ -345,7 +345,7 @@ theorem peerFin_arrival_quiet_plus
       (tcpTakes mem).arrive s now b = ok (.Done, after) := by
     intro after htake
     rw [hb_eq]
-    exact takes_arrive_of_take_with_ce mem s after now proto dg haddr hnet hbytes hsy hce
+    exact takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) mem s after now proto dg haddr hnet hbytes hsy hce
       (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
   obtain ⟨reply, final, hrun⟩ := peer_fin_returns now b rel selected openRow dg src dst net bytes decoded sg harrival
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

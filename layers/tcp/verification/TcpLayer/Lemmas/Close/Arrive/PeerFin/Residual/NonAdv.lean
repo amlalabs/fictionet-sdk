@@ -454,7 +454,7 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
       change (sndState inc.agreed inc'.proto).synAcked = true at h1
       rw [hsynI, hsynF] at h1
       cases h1
-    have h0 := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto
+    have h0 := TcpLayerTopDataGeneralGoAdvRtt.advancing_ack_last_send_rto (deviceMtu := deviceMtu)
       (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l') (nm' := nm')
       (optRtt := none) (es2 := es) (x := x) (m := m) (t := x.t) (row := c') hestL hestAfter hes
       hnortt (hmatch0.last_send_rto hft hestL)
