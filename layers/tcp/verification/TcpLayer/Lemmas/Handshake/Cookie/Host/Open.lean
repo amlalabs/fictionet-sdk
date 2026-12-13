@@ -289,7 +289,8 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
       simp only [xs, openTags, List.cons_append, List.getElem?_cons_succ, List.nil_append,
         List.getElem?_map, Option.map_eq_some_iff] at hj
       obtain ⟨e, he, rfl⟩ := hj
-      exact (reactTag_ok (p := p) (hes e (List.mem_of_getElem? he)).1).2.2.2 _ _ nm _
+      exact (reactTag_ok (mmsS := (tcpLocalConfigOf rb deviceMtu key).mmsSAtOpen) (p := p)
+        (hes e (List.mem_of_getElem? he)).1).2.2.2 _ _ nm _
   · -- the opened log has not ended
     have hproto' : c'.proto = [Event.received r, .sent s] ++ proj (Entry.received y ym :: es) := by
       show proj (entries c'.log) = _

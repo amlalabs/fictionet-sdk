@@ -58,7 +58,7 @@ theorem Run.seat
     (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296)
     (hsent : sent.val = start.val + 1)
     (localPort : ends.local_port = row.ends.local_port) :
-    Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y
+    Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y
       start sent :=
   { acc := run.acceptedFacts
     listening := run.listening
@@ -69,7 +69,7 @@ theorem Run.seat
     startVal := hstart
     sentVal := hsent }
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- **Every field of the seated row's match but `karn_sync`.** -/
 theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :

@@ -31,7 +31,7 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem Seat.recvState (h : SEAT) :
     receiveState (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =

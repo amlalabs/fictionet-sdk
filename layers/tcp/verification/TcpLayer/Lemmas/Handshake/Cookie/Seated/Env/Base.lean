@@ -109,7 +109,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 sequence variables at `start` and `sent` = `start` + 1 (`start` within one
 cycle past `CYCLE`), nothing outstanding past the SYN, and the window edge at
 RCV.NXT. -/
-theorem Accepted.seatConnected (acc : Accepted laws config row accepted eff sg ends peerMss)
+theorem Accepted.seatConnected (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu)
     {ackOwed : Bool} {start sent : U64} (lo : seq.CYCLE.val ≤ start.val)
     (hi : start.val < seq.CYCLE.val + seq.CYCLE.val) (hsent : sent.val = start.val + 1)
     {matched : Prop} (hmatched : matched) :

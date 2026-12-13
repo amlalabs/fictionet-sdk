@@ -18,6 +18,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -41,7 +43,7 @@ theorem Opening.synAckAck
 /-- The rebuilt <SYN>'s SEG.SEQ is IRS. -/
 theorem Opening.seq_irs
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
-    (acc : Accepted laws config row accepted eff sg ends peerMss) :
+    (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu) :
     r.seg.header.seq = UInt32.ofNat accepted.recv.irs.val := by
   rw [op.synSeg]
   show y.seg.header.seq - 1 = _
@@ -55,7 +57,7 @@ theorem Opening.seq_irs
 /-- RCV.NXT is SEG.SEQ+1 of the rebuilt <SYN>. -/
 theorem Opening.seq_next
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
-    (acc : Accepted laws config row accepted eff sg ends peerMss) :
+    (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu) :
     r.seg.header.seq + 1 = UInt32.ofNat accepted.recv.next.val := by
   rw [op.seq_irs acc, acc.rnext, UInt32.ofNat_add, UInt32.ofNat_one]
 
