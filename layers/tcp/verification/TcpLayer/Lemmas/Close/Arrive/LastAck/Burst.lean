@@ -57,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type}
 CLOSED, timers stopped, the Normal close report pending, and the closed
 row's slot facts. -/
 structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
-    (laws : TcpStorageLaws mem) (config : memory.Config) (i : Usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (deviceMtu : Aeneas.Std.U32) (i : Usize)
     (row c' : conn.Conn Bf Rn) (now1 : U64) : Prop where
   state : c'.state = conn.State.Closed
   now_le : c'.now.val ≤ now1.val
@@ -76,7 +76,7 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
   recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
-  slot_wf : ∀ cs l, SlotWf laws config cs l i c'
+  slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 
 theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
     peerSyns (p ++ [.closed t c]) = peerSyns p := by

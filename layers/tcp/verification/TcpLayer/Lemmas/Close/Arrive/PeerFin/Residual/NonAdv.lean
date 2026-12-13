@@ -88,7 +88,7 @@ open TcpLayerTopCloseArriveFinStep
    finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -338,10 +338,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent_gen {s : Tcp M Bf Rn Rw Ow} {cs : Na
     (old : TcpLayerTopRowRecovery.RtoEst c inc) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     TcpLayerTopRowRecovery.RtoEst c' inc' := by
   intro x inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
@@ -574,10 +574,10 @@ theorem peerFin_nonAdv_rto_last_karn_urgent {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (old : TcpLayerTopRowRecovery.RtoEst c inc) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.karn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.last_send_rto.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.karn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     TcpLayerTopRowRecovery.RtoEst c' inc' := by
   intro x inc'
   exact peerFin_nonAdv_rto_last_karn_urgent_gen _hRows _hslot hst hmatch0 env hseg hack hfin hgo htk hlift

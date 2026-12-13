@@ -80,7 +80,7 @@ theorem dataUser_preserves_sync {Bf Rn : Type}
         c.cwnd = row'.congestion.cwnd.val ∧ c.ssthresh = row'.congestion.ssthresh.val ∧ c.smss = row'.congestion.mss.val) ∧
       row'.agreed.send_mss.val ≤ row'.congestion.mss.val ∧
       row'.congestion.mss.val ≤
-        min last'.agreed.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        min last'.agreed.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
           (match row'.agreed.stamps with | .On => 12 | .Off => 0) ∧
       (row'.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks last'.agreed tr' ≥ 3) ∧
       (row'.congestion.duplicate_acks.val < 3 → row'.congestion.duplicate_acks.val = dupAcks last'.agreed tr') ∧

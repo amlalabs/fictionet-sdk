@@ -165,7 +165,7 @@ theorem go_slice_match_fields
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync → f ≠ .stream_closed → f ≠ .ka_owed_rxs_due →
-      f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
@@ -315,13 +315,13 @@ theorem go_slice_match_fields
   have urgentObserver : rcvUpOffset inc'.agreed inc'.proto =
       rcvUpOffset inc.agreed (inc.proto ++ [.received x]) := by
     rw [hagreed, hproto]
-  have h_rx_urgent_sync : Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws)
+  have h_rx_urgent_sync : Fld.rx_urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
     dsimp only
     rw [urgentObserver, hdelivered]
     exact urgentAfter.1
-  have h_rx_urgent_floor : Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws)
+  have h_rx_urgent_floor : Fld.rx_urgent_floor.holds deviceMtu (bufLaw laws) (runsLaw laws)
       l' (slotRecordId at_ c') c' inc' := by
     intro _ _ _
     rw [urgentObserver, hdelivered]

@@ -98,7 +98,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
         (arv.segment.header.seq = rxRcvNxt c ∨
           (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt c + 1))))
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hfl := hseg.flags
   have has : arv.segment.header.flags.ack = true := by rw [hfl]; exact hack
   obtain ⟨step, c2, hstep, hng, hg⟩ :=
@@ -200,7 +200,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
       have hwp := hpaced rb key
       simp [act, paceable, openRxWithThrottle, openRx, hwp, Bool.and_assoc]
     · intro rb' k'
-      have hel := invalidAckPaceEligible_bad_ack rb' k' a p
+      have hel := invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
         (Or.inl env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss has env.our_syns
         (by rw [env.phase]; exact hbad)
@@ -221,7 +221,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
       ok (reply, c'))
     (notReset : (Flags.ofNat sg.flags.val).rst = false)
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
@@ -289,7 +289,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
         env.phase, env.time_wait, hwp,
           passiveSynRetry_of_synchronized a p _ env.phase]
     · intro rb' k'
-      have hel := invalidAckPaceEligible_paws rb' k' a p
+      have hel := invalidAckPaceEligible_paws (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
         (Or.inl env.phase) env.time_wait hact_or hrs hv
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
@@ -358,7 +358,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
             · rw [hrs] at hr0; cases hr0
             · exact Or.inl hiw
             · rw [hss] at hsy0; cases hsy0
-          have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_syn_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inl env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss
             (by simp [relistens, env.phase])
@@ -397,7 +397,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
                 · rw [has] at ha1; cases ha1
                 · simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hu1]
                 · rw [has] at ha1; cases ha1
-            have hel := invalidAckPaceEligible_no_ack rb' k' a p
+            have hel := invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p
               (openRxWithThrottle c t bts arv .dropSilent false rs.queued none false)
               env.time_wait hrs hv1 hv2 hpass_zw hss has
             rw [hel]; simp
@@ -461,7 +461,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
             env.phase, env.time_wait, hwp,
           passiveSynRetry_of_synchronized a p _ env.phase]
       · intro rb' k'
-        have hel := invalidAckPaceEligible_oow rb' k' a p
+        have hel := invalidAckPaceEligible_oow (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle c t bts arv act false rs.queued none false)
           (Or.inl env.phase) env.time_wait hact_or hrs hv2 hinw (hzw_f ..)
           (passiveSynRetry_of_synchronized a p _ env.phase)
@@ -485,7 +485,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by have := env.next_lim; rw [seq.LIMIT_val] at this; exact this
   have hns : c.state ≠ .SynReceived := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro hh <;> cases hh
@@ -557,7 +557,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           have noAck : challenge.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], rfl, challenge, howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inl env.phase) hact_or hrs hq (by
               change rstInCurrentWindow 0 (effectiveRcvWnd a p (openRx c t bts arv act false rs.queued none))
@@ -579,7 +579,7 @@ theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
           rw [openRxWithThrottle_false, heff]; exact hw
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_drop rb' k' a p
+          have hel := invalidAckPaceEligible_rst_drop (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv .dropSilent false rs.queued none false) hrs
             (by rw [openRxWithThrottle_false, heff]; exact hw)
           rw [hel]; simp

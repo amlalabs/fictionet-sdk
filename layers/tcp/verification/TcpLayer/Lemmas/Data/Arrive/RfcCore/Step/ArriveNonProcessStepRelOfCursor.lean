@@ -106,7 +106,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (cursor : (nx = row.send.next ∧ (x.d.action = .replyAck →
         passiveSynRetry inc.agreed inc.proto x = false ∧ row'.ack_owed = true)) ∨
       (nx = row.send.iss ∧ row.send.una = row.send.iss ∧ row'.owes = true ∧
-        TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row'
+        TcpLayerTopFrame.Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row'
           (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)])))
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)

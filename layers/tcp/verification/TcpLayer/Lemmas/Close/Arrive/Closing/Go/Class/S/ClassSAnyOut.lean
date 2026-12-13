@@ -234,7 +234,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
   have hreact := TcpLayerTopEceCutReaction.adv_reaction_ece_cut (c := c) (sg := sg) quiet
     (fun hc => absurd hc hnc)
   -- `cong_sync`: the first congestion record (`synRecv_go_cong_sync`)
-  have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+  have hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) [])
         NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) (decide (eceCut c sg)) []) := by
@@ -349,10 +349,10 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     (es := burstEs (X).t (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) ++ [])
     H.env H.match0 hst3 hrfin (Or.inr runa) hshift hseg H.rst H.syn H.ackf (ctx_verd H) rfl rfl
     H.go H.run (TcpLayerTopCloseArrivePeerFinResidual.burstEs_react (fun _ h0 => nomatch h0))
-  have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+  have hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) := by
-    show Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    show Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) NM c'
       (procInc inc (Entry.received X m ::
         (burstEs (X).t (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) ++ [])))
@@ -397,7 +397,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
       rw [hce]
       cases arv.ce <;> cases rxInWin c arv.segment <;> rfl
   have hfl : arv.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := hseg.flags
-  have hecn : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+  have hecn : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) []) := by
     have heq : incOf inc X m (rttOf c sg.stamps ack tv) none (decide (eceCut c sg)) [] =

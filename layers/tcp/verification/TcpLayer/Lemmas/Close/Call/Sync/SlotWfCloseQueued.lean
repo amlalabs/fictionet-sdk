@@ -49,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 (Split out of `call_close_sync` to keep it within the default heartbeats.) -/
 theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {r r1 : conn.Conn Bf Rn} {X : U64} {tm1 : conn.Timers} {ka1 ut1 : U64} {inc1 : Inc Msg}
-    (hwfI : SlotWf laws config cs l i r) (hft_r : HasFourTuple r.state)
+    (hwfI : SlotWf laws config deviceMtu cs l i r) (hft_r : HasFourTuple r.state)
     (hr1_eq' : r1 = { r with
           now := X,
           owes := true,
@@ -67,7 +67,7 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     (hXge : r.now.val ≤ X.val) (hgen1 : r1.generation = r.generation)
     (hlast1 : (cs' (slotRecordId i r1)).getLast? = some inc1)
     (hrmi_r1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
-    SlotWf laws config cs' l' i r1 := by
+    SlotWf laws config deviceMtu cs' l' i r1 := by
   have a1 := hwfI.recv_ring
   have a2 := hwfI.send_ring
   have a3 := hwfI.recv_storage

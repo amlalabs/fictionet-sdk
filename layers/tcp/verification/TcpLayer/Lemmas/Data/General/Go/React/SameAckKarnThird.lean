@@ -513,7 +513,7 @@ theorem same_ack_karn_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     same_ack_decision lwB lwE env hest hkf1 hgo hseg (TcpLayerTopDataGeneralGo.not_lt32_of_eq hak)
   rw [same.mp hak] at hout
   have hdup := same_ack_duplicate_test hseg hfin0 hbu hbm hbi hiu hempty hflight
-  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm') (inc := inc)
+  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (deviceMtu := deviceMtu) (l := l') (nm := nm') (inc := inc)
     (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup (hiff.mpr hguard) hout hk'
   simp only [hbu] at h
   simpa only [lossSuffix, List.cons_append, List.append_assoc] using h

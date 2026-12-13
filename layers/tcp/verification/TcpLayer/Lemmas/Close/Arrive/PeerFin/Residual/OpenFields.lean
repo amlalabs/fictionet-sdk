@@ -72,7 +72,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -131,9 +131,9 @@ private theorem peerFin_sent_before_go {l l' : List (CallsEv Msg)} {nm nm' : Nat
             c.send_buffer.len.val
       else c.send_buffer.len.val)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es))) :
-    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.sent_before.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   have hmax_far : c.send.max.val < seq.FAR.val :=
     Nat.lt_of_lt_of_le env.max_lim (by rewrite [seq.LIMIT_eq, seq.FAR_eq]; decide)
@@ -201,12 +201,12 @@ theorem peerFin_send_buf_and_sent_before {s : Tcp M Bf Rn Rw Ow} {cs : Nat → L
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c') (hfin' : c'.send.fin = c.send.fin)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es))) :
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.sent_before.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.written_eq.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.send_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.sent_before.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
     c'.congestion.repair = c.congestion.repair := by
   intro inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst

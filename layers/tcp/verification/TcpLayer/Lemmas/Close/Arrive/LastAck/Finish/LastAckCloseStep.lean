@@ -140,7 +140,7 @@ theorem lastAck_close_step
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
-    (hclose : LastAckCloseRel laws config i row c' now1) :
+    (hclose : LastAckCloseRel laws config deviceMtu i row c' now1) :
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧

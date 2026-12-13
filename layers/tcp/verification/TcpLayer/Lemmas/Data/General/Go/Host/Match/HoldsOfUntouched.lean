@@ -53,7 +53,7 @@ theorem received_settings_field
     (hmatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hact : x.d.action = .process) (hno_syn : x.seg.header.flags.syn = false)
     (hsame : receiveSettings c' = receiveSettings c) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
       .settings_sync := by
   simp only [receiveSettings, Prod.mk.injEq] at hsame
   obtain ⟨hn, halg, hr2, hu, hk, hrep, htos, hhop, hopen⟩ := hsame

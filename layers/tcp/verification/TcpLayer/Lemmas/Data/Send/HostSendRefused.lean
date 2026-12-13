@@ -238,7 +238,7 @@ theorem host_send_live_refused
         (noPending_snoc_dataUser hent_du hmatch0.no_pending_obl)) ?_
     frame_rest
     case listen_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .listen_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .listen_sync
       exact fun hst => by
         obtain ⟨a1, a2, a3, a4, a5, a6⟩ := (TcpLayerTopFrame.rowMatchesInc_field hmatch0 .listen_sync) hst
         refine ⟨by rw [hlog_eq]; exact hmeta.2.2.2.2.2.2.2.1.trans a1,
@@ -275,7 +275,7 @@ theorem host_send_live_refused
           · exact a6 x hx
           · rfl
     case syn_recv_listen_carried =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .syn_recv_listen_carried
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .syn_recv_listen_carried
       exact fun hsr hop => by
         have hph_snoc : phase last.agreed (proj (entries (last.log ++ [.entry ent]))) ≠ .start := by
           rw [entries_snoc_entry, proj_snoc_dataUser _ hent_du]
@@ -289,41 +289,41 @@ theorem host_send_live_refused
             ⟨none, none, .entry ent⟩ rfl]
         exact hmatch0.syn_recv_listen_carried hsr hop
     case rx_urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .rx_urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .rx_urgent_sync
       exact fun hft hne hnf => by
         rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_sync hft hne hnf
     case cong_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .cong_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .cong_sync
       exact hsync_cong
     case ecn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .ecn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .ecn_sync
       exact hsync_ecn
     case urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .urgent_sync
       exact fun hft => by
         rw [hent_eq, hproto_eq, urgentEndOffset_snoc_refused]; exact hmatch0.urgent_sync hft
     case karn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .karn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .karn_sync
       exact hsync_karn
     case written_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .written_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .written_eq
       exact fun hft => by
         rw [hent_eq, written_snoc_nonSend _ (fun _ _ _ _ h => by dsimp only [ent] at h; cases h),
             sentNew_snoc_dataUser _ _ hent_du]
         exact hmatch0.written_eq hft
     case send_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .send_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .send_buf_bytes
       exact fun hft => by
         rw [hent_eq, sendStream_snoc_nonSend _ (fun _ _ _ _ h => by dsimp only [ent] at h; cases h)]
         exact (TcpLayerTopFrame.rowMatchesInc_field hmatch0 .send_buf_bytes) hft
     case recv_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .recv_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .recv_buf_bytes
       exact fun hft hne => by
         rw [hent_eq, hproto_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.recv_buf_bytes hft hne
     case rx_urgent_floor =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row0 last' .rx_urgent_floor
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row0 last' .rx_urgent_floor
       exact fun hft hne hnf => by
         rw [hproto_eq, hent_eq, receivedStream_snoc_nonReceive _ (fun _ _ h => by dsimp only [ent] at h; cases h)]
         exact hmatch0.rx_urgent_floor hft hne hnf

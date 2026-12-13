@@ -555,7 +555,7 @@ theorem finish_tw_reset
         · exact Or.inl ⟨j, r', hsl0, hid', hin⟩
   -- `SlotWf` for closed `c'`
   have hwf0 := hRows.slot_wf i row hslot
-  have hslotWf_cl : SlotWf laws config cs' l' i c' := by
+  have hslotWf_cl : SlotWf laws config deviceMtu cs' l' i c' := by
     have h1 := hwf0.recv_ring
     have h2 := hwf0.send_ring
     have h3 := hwf0.recv_storage
