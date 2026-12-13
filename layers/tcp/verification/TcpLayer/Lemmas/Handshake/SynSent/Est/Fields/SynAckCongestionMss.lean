@@ -33,7 +33,7 @@ theorem synAck_congestion_mss {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Opt
   have hcm : row.incarnation.congestion.mss = cg.mss := by
     rw [h.congestion]; split <;> rfl
   show row.incarnation.congestion.mss = row.incarnation.agreed.send_mss
-  rw [hcm, hsm, hcg] <;> rfl
+  rw [hcm, hsm, hcg]; rfl
 
 end
 
