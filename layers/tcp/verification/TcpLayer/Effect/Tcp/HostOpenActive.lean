@@ -194,5 +194,6 @@ theorem Tcp.host_open_active_eq
                     self)
       ) : Result (fictionet_interface_streams.tcp.TcpHostAnswer × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
   simp only [fictionet_layer_tcp.Tcp.host_open_active, device_mss_eq, bind_ok]
+  rfl
 
 end TcpEffect
