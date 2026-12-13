@@ -189,7 +189,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// Delivers a local failure associated with this row by the deferred send.
     pub(crate) fn resolution_failed_v6(&mut self) {
         let message = IcmpMessage::ADDRESS_UNREACHABLE6;
-        self.incarnation.wait_v6 = 0;
+        self.clear_wait_v6();
         self.incarnation.soft_error = Some(message);
         self.report_icmp(message, true);
     }

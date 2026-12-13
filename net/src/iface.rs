@@ -1504,31 +1504,28 @@ const fn core_address_of(a: IpAddress) -> Address {
 }
 
 #[cold]
-fn drain_udp_reports<'a, const REV: bool>(
+fn report_failed_udp_v6<'a, const REV: bool>(
     state: &mut UdpState,
     slots: &mut [SocketStorage<'a>],
     addresses: &UdpAddresses,
     now: u64,
-) -> bool {
+    hop: u128,
+    changed: &mut bool,
+) {
     let mut udp = state.make_full_view::<REV>(slots, addresses);
-    let mut changed = false;
-    loop {
-        match udp.pull(now) {
-            Pulled::Nothing => break,
-            Pulled::Up(FromUdp::IpResult {
-                handle: Some(at),
-                result: SendResult::Refused(SendRefusal::AddressUnreachable6),
-            }) => {
-                if let Some(socket) = udp.rows.socket_mut(at) {
-                    socket.icmp_error = Some(IcmpMessage::ADDRESS_UNREACHABLE6);
-                    changed = true;
-                }
-            }
-            Pulled::Taken | Pulled::Up(_) => {}
+    udp.failed_v6(now, hop);
+    while udp.send_error.is_some() {
+        if let Pulled::Up(FromUdp::IpResult {
+            handle: Some(at),
+            result: SendResult::Refused(SendRefusal::AddressUnreachable6),
+        }) = udp.pull(now)
+            && let Some(socket) = udp.rows.socket_mut(at)
+        {
+            socket.icmp_error = Some(IcmpMessage::ADDRESS_UNREACHABLE6);
+            *changed = true;
         }
     }
     state.save_full_view(&udp);
-    changed
 }
 
 /// Whether the UDP sockets sit at the end of the storage and count down.
@@ -2078,11 +2075,15 @@ impl<'a> SocketSet<'a> {
             .as_mut()
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
-        self.arrived_changed |= if udp_reverse(&self.bounds) {
-            drain_udp_reports::<true>(&mut self.udp, slice, &self.udp_addresses, now)
+        if udp_reverse(&self.bounds) {
+            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
+            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            self.udp.save_full_view(&udp);
         } else {
-            drain_udp_reports::<false>(&mut self.udp, slice, &self.udp_addresses, now)
-        };
+            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
+            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            self.udp.save_full_view(&udp);
+        }
     }
 
     #[cold]
@@ -2095,13 +2096,23 @@ impl<'a> SocketSet<'a> {
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
-            let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
-            udp.failed_v6(now, hop);
-            self.udp.save_full_view(&udp);
+            report_failed_udp_v6::<true>(
+                &mut self.udp,
+                slice,
+                &self.udp_addresses,
+                now,
+                hop,
+                &mut self.arrived_changed,
+            );
         } else {
-            let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
-            udp.failed_v6(now, hop);
-            self.udp.save_full_view(&udp);
+            report_failed_udp_v6::<false>(
+                &mut self.udp,
+                slice,
+                &self.udp_addresses,
+                now,
+                hop,
+                &mut self.arrived_changed,
+            );
         }
     }
 
