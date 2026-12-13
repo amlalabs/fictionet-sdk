@@ -425,7 +425,7 @@ theorem rowRecords_synRecv_ecn_release
   have hPath1 : RowPathCong row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)
-      (sm := congrArg (·.send_mss) hagRow)
+      (sm := congrArg (·.send_mss) hagRow) (ss := fun h => by rwa [hstate] at h)
       (fun _ => by rw [hproto])
   have hsacked_empty : row1.sacked.len.val = 0 := by
     rw [hsacked]

@@ -780,7 +780,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         -- the RTO keeps SMSS (`CongestionBackoff`)
         exact fun _ => by rw [congestion.1]; exact hrd0.mss_pos four
     · -- 3. `RowPathCong row after`
-      exact hpath0.of_same (fun _ t => ⟨four, by rw [state] at t; exact t⟩)
+      exact hpath0.of_same (ss := fun h => by rwa [state] at h) (fun _ t => ⟨four, by rw [state] at t; exact t⟩)
         (by rw [kept .ends (by decide)]) hrow_pmss (by rw [congestion.1])
         (by rw [kept .agreed (by decide)])
         (fun cfg => by

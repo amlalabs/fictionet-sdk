@@ -503,7 +503,7 @@ theorem deferred_backoff_rowRecords
   · -- `RowPathCong row1 inc'`
     exact hpath0.of_same (fun _ t => ⟨hft, by rw [hwf.state] at t; exact t⟩) (by rw [hwf.ends])
       g_pmss (by rw [hwf.congestion]) (by rw [hwf.agreed]) (fun _ => by rw [hproto])
-      (sm := by rw [hwf.agreed])
+      (sm := by rw [hwf.agreed]) (ss := fun h => by rwa [hwf.state] at h)
   · -- `RowSackCong (runsLaw laws) row1 inc'`
     refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
              sack_right := fun _ blk hb => ?_

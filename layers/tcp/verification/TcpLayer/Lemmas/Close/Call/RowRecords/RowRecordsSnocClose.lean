@@ -163,7 +163,7 @@ theorem rowRecords_snoc_close
       lastAck offer tsBytes tsBytesAt estUna isnEq rtTimer (by rw [rtt]) congestion sendCold sendNext earlyFin
       estFin finNone finQ openedEq persistTimer resend
   · exact path.of_append (fun _ _ => ⟨four0, tw0⟩) (by rw [ends]) (by rw [sendCold])
-      (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) log
+      (by rw [congestion]) (by rw [agreedRow]) (sm := by rw [agreedRow]) (ss := fun h => by rcases sync with s | s | s <;> rw [state, s] at h <;> simp [TcpLayerTopCloseSpec.finQueuedState] at h) log
       (fun e he _ _ => by
         rw [List.mem_singleton] at he
         subst he

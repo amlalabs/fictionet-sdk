@@ -71,7 +71,7 @@ theorem seated_final_rowPathCong
     change accepted.send_cold.path_mss = seq.FAR
     rw [run.acceptedCold]
     simp [conn.SendCold.EMPTY_eq]
-  refine TcpLayerTopRowPath.RowPathCong.fresh (opening := fun syn => sorry) (hpm.trans far) (fun cfg => ?_)
+  refine TcpLayerTopRowPath.RowPathCong.fresh (opening := fun syn => by rcases g.keep.live_state with e | e | e | e | e <;> rw [e] at syn <;> cases syn) (hpm.trans far) (fun cfg => ?_)
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   rw [openInc_proto op.listenClean,
     TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e he t n => by

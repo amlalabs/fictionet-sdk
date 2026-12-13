@@ -109,7 +109,8 @@ theorem open_active_records_fields {B E : Type}
     c'.send_cold.limited_credit = 0#u8 ∧
     c'.congestion.mss.val ≤ c'.congestion.ssthresh.val ∧
     c'.send_cold.first_syn_ack = .Gone ∧
-    c'.flight = TcpEffect.flightCleared c.flight := by
+    c'.flight = TcpEffect.flightCleared c.flight ∧
+    c'.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c' ≤ TcpLayerTopRowPath.openingMss c' := by
   cases (TcpEffect.open_active_effect _ _ _ _ _ _ _ _ _).mp h with
   | @opened _ s1 _ _ _ _ _ rmss smss cg1 _ resetSettings _ _ _ _ hs1 hmss hcg1 refreshColdMask =>
     rw [TcpEffect.reset_settings_eq, TcpEffect.settingsReset] at resetSettings
@@ -121,7 +122,8 @@ theorem open_active_records_fields {B E : Type}
         s1.recv.unacknowledged = 0#u8 ∧ s1.recv_cold.urgent_signaled = false ∧
         s1.recv_cold.early_fin = seq.FAR ∧ s1.send_cold.active_ts_offer = .Current ∧
         s1.send_cold.timer_resent_end = 0#u64 ∧ s1.send_cold.limited_credit = 0#u8 ∧
-        s1.send_cold.first_syn_ack = .Gone ∧ s1.flight = TcpEffect.flightCleared c.flight := by
+        s1.send_cold.first_syn_ack = .Gone ∧ s1.flight = TcpEffect.flightCleared c.flight ∧
+        s1.agreed.stamps = .Off ∧ s1.ends.network = ends.network := by
       simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow] at hs1
       obtain ⟨start, urg, hseat, -, -⟩ := TcpLayerTopHandshakeConnSpecs.seat_iss_spec bR bM eR eM _ 0#u32
       rw [hseat, bind_ok] at hs1
@@ -150,7 +152,8 @@ theorem open_active_records_fields {B E : Type}
         rfl, by simp [conn.RecvCold.EMPTY_eq], by simp [conn.RecvCold.EMPTY_eq], by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
-        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq], rfl⟩
+        by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq], rfl,
+        by first | rfl | simp [conn.Agreed.RESET_eq], rfl⟩
     have hrec1 : cg1.recover = s1.incarnation.send.iss := by
       obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcg1
       rfl
@@ -178,11 +181,23 @@ theorem open_active_records_fields {B E : Type}
     obtain ⟨m2, hm2, -⟩ := TcpLayerTopTimersTickRow.refresh_cold_mask_spec bR bM eR eM _
     rw [hm2] at refreshColdMask
     obtain rfl := ok_inj refreshColdMask
-    obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14⟩ := hs1_f
+    obtain ⟨f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16⟩ := hs1_f
     have hmpos : 0 < cg1.mss.val := by rw [hceq, hcgo_mss]; exact hsm2.2
     have hmss_ss : cg1.mss.val ≤ cg1.ssthresh.val := by rw [hceq, hcgo_mss, hcgo_ss]; omega
-    exact ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
-      hmss_ss, f13, f14⟩
+    have hopen : smss.val ≤ (match ends.network with | .V4 _ _ => 536 | .V6 _ _ => 1220) := by
+      cases hn : ends.network <;>
+        simp only [TcpEffect.defaultMssPair, hn] at hmss <;>
+        obtain ⟨-, rfl⟩ := Prod.mk.inj hmss
+      · rw [conn.DEFAULT_MSS_V4_val]
+      · rw [conn.DEFAULT_MSS_V6_val]
+    refine ⟨hrec1, f1, f2, fpa, f3, f4, f5, f6, f7, f8, f9, hcg1_rec, f10, f11, hcwL, hssL, hwide, hmpos, f12,
+      hmss_ss, f13, f14, ?_⟩
+    unfold TcpLayerTopRowPath.rowOptions TcpLayerTopRowPath.openingMss
+    show smss.val + (match s1.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (match s1.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220)
+    rw [f15, f16]
+    revert hopen
+    cases ends.network <;> intro hopen <;> simp only at hopen ⊢ <;> omega
 
 /-- Every freshly active-opened `SynSent` row satisfies `RowRecords`
 against any singleton `[inc]` with `inc.carried = []` and
@@ -213,7 +228,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     hr'_prb, hr'_pa, hr'_karn, _, hr'_ecn_off, _⟩ :=
     TcpLayerTopHandshakeOpen.open_active_extra_spec bR bM eR eM lwB c row' ends eff hcl hnext href hoa
   obtain ⟨hr'_rec, hr'_fh, hr'_pseen, hr'_pat, hr'_pmss, hr'_tsb, hr'_tsba, hr'_ple, hr'_unack, hr'_urg, hr'_efin, hr'_recovery, hr'_offer, hr'_tre, hr'_cwL, hr'_ssL, hr'_wide, hr'_mpos, hr'_lc, hr'_mss_ss,
-    hr'_fsa, hr'_flight⟩ :=
+    hr'_fsa, hr'_flight, hr'_open⟩ :=
     open_active_records_fields bR bM eR eM lwB c row' ends eff hcl href hoa
   have hent : entries inc.log = [.user t (.openActive la b rem)] := by
     show entries (inc.carried ++ inc.own) = _; rw [hcar, hown]; rfl
@@ -395,7 +410,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max])
   have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
-    TcpLayerTopRowPath.RowPathCong.fresh (opening := fun syn => sorry) hr'_pmss (fun _ => by rw [hproto])
+    TcpLayerTopRowPath.RowPathCong.fresh (opening := fun _ => hr'_open) hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
     TcpLayerTopRowSack.RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))) (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)
       (fun _ => TcpLayerTopRowSackMerge.sackedBlocks_nil_of_not_agreed _ _ (by

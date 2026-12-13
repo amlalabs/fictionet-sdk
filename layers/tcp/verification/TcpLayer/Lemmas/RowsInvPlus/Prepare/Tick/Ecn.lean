@@ -591,7 +591,7 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       · -- `RowPathCong row1 inc'`
         exact hpath0.of_same (fun _ t => ⟨hft, by rw [g_st] at t; exact t⟩) (by rw [g_ends])
           (by rw [g_sc]) (by rw [g_cong]) (by rw [g_ag]) (fun _ => by rw [hinc'_proto])
-          (sm := by rw [g_ag])
+          (sm := by rw [g_ag]) (ss := fun h => by rwa [g_st] at h)
       · -- `RowSackCong (runsLaw laws) row1 inc'`
         refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
                  sack_right := fun _ blk hb => ?_
