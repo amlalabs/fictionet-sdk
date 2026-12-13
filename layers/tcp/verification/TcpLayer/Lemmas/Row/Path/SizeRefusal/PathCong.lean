@@ -78,7 +78,7 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     have ho : rowOptions (TcpEffect.pathWritten row rawMss mss c) = rowOptions row := by
       unfold rowOptions; rw [same.2.2.1]
     have hpm := pathWritten_path_mss_val row rawMss mss c
-    have hcm := PathWindow.mss_val window
+    have hcm : c.mss.val = min row.congestion.mss.val mss.val := PathWindow.mss_val window
     have optVal : (segmentOptions row).val = rowOptions row := by
       rw [segmentOptions_val]; unfold rowOptions; cases row.agreed.stamps <;> rfl
     refine ⟨fun four live rb key => ?_, fun four live far => ?_, fun four live => ?_⟩
