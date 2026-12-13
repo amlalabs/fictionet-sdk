@@ -1584,3 +1584,25 @@ fn a_size_refusal_right_after_an_ignored_icmp_error_lowers_the_send_mss() {
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 980);
     assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 980);
 }
+
+/// A SYN-SENT row opened on a small device (IP MTU 300: MSS 260) whose
+/// first SYN IP refuses as too large with a transport limit that is no
+/// smaller than the opening path (1500 octets): the refusal lowers no
+/// segment size. It records the limit as the path's (1480 octets of
+/// transport MSS room) and leaves the send MSS and the congestion state's
+/// SMSS where the open set them, equal to each other.
+#[test]
+fn a_size_refusal_above_the_send_mss_on_a_small_device_lowers_only_the_path_mss() {
+    let mut a = made(16384, 7);
+    a.connect_on_device(0, ends(false), 0, 300).unwrap();
+    let opened = a.rows[0].incarnation;
+    assert_eq!(opened.agreed.send_mss, 260);
+    assert_eq!(opened.congestion.mss, opened.agreed.send_mss);
+    let (len, _) = crate::common::prepare(&mut a, 0).unwrap();
+    assert!(len > 0);
+    a.too_large_chosen(0, crate::icmp::Limit::Segment(1500));
+    let row = a.rows[0].incarnation;
+    assert_eq!(row.agreed.send_mss, 260);
+    assert_eq!(row.congestion.mss, 260);
+    assert_eq!(row.send_cold.path_mss, 1480);
+}

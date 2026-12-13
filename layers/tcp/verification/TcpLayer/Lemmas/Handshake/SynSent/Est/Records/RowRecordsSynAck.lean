@@ -576,7 +576,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
       rw [h.agreed]
       unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
       split_ifs <;> rfl
-    exact oldPath.of_mss (opening := fun syn => by rw [hstA] at syn; cases syn) (fun _ _ => ⟨fourC, ntwC⟩)
+    exact oldPath.of_mss (csend := fun _ _ => by show after.incarnation.congestion.mss = after.incarnation.agreed.send_mss; rw [hcm, hsm]) (opening := fun syn => by rw [hstA] at syn; cases syn) (fun _ _ => ⟨fourC, ntwC⟩)
       (by rw [show after.ends = c.ends from h.ends]) (by rw [hsc])
       (fun _ _ _ => by
         show after.incarnation.congestion.mss.val + _ ≤ _

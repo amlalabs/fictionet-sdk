@@ -18,6 +18,7 @@ import Sockets.Spec.Core
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.Recoverable.ListenStart
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.OwnRebuilt
 
@@ -50,83 +51,6 @@ theorem hostReads_entries_ports_localAddr
         m.localAddress = c.pair.localSocket.address) := by
   have hRec := hR.1 nm hnm
   obtain ⟨⟨c0, r0, hcs, -, hcar0⟩, hL, hP, hRe, -, hfl, -, htag, hOkAll⟩ := hRec
-  -- Helper: map index `k` in `subLog nm L` back to its index `i` in `L` with
-  -- `(subLog nm (L.take i)).length = k` and `L[i]? = some (.conn nm x)`.
-  have hsub_to_L : ∀ (K : List (HostEv Message)) (k : Nat) (x : Tagged Message),
-      (subLog nm K)[k]? = some x →
-      ∃ i < K.length, K[i]? = some (HostEv.conn nm x) ∧ (subLog nm (K.take i)).length = k := by
-    intro K
-    induction K with
-    | nil => intro _ _ h; simp [subLog] at h
-    | cons e rest ih =>
-      intro k x hk
-      cases e with
-      | conn m y =>
-        by_cases hm : m = nm
-        · subst hm
-          simp only [subLog, ↓reduceIte] at hk
-          cases k with
-          | zero =>
-            simp only [List.getElem?_cons_zero, Option.some.injEq] at hk
-            subst hk
-            exact ⟨0, Nat.succ_pos _, rfl, rfl⟩
-          | succ k' =>
-            simp only [List.getElem?_cons_succ] at hk
-            obtain ⟨i, hilt, hi, hlen⟩ := ih k' x hk
-            refine ⟨i + 1, Nat.succ_lt_succ hilt, hi, ?_⟩
-            simp [subLog, hlen]
-        · simp only [subLog, hm, ↓reduceIte] at hk
-          obtain ⟨i, hilt, hi, hlen⟩ := ih k x hk
-          refine ⟨i + 1, Nat.succ_lt_succ hilt, hi, ?_⟩
-          simp [subLog, hm, hlen]
-      | _ =>
-        simp only [subLog] at hk
-        obtain ⟨i, hilt, hi, hlen⟩ := ih k x hk
-        refine ⟨i + 1, Nat.succ_lt_succ hilt, hi, ?_⟩
-        simp [subLog, hlen]
-  have ownAt : ∀ (before : List (Inc Message)) (a : Inc Message) (after : List (Inc Message)),
-      cs nm = before ++ a :: after →
-      ∀ j e, a.own[j]? = some e →
-      ∃ i x, L[i]? = some (.conn nm x) ∧ x.ev = e ∧ TagOk a.pair x ∧
-        current (cs nm) (subLog nm (L.take i)).length = some (a, a.carried ++ a.own.take j) := by
-    intro pre_xs a post_xs hsp j e hj
-    have hjlt := (List.getElem?_eq_some_iff.mp hj).1
-    let k := total pre_xs + j
-    have hflat_k : ((cs nm).map fun d => d.own).flatten[k]? = some e := by
-      rw [hsp, List.map_append, List.map_cons, List.flatten_append, List.flatten_cons]
-      have hlen_pre : ((pre_xs.map fun d => d.own).flatten).length = total pre_xs := rfl
-      rw [List.getElem?_append_right (by omega), hlen_pre, Nat.add_sub_cancel_left,
-        List.getElem?_append_left hjlt]
-      exact hj
-    rw [← hfl] at hflat_k
-    rcases htk : (subLog nm L)[k]? with _ | x
-    · rw [List.getElem?_map, htk] at hflat_k; cases hflat_k
-    · rw [List.getElem?_map, htk] at hflat_k
-      simp only [Option.map_some, Option.some.injEq] at hflat_k
-      obtain ⟨d, hd_at, hxt⟩ := htag k x htk
-      have hat_a : incAt (cs nm) k = some a := by
-        rw [hsp, incAt_append]
-        have hnot : ¬ k < total pre_xs := by omega
-        simp only [hnot, ↓reduceIte, k, Nat.add_sub_cancel_left, incAt, hjlt]
-      rw [hat_a] at hd_at; cases hd_at
-      obtain ⟨i, _, hiL, hlen_i⟩ := hsub_to_L L k x htk
-      have hcur : current (cs nm) (subLog nm (L.take i)).length = some (a, a.carried ++ a.own.take j) := by
-        rw [hlen_i, hsp]
-        have hgo_c : ∀ (ps : List (Inc Message)) (n : Nat),
-            current (ps ++ a :: post_xs) (total ps + n) = current (a :: post_xs) n := by
-          intro ps n
-          induction ps with
-          | nil => simp [total]
-          | cons u v ihv =>
-            rw [List.cons_append, total_cons, current_cons_ne (by simp)]
-            have hnot : ¬ u.own.length + total v + n < u.own.length := by omega
-            simp only [hnot, ↓reduceIte, show u.own.length + total v + n - u.own.length = total v + n by omega]
-            exact ihv
-        rw [hgo_c pre_xs j]
-        cases post_xs with
-        | nil => rfl
-        | cons _ _ => simp [current, hjlt]
-      exact ⟨i, x, hiL, hflat_k, hxt, hcur⟩
   -- Helper: any `.entry (.received r m)` in `a.own` with `a ∈ cs nm` cannot have
   -- `phase a.agreed (proj (entries (a.carried ++ a.own.take j))) = .start`, `activeOpen = false`,
   -- AND `r.d.action ≠ .process`!
@@ -140,12 +64,12 @@ theorem hostReads_entries_ports_localAddr
     intro pre_xs a post_xs hsp j r m hj hph hnao
     rcases hj with hj | hj
     swap
-    · obtain ⟨i, x, hiL, hev, -, -⟩ := ownAt pre_xs a post_xs hsp j (.rebuilt (.received r m)) hj
+    · obtain ⟨i, x, hiL, hev, -, -⟩ := own_at hR hnm hsp hj
       obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, -, -, -, -, -, -, -, -, -, hact, -, -⟩ :=
         hR.2.cookieOpensOk.1 i nm x r m hiL hev
       exact hact
     obtain ⟨i, x, hiL, hev, hxt, hcur⟩ :=
-      ownAt pre_xs a post_xs hsp j (.entry (.received r m)) hj
+      own_at hR hnm hsp hj
     have hpair : x.pair = some a.pair := hxt.2.1 (by simp [hev, Ev.addressed])
     have hevok := hR.2.1 i _ hiL
     simp only [EvOk, hev, hpair] at hevok
@@ -163,89 +87,6 @@ theorem hostReads_entries_ports_localAddr
     | listen l => exact (hlist l rfl).1
     | closed _ => cases hholds
     | ignored => cases hholds
-  have passiveHardAt : ∀ (before : List (Inc Message)) (a : Inc Message) (after : List (Inc Message)),
-      cs nm = before ++ a :: after →
-      ended (proj (entries a.carried)) = false →
-      ∀ t, Event.closed t (.hardIcmp true) ∈ a.proto →
-      ∃ k, a.log[k]? = some (.entry (.wire (.closed t (.hardIcmp true)))) ∧
-        openedPassively (entries (a.log.take k)) = true := by
-    intro before a after ordered carried t hard
-    let finish := Event.closed t (.hardIcmp true)
-    have atEntry : Entry.wire finish ∈ entries a.log := by
-      obtain ⟨ev, mem, witness⟩ := List.mem_filterMap.mp hard
-      cases ev with
-      | wire w =>
-        have eq : w = finish := Option.some.inj witness
-        subst w
-        exact mem
-      | user _ c => cases c <;> cases witness
-      | _ => cases witness
-    have fromEntries : ∀ es : List (Ev Message),
-        Entry.wire finish ∈ entries es →
-          Ev.entry (.wire finish) ∈ es ∨ Ev.rebuilt (.wire finish) ∈ es := by
-      intro es
-      induction es with
-      | nil => intro impossible; cases impossible
-      | cons ev tail ih =>
-        intro he
-        cases ev with
-        | entry e =>
-          simp only [entries, List.mem_cons] at he
-          rcases he with rfl | he
-          · exact Or.inl List.mem_cons_self
-          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-        | rebuilt e =>
-          simp only [entries, List.mem_cons] at he
-          rcases he with rfl | he
-          · exact Or.inr List.mem_cons_self
-          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-        | dropped =>
-          exact (ih (by simpa only [entries] using he)).imp (List.mem_cons_of_mem _)
-            (List.mem_cons_of_mem _)
-        | reset =>
-          simp only [entries, List.mem_cons] at he
-          rcases he with h0 | he
-          · cases h0
-          · exact (ih he).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
-    have owned : Ev.entry (Entry.wire finish) ∈ a.own := by
-      have recorded := fromEntries _ atEntry
-      unfold Conn.log at recorded
-      have notCarried : ∀ ev, ev ∈ a.carried →
-          (ev = Ev.entry (.wire finish) ∨ ev = Ev.rebuilt (.wire finish)) → False := by
-        intro ev fromCarried shape
-        have inEntries : Entry.wire finish ∈ entries a.carried :=
-          entries_mem_mono (left := [ev]) (fun e he => by
-            simp only [List.mem_singleton] at he
-            subst e
-            exact fromCarried) (by rcases shape with rfl | rfl <;> simp [entries])
-        have inProj : finish ∈ proj (entries a.carried) := List.mem_filterMap.mpr ⟨_, inEntries, rfl⟩
-        obtain ⟨pre, post, equation⟩ := List.append_of_mem inProj
-        rw [equation, show finish :: post = [finish] ++ post from rfl, ← List.append_assoc] at carried
-        have endedBefore := ended_prefix_false _ _ carried
-        rw [Uniq.ended_snoc] at endedBefore
-        simp [finish] at endedBefore
-      rcases recorded with r | r <;> rcases List.mem_append.mp r with fromCarried | fromOwn
-      · exact (notCarried _ fromCarried (Or.inl rfl)).elim
-      · exact fromOwn
-      · exact (notCarried _ fromCarried (Or.inr rfl)).elim
-      · rcases TcpLayerCookie.own_rebuilt_shape hR hnm (by rw [ordered]; simp) fromOwn with
-          ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h
-    obtain ⟨j, hj⟩ := List.mem_iff_getElem?.mp owned
-    obtain ⟨i, x, hi, shape, _, hcur⟩ := ownAt before a after ordered j _ hj
-    have evidence := hR.2.1 i _ hi
-    simp only [EvOk, shape, finish] at evidence
-    obtain ⟨_, _, c, evs, _, _, read, _, _, _, _, _, passive, _⟩ := evidence
-    rw [hcur] at read
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj read)
-    let k := a.carried.length + j
-    have atClose : a.log[k]? = some (.entry (.wire finish)) := by
-      unfold Conn.log
-      rw [List.getElem?_append_right (by dsimp [k]; omega), Nat.add_sub_cancel_left]
-      exact hj
-    have beforeClose : a.log.take k = a.carried ++ a.own.take j := by
-      unfold Conn.log
-      rw [List.take_append, List.take_of_length_le (by dsimp [k]; omega), Nat.add_sub_cancel_left]
-    exact ⟨k, atClose, beforeClose.symm ▸ ((Bool.and_eq_true _ _).mp passive).1⟩
   -- First, for every `c ∈ cs nm`, every `ev ∈ c.own` satisfies `TagOk c.pair` (in particular `Ev.ends`).
   have hown_ends : ∀ c ∈ cs nm, ∀ ev ∈ c.own,
       ∀ lp rp la, ev.ends = some (lp, rp, la) →
@@ -679,55 +520,12 @@ theorem hostReads_entries_ports_localAddr
               rfl⟩
           | listen =>
             rw [hds] at hfol; rw [hfol]
-            obtain ⟨net_a, -, -, htr_a⟩ := hOkAll a ha_mem
-            have hv_a : ValidTraceUntimed cfgOf secret net_a tolPpm a.agreed a.proto := htr_a.2.2.2.2.1
-            have hSynReq_a : SynRequiresOpenOk a.agreed (entries a.log) a.start.isReopened :=
-              htr_a.syn_requires_open
             have hns : d.toConn.start = nextStart a.toConn (b?.map Inc.toConn) := by
               rcases hLy.1.2.1 with h | ⟨_, hf⟩
               · exact h
               · rw [show d.toConn.start = d.start from rfl, hds] at hf; cases hf
             rw [show d.toConn.start = d.start from rfl, hds] at hns
-            unfold nextStart at hns
-            have startFacts :
-                let n0 := ((List.range (a.log.length + 1)).filter fun n =>
-                  phase a.agreed (proj (entries (a.log.take n))) == .start).getLast?.getD 0
-                phase a.agreed (proj (entries (a.log.take n0))) = .start ∧
-                activeOpen (a.log.take n0) = false ∧
-                ended (proj (entries (a.log.take n0))) = false := by
-              by_cases hard : ∃ t, a.proto.getLast? = some (.closed t (.hardIcmp true))
-              · obtain ⟨t, last⟩ := hard
-                obtain ⟨j, atHard, passive⟩ := passiveHardAt pre_xs a (d :: rest') hsp ha_car_ended
-                  t (List.mem_of_getLast? last)
-                have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.user_calls_state
-                exact hardPassive_startPrefix hv_a calls atHard passive
-              ·
-                have hlast_tl :
-                    (∃ x_last, a.proto.getLast? = some (.received x_last) ∧ x_last.d.action = .toListen) ∨
-                    (∃ t0, a.proto.getLast? = some (.closed t0 .toListenTimeout)) := by
-                  cases hgl : a.toConn.proto.getLast? with
-                  | none => rw [hgl] at hns; cases hns
-                  | some ev0 =>
-                    rw [hgl] at hns
-                    cases ev0 with
-                    | received x0 =>
-                      dsimp only at hns
-                      split at hns
-                      · exact Or.inl ⟨x0, rfl, ‹x0.d.action = .toListen›⟩
-                      · split at hns <;> cases hns
-                    | closed t0 c0 =>
-                      cases c0 with
-                      | toListenTimeout => exact Or.inr ⟨t0, rfl⟩
-                      | hardIcmp passive =>
-                        cases passive with
-                        | false => simp at hns
-                        | true => exact (hard ⟨t0, hgl⟩).elim
-                      | _ => cases hns
-                    | _ => cases hns
-                have calls : UserCallsStateOk a.agreed (entries a.log) a.start.isReopened :=
-                  htr_a.user_calls_state
-                exact startPrefix_passive_of_toListen htr_a.1 hv_a hSynReq_a calls hlast_tl
+            have startFacts := listen_start_facts hR hnm hsp ha_car_ended hns.symm
             obtain ⟨hn0_phase, hn0_nao, hn0_ne⟩ := startFacts
             set n0 := ((List.range (a.log.length + 1)).filter fun n =>
               phase a.agreed (proj (entries (a.log.take n))) == .start).getLast?.getD 0
