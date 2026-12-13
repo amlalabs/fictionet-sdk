@@ -57,7 +57,7 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
       SlotSome mem s at_ row → row.state ≠ .Established)
     (hdue_ack : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
-      SlotSome mem s at_ row → AckFive row.state →
+      SlotSome mem s at_ row → TcpLayerTopHandshakeArriveDispatch.AckFive row.state →
       row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
