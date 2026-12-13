@@ -182,7 +182,7 @@ theorem Stack.configure_fixed_work {RA MB : Usize} (self : Stack RA MB)
     broadcastCost requestCost withdrawCost configured_ip_work ?_
   intro ip addresses held
   apply (ip_configure6_work (ipMem RA MB) ip self.last_now addresses routing.gateway6 X
-    (fun host => revalidateCost host self.last_now)).mono
+    (fun host _ _ _ => revalidateCost host self.last_now)).mono
   omega
 
 end fictionet_stack.Counted
