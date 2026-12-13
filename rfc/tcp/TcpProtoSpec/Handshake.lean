@@ -434,13 +434,14 @@ segment, once it has sent its SYN, the active side takes a <SYN,ACK> whose ACK
 field is its ISS + 1: in SYN-SENT that ACK is acceptable ("If SND.UNA < SEG.ACK
 =< SND.NXT, then the ACK is acceptable"), the segment is processed, the peer's
 SYN is taken and this side's SYN is acknowledged, so the connection is
-established. The <SYN,ACK> leaves room for data (`noSendRoom`; one that
-leaves none may be answered with a reset instead, `ActionOk`). -/
+established. The <SYN,ACK> leaves room for data at MMS_S now (`noSendRoom`;
+one that leaves none may be answered with a reset instead, `ActionOk`). -/
 theorem active_step {i : Nat} (hnp : NoProcessed r i) (hloc : net.localGroup = false)
     (hsyns : (ourSyns (pre r i)).isEmpty = false)
     (y : Rx) (hy : r i = .received y) (hfacts : y.arrival.broadcastDestination = false ∧
       y.arrival.sourceValid = true ∧ y.arrival.sourceUnspecified = false)
-    (hroom : noSendRoom (tsUsedWith (ourTsOffered (pre r i)) y.seg) y.seg = false)
+    (hroom : noSendRoom (pathLimit ((cfgOf secret).pathVersion net.version) (pre r i))
+      (tsUsedWith (ourTsOffered (pre r i)) y.seg) y.seg = false)
     (hecho : (cfgOf secret).checkSynSentTsEcho = true →
       synSentUnsentEcho (cfgOf secret) (pre r i) y = false)
     (hsyn : y.seg.header.flags.syn = true) (hack : y.seg.header.flags.ack = true)
@@ -688,7 +689,8 @@ theorem passive_first (hloc : net.localGroup = false) (j0 : Nat)
       ¬(y.seg.isInitialSyn = true ∧ y.seg.header.flags.rst = false))
     (y0 : Rx) (hy0 : rb j0 = .received y0)
     (hinit : y0.seg.isInitialSyn = true) (hrst : y0.seg.header.flags.rst = false)
-    (hroom : noSendRoom (tsUsedWith y0.d.timestampOffer y0.seg) y0.seg = false)
+    (hroom : noSendRoom (pathLimit ((cfgOf secret).pathVersion net.version) (pre rb j0))
+      (tsUsedWith y0.d.timestampOffer y0.seg) y0.seg = false)
     (hfacts : y0.arrival.broadcastDestination = false ∧ y0.arrival.sourceValid = true ∧
       y0.arrival.sourceUnspecified = false) :
     y0.d.action = .process ∧ owedReplies a (pre rb (j0 + 1)) = [.synAck] := by
@@ -748,8 +750,9 @@ addresses; the passive side never sends an initial <SYN>, its clock grows
 and it sends the replies it owes (`RepliesSent`). Once the active side has
 sent its <SYN>, its connection becomes established: the peer's <SYN,ACK>
 is taken and its own SYN acknowledged (RFC 9293 §3.5 Figure 6, §3.10.7.2,
-§3.10.7.3). The passive side's <SYN,ACK> leaves room for data
-(`noSendRoom`, `hroomB`): one that leaves none may be answered with a reset.
+§3.10.7.3). Each side leaves room for data for the SYN it takes, at its
+MMS_S then (`noSendRoom`, `hroomA` for the passive side, `hroomB` for the
+active side): one that leaves none may be answered with a reset.
 Its ACK field is the peer's ISN + 1 (`hackB`): RCV.NXT, which a segment
 taken in FIN-WAIT-1 before the passive side's SYN is acknowledged would
 move (§3.10.7.4). -/
@@ -764,8 +767,10 @@ theorem active_established
     (hlocA : netA.localGroup = false) (hlocB : netB.localGroup = false)
     (hab : Carries ra rb) (hba : Carries rb ra)
     (htimeB : ∀ t, ∃ n, t ≤ (rb n).time) (hrepB : RepliesSent aB rb)
-    (hroomA : ∀ m x, ra m = .sent x → x.seg.header.flags.syn = true → noSendRoom true x.seg = false)
-    (hroomB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true → noSendRoom true z.seg = false)
+    (hroomA : ∀ j y, rb j = .received y → y.seg.header.flags.syn = true →
+      noSendRoom (pathLimit ((cfgOfB secB).pathVersion netB.version) (pre rb j)) true y.seg = false)
+    (hroomB : ∀ i y, ra i = .received y → y.seg.header.flags.syn = true →
+      noSendRoom (pathLimit ((cfgOfA secA).pathVersion netA.version) (pre ra i)) true y.seg = false)
     (hackB : ∀ m z, rb m = .sent z → z.seg.header.flags.syn = true →
       ∀ ps, peerSyn (pre rb m) = some ps → z.seg.header.ack = ps.seg.header.seq + 1)
     (hechoA : ∀ i y, ra i = .received y → (cfgOfA secA).checkSynSentTsEcho = true →
@@ -956,8 +961,8 @@ theorem active_established
     obtain ⟨i0', xs0, hi0', _, hseg0, hb1, hb2, hb3, _⟩ := hab.taken j0 y0 hy0
     have hy0_syn : xs0.seg.header.flags.syn = true := by
       rw [← hseg0]; simp only [Segment.isInitialSyn, Bool.and_eq_true] at hinit0; exact hinit0.1
-    have hroom0 : noSendRoom (tsUsedWith y0.d.timestampOffer y0.seg) y0.seg = false := by
-      rw [hseg0]; exact noSendRoom_false_of_true _ _ (hroomA i0' xs0 hi0' hy0_syn)
+    have hroom0 := noSendRoom_false_of_true _ (tsUsedWith y0.d.timestampOffer y0.seg) _
+      (hroomA j0 y0 hy0 (by rw [hseg0]; exact hy0_syn))
     obtain ⟨_, howed⟩ := passive_first hvb hpass hlocB j0 (fun m _ => hno_ack_b m) hfirst y0 hy0 hinit0 hrst0 hroom0 ⟨hb1, hb2, hb3⟩
     -- The passive side sends the `<SYN,ACK>` it owes.
     obtain ⟨k, z, _, hz, hzr⟩ : ∃ k z, j0 + 1 ≤ k ∧ rb k = .sent z ∧ ReplyOk aB (pre rb k) z.seg .synAck := by
@@ -980,8 +985,9 @@ theorem active_established
     obtain ⟨_, _, _, _, _, hf1, hf2, hf3, _⟩ := hba.taken i1 y1 hi1
     have hsyns1 := hsyns_before k z i1 y1 hz hzsyn hi1 hlt_zy1
     obtain ⟨hack, hrst, hak, _⟩ := hsynB k z hz hzsyn
-    have hroom1 := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra i1)) z.seg) _ (hroomB k z hz hzsyn)
-    rw [← hy1seg] at hzsyn hack hrst hak hroom1
+    rw [← hy1seg] at hzsyn hack hrst hak
+    have hroom1 := noSendRoom_false_of_true _ (tsUsedWith (ourTsOffered (pre ra i1)) y1.seg) _
+      (hroomB i1 y1 hi1 hzsyn)
     exact hno ⟨i1, y1, hi1, (active_step hva (hnp_all i1) hlocA hsyns1 y1 hi1 ⟨hf1, hf2, hf3⟩ hroom1 (hechoA i1 y1 hi1) hzsyn hack hrst _ hissA hak).1⟩
   -- The first segment `ra` processes establishes the connection.
   classical
@@ -993,8 +999,9 @@ theorem active_established
   have hsyn' : zs.seg.header.flags.syn = true := by rw [← hseg]; exact hsyn
   have hsyns_star := hsyns_before m zs istar ys hzs hsyn' hys hlt_zys
   obtain ⟨hack, hrst, hak, _⟩ := hsynB m zs hzs hsyn'
-  have hroom := noSendRoom_false_of_true (tsUsedWith (ourTsOffered (pre ra istar)) zs.seg) _ (hroomB m zs hzs hsyn')
-  rw [← hseg] at hack hrst hak hroom
+  rw [← hseg] at hack hrst hak
+  have hroom := noSendRoom_false_of_true _ (tsUsedWith (ourTsOffered (pre ra istar)) ys.seg) _
+    (hroomB istar ys hys hsyn)
   exact ⟨istar + 1, (active_step hva hnp hlocA hsyns_star ys hys ⟨hs1, hs2, hs3⟩ hroom (hechoA istar ys hys) hsyn hack hrst _ hissA hak).2⟩
 
 end TcpProtoSpec.Handshake

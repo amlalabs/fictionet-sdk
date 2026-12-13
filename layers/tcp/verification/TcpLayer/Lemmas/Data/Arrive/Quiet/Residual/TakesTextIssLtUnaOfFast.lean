@@ -798,7 +798,7 @@ under the zero-window allowance**: accepted, the run itself; outside the window,
 RCV.WND = 0 (`outsideWindow_zeroWindow_of_actionOk`), so no FIN is retained and the run is the one
 with `ce = false` (`run_ce_false`, RFC 3168 section 6.1.5: the CE mark of an unacceptable segment
 is not taken). -/
-theorem run_of_verdict_case
+theorem run_of_verdict_case {net : TcpProtoSpec.Network}
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -808,7 +808,7 @@ theorem run_of_verdict_case
     (hack : arv.segment.header.flags.ack = true)
     (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

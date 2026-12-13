@@ -238,7 +238,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
   have hpair_eq : endsToPair row.ends = inc.pair := hrm.pair_eq hft
   have hrec_tcb : recordAt cs (toHostLog l) nm = ⟨[inc.pair], []⟩ := by
     rw [← hpair_eq]; exact recordAt_tcb hreads hrows hslot hft
-  have hev1 : EvOk cs (toHostLog l) (.conn nm x1) := by
+  have hev1 : EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.conn nm x1) := by
     refine ⟨inc.pair, hproto6, by rw [← hpair_eq]; exact hqpair, ?_, fun _ hq => Option.some.inj hq.symm⟩
     unfold Holds; rw [hrec_tcb]
   have htot : (subLog nm (toHostLog l)).length = totalOwn (init ++ [inc]) := by

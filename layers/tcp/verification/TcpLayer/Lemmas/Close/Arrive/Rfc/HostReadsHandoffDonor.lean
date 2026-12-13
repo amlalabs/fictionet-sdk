@@ -168,11 +168,11 @@ theorem handoff_recipient_dispatch
     (listenerHolds : Holds cs log listener (.listen waiting))
     (takes : waiting.takes inc.pair) (pair : pairOf inc.pair rx = inc.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged (tsForNewAt cs log listener) rx (cfgOf secret).dropListenSynFin) :
+    (logged : ListenLogged rx (cfgOf secret).dropListenSynFin) :
     let x := closeTag (Message := Message) rx.t .handOff
     let after := csSnoc cs donor pre inc x.ev
     let afterClose := log ++ [HostEv.conn donor x]
-    EvOk after afterClose (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
+    EvOk (cfgOf secret).mmsSAtOpen after afterClose (.conn listener ⟨some inc.pair, none, .entry (.received rx more)⟩)
       (cfgOf secret).dropListenSynFin ∧
     ∀ nm, inc.pair ∉ (recordAt after afterClose nm).tcbs := by
   let x := closeTag (Message := Message) rx.t .handOff
@@ -361,7 +361,7 @@ theorem hostReads_snoc_handoff_listener {cookies : Option TcpProtoSpec.Cookie.Ta
     (ok : ({ inc with
       pair := pair, agreed := agreed, own := inc.own ++ [.entry (.received rx more)] } :
       Inc TcpLayerTopInv.Msg).Ok cfgOf secret tolPpm cfg)
-    (receive : EvOk cs (log ++ [.conn donor tag])
+    (receive : EvOk (cfgOf secret).mmsSAtOpen cs (log ++ [.conn donor tag])
       (.conn listener ⟨some pair, none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
     (time : ∀ a ∈ log ++ [.conn donor tag], ∀ t, a.time = some t → t ≤ rx.t)
     (unique : ∀ other, other ≠ listener →
@@ -479,7 +479,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (takes : address.takes previous.pair)
     (pair : pairOf previous.pair rx = previous.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged (tsForNewAt cs (TcpProtoSpec.HostCalls.toHostLog l) listener)
+    (logged : ListenLogged
       rx (cfgOf secret).dropListenSynFin)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l listener bound waiting)
     (passive : listens waiting.log = true)

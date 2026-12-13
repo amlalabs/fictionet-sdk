@@ -238,7 +238,7 @@ inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice
       (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
       (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.ack = true)
       (hact : ∀ ceHon q samp,
-        ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp))
+        ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp))
       (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn B E),
         seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
@@ -303,7 +303,7 @@ theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hnc : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
-    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
     RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := synced_of_sr a p env.phase
   refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv hsy

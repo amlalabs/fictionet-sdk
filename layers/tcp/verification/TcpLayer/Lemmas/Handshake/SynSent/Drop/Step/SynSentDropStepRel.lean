@@ -187,7 +187,7 @@ theorem synSent_drop_step_rel_of_tcb
     (hactok : ∀ net, network inc.pair = some net →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
@@ -289,7 +289,7 @@ theorem synSent_drop_step_rel
     (hactok : ∀ net, network inc.pair = some net →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
+      else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
     (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)

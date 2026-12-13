@@ -305,7 +305,7 @@ theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     (hok : Cookie.SynAckOk (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) mmsR t
       arr.seg reply)
     (dropSynFin : Bool) :
-    EvOk cs (toHostLog l) (.cookie t arr (reply, bytes)) dropSynFin
+    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.cookie t arr (reply, bytes)) dropSynFin
       (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with

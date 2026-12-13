@@ -65,7 +65,7 @@ theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.T
     (hchoice : nextStart (extendLast c (.entry (.wire (.closed t cause)))).toConn = .listen →
       c_new.start = .listen)
     (hcloseEvent : EvOk
-      (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
+      (cfgOf secret).mmsSAtOpen (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) L
       (.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩)
       (cfgOf secret).dropListenSynFin)
     (htcb : ∀ p, p ∈ (stateOf (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])

@@ -370,7 +370,7 @@ theorem passive_hard_icmp_kept
     rw [List.flatMap_append, downs_append, down]
     exact forall₂_append kept.down List.Forall₂.nil
 
-theorem passive_hard_icmp_batch_entry_ok {dropSynFin : Bool}
+theorem passive_hard_icmp_batch_entry_ok {mmsS : TcpProtoSpec.IpVersion → Nat} {dropSynFin : Bool}
     (cs : Nat → List (Inc Msg)) (log : List (HostEv Msg)) (nm t : Nat)
     (init next : List (Inc Msg)) (inc : Inc Msg) (ie : IcmpError Msg)
     (reported : Bool) (abandoned : Option Nat)
@@ -386,7 +386,7 @@ theorem passive_hard_icmp_batch_entry_ok {dropSynFin : Bool}
     let tags := (passiveHardIcmpEntries t ie reported abandoned).map
       (TcpLayerTopTimersTickReads.tickTag inc.pair)
     ∀ j x, tags[j]? = some x →
-      EvOk cs (log ++ (tags.take j).map (HostEv.conn nm)) (.conn nm x) dropSynFin := by
+      EvOk mmsS cs (log ++ (tags.take j).map (HostEv.conn nm)) (.conn nm x) dropSynFin := by
   intro tags j x atTag
   let errorTag : Tagged Msg := ⟨some inc.pair, none, .entry (.icmp t ie)⟩
   let closeTag : Tagged Msg := ⟨some inc.pair, none, .entry (.wire (.closed t (.hardIcmp true)))⟩

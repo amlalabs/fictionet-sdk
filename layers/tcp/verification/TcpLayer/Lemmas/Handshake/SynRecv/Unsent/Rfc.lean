@@ -221,7 +221,7 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
-    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRxWithThrottle (offRow c) t bts arv act ceHon rs.queued none throttled)) :
     RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRxWithThrottle (offRow c) t bts arv act ceHon rs.queued none throttled) := by

@@ -130,7 +130,7 @@ variable {B E : Type}
 a missing TSopt, so the receive test accepted it, or it is outside the window
 and its processing (`ActionOk` for `.process`) is the zero-window allowance for
 "valid ACKs, URGs, and RSTs" (`zeroWindow_of_actionOk`). -/
-theorem goVerdict_of (rb : Usize) (key : Std.Array U8 32#usize)
+theorem goVerdict_of {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv deviceMtu lwB lwE c a p rs) {bts : Bytes} {arv : Arrival}
@@ -138,7 +138,7 @@ theorem goVerdict_of (rb : Usize) (key : Std.Array U8 32#usize)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c c.now.val bts arv .process ceHon q samp)) :
+      ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c c.now.val bts arv .process ceHon q samp)) :
     GoVerdict c arv.segment := by
   cases hv : rxVerd c arv.segment with
   | accept => exact Or.inl hv

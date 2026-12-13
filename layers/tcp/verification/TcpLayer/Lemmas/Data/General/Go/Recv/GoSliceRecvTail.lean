@@ -369,7 +369,7 @@ theorem go_slice_recv_tail (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rcases hzw.2 with ⟨h0, -⟩ | ⟨h0, h1⟩
     · exact Or.inl h0
     · exact Or.inr ⟨h1, h0⟩
-  have hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
+  have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inr hzwx))
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))

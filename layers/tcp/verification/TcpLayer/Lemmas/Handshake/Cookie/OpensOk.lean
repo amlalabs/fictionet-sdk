@@ -61,7 +61,7 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
     (noTcb : p ∉ (held cs' pre).tcbs)
     (listen : Holds cs' pre nm (.listen l)) (takes : l.takes p)
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss) (synTaken : r.d.action = .process)
-    (opens : ListenOk false r.arrival .opens)
+    (opens : ListenOpens r.arrival)
     (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (fresh : ∀ e ∈ rest, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :

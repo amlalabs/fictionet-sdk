@@ -42,7 +42,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort     {Secr
     (habort_close : e = .wire (.closed t .abort) →
       ∃ j_recl < tr.length, (∃ xr mr, tr[j_recl]? = some (.received xr mr) ∧
           inResponse (tr ++ [e]) j_recl tr.length = true ∧
-          synSentNoRoomAbort a (proj (tr.take j_recl)) xr) ∧
+          synSentNoRoomAbort net (cfgOf secret) a (proj (tr.take j_recl)) xr) ∧
         ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by

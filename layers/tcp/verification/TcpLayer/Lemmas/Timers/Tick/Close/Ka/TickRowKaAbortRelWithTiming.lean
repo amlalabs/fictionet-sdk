@@ -388,7 +388,7 @@ theorem tick_row_ka_abort_rel_with_timing
     · exact tagOk_some_nonopen inc.pair (.wire (.closed now.val .abort)) (fun _ _ _ h => by cases h) rfl
     · exact tagOk_none inc.pair (.report now.val .aborted) rfl rfl rfl
   have hE_evok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Msg)) P,
-      EvOk cs₀ P (HostEv.conn nm x) (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin := by
+      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs₀ P (HostEv.conn nm x) (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin := by
     intro x hx cs₀ P
     simp only [xs, List.mem_cons, List.not_mem_nil, or_false] at hx
     rcases hx with rfl | rfl | rfl | rfl <;> trivial

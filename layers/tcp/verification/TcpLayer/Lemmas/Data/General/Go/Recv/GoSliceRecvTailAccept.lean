@@ -727,7 +727,7 @@ theorem go_slice_recv_tail_accept (rb : Usize) (key : Std.Array U8 32#usize) (ne
         omega) hw]
     rw [← hackv]
     exact ite_eq_left_of_eq_true _ _ (eq_true ⟨hinside.low, hinside.high⟩)
-  have hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
+  have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x :=
     actionOk_synced rb key inc.agreed inc.proto x env.phase env.time_wait hv1 hv2
       (Or.inr (Or.inl hin))
       (synced_ack rb key inc.agreed inc.proto x _ env.phase hrst hsyn hack haa.symm (by simp [x, openRx]))

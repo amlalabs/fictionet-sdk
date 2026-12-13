@@ -437,14 +437,14 @@ theorem decoded_mss_ts (d : fictionet_proto_tcp.segment.Decoded) (s : TcpProtoSp
 and Timestamps options is the spec's `noSendRoom` for the segment the decoder
 read, with Timestamps counted when this end's offer is `ourTs`'s (RFC 9293
 section 3.7.1). -/
-theorem noSendRoom_of_send_mss_zero (c : conn.Conn B E) (d : fictionet_proto_tcp.segment.Decoded)
+theorem noSendRoom_of_send_mss_zero {mmsS : Nat} (c : conn.Conn B E) (d : fictionet_proto_tcp.segment.Decoded)
     (s : TcpProtoSpec.Segment) (len : Usize) (sg : arrive.Seg) (ourTs : Bool) (v : U64)
     (_hrep : TcpSegmentRfc.Rep d.options s.options) (_hsg : arrive.seg_of d len = ok sg)
     (h : arrive.Conn.send_mss_for iR iM eR eM c d.options.mss sg.stamps.isSome = ok v)
     (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val) (hzero : v.val = 0)
     (_hours : connSynTimestampOffer c = true → ourTs = true) :
-    TcpProtoSpec.noSendRoom (TcpProtoSpec.tsUsedWith ourTs s) s = true :=
+    TcpProtoSpec.noSendRoom mmsS (TcpProtoSpec.tsUsedWith ourTs s) s = true :=
   absurd hzero (send_mss_for_ne_zero iR iM eR eM c _ _ v h hrecv hpath)
 
 end ZeroSendMss

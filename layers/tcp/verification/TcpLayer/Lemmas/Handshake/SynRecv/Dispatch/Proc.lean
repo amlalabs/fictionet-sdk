@@ -123,7 +123,7 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32
       rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
     (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
     (∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp)) →
     (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -164,7 +164,7 @@ theorem recvOk_go_sr {B E : Type}
       (match c.agreed.ecn with | .On => true | .Off => false)))
     (hreq : ecnRequired p = true → c.agreed.ecn = .On)
     (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv .process ceHon q samp))
     (hsamp : ∀ sample, samp = some sample →

@@ -21,7 +21,7 @@ theorem hostReads_snoc_icmp {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (live : ended inc.proto = false)
     (time : ∀ e ∈ log, ∀ u, e.time = some u → u ≤ t)
-    (valid : EvOk cs log (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩)
+    (valid : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩)
       (cfgOf secret).dropListenSynFin)
     (ok : (extendLast inc (.entry (.icmp t ie))).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer log cs nm inc) (hostHandedOff log cs nm inc))

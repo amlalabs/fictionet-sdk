@@ -449,7 +449,7 @@ theorem sndState_synAcked_imp_peerSyn {Secret : Type}
           · rename_i hc; simp only [Bool.and_eq_true, beq_iff_eq] at hc; exact hc.1.1
           · split at hsa <;> (rw [hnsa_xs] at hsa; cases hsa)
         have hrok : RecvOk net (cfgOf secret) a xs r := hev_last.2.2.2.2.2.2
-        have haok : ActionOk (cfgOf secret) a xs r := by
+        have haok : ActionOk net (cfgOf secret) a xs r := by
           have h := hrok.2.2.2.2.2.2.2.1
           by_cases hd : (discardsSyn r.arrival || (r.seg.header.flags.syn && net.localGroup)) = true
           · simp only [hd, ↓reduceIte] at h; rw [hact_proc] at h; cases h

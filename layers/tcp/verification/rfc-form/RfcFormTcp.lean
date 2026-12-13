@@ -602,7 +602,7 @@ theorem EventOk.received_action {net : Network} {cfg : LocalConfig} {a : Agreed}
     {p : List Event} {x : Rx} (event : EventOk net cfg a (p, .received x)) :
     if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
       x.d.action = .dropSilent
-    else ActionOk cfg a p x := by
+    else ActionOk net cfg a p x := by
   obtain ⟨_, _, _, _, _, _, received⟩ := event
   have receive : RecvOk net cfg a p x := received
   obtain ⟨_, _, _, _, _, _, _, action, _⟩ := receive
@@ -666,7 +666,7 @@ def EndpointTraceUntimed {Secret : Type} (cfgOf : Secret → LocalConfig)
   OpenOk net tr ∧ PushOk cfg a tr ∧ (IcmpOk cfg a tr ∧ IcmpPathMtuOk (cfgOf secret) a tr) ∧
   IpFieldsOk cfg tr ∧ LossRecoveryOk a tr cfg.rto ∧ LocalAddressOk tr ∧ ReturnRouteFromOptionOk tr ∧
   SendDataOk a tr ∧ SendAfterCloseOk tr ∧ FinAfterCloseOk a tr ∧ AbortCallOk tr ∧ ReceiveDataOk a tr ∧
-  AbortCloseOk net a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
+  AbortCloseOk net (cfgOf secret) a tr (if (cfgOf secret).keepAliveAbortRst then some cfg else none) ∧
     RefusedOk net a tr reopened ∧ CloseCallOk a tr reopened ∧
   LossDetectedOk a tr ∧ SynRequiresOpenOk a tr reopened ∧ UserTimeoutOk a tr ∧ ReportSoundOk cfg a tr ∧
   TimestampOfferOkWith staleOffer a tr reopened ∧

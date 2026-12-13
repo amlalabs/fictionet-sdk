@@ -140,10 +140,10 @@ theorem windowUpdateBackedOk_noProc (a a' : Agreed) {tr : List (Entry Message)}
     fun j => ackAllowance_noProc a a' (noProc_take h j)
   simpa only [hb, hw, ha] using hR
 
-theorem abortCloseOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
+theorem abortCloseOk_noProc {lcfg : TcpProtoSpec.LocalConfig} (net : Network) (a a' : Agreed) {tr : List (Entry Message)}
     {keepAliveAbortCfg : Option EndpointConfig}
-    (h : NoProc (proj tr)) (hR : AbortCloseOk net a tr keepAliveAbortCfg) :
-    AbortCloseOk net a' tr keepAliveAbortCfg := by
+    (h : NoProc (proj tr)) (hR : AbortCloseOk net lcfg a tr keepAliveAbortCfg) :
+    AbortCloseOk net lcfg a' tr keepAliveAbortCfg := by
   unfold AbortCloseOk at hR ⊢
   have hs : ∀ j (e : IcmpError Message),
       e.seqInFlight a (proj (tr.take j)) = e.seqInFlight a' (proj (tr.take j)) :=
@@ -154,8 +154,8 @@ theorem abortCloseOk_noProc (net : Network) (a a' : Agreed) {tr : List (Entry Me
     fun j => phase_noProc a a' (noProc_take h j)
   have hst : ∀ j, sndState a (proj (tr.take j)) = sndState a' (proj (tr.take j)) :=
     fun j => sndState_agreed_noProc a a' _ (noProc_take h j)
-  have hn : ∀ j x, synSentNoRoomAbort a (proj (tr.take j)) x =
-      synSentNoRoomAbort a' (proj (tr.take j)) x := by
+  have hn : ∀ j x, synSentNoRoomAbort net lcfg a (proj (tr.take j)) x =
+      synSentNoRoomAbort net lcfg a' (proj (tr.take j)) x := by
     intro j x
     unfold synSentNoRoomAbort
     rw [hp j, hst j]

@@ -219,7 +219,7 @@ inductive OutcomePlus (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (S
       (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
       (hflags : arv.segment.header.flags.rst = false ∧
         arv.segment.header.flags.syn = false ∧ arv.segment.header.flags.ack = true)
-      (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
+      (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
         (openRx c t bts arv .process ceHon q samp))
       (hstep : ∃ ack step c2,
         arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (step, c2) ∧
@@ -689,7 +689,7 @@ def OpenGoRowRecords (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U
     (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true) →
     (rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs) →
-    (∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp)) →
     sg.at.val + sg.text.val ≤ bytes.length →
     -- the SACK blocks the run hands the ACK check are the decoded options' blocks, or none

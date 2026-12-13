@@ -51,7 +51,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopHandshakeSynSentClassify
 
-theorem classify_synSent {Bf Rn : Type}
+theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -84,13 +84,13 @@ theorem classify_synSent {Bf Rn : Type}
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,
-      ActionOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto
         { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { row with owes := true }) ∧
       (act = .replyRst → arrive.reset_for sg = ok rep ∧
         (c' = { row with owes := true } ∨
           (c'.incarnation.state = .Closed ∧
-            synSentNoRoomAbort inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
+            synSentNoRoomAbort net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.incarnation.state = .Closed) ∧
       (act = .process →
         rep = .None ∧

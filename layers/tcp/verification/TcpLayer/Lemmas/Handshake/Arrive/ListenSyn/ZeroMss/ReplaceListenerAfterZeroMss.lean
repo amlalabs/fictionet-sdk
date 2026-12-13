@@ -88,7 +88,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-- A listener resetting a SYN for its MSS option: no SYN is rejected so, since
 the option counts at least `minSendMss` (`listenSynMssUsable_always`). -/
-theorem listen_zero_mss_reply_ok {B E : Type}
+theorem listen_zero_mss_reply_ok {mmsS : Nat} {B E : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (incoming : Arrival) (reply : Segment) (offer : Bool)
     (rejected : ¬ ListenSynMssUsable row decoded)
@@ -100,7 +100,7 @@ theorem listen_zero_mss_reply_ok {B E : Type}
     (_rst : incoming.segment.header.flags.rst = false)
     (_noFin : incoming.segment.header.flags.fin = false)
     (_reset : RstFormOk incoming.segment reply) :
-    ListenOk offer incoming (.reply reply) true := by
+    ListenOk mmsS offer incoming (.reply reply) true := by
   exact absurd (listenSynMssUsable_always row decoded) rejected
 
 variable {M Bf Rn Rw Ow : Type}
