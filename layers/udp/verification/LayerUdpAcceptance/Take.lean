@@ -1,4 +1,5 @@
 import LayerUdpAcceptance.Base
+import Ip.Spec.Receive4
 import UdpLayer.Lemmas.Rfc.IpRecord
 import UdpLayer.Lemmas.Bridge
 import UdpLayer.Record.Clause.Proto
@@ -21,12 +22,15 @@ namespace UdpLayerAcceptance
 def exBytes : List U8 :=
   [4#u8, 210#u8, 0#u8, 53#u8, 0#u8, 11#u8, 0x4A#u8, 0x37#u8, 97#u8, 98#u8, 99#u8]
 
-/-- The IPv4 packet that carries it: a twenty-octet header (version 4, protocol
-17, from 192.0.2.1 to 198.51.100.2; IP's own fields as IP left them), then the
-datagram. -/
+/-- The worked datagram's IPv4 carrier. Its twenty-octet header carries
+protocol 17 from 192.0.2.1 to 198.51.100.2 and has checksum `0x8E97`. -/
 def exPacket : List U8 :=
-  [0x45#u8, 0#u8, 0#u8, 31#u8, 0#u8, 0#u8, 0#u8, 0#u8, 64#u8, 17#u8, 0#u8, 0#u8,
+  [0x45#u8, 0#u8, 0#u8, 31#u8, 0#u8, 0#u8, 0#u8, 0#u8, 64#u8, 17#u8, 0x8E#u8, 0x97#u8,
     192#u8, 0#u8, 2#u8, 1#u8, 198#u8, 51#u8, 100#u8, 2#u8] ++ exBytes
+
+example :
+    (FictionetSpec.Ip.Witness.decode4 (exPacket.map fun b => UInt8.ofBitVec b.bv)).isOk = true := by
+  decide +kernel
 
 /-- IP's record of it: the packet, the datagram from octet 20 to 31 of it, a
 unicast to the header destination. -/
