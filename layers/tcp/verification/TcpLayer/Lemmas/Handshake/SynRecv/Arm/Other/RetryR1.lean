@@ -29,6 +29,8 @@ set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
