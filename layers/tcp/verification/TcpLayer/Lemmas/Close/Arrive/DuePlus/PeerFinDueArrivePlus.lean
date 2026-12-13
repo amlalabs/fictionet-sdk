@@ -233,7 +233,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
-    {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
+    {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {mtu : Aeneas.Std.U32},
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
     SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true →
     IsOpenDataState row.state →
@@ -250,7 +250,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce) →
     TargetsRow mem { s with rows := rows } b i row true →
-    (∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now mtu =
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final)) →
     Tcp.step_clock mem { s with rows := rows } now =
@@ -306,13 +306,6 @@ theorem peerFin_due_arrive_plus
       selected.target (.inr ⟨openRow, rfl⟩)
       (fun h => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  -- NOT PROVED at a nonzero device MTU: the timer is due, so the arrival is the general
-  -- path at the device MTU (`phase3_public_take_general_plus`; the tick may close the row
-  -- and a SYN then reaches a listener that seats it at the device MSS), and what follows
-  -- reads it at MTU 0 through after-tick lemmas stated at MTU 0.
-  have publicRun := fun r after
-      (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
-    publicRunMtu r after (by sorry)
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed
   have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
       row.timers.wake.val < seq.FAR.val := due
@@ -322,6 +315,14 @@ theorem peerFin_due_arrive_plus
       (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwakeStart)) deferred
   cases closed with
   | true =>
+    -- NOT PROVED at a nonzero device MTU: the tick closes the row, so the arrival is the
+    -- general path at the device MTU (`phase3_public_take_general_plus`), and a SYN then
+    -- reaches a listener that seats it at the device MSS
+    -- (tests/suite/due_close_syn_device_mtu.rs); `arrive_open_tick_closed` reads that path
+    -- at MTU 0.
+    have publicRun := fun r after
+        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
+      publicRunMtu r after (by sorry)
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
       unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
@@ -329,7 +330,7 @@ theorem peerFin_due_arrive_plus
   | false =>
     have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
     have sameState : current.state = row.state := stateOf.resolve_right notClosed
-    exact kept now b relPlus selected openRow unicast startRel observed startTarget publicRun step
+    exact kept now b relPlus selected openRow unicast startRel observed startTarget publicRunMtu step
       tick frame currentSlot sameState keptPlus keptReads keptRowsPlus keptNb keptDue atTime onTime
 
 end PeerFinDuePlus

@@ -320,8 +320,7 @@ theorem window_field_total (lwB : PoolProofs.Lawful bR bM)
     (hRing : RingWf lwB row.recv_buffer)
     (hShift : row.incarnation.agreed.receive_shift.val ≤ 14)
     (hWnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824)
-    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2)
-    (_hMss : (flags &&& arrive.SYN) = 0#u8 → row.incarnation.agreed.send_mss.val ≤ 1460) :
+    (hNxt : row.incarnation.recv.next.val ≤ seq.LIMIT.val - 2) :
     ∃ win, output.Conn.window_field bR bM eR eM row flags = ok win := by
   by_cases hsyn : (flags &&& arrive.SYN) = 0#u8
   · obtain ⟨w, hw⟩ := window_offered_total_any bR bM eR eM lwB row hRing hShift hWnd hNxt

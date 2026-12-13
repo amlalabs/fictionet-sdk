@@ -664,7 +664,8 @@ theorem listen_tick_records
               exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
                 TcpLayerTopHandshakeArriveListenSyn.listen_zero_mss_reply_ok current decoded
                   arriving.arrival reply _ usable options offer noSynDiscard notGroup wireSyn
-                  wireRst wireNoFin exactReset⟩)
+                  wireRst wireNoFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ hnet)⟩)
             (fun _ _ _ h0 => by simp [he] at h0)
             (by simp [ev, arriving, CallsEv.below, tookBelow, below])
             (by simp [ev, CallsEv.above, tookAbove])

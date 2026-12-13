@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveFreeOfRowTick
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -197,8 +198,9 @@ theorem closing_due_kept_plus
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (targetS : TargetsRow mem { s with rows := rows } b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
-        ok (r, final) →
+    {mtu : U32}
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce
+        now mtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧
         TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := final.flows } final)
     (hstep : Tcp.step_clock mem { s with rows := rows } now =
@@ -475,6 +477,26 @@ theorem closing_due_kept_plus
   have outcome := TcpLayerTopRowsInvPlusArriveOpenData.classify_general_plus config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun hcT0_far
+  -- The tick keeps the row open in CLOSING or LAST-ACK and the row arrival ticks it no
+  -- further (`rowTick cT0 now1 = ok cT0`), so the general path reads no MTU.
+  have keptRow : ∀ eff s1 decoded' sg', Tcp.step_clock mem start now = ok (eff, s1) →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') →
+      arrive.seg_of decoded' (Slice.len bytes) = ok sg' →
+      TcpLayerArriveSynMtu.RowKept mem s1 net decoded' eff := by
+    intro eff s1 decoded' sg' c decode' _
+    obtain rfl : decoded' = decoded := by
+      cases Result.ok_injective (decode'.symm.trans hdec); rfl
+    rw [hclk0] at c
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj c)
+    refine ⟨i, hfind0, fun b s2 tick => ?_⟩
+    rw [htick0] at tick
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
+    have nl : cT0.incarnation.state ≠ .Listen := by
+      rcases state1 with e | e <;> (change cT0.incarnation.state = _ at e; rw [e]; nofun)
+    have ntw : cT0.incarnation.state ≠ .TimeWait := by
+      rcases state1 with e | e <;> (change cT0.incarnation.state = _ at e; rw [e]; nofun)
+    obtain ⟨-, -, -, readCur⟩ := curSlot
+    exact ⟨rfl, cT0, readCur, nl, ntw, TcpLayerArriveSynMtu.arriveFree_of_rowTick mem hrowTick1 nl⟩
   -- one finisher for the plain relation and the carried one
   have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop),
       (∀ {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {l' : List (CallsEv Msg)} {h' : List LayerEv},
@@ -486,7 +508,8 @@ theorem closing_due_kept_plus
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
       TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
     intro Rel xfer afterF es' htake hrelF hatF honF
-    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ htake
+    obtain ⟨sf, arrived, obs⟩ := publicRun _ _ (TcpLayerTakeGeneral.of_run_with_mtu mem
+      (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem htake)))
     refine ⟨.Done, sf, arrived, trivial,
       Or.inl ⟨events ++ es', ?_, ?_, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact xfer obs (by simpa only [L1, List.append_assoc] using hrelF :
