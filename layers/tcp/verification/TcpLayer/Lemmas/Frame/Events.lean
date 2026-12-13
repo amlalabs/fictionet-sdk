@@ -600,8 +600,8 @@ theorem rxTx_kept {nm : Nat} {l evs : List (CallsEv Msg)} {inc : Inc Msg} {x : R
   · exact hostQuiet_kept hq _ (by simp)
   rcases List.mem_cons.mp ho with rfl | ho
   · exact hostQuiet_kept hq _ (by simp)
-  have h1 := rxQuiet_kept (nm := nm) (l := l) (l' := l) (m := mx) hrx o ho
-  have h2 := txQuiet_kept (nm := nm) (l := l) (l' := l ++ evs) (m := mt) htx' o (by
+  have h1 := rxQuiet_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (l' := l) (m := mx) hrx o ho
+  have h2 := txQuiet_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (l' := l ++ evs) (m := mt) htx' o (by
     revert ho; cases o <;> decide)
   exact Obs.Kept.trans o h1 h2
 

@@ -66,15 +66,19 @@ theorem tsClockOk_of_ts_sync (receiveBytes : Usize) (key : Std.Array U8 32#usize
     fun t1 t2 h => by dsimp only [tcpLocalConfigOf, id]; exact hstep_le t1 t2 h,
     fun t1 t2 _ hmsl => by dsimp only [tcpLocalConfigOf, id, mslMs] at hmsl ⊢; omega⟩
 
-/-- The path limit stays at least 32 when every path MTU event of the log
-leaves room for the fixed header and the timestamp option (`RowMatchesInc.path_room`). -/
+/-- The path limit stays at least 32 when the device carries 32 octets (a
+device MTU of 0 or at least 52 for IPv4, 72 for IPv6) and every path MTU event
+of the log leaves room for the fixed header and the timestamp option
+(`RowMatchesInc.path_room`). -/
 theorem pathLimit_ge_32_of_room (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (net : Network) (p : List Event)
+    (hdev : 32 ≤ tcpDeviceMms net.version deviceMtu.val)
     (hroom : ∀ e ∈ p, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       fixedHeaderLen + 12 ≤ n) :
     32 ≤ pathLimit ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version) p := by
   have h0 : 32 ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit := by
     have h := tcpLocalConfigOf_path_limits receiveBytes deviceMtu key
+    revert hdev
     cases net.version
     · have h1 := h.1; simp only [pathLimit, List.foldl_nil] at h1; omega
     · have h1 := h.2; simp only [pathLimit, List.foldl_nil] at h1; omega

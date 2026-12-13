@@ -164,9 +164,9 @@ def SlotWf (deviceMtu : Aeneas.Std.U32) (cs : Nat → List (Inc Msg)) (l : List 
   RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
 
 theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
-    {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf deviceMtu laws config cs l i r)
+    {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config deviceMtu cs l i r)
     (hl : toHostLog l' = toHostLog l) (hx : r.now.val ≤ x.val) :
-    SlotWf deviceMtu laws config cs l' i { r with now := x } := by
+    SlotWf laws config deviceMtu cs l' i { r with now := x } := by
   have a15 := h.listener
   have a16 := h.connected
   refine { h with
@@ -353,7 +353,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
-      have h0 : SlotWf deviceMtu laws config cs l i r := hrows.slot_wf i r hsl0
+      have h0 : SlotWf laws config deviceMtu cs l i r := hrows.slot_wf i r hsl0
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm

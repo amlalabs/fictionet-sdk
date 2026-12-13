@@ -344,7 +344,8 @@ theorem call_abort_records
             (proj tr1) := by
         intro _
         rw [TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
-        exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto hm.path_room
+        exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+          (sorry /- NOT PROVED at device MTUs below 52 (IPv4) or 72 (IPv6): an RST with Timestamps (32 octets) exceeds MMS_S; needs the top theorem's device-MTU premise -/) hm.path_room
       set es : List (CallsEv Msg) := [.abortOwe t nmId inc.pair tx more]
       set e1 : Ev Msg := .entry (.user t .abort)
       set e2 : Ev Msg := .entry (.sent tx more)
