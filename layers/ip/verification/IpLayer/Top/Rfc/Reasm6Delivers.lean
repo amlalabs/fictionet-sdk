@@ -102,6 +102,98 @@ theorem ip_meets_rfc
     ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
   exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
 
+private theorem ipInv_with_changes
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) (changes : U64) :
+    IpInv mem c e4 e6 g4 g6
+      { s with host := { s.host with six := { s.host.six with changes } } } q :=
+  { hinv with
+    pmax := hinv.pmax.frame rfl rfl rfl
+    six :=
+      { hinv.six with
+        configured := by simpa [configuredOf, placesOf] using hinv.six.configured }
+    sixFit := ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩ }
+
+/-- Changing only the IPv6 configuration change counter `six.changes` on an
+`Ip.build` state preserves `ip_meets_rfc`: neither the RFC state nor `IpInv`
+reads that counter. -/
+theorem ip_meets_rfc_with_changes
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (hA4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst
+      mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst)
+    (hA6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst
+      mem.coreconvertAsMutSelf_Addresses6SliceCidr6Inst)
+    (hR4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes4SliceRoute4Inst
+      mem.coreconvertAsMutSelf_Routes4SliceRoute4Inst)
+    (hR6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_Routes6SliceRoute6Inst
+      mem.coreconvertAsMutSelf_Routes6SliceRoute6Inst)
+    (hSl : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_SlotsSliceSlotInst
+      mem.coreconvertAsMutSelf_SlotsSliceSlotInst)
+    (hRe : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_ReassemblySliceU8Inst
+      mem.coreconvertAsMutSelf_ReassemblySliceU8Inst)
+    (hMs : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessagesSliceMessageInst
+      mem.coreconvertAsMutSelf_MessagesSliceMessageInst)
+    (hMb : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_MessageBytesSliceU8Inst
+      mem.coreconvertAsMutSelf_MessageBytesSliceU8Inst)
+    (hP4 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst
+      mem.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst)
+    (hP6 : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst
+      mem.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst)
+    (config : Config) (limits : memory.Limits)
+    (arenas : memory.Arenas M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6)
+    (groups4 : Slice U32) (groups6 : Slice U128)
+    (s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (start : Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some s₀))
+    (changes : U64) :
+    ∃ Rel,
+      Rel { s₀ with host := { s₀.host with six := { s₀.host.six with changes } } } [] [] ∧
+      Machines.Calls.MeetsRfc
+        (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
+          mem)
+        ({ call := fun s now qy => match qy with
+             | .maxSizes q => do
+                 let x ← Ip.max_sizes4 mem s now q
+                 ok (RfcFormIpReading.IpAnswer.sizes x, s)
+             | .pathTooBig t => do
+                 let s' ← Ip.path_too_big mem s now t
+                 ok (RfcFormIpReading.IpAnswer.taken, s')
+           admits := fun _ _ => True } :
+        Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
+          RfcFormIpReading.IpAnswer)
+        (FictionetSpec.Ip.Host.Whole.whole
+          (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+            config.reassembly_timeout_ms config.loopback
+            (addrs4.val.map fun e => (e.address, e.«prefix»))
+            (addrs6.val.map fun e => (e.address, e.«prefix»))
+            groups4.val groups6.val)
+          RfcFormIpReading.ipHostChoices)
+        RfcFormIpReading.ipReading
+        RfcFormIpReading.ipMaxPacketLen
+        RfcFormIpReading.ipBack
+        RfcFormIpReading.ipBackUp
+        Rel
+        (fun rq n => n = rq.payload.val)
+        (fun rd n => n = rd.bytes.val) true := by
+  have hlaws : MemLaws mem :=
+    { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
+      lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
+  obtain ⟨g4', g6', hb⟩ :=
+    ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
+  have hto_half := hb.timeout_half
+  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  obtain ⟨q₀, hrel⟩ := ip_built_rel hb (fun _ _ _ => trivial) hH rfl
+  refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl,
+      ⟨q₀, { hrel with inv := ipInv_with_changes hrel.inv changes }⟩⟩, ?_⟩
+  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
+
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems
 
