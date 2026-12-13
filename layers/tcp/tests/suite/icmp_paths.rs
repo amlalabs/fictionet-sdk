@@ -1516,3 +1516,40 @@ fn a_transport_quote_and_typed_facts_identify_the_connection_without_network_hea
     assert_eq!(taken.quoted, (1040, 20));
     assert_eq!(a.rows[0].incarnation.agreed.send_mss, 960);
 }
+
+#[test]
+fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
+    use fictionet_interface_datagrams::{DatagramEndpoints, Errored, Specific};
+    for header in [0u16, 16, 22, 64, 1000] {
+        let (mut a, _b) = pair(false, 4096);
+        crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
+        let mut out = [0; 1600];
+        let (n, _) = crate::common::pull(&mut a, &mut out, 2).unwrap();
+        assert_eq!(n, 1020);
+        let mss = a.rows[0].incarnation.agreed.send_mss;
+        let e = Errored {
+            packet: &out[..8],
+            start: 0,
+            upper: 0,
+            end: 8,
+            protocol: 6,
+            hop_limit: 64,
+            fragment_header: false,
+            specific: Specific::Destination,
+            control_endpoints: DatagramEndpoints::V4 {
+                source: B4,
+                destination: A4,
+            },
+            quoted_endpoints: DatagramEndpoints::V4 {
+                source: A4,
+                destination: B4,
+            },
+            quoted_ip_len: 1040,
+            quoted_header_len: header,
+            icmp: too_big_v4(1000),
+        };
+        a.report(e);
+        assert!(a.too_big.is_none(), "header length {header}");
+        assert_eq!(a.rows[0].incarnation.agreed.send_mss, mss, "header length {header}");
+    }
+}
