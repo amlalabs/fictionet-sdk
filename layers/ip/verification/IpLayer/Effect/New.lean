@@ -45,7 +45,7 @@ theorem ip_new_eq
             reasm
             deferred_at := core.num.U64.MAX
             retry := none
-            failed_v6 := 0#u128 })
+            failed_v6 := 0#u64 })
         else ok none
       else ok none) := by
   unfold Ip.new
@@ -87,7 +87,7 @@ inductive IpNewRun
       (reasmEq : ip.reasm = reasmState)
       (deferredEq : ip.deferred_at = core.num.U64.MAX)
       (retryEq : ip.retry = none)
-      (failedEq : ip.failed_v6 = 0#u128) :
+      (failedEq : ip.failed_v6 = 0#u64) :
       IpNewRun mem config limits arenas (some ip)
 
 theorem ip_new_to_run

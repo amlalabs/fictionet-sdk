@@ -157,6 +157,7 @@ def ipSendRefusalOf : Nr → StackBoundary.SendRefusal
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- The IP addresses of a datagram from `s` to `d` (both of one family; a
 datagram of mixed families has none, and reads as the zero IPv4 pair). -/
