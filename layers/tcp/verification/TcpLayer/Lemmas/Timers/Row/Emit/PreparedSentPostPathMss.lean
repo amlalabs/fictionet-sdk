@@ -55,22 +55,22 @@ theorem prepared_sent_post_of_run_path_mss {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, rowRead⟩ := present
     exact Option.some.inj (ok_inj (selectedRead.symm.trans rowRead))
   subst selectedRow
-  have unchanged : rowAtClock (effNow s' now) { selectedRow with incarnation.send_cold.path_mss := p } =
-      { selectedRow with incarnation.send_cold.path_mss := p } := by
+  have unchanged : rowAtClock (effNow s' now) { row with incarnation.send_cold.path_mss := p } =
+      { row with incarnation.send_cold.path_mss := p } := by
     rw [effective]
-    exact rowAtClock_same (row := { selectedRow with incarnation.send_cold.path_mss := p }) clock
+    exact rowAtClock_same (row := { row with incarnation.send_cold.path_mss := p }) clock
   rw [unchanged, effective] at actual
   rw [unchanged]
   obtain ⟨_, _, rows, _, _⟩ := nextRel.witness
-  have rowWf := rows.slot_wf i selectedRow present
+  have rowWf := rows.slot_wf i row present
   have connected := rowWf.connected ready.live
-  have queuedEnd : textStart selectedRow + selectedRow.send_buffer.len.val < seq.LIMIT.val := by
+  have queuedEnd : textStart row + row.send_buffer.len.val < seq.LIMIT.val := by
     obtain ⟨_, bound⟩ := connected.send_room
     unfold sendEnd at bound
     omega
   obtain ⟨result, native, core, post⟩ := sent_total_and_core _ _ _ _ (runsLaw laws)
-    { selectedRow with incarnation.send_cold.path_mss := p } s'.built _ s'.clock (ready.path_mss p)
-    (rows.cold_mask_sound i selectedRow present) rowWf.sack_board
+    { row with incarnation.send_cold.path_mss := p } s'.built _ s'.clock (ready.path_mss p)
+    (rows.cold_mask_sound i row present) rowWf.sack_board
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
     connected.next_le_edge connected.congestion_wf.1 flight queuedEnd connected.iss_min
   obtain rfl := ok_inj (actual.symm.trans native)
