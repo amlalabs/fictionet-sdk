@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
+import TcpLayer.Effect.Tcp.LayerUnsent
 
 /-! # A refused row segment lowers `nhSilent`
 
@@ -50,7 +51,19 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   obtain ⟨c, slot, ready, _, _, _, heff, hcnow, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel.toRel hprep selected nextRel.toRel
   obtain ⟨n, hcnt, hlt, hrow⟩ := slot
-  have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := hmove
+  by_cases large : ∃ limit, f = .TooLarge limit
+  · -- NOT PROVED: a size refusal on the chosen row runs `Tcp::too_large_chosen` (lib.rs), not
+    -- `unsent_chosen`. `limit_segment` may set the row's `owes` and keeps its flight; when the
+    -- send MSS falls the prepared segment is dropped with the row's timers kept, so that
+    -- `rowSilent` falls there is not shown.
+    sorry
+  have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now f =
+      ok s' at hmove
+    rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
+    cases f with
+    | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
+    | Arguments | NoRoute | LocalNetwork => exact hmove
   obtain ⟨back, c1, hmut, hsent, hclk', hrows', howed', hmask', hat'⟩ :=
     unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
   have atClock : rowAtClock (effNow s₁ now) c = c := rowAtClock_same (hcnow.trans heff.symm)
