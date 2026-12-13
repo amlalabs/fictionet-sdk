@@ -627,6 +627,30 @@ def tcpArrivalEvidence (mtu : U32)
     | .V6 _ _ => tcpV6Device mtu
   | _ => True
 
+/-- On a device that carries IPv6 (IP MTU 0 or at least 1280) every record meets TCP's
+arrival evidence. -/
+theorem tcpArrivalEvidence_of_device {mtu : U32} (device : tcpV6Device mtu)
+    (b : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) :
+    tcpArrivalEvidence mtu b := by
+  unfold tcpArrivalEvidence
+  split
+  · split
+    · trivial
+    · exact device
+  · trivial
+
+/-- On a device that carries IPv6 every call is admitted. -/
+theorem tcpAdmits_of_device {mtu : U32} (device : tcpV6Device mtu)
+    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : tcpAdmits mtu q := by
+  unfold tcpAdmits
+  split
+  · split
+    · exact device
+    · trivial
+  · trivial
+
 /-- The calls TCP put on a device of IP MTU `mtu` admits: an active OPEN of an IPv6
 connection only on a device that carries IPv6 (RFC 8200 section 5), every other
 call always. -/
