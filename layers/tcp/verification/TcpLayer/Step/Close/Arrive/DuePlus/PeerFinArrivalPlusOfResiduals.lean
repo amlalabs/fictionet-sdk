@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveFreeOfRowTick
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -151,7 +152,7 @@ uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCoun
 theorem peerFinKeptPlus_of_goPlus
     (goPlus : (PeerFinGoPlusStep cookieKey deviceMtu)) :
     PeerFinKeptPlusArm mem laws config key cookieKey := by
-  intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1
+  intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1 mtu
     _ selected openRow unicast relS observed targetS publicRun
     hstep htick frame curSlot curState relPlus1 reads1 rowsPlus1 nb1 due1 at1 on1
   have rel1 := relPlus1.toRel
@@ -403,6 +404,24 @@ theorem peerFinKeptPlus_of_goPlus
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun hcT0_far
+  -- The tick keeps the row open in an open data state and the row arrival ticks it no
+  -- further (`rowTick cT0 now1 = ok cT0`), so the general path reads no MTU.
+  have keptRow : ∀ eff s1 decoded' sg', Tcp.step_clock mem start now = ok (eff, s1) →
+      fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') →
+      arrive.seg_of decoded' (Slice.len bytes) = ok sg' →
+      TcpLayerArriveSynMtu.RowKept mem s1 net decoded' eff := by
+    intro eff s1 decoded' sg' c decode' _
+    obtain rfl : decoded' = decoded := by
+      cases Result.ok_injective (decode'.symm.trans hdec); rfl
+    rw [hclk0] at c
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj c)
+    refine ⟨i, hfind0, fun b s2 tick => ?_⟩
+    rw [htick0] at tick
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj tick)
+    have nl : cT0.incarnation.state ≠ .Listen := (open_data_state_ne hopen1).2.2.1
+    obtain ⟨-, -, -, readCur⟩ := curSlot
+    exact ⟨rfl, cT0, readCur, nl, (open_data_state_ne hopen1).2.1,
+      TcpLayerArriveSynMtu.arriveFree_of_rowTick mem hrowTick1 nl⟩
   have finish : ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       TcpTopRel mem laws config key cookieKey deviceMtu afterF (L1 ++ es') (h ++ [.below b]) →
@@ -410,7 +429,9 @@ theorem peerFinKeptPlus_of_goPlus
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
     intro afterF es' htake hrelF hatF honF
-    refine ⟨.Done, afterF, publicRun _ _ htake, trivial,
+    refine ⟨.Done, afterF, publicRun _ _ (TcpLayerTakeGeneral.of_run_with_mtu mem
+        (TcpLayerArriveSynMtu.run_row_kept laws keptRow (TcpLayerTakeGeneral.to_run mem htake))),
+      trivial,
       Or.inl ⟨events ++ es', ?_, ?_, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact (by simpa only [L1, List.append_assoc] using hrelF :
         TcpTopRel mem laws config key cookieKey deviceMtu afterF (l ++ (events ++ es')) (h ++ [.below b]))
