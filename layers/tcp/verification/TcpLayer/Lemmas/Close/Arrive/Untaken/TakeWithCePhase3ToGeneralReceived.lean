@@ -1,4 +1,5 @@
 import TcpSegmentRfc
+import TcpLayer.Lemmas.Datagram.TypedAddresses
 import FictionetLayerTcp
 import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import RfcFormTcpReading
@@ -51,74 +52,14 @@ theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) 
     ∃ src dst net,
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (src, dst) ∧
       network_of src dst = ok (some net) ∧
-      toAddr src = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
-      toAddr dst = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
+      toAddr src = tcpDgSource d.endpoints ∧
+      toAddr dst = tcpDgDestination d.endpoints ∧
       ((∃ a b, src = .V4 a ∧ dst = .V4 b ∧
           net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
-  have h40 := usize_max_ge_40
-  have hzero_map : ∀ k, (List.replicate k (0#u8 : U8)).map UScalar.bv = List.replicate k 0#8 := by
-    intro k; simp [List.map_replicate]
-  by_cases hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok true := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_true]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val d.packet 8#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
-    refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [toAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [toAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok false := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_false]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val d.packet 12#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
-    refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [toAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [toAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
+  obtain ⟨src, dst, net, a, n, hs, hd, -, f⟩ := TcpLayerDatagram.dg_typed_addresses d
+  exact ⟨src, dst, net, a, n, hs, hd, f⟩
 
 theorem accepted_syn_transport_unicast
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))

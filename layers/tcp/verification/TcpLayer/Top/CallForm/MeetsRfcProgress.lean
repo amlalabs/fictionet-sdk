@@ -1,4 +1,5 @@
 import RfcFormTcpCalls
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import LayerRfc
 import Pool
 import Sockets.Spec.Core
@@ -383,7 +384,7 @@ theorem tcp_meets_rfc_progress {Secret : Type}
         · simp [s1, sClk, hgt]
       have huns' : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
           mem s1 now f = ok { s2 with prepared := .Nothing } := by
-        change Tcp.unsent_chosen mem s1 now = _
+        rw [TcpEffect.Tcp.layer_unsent_not_row mem s1 now f (fun r hr => by simp [s1] at hr)]
         simp only [TcpEffect.Tcp.unsent_chosen_eq]
         rw [hs1_sc, bind_ok]
         simp [s1, htake]

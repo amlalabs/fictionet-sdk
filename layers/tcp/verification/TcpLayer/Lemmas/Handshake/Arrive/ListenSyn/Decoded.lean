@@ -114,6 +114,6 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
     mssChoice scaleChoice timestampChoice options.sp inputBytes inputLocal ipOptions sourceMatch
     returnRoute
     inputAdmitted (broadcast.trans unicast) localUnicast read usableMss
-    (fun r s' => finish s s' now r (broadcast.trans unicast)) pre
+    (fun r s' => finish s s' now r (by mtu_zero) (broadcast.trans unicast)) pre
 
 end TcpLayerTopHandshakeArriveListenSyn
