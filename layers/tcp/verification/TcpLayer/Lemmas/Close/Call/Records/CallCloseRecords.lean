@@ -1145,7 +1145,7 @@ theorem call_close_records
           · intro e he t0 ht0
             simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
             rcases he with rfl | rfl | rfl <;> (cases ht0; rfl)
-          · apply onTime_of_close_abort_step (quiet := by simp [es, CallsEv.sizeQuiet]) hc hreads hrows hclk' hq' hR3 hrows'
+          · apply onTime_of_close_abort_step (sized := sized_of_quiet (by simp [es, CallsEv.sizeQuiet])) hc hreads hrows hclk' hq' hR3 hrows'
               (by change s.clock.val ≤ t; rw [ht_eq]; exact hle)
               (by change s'.clock.val ≤ t; rw [ht_eq])
               ⟨hslI, hne_cl, hlast, hm⟩ hcs_eq hcs'_nm hcs'_ne
@@ -1758,7 +1758,7 @@ theorem call_close_records
           · intro e he t0 ht0
             simp only [es, List.mem_cons, List.not_mem_nil, or_false] at he
             rcases he with rfl | rfl <;> (cases ht0; rfl)
-          · apply onTime_of_close_abort_step (quiet := by simp [es, CallsEv.sizeQuiet]) hc hreads hrows hclk' hq' hR2' hrows'
+          · apply onTime_of_close_abort_step (sized := sized_of_quiet (by simp [es, CallsEv.sizeQuiet])) hc hreads hrows hclk' hq' hR2' hrows'
               (by change s.clock.val ≤ t; rw [ht_eq]; exact hle)
               (by change s'.clock.val ≤ t; rw [ht_eq])
               ⟨hslI, hne_cl, hlast, hm⟩ hcs_eq hcs'_nm hcs'_ne

@@ -1068,8 +1068,14 @@ macro "size_quiet" : tactic =>
     | (intro x hx; cases x <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done) |
         (rename_i reason; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
 
-macro "size_ok" : tactic =>
-  `(tactic| (refine fun e he _ _ => sizeRefusalOk_of_quiet ?_; revert he; revert e; size_quiet))
+/-- Events none of which is a size refusal are lawful under every reading. -/
+theorem sized_of_quiet {lcfg : LocalConfig} {es : List (CallsEv Message)}
+    (h : ∀ e ∈ es, e.sizeQuiet = true) :
+    ∀ e ∈ es, ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
+      sizeRefusalOk lcfg cs pre e :=
+  fun e he _ _ => sizeRefusalOk_of_quiet (h e he)
+
+macro "size_ok" : tactic => `(tactic| (apply sized_of_quiet; size_quiet))
 
 /-- A log with no size refusal meets `PathLimitOk`. -/
 theorem pathLimitOk_of_quiet {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
