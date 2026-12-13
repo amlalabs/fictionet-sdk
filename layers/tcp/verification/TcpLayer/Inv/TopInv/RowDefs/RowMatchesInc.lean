@@ -185,7 +185,7 @@ structure RowMatchesInc {Bf Rn : Type}
       (v ≤ delivered → row.recv_cold.urgent_signaled = false))
   agreed_sync       : HasFourTuple row.state → row.state ≠ .SynSent →
     row.agreed.send_mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     inc.agreed.rcvShift = row.agreed.receive_shift.val ∧
     inc.agreed.sndShift = row.agreed.send_shift.val ∧
@@ -242,7 +242,7 @@ structure RowMatchesInc {Bf Rn : Type}
       c.smss = row.congestion.mss.val) ∧
     row.agreed.send_mss.val ≤ row.congestion.mss.val ∧
     row.congestion.mss.val ≤
-      min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val -
         (match row.agreed.stamps with | .On => 12 | .Off => 0) ∧
     (row.congestion.duplicate_acks.val ≥ 3 ↔ dupAcks inc.agreed (entries inc.log) ≥ 3) ∧
     (row.congestion.duplicate_acks.val < 3 →

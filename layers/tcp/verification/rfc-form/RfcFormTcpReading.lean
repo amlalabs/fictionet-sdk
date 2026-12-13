@@ -404,6 +404,23 @@ def tcpDeviceMms (v : IpVersion) (mtu : Nat) : Nat :=
     | .v4 => max 20 (min (mtu - 20) 65515)
     | .v6 => max 20 (min (mtu - 40) 65535)
 
+/-- What a device carries is at least the TCP header. -/
+theorem tcpDeviceMms_ge (v : IpVersion) (mtu : Nat) : 20 ≤ tcpDeviceMms v mtu := by
+  unfold tcpDeviceMms; split <;> cases v <;> simp <;> omega
+
+/-- What a device carries fits a 16-bit length. -/
+theorem tcpDeviceMms_le (v : IpVersion) (mtu : Nat) : tcpDeviceMms v mtu ≤ 65535 := by
+  unfold tcpDeviceMms; split <;> cases v <;> simp <;> omega
+
+/-- An IPv4 message is at most the network's largest IPv4 segment. -/
+theorem tcpDeviceMms_v4_le (mtu : Nat) : tcpDeviceMms .v4 mtu ≤ 65515 := by
+  unfold tcpDeviceMms; split <;> simp <;> omega
+
+/-- The IPv6 message a device carries is at most the IPv4 one, for every MTU up to 65555. -/
+theorem tcpDeviceMms_v6_le_v4 (mtu : Nat) (h : mtu ≤ 65555) :
+    tcpDeviceMms .v6 mtu ≤ tcpDeviceMms .v4 mtu := by
+  unfold tcpDeviceMms; split <;> simp <;> omega
+
 /-- `TcpProtoSpec.LocalConfig` determined purely from the TCP constructor's
 configuration (`receive_bytes`), the IP MTU of the device TCP is on (`mtu`,
 `set_device_mtu`; `0` standalone) and the secret key (`key`). MMS_S at OPEN
