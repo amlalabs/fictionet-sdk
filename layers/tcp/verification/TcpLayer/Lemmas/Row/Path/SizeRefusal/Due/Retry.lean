@@ -47,6 +47,50 @@ theorem cutBacks_at_size_reduction {agreed : Agreed} {tr : List (Entry Message)}
   simp only [List.length_append, List.length_cons, List.length_nil] at inside
   omega
 
+/-- The packet history of a row whose flight table, send positions and sent
+FIN stay, against the log with a reduction appended: a reduction is no
+segment of ours and moves no send state. -/
+theorem FlightAtWireCut.after_reduction {law : PoolProofs.Lawful eR eM}
+    {before after : conn.Conn B E} {agreed : Agreed} {tr : List (Entry Message)} {t limit : Nat}
+    (history : FlightAtWireCut law before agreed tr)
+    (tracked : after.flight = before.flight)
+    (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
+    (fin : after.incarnation.send.fin = before.incarnation.send.fin) :
+    FlightAtWireCut law after agreed (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) := by
+  have unsentNew : ∀ e ∈ [Entry.wire (Message := Message) (Event.pathMtuReduced t limit)],
+      ∀ z m, e ≠ Entry.sent z m := by
+    intro e member z m same
+    subst same
+    simp at member
+  refine ⟨?_, ?_, ?_⟩
+  · intro pos low high
+    rw [una] at low
+    rw [max] at high
+    have projected : proj (tr ++ [Entry.wire (Message := Message)
+        (Event.pathMtuReduced t limit)]) = proj tr ++ [Event.pathMtuReduced t limit] := by
+      unfold proj
+      rw [List.filterMap_append]
+      rfl
+    rw [projected, ZeroWindow.sndState_append]
+    exact history.outstanding pos low high
+  · intro i pos indexed fromUna
+    rw [tracked] at indexed ⊢
+    rw [una] at fromUna
+    show (flightGroupAt law before.flight i).1 ≤ pos →
+      pos < (flightGroupAt law before.flight i).2.1 →
+      ∃ packet, lastTxOf agreed _ (UInt32.ofNat pos) = some packet ∧
+        (flightGroupAt law before.flight i).2.2 + flightDataHeaderLen agreed ≤
+          packet.bytes.length
+    intro low high
+    rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
+    exact history.dataLast i pos indexed fromUna low high
+  · intro at_ sent low kept
+    rw [fin] at sent
+    rw [una] at low
+    rw [tracked] at kept ⊢
+    rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
+    exact history.finLast at_ sent low kept
+
 /-- The row after a size refusal that lowered its MSS to `limit` less the data
 headers, keeping its flight table, send positions and sent FIN, against the
 log with the reduction. The MSS budget and the FIN bound are asked for only
@@ -66,42 +110,10 @@ theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
     (budget : before.flight.retry_end ≠ 0#u64 →
       after.agreed.send_mss.val + flightDataHeaderLen agreed = limit) :
     RowPathRetry law after agreed (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) := by
-  have unsentNew : ∀ e ∈ [Entry.wire (Message := Message) (Event.pathMtuReduced t limit)],
-      ∀ z m, e ≠ Entry.sent z m := by
-    intro e member z m same
-    subst same
-    simp at member
   have history := retry.history
   have newHistory : FlightAtWireCut law after agreed
-      (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) := by
-    refine ⟨?_, ?_, ?_⟩
-    · intro pos low high
-      rw [una] at low
-      rw [max] at high
-      have projected : proj (tr ++ [Entry.wire (Message := Message)
-          (Event.pathMtuReduced t limit)]) = proj tr ++ [Event.pathMtuReduced t limit] := by
-        unfold proj
-        rw [List.filterMap_append]
-        rfl
-      rw [projected, ZeroWindow.sndState_append]
-      exact history.outstanding pos low high
-    · intro i pos indexed fromUna
-      rw [tracked] at indexed ⊢
-      rw [una] at fromUna
-      show (flightGroupAt law before.flight i).1 ≤ pos →
-        pos < (flightGroupAt law before.flight i).2.1 →
-        ∃ packet, lastTxOf agreed _ (UInt32.ofNat pos) = some packet ∧
-          (flightGroupAt law before.flight i).2.2 + flightDataHeaderLen agreed ≤
-            packet.bytes.length
-      intro low high
-      rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
-      exact history.dataLast i pos indexed fromUna low high
-    · intro at_ sent low kept
-      rw [fin] at sent
-      rw [una] at low
-      rw [tracked] at kept ⊢
-      rw [lastTxOf_append_unsent agreed tr _ _ unsentNew]
-      exact history.finLast at_ sent low kept
+      (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) :=
+    FlightAtWireCut.after_reduction history tracked una max fin
   refine ⟨newHistory, by rw [tracked]; exact retry.marked, ?_,
     by rw [tracked, max]; exact retry.pending⟩
   intro active

@@ -53,9 +53,10 @@ theorem size_not_before_checks_tw
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
-      flight := stored }) :
+      flight := stored })
+    (L' : List (CallsEv Msg) := clockLog ++ batch) :
     TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
-      (clockLog ++ batch) at_ row1 next := by
+      L' at_ row1 next := by
   have selectedPath := step.slot
   refine
     { rto_floor := fun _ => ?_

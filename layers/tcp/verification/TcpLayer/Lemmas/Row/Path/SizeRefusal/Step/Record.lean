@@ -80,8 +80,8 @@ theorem size_cut_smssCap {l : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn 
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-/-- The record step of a lowering size refusal. -/
-theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
+/-- The record step of a size refusal whose limit lowers the path limit of the log. -/
+theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {row w : conn.Conn B E} {init : List (Inc Msg)} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
@@ -94,11 +94,10 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
-    (cap : Nat) (atLeast : 48 ≤ cap - 20)
+    (cap : Nat)
     (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
-    (lowered : w.agreed.send_mss.val < row.agreed.send_mss.val)
+    (lowers : fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto)
     (notAfterIcmp : ∀ t' ie, (entries inc.log).getLast? ≠ some (.icmp t' ie)) :
-    (fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto) ∧
     ∃ current : Option CongestionVars,
       let next := sizeNext inc t cap current
       HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
@@ -118,18 +117,6 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
   have recorded : inc ∈ cs nm := by rw [selected]; simp
   have record := hR.1 nm named
   obtain ⟨net, networkRead, eventOk, trace⟩ := record.2.2.2.2.2.2.2.2 inc recorded
-  -- the limit lowers the path limit of the log
-  have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
-    unfold rowOptions
-    cases row.agreed.stamps <;> rfl
-  have sendLowered : cap - 20 - rowOptions row < row.agreed.send_mss.val := by
-    have smss := write.send_mss_val
-    rw [options] at smss
-    rw [smss] at lowered
-    omega
-  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four rb key cap
-    atLeast sendLowered
-  refine ⟨lowers, ?_⟩
   have versionRead : net.version = rowIpVersion row := by
     rw [← matched.pair_eq four] at networkRead
     unfold endsToPair at networkRead
@@ -274,5 +261,53 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
         unfold fixedHeaderLen at floorVal ⊢
         omega
       · cases impossible
+
+/-- The record step of a lowering size refusal. -/
+theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
+    {row w : conn.Conn B E} {init : List (Inc Msg)} {inc : Inc Msg}
+    (rb : Usize) (key : Std.Array U8 32#usize)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs cookies)
+    (named : nm ∈ names (toHostLog l))
+    (selected : cs nm = init ++ [inc])
+    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (pathCong : RowPathCong row inc)
+    (four : HasFourTuple row.state)
+    (routes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
+    (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
+    (cap : Nat) (atLeast : 48 ≤ cap - 20)
+    (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
+    (lowered : w.agreed.send_mss.val < row.agreed.send_mss.val)
+    (notAfterIcmp : ∀ t' ie, (entries inc.log).getLast? ≠ some (.icmp t' ie)) :
+    (fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto) ∧
+    ∃ current : Option CongestionVars,
+      let next := sizeNext inc t cap current
+      HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+        (toHostLog l ++ (sizeReductionHostTags inc.pair t cap current).map (HostEv.conn nm))
+        (Function.update cs nm (init ++ [next])) cookies ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log)
+        inc.start.isReopened (next.own.any Ev.isRebuilt) ∧
+      congestionNow (entries next.log) = current ∧
+      (established inc.agreed inc.proto = true ↔ current.isSome = true) ∧
+      (∀ record, current = some record →
+        record.cwnd = w.congestion.cwnd.val ∧
+        record.ssthresh = w.congestion.ssthresh.val ∧
+        record.smss = w.congestion.mss.val) ∧
+      (∀ event ∈ next.proto, ∀ time limit,
+        (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+          fixedHeaderLen + 12 ≤ limit) := by
+  have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
+    unfold rowOptions
+    cases row.agreed.stamps <;> rfl
+  have sendLowered : cap - 20 - rowOptions row < row.agreed.send_mss.val := by
+    have smss := write.send_mss_val
+    rw [options] at smss
+    rw [smss] at lowered
+    omega
+  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four rb key cap
+    atLeast sendLowered
+  exact ⟨lowers, size_record_step_of rb key hR named selected matched pathCong four routes complete
+    t logTime timeWaitLive cap write lowers notAfterIcmp⟩
 
 end TcpLayerSizeRefusal

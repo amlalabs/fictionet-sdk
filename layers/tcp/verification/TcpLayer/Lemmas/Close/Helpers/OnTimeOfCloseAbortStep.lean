@@ -45,7 +45,7 @@ slot `nm.row` stays live (`inc'.proto = inc.proto ++ ext` with non-received even
 at time `t`, including `ext = []` or `[.closeRequested t]`) and when slot `nm.row`
 closes (`inc'.proto = inc.proto ++ ext` with all events in `ext` non-received at
 time `t` and `ended inc'.proto = true`). -/
-theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_close_abort_step_path {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
@@ -78,8 +78,10 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
-    (sized : ∀ e ∈ es, ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)),
-      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes key) cs pre e := by size_ok) :
+    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l
+        (tcpCookieTags cookieKey) →
+      PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es)
+        (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   set nmId := slotRecordId nmRow r
@@ -112,7 +114,7 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     · rwa [hcs'_ne n hnn] at hc'
   refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' ht' ?_ ?_ ?_
     (unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec) noUnmatched)
-    (pathLimitOk_append_sized (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) sized)
+    (pathOk (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec))
   · intro n hn c hc'
     by_cases hself : n = nmId ∧ c = inc'
     · obtain ⟨rfl, rfl⟩ := hself; exact hself_ack_fin.1
@@ -151,5 +153,47 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt_t)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdef))
+
+/-- `OnTime` of a close or abort step whose events are size refusals lawful
+under every reading (`sized`): `onTime_of_close_abort_step_path` with the
+path limits of the log extended event by event. -/
+theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
+    {cs cs' : Nat → List (Inc Msg)} {t : Nat}
+    {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
+    (hQ' : HostQueueInv mem laws s' (l ++ es))
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
+    (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
+    (hact0 : ActiveRowInc mem laws s cs l nmRow r inc)
+    (hcs_eq : cs (slotRecordId nmRow r) = pre ++ [inc])
+    (hcs'_nm : cs' (slotRecordId nmRow r) = pre ++ [inc'])
+    (hcs'_ne : ∀ n, n ≠ slotRecordId nmRow r → cs' n = cs n)
+    (hnames_sub : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l))
+    (hagree_eq : inc'.agreed = inc.agreed)
+    (hactBack : ∀ j r' c, ActiveRowInc mem laws s' cs' (l ++ es) j r' c →
+      (j = nmRow ∧ c = inc' ∧
+        (∃ ext, inc'.proto = inc.proto ++ ext ∧ (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx)) ∧
+        slotRecordId j r' = slotRecordId nmRow r) ∨
+      (j ≠ nmRow ∧ slotRecordId j r' ≠ slotRecordId nmRow r ∧ ActiveRowInc mem laws s cs l j r' c))
+    (hself_proto :
+      ((∃ ext, inc'.proto = inc.proto ++ ext ∧
+          (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
+          (∀ e ∈ ext, e.time = t)) ∧
+        ActiveRowOwns mem laws s' (l ++ es) (slotRecordId nmRow r) inc') ∨
+      (∃ ext, inc'.proto = inc.proto ++ ext ∧
+        (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
+        (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
+    (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
+    (sized : ∀ e ∈ es, ∀ (cs : Nat → List (Inc Msg)) (pre : List (HostEv Msg)),
+      sizeRefusalOk (tcpLocalConfigOf config.receive_bytes key) cs pre e := by size_ok) :
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t :=
+  onTime_of_close_abort_step_path hClk hR hRows hClk' hQ' hR' hRows' ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack hself_proto noUnmatched
+    (fun h => pathLimitOk_append_sized h sized)
 
 end TcpLayerTopCloseHelpers

@@ -283,10 +283,10 @@ theorem path_reduction_no_rtt_cleared (error : IcmpError Msg)
   · rcases member with rfl | rfl <;> cases impossible
   · rcases member with rfl | rfl | rfl <;> cases impossible
 
-theorem path_reduction_queue
+theorem path_reduction_queue_to
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
-    {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
+    {l clockLog batch L' : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
@@ -307,9 +307,10 @@ theorem path_reduction_queue
     (deferredAt : final.deferred_at = s.deferred_at)
     (finalAdvice : final.advice_owed = s.advice_owed)
     (finalReportsOff : final.reports_owed = false → s.reports_owed = false)
-    (owedLog : owedState (l ++ calls) = owedState l)
-    (reportLog : pendingReports (l ++ calls) = pendingReports l) :
-    HostQueueInv mem laws final (l ++ calls) := by
+    (owedLog : owedState L' = owedState l)
+    (reportLog : pendingReports L' = pendingReports l)
+    (deferredLog : ∀ time n, CallsEv.deferred time n ∈ l → CallsEv.deferred time n ∈ L') :
+    HostQueueInv mem laws final L' := by
   have recordRead := TcpLayerTopFrameHost.recordId_eq step
   refine
     { owed_match := ?_
@@ -357,7 +358,7 @@ theorem path_reduction_queue
     · exact ⟨j, c, (clockSlot j c).mp old, live, deferred⟩
   · intro j c slot live deferred
     rw [deferredAt]
-    apply List.mem_append_left
+    apply deferredLog
     rcases TcpLayerTopFrameHost.slot_after step j c slot with
       ⟨jRead, cRead⟩ | ⟨_, old⟩
     · subst j
@@ -416,6 +417,38 @@ theorem path_reduction_queue
           exact ⟨at_, row, hslot, idRead, member⟩
         · exact ⟨j, c, (clockSlot j c).mp old, idRead, member⟩
 
+/-- `path_reduction_queue_to` with the calls appended to the log. -/
+theorem path_reduction_queue
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+    {s sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
+    {l clockLog batch calls : List (CallsEv Msg)} {t : Nat}
+    {at_ : Usize} {row row1 : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {incPath next : Inc Msg}
+    {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
+    (oldQueue : HostQueueInv mem laws s l)
+    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+      clockLog batch t at_ row row1 init incPath next)
+    (hslot : SlotSome mem s at_ row) (newSlot : SlotSome mem final at_ row1)
+    (clockSlot : ∀ j c, SlotSome mem sClock j c ↔ SlotSome mem s j c)
+    (rowShape : row1 = { row with
+      owes := owes,
+      incarnation.agreed := { row.agreed with send_mss := sendMss },
+      incarnation.send_cold := { row.send_cold with path_mss := pathMss },
+      incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
+      flight := stored })
+    (owedRead : final.owed = s.owed) (owedLen : final.owed_len = s.owed_len)
+    (owedStart : final.owed_start = s.owed_start)
+    (deferredMask : final.deferred_mask = s.deferred_mask)
+    (deferredAt : final.deferred_at = s.deferred_at)
+    (finalAdvice : final.advice_owed = s.advice_owed)
+    (finalReportsOff : final.reports_owed = false → s.reports_owed = false)
+    (owedLog : owedState (l ++ calls) = owedState l)
+    (reportLog : pendingReports (l ++ calls) = pendingReports l) :
+    HostQueueInv mem laws final (l ++ calls) :=
+  path_reduction_queue_to oldQueue step hslot newSlot clockSlot rowShape owedRead owedLen owedStart
+    deferredMask deferredAt finalAdvice finalReportsOff owedLog reportLog
+    (fun _ _ found => List.mem_append_left _ found)
+
 theorem no_new_ack_after_path_reduction {inc next : Inc Msg} {time mtu : Nat}
     (protocol : next.proto = inc.proto ++ [.pathMtuReduced time mtu])
     (agreement : next.agreed = inc.agreed) : TcpLayerTopFrameHostDue.NoNewAck inc next := by
@@ -452,8 +485,11 @@ theorem path_reduction_due_checks
     (keepsOwes : row.owes = true → row1.owes = true)
     (repliesRead : owedReplies next.agreed next.proto = owedReplies incPath.agreed incPath.proto)
     (sndRead : sndState next.agreed next.proto = sndState incPath.agreed incPath.proto)
-    (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next) :
-    TcpLayerTopFrameHostDue.ChangedDue mem laws final csNext (clockLog ++ batch) at_ row1 next := by
+    (dueAck : TcpLayerTopFrameHostDue.NoNewAck incPath next)
+    (L' : List (CallsEv Msg) := clockLog ++ batch)
+    (deferredLog : ∀ time n, CallsEv.deferred time n ∈ clockLog → CallsEv.deferred time n ∈ L' := by
+      exact fun _ _ found => List.mem_append_left _ found) :
+    TcpLayerTopFrameHostDue.ChangedDue mem laws final csNext L' at_ row1 next := by
   have recordRead := TcpLayerTopFrameHost.recordId_eq step
   have readyAfter (ready : RowReadyOrDeferred row) : RowReadyOrDeferred row1 := by
     rcases ready with owed | deferred
@@ -507,7 +543,9 @@ theorem path_reduction_due_checks
         by rw [rowShape]; exact deferred, ?_⟩)
       rcases reason with logged | passed
       · exact Or.inl (by rw [recordRead]; exact
-          ackDeferredBelow_mono (fun _ found => List.mem_append_left _ found) logged)
+          (by
+            obtain ⟨time, found, early, late⟩ := logged
+            exact ⟨time, deferredLog _ _ found, early, late⟩))
       · exact Or.inr (Nat.le_trans passed step.clk_le)
     · exact Or.inr (Or.inr (by rw [rowShape]; exact timer))
   · rw [TcpLayerTopFrameHostDue.earliestOutstanding_congr sndRead] at onFlight
@@ -565,7 +603,7 @@ theorem path_reduction_row_checks
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {sClock final : Tcp M Bf Rn Rw Ow} {cs csNext : Nat → List (Inc Msg)}
-    {clockLog batch : List (CallsEv Msg)} {t : Nat}
+    {clockLog batch L' : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
@@ -585,9 +623,9 @@ theorem path_reduction_row_checks
     (flightWf : FlightSlotWf (runsLaw laws) stored row.send.iss row.send.una row.send.max
       row.send_buffer.len)
     (postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      (clockLog ++ batch) (slotRecordId at_ row) row1 next) :
+      L' (slotRecordId at_ row) row1 next) :
     TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey final csNext
-      (clockLog ++ batch) at_ row1 next := by
+      L' at_ row1 next := by
   have selectedPath := step.slot
   have matchedPath := step.match0
   have newLive : row1.state ≠ .Closed := by rw [rowShape]; exact selectedLive
@@ -687,9 +725,10 @@ theorem path_reduction_not_before_checks
       incarnation.agreed := { row.agreed with send_mss := sendMss },
       incarnation.send_cold := { row.send_cold with path_mss := pathMss },
       incarnation.congestion := { row.congestion with cwnd := congestionWindow, mss := congestionMss },
-      flight := stored }) :
+      flight := stored })
+    (L' : List (CallsEv Msg) := clockLog ++ batch) :
     TcpLayerTopFrameHostDue.ChangedNotBefore mem laws final csNext
-      (clockLog ++ batch) at_ row1 next := by
+      L' at_ row1 next := by
   have selectedPath := step.slot
   refine
     { rto_floor := fun _ => ?_
