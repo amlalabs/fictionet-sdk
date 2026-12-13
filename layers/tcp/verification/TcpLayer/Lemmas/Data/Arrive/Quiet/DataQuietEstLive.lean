@@ -256,7 +256,7 @@ theorem dataQuiet_open_step
   rw [hsy_eq, hnet_eq] at hign
   rw [hnet_eq] at hfind
   have hce_dg : TcpEffect.dgCe dg = (dgCeBit dg) := ce_of_eq_dgCeBit ha hn
-  have hce_eq : ce = dgCeBit dg := Result.ok_injective (hce.symm.trans hce_dg)
+  have hce_eq : ce = dgCeBit dg := hce.symm.trans hce_dg
   subst hce_eq
   obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
   obtain ⟨sg, hseg, -, -, hseg_fl, -, -, hseg_fit, hseg_text, -⟩ := seg_of_spec decoded bytes h4do

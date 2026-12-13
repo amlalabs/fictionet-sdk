@@ -14,6 +14,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
+set_option profiler true
+set_option profiler.threshold 2000
 
 namespace TcpLayerTopTimersBurstSent
 
