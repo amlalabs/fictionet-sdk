@@ -260,7 +260,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rw [F.owed_len, F.owed] at hroom2; exact hroom2
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_replyRst_taken_plus hRel F hsr hslot
       haddr hnet_of hbytes hsyns hce hunicast hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRowsPlus
-      hNB hDue hcs_nm hm hnetI env (by exact hopen) hrecv hack hcross
+      hNB hDue hcs_nm hm hnetI htake_arr env (by exact hopen) hrecv hack hcross
   | process hverd hflags hact hstep _ hcross =>
     exact synRecv_arm_process_taken_plus go F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
       hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hceOn hgen hverd

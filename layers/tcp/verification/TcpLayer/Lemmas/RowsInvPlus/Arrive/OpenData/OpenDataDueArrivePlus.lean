@@ -134,6 +134,12 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataClassifiedStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynMtuFree
+import TcpLayer.Lemmas.Close.Arrive.Common.CeGeneralRoute
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
+import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
+import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -289,41 +295,77 @@ theorem openData_due_arrive_plus
         by simp [prelude, hce_val, Rfc.At],
         by intro hrec; simp [prelude, hce_val, hrec],
         fun res final htake => ⟨final, ?_, TcpObsEq.refl mem final⟩⟩
-      exact sorry /- NOT PROVED: the public take of this open-data row at a nonzero device MTU. For
-        hasFin = true `phase3_public_take_general_plus` gives it; for an ESTABLISHED row without FIN
-        it needs the cookie-stash frame (take_stash_of_rowQuiet / CeRoute) on a due row. -/
+      -- A CE-marked arrival is the general path at the device MTU (`take_with_mtu_ce_of_general`).
+      exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg haddr hnet hbytes hsy hce_true
+        (by
+          rw [hrel0.clock_inv.device_mtu_eq]
+          exact TcpLayerCeGeneralRoute.take_with_mtu_ce_of_general mem hdec
+            (by simpa only [hce_val] using htake))
+        hunicast
     | false =>
       have hce_false : TcpEffect.dgCe dg = false := hce.trans hce_val
-      obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route hrows0 nb0 hrel0.host_queue
-        net bytes sy now decoded hdec
-      let effective : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
+      -- The arrival at the device MTU is the general path at that MTU on a host `s0` whose rows
+      -- read as the clocked host's: the row the segment finds has a timer due, so the
+      -- header-predicted path declines it (`take_with_mtu_route_due`).
+      have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
+      have hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val)
+          (.accept (TcpLayerCalls.takeSeg hdec)) := by
+        have h1 := hspec.1; revert h1; cases net <;> exact id
+      have hwake : row.timers.wake.val ≤ max (Machines.callTime now) s.clock.val ∧
+          row.timers.wake < seq.FAR := by
+        have hfar : (effNow s now).val < seq.FAR.val := by
+          rw [effNow_val]; exact hrel0.clock_inv.call_max_lt_far now
+        rcases TcpEffect.tickWakeDue_iff.mp hdue with fin | far
+        · rw [← effNow_val]; exact fin
+        · exact absurd (far.1 ▸ hfar) (Nat.lt_irrefl _)
+      have hdue_at : ∀ j rj, Tcp.find_for mem s net decoded.fields.source_port
+          decoded.fields.destination_port = ok (some j) → SlotSome mem s j rj →
+          rj.timers.wake.val ≤ max (Machines.callTime now) s.clock.val ∧ rj.timers.wake < seq.FAR := by
+        intro j rj hfj hsj
+        rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
+        obtain ⟨_, _, _, r1⟩ := hslot; obtain ⟨_, _, _, r2⟩ := hsj
+        obtain rfl := Option.some.inj (ok_inj (r1.symm.trans r2))
+        exact hwake
+      obtain ⟨eff, s0, hstep_s, heq0, hroute⟩ :=
+        TcpLayerCookieStash.take_with_mtu_route_due now net bytes sy false decoded
+          (TcpLayerCalls.takeSeg hdec) hrel0 hdec
+          (fun j rj hfj hsj _ => hdue_at j rj hfj hsj) (fun j rj hfj hsj _ => hdue_at j rj hfj hsj)
+          hrec_raw hspec.2.1
       obtain ⟨clockRel, clockAt, clockOnTime, clockReads, clockRows, clockNb, clockDue⟩ :=
         TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now [] (by simp [tookBelow])
           (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) hrel0 reads0 hrows0 nb0 due0
       have clockRel' := clockRel; rw [List.append_nil] at clockRel'
-      have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
-        split <;> rfl
-      obtain ⟨baseRel, baseRowsPlus, baseNb, baseDue⟩ :=
-        TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus baseObs clockRel' clockReads
-          ⟨clockRows, recordsInv_of_rows_eq hrec0 sameRows⟩ clockNb clockDue
-      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count base.rows =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
-        simpa only [sameRows] using baseObs.2.1
-      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
-        simpa only [sameRows] using baseObs.2.2 j
-      have baseFind : Tcp.find_for mem base net decoded.fields.source_port
+      have hstepEq := TcpLayerStepClock.step_clock_eq mem s now
+      rw [hstep_s] at hstepEq
+      have heffEq : effNow s now = eff := (Prod.mk.inj (ok_inj hstepEq)).1.symm
+      have hsteppedEq : stepped s now = { s with clock := eff } := (Prod.mk.inj (ok_inj hstepEq)).2.symm
+      have heq0s : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s0 (stepped s now) := by
+        rw [hsteppedEq]; exact heq0
+      have sameRowsS : (stepped s now).rows = s.rows := by rw [hsteppedEq]
+      have baseRel := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv heq0s clockRel'
+      have baseRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs0 (l ++ [.clockTick t]) :=
+        TcpLayerTopHandshakeSynSentDuePlus.rowsInvPlus_of_rowsEquiv heq0s
+          ⟨clockRows, recordsInv_of_rows_eq hrec0 sameRowsS⟩
+      have baseNb := TcpLayerTopHandshakeSynRecvDue.notBeforeInv_of_rowsEquiv heq0s clockNb
+      have baseDue := TcpLayerTopHandshakeSynRecvDue.dueInv_of_rowsEquiv heq0s clockDue
+      have sameCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s0.rows =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows :=
+        heq0s.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by rw [sameRowsS])
+      have sameRow (j : Usize) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j :=
+        (heq0s.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (by rw [sameRowsS])
+      have baseFind : Tcp.find_for mem s0 net decoded.fields.source_port
           decoded.fields.destination_port = ok (some at_) :=
-        TcpLayerTopDataTake.find_for_congr mem s base net _ _ sameCount sameRow _ hfind
-      have baseSlot : SlotSome mem base at_ row := by
+        TcpLayerTopDataTake.find_for_congr mem s s0 net _ _ sameCount sameRow _ hfind
+      have baseSlot : SlotSome mem s0 at_ row := by
         simpa only [SlotSome, sameCount, sameRow] using hslot
-      have baseOwed : base.owed = s.owed ∧ base.owed_len = s.owed_len := by
-        have h1 := congrArg (·.owed) baseObs.1
-        have h2 := congrArg (·.owed_len) baseObs.1
-        by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte] at h1 h2 <;> exact ⟨h1, h2⟩
-      have baseEff : effNow base effective = effNow s now :=
-        effNow_route_eq mem s base now effective false (by simp only [Bool.false_eq_true, ↓reduceIte]; exact ⟨baseObs, rfl⟩)
-      refine ⟨base, effective,
+      have baseOwed : s0.owed = s.owed ∧ s0.owed_len = s.owed_len :=
+        ⟨heq0.1, heq0.2.2.1⟩
+      have baseEff : effNow s0 eff = effNow s now := by
+        have h2 := TcpLayerStepClock.step_clock_eq mem s0 eff
+        rw [TcpLayerStepClock.step_clock_at_clock mem heq0.2.2.2.2.2.2.2.2.2.2.2.1] at h2
+        rw [← (Prod.mk.inj (ok_inj h2)).1, heffEq]
+      refine ⟨s0, eff,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using baseRel,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockReads,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using baseRowsPlus,
@@ -332,10 +374,9 @@ theorem openData_due_arrive_plus
         baseFind, baseSlot, baseOwed, baseEff,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockAt,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockOnTime,
-        fun res final htake => ?_⟩
-      exact sorry /- NOT PROVED: the public take of this open-data row at a nonzero device MTU. For
-        hasFin = true `phase3_public_take_general_plus` gives it; for an ESTABLISHED row without FIN
-        it needs the cookie-stash frame (take_stash_of_rowQuiet / CeRoute) on a due row. -/
+        fun res final htake => ⟨final, ?_, TcpObsEq.refl mem final⟩⟩
+      exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg haddr hnet hbytes hsy hce_false
+        (hroute res final (by simpa only [hce_val] using htake)) hunicast
   -- 2. Tick slot `at_` on `(start, startNow)` via `peerFin_due_tick_plus`.
   have hwakeStart : TcpEffect.tickWakeDue row (effNow start startNow) = true := by
     rw [effEq]; exact hdue
@@ -572,9 +613,28 @@ theorem openData_due_arrive_plus
       · rw [hother_t j hj, hother_f j hj]
     have htakeMtu : Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu =
         ok (.Row at_, afterP) :=
-      sorry /- NOT PROVED: the kept-tick open-row take at the device MTU;
-        `take_general_open_after_kept_tick_row`/`_closed` are stated at MTU 0 (the device-MTU form
-        is INVAR2's `take_general_with_mtu_row_eq` work). -/
+      -- The tick kept the open data row `cT0` (neither LISTEN nor TIME-WAIT), and its arrival
+      -- reads no MTU (`arrive_row_with_mtu_open_spec`): the run at MTU 0 is the run at `deviceMtu`.
+      TcpLayerTakeGeneral.of_run_with_mtu mem
+        (TcpLayerArriveSynMtu.run_row_kept laws
+          (fun eff s1 decoded' sg' hc hd _ => by
+            rw [hclk0] at hc
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hc)
+            rw [hdec] at hd
+            have hdd : decoded = decoded' := by cases Result.ok_injective hd; rfl
+            subst hdd
+            refine ⟨at_, hfind0, fun b s2 ht => ?_⟩
+            rw [htick0] at ht
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ht)
+            obtain ⟨-, -, -, hread⟩ := curSlot
+            have hne := open_data_state_ne hopen1
+            refine ⟨rfl, cT0, hread, hne.2.2.1, hne.2.1, ?_⟩
+            intro k d sg2 by2 nw sp dp c tw m m'
+            rw [TcpLayerTopDataGeneralRowWith.arrive_row_with_mtu_open_spec _ _ _ _ cT0 cT0 k d sg2
+                by2 nw sp dp c tw now1 m hrowTick1 (open_data_open_with_state hopen1),
+              TcpLayerTopDataGeneralRowWith.arrive_row_with_mtu_open_spec _ _ _ _ cT0 cT0 k d sg2
+                by2 nw sp dp c tw now1 m' hrowTick1 (open_data_open_with_state hopen1)])
+          (TcpLayerTakeGeneral.to_run mem htake))
     obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htakeMtu
     have obsTotal :=
       tcpObsEq_trans obsSf hobs'

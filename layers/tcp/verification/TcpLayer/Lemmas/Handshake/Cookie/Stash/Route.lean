@@ -40,10 +40,10 @@ namespace TcpLayerCookieStash
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- **The arrival at the device MTU of a segment no ESTABLISHED row takes is
-the general path at that MTU** on a host `s0` whose rows read as the clocked
-host's. -/
-theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
+/-- **The arrival at the device MTU of a segment no ESTABLISHED row without a
+due timer takes is the general path at that MTU** on a host `s0` whose rows
+read as the clocked host's. -/
+theorem take_with_mtu_route_due {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -52,9 +52,10 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hnot_est : ∀ at_ row,
+    (hest_due : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
-      SlotSome mem s at_ row → row.state ≠ .Established)
+      SlotSome mem s at_ row → row.state = .Established →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
     (hdue_ack : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
       SlotSome mem s at_ row → TcpLayerTopHandshakeArriveDispatch.AckFive row.state →
@@ -79,8 +80,8 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
   have devEq : s.device_mtu = deviceMtu := hRel.clock_inv.device_mtu_eq
   have ackZero : s.cookie_ack_mtu = 0#u32 := hRel.clock_inv.cookie_ack_mtu_zero
   obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
-  obtain ⟨eff, s0, hclk, heq0, htk⟩ := TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_rows
-    now net bytes syns ce decoded seg hrows hnot_est hdue_ack hrec_raw hseg_hdr
+  obtain ⟨eff, s0, hclk, heq0, htk⟩ := TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_rows_due
+    now net bytes syns ce decoded seg hrows hest_due hdue_ack hrec_raw hseg_hdr
   have ceSplit : Tcp.take_with_ce mem s net bytes syns ce now =
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) := by
@@ -170,8 +171,8 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
         | false =>
           -- `take` with the device MTU in the stash: the general path at MTU 0 there.
           obtain ⟨eff', s0', hclk', heq', htk'⟩ :=
-            TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_rows (s := stash deviceMtu s)
-              now net bytes syns false decoded seg (rowsInv_stash (m := deviceMtu) hrows) hnot_est
+            TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_rows_due (s := stash deviceMtu s)
+              now net bytes syns false decoded seg (rowsInv_stash (m := deviceMtu) hrows) hest_due
               hdue_ack hrec_raw hseg_hdr
           have effEq : eff' = eff := by
             have c1 := hclk
@@ -210,5 +211,42 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
       rw [devEq]
       exact TcpEffect.Tcp.take_with_mtu_general mem s net bytes syns ce now deviceMtu zero
         (Or.inr ⟨_, octet, synClear⟩))
+
+/-- `take_with_mtu_route_due` when the segment finds no ESTABLISHED row. -/
+theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : U32}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (hnot_est : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → row.state ≠ .Established)
+    (hdue_ack : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → TcpLayerTopHandshakeArriveDispatch.AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val }) :
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
+        Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, final) :=
+  take_with_mtu_route_due now net bytes syns ce decoded seg hRel hdec
+    (fun at_ row found slot est => absurd est (hnot_est at_ row found slot)) hdue_ack hrec_raw hseg_hdr
 
 end TcpLayerCookieStash

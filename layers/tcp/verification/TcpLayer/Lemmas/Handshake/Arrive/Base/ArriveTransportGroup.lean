@@ -601,17 +601,20 @@ theorem dueAck_of_read {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw O
 /-- `take_eq_take_general_of_phase1` from the host's row table alone
 (`RowsInv`): the take reads no other field before the general path, so it
 holds as well on a host the relation does not cover, such as one with a device
-MTU in `cookie_ack_mtu`. -/
-theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
+MTU in `cookie_ack_mtu`. An ESTABLISHED row the segment finds has a timer due,
+so the header-predicted path (`take_predicted`, which reads `!reached(wake, now)`)
+declines it. -/
+theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
-    (hnot_est : ∀ at_ row,
+    (hest_due : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
-      SlotSome mem s at_ row → row.state ≠ .Established)
+      SlotSome mem s at_ row → row.state = .Established →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
     (hdue_ack : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
       SlotSome mem s at_ row → AckFive row.state →
@@ -753,7 +756,6 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
               have hn := laws.rows.2.2.1 s1.rows n_cnt at_ hcnt (Nat.le_of_not_lt hge2)
               rw [ho1] at hn; cases ok_inj hn
             have hslot : SlotSome mem s at_ row := ⟨n_cnt, hcnt, hat_lt, ho1⟩
-            have hne_est : row.state ≠ .Established := hnot_est at_ row hfind_s hslot
             obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.recv.next = ok w := by
               exact ⟨_, TcpEffect.wire_eq _⟩
             obtain ⟨b_rch, hb_rch⟩ : ∃ b, seq.reached row.timers.wake eff = ok b := by
@@ -765,15 +767,17 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
               by_cases hja : j = at_
               · subst hja; simp [ho1]
               · simp [hja]
-            have hfive_due : AckFive row.state →
-                seq.reached row.incarnation.timers.wake eff = ok true := by
-              intro hfive
-              obtain ⟨hle, hlt⟩ := hdue_ack at_ row hfind_s hslot hfive
+            have hdue_reached : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧
+                row.timers.wake < seq.FAR → seq.reached row.incarnation.timers.wake eff = ok true := by
+              intro ⟨hle, hlt⟩
               have heff_val : eff.val = max (callTime now) s.clock.val := by
                 obtain ⟨e2, h2, he2, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                 rw [hclk] at h2; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h2)
                 rw [he2, Nat.max_comm]
               exact TcpLayerTier1.reached_true (by rw [heff_val]; exact hle) hlt
+            have hfive_due : AckFive row.state →
+                seq.reached row.incarnation.timers.wake eff = ok true := fun hfive =>
+              hdue_reached (hdue_ack at_ row hfind_s hslot hfive)
             have hfive_take : AckFive row.state →
                 ∃ back2 : Option (conn.Conn Bf Rn) → Rw,
                   TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 ∧
@@ -795,7 +799,16 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
               · subst hja; simp [ho1]
               · simp [hja]
             cases hst : row.state with
-            | Established => exact absurd hst hne_est
+            | Established =>
+              have hb_true := hdue_reached (hest_due at_ row hfind_s hslot hst)
+              refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
+              simp only [hst, bind_ok, uncurry_apply_pair, hwire]
+              cases hfin : row.send.fin <;> (
+                simp only [hfin, bind_ok, uncurry_apply_pair]
+                cases hidl : row.idle <;> (
+                  simp only [hidl, bind_ok, uncurry_apply_pair, hb_true, Bool.not_true,
+                    Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+                  rw [← hst, ← hfin, ← hidl]))
             | SynReceived | FinWait1 | CloseWait | Closing | LastAck =>
               obtain ⟨back2, heq2, htf⟩ := hfive_take (by simp [hst])
               refine ⟨{ s1 with rows := back2 (some row) }, heq2, ?_⟩
@@ -821,6 +834,42 @@ theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     · simp only [h20, ↓reduceIte]
       exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
 
+
+/-- `take_eq_take_general_of_rows_due` when the segment finds no ESTABLISHED row. -/
+theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnot_est : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → row.state ≠ .Established)
+    (hdue_ack : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val }) :
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) =
+        Tcp.take_general mem s0 net bytes syns ce eff :=
+  take_eq_take_general_of_rows_due now net bytes syns ce decoded seg hrows
+    (fun at_ row found slot est => absurd est (hnot_est at_ row found slot)) hdue_ack hrec_raw hseg_hdr
 
 theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
