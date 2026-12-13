@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
+import LinkLayer.Lemmas.Nd.Bridge.Ops.PassRouterKeeps
 import LinkLayer.Lemmas.Nd.Bridge.Ops.PruneOwed
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Request
 import LinkLayer.Lemmas.Nd.Core.Lengths
@@ -166,9 +167,11 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
     have hpl_le := place_post.idx_le
     have hpl_lt := place_post.found
     rw [hpl, Std.bind_ok, cache_len_eq, Std.bind_ok] at h
+    obtain ⟨s3, h3, hpass⟩ := result_bind_eq_ok h
+    have keeps := pass_router_keeps_cache hpass
     by_cases hlt : pl < 8#usize
-    · rw [ite_eq_left hlt] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+    · rw [ite_eq_left hlt] at h3
+      obtain ⟨_, -, h⟩ := result_bind_eq_ok h3
       obtain ⟨dl, -, h⟩ := result_bind_eq_ok h
       simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at h
       obtain ⟨⟨entry, back_mut⟩, hidx_mut, hentry_eq, hback_val⟩ := LinkStationSend.ok_of_spec
@@ -179,15 +182,19 @@ private theorem fail_resolution6_not_expired {s s' : ArrayLink} {now : U64} {add
         have hb : (back_mut nb1).val = s2.nd.cache.val.set pl.val nb1 := by rw [hback_val, slice_set_val, Array.val_to_slice]
         exact (arrayMutBack_val s2.nd.cache (back_mut nb1) (by rw [hb, List.length_set, cache_len_8]; rfl)).trans hb
       obtain ⟨_, nb0, hnb0_get, hnb0_a⟩ := hpl_lt hlt
-      refine ⟨hd.2.1.trans ho.2.1, by change s2.nd.retrans_ms = _; rw [hd.1, ho.1], Or.inr ⟨pl.val, hlt, ?_, ?_, nb1, ?_, rfl⟩⟩
+      refine ⟨keeps.1.trans (hd.2.1.trans ho.2.1),
+        keeps.2.1.trans (by change s2.nd.retrans_ms = _; rw [hd.1, ho.1]), Or.inr ⟨pl.val, hlt, ?_, ?_, nb1, ?_, rfl⟩⟩
       · intro j hj8 hne
+        rw [keeps.2.2]
         change (arrayMutBack s2.nd.cache (back_mut nb1)).val[j]? = _
         rw [hc_val, List.getElem?_set_ne (Ne.symm hne), hd.1, ho.1]
       · exact ⟨nb0, by rw [hd.1, ho.1] at hnb0_get; exact hnb0_get, hnb0_a ▸ hnz⟩
-      · change (arrayMutBack s2.nd.cache (back_mut nb1)).val[pl.val]? = some nb1
+      · rw [keeps.2.2]
+        change (arrayMutBack s2.nd.cache (back_mut nb1)).val[pl.val]? = some nb1
         rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hlt)]
-    · rw [ite_eq_right hlt, ok.injEq] at h; subst h
-      exact ⟨hd.2.1.trans ho.2.1, by rw [hd.1, ho.1], Or.inl (by rw [hd.1, ho.1])⟩
+    · rw [ite_eq_right hlt, ok.injEq] at h3; subst h3
+      exact ⟨keeps.1.trans (hd.2.1.trans ho.2.1), keeps.2.1.trans (by rw [hd.1, ho.1]),
+        Or.inl (keeps.2.2.trans (by rw [hd.1, ho.1]))⟩
 
 private theorem apply6_none_makes_hole {s s' : ArrayLink} {now : U64} {address : U128}
     {actions : nd.Actions} {confirmed : discovery.Confirmed}

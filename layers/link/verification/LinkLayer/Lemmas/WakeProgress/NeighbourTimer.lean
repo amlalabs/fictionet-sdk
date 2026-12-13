@@ -81,7 +81,8 @@ theorem timers_loop1_rank_post {c : _root_.Link.Calls.Config} :
         s1 = { s with
           nd := { s.nd with
             cache := s1.nd.cache, routers := s1.nd.routers, dests := s1.nd.dests,
-            generation := s1.nd.generation, ns_unheld := s1.nd.ns_unheld }
+            generation := s1.nd.generation, ns_unheld := s1.nd.ns_unheld,
+            router_told := s1.nd.router_told, router_next := s1.nd.router_next }
           owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len
           owed_up := s1.owed_up, owed_up_len := s1.owed_up_len
           due := s1.due } ∧

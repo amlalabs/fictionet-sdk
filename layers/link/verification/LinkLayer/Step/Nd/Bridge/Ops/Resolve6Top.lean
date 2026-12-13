@@ -70,7 +70,7 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
       cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
       cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1; simp only [Prod.mk.injEq] at hl0
-      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst hs_eq
     rcases hcond with h | ⟨hle2, -⟩
     · exact ⟨o, ho, h⟩
@@ -202,7 +202,7 @@ private theorem timers_preserves_cache_of_quiet_nonactive {c : _root_.Link.Calls
       fun hf => absurd hf (by rw [hnf]; decide), fun _ => hwn⟩)
   have hlp1 := hs2_eq_s0 ▸ lp1.run
   obtain ⟨n3, lp2⟩ := timers_loop2_pure 2 s0 s0.now 0#usize (by decide) rfl
-    inv0.owed_up_start_lt inv0.owed_up_len_le (inv0.upward_notices_le.trans (by decide))
+    inv0.owed_up_start_lt inv0.owed_up_len_le (inv0.upward_notices_le.trans (by decide)) inv0.router_next.2
   have htim_u := htim
   unfold discovery.Link.timers at htim_u
   rw [hl0, Std.bind_ok] at htim_u
@@ -948,7 +948,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                   rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
                   exact inv.upward_notices_le.trans (by decide)
                 obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s0.now 0#usize (by decide) rfl
-                  cache.owed_up_start_lt cache.owed_up_len_le notice_limit
+                  cache.owed_up_start_lt cache.owed_up_len_le notice_limit cache.router_next_lt
                 have hn3_own := loop2.own_eq
                 have hn3_ownl := loop2.own_len_eq
                 have hn3_cache := loop2.cache_eq

@@ -358,8 +358,8 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
               simp only [hr, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hdl_ns, hpl1,
                 Bool.false_and, Bool.false_eq_true] at hy <;>
             ( have hcp1 : CachePure x1 := by
-                obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
-                refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
+                obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni, hun, hrn⟩ := hcp
+                refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_, hun, hrn⟩
                 · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
                   change c_arr.val[i]? = some n1 at hn1; change c_arr.val[j]? = some n2 at hn2
                   rw [hc_val] at hn1 hn2
@@ -407,7 +407,7 @@ theorem timers_preserves_inactive {c : _root_.Link.Calls.Config}
     rw [timers_loop1_quiescent_pure_post.notices_eq, hs0_eq]
     exact inv.upward_notices_le.trans (by decide)
   obtain ⟨n3, loop2⟩ := timers_loop2_pure 2 s2 s0.now 0#usize (by decide) rfl
-    hcp2.owed_up_start_lt hcp2.owed_up_len_le limit
+    hcp2.owed_up_start_lt hcp2.owed_up_len_le limit hcp2.router_next_lt
   simp only [loop2.run, Std.bind_ok, timerLinkFields, uncurry_apply_pair] at htim
   obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
   obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim

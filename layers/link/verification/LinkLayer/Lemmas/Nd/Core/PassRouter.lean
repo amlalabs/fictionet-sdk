@@ -76,6 +76,62 @@ theorem pass_router_spec (s : ArrayLink) (router : U128)
       nextRun, Std.bind_ok]
     exact post.run
 
+/-- `pass_router` changes only the router generation, where selection in
+turn starts, the router IP was told of and the notices up. -/
+theorem PassRouterPost.frame {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+    s' = { s with
+      nd := { s.nd with
+        generation := s'.nd.generation, router_told := s'.nd.router_told,
+        router_next := s'.nd.router_next }
+      owed_up := s'.owed_up, owed_up_len := s'.owed_up_len } := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
+  · rw [same]
+  · rw [changed.frame]
+
+/-- `pass_router` keeps every notice owed up. -/
+theorem PassRouterPost.len_ge {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+    s.owed_up_len.val ≤ s'.owed_up_len.val := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
+  · subst same; exact Nat.le_refl _
+  · exact changed.len_ge
+
+/-- `pass_router` keeps the upward queue within its 32 places. -/
+theorem PassRouterPost.len_le {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s')
+    (length : s.owed_up_len.val ≤ 32) : s'.owed_up_len.val ≤ 32 := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
+  · subst same; exact length
+  · exact changed.len_le
+
+/-- `pass_router` keeps where selection in turn starts on the list. -/
+theorem PassRouterPost.next_lt {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s')
+    (next : s.nd.router_next.val < 2) : s'.nd.router_next.val < 2 := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, after, afterVal, changed⟩
+  · subst same; exact next
+  · have kept : s'.nd.router_next = after := by rw [changed.frame]
+    rw [kept, afterVal]
+    exact Nat.mod_lt _ (by decide)
+
+/-- `pass_router` queues a notice only within the ordinary notices' limit. -/
+theorem PassRouterPost.len_le_max {s s' : ArrayLink} {router : U128} (post : PassRouterPost s router s') :
+    s'.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val := by
+  rcases post.result with ⟨-, same⟩ | ⟨_place, _lt, _found, _before, _nz, _next, _nextVal, changed⟩
+  · subst same; exact Nat.le_max_left _ _
+  · exact changed.len_le_max
+
+/-- `pass_router` keeps room for each resolution under way to report its
+failure: it changes no neighbour row, and a notice it queues stays within
+the ordinary notices' limit (at most 16). -/
+theorem ResolutionCapacity.pass_router {s s' : ArrayLink} {router : U128} (cap : ResolutionCapacity s)
+    (post : PassRouterPost s router s') (limit : s.upward_notices.val ≤ 16) : ResolutionCapacity s' := by
+  have bound := post.len_le_max
+  by_cases grew : s'.owed_up_len.val ≤ s.owed_up_len.val
+  · have arp : s'.neighbours = s.neighbours := by rw [post.frame]
+    have cache : s'.nd.cache = s.nd.cache := by rw [post.frame]
+    unfold ResolutionCapacity pendingArpCount pendingNdCount at *
+    rw [arp, cache]
+    omega
+  · exact resolution_capacity_of_ordinary_length s' (by omega)
+
 /-- The RFC state after router `a` is passed over (RFC 4861 section 6.3.6):
 when `a` is listed, selection in turn starts after its place
 (`Host.passOver`). -/

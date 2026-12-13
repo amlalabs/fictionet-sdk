@@ -403,17 +403,19 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
         timers_preserves_resolution_capacity inv1 due timers capacity1⟩
     · exact ⟨s1, q.at now1.val, by rw [ite_eq_right due], inv1, capacity1⟩
   rw [timerRun, Std.bind_ok] at run
-  obtain ⟨s3, scanRun, head, capacity3, limit⟩ :
+  obtain ⟨s3, scanRun, head, capacity3, limit, routerNext⟩ :
       ∃ s3, (if s1.now ≥ s2.arp_due then Link.fail_due_arp Mem s2 s1.now else ok s2) = ok s3 ∧
-        s3.owed_up_start.val < 32 ∧ ResolutionCapacity s3 ∧ s3.upward_notices.val ≤ 32 := by
+        s3.owed_up_start.val < 32 ∧ ResolutionCapacity s3 ∧ s3.upward_notices.val ≤ 32 ∧
+        s3.nd.router_next.val < 2 := by
     by_cases due : s2.arp_due ≤ s1.now
     · obtain ⟨s3, _, scanned, trace⟩ := fail_due_arp_read s2 s1.now inv2.owed_up_start_lt inv2.owed_up_len_le
       have sameHead := (arp_scan_keeps_upper_queue trace).2.1
       exact ⟨s3, by rw [ite_eq_left due]; exact scanned,
         by rw [sameHead]; exact inv2.owed_up_start_lt, trace.preserves_capacity capacity2,
-        by rw [trace.frame]; exact inv2.upward_notices_le.trans (by decide)⟩
+        by rw [trace.frame]; exact inv2.upward_notices_le.trans (by decide),
+        by rw [trace.frame]; exact inv2.router_next.2⟩
     · exact ⟨s2, by rw [ite_eq_right due], inv2.owed_up_start_lt, capacity2,
-        inv2.upward_notices_le.trans (by decide)⟩
+        inv2.upward_notices_le.trans (by decide), inv2.router_next.2⟩
   rw [scanRun, Std.bind_ok] at run
   by_cases empty : s3.owed_up_len = 0#usize
   · rw [ite_eq_left empty, ok.injEq, Prod.mk.injEq] at run
@@ -434,7 +436,7 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     cases media : s3.medium <;> simpa [LinkEffect.retryAfterPop, popped, media, Std.bind_ok] using retry
   have nextHead : next.val < 32 := by rw [headVal]; exact Nat.mod_lt _ (by decide)
   obtain ⟨frame, consumed⟩ := LinkLayerNdCore.retryAfterPop_frame rfl
-    (show remaining.val + 1 = s3.owed_up_len.val by scalar_tac) nextHead limit retryRead
+    (show remaining.val + 1 = s3.owed_up_len.val by scalar_tac) nextHead limit routerNext retryRead
   have available : ResolutionCapacity final :=
     capacity3.frame (by rw [frame]) (by rw [frame]) (by
       have queued : final.owed_up_len.val ≤ LinkLayerNdCore.noticesLeft final := by

@@ -10,8 +10,10 @@ import LinkLayer.Lemmas.Nd.Core.Apply6Repair
 import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.Nd.Core.DropOldest
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Lemmas.Nd.Core.Apply6Unreach
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue
+import LinkLayer.Lemmas.Nd.Core.PassRouterNud
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
@@ -52,7 +54,8 @@ structure NeighbourTimerSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) 
   frame : s' = { s with
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld,
+        router_told := s'.nd.router_told, router_next := s'.nd.router_next }
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
       due := s'.due }
@@ -71,7 +74,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
   by_cases hfl : n.failed = true
   · obtain ⟨s', es, q', hrun, hruns, hsil, hframe, hdue, hinv⟩ :=
       neighbour_timer_failed inv place hpl n hn hnz hfl (hFailedDue hfl)
-    exact ⟨s', es, q', { run := hrun, runs := hruns, silent := hsil, frame := hframe, due_le := hdue, inv := hinv }⟩
+    exact ⟨s', es, q', { run := hrun, runs := hruns, silent := hsil, frame := by rw [hframe], due_le := hdue, inv := hinv }⟩
   have hlive : n.failed = false := by simpa using hfl
   have hn_mem : n ∈ s.nd.cache.val := List.mem_of_getElem? hn
   have hn_cf := inv.cache_fields n hn_mem hnz
@@ -117,7 +120,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
     · obtain ⟨s', es, q', nb', aged_post⟩ :=
         neighbour_timer_aged_spec inv place hpl n hn hnz hrc hel
       exact ⟨s', es, q', { run := aged_post.run, runs := aged_post.runs, silent := aged_post.silent,
-                           frame := aged_post.frame, due_le := aged_post.due_le, inv := aged_post.inv }⟩
+                           frame := by rw [aged_post.frame], due_le := aged_post.due_le, inv := aged_post.inv }⟩
     · have hel_f : elapsed s.now n.since s.nd.reachable_ms = ok false := by
         rw [elapsed_spec, decide_eq_false hel]
       refine ⟨s, [], q,
@@ -190,7 +193,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         { run := hnt_exec,
           runs := runs_append (runs_single_step hstep_nud) hruns,
           silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-          frame := hs'_eq,
+          frame := by rw [hs'_eq],
           due_le := hpost.due_le,
           inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since nd.DELAY_FIRST_PROBE_TIME_MS = ok false := by
@@ -281,7 +284,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           { run := hnt_exec,
             runs := runs_append (runs_single_step hstep_nud) hruns,
             silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-            frame := hs'_eq,
+            frame := by rw [hs'_eq],
             due_le := hpost.due_le,
             inv := hinv' }⟩
       · have hsent3_val : n.sent.val = 3 := by have := hn_cf.sent_le; omega
@@ -302,21 +305,30 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
         let qNext :=
           if acts.queued = .Unreachable then apply6FailureQBase s q n.address m
           else apply6QBase s q n.address none acts discovery.Confirmed.No m
-        have hstep_nud (hspace : acts.queued = .Unreachable → s.owed_up_len.val < 32) :
-            _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3)) qNext := by
+        have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout 3) =
+            (none, readActions acts) := by
+          dsimp only [acts]
+          rcases hne : n.entry with ⟨rc, lk, rt⟩
+          rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
+          simp [readEntry, readReach, readActions, _root_.Link.Nd.Host.nudStep,
+            _root_.Link.Nd.Host.maxMulticastSolicit, _root_.Link.Nd.Host.maxUnicastSolicit]
+        have hstep_nud (router : Option _root_.Link.Nd.Ip6)
+            (hsel : q.nd.passesRouter c.resolutionOwedUp (ip6Of n.address) (.retransTimeout 3) = true →
+              (q.nd.passedNud c s.now.val (ip6Of n.address) (.retransTimeout 3)).DefaultRouter router)
+            (q' : _root_.Link.Calls.State)
+            (hnext : q' = { q.at s.now.val with nd :=
+              { q.nd.afterNud c s.now.val (ip6Of n.address) (.retransTimeout 3) router with missedDeadline := m } }) :
+            _root_.Link.Calls.Step c q (.nud s.now.val (ip6Of n.address) (.retransTimeout 3) router) q' := by
           have hqsent : q.nd.sent (ip6Of n.address) = 3 := by rw [← hn_cf.sent_eq hlive, hsent3_val]
-          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, next := ?_ }⟩
-          · dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
+          refine LinkStep.nud_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], kind := Or.inr (Or.inr ⟨by rw [hqsent], by rw [hq_cache_n]; simp [readEntry, readReach, hrc], hnot_owed_ns.1, hnot_owed_ns.2⟩), timer := ?_, missed := hm, selects := hsel, next := hnext }⟩
+          dsimp only [_root_.Link.Nd.Host.TimerAfter]; rw [inv.vars_eq, ← hn_cf.since_eq hlive]; exact hel
+        have hq_next (hspace : acts.queued = .Unreachable → s.owed_up_len.val < 32) :
+            qNext = { q.at s.now.val with nd :=
+              { q.nd.applyNud c.resolutionOwedUp c.unreachableMs s.now.val (ip6Of n.address) (.retransTimeout 3)
+                with missedDeadline := m } } := by
           · rw [state_at_self q s.now.val inv.clock_eq]
             unfold _root_.Link.Calls.NdState.applyNud
             rw [hq_cache_n]
-            have hnud_r : _root_.Link.Nd.Host.nudStep (some (readEntry n.entry)) (.retransTimeout 3) =
-                (none, readActions acts) := by
-              dsimp only [acts]
-              rcases hne : n.entry with ⟨rc, lk, rt⟩
-              rw [hne] at hrc; dsimp only at hrc ⊢; subst hrc
-              simp [readEntry, readReach, readActions, _root_.Link.Nd.Host.nudStep,
-                _root_.Link.Nd.Host.maxMulticastSolicit, _root_.Link.Nd.Host.maxUnicastSolicit]
             have hact_sol : acts.solicit = .Nothing := rfl
             rw [hnud_r]
             have hfail := readActions_contains_unreach acts
@@ -388,15 +400,33 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           obtain ⟨s', happly, hs'_eq, hdue, hres⟩ :=
             apply6_unreach_spec inv place hpl n hn hnz hlive hinc hwn m hm
           rw [← hacts] at happly
-          rcases hres with ⟨hroom, hinv'⟩ | ⟨-, hss⟩
-          · exact ⟨s', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3)], _,
-              { run := hnt_of s' happly,
-                runs := runs_single_step (by simpa [qNext, hacts] using hstep_nud (fun _ => hroom)),
+          rcases hres with ⟨hroom, hinv'⟩ | ⟨hfull, hss⟩
+          · rw [ite_eq_left hroom] at happly
+            have hmid : StateInv c s' { q.at s.now.val with nd :=
+                { q.nd.applyNud c.resolutionOwedUp c.unreachableMs s.now.val (ip6Of n.address) (.retransTimeout 3)
+                  with missedDeadline := m } } := by
+              have hq := hq_next (fun _ => hroom)
+              rw [show qNext = apply6FailureQBase s q n.address m from ite_eq_left (by rw [hacts])] at hq
+              rw [← hq]; exact hinv'
+            have hpasses : q.nd.passesRouter c.resolutionOwedUp (ip6Of n.address) (.retransTimeout 3) =
+                (q.nd.routers (ip6Of n.address)).isSome := by
+              have hlen : q.nd.owedUp.length < 32 := by
+                rw [inv.owed_up_eq]
+                simpa [ringElems] using hroom
+              unfold _root_.Link.Calls.NdState.passesRouter
+              rw [hq_cache_n, hnud_r, readActions_contains_unreach]
+              simp [hacts, inv.maxResolutionOwedUp_eq, Nat.not_le.mpr hlen]
+            obtain ⟨s'', router, hpass, hs''_eq, hsel, hinv''⟩ := nud_pass_router hmid hnz hpasses
+            have hdue'' : s''.due = s'.due := by rw [hs''_eq]
+            exact ⟨s'', [.nud s.now.val (ip6Of n.address) (.retransTimeout 3) router], _,
+              { run := hnt_of s'' (happly.trans hpass),
+                runs := runs_single_step (hstep_nud router hsel _ rfl),
                 silent := fun e he => by simp only [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩,
-                frame := hs'_eq,
-                due_le := hdue,
-                inv := hinv' }⟩
-          · rw [hss] at happly
+                frame := by rw [hs''_eq, hs'_eq],
+                due_le := by rw [hdue'']; exact hdue,
+                inv := hinv'' }⟩
+          · rw [ite_eq_right hfull] at happly
+            rw [hss] at happly
             exact ⟨s, [], q,
               { run := hnt_of s happly,
                 runs := .nil rfl,
@@ -419,9 +449,15 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           { run := hnt_of s' happly,
             runs := runs_append (runs_single_step (by
             have hnotFail : acts.queued ≠ .Unreachable := by simp [acts]
-            simpa [qNext, hnotFail] using hstep_nud (fun h => (hnotFail h).elim))) hruns,
+            have np : q.nd.passesRouter c.resolutionOwedUp (ip6Of n.address) (.retransTimeout 3) = false := by
+              apply _root_.Link.Calls.NdState.passesRouter_of_not_failed
+              rw [hq_cache_n, hnud_r, readActions_contains_unreach]
+              simp [hnotFail]
+            refine hstep_nud none (fun hp => by rw [np] at hp; cases hp) _ ?_
+            rw [_root_.Link.Calls.NdState.afterNud_of_not_passes _ np, ← hq_next (fun h => (hnotFail h).elim)]
+            simp [qNext, hnotFail])) hruns,
             silent := fun e he => (List.mem_cons.mp he).elim (fun h => h ▸ ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩) (fun h => (hsil e h).1),
-            frame := hs'_eq,
+            frame := by rw [hs'_eq],
             due_le := hpost.due_le,
             inv := hinv' }⟩
     · have hel_f : elapsed s.now n.since s.nd.retrans_ms = ok false := by
@@ -658,7 +694,8 @@ structure TimersLoop1SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   frame : s' = { s with
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld,
+        router_told := s'.nd.router_told, router_next := s'.nd.router_next }
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
       due := s'.due }
@@ -711,7 +748,8 @@ theorem timers_loop1_spec {c : _root_.Link.Calls.Config} :
         s1 = { s with
           nd := { s.nd with
             cache := s1.nd.cache, routers := s1.nd.routers, dests := s1.nd.dests,
-            generation := s1.nd.generation, ns_unheld := s1.nd.ns_unheld }
+            generation := s1.nd.generation, ns_unheld := s1.nd.ns_unheld,
+            router_told := s1.nd.router_told, router_next := s1.nd.router_next }
           owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len
           owed_up := s1.owed_up, owed_up_len := s1.owed_up_len
           due := s1.due } ∧

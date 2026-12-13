@@ -500,6 +500,12 @@ theorem lift_runs_append_sol {c : _root_.Link.Calls.Config} {t : Nat}
       refine LinkStep.retargetNa_iff.mpr ⟨pre, post ++ [sol], { known_only := hstep.known_only, ipv6_on := hstep.ipv6_on, owed_split := by simp [hstep.owed_split, List.append_assoc], specified := hstep.specified, resolved := hstep.resolved, next := ?_ }⟩
       have hq' := hstep.next; subst hq'; simp [List.append_assoc]
 
+/-- `Overdue` reads neither `failedUntil` nor `missedDeadline`. -/
+theorem overdue_after_failed_cleared {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
+    {t : Nat} {f : _root_.Link.Nd.Ip6 → Option Nat} {m : Bool}
+    (h : ({ n with failedUntil := f, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :
+    n.Overdue c t := h
+
 theorem overdue_after_collect {c : _root_.Link.Calls.Config} {n : _root_.Link.Calls.NdState}
     {t : Nat} {a : _root_.Link.Nd.Ip6} {m : Bool}
     (h : ({ n.setEntry t a none false with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t) :

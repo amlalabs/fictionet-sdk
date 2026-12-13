@@ -8,6 +8,7 @@ import LinkLayer.Lemmas.Nd.Core.DadTimer
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
+import LinkLayer.Lemmas.Nd.Core.PassRouter
 import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Progress.OnTime
@@ -38,7 +39,8 @@ structure NeighbourTimerRankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLi
   frame : s' = { s with
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld,
+        router_told := s'.nd.router_told, router_next := s'.nd.router_next }
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
       due := s'.due }
@@ -505,40 +507,54 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
             have upLen := fail_resolution6_room_post.len_eq
             have queueLen := fail_resolution6_room_post.owed_len_le
             have queue := fail_resolution6_room_post.owed_ring
-            have identical := Result.ok_injective (write.symm.trans hfailure)
-            subst next
+            have nextStart : next.owed_up_start.val < 32 := by rw [fields]; exact inv.owed_up_start_lt
+            have nextLen : next.owed_up_len.val ≤ 32 := by omega
+            have nextLimit : next.upward_notices.val ≤ 32 := by
+              rw [fields]; exact inv.upward_notices_le.trans (by decide)
+            obtain ⟨passed, passPost⟩ := pass_router_spec next n.address nextStart nextLen nextLimit
+            have identical := Result.ok_injective (passPost.run.symm.trans (write.symm.trans hfailure))
+            subst passed
+            have passFrame := passPost.frame
+            have grew := passPost.len_ge
+            have cache' : s'.nd.cache = next.nd.cache := by rw [passFrame]
+            have owed' : s'.owed = next.owed ∧ s'.owed_start = next.owed_start ∧ s'.owed_len = next.owed_len := by
+              rw [passFrame]; exact ⟨rfl, rfl, rfl⟩
             have known : knownNdCount s' ≤ knownNdCount s := by
               unfold knownNdCount
-              rw [queue]
+              rw [owed'.1, owed'.2.1, owed'.2.2, queue]
               exact countP_filter_le _ _ _
             have sum := list_sum_map_set cacheSlotWeight s.nd.cache.val place.val
               { n with failed := true, deadline } (by omega)
             rw [hn_el] at sum
             have less := cacheSlotWeight_fail n deadline hnz hlive (Or.inl hrc_i) hsent_le3
             have core : coreWakeRank s' < coreWakeRank s := by
-              have solicitation : s'.nd.solicit_at = s.nd.solicit_at := by rw [fields]
-              have routers : s'.nd.routers = s.nd.routers := by rw [fields]
-              have own : s'.nd.own = s.nd.own := by rw [fields]
-              have ownLen : s'.nd.own_len = s.nd.own_len := by rw [fields]
+              have solicitation : s'.nd.solicit_at = s.nd.solicit_at := by
+                rw [passFrame]; exact (by rw [fields] : next.nd.solicit_at = s.nd.solicit_at)
+              have routers : s'.nd.routers = s.nd.routers := by
+                rw [passFrame]; exact (by rw [fields] : next.nd.routers = s.nd.routers)
+              have own : s'.nd.own = s.nd.own := by
+                rw [passFrame]; exact (by rw [fields] : next.nd.own = s.nd.own)
+              have ownLen : s'.nd.own_len = s.nd.own_len := by
+                rw [passFrame]; exact (by rw [fields] : next.nd.own_len = s.nd.own_len)
               unfold coreWakeRank
-              rw [solicitation, routers, own, ownLen, cache]
+              rw [solicitation, routers, own, ownLen, cache', cache]
               omega
             refine ⟨s', es, q',
                 { run := hnt, runs := hruns, silent := hsil, frame := hs'_eq,
-                  owed_up_len_le := by omega, owed_len_le := queueLen, rank_le := core.le,
+                  owed_up_len_le := by omega, owed_len_le := by rw [owed'.2.2]; exact queueLen, rank_le := core.le,
                   row_le := (fun _ h => by
-                    rw [cache, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
+                    rw [cache', cache, List.getElem?_set_self (by omega), Option.some.injEq] at h; subst h; omega),
                   others_kept := ?_, cache_post := ?_, rank_step := fun _ _ => core,
                   rank_eq := fun equal => (Nat.ne_of_lt core equal).elim, inv := inv',
                   cooldown := ?_, capacity := ?_ }⟩
             · intro j _ different
-              rw [cache, List.getElem?_set_ne (Ne.symm different)]
+              rw [cache', cache, List.getElem?_set_ne (Ne.symm different)]
             · intro row read _ _ live
-              rw [cache, List.getElem?_set_self (by omega), Option.some.injEq] at read
+              rw [cache', cache, List.getElem?_set_self (by omega), Option.some.injEq] at read
               subst row
               cases live
             · intro row read _ _ half
-              rw [cache, List.getElem?_set_self (by omega), Option.some.injEq] at read
+              rw [cache', cache, List.getElem?_set_self (by omega), Option.some.injEq] at read
               subst row
               change s.now.val < deadline.val
               rw [deadlineValue]
@@ -546,6 +562,7 @@ theorem neighbour_timer_rank_post {c : _root_.Link.Calls.Config} {s : ArrayLink}
               have := inv.unreachable_pos
               omega
             · intro cap
+              apply ResolutionCapacity.pass_router _ passPost (by rw [fields]; exact inv.upward_notices_le)
               apply cap.replace_nd hn (by rw [fields]) cache
               simp [isPendingNd, hrc_i, hnz, hlive, upLen]
           · have unchanged := fail_resolution6_full s s.now n.address room
@@ -673,7 +690,8 @@ structure TimersLoop1RankPostPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   frame : s' = { s with
       nd := { s.nd with
         cache := s'.nd.cache, routers := s'.nd.routers, dests := s'.nd.dests,
-        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld }
+        generation := s'.nd.generation, ns_unheld := s'.nd.ns_unheld,
+        router_told := s'.nd.router_told, router_next := s'.nd.router_next }
       owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len
       due := s'.due }

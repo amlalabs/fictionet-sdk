@@ -1128,7 +1128,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
               · rw [hq] at hov
                 have hov' : ({ (q_app0.nd.setEntry s.now.val v none false) with missedDeadline := m_ev } : _root_.Link.Calls.NdState).Overdue c s.now.val := hov
                 exact overdue_after_collect (m := m_ev) hov'
-              · rw [hq] at hov; exact hov
+              · rw [hq] at hov; exact overdue_after_failed_cleared hov
           have hmev_t : m_ev = true := hstep_ev'.missed.mpr (Or.inr hov_qapp)
           left
           cases cl with
@@ -1155,7 +1155,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
           · cases hdisc
           · rcases hrest with ⟨ign, hign, hacc⟩ | ⟨_, hdisc⟩
             · have hm_body : m.body = LinkNdValidate.bodyView rd.header := by
-                injection hacc with hbm _; exact hbm.symm
+                exact (_root_.Link.Nd.Outcome.accept.inj hacc).1.symm
               have hbody_ra : ∃ a b c d e f, m.body = .ra a b c d e f := by
                 rw [hm_body, hrd_hdr]; exact ⟨_, _, _, _, _, _, rfl⟩
               have hwf_ev : (q_ev.nd.rx c s.now.val).WellFormed := by
@@ -1222,8 +1222,7 @@ theorem router_advertised_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps
                 · simp [n_nd_ev, hip_src, hqev_routers, routers_ra, dl_ra, hfo]
                 · intro a _
                   simp only [n_nd_ev, hip_src, hqev_cache_src, hra_eq]
-                · simp [n_nd_ev, hip_src, hqev_routers, hqev_places, places_ra, dl_ra, hfo,
-                    _root_.Link.Calls.NdState.setObservedEntry, _root_.Link.Calls.NdState.setEntry]
+                · simp [n_nd_ev, hip_src, hqev_routers, hqev_places, places_ra, dl_ra, hfo]
                 · rfl
               · simpa [n_base_ev, n_nd_ev, hip_src, hra_eq, hqev_cache_src, hqev_routers, hqev_dest, hqev_places,
                   hqev_ras, hqev_rca, hqev_vars, dl_ra, routers_ra, places_ra, dest_ra, ras_ra, rca_ra, hfo, listed, changed,

@@ -672,8 +672,8 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
             simp only [hr, Std.bind_ok, uncurry_apply_pair, ↓reduceIte, hdl_ns, hpl1,
               Bool.false_and, Bool.false_eq_true] at hy <;>
           ( have hcp1 : CachePure x1 := by
-              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni⟩ := hcp
-              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_⟩
+              obtain ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, hnd, hdl, hwni, hun, hrn⟩ := hcp
+              refine ⟨hr1, hr2, hu, ho, hos, hol, hus, hul, ?_, ?_, ?_, hun, hrn⟩
               · intro i j hi hj hij n1 n2 hn1 hn2 h1nz h2nz
                 change c_arr.val[i]? = some n1 at hn1; change c_arr.val[j]? = some n2 at hn2
                 rw [hc_val] at hn1 hn2
