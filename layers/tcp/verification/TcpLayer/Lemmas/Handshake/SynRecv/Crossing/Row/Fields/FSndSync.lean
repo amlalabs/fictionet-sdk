@@ -420,7 +420,7 @@ theorem f_device_mss_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
       (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro hft
-  exact hm.device_mss_sync hft
+  simpa only [finalRow] using hm.device_mss_sync (by simpa only [finalRow] using hft)
 
 theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
