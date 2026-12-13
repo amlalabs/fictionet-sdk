@@ -853,7 +853,11 @@ theorem arrive_process_step_rel_with
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by
+        intro event member
+        rcases List.mem_cons.mp member with same | member
+        · rw [same]; rfl
+        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl)⟩
   have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
   have hkept' : Kept r tcpReading (l ++ es) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb hif.1 hif.2.1 hif.2.2.1 hif.2.2.2
@@ -863,7 +867,11 @@ theorem arrive_process_step_rel_with
     intro hrec
     refine recoverable_of_tcpTopInv_step hrec hclk hR hRows hclk' hq' hR' hRows'
       hsub_old hle_l (by rw [hlat']) ?_ ?_ unmatched
-      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by
+        intro event member
+        rcases List.mem_cons.mp member with same | member
+        · rw [same]; rfl
+        · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl))
     · intro i r0 inc0 hact_i
       rcases hact_to_old i r0 inc0 hact_i with ⟨hi_eq, hr_eq, hinc_eq⟩ | ⟨hne_i, hact0⟩
       · subst i; subst r0; subst inc0
