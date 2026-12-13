@@ -269,7 +269,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], c1', by rw [← e1]; exact howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
             (Or.inr env.phase) hact_or hrs hq (by rw [heff]; exact hw)
           rw [hel, Bool.true_and]

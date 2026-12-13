@@ -215,7 +215,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         have hwp := hpaced rb key
         simp [act, paceable, openRxWithThrottle, openRx, hwp, Bool.and_assoc]
       · intro rb' k'
-        have hel := invalidAckPaceEligible_bad_ack rb' k' a p
+        have hel := invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle c t bts arv act false rs.queued none false)
           (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss has env.our_syns
           (by rw [env.phase]; exact hbad)
@@ -382,7 +382,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e1]; exact howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inr env.phase) hact_or hrs hq (by
               change rstInCurrentWindow 0 (effectiveRcvWnd a p (openRx c t bts arv act false rs.queued none))
