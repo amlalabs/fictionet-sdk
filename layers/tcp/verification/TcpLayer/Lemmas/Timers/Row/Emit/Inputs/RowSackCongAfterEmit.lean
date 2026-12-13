@@ -480,6 +480,10 @@ theorem rowPathCong_after_emit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     hpm hcm
     (congrArg conn.Agreed.stamps hcore.agreed_eq)
     (sm := congrArg conn.Agreed.send_mss hcore.agreed_eq)
+    (ss := fun h => by
+      rcases hcore.state_step with e | ⟨_, e⟩ | ⟨_, e⟩ | ⟨_, e⟩
+      · change row'.incarnation.state = _ at h; rwa [e] at h
+      all_goals (change row'.incarnation.state = _ at h; rw [e] at h; cases h))
     (by rw [appendOwn_entries])
     (fun e he t0 n0 => by
       simp only [entries, List.mem_singleton] at he
