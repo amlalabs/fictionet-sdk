@@ -70,9 +70,9 @@ theorem too_large_row_retransmit_armed (mem : memory.Memory M Bf Rn Rw Ow)
     let mid : Tcp M Bf Rn Rw Ow :=
       { s with rows := back (some (segmentWritten old sm cg pm ow)), prepared := .Nothing }
     have rowsEq : (stepped mid now).rows = mid.rows := by
-      rw [stepped_eq]; split <;> rfl
+      rw [stepped_eq]
     have prepEq : (stepped mid now).prepared = mid.prepared := by
-      rw [stepped_eq]; split <;> rfl
+      rw [stepped_eq]
     refine ⟨segmentWritten old sm cg pm ow, ⟨n, ?_, bound, ?_⟩, lowered, rfl, rfl, rfl, rfl, prepEq⟩
     · rw [rowsEq]; exact newCount'
     · rw [rowsEq]; exact readAt
