@@ -112,8 +112,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ r next,
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨seg, rawReceive, header, options⟩ :=
@@ -146,8 +145,9 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     simpa [discardsSyn, HostForm.Arriving.arrival, incoming, broadcast, sourceValid] using native
   have notGroup : discardsBroadcast incoming.arrival = false := unicast
   obtain ⟨eff, start, clocked, back, sg, ends, present, echo, effVal, equiv, tick,
-    rowMut, takeEq, segRead, endsRead, _, clockedReports, clockedAdvice, take⟩ :=
+    rowMut, takeEq, segRead, endsRead, marks, clockedReports, clockedAdvice, _, reach⟩ :=
     take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room syn
+      (listenSynMssUsable_ne_zero_of_not rejected)
   obtain ⟨sequence, acknowledgment, flags, _, _, text, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg segRead
   have sequenceWire : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [header, sequence]
@@ -209,8 +209,8 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨next, listener, answerAck, item, taken, nextRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     accepted, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
-    take_listener_zero_mss_with_room laws start clocked net bytes sy ce eff eff decoded sg seg
-      slot stepped back ends false present echo take endsRead clockedRoom
+    take_listener_zero_mss_with_room laws host clocked net bytes sy ce now eff decoded sg seg
+      slot stepped back ends present echo reach marks rowMut endsRead clockedRoom
       (by rw [owed]; exact rel.clock_inv.owed_cap_ok)
       (by rw [owed, head]; exact rel.clock_inv.owed_start_lt)
       (Nat.le_refl _) wake listen rowOpen ordinary rejected stamps flagsWire sequenceWire textWire textBound
