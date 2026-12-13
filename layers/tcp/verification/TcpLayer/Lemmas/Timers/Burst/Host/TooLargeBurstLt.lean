@@ -230,7 +230,9 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
               | retransmitted beforeMax hasText noRepair endOk minOk retransmitted =>
                 exact .retransmitted beforeMax hasText noRepair endOk minOk retransmitted
               | skip noRetx => exact .skip noRetx
-            have consumed := TcpLayerFlight.sent_path_retry_consumes_work oldRepair.noResend
+            have consumed := TcpLayerFlight.sent_path_retry_consumes_work
+              (row := rowAtClock (effNow s now) old)
+              (show (rowAtClock (effNow s now) old).incarnation.resend = .No from oldRepair.noResend)
               chosenAt positive oldRun
             have kept : TcpLayerFlight.flightRetryWork finished ≤
                 TcpLayerFlight.flightRetryWork stored := by
@@ -239,13 +241,12 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
               | recorded _ _ recorded => exact (TcpLayerFlight.flight_record_fin_retry_work recorded).1
             exact kept.trans_lt consumed
           | fin pending _ empty flags _ =>
+            have noText : ¬ (s.built.plan.text > 0#u64) := by rw [empty]; decide
             have untouched : stored = old.flight := by
               cases repairRun with
               | repaired cond _ _ =>
-                simp [TcpEffect.sentRepairCond, empty] at cond
-              | retransmitted _ hasText _ _ _ _ =>
-                rw [empty] at hasText
-                exact absurd hasText (by decide)
+                simp [TcpEffect.sentRepairCond, noText] at cond
+              | retransmitted _ hasText _ _ _ _ => exact (noText hasText).elim
               | skip _ => rfl
             subst untouched
             have carriesFin : TcpEffect.sentHasFin s.built.plan ≠ 0#u64 := by
