@@ -61,13 +61,13 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
 /-- Trait implementation: [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}]
     Source: 'layers/link/src/lib.rs' -/
 @[reducible]
-def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M : Type _}
-  {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _} {Clause0_Own :
-  Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 : Type _}
-  {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _} {Clause0_OwedUp :
-  Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses
-  Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
-  Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) :
+impl_def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M :
+  Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp) :
   fictionet_core.layer.Layer (Link M Clause0_Addresses Clause0_Neighbours
   Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
   Clause0_Owed Clause0_OwedUp) (fictionet_interface_packets.Frame Std.U32)
@@ -75,7 +75,13 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M : Type _}
   := {
   header := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
     memoryMemoryInst
+  forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device
   want := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+    memoryMemoryInst
+  want_retry :=
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
     memoryMemoryInst
   prepare :=
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
@@ -87,6 +93,12 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M : Type _}
   deferred :=
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred
     memoryMemoryInst
+  deferred_for := fictionet_core.layer.Layer.deferred_for.default
+    (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal
+    memoryMemoryInst)
+  lower_progress := fictionet_core.layer.Layer.lower_progress.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal
   unblocked :=
     Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unblocked
     memoryMemoryInst

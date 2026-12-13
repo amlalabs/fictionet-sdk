@@ -147,7 +147,8 @@ def Ip.new
                 route_limits := (need.routes4, need.routes6)
             },
           reasm := r,
-          deferred_at := core.num.U64.MAX
+          deferred_at := core.num.U64.MAX,
+          retry := none
         })
     else ok none
   else ok none

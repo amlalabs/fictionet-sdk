@@ -30,10 +30,11 @@ def nd.Nd.victim_loop
   (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
-  (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
-  (best_rank : Std.U8) (best_since : Std.U64) («at» : Std.Usize) :
+  (i9 : Std.U64) (i10 : Std.U128) (t3 : Clause0_Destinations6) (e : nd.Enabled)
+  (i11 : Std.U64) (i12 : Std.U64) (w : When) (w1 : When) (i13 : Std.Usize)
+  (count : Std.Usize) (most : Std.U8) (cache : Slice nd.Neighbour6)
+  (best : Std.Usize) (best_rank : Std.U8) (best_since : Std.U64)
+  («at» : Std.Usize) :
   C Std.Usize
   := counted_do
   if «at» < count
@@ -59,13 +60,14 @@ def nd.Nd.victim_loop
           random := s,
           nonces := s1,
           generation := i9,
+          router_told := i10,
           dests := t3,
           enabled := e,
-          enabled_at := i10,
-          rs_delay := i11,
+          enabled_at := i11,
+          rs_delay := i12,
           last_rs := w,
           ns_unheld := w1,
-          dest_next := i12
+          dest_next := i13
         } n.address
     let (best1, best_rank1, best_since1) ←
       if ((¬ listed) && (rank <= most)) && ((rank < best_rank) || ((rank =
@@ -74,8 +76,8 @@ def nd.Nd.victim_loop
       else _root_.Counted.C.pure (best, best_rank, best_since)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1
-      i9 t3 e i10 i11 w w1 i12 count most cache best1 best_rank1 best_since1
-      at1
+      i9 i10 t3 e i11 i12 w w1 i13 count most cache best1 best_rank1
+      best_since1 at1
   else _root_.Counted.C.pure best
 partial_fixpoint
 
@@ -104,10 +106,10 @@ def nd.Nd.victim
     nd.Nd.victim_loop memoryMemoryInst self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
-      self.solicit_at self.random self.nonces self.generation self.dests
-      self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
-      self.dest_next count most cache count nd.PLACE_RANKS core.num.U64.MAX
-      0#usize
+      self.solicit_at self.random self.nonces self.generation self.router_told
+      self.dests self.enabled self.enabled_at self.rs_delay self.last_rs
+      self.ns_unheld self.dest_next count most cache count nd.PLACE_RANKS
+      core.num.U64.MAX 0#usize
 
 theorem nd.Nd.victim_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -121,17 +123,18 @@ theorem nd.Nd.victim_loop.up
   (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
-  (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
-  (best_rank : Std.U8) (best_since : Std.U64) («at» : Std.Usize)  :
-    Up (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») := by
+  (i9 : Std.U64) (i10 : Std.U128) (t3 : Clause0_Destinations6) (e : nd.Enabled)
+  (i11 : Std.U64) (i12 : Std.U64) (w : When) (w1 : When) (i13 : Std.Usize)
+  (count : Std.Usize) (most : Std.U8) (cache : Slice nd.Neighbour6)
+  (best : Std.Usize) (best_rank : Std.U8) (best_since : Std.U64)
+  («at» : Std.Usize)  :
+    Up (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») := by
   have := @fictionet_layer_link.Counted.nd.place_rank.up
   have := @fictionet_layer_link.Counted.nd.Nd.is_router.up
   apply (up_iff_okThen _ _).mpr
   revert best best_rank best_since «at»
   apply fictionet_layer_link.nd.Nd.victim_loop.fixpoint_induct (motive := fun countedF => ∀ best best_rank best_since «at»,
-    OkThen (countedF best best_rank best_since «at») (fun countedR => ∃ countedC, (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at»).run = ok (countedR, countedC)))
+    OkThen (countedF best best_rank best_since «at») (fun countedR => ∃ countedC, (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at»).run = ok (countedR, countedC)))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
@@ -154,17 +157,18 @@ theorem nd.Nd.victim_loop.down
   (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
-  (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
-  (best_rank : Std.U8) (best_since : Std.U64) («at» : Std.Usize)  :
-    Down (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») := by
+  (i9 : Std.U64) (i10 : Std.U128) (t3 : Clause0_Destinations6) (e : nd.Enabled)
+  (i11 : Std.U64) (i12 : Std.U64) (w : When) (w1 : When) (i13 : Std.Usize)
+  (count : Std.Usize) (most : Std.U8) (cache : Slice nd.Neighbour6)
+  (best : Std.Usize) (best_rank : Std.U8) (best_since : Std.U64)
+  («at» : Std.Usize)  :
+    Down (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») := by
   have := @fictionet_layer_link.Counted.nd.place_rank.down
   have := @fictionet_layer_link.Counted.nd.Nd.is_router.down
   apply (down_iff_okThen _ _).mpr
   revert best best_rank best_since «at»
   apply nd.Nd.victim_loop.fixpoint_induct (motive := fun countedG => ∀ best best_rank best_since «at»,
-    OkThen (countedG best best_rank best_since «at»).run (fun countedP => fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at» = ok countedP.1))
+    OkThen (countedG best best_rank best_since «at»).run (fun countedP => fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at» = ok countedP.1))
   · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
@@ -187,12 +191,13 @@ theorem nd.Nd.victim_loop.erase
   (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U8) (i7 : Std.U8) (i8 : Std.U64)
   (s : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
   (s1 : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20)
-  (i9 : Std.U64) (t3 : Clause0_Destinations6) (e : nd.Enabled) (i10 : Std.U64)
-  (i11 : Std.U64) (w : When) (w1 : When) (i12 : Std.Usize) (count : Std.Usize)
-  (most : Std.U8) (cache : Slice nd.Neighbour6) (best : Std.Usize)
-  (best_rank : Std.U8) (best_since : Std.U64) («at» : Std.Usize)  :
-    Erases (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») :=
-  Erases.of (nd.Nd.victim_loop.up memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at») (nd.Nd.victim_loop.down memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 t3 e i10 i11 w w1 i12 count most cache best best_rank best_since «at»)
+  (i9 : Std.U64) (i10 : Std.U128) (t3 : Clause0_Destinations6) (e : nd.Enabled)
+  (i11 : Std.U64) (i12 : Std.U64) (w : When) (w1 : When) (i13 : Std.Usize)
+  (count : Std.Usize) (most : Std.U8) (cache : Slice nd.Neighbour6)
+  (best : Std.Usize) (best_rank : Std.U8) (best_since : Std.U64)
+  («at» : Std.Usize)  :
+    Erases (fictionet_layer_link.nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») (nd.Nd.victim_loop memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») :=
+  Erases.of (nd.Nd.victim_loop.up memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at») (nd.Nd.victim_loop.down memoryMemoryInst t i t1 t2 i1 i2 i3 i4 i5 i6 i7 i8 s s1 i9 i10 t3 e i11 i12 w w1 i13 count most cache best best_rank best_since «at»)
 
 theorem nd.Nd.victim.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

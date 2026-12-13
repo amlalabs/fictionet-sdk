@@ -6,11 +6,11 @@ public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_quad_be
 public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetLayerUdp.Groups.HEADER
+public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
-public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.resolved
@@ -30,6 +30,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::emit]:

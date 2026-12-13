@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
 public import FictionetCore.Groups.layer_Arrival
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfacePackets.Groups.Taken
 public import FictionetProtoIp.Groups.ipv4_rejoin
 public import FictionetLayerIp.Groups.Cidr4

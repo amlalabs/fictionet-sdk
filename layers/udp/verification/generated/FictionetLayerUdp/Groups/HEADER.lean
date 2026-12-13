@@ -17,10 +17,26 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::HEADER]
     Source: 'layers/udp/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible] def HEADER : Std.Usize := 8#usize
+
+/-- [fictionet_layer_udp::connected::HEADER_OCTETS]
+    Source: 'layers/udp/src/connected.rs' -/
+@[global_simps, irreducible]
+def connected.HEADER_OCTETS : Result Std.U32 := ok (UScalar.cast .U32 HEADER)
+
+/-- [fictionet_layer_udp::connected::MAX_PAYLOAD]
+    Source: 'layers/udp/src/connected.rs' -/
+@[global_simps, irreducible]
+def connected.MAX_PAYLOAD : Result Std.U32 := do
+  let i ← lift (UScalar.cast .U32 core.num.U16.MAX)
+  let i1 ← connected.HEADER_OCTETS
+  i - i1
 
 end fictionet_layer_udp

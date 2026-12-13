@@ -25,9 +25,15 @@ def source_invalid
   | fictionet_core.addresses.Address.V4 a =>
     let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
     let b ← group4 n
+    let b1 ←
+      match d.source_class with
+      | fictionet_interface_datagrams.DatagramSource.Unicast => _root_.Counted.C.pure false
+      | fictionet_interface_datagrams.DatagramSource.Unspecified => _root_.Counted.C.pure false
+      | fictionet_interface_datagrams.DatagramSource.Broadcast => _root_.Counted.C.pure true
+      | fictionet_interface_datagrams.DatagramSource.Multicast => _root_.Counted.C.pure false
+      | fictionet_interface_datagrams.DatagramSource.Anycast => _root_.Counted.C.pure false
     let i ← _root_.Counted.lift (n >>> 24#i32)
-    _root_.Counted.C.pure ((b || d.source_directed_broadcast) || (d.from_outside && (i =
-      127#u32)))
+    _root_.Counted.C.pure ((b || b1) || (d.from_outside && (i = 127#u32)))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     let b ← group6 n

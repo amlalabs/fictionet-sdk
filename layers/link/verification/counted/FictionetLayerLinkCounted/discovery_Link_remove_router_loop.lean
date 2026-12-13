@@ -4,6 +4,7 @@ public import FictionetLayerLink.Groups.discovery_Link_remove_router_loop
 public import FictionetLayerLinkCounted.discovery_Link_claim_of
 public import FictionetLayerLinkCounted.discovery_Link_drop_owed_na_to_loop
 public import FictionetLayerLinkCounted.discovery_Link_give_up_place
+public import FictionetLayerLinkCounted.discovery_Link_parameters
 public import FictionetLayerLinkCounted.discovery_Link_resolve_owed_na_loop
 public import FictionetLayerLinkCounted.discovery_active_at
 public import FictionetLayerLinkCounted.discovery_same_reach
@@ -74,8 +75,8 @@ def discovery.Link.remove_router
     let t := as_mut_back routers1
     let n ←
       nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-    let i ← _root_.Counted.lift (lift (core.num.U64.wrapping_add n.generation removed))
-    _root_.Counted.C.pure { self with nd := { n with generation := i } }
+    discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
+      removed
 
 def discovery.Link.apply6
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -578,6 +579,7 @@ theorem discovery.Link.remove_router.up
     Up (fictionet_layer_link.discovery.Link.remove_router memoryMemoryInst self router) (discovery.Link.remove_router memoryMemoryInst self router) := by
   have := @fictionet_layer_link.Counted.discovery.Link.remove_router_loop.up
   have := @fictionet_layer_link.Counted.nd.Nd.drop_router.up
+  have := @fictionet_layer_link.Counted.discovery.Link.routers_changed.up
   unfold fictionet_layer_link.discovery.Link.remove_router discovery.Link.remove_router
   count_walk
 
@@ -594,6 +596,7 @@ theorem discovery.Link.remove_router.down
     Down (fictionet_layer_link.discovery.Link.remove_router memoryMemoryInst self router) (discovery.Link.remove_router memoryMemoryInst self router) := by
   have := @fictionet_layer_link.Counted.discovery.Link.remove_router_loop.down
   have := @fictionet_layer_link.Counted.nd.Nd.drop_router.down
+  have := @fictionet_layer_link.Counted.discovery.Link.routers_changed.down
   unfold fictionet_layer_link.discovery.Link.remove_router discovery.Link.remove_router
   count_walk
 

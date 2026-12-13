@@ -3,8 +3,8 @@ module
 public import FictionetLayerLink.Groups.Link_sent_here
 public import FictionetLayerLinkCounted.Link_arp_frame
 public import FictionetLayerLinkCounted.Medium
+public import FictionetLayerLinkCounted.discovery_Link_reply_link
 public import FictionetLayerLinkCounted.input_of
-public import FictionetLayerLinkCounted.nd_Nd_resolved
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

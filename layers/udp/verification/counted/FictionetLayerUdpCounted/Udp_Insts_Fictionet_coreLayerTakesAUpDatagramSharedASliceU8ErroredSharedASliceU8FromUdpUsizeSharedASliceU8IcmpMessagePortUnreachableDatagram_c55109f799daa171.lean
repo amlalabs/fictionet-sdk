@@ -38,8 +38,7 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
     | fictionet_interface_datagrams.Upward.Transport _ d =>
       Udp.take memoryMemoryInst self d
     | fictionet_interface_datagrams.Upward.Error _ e =>
-      let a ← Udp.report memoryMemoryInst self e
-      _root_.Counted.C.pure (a, self)
+      Udp.report_taken memoryMemoryInst self e
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
     _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
 
@@ -54,7 +53,7 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   (fictionet_interface_datagrams.Errored (Slice Std.U8)))  :
     Up (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self _now below) (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self _now below) := by
   have := @fictionet_layer_udp.Counted.Udp.take.up
-  have := @fictionet_layer_udp.Counted.Udp.report.up
+  have := @fictionet_layer_udp.Counted.Udp.report_taken.up
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
   count_walk
 
@@ -69,7 +68,7 @@ theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredShared
   (fictionet_interface_datagrams.Errored (Slice Std.U8)))  :
     Down (fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self _now below) (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive memoryMemoryInst self _now below) := by
   have := @fictionet_layer_udp.Counted.Udp.take.down
-  have := @fictionet_layer_udp.Counted.Udp.report.down
+  have := @fictionet_layer_udp.Counted.Udp.report_taken.down
   unfold fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
   count_walk
 

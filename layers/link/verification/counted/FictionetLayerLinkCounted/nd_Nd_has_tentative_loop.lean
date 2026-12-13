@@ -4,6 +4,7 @@ public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 public import FictionetLayerLinkCounted.Kept
 public import FictionetLayerLinkCounted.Link_destination_slot
 public import FictionetLayerLinkCounted.Link_fits_mtu
+public import FictionetLayerLinkCounted.Link_mtu_for
 public import FictionetLayerLinkCounted.Link_resolution_failed_closure
 public import FictionetLayerLinkCounted.Link_stale_would_fill_active
 public import FictionetLayerLinkCounted.Link_supports_family
@@ -178,8 +179,9 @@ def Link.decide
                     least := MIN_FRAME
                   })
     else
+      let i ← Link.mtu_for memoryMemoryInst self request.next_hop
       _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.TooLarge)
+        (fictionet_interface_datagrams.SendRefusal.TooLarge i))
   else
     _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.LocalNetwork)
@@ -331,6 +333,7 @@ theorem Link.decide.up
   have := @fictionet_layer_link.Counted.Link.destination_slot.up
   have := @fictionet_layer_link.Counted.Link.unresolved.up
   have := @fictionet_layer_link.Counted.Link.stale_would_fill_active.up
+  have := @fictionet_layer_link.Counted.Link.mtu_for.up
   unfold fictionet_layer_link.Link.decide Link.decide
   count_walk
 
@@ -350,6 +353,7 @@ theorem Link.decide.down
   have := @fictionet_layer_link.Counted.Link.destination_slot.down
   have := @fictionet_layer_link.Counted.Link.unresolved.down
   have := @fictionet_layer_link.Counted.Link.stale_would_fill_active.down
+  have := @fictionet_layer_link.Counted.Link.mtu_for.down
   unfold fictionet_layer_link.Link.decide Link.decide
   count_walk
 

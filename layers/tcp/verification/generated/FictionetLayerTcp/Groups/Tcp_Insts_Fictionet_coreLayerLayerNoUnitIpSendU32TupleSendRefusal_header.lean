@@ -49,7 +49,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
 /-- Trait implementation: [fictionet_layer_tcp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}]
     Source: 'layers/tcp/src/lib.rs' -/
 @[reducible]
-def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
+impl_def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows :
   Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) :
@@ -60,9 +60,15 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   header :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
     memoryMemoryInst
+  forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit)
   want :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.want
     memoryMemoryInst
+  want_retry := fictionet_core.layer.Layer.want_retry.default
+    (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
   prepare :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     memoryMemoryInst
@@ -75,6 +81,12 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   deferred :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
     memoryMemoryInst
+  deferred_for := fictionet_core.layer.Layer.deferred_for.default
+    (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
+  lower_progress := fictionet_core.layer.Layer.lower_progress.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit) fictionet_interface_datagrams.SendRefusal
   unblocked :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     memoryMemoryInst

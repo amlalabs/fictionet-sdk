@@ -23,7 +23,8 @@ noncomputable section
 
 namespace fictionet_layer_ip
 /-- [fictionet_layer_ip::icmp::same_hop]:
-    Source: 'layers/ip/src/icmp.rs' -/
+    Source: 'layers/ip/src/icmp.rs'
+    Visibility: public -/
 def icmp.same_hop
   (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)
   :

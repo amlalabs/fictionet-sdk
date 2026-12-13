@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Layout> for fictionet_layer_udp::memory::Layout}::eq]:
     Source: 'layers/udp/src/memory.rs'
@@ -40,9 +43,11 @@ def memory.Layout.Insts.CoreCmpPartialEqLayout.eq
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Layout> for fictionet_layer_udp::memory::Layout}]
     Source: 'layers/udp/src/memory.rs' -/
 @[reducible]
-def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
+impl_def memory.Layout.Insts.CoreCmpPartialEqLayout : core.cmp.PartialEq
   memory.Layout memory.Layout := {
   eq := memory.Layout.Insts.CoreCmpPartialEqLayout.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    memory.Layout.Insts.CoreCmpPartialEqLayout
 }
 
 end fictionet_layer_udp

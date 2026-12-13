@@ -3,6 +3,7 @@ module
 public import Aeneas
 public import FictionetCore.Groups.entropy_ChaCha20
 public import FictionetCore.Groups.entropy_Stream
+public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfacePackets.Groups.Address4Request
 public import FictionetInterfacePackets.Groups.AddressRequest
 public import FictionetLayerIp.Groups.Acquiring
@@ -10,6 +11,7 @@ public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
+public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.NO_CIDR4
 public import FictionetLayerIp.Groups.NO_CIDR6
@@ -45,9 +47,8 @@ public import FictionetStack.Groups.link_layer
 public import FictionetStack.Groups.ip_layer
 public import FictionetStack.Groups.contains_addr6_loop
 public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.Stack_first_addresses
 public import FictionetStack.Groups.Stack_sync_link_due
-public import FictionetStack.Groups.Stack_drain_link_up_loop
-public import FictionetStack.Groups.Stack_configure6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -253,7 +254,7 @@ def Stack.configure_loop3
     × Std.U8 × Std.U32 × Std.U8 × Std.U8 × Std.U64 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × (Array fictionet_layer_link.nd.Dest6 8#usize) ×
+    × Std.U128 × (Array fictionet_layer_link.nd.Dest6 8#usize) ×
     fictionet_layer_link.nd.Enabled × Std.U64 × Std.U64 ×
     fictionet_layer_link.When × fictionet_layer_link.When × Std.Usize ×
     (Array fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize ×
@@ -285,12 +286,12 @@ def Stack.configure_loop3
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
       link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
-      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.dests,
-      link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
-      link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
-      link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
-      link.last_deferral, link.prior_deferral)
+      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told,
+      link.nd.dests, link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay,
+      link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next, link.owed,
+      link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
+      link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due,
+      link.deferred, link.last_deferral, link.prior_deferral)
 partial_fixpoint
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::configure]:
@@ -365,26 +366,31 @@ def Stack.configure
         link s2
     let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
     let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
-      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, a13,
-      e, i34, i35, w3, w4, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
-      i44, w5, w6, w7) ←
+      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, i34,
+      a13, e, i35, i36, w3, w4, i37, a14, i38, i39, a15, i40, i41, i42, i43,
+      i44, i45, w5, w6, w7) ←
       Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
     let host1 ←
       install_routes
         { host with config := { host.config with gateway4 := routing.gateway4 }
         } routing
-    let i45 ←
+    let i46 ←
       fictionet_layer_ip.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host1 }
+    let s5 ←
+      core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice
+        fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 }
+    let i47 ←
+      fictionet_layer_ip.Ip.configure6
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) i46 self.last_now s5 routing.gateway6
     let self1 ←
-      Stack.configure6
+      Stack.copied
         {
           self
             with
-            addrs6,
-            addrs6_len := len6,
-            gateway6 := routing.gateway6,
             link :=
               {
                 medium := m1,
@@ -418,36 +424,33 @@ def Stack.configure
                     random := s3,
                     nonces := s4,
                     generation := i33,
+                    router_told := i34,
                     dests := a13,
                     enabled := e,
-                    enabled_at := i34,
-                    rs_delay := i35,
+                    enabled_at := i35,
+                    rs_delay := i36,
                     last_rs := w3,
                     ns_unheld := w4,
-                    dest_next := i36
+                    dest_next := i37
                   },
                 owed := a14,
-                owed_start := i37,
-                owed_len := i38,
+                owed_start := i38,
+                owed_len := i39,
                 owed_up := a15,
-                owed_up_start := i39,
-                owed_up_len := i40,
-                upward_notices := i41,
-                now := i42,
-                due := i43,
-                arp_due := i44,
+                owed_up_start := i40,
+                owed_up_len := i41,
+                upward_notices := i42,
+                now := i43,
+                due := i44,
+                arp_due := i45,
                 deferred := w5,
                 last_deferral := w6,
                 prior_deferral := w7
               },
-            ip := i45
+            ip := i47
         }
-    let self2 ←
-      if self1.link.owed_up_len > 0#usize
-      then Stack.drain_link_up self1
-      else ok self1
-    let self3 ← Stack.sync_link_due self2
-    ok (true, self3)
+    let self2 ← Stack.sync_link_due self1
+    ok (true, self2)
   else ok (false, self)
 
 /-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::new]:
@@ -473,13 +476,12 @@ def Stack.new
       match o1 with
       | none => ok none
       | some ip =>
-        let a := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
         let link1 ←
           fictionet_layer_link.Link.advance
             fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
             link initial_now_ms
-        let a1 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
-        let a2 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
+        let a := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4
+        let a1 := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
         let (_, stack) ←
           Stack.configure
             {
@@ -491,13 +493,10 @@ def Stack.new
               addresses :=
                 fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
               sizes := (0#usize, 0#usize),
-              addrs6 := a,
-              addrs6_len := 0#usize,
-              gateway6 := 0#u128,
               link := link1,
               ip,
-              link_failed := false
-            } a1 0#usize a2 0#usize Routing.NONE
+              turn := fictionet_core.layer.Turn.First
+            } a 0#usize a1 0#usize Routing.NONE
         ok (some stack)
 
 end fictionet_stack

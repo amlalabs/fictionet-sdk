@@ -2,6 +2,8 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.icmp_Icmp_first
+public import FictionetLayerIp.Groups.icmp_same_hop
 public import FictionetLayerIp.Groups.Host_identification_wake
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
@@ -44,10 +46,22 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   := do
   if self.host.icmp.len > 0#usize
   then
-    if (self.deferred_at = core.num.U64.MAX) || (self.deferred_at <
-      self.host.now)
-    then ok 0#u64
-    else Ip.wake_deferred memoryMemoryInst self
+    match self.retry with
+    | none =>
+      if (self.deferred_at = core.num.U64.MAX) || (self.deferred_at <
+        self.host.now)
+      then ok 0#u64
+      else Ip.wake_deferred memoryMemoryInst self none
+    | some p =>
+      let (hop, retry) := p
+      let o ← icmp.Icmp.front memoryMemoryInst self.host.icmp
+      match o with
+      | none => ok 0#u64
+      | some unit =>
+        let b ← icmp.same_hop hop unit.requested.next_hop
+        if b
+        then Ip.wake_deferred memoryMemoryInst self (some retry)
+        else ok 0#u64
   else
     let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
     let want ←

@@ -2,11 +2,37 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetCore.Groups.layer_Pulled
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.TooBig
+public import FictionetLayerIp.Groups.Cidr4
+public import FictionetLayerIp.Groups.Cidr6
+public import FictionetLayerIp.Groups.Df
+public import FictionetLayerIp.Groups.Pmtu6
+public import FictionetLayerIp.Groups.icmp_Message
+public import FictionetLayerIp.Groups.reasm_Phase
+public import FictionetLayerIp.Groups.reasm_Reassembly
+public import FictionetLayerIp.Groups.routes_Route4
+public import FictionetLayerIp.Groups.routes_Route6
+public import FictionetLayerLink.Groups.ArpOut
+public import FictionetLayerLink.Groups.Kept
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_pull
+public import FictionetLayerLink.Groups.Medium
+public import FictionetLayerLink.Groups.OwedUp
+public import FictionetLayerLink.Groups.memory_Arrays
+public import FictionetLayerLink.Groups.nd_Dad
+public import FictionetLayerLink.Groups.nd_Dest6
+public import FictionetLayerLink.Groups.nd_Reach
+public import FictionetLayerLink.Groups.nd_Router6
+public import FictionetStack.Groups.IpArena
+public import FictionetStack.Groups.Stack
+public import FictionetStack.Groups.deliver_link_up_notice
+public import FictionetStack.Groups.Stack_sync_link_due
+public import FictionetStack.Groups.Stack_clamped_now
+public import FictionetStack.Groups.Stack_sync6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -36,26 +62,118 @@ structure Upper (Self : Type _) where
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))))) × Self)
-  link_resolved : Self → Result Self
+  unblocked : Self → Result Self
   too_big_taken : Self → Result ((Option
     fictionet_interface_datagrams.TooBig) × Self)
+  pull : Self → Std.U64 → Result Self
 
-/-- [fictionet_stack::Upper::link_resolved]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-@[trait_default]
-def Upper.link_resolved.default
-  {Self : Type _} (self : Self) : Result Self := do
-  ok self
-
-/-- [fictionet_stack::Upper::too_big_taken]:
-    Source: 'stack/src/lib.rs'
-    Visibility: public -/
-@[trait_default]
-def Upper.too_big_taken.default
-  {Self : Type _} (self : Self) :
-  Result ((Option fictionet_interface_datagrams.TooBig) × Self)
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]: loop 0:
+    Source: 'stack/src/lib.rs' -/
+@[rust_loop]
+def Stack.drain_link_up_loop
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
+  Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
+  fictionet_layer_link.nd.Own 4#usize) (Array
+  fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+  fictionet_layer_link.nd.Router6 2#usize) (Array fictionet_layer_link.nd.Dest6
+  8#usize) (Array fictionet_layer_link.Owed 8#usize) (Array
+  fictionet_layer_link.OwedUp 32#usize))
+  (i : fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+  4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+  fictionet_layer_ip.routes.Route4 8#usize) (Array
+  fictionet_layer_ip.routes.Route6 8#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+  fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
+  fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+  61#usize)) (upper : U) (now : Std.U64) (done1 : Bool) :
+  Result ((fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
+    Std.U32 4#usize) (Array fictionet_layer_link.Neighbour 8#usize) (Array
+    fictionet_layer_link.nd.Own 4#usize) (Array
+    fictionet_layer_link.nd.Neighbour6 8#usize) (Array
+    fictionet_layer_link.nd.Router6 2#usize) (Array
+    fictionet_layer_link.nd.Dest6 8#usize) (Array fictionet_layer_link.Owed
+    8#usize) (Array fictionet_layer_link.OwedUp 32#usize)) ×
+    (fictionet_layer_ip.Ip (IpArena R MB) (Array fictionet_layer_ip.Cidr4
+    4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
+    fictionet_layer_ip.routes.Route4 8#usize) (Array
+    fictionet_layer_ip.routes.Route6 8#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 R) (Array
+    fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 MB) (Array
+    fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
+    61#usize)) × U)
   := do
-  ok (none, self)
+  if done1
+  then ok (l, i, upper)
+  else
+    let (p, l1) ←
+      fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+        l now
+    match p with
+    | fictionet_core.layer.Pulled.Up record =>
+      let (taken, i1) ← deliver_link_up_notice i now record
+      massert taken
+      let upper1 ← UpperInst.unblocked upper
+      Stack.drain_link_up_loop UpperInst l1 i1 upper1 now done1
+    | fictionet_core.layer.Pulled.Taken =>
+      let upper1 ← UpperInst.unblocked upper
+      Stack.drain_link_up_loop UpperInst l1 i upper1 now done1
+    | fictionet_core.layer.Pulled.Nothing =>
+      Stack.drain_link_up_loop UpperInst l1 i upper now true
+partial_fixpoint
+
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::drain_link_up]:
+    Source: 'stack/src/lib.rs' -/
+def Stack.drain_link_up
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) :
+  Result ((Stack R MB) × U)
+  := do
+  let (l, i, upper1) ←
+    Stack.drain_link_up_loop UpperInst self.link self.ip upper self.last_now
+      false
+  let self1 ← Stack.sync_link_due { self with link := l, ip := i }
+  ok (self1, upper1)
+
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::pull]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.pull
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) :
+  Result (Bool × (Stack R MB) × U)
+  := do
+  let (self1, upper1) ←
+    if (self.link.owed_up_len > 0#usize) || (self.last_now >= self.link_due)
+    then Stack.drain_link_up UpperInst self upper
+    else ok (self, upper)
+  let upper2 ← UpperInst.pull upper1 self1.last_now
+  ok ((self.link.owed_up_len > 0#usize) || (self.last_now >= self.link_due),
+    self1, upper2)
+
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_maintenance_now]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.poll_maintenance_now
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) :
+  Result (Bool × (Stack R MB) × U)
+  := do
+  let (_, self1, upper1) ← Stack.pull UpperInst self upper
+  let (b, self2) ← Stack.sync6 self1
+  ok (b, self2, upper1)
+
+/-- [fictionet_stack::{fictionet_stack::Stack<R, MB>}::poll_maintenance]:
+    Source: 'stack/src/lib.rs'
+    Visibility: public -/
+def Stack.poll_maintenance
+  {U : Type _} {R : Std.Usize} {MB : Std.Usize} (UpperInst : Upper U)
+  (self : Stack R MB) (upper : U) (raw_now_ms : Std.U64) :
+  Result (Std.U64 × (Stack R MB) × U)
+  := do
+  let (now, self1) ← Stack.advance_clock self raw_now_ms
+  let (_, self2, upper1) ← Stack.poll_maintenance_now UpperInst self1 upper
+  ok (now, self2, upper1)
 
 end fictionet_stack

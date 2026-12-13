@@ -2,6 +2,7 @@
 module
 public import FictionetLayerLink.Groups.discovery_Link_router_victim_loop
 public import FictionetLayerLinkCounted.Link_schedule
+public import FictionetLayerLinkCounted.discovery_Link_parameters
 public import FictionetLayerLinkCounted.discovery_Link_router_place_loop
 public import FictionetLayerLinkCounted.discovery_active_at
 public import FictionetLayerLinkCounted.elapsed
@@ -88,8 +89,8 @@ def discovery.Link.router_lifetime
       let t := as_mut_back s1
       let n ←
         nd.Nd.drop_router memoryMemoryInst { self.nd with routers := t } router
-      let i1 ← _root_.Counted.lift (lift (core.num.U64.wrapping_add n.generation 1#u64))
-      _root_.Counted.C.pure { self with nd := { n with generation := i1 } }
+      discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
+        1#u64
     else _root_.Counted.C.pure self
   else
     let i ← _root_.Counted.lift (lift (UScalar.cast .U64 seconds))
@@ -111,29 +112,47 @@ def discovery.Link.router_lifetime
           if r.address != 0#u128
           then nd.Nd.drop_router memoryMemoryInst self.nd r.address
           else _root_.Counted.C.pure self.nd
-        let i3 ← _root_.Counted.lift (lift (core.num.U64.wrapping_add n.generation 1#u64))
         let (s1, as_mut_back) ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
             n.routers)
-        let s2 ←
-          _root_.Counted.lift (Slice.update s1 at1
-            ({ address := router, since := now, lifetime_ms, «until» } :
-            nd.Router6))
-        let t := as_mut_back s2
-        Link.schedule memoryMemoryInst
-          { self with nd := { n with routers := t, generation := i3 } }
-          «until»
+        let (_, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 at1)
+        let self1 ←
+          if «at» = i2
+          then
+            let s2 :=
+              index_mut_back
+                { address := router, since := now, lifetime_ms, «until» }
+            let t := as_mut_back s2
+            discovery.Link.routers_changed memoryMemoryInst
+              { self with nd := { n with routers := t } } 1#u64
+          else
+            let s2 :=
+              index_mut_back
+                { address := router, since := now, lifetime_ms, «until» }
+            let t := as_mut_back s2
+            _root_.Counted.C.pure { self with nd := { n with routers := t } }
+        Link.schedule memoryMemoryInst self1 «until»
     else
       let (s, as_mut_back) ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
           self.nd.routers)
-      let s1 ←
-        _root_.Counted.lift (Slice.update s «at»
-          ({ address := router, since := now, lifetime_ms, «until» } :
-          nd.Router6))
-      let t := as_mut_back s1
-      Link.schedule memoryMemoryInst
-        { self with nd := { self.nd with routers := t } } «until»
+      let (_, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
+      let self1 ←
+        if «at» = i2
+        then
+          let s1 :=
+            index_mut_back
+              { address := router, since := now, lifetime_ms, «until» }
+          let t := as_mut_back s1
+          discovery.Link.routers_changed memoryMemoryInst
+            { self with nd := { self.nd with routers := t } } 1#u64
+        else
+          let s1 :=
+            index_mut_back
+              { address := router, since := now, lifetime_ms, «until» }
+          let t := as_mut_back s1
+          _root_.Counted.C.pure { self with nd := { self.nd with routers := t } }
+      Link.schedule memoryMemoryInst self1 «until»
 
 theorem discovery.Link.router_victim_loop.up
   (now : Std.U64) (routers : Slice nd.Router6) (r : Std.Usize)  :
@@ -237,6 +256,7 @@ theorem discovery.Link.router_lifetime.up
   have := @fictionet_layer_link.Counted.discovery.Link.router_place.up
   have := @fictionet_layer_link.Counted.nd.Nd.routers_len.up
   have := @fictionet_layer_link.Counted.nd.Nd.drop_router.up
+  have := @fictionet_layer_link.Counted.discovery.Link.routers_changed.up
   have := @fictionet_layer_link.Counted.discovery.active_at.up
   have := @fictionet_layer_link.Counted.discovery.Link.router_victim.up
   have := @fictionet_layer_link.Counted.Link.schedule.up
@@ -257,6 +277,7 @@ theorem discovery.Link.router_lifetime.down
   have := @fictionet_layer_link.Counted.discovery.Link.router_place.down
   have := @fictionet_layer_link.Counted.nd.Nd.routers_len.down
   have := @fictionet_layer_link.Counted.nd.Nd.drop_router.down
+  have := @fictionet_layer_link.Counted.discovery.Link.routers_changed.down
   have := @fictionet_layer_link.Counted.discovery.active_at.down
   have := @fictionet_layer_link.Counted.discovery.Link.router_victim.down
   have := @fictionet_layer_link.Counted.Link.schedule.down

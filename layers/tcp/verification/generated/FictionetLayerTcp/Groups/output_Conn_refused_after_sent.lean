@@ -11,7 +11,8 @@ public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.arrive_FIN
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.icmp_plateau_below
+public import FictionetLayerTcp.Groups.icmp_Limit
+public import FictionetLayerTcp.Groups.icmp_Conn_lower_send_mss
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.Tcp_take_owed
@@ -211,7 +212,7 @@ def Tcp.too_large_chosen
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32) :
+  (now : Std.U64) (limit : icmp.Limit) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   match self.prepared with
@@ -227,12 +228,12 @@ def Tcp.too_large_chosen
       Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
     | some conn =>
       let conn1 ←
-        icmp.Conn.path_mtu
+        icmp.Conn.limit_segment
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn mtu 0#u16
-          0#u16
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn limit
+          0#u16 0#u16
       if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
       then
         let t := row_mut_back (some conn1)

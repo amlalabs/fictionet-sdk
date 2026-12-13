@@ -125,29 +125,46 @@ def discovery.Link.router_lifetime
           if r.address != 0#u128
           then nd.Nd.drop_router memoryMemoryInst self.nd r.address
           else ok self.nd
-        let self1 ←
-          discovery.Link.routers_changed memoryMemoryInst { self with nd := n }
-            1#u64
         let (s1, as_mut_back) ←
           memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
-            self1.nd.routers
-        let s2 ←
-          Slice.update s1 at1
-            ({ address := router, since := now, lifetime_ms, «until» } :
-            nd.Router6)
-        let t := as_mut_back s2
-        Link.schedule memoryMemoryInst
-          { self1 with nd := { self1.nd with routers := t } } «until»
+            n.routers
+        let (_, index_mut_back) ← Slice.index_mut_usize s1 at1
+        let self1 ←
+          if «at» = i2
+          then
+            let s2 :=
+              index_mut_back
+                { address := router, since := now, lifetime_ms, «until» }
+            let t := as_mut_back s2
+            discovery.Link.routers_changed memoryMemoryInst
+              { self with nd := { n with routers := t } } 1#u64
+          else
+            let s2 :=
+              index_mut_back
+                { address := router, since := now, lifetime_ms, «until» }
+            let t := as_mut_back s2
+            ok { self with nd := { n with routers := t } }
+        Link.schedule memoryMemoryInst self1 «until»
     else
       let (s, as_mut_back) ←
         memoryMemoryInst.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut
           self.nd.routers
-      let s1 ←
-        Slice.update s «at»
-          ({ address := router, since := now, lifetime_ms, «until» } :
-          nd.Router6)
-      let t := as_mut_back s1
-      Link.schedule memoryMemoryInst
-        { self with nd := { self.nd with routers := t } } «until»
+      let (_, index_mut_back) ← Slice.index_mut_usize s «at»
+      let self1 ←
+        if «at» = i2
+        then
+          let s1 :=
+            index_mut_back
+              { address := router, since := now, lifetime_ms, «until» }
+          let t := as_mut_back s1
+          discovery.Link.routers_changed memoryMemoryInst
+            { self with nd := { self.nd with routers := t } } 1#u64
+        else
+          let s1 :=
+            index_mut_back
+              { address := router, since := now, lifetime_ms, «until» }
+          let t := as_mut_back s1
+          ok { self with nd := { self.nd with routers := t } }
+      Link.schedule memoryMemoryInst self1 «until»
 
 end fictionet_layer_link

@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::HostConfig> for fictionet_layer_udp::memory::HostConfig}::eq]:
     Source: 'layers/udp/src/memory.rs'
@@ -42,9 +45,11 @@ def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::HostConfig> for fictionet_layer_udp::memory::HostConfig}]
     Source: 'layers/udp/src/memory.rs' -/
 @[reducible]
-def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig : core.cmp.PartialEq
-  memory.HostConfig memory.HostConfig := {
+impl_def memory.HostConfig.Insts.CoreCmpPartialEqHostConfig :
+  core.cmp.PartialEq memory.HostConfig memory.HostConfig := {
   eq := memory.HostConfig.Insts.CoreCmpPartialEqHostConfig.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    memory.HostConfig.Insts.CoreCmpPartialEqHostConfig
 }
 
 end fictionet_layer_udp

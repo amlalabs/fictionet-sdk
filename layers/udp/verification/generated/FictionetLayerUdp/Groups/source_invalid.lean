@@ -2,7 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Specific
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.DatagramSource
 public import FictionetLayerUdp.Groups.group6
 public import FictionetLayerUdp.Groups.group4
 @[expose] public section
@@ -21,6 +22,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::source_invalid]:
     Source: 'layers/udp/src/lib.rs' -/
@@ -33,9 +37,15 @@ def source_invalid
   | fictionet_core.addresses.Address.V4 a =>
     let n ← lift (core.num.U32.from_be_bytes a)
     let b ← group4 n
+    let b1 ←
+      match d.source_class with
+      | fictionet_interface_datagrams.DatagramSource.Unicast => ok false
+      | fictionet_interface_datagrams.DatagramSource.Unspecified => ok false
+      | fictionet_interface_datagrams.DatagramSource.Broadcast => ok true
+      | fictionet_interface_datagrams.DatagramSource.Multicast => ok false
+      | fictionet_interface_datagrams.DatagramSource.Anycast => ok false
     let i ← n >>> 24#i32
-    ok ((b || d.source_directed_broadcast) || (d.from_outside && (i =
-      127#u32)))
+    ok ((b || b1) || (d.from_outside && (i = 127#u32)))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← lift (core.num.U128.from_be_bytes a)
     let b ← group6 n

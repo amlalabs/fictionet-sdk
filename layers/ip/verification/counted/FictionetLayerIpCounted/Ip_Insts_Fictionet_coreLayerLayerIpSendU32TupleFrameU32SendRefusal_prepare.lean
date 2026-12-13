@@ -5,7 +5,9 @@ public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerIpCounted.Host_path_mtu_clock
 public import FictionetLayerIpCounted.Host_set_now
 public import FictionetLayerIpCounted.Host_tick
+public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 public import FictionetLayerIpCounted.icmp_Icmp_first
+public import FictionetLayerIpCounted.icmp_same_hop
 public import FictionetLayerIpCounted.reasm_Reassembly_recount_loop
 public import FictionetLayerIpCounted.reasm_Reassembly_wake
 public import CoreProofs.Lemmas.CountedBound
@@ -64,8 +66,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     then Host.set_now memoryMemoryInst { self.host with want_wake := i } now1
     else _root_.Counted.C.pure { self.host with want_wake := i }
   let (c, t, i2, t1, i3, p, t2, l, l1, i4, p1, i5, i6, i7, i8, i9, t3, t4, i10,
-    i11, i12, i13, b, i14, i15, i16, a, a1, t5, p2, b1, b2, i17, i18, i19, a2,
-    t6, p3, p4) ←
+    i11, i12, i13, b, i14, i15, i16, a, a1, t5, p2, b1, b2, i17, i18, i19, c1,
+    a2, t6, p3, p4) ←
     if h.ident4_wake != 0#u64
     then
       if h.ident4_wake <= now1
@@ -79,7 +81,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
           h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
           h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
           h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries, h1.has_pmtu4,
-          h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.acquiring4,
+          h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, h1.six, h1.acquiring4,
           h1.pmtu4, h1.address_limits, h1.route_limits)
       else
         if h.ident4_wake <= h.now
@@ -93,8 +95,9 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
             h1.redirect4_src, h1.redirect4_dst, h1.redirect4_tos,
             h1.redirect4_set, h1.redirect4_gw, h1.groups4_len, h1.groups6_len,
             h1.groups4, h1.groups6, h1.pmtu6, h1.path_mtu_entries,
-            h1.has_pmtu4, h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6,
-            h1.acquiring4, h1.pmtu4, h1.address_limits, h1.route_limits)
+            h1.has_pmtu4, h1.has_pmtu6, h1.ident4, 0#u64, h1.link_mtu6, 
+            h1.six, h1.acquiring4, h1.pmtu4, h1.address_limits,
+            h1.route_limits)
         else
           _root_.Counted.C.pure (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6,
             h.limit, h.limit4, h.icmp, h.payload_max, h.routes4_len,
@@ -103,7 +106,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
             h.redirect4_tos, h.redirect4_set, h.redirect4_gw, h.groups4_len,
             h.groups6_len, h.groups4, h.groups6, h.pmtu6, h.path_mtu_entries,
             h.has_pmtu4, h.has_pmtu6, h.ident4, h.ident4_wake, h.link_mtu6,
-            h.acquiring4, h.pmtu4, h.address_limits, h.route_limits)
+            h.six, h.acquiring4, h.pmtu4, h.address_limits, h.route_limits)
     else
       _root_.Counted.C.pure (h.config, h.v4, h.v4_len, h.v6, h.v6_len, h.last4, h.last6, 
         h.limit, h.limit4, h.icmp, h.payload_max, h.routes4_len, h.routes6_len,
@@ -111,8 +114,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
         h.redirect4_src, h.redirect4_dst, h.redirect4_tos, h.redirect4_set,
         h.redirect4_gw, h.groups4_len, h.groups6_len, h.groups4, h.groups6,
         h.pmtu6, h.path_mtu_entries, h.has_pmtu4, h.has_pmtu6, h.ident4,
-        h.ident4_wake, h.link_mtu6, h.acquiring4, h.pmtu4, h.address_limits,
-        h.route_limits)
+        h.ident4_wake, h.link_mtu6, h.six, h.acquiring4, h.pmtu4,
+        h.address_limits, h.route_limits)
   let h1 ←
     Host.path_mtu_clock memoryMemoryInst
       {
@@ -151,6 +154,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
         ident4 := i17,
         ident4_wake := i18,
         link_mtu6 := i19,
+        six := c1,
         acquiring4 := a2,
         pmtu4 := t6,
         address_limits := p3,
@@ -172,18 +176,36 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else _root_.Counted.C.pure { self with host := h2 }
     else _root_.Counted.C.pure { self with host := h2 }
-  if self1.host.icmp.len != 0#usize
-  then
-    let eff ← if now1 > self1.host.now
-                then _root_.Counted.C.pure now1
-                else _root_.Counted.C.pure self1.host.now
-    if self1.deferred_at = eff
-    then _root_.Counted.C.pure (none, self1)
-    else
-      let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-      _root_.Counted.C.pure (o, self1)
-  else let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-       _root_.Counted.C.pure (o, self1)
+  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+  match o with
+  | none => _root_.Counted.C.pure (none, self1)
+  | some unit =>
+    let eff ← _root_.Counted.lift (lift (core.cmp.impls.OrdU64.max now1 self1.host.now))
+    match self1.retry with
+    | none =>
+      if self1.deferred_at = eff
+      then _root_.Counted.C.pure (none, self1)
+      else _root_.Counted.C.pure (o, self1)
+    | some p5 =>
+      let (hop, retry) := p5
+      let b3 ← icmp.same_hop hop unit.requested.next_hop
+      if b3
+      then
+        match retry with
+        | fictionet_core.layer.Retry.At «at» =>
+          if eff >= «at»
+          then
+            let self2 ←
+              Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+                memoryMemoryInst self1
+            _root_.Counted.C.pure (o, self2)
+          else _root_.Counted.C.pure (none, self1)
+        | fictionet_core.layer.Retry.OnLowerProgress => _root_.Counted.C.pure (none, self1)
+      else
+        let self2 ←
+          Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+            memoryMemoryInst self1
+        _root_.Counted.C.pure (o, self2)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -206,6 +228,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
   have := @fictionet_layer_ip.Counted.Ip.expire.up
   have := @fictionet_layer_ip.Counted.icmp.Icmp.front.up
+  have := @fictionet_layer_ip.Counted.icmp.same_hop.up
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.up
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   count_walk
 
@@ -230,6 +254,8 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepa
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
   have := @fictionet_layer_ip.Counted.Ip.expire.down
   have := @fictionet_layer_ip.Counted.icmp.Icmp.front.down
+  have := @fictionet_layer_ip.Counted.icmp.same_hop.down
+  have := @fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked.down
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
   count_walk
 

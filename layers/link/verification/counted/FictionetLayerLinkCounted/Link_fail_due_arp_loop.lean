@@ -3,9 +3,9 @@ module
 public import FictionetLayerLink.Groups.Link_fail_due_arp_loop
 public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_neighbours_len
-public import FictionetLayerLinkCounted.Link_owe_up
 public import FictionetLayerLinkCounted.Link_up_capacity
 public import FictionetLayerLinkCounted.after
+public import FictionetLayerLinkCounted.nd_Verdict
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

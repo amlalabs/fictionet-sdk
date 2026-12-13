@@ -111,7 +111,6 @@ public import FictionetLayerTcpCounted.be32
 public import FictionetLayerTcpCounted.bound_of
 public import FictionetLayerTcpCounted.bound_to
 public import FictionetLayerTcpCounted.bound_to_peer
-public import FictionetLayerTcpCounted.ce_of
 public import FictionetLayerTcpCounted.congestion_CSS_GROWTH_DIVISOR
 public import FictionetLayerTcpCounted.congestion_CSS_ROUNDS
 public import FictionetLayerTcpCounted.congestion_CUBIC_DELTA_MAX_MS
@@ -200,6 +199,7 @@ public import FictionetLayerTcpCounted.flight_shift_groups_loop0
 public import FictionetLayerTcpCounted.flight_write_parts_loop
 public import FictionetLayerTcpCounted.flow_of
 public import FictionetLayerTcpCounted.icmp_Conn_hard_icmp_close
+public import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
 public import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcpCounted.icmp_MIN_PMTU_V4
 public import FictionetLayerTcpCounted.icmp_MTU_MIN_V4
@@ -247,7 +247,6 @@ public import FictionetLayerTcpCounted.output_round_sent
 public import FictionetLayerTcpCounted.output_segment_or_nothing
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.output_used_contains
-public import FictionetLayerTcpCounted.quoted_ends_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import FictionetLayerTcpCounted.ring_Ring_clear
 public import FictionetLayerTcpCounted.ring_Ring_commit
@@ -275,6 +274,7 @@ public import FictionetLayerTcpCounted.seq_min64
 public import FictionetLayerTcpCounted.seq_reached
 public import FictionetLayerTcpCounted.seq_sub0
 public import FictionetLayerTcpCounted.seq_wire
+public import FictionetLayerTcpCounted.source_syns
 public import FictionetLayerTcpCounted.stream_Tcp_abort_at
 public import FictionetLayerTcpCounted.stream_Tcp_close_at
 public import FictionetLayerTcpCounted.stream_Tcp_named
@@ -294,6 +294,7 @@ public import FictionetLayerTcpCounted.syn_source_unspecified
 public import FictionetLayerTcpCounted.tcp_report_of
 public import FictionetLayerTcpCounted.tcp_state_of
 public import FictionetLayerTcpCounted.tick_if_not_deferred
+public import FictionetLayerTcpCounted.transport_network
 public import FictionetLayerTcpCounted.ts_offset
 public import FictionetLayerTcpCounted.tx_ip_fields
 public import FictionetLayerTcpCounted.user_CallError

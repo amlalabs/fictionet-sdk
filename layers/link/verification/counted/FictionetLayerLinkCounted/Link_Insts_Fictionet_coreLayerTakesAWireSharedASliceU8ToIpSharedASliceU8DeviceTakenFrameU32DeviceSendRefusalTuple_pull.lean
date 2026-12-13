@@ -30,7 +30,7 @@ def Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8Devi
     Clause0_OwedUp))
   := counted_do
   _root_.Counted.tick.{0}
-  if (self.owed_up_len = 0#usize) && (now < self.due)
+  if ((self.owed_up_len = 0#usize) && (now < self.due)) && (now < self.arp_due)
   then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self)
   else Link.pull_owed memoryMemoryInst self now
 

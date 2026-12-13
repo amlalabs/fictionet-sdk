@@ -2,10 +2,8 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.Specific
-public import FictionetInterfaceDatagrams.Groups.octet
-public import FictionetInterfaceDatagrams.Groups.four
-public import FictionetInterfaceDatagrams.Groups.sixteen_loop
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,19 +29,6 @@ def Datagram.ends
   Std.U8)) (self : Datagram P) :
   Result (fictionet_core.addresses.Address × fictionet_core.addresses.Address)
   := do
-  let p ← coreconvertAsRefPSliceU8Inst.as_ref self.packet
-  let i ← octet p 0#usize
-  let i1 ← i >>> 4#i32
-  if i1 = 6#u8
-  then
-    let a ← sixteen p 8#usize
-    let a1 ← sixteen p 24#usize
-    ok (fictionet_core.addresses.Address.V6 a,
-      fictionet_core.addresses.Address.V6 a1)
-  else
-    let a ← four p 12#usize
-    let a1 ← four p 16#usize
-    ok (fictionet_core.addresses.Address.V4 a,
-      fictionet_core.addresses.Address.V4 a1)
+  DatagramEndpoints.addresses self.endpoints
 
 end fictionet_interface_datagrams

@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.Stack_configure6_loop
+public import FictionetStack.Groups.Stack_first_addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,7 +27,7 @@ def Stack.set_any_ip
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) (any_ip : Bool) :
   Result (Stack R MB)
   := do
-  Stack.configure6
+  Stack.copied
     {
       self
         with

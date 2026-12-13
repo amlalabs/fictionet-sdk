@@ -42,7 +42,7 @@ def
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
   := do
-  if (self.owed_up_len = 0#usize) && (now < self.due)
+  if ((self.owed_up_len = 0#usize) && (now < self.due)) && (now < self.arp_due)
   then ok (fictionet_core.layer.Pulled.Nothing, self)
   else Link.pull_owed memoryMemoryInst self now
 

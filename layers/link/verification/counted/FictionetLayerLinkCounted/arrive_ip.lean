@@ -5,6 +5,7 @@ public import FictionetCoreCounted.layer_call_time
 public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_longest_frame
 public import FictionetLayerLinkCounted.Link_sent_here
+public import FictionetLayerLinkCounted.Link_unicast4_here
 public import FictionetLayerLinkCounted.Medium
 public import FictionetLayerLinkCounted.cast_of
 public import FictionetLayerLinkCounted.input_of
@@ -91,41 +92,58 @@ def Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8Devi
     if i > self.receive_limit
     then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
     else
-      let i1 := Slice.len below.bytes
-      let longest ←
-        if i1 > ENVELOPE
-        then Link.longest_frame memoryMemoryInst self1
-        else _root_.Counted.C.pure ENVELOPE
-      let r ← fictionet_proto_link.Counted.ethernet.decode_up_to below.bytes longest
-      match r with
-      | core.result.Result.Ok frame =>
-        let b1 := core.option.Option.is_some frame.tag
-        if b1
-        then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+      let b1 ← Link.unicast4_here memoryMemoryInst self1 below.bytes
+      if b1
+      then
+        let s ←
+          _root_.Counted.lift (core.slice.index.Slice.index
+            (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) below.bytes
+            { start := HEADER })
+        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up
+          (fictionet_interface_packets.ToIp.Packet
+          (fictionet_interface_packets.IpInput.Ipv4 s
+          fictionet_interface_packets.LinkCast.Unicast)), self1)
+      else
+        let i1 := Slice.len below.bytes
+        if i1 < MIN_FRAME
+        then Link.arrive_short memoryMemoryInst self1 below.bytes
         else
-          let cast ← cast_of frame.destination
-          let b2 ←
-            match cast with
-            | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure true
-            | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
-            | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
-          let b3 ←
-            _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
-              frame.destination self1.address)
-          if b2 && b3
-          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
-          else
-            match frame.payload with
-            | fictionet_proto_link.ethernet.Payload.Typed kind span =>
-              let s ←
-                _root_.Counted.lift (core.slice.index.Slice.index
-                  (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
-                  below.bytes { start := span.start, «end» := span.end })
-              Link.client memoryMemoryInst self1 frame.source kind cast s
-            | fictionet_proto_link.ethernet.Payload.Llc _ =>
-              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
-      | core.result.Result.Err _ =>
-        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+          let i2 := Slice.len below.bytes
+          let longest ←
+            if i2 > ENVELOPE
+            then Link.longest_frame memoryMemoryInst self1
+            else _root_.Counted.C.pure ENVELOPE
+          let r ←
+            fictionet_proto_link.Counted.ethernet.decode_up_to below.bytes longest
+          match r with
+          | core.result.Result.Ok frame =>
+            let b2 := core.option.Option.is_some frame.tag
+            if b2
+            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+            else
+              let cast ← cast_of frame.destination
+              let b3 ←
+                match cast with
+                | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure true
+                | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+                | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
+              let b4 ←
+                _root_.Counted.lift (core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+                  frame.destination self1.address)
+              if b3 && b4
+              then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+              else
+                match frame.payload with
+                | fictionet_proto_link.ethernet.Payload.Typed kind span =>
+                  let s ←
+                    _root_.Counted.lift (core.slice.index.Slice.index
+                      (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
+                      below.bytes { start := span.start, «end» := span.end })
+                  Link.client memoryMemoryInst self1 frame.source kind cast s
+                | fictionet_proto_link.ethernet.Payload.Llc _ =>
+                  _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+          | core.result.Result.Err _ =>
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
 
 theorem arrive_ip.up
   (octets : Slice Std.U8) (ipv6_disabled : Bool)  :
@@ -162,6 +180,8 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.ipv6_disabled.up
   have := @fictionet_layer_link.Counted.arrive_ip.up
   have := @fictionet_layer_link.Counted.Link.advance.up
+  have := @fictionet_layer_link.Counted.Link.unicast4_here.up
+  have := @fictionet_layer_link.Counted.Link.arrive_short.up
   have := @fictionet_layer_link.Counted.Link.longest_frame.up
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.up
   have := @fictionet_layer_link.Counted.cast_of.up
@@ -185,6 +205,8 @@ theorem Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8
   have := @fictionet_layer_link.Counted.Link.ipv6_disabled.down
   have := @fictionet_layer_link.Counted.arrive_ip.down
   have := @fictionet_layer_link.Counted.Link.advance.down
+  have := @fictionet_layer_link.Counted.Link.unicast4_here.down
+  have := @fictionet_layer_link.Counted.Link.arrive_short.down
   have := @fictionet_layer_link.Counted.Link.longest_frame.down
   have := @fictionet_proto_link.Counted.ethernet.decode_up_to.down
   have := @fictionet_layer_link.Counted.cast_of.down

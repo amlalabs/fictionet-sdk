@@ -34,11 +34,13 @@ def tx.Stack.needs_ip_drain
   if b
   then ok true
   else
-    let i ←
+    let i ← lift (self.ip.host.icmp.len ||| self.ip.host.routes4_len)
+    let i1 ← lift (i ||| self.ip.host.routes6_len)
+    let i2 ←
       fictionet_layer_ip.reasm.Reassembly.wake
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) self.ip.reasm
-    ok (((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
-      (self.ip.host.want_wake <= self.last_now))
+    ok (((i1 != 0#usize) || (i2 <= self.last_now)) || (self.ip.host.want_wake
+      <= self.last_now))
 
 end fictionet_stack

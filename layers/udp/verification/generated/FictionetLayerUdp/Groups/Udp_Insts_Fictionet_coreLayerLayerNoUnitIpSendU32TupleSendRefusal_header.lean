@@ -31,6 +31,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::header]:
     Source: 'layers/udp/src/lib.rs'
@@ -49,7 +52,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
+impl_def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows :
   Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
@@ -60,9 +63,15 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   header :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
     memoryMemoryInst
+  forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit)
   want :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.want
     memoryMemoryInst
+  want_retry := fictionet_core.layer.Layer.want_retry.default
+    (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
   prepare :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     memoryMemoryInst
@@ -75,6 +84,12 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   deferred :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
     memoryMemoryInst
+  deferred_for := fictionet_core.layer.Layer.deferred_for.default
+    (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
+  lower_progress := fictionet_core.layer.Layer.lower_progress.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit) fictionet_interface_datagrams.SendRefusal
   unblocked :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
     memoryMemoryInst

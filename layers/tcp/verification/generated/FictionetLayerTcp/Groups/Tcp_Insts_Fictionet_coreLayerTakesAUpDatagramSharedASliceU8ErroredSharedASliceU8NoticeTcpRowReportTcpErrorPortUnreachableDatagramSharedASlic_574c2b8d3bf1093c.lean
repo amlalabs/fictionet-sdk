@@ -3,12 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
 public import FictionetCore.Groups.layer_NoUnit
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DfMode
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpReport

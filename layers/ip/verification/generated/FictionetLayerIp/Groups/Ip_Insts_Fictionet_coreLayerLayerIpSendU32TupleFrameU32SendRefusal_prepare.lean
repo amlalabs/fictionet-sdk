@@ -2,16 +2,19 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetCore.Groups.layer_Retry
 public import FictionetCore.Groups.layer_call_time
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.icmp_Icmp_first
+public import FictionetLayerIp.Groups.icmp_same_hop
 public import FictionetLayerIp.Groups.Host_tick
 public import FictionetLayerIp.Groups.Host_path_mtu_clock
 public import FictionetLayerIp.Groups.Host_set_now
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -188,17 +191,35 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
       else ok { self with host := h2 }
     else ok { self with host := h2 }
-  if self1.host.icmp.len != 0#usize
-  then
-    let eff ← if now1 > self1.host.now
-                then ok now1
-                else ok self1.host.now
-    if self1.deferred_at = eff
-    then ok (none, self1)
-    else
-      let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-      ok (o, self1)
-  else let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-       ok (o, self1)
+  let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
+  match o with
+  | none => ok (none, self1)
+  | some unit =>
+    let eff ← lift (core.cmp.impls.OrdU64.max now1 self1.host.now)
+    match self1.retry with
+    | none =>
+      if self1.deferred_at = eff
+      then ok (none, self1)
+      else ok (o, self1)
+    | some p5 =>
+      let (hop, retry) := p5
+      let b3 ← icmp.same_hop hop unit.requested.next_hop
+      if b3
+      then
+        match retry with
+        | fictionet_core.layer.Retry.At «at» =>
+          if eff >= «at»
+          then
+            let self2 ←
+              Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+                memoryMemoryInst self1
+            ok (o, self2)
+          else ok (none, self1)
+        | fictionet_core.layer.Retry.OnLowerProgress => ok (none, self1)
+      else
+        let self2 ←
+          Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+            memoryMemoryInst self1
+        ok (o, self2)
 
 end fictionet_layer_ip

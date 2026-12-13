@@ -3,7 +3,7 @@ module
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 public import FictionetLayerTcpCounted.Tcp_take_owed
 public import FictionetLayerTcpCounted.conn_Timers_settle
-public import FictionetLayerTcpCounted.icmp_plateau_below
+public import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
 public import FictionetLayerTcpCounted.output_Conn_fin_unsent
 public import FictionetLayerTcpCounted.seq_clock_at
 public import CoreProofs.Lemmas.CountedBound
@@ -193,7 +193,7 @@ def Tcp.too_large_chosen
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32) :
+  (now : Std.U64) (limit : icmp.Limit) :
   C (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := counted_do
   _root_.Counted.tick.{0}
@@ -210,12 +210,12 @@ def Tcp.too_large_chosen
       Tcp.unsent_chosen memoryMemoryInst { self with rows := t } now
     | some conn =>
       let conn1 ←
-        icmp.Conn.path_mtu
+        icmp.Conn.limit_segment
           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
           memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn mtu 0#u16
-          0#u16
+          memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn limit
+          0#u16 0#u16
       if conn1.incarnation.agreed.send_mss < conn.incarnation.agreed.send_mss
       then
         let t := row_mut_back (some conn1)
@@ -300,10 +300,10 @@ theorem Tcp.too_large_chosen.up
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32)  :
-    Up (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now mtu) (Tcp.too_large_chosen memoryMemoryInst self now mtu) := by
+  (now : Std.U64) (limit : icmp.Limit)  :
+    Up (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now limit) (Tcp.too_large_chosen memoryMemoryInst self now limit) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.up
-  have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.up
+  have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.up
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   unfold fictionet_layer_tcp.Tcp.too_large_chosen Tcp.too_large_chosen
   count_walk
@@ -313,10 +313,10 @@ theorem Tcp.too_large_chosen.down
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32)  :
-    Down (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now mtu) (Tcp.too_large_chosen memoryMemoryInst self now mtu) := by
+  (now : Std.U64) (limit : icmp.Limit)  :
+    Down (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now limit) (Tcp.too_large_chosen memoryMemoryInst self now limit) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.down
-  have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.down
+  have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.down
   have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   unfold fictionet_layer_tcp.Tcp.too_large_chosen Tcp.too_large_chosen
   count_walk
@@ -326,9 +326,9 @@ theorem Tcp.too_large_chosen.erase
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (mtu : Std.U32)  :
-    Erases (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now mtu) (Tcp.too_large_chosen memoryMemoryInst self now mtu) :=
-  Erases.of (Tcp.too_large_chosen.up memoryMemoryInst self now mtu) (Tcp.too_large_chosen.down memoryMemoryInst self now mtu)
+  (now : Std.U64) (limit : icmp.Limit)  :
+    Erases (fictionet_layer_tcp.Tcp.too_large_chosen memoryMemoryInst self now limit) (Tcp.too_large_chosen memoryMemoryInst self now limit) :=
+  Erases.of (Tcp.too_large_chosen.up memoryMemoryInst self now limit) (Tcp.too_large_chosen.down memoryMemoryInst self now limit)
 
 end fictionet_layer_tcp.Counted
 

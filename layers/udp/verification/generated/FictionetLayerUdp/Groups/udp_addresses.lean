@@ -3,6 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetProtoUdp.Groups.datagram_Addresses
+public import FictionetLayerUdp.Groups.HEADER
+public import FictionetLayerUdp.Groups.connected_Peer
+public import FictionetLayerUdp.Groups.connected_unicast
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -18,6 +21,9 @@ set_option maxHeartbeats 1000000
 
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
+
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
 
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::udp_addresses]:
@@ -40,5 +46,62 @@ def udp_addresses
     | fictionet_core.addresses.Address.V6 destination1 =>
       ok (some (fictionet_proto_udp.datagram.Addresses.V6 source1
         destination1))
+
+/-- [fictionet_layer_udp::connected::{fictionet_layer_udp::connected::ConnectedUdp}::new]:
+    Source: 'layers/udp/src/connected.rs'
+    Visibility: public -/
+def connected.ConnectedUdp.new
+  («local» : connected.Peer) (remote : connected.Peer)
+  (inner_source : fictionet_core.addresses.Address)
+  (inner_destination : fictionet_core.addresses.Address) (protocol : Std.U8)
+  (outer_limit : Std.U32) :
+  Result (Option connected.ConnectedUdp)
+  := do
+  if «local».port = 0#u16
+  then ok none
+  else
+    if remote.port = 0#u16
+    then ok none
+    else
+      let b ← connected.unicast «local».address
+      if b
+      then
+        let b1 ← connected.unicast remote.address
+        if b1
+        then
+          let b2 ← connected.unicast inner_source
+          if b2
+          then
+            let b3 ← connected.unicast inner_destination
+            if b3
+            then
+              let o ← udp_addresses «local».address remote.address
+              let b4 := core.option.Option.is_none o
+              if b4
+              then ok none
+              else
+                let o1 ← udp_addresses inner_source inner_destination
+                let b5 := core.option.Option.is_none o1
+                if b5
+                then ok none
+                else
+                  let i ← connected.HEADER_OCTETS
+                  if outer_limit < i
+                  then ok none
+                  else
+                    ok (some
+                      {
+                        «local»,
+                        remote,
+                        inner_source,
+                        inner_destination,
+                        protocol,
+                        outer_limit,
+                        outer_lesson := none
+                      })
+            else ok none
+          else ok none
+        else ok none
+      else ok none
 
 end fictionet_layer_udp

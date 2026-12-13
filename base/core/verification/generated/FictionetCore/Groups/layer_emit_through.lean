@@ -37,7 +37,8 @@ def layer.emit_through
   | layer.Pending.Nothing => ok (lower, upper, layer.Pending.Nothing, out)
   | layer.Pending.Lower =>
     let (lower1, out1) ← LayerInst.emit lower now out
-    ok (lower1, upper, layer.Pending.Nothing, out1)
+    let upper1 ← LayerInst1.lower_progress upper
+    ok (lower1, upper1, layer.Pending.Nothing, out1)
   | layer.Pending.Upper header request «end» =>
     let (s, index_mut_back) ←
       core.slice.index.Slice.index_mut

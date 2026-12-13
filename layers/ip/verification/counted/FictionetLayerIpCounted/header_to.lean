@@ -34,7 +34,7 @@ def header_to
     if send.payload > most
     then
       _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
-        fictionet_interface_datagrams.SendRefusal.TooLarge)
+        (fictionet_interface_datagrams.SendRefusal.TooLarge most))
     else
       let i ← fictionet_interface_datagrams.Counted.length len
       let i1 ← _root_.Counted.lift (i + send.payload)

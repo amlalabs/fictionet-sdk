@@ -186,14 +186,14 @@ def Host.hop6_for
   let r ← Host.route6_for memoryMemoryInst self send destination
   match r with
   | core.result.Result.Ok hop =>
+    let most ← Host.payload_max6 memoryMemoryInst self destination
     let b := core.option.Option.is_some hop
     if b
     then
-      let i ← Host.payload_max6 memoryMemoryInst self destination
-      if send.payload > i
+      if send.payload > most
       then
         _root_.Counted.C.pure (core.result.Result.Err (fictionet_core.layer.Sending.Never
-          fictionet_interface_datagrams.SendRefusal.TooLarge))
+          (fictionet_interface_datagrams.SendRefusal.TooLarge most)))
       else _root_.Counted.C.pure r
     else _root_.Counted.C.pure r
   | core.result.Result.Err _ => _root_.Counted.C.pure r

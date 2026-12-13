@@ -3,11 +3,12 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_addresses
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
+public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram_options
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetProtoUdp.Groups.udp_HEADER_LEN
 public import FictionetPz.Groups.byteorder_U16
@@ -20,7 +21,6 @@ public import FictionetLayerUdp.Groups.checksum_ok
 public import FictionetLayerUdp.Groups.source_invalid
 public import FictionetLayerUdp.Groups.not_single_host
 public import FictionetLayerUdp.Groups.checksummed
-public import FictionetLayerUdp.Groups.options_in
 public import FictionetLayerUdp.Groups.specific
 public import FictionetLayerUdp.Groups.acquiring
 public import FictionetLayerUdp.Groups.Udp_find_loop
@@ -41,6 +41,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::{fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}::queue_arrival]:
     Source: 'layers/udp/src/lib.rs' -/
@@ -58,7 +61,8 @@ def Udp.queue_arrival
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
   let (source, destination) := p
-  let options ← options_in d
+  let options ←
+    fictionet_interface_datagrams.DatagramSharedASliceU8.datagram_options d
   let c ← checksummed octets
   let i := Slice.len options
   let (o, row_mut_back) ←

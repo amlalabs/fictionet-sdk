@@ -40,13 +40,17 @@ def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::quiet_stack::Middle}]
     Source: 'base/core-examples/src/quiet_stack.rs' -/
 @[reducible]
-def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
+impl_def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   fictionet_core.layer.Layer quiet_stack.Middle fictionet_core.layer.NoUnit
   fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit := {
   header :=
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
+  forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
   want :=
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
+  want_retry := fictionet_core.layer.Layer.want_retry.default
+    quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
   prepare :=
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare
   emit :=
@@ -54,6 +58,11 @@ def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   unsent :=
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.unsent
   deferred := fictionet_core.layer.Layer.deferred.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  deferred_for := fictionet_core.layer.Layer.deferred_for.default
+    quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  lower_progress := fictionet_core.layer.Layer.lower_progress.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
     fictionet_core.layer.NoUnit
   unblocked := fictionet_core.layer.Layer.unblocked.default

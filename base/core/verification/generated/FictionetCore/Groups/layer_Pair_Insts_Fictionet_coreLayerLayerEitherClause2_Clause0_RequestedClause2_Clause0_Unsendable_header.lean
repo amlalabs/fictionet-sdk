@@ -66,7 +66,7 @@ def
 /-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<fictionet_core::layer::Either<Clause2_Clause0_Request, Clause1_Request>, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable> for fictionet_core::layer::Pair<A, B, Clause2_Below, Clause2_Above, Clause2_Refusal, Clause2_UpperRefusal, Clause2_Clause0_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable, Clause2_Clause1_Answer, Clause0_Above, Clause0_UpperRefusal, Clause0_Clause0_Request, Clause0_Clause0_Requested, Clause0_Clause0_Unsendable, Clause0_Clause1_Answer, Clause1_Request>}]
     Source: 'base/core/src/layer.rs' -/
 @[reducible]
-def
+impl_def
   layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
   {A : Type _} {B : Type _} {Clause0_Above : Type _} {Clause0_UpperRefusal :
   Type _} {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested :
@@ -92,9 +92,14 @@ def
   header :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header
     TakesInst LayerInst TakesInst1 RoutedInst
+  forward_refusal := layer.Layer.forward_refusal.default (layer.Either
+    Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
   want :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want
     TakesInst LayerInst TakesInst1 RoutedInst
+  want_retry := layer.Layer.want_retry.default
+    (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
+    TakesInst LayerInst TakesInst1 RoutedInst)
   prepare :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.prepare
     TakesInst LayerInst TakesInst1 RoutedInst
@@ -107,6 +112,12 @@ def
   deferred :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.deferred
     TakesInst LayerInst TakesInst1 RoutedInst
+  deferred_for := layer.Layer.deferred_for.default
+    (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
+    TakesInst LayerInst TakesInst1 RoutedInst)
+  lower_progress := layer.Layer.lower_progress.default (layer.Either
+    Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
+    Clause2_Clause0_Unsendable
   unblocked :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.unblocked
     TakesInst LayerInst TakesInst1 RoutedInst

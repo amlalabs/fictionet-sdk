@@ -71,11 +71,7 @@ public import FictionetLayerUdpCounted.memory_Config
 public import FictionetLayerUdpCounted.memory_Layout
 public import FictionetLayerUdpCounted.memory_Memory
 public import FictionetLayerUdpCounted.not_single_host
-public import FictionetLayerUdpCounted.octet
-public import FictionetLayerUdpCounted.options_in
 public import FictionetLayerUdpCounted.port_family
-public import FictionetLayerUdpCounted.quoted_destination_loop
-public import FictionetLayerUdpCounted.quoted_source_loop
 public import FictionetLayerUdpCounted.resolved
 public import FictionetLayerUdpCounted.same_family
 public import FictionetLayerUdpCounted.send_of

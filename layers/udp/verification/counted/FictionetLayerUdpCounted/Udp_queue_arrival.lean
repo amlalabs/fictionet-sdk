@@ -3,6 +3,7 @@ module
 public import FictionetLayerUdp.Groups.Udp_queue_arrival
 public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_addresses
 public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram
+public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram_options
 public import FictionetLayerUdpCounted.Queue_put
 public import FictionetLayerUdpCounted.Udp_find_acquiring_loop
 public import FictionetLayerUdpCounted.Udp_find_loop
@@ -10,7 +11,6 @@ public import FictionetLayerUdpCounted.acquiring
 public import FictionetLayerUdpCounted.checksum_ok
 public import FictionetLayerUdpCounted.checksummed
 public import FictionetLayerUdpCounted.not_single_host
-public import FictionetLayerUdpCounted.options_in
 public import FictionetLayerUdpCounted.source_invalid
 public import FictionetLayerUdpCounted.specific
 public import FictionetProtoUdpCounted.udp_HEADER_LEN
@@ -42,7 +42,8 @@ def Udp.queue_arrival
   := counted_do
   _root_.Counted.tick.{0}
   let (source, destination) := p
-  let options ← options_in d
+  let options ←
+    fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options d
   let c ← checksummed octets
   let i := Slice.len options
   let (o, row_mut_back) ←
@@ -187,7 +188,7 @@ theorem Udp.queue_arrival.up
   (source_port : Std.U16) (specific1 : Option fictionet_core.addresses.Address)
    :
     Up (fictionet_layer_udp.Udp.queue_arrival memoryMemoryInst self «at» d octets p source_port specific1) (Udp.queue_arrival memoryMemoryInst self «at» d octets p source_port specific1) := by
-  have := @fictionet_layer_udp.Counted.options_in.up
+  have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options.up
   have := @fictionet_layer_udp.Counted.checksummed.up
   have := @fictionet_layer_udp.Counted.Queue.push_parts.up
   unfold fictionet_layer_udp.Udp.queue_arrival Udp.queue_arrival
@@ -205,7 +206,7 @@ theorem Udp.queue_arrival.down
   (source_port : Std.U16) (specific1 : Option fictionet_core.addresses.Address)
    :
     Down (fictionet_layer_udp.Udp.queue_arrival memoryMemoryInst self «at» d octets p source_port specific1) (Udp.queue_arrival memoryMemoryInst self «at» d octets p source_port specific1) := by
-  have := @fictionet_layer_udp.Counted.options_in.down
+  have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram_options.down
   have := @fictionet_layer_udp.Counted.checksummed.down
   have := @fictionet_layer_udp.Counted.Queue.push_parts.down
   unfold fictionet_layer_udp.Udp.queue_arrival Udp.queue_arrival

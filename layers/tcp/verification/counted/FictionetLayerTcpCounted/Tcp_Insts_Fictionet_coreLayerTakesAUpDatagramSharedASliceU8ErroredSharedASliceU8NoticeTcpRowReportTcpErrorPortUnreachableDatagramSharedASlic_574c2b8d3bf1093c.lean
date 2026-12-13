@@ -31,7 +31,7 @@ def Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  Tcp.arrive_with_mtu memoryMemoryInst self now below 0#u32
+  Tcp.arrive_with_mtu memoryMemoryInst self now below self.device_mtu
 
 theorem Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

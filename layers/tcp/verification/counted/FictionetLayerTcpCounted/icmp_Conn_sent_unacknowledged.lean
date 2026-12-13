@@ -3,8 +3,8 @@ module
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcpCounted.flight_Flight_fin_needs_repair
 public import FictionetLayerTcpCounted.flight_Flight_group
+public import FictionetLayerTcpCounted.icmp_Conn_lower_send_mss
 public import FictionetLayerTcpCounted.icmp_Reading
-public import FictionetLayerTcpCounted.icmp_plateau_below
 public import FictionetLayerTcpCounted.seq_HALF
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -93,10 +93,10 @@ def icmp.Conn.icmp_error_with_quote
           })
       | icmp.Reading.TooBig mtu =>
         let self1 ←
-          icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
+          icmp.Conn.limit_segment coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self mtu quoted_total_len
-            quoted_ihl_bytes
+            coreconvertAsMutESliceRunInst self (icmp.Limit.PathMtu mtu)
+            quoted_total_len quoted_ihl_bytes
         if (self1.incarnation.agreed.send_mss <
           self.incarnation.agreed.send_mss) && (self1.incarnation.send.iss <
           self1.incarnation.send.una)
@@ -277,7 +277,7 @@ theorem icmp.Conn.icmp_error_with_quote.up
     Up (fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes) (icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes) := by
   have := @fictionet_layer_tcp.Counted.icmp.reading.up
   have := @fictionet_layer_tcp.Counted.icmp.Conn.sent_unacknowledged.up
-  have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.up
+  have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.fin_needs_repair.up
   have := @fictionet_layer_tcp.Counted.flight.Flight.begin_retry.up
   unfold fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote icmp.Conn.icmp_error_with_quote
@@ -295,7 +295,7 @@ theorem icmp.Conn.icmp_error_with_quote.down
     Down (fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes) (icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self message v6 quoted_seq quoted_total_len quoted_ihl_bytes) := by
   have := @fictionet_layer_tcp.Counted.icmp.reading.down
   have := @fictionet_layer_tcp.Counted.icmp.Conn.sent_unacknowledged.down
-  have := @fictionet_layer_tcp.Counted.icmp.Conn.path_mtu.down
+  have := @fictionet_layer_tcp.Counted.icmp.Conn.limit_segment.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.fin_needs_repair.down
   have := @fictionet_layer_tcp.Counted.flight.Flight.begin_retry.down
   unfold fictionet_layer_tcp.icmp.Conn.icmp_error_with_quote icmp.Conn.icmp_error_with_quote

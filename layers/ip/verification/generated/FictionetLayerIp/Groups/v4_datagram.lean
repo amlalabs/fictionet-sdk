@@ -2,7 +2,10 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_complement
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
+public import FictionetInterfaceDatagrams.Groups.DatagramSource
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
@@ -72,10 +75,36 @@ def v4.datagram
     | v4.Cast4.Multicast => ok false
     | v4.Cast4.Not => ok false
     | v4.Cast4.Acquiring => ok false
-  let i ← lift (UScalar.cast .U32 h.header_len)
-  let i1 ← lift (UScalar.cast .U32 h.total_len)
+  let (cast1, dd) ←
+    match link with
+    | fictionet_interface_packets.LinkCast.Unicast =>
+      do
+      let dd1 ←
+        match cast with
+        | v4.Cast4.Ours =>
+          ok fictionet_interface_datagrams.DatagramDelivery.Unicast
+        | v4.Cast4.Broadcast =>
+          ok fictionet_interface_datagrams.DatagramDelivery.Broadcast
+        | v4.Cast4.Multicast =>
+          ok fictionet_interface_datagrams.DatagramDelivery.Multicast
+        | v4.Cast4.Not =>
+          ok fictionet_interface_datagrams.DatagramDelivery.Unicast
+        | v4.Cast4.Acquiring =>
+          ok fictionet_interface_datagrams.DatagramDelivery.Unicast
+      ok (cast, dd1)
+    | fictionet_interface_packets.LinkCast.Multicast =>
+      ok (cast, fictionet_interface_datagrams.DatagramDelivery.Multicast)
+    | fictionet_interface_packets.LinkCast.Broadcast =>
+      ok (cast, fictionet_interface_datagrams.DatagramDelivery.Broadcast)
+  let i ← h.source >>> 24#i32
+  let ds ←
+    if i = 0#u32
+    then ok fictionet_interface_datagrams.DatagramSource.Unspecified
+    else ok fictionet_interface_datagrams.DatagramSource.Unicast
+  let i1 ← lift (UScalar.cast .U32 h.header_len)
+  let i2 ← lift (UScalar.cast .U32 h.total_len)
   let b1 ←
-    match cast with
+    match cast1 with
     | v4.Cast4.Ours => ok false
     | v4.Cast4.Broadcast => ok false
     | v4.Cast4.Multicast => ok false
@@ -85,12 +114,19 @@ def v4.datagram
     if b1
     then ok fictionet_interface_datagrams.Specific.Acquiring
     else v4.specific memoryMemoryInst host ours
-  let b2 ← v4.may_report4 h.source cast link
+  let b2 ← v4.may_report4 h.source cast1 link
   ok
     {
       packet,
-      start := i,
-      «end» := i1,
+      endpoints :=
+        (fictionet_interface_datagrams.DatagramEndpoints.V4
+          h.source
+          h.destination),
+      traffic_class := h.tos,
+      delivery := dd,
+      source_class := ds,
+      start := i1,
+      «end» := i2,
       specific := s,
       link,
       reply_allowed := b2,

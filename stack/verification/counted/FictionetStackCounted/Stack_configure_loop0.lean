@@ -2,14 +2,14 @@
 module
 public import FictionetStack.Groups.Stack_configure_loop0
 public import FictionetLayerIpCounted.Ip_addrs_valid_loop0_loop0
+public import FictionetLayerIpCounted.Ip_configure6_loop
 public import FictionetLayerIpCounted.Ip_configured
 public import FictionetLayerIpCounted.mask4
 public import FictionetLayerLinkCounted.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.Link_withdraw4_loop
 public import FictionetLayerLinkCounted.nd_needs_dad
 public import FictionetStackCounted.IpArena
-public import FictionetStackCounted.Stack_configure6_loop
-public import FictionetStackCounted.Stack_drain_link_up_loop
+public import FictionetStackCounted.Stack_first_addresses
 public import FictionetStackCounted.Stack_sync_link_due
 public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr6_loop
@@ -200,7 +200,7 @@ def Stack.configure_loop3
     × Std.U8 × Std.U32 × Std.U8 × Std.U8 × Std.U64 ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) ×
     (fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20) × Std.U64
-    × (Array fictionet_layer_link.nd.Dest6 8#usize) ×
+    × Std.U128 × (Array fictionet_layer_link.nd.Dest6 8#usize) ×
     fictionet_layer_link.nd.Enabled × Std.U64 × Std.U64 ×
     fictionet_layer_link.When × fictionet_layer_link.When × Std.Usize ×
     (Array fictionet_layer_link.Owed 8#usize) × Std.Usize × Std.Usize ×
@@ -233,12 +233,12 @@ def Stack.configure_loop3
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
       link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
-      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.dests,
-      link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
-      link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
-      link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
-      link.last_deferral, link.prior_deferral)
+      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told,
+      link.nd.dests, link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay,
+      link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next, link.owed,
+      link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
+      link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due,
+      link.deferred, link.last_deferral, link.prior_deferral)
 partial_fixpoint
 
 def Stack.configure
@@ -312,26 +312,31 @@ def Stack.configure
         link s2
     let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
     let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
-      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, a13,
-      e, i34, i35, w3, w4, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
-      i44, w5, w6, w7) ←
+      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, i34,
+      a13, e, i35, i36, w3, w4, i37, a14, i38, i39, a15, i40, i41, i42, i43,
+      i44, i45, w5, w6, w7) ←
       Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
     let host1 ←
       install_routes
         { host with config := { host.config with gateway4 := routing.gateway4 }
         } routing
-    let i45 ←
+    let i46 ←
       fictionet_layer_ip.Counted.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host1 }
+    let s5 ←
+      _root_.Counted.lift (core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeToUsizeSlice
+        fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 })
+    let i47 ←
+      fictionet_layer_ip.Counted.Ip.configure6
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) i46 self.last_now s5 routing.gateway6
     let self1 ←
-      Stack.configure6
+      Stack.copied
         {
           self
             with
-            addrs6,
-            addrs6_len := len6,
-            gateway6 := routing.gateway6,
             link :=
               {
                 medium := m1,
@@ -365,36 +370,33 @@ def Stack.configure
                     random := s3,
                     nonces := s4,
                     generation := i33,
+                    router_told := i34,
                     dests := a13,
                     enabled := e,
-                    enabled_at := i34,
-                    rs_delay := i35,
+                    enabled_at := i35,
+                    rs_delay := i36,
                     last_rs := w3,
                     ns_unheld := w4,
-                    dest_next := i36
+                    dest_next := i37
                   },
                 owed := a14,
-                owed_start := i37,
-                owed_len := i38,
+                owed_start := i38,
+                owed_len := i39,
                 owed_up := a15,
-                owed_up_start := i39,
-                owed_up_len := i40,
-                upward_notices := i41,
-                now := i42,
-                due := i43,
-                arp_due := i44,
+                owed_up_start := i40,
+                owed_up_len := i41,
+                upward_notices := i42,
+                now := i43,
+                due := i44,
+                arp_due := i45,
                 deferred := w5,
                 last_deferral := w6,
                 prior_deferral := w7
               },
-            ip := i45
+            ip := i47
         }
-    let self2 ←
-      if self1.link.owed_up_len > 0#usize
-      then Stack.drain_link_up self1
-      else _root_.Counted.C.pure self1
-    let self3 ← Stack.sync_link_due self2
-    _root_.Counted.C.pure (true, self3)
+    let self2 ← Stack.sync_link_due self1
+    _root_.Counted.C.pure (true, self2)
   else _root_.Counted.C.pure (false, self)
 
 theorem Stack.configure_loop0.up
@@ -699,8 +701,8 @@ theorem Stack.configure.up
   have := @fictionet_stack.Counted.Stack.configure_loop3.up
   have := @fictionet_stack.Counted.install_routes.up
   have := @fictionet_layer_ip.Counted.Ip.configured.up
-  have := @fictionet_stack.Counted.Stack.configure6.up
-  have := @fictionet_stack.Counted.Stack.drain_link_up.up
+  have := @fictionet_layer_ip.Counted.Ip.configure6.up
+  have := @fictionet_stack.Counted.Stack.copied.up
   have := @fictionet_stack.Counted.Stack.sync_link_due.up
   unfold fictionet_stack.Stack.configure Stack.configure
   count_walk
@@ -720,8 +722,8 @@ theorem Stack.configure.down
   have := @fictionet_stack.Counted.Stack.configure_loop3.down
   have := @fictionet_stack.Counted.install_routes.down
   have := @fictionet_layer_ip.Counted.Ip.configured.down
-  have := @fictionet_stack.Counted.Stack.configure6.down
-  have := @fictionet_stack.Counted.Stack.drain_link_up.down
+  have := @fictionet_layer_ip.Counted.Ip.configure6.down
+  have := @fictionet_stack.Counted.Stack.copied.down
   have := @fictionet_stack.Counted.Stack.sync_link_due.down
   unfold fictionet_stack.Stack.configure Stack.configure
   count_walk

@@ -19,20 +19,29 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal) :
+  (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
   C (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := counted_do
   _root_.Counted.tick.{0}
-  Tcp.unsent_chosen memoryMemoryInst self now
+  match why with
+  | fictionet_interface_datagrams.SendRefusal.Arguments =>
+    Tcp.unsent_chosen memoryMemoryInst self now
+  | fictionet_interface_datagrams.SendRefusal.NoRoute =>
+    Tcp.unsent_chosen memoryMemoryInst self now
+  | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
+    Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
+  | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
+    Tcp.unsent_chosen memoryMemoryInst self now
 
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal)  :
-    Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) := by
+  (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal)  :
+    Up (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.up
+  have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.up
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   count_walk
 
@@ -41,9 +50,10 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal)  :
-    Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) := by
+  (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal)  :
+    Down (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) := by
   have := @fictionet_layer_tcp.Counted.Tcp.unsent_chosen.down
+  have := @fictionet_layer_tcp.Counted.Tcp.too_large_chosen.down
   unfold fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   count_walk
 
@@ -52,8 +62,8 @@ theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (now : Std.U64) (_why : fictionet_interface_datagrams.SendRefusal)  :
-    Erases (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now _why) :=
-  Erases.of (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.up memoryMemoryInst self now _why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.down memoryMemoryInst self now _why)
+  (now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal)  :
+    Erases (fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent memoryMemoryInst self now why) :=
+  Erases.of (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.up memoryMemoryInst self now why) (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent.down memoryMemoryInst self now why)
 
 end fictionet_layer_tcp.Counted

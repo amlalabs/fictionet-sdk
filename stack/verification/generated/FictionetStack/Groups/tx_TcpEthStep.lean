@@ -26,7 +26,6 @@ namespace fictionet_stack
 inductive tx.TcpEthStep where
 | None : tx.TcpEthStep
 | Retry : tx.TcpEthStep
-| DrainLink : tx.TcpEthStep
 | Emit : tx.EthPlan → tx.TcpEthStep
 
 /-- [fictionet_stack::tx::{impl core::clone::Clone for fictionet_stack::tx::TcpEthStep}::clone]:

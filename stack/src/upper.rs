@@ -76,7 +76,17 @@ impl<TM: TcpMemory, UM: UdpMemory> Upper for Transports<TM, UM> {
         }
         more = true;
         while more {
-            more = !matches!(Takes::pull(&mut self.udp, now), Pulled::Nothing);
+            more = pull_udp_once(&mut self.udp, now);
         }
+    }
+}
+
+/// Takes the next UDP report and says whether another pull is needed.
+#[inline]
+fn pull_udp_once<M: UdpMemory>(udp: &mut Udp<M>, now: u64) -> bool {
+    match Takes::pull(udp, now) {
+        Pulled::Nothing => false,
+        Pulled::Taken => true,
+        Pulled::Up(_report) => true,
     }
 }

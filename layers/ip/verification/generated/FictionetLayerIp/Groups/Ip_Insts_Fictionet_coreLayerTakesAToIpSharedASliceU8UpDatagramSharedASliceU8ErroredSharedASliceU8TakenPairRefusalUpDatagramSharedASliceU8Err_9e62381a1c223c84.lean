@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_PairRefusal
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Refused
 public import FictionetLayerIp.Groups.reasm_Reassembly

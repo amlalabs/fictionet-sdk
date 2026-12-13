@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetProtoUdp.Groups.datagram_Addresses
 public import FictionetProtoUdp.Groups.datagram_Checksum
-public import FictionetProtoUdp.Groups.datagram_write
+public import FictionetProtoUdp.Groups.datagram_write_header
 public import FictionetProtoUdp.Groups.datagram_Ipv4Checksum
 public import FictionetProtoUdp.Groups.datagram_ChecksumRequirement
 public import FictionetProtoUdp.Groups.datagram_SendTunnels

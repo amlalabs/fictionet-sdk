@@ -2,27 +2,24 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Arrival
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
+public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints
 public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_datagram
-public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_has_ipv6_header
-public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_ipv4_endpoints
-public import FictionetInterfaceDatagrams.Groups.DatagramSharedASliceU8_ipv6_endpoints
-public import FictionetInterfaceDatagrams.Groups.Errored
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage
 public import FictionetInterfaceDatagrams.Groups.PathNotice
 public import FictionetInterfaceDatagrams.Groups.PortUnreachable
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagrams.Groups.Upward
-public import FictionetInterfacePackets.Groups.LinkCast
 public import FictionetInterfaceStreams.Groups.Notice
 public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetInterfaceStreams.Groups.tcp_TcpReport
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
-public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.source_syns
+public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.seq_clock_at
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
-public import FictionetLayerTcp.Groups.ce_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -62,61 +59,29 @@ def Tcp.arrive_slow
   | fictionet_interface_datagrams.Up.Upward u =>
     match u with
     | fictionet_interface_datagrams.Upward.Transport _ d =>
-      let b ←
-        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d
-      let network ←
-        if b
-        then
-          do
-          let (source, destination) ←
-            fictionet_interface_datagrams.DatagramSharedASliceU8.ipv6_endpoints
-              d
-          let i ← destination >>> 120#i32
-          if i = 255#u128
-          then ok none
-          else
-            ok (some (fictionet_proto_tcp.segment.Network.V6 source
-              destination))
-        else
-          do
-          let (source, destination) ←
-            fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints
-              d
-          let i ← destination >>> 28#i32
-          if (i != 14#u32) && (destination != core.num.U32.MAX)
-          then
-            ok (some (fictionet_proto_tcp.segment.Network.V4 source
-              destination))
-          else ok none
-      match network with
-      | none =>
+      let (dd, b) ←
+        match d.delivery with
+        | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
+        | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast, false)
+        | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
+          ok (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
+      if b
+      then
+        let network ← transport_network d.endpoints
+        let syns ← source_syns d.source_class
+        let i ← lift (d.traffic_class &&& 3#u8)
+        let s ←
+          fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+            { d with delivery := dd }
+        let (_, self1) ←
+          Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8) now
+            mtu
+        ok (fictionet_core.layer.Arrival.Done, self1)
+      else
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
         ok (fictionet_core.layer.Arrival.Done, self1)
-      | some network1 =>
-        let (lc, b1) ←
-          match d.link with
-          | fictionet_interface_packets.LinkCast.Unicast =>
-            ok (fictionet_interface_packets.LinkCast.Unicast, true)
-          | fictionet_interface_packets.LinkCast.Multicast =>
-            ok (fictionet_interface_packets.LinkCast.Multicast, false)
-          | fictionet_interface_packets.LinkCast.Broadcast =>
-            ok (fictionet_interface_packets.LinkCast.Broadcast, false)
-        if (¬ d.directed_broadcast) && b1
-        then
-          let syns ←
-            if d.source_directed_broadcast || d.source_anycast
-            then ok Syns.Ignored
-            else ok Syns.Taken
-          let ce ← ce_of network1 { d with link := lc }
-          let s ←
-            fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-              { d with link := lc }
-          let (_, self1) ←
-            Tcp.take_with_mtu memoryMemoryInst self network1 s syns ce now mtu
-          ok (fictionet_core.layer.Arrival.Done, self1)
-        else
-          let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
-          ok (fictionet_core.layer.Arrival.Done, self1)
     | fictionet_interface_datagrams.Upward.Error _ e =>
       let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
       let self2 ← Tcp.report memoryMemoryInst self1 e
@@ -147,56 +112,45 @@ def Tcp.arrive_with_mtu
   | fictionet_interface_datagrams.Up.Upward u =>
     match u with
     | fictionet_interface_datagrams.Upward.Transport protocol d =>
-      let b ←
-        fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d
-      let (lc, b1) ←
-        match d.link with
-        | fictionet_interface_packets.LinkCast.Unicast =>
-          ok (fictionet_interface_packets.LinkCast.Unicast, true)
-        | fictionet_interface_packets.LinkCast.Multicast =>
-          ok (fictionet_interface_packets.LinkCast.Multicast, false)
-        | fictionet_interface_packets.LinkCast.Broadcast =>
-          ok (fictionet_interface_packets.LinkCast.Broadcast, false)
-      if ((¬ b) && (¬ d.directed_broadcast)) && b1
-      then
-        let (source, destination) ←
-          fictionet_interface_datagrams.DatagramSharedASliceU8.ipv4_endpoints
-            { d with link := lc }
-        let i ← destination >>> 28#i32
-        if (i != 14#u32) && (destination != core.num.U32.MAX)
+      match d.endpoints with
+      | fictionet_interface_datagrams.DatagramEndpoints.V4 source destination
+        =>
+        let (dd, b) ←
+          match d.delivery with
+          | fictionet_interface_datagrams.DatagramDelivery.Unicast =>
+            ok (fictionet_interface_datagrams.DatagramDelivery.Unicast, true)
+          | fictionet_interface_datagrams.DatagramDelivery.Broadcast =>
+            ok (fictionet_interface_datagrams.DatagramDelivery.Broadcast,
+              false)
+          | fictionet_interface_datagrams.DatagramDelivery.Multicast =>
+            ok (fictionet_interface_datagrams.DatagramDelivery.Multicast,
+              false)
+        if b
         then
-          let b2 ←
-            ce_of (fictionet_proto_tcp.segment.Network.V4 source destination)
-              { d with link := lc }
-          if b2
+          let i ← lift (d.traffic_class &&& 3#u8)
+          if i != 3#u8
           then
+            let syns ← source_syns d.source_class
+            let s ←
+              fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
+                { d with delivery := dd }
+            let (_, self1) ←
+              Tcp.take_with_mtu memoryMemoryInst self
+                (fictionet_proto_tcp.segment.Network.V4 source destination) s
+                syns false now mtu
+            ok (fictionet_core.layer.Arrival.Done, self1)
+          else
             Tcp.arrive_slow memoryMemoryInst self now
               (fictionet_interface_datagrams.Up.Upward
               (fictionet_interface_datagrams.Upward.Transport protocol
-              { d with link := lc })) mtu
-          else
-            let syns ←
-              if d.source_directed_broadcast || d.source_anycast
-              then ok Syns.Ignored
-              else ok Syns.Taken
-            let bytes ←
-              fictionet_interface_datagrams.DatagramSharedASliceU8.datagram
-                { d with link := lc }
-            let (_, self1) ←
-              Tcp.take_with_mtu memoryMemoryInst self
-                (fictionet_proto_tcp.segment.Network.V4 source destination)
-                bytes syns false now mtu
-            ok (fictionet_core.layer.Arrival.Done, self1)
+              { d with delivery := dd })) mtu
         else
           Tcp.arrive_slow memoryMemoryInst self now
             (fictionet_interface_datagrams.Up.Upward
             (fictionet_interface_datagrams.Upward.Transport protocol
-            { d with link := lc })) mtu
-      else
-        Tcp.arrive_slow memoryMemoryInst self now
-          (fictionet_interface_datagrams.Up.Upward
-          (fictionet_interface_datagrams.Upward.Transport protocol
-          { d with link := lc })) mtu
+            { d with delivery := dd })) mtu
+      | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ =>
+        Tcp.arrive_slow memoryMemoryInst self now below mtu
     | fictionet_interface_datagrams.Upward.Error _ _ =>
       Tcp.arrive_slow memoryMemoryInst self now below mtu
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>

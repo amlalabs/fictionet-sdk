@@ -10,9 +10,10 @@ public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_HALF
 public import FictionetLayerTcp.Groups.flight_Flight_fin_needs_repair
 public import FictionetLayerTcp.Groups.flight_Flight_group
+public import FictionetLayerTcp.Groups.icmp_Limit
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
-public import FictionetLayerTcp.Groups.icmp_plateau_below
+public import FictionetLayerTcp.Groups.icmp_Conn_lower_send_mss
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -108,10 +109,10 @@ def icmp.Conn.icmp_error_with_quote
           })
       | icmp.Reading.TooBig mtu =>
         let self1 ←
-          icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst
+          icmp.Conn.limit_segment coreconvertAsRefBSliceU8Inst
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
-            coreconvertAsMutESliceRunInst self mtu quoted_total_len
-            quoted_ihl_bytes
+            coreconvertAsMutESliceRunInst self (icmp.Limit.PathMtu mtu)
+            quoted_total_len quoted_ihl_bytes
         if (self1.incarnation.agreed.send_mss <
           self.incarnation.agreed.send_mss) && (self1.incarnation.send.iss <
           self1.incarnation.send.una)

@@ -6,7 +6,7 @@ public import FictionetLayerLinkCounted.Link_cached_link
 public import FictionetLayerLinkCounted.Link_lookup_slot
 public import FictionetLayerLinkCounted.Link_remember_neighbour
 public import FictionetLayerLinkCounted.Medium
-public import FictionetLayerLinkCounted.nd_Nd_resolved
+public import FictionetLayerLinkCounted.nd_Nd_entry
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

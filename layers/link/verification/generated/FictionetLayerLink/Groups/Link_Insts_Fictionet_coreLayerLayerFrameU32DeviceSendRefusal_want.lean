@@ -2,12 +2,14 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.layer_Retry
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.Link_has_resolution_credit_loop0
 public import FictionetLayerLink.Groups.Link_advance
 public import FictionetLayerLink.Groups.Link_ask_at
+public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_wake
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,5 +60,36 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
     | fictionet_core.addresses.Address.V6 a =>
       let i ← lift (core.num.U128.from_be_bytes a)
       discovery.Link.resolve6 memoryMemoryInst self1 self1.now i
+
+/-- [fictionet_layer_link::{impl fictionet_core::layer::Layer<fictionet_interface_packets::Frame<u32>, fictionet_interface_frames::Device, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::want_retry]:
+    Source: 'layers/link/src/lib.rs'
+    Visibility: public -/
+def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (now : Std.U64)
+  (request : fictionet_interface_packets.Frame Std.U32) :
+  Result ((Option fictionet_core.layer.Retry) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
+  := do
+  let self1 ←
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
+      memoryMemoryInst self now request
+  let wake ←
+    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+      memoryMemoryInst self1
+  if wake > self1.now
+  then
+    if wake != core.num.U64.MAX
+    then ok (some (fictionet_core.layer.Retry.At wake), self1)
+    else ok (some fictionet_core.layer.Retry.OnLowerProgress, self1)
+  else ok (some fictionet_core.layer.Retry.OnLowerProgress, self1)
 
 end fictionet_layer_link

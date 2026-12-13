@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::Checksummed]
     Source: 'layers/udp/src/lib.rs'
@@ -66,9 +69,11 @@ def Checksummed.Insts.CoreCmpPartialEqChecksummed.eq
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::Checksummed> for fictionet_layer_udp::Checksummed}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def Checksummed.Insts.CoreCmpPartialEqChecksummed : core.cmp.PartialEq
+impl_def Checksummed.Insts.CoreCmpPartialEqChecksummed : core.cmp.PartialEq
   Checksummed Checksummed := {
   eq := Checksummed.Insts.CoreCmpPartialEqChecksummed.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    Checksummed.Insts.CoreCmpPartialEqChecksummed
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::Checksummed}]

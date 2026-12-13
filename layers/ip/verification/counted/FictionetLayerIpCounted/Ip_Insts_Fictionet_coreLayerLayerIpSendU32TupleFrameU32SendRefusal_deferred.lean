@@ -33,8 +33,8 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
   _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   if now1 > self.host.now
-  then _root_.Counted.C.pure { self with deferred_at := now1 }
-  else _root_.Counted.C.pure { self with deferred_at := self.host.now }
+  then _root_.Counted.C.pure { self with deferred_at := now1, retry := none }
+  else _root_.Counted.C.pure { self with deferred_at := self.host.now, retry := none }
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

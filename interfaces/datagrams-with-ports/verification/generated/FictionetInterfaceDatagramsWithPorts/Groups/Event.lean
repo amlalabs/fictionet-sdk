@@ -3,9 +3,9 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfaceDatagrams.Groups.Control
+public import FictionetInterfaceDatagrams.Groups.DatagramDelivery
 public import FictionetInterfaceDatagrams.Groups.HostView
 public import FictionetInterfaceDatagrams.Groups.Query
-public import FictionetInterfaceDatagrams.Groups.Specific
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetInterfaceDatagramsWithPorts.Groups.ReceiveSettings
 public import FictionetInterfaceDatagramsWithPorts.Groups.SendRequest

@@ -427,17 +427,19 @@ public import FictionetLayerTcp.Groups.flight_Flight_initialize_capacity
 public import FictionetLayerTcp.Groups.flight_Flight_group
 public import FictionetLayerTcp.Groups.flight_Flight_replace_groups
 public import FictionetLayerTcp.Groups.flight_flight_runs_for
+public import FictionetLayerTcp.Groups.icmp_Limit
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_MIN_PMTU_V4
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.icmp_plateau_below
+public import FictionetLayerTcp.Groups.icmp_Conn_lower_send_mss
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
 public import FictionetLayerTcp.Groups.Syns_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Syns_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.Syns_Insts_CoreCmpPartialEqSyns_eq
-public import FictionetLayerTcp.Groups.syns_of
+public import FictionetLayerTcp.Groups.source_syns
 public import FictionetLayerTcp.Groups.syn_ignored
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCmpPartialEqOwed_eq
@@ -457,7 +459,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.ts_offset
-public import FictionetLayerTcp.Groups.quoted_ends_loop
+public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL
 public import FictionetLayerTcp.Groups.after
@@ -560,7 +562,6 @@ public import FictionetLayerTcp.Groups.Tcp_single_row_idle_wake
 public import FictionetLayerTcp.Groups.Tcp_seat
 public import FictionetLayerTcp.Groups.Tcp_unseat
 public import FictionetLayerTcp.Groups.tcp_report_of
-public import FictionetLayerTcp.Groups.ce_of
 public import FictionetLayerTcp.Groups.send_of_owed
 public import FictionetLayerTcp.Groups.tx_ip_fields
 public import FictionetLayerTcp.Groups.Tcp_arrive_slow

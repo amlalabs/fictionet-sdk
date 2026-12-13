@@ -52,10 +52,36 @@ def v4.datagram
     | v4.Cast4.Multicast => _root_.Counted.C.pure false
     | v4.Cast4.Not => _root_.Counted.C.pure false
     | v4.Cast4.Acquiring => _root_.Counted.C.pure false
-  let i ← _root_.Counted.lift (lift (UScalar.cast .U32 h.header_len))
-  let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.total_len))
+  let (cast1, dd) ←
+    match link with
+    | fictionet_interface_packets.LinkCast.Unicast =>
+      counted_do
+      let dd1 ←
+        match cast with
+        | v4.Cast4.Ours =>
+          _root_.Counted.C.pure fictionet_interface_datagrams.DatagramDelivery.Unicast
+        | v4.Cast4.Broadcast =>
+          _root_.Counted.C.pure fictionet_interface_datagrams.DatagramDelivery.Broadcast
+        | v4.Cast4.Multicast =>
+          _root_.Counted.C.pure fictionet_interface_datagrams.DatagramDelivery.Multicast
+        | v4.Cast4.Not =>
+          _root_.Counted.C.pure fictionet_interface_datagrams.DatagramDelivery.Unicast
+        | v4.Cast4.Acquiring =>
+          _root_.Counted.C.pure fictionet_interface_datagrams.DatagramDelivery.Unicast
+      _root_.Counted.C.pure (cast, dd1)
+    | fictionet_interface_packets.LinkCast.Multicast =>
+      _root_.Counted.C.pure (cast, fictionet_interface_datagrams.DatagramDelivery.Multicast)
+    | fictionet_interface_packets.LinkCast.Broadcast =>
+      _root_.Counted.C.pure (cast, fictionet_interface_datagrams.DatagramDelivery.Broadcast)
+  let i ← _root_.Counted.lift (h.source >>> 24#i32)
+  let ds ←
+    if i = 0#u32
+    then _root_.Counted.C.pure fictionet_interface_datagrams.DatagramSource.Unspecified
+    else _root_.Counted.C.pure fictionet_interface_datagrams.DatagramSource.Unicast
+  let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.header_len))
+  let i2 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.total_len))
   let b1 ←
-    match cast with
+    match cast1 with
     | v4.Cast4.Ours => _root_.Counted.C.pure false
     | v4.Cast4.Broadcast => _root_.Counted.C.pure false
     | v4.Cast4.Multicast => _root_.Counted.C.pure false
@@ -65,12 +91,19 @@ def v4.datagram
     if b1
     then _root_.Counted.C.pure fictionet_interface_datagrams.Specific.Acquiring
     else v4.specific memoryMemoryInst host ours
-  let b2 ← v4.may_report4 h.source cast link
+  let b2 ← v4.may_report4 h.source cast1 link
   _root_.Counted.C.pure
     {
       packet,
-      start := i,
-      «end» := i1,
+      endpoints :=
+        (fictionet_interface_datagrams.DatagramEndpoints.V4
+          h.source
+          h.destination),
+      traffic_class := h.tos,
+      delivery := dd,
+      source_class := ds,
+      start := i1,
+      «end» := i2,
       specific := s,
       link,
       reply_allowed := b2,

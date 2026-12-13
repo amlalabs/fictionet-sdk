@@ -39,7 +39,8 @@ def layer.unsent_through
     let lower1 ← LayerInst.unsent lower now why
     ok (lower1, upper, layer.Pending.Nothing)
   | layer.Pending.Upper _ _ _ =>
-    let upper1 ← LayerInst1.unsent upper now why
+    let t ← LayerInst.forward_refusal lower why
+    let upper1 ← LayerInst1.unsent upper now t
     ok (lower, upper1, layer.Pending.Nothing)
 
 end fictionet_core

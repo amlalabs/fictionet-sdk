@@ -14,7 +14,7 @@ public import FictionetProtoUdp.Groups.datagram_quad_be
 public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetProtoUdp.Groups.datagram_computed
 public import FictionetProtoUdp.Groups.datagram_verify
-public import FictionetProtoUdp.Groups.datagram_write
+public import FictionetProtoUdp.Groups.datagram_write_header
 public import FictionetProtoUdp.Groups.datagram_IpAddress
 public import FictionetProtoUdp.Groups.datagram_SpecificDestination
 public import FictionetProtoUdp.Groups.datagram_BroadcastKind

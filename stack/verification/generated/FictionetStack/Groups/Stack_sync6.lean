@@ -2,7 +2,7 @@
 module
 public import Aeneas
 public import FictionetStack.Groups.Stack
-public import FictionetStack.Groups.Stack_configure6_loop
+public import FictionetStack.Groups.Stack_first_addresses
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -27,9 +27,9 @@ def Stack.sync6
   {R : Std.Usize} {MB : Std.Usize} (self : Stack R MB) :
   Result (Bool × (Stack R MB))
   := do
-  if self.link.nd.generation = self.generation
+  if self.ip.host.six.changes = self.generation
   then ok (false, self)
-  else let self1 ← Stack.configure6 self
+  else let self1 ← Stack.copied self
        ok (true, self1)
 
 end fictionet_stack

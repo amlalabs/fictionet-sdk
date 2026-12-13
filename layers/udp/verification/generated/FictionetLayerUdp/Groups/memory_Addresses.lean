@@ -18,6 +18,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::memory::Addresses]
     Source: 'layers/udp/src/memory.rs'
@@ -89,12 +92,15 @@ def memory.Addresses.Insts.CoreCmpPartialEqAddresses.eq
 /-- Trait implementation: [fictionet_layer_udp::memory::{impl core::cmp::PartialEq<fictionet_layer_udp::memory::Addresses<V4, V6>> for fictionet_layer_udp::memory::Addresses<V4, V6>}]
     Source: 'layers/udp/src/memory.rs' -/
 @[reducible]
-def memory.Addresses.Insts.CoreCmpPartialEqAddresses {V4 : Type _} {V6 :
+impl_def memory.Addresses.Insts.CoreCmpPartialEqAddresses {V4 : Type _} {V6 :
   Type _} (corecmpPartialEqInst : core.cmp.PartialEq V4 V4)
   (corecmpPartialEqInst1 : core.cmp.PartialEq V6 V6) : core.cmp.PartialEq
   (memory.Addresses V4 V6) (memory.Addresses V4 V6) := {
   eq := memory.Addresses.Insts.CoreCmpPartialEqAddresses.eq
     corecmpPartialEqInst corecmpPartialEqInst1
+  ne := core.cmp.PartialEq.ne.trait_default
+    (memory.Addresses.Insts.CoreCmpPartialEqAddresses corecmpPartialEqInst
+    corecmpPartialEqInst1)
 }
 
 /-- [fictionet_layer_udp::memory::{impl core::cmp::Eq for fictionet_layer_udp::memory::Addresses<V4, V6>}::assert_fields_are_eq]:

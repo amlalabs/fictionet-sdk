@@ -7,7 +7,6 @@ public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.v6_HEADER
 public import FictionetLayerIp.Groups.ALL_ROUTERS6
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.Host_pmtu6_entries
@@ -210,10 +209,8 @@ def Host.hop6_for
     then
       if send.payload > most
       then
-        let i ← lift (UScalar.cast .U32 v6.HEADER)
-        let i1 ← most + i
         ok (core.result.Result.Err (fictionet_core.layer.Sending.Never
-          (fictionet_interface_datagrams.SendRefusal.TooLarge i1)))
+          (fictionet_interface_datagrams.SendRefusal.TooLarge most)))
       else ok r
     else ok r
   | core.result.Result.Err _ => ok r

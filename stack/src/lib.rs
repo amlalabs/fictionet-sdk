@@ -1069,6 +1069,22 @@ fn error_taken<U: Upper, const R: usize, const MB: usize>(
     }
 }
 
+/// Answers the transport's refusal before any later IP or transport work.
+#[allow(
+    clippy::inline_always,
+    reason = "keeps the refusal in the ingress path"
+)]
+#[cfg_attr(not(feature = "small"), inline(always))]
+fn answer_ip_refusal<const R: usize, const MB: usize>(
+    ip: &mut Ip<IpArena<R, MB>>,
+    now: u64,
+    refusal: Option<IpRefusal<'_>>,
+) {
+    if let Some(why) = refusal {
+        ip.refused(now, why);
+    }
+}
+
 /// Delivers one IP packet from the link layer through `ip` and `upper`.
 ///
 /// A record IP hands up goes to `upper`, whose refusal IP answers; a
@@ -1090,9 +1106,7 @@ fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
     match ip.arrive(now, packet) {
         Arrival::Up(handed) => {
             let error = is_error(&handed);
-            if let Some(why) = upper.arrive(now, handed) {
-                ip.refused(now, why);
-            }
+            answer_ip_refusal(ip, now, upper.arrive(now, handed));
             if error {
                 error_taken(ip, upper, now);
             }

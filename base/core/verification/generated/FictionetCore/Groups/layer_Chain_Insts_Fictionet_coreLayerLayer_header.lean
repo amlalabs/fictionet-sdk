@@ -7,14 +7,6 @@ public import FictionetCore.Groups.layer_Learns
 public import FictionetCore.Groups.layer_Told
 public import FictionetCore.Groups.layer_Pending
 public import FictionetCore.Groups.layer_header_through
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wake
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_wrap
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unblocked
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_deferred
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_unsent
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_emit
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_prepare
-public import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_want
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -58,47 +50,5 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.header
   := do
   layer.header_through TakesInst1.LayerInst LayerInst self.lower self.upper
     request
-
-/-- Trait implementation: [fictionet_core::layer::{impl fictionet_core::layer::Layer<Clause1_Request, Clause2_Clause0_Requested, Clause2_Clause0_Unsendable> for fictionet_core::layer::Chain<L, U, Clause1_Request, Clause2_Clause0_Request, Clause2_Clause0_Unsendable>}]
-    Source: 'base/core/src/layer.rs' -/
-@[reducible]
-def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
-  {Clause0_Above : Type _} {Clause0_UpperRefusal : Type _}
-  {Clause0_Clause0_Request : Type _} {Clause0_Clause0_Requested : Type _}
-  {Clause0_Clause0_Unsendable : Type _} {Clause0_Clause1_Answer : Type _}
-  {Clause1_Request : Type _} {Clause2_Below : Type _} {Clause2_Above : Type _}
-  {Clause2_Refusal : Type _} {Clause2_UpperRefusal : Type _}
-  {Clause2_Clause0_Request : Type _} {Clause2_Clause0_Requested : Type _}
-  {Clause2_Clause0_Unsendable : Type _} {Clause2_Clause1_Answer : Type _}
-  {Clause4_Lesson : Type _} (TakesInst : layer.Takes U Clause2_Above
-  Clause0_Above Clause2_UpperRefusal Clause0_UpperRefusal
-  Clause0_Clause0_Request Clause0_Clause0_Requested Clause0_Clause0_Unsendable
-  Clause0_Clause1_Answer) (LayerInst : layer.Layer U Clause1_Request
-  Clause2_Clause0_Request Clause2_Clause0_Unsendable) (TakesInst1 : layer.Takes
-  L Clause2_Below Clause2_Above Clause2_Refusal Clause2_UpperRefusal
-  Clause2_Clause0_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable
-  Clause2_Clause1_Answer) (ToldInst : layer.Told L Clause4_Lesson) (LearnsInst
-  : layer.Learns U Clause4_Lesson) : layer.Layer (layer.Chain L U
-  Clause1_Request Clause2_Clause0_Request Clause2_Clause0_Unsendable)
-  Clause1_Request Clause2_Clause0_Requested Clause2_Clause0_Unsendable := {
-  header := layer.Chain.Insts.Fictionet_coreLayerLayer.header TakesInst
-    LayerInst TakesInst1 ToldInst LearnsInst
-  want := layer.Chain.Insts.Fictionet_coreLayerLayer.want TakesInst LayerInst
-    TakesInst1 ToldInst LearnsInst
-  prepare := layer.Chain.Insts.Fictionet_coreLayerLayer.prepare TakesInst
-    LayerInst TakesInst1 ToldInst LearnsInst
-  emit := layer.Chain.Insts.Fictionet_coreLayerLayer.emit TakesInst LayerInst
-    TakesInst1 ToldInst LearnsInst
-  unsent := layer.Chain.Insts.Fictionet_coreLayerLayer.unsent TakesInst
-    LayerInst TakesInst1 ToldInst LearnsInst
-  deferred := layer.Chain.Insts.Fictionet_coreLayerLayer.deferred TakesInst
-    LayerInst TakesInst1 ToldInst LearnsInst
-  unblocked := layer.Chain.Insts.Fictionet_coreLayerLayer.unblocked TakesInst
-    LayerInst TakesInst1 ToldInst LearnsInst
-  wrap := layer.Chain.Insts.Fictionet_coreLayerLayer.wrap TakesInst LayerInst
-    TakesInst1 ToldInst LearnsInst
-  wake := layer.Chain.Insts.Fictionet_coreLayerLayer.wake TakesInst LayerInst
-    TakesInst1 ToldInst LearnsInst
-}
 
 end fictionet_core

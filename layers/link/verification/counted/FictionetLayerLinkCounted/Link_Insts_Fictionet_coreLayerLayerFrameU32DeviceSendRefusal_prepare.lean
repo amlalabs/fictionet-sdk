@@ -4,11 +4,11 @@ public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrame
 public import FictionetLayerLinkCounted.HEADER
 public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_deferred_now
-public import FictionetLayerLinkCounted.Link_owe_up
 public import FictionetLayerLinkCounted.Link_owed_len_of
 public import FictionetLayerLinkCounted.Link_request_header
 public import FictionetLayerLinkCounted.discovery_Link_next_due_loop0
 public import FictionetLayerLinkCounted.discovery_Link_prune_owed
+public import FictionetLayerLinkCounted.nd_Verdict
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

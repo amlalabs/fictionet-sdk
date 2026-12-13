@@ -2,10 +2,10 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
-public import FictionetInterfaceDatagrams.Groups.octet
-public import FictionetInterfaceDatagrams.Groups.four
-public import FictionetInterfaceDatagrams.Groups.sixteen_loop
+public import FictionetInterfaceDatagrams.Groups.DatagramEndpoints_addresses
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetInterfaceDatagrams.Groups.ErroredSharedASliceU8_ipv6
+public import FictionetInterfaceDatagrams.Groups.IcmpMessage_too_big
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -31,63 +31,47 @@ structure TooBig where
   mtu : Std.U32
   quoted : (Std.U16 × Std.U16)
 
-/-- [fictionet_interface_datagrams::too_big_of]:
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::too_big]:
     Source: 'interfaces/datagrams/src/lib.rs'
     Visibility: public -/
-def too_big_of
-  (message : IcmpMessage) (ipv6 : Bool) (original : Slice Std.U8) :
-  Result (Option TooBig)
-  := do
-  let b ← IcmpMessage.too_big message ipv6
+def ErroredSharedASliceU8.too_big
+  (self : Errored (Slice Std.U8)) : Result (Option TooBig) := do
+  let ipv6 ← ErroredSharedASliceU8.ipv6 self
+  let b ← IcmpMessage.too_big self.icmp ipv6
   if b
   then
-    if ipv6
-    then
-      let i ← Array.index_usize message.rest 0#usize
-      let i1 ← lift (UScalar.cast .U32 i)
-      let i2 ← i1 <<< 24#i32
-      let i3 ← Array.index_usize message.rest 1#usize
-      let i4 ← lift (UScalar.cast .U32 i3)
-      let i5 ← i4 <<< 16#i32
-      let i6 ← lift (i2 ||| i5)
-      let i7 ← Array.index_usize message.rest 2#usize
-      let i8 ← lift (UScalar.cast .U32 i7)
-      let i9 ← i8 <<< 8#i32
-      let mtu ← lift (i6 ||| i9)
-      let a ← sixteen original 24#usize
-      let i10 ← Array.index_usize message.rest 3#usize
-      let i11 ← lift (UScalar.cast .U32 i10)
-      let i12 ← lift (mtu ||| i11)
-      ok (some
-        {
-          destination := (fictionet_core.addresses.Address.V6 a),
-          mtu := i12,
-          quoted := (0#u16, 0#u16)
-        })
-    else
-      let i ← octet original 2#usize
-      let i1 ← lift (UScalar.cast .U16 i)
-      let i2 ← i1 <<< 8#i32
-      let i3 ← octet original 3#usize
-      let i4 ← lift (UScalar.cast .U16 i3)
-      let total ← lift (i2 ||| i4)
-      let i5 ← octet original 0#usize
-      let i6 ← lift (i5 &&& 15#u8)
-      let i7 ← lift (UScalar.cast .U16 i6)
-      let header ← 4#u16 * i7
-      let a ← four original 16#usize
-      let i8 ← Array.index_usize message.rest 2#usize
-      let i9 ← lift (UScalar.cast .U32 i8)
-      let i10 ← i9 <<< 8#i32
-      let i11 ← Array.index_usize message.rest 3#usize
-      let i12 ← lift (UScalar.cast .U32 i11)
-      let i13 ← lift (i10 ||| i12)
-      ok (some
-        {
-          destination := (fictionet_core.addresses.Address.V4 a),
-          mtu := i13,
-          quoted := (total, header)
-        })
+    let (mtu, i, i1) ←
+      if ipv6
+      then
+        do
+        let i2 ← lift (core.num.U32.from_be_bytes self.icmp.rest)
+        ok (i2, 0#u16, 0#u16)
+      else
+        do
+        let i2 ← Array.index_usize self.icmp.rest 2#usize
+        let i3 ← Array.index_usize self.icmp.rest 3#usize
+        let i4 ←
+          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i2, i3 ]))
+        let i5 ← lift (UScalar.cast .U32 i4)
+        ok (i5, self.quoted_ip_len, self.quoted_header_len)
+    let (_, a) ← DatagramEndpoints.addresses self.quoted_endpoints
+    ok (some { destination := a, mtu, quoted := (i, i1) })
   else ok none
+
+/-- [fictionet_interface_datagrams::{fictionet_interface_datagrams::Errored<&'a [u8]>}::transport_limit]:
+    Source: 'interfaces/datagrams/src/lib.rs'
+    Visibility: public -/
+def ErroredSharedASliceU8.transport_limit
+  (self : Errored (Slice Std.U8)) : Result (Option Std.U32) := do
+  let o ← ErroredSharedASliceU8.too_big self
+  match o with
+  | none => ok none
+  | some report =>
+    if report.mtu != 0#u32
+    then
+      let i ← lift (UScalar.cast .U32 self.quoted_header_len)
+      let i1 ← lift (core.num.U32.saturating_sub report.mtu i)
+      ok (some i1)
+    else ok none
 
 end fictionet_interface_datagrams

@@ -17,6 +17,9 @@ set_option maxHeartbeats 1000000
 /- You can set the `maxRecDepth` value with the `-max-recdepth` CLI option -/
 set_option maxRecDepth 8192
 
+/- You can remove the following line by using the CLI option `-all-computable`: -/
+noncomputable section
+
 namespace fictionet_layer_udp
 /-- [fictionet_layer_udp::BootstrapRefusal]
     Source: 'layers/udp/src/lib.rs'
@@ -70,9 +73,11 @@ def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal.eq
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::PartialEq<fictionet_layer_udp::BootstrapRefusal> for fictionet_layer_udp::BootstrapRefusal}]
     Source: 'layers/udp/src/lib.rs' -/
 @[reducible]
-def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal :
+impl_def BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal :
   core.cmp.PartialEq BootstrapRefusal BootstrapRefusal := {
   eq := BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal.eq
+  ne := core.cmp.PartialEq.ne.trait_default
+    BootstrapRefusal.Insts.CoreCmpPartialEqBootstrapRefusal
 }
 
 /-- Trait implementation: [fictionet_layer_udp::{impl core::cmp::Eq for fictionet_layer_udp::BootstrapRefusal}]

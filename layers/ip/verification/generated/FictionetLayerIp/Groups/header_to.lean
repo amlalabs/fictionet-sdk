@@ -49,10 +49,8 @@ def header_to
   | some next_hop =>
     if send.payload > most
     then
-      let i ← lift (UScalar.cast .U32 len)
-      let i1 ← most + i
       ok (fictionet_core.layer.Sending.Never
-        (fictionet_interface_datagrams.SendRefusal.TooLarge i1))
+        (fictionet_interface_datagrams.SendRefusal.TooLarge most))
     else
       let i ← fictionet_interface_datagrams.length len
       let i1 ← i + send.payload

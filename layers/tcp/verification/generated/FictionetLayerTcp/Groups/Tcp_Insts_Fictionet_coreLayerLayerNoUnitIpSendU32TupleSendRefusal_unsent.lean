@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.icmp_Limit
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -38,8 +39,8 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     Tcp.unsent_chosen memoryMemoryInst self now
   | fictionet_interface_datagrams.SendRefusal.NoRoute =>
     Tcp.unsent_chosen memoryMemoryInst self now
-  | fictionet_interface_datagrams.SendRefusal.TooLarge mtu =>
-    Tcp.too_large_chosen memoryMemoryInst self now mtu
+  | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
+    Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
     Tcp.unsent_chosen memoryMemoryInst self now
 

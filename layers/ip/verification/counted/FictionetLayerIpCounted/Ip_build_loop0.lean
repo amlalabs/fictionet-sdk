@@ -3,6 +3,7 @@ module
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIpCounted.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIpCounted.Ip_configured
+public import FictionetLayerIpCounted.held6_loop
 public import FictionetLayerIpCounted.memory_Limits
 public import FictionetLayerIpCounted.mld_ALL_NODES
 public import FictionetLayerIpCounted.multicast_is_reportable_group4
@@ -197,8 +198,12 @@ def Ip.build
               let (ip4, ok4) ←
                 Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
               if ok4
-              then let ip5 ← Ip.configured memoryMemoryInst ip4
-                   _root_.Counted.C.pure (some ip5)
+              then
+                let c ← held6 addrs6 ip4.host.config.gateway6
+                let ip5 ←
+                  Ip.configured memoryMemoryInst
+                    { ip4 with host := { ip4.host with six := c } }
+                _root_.Counted.C.pure (some ip5)
               else _root_.Counted.C.pure none
           else _root_.Counted.C.pure none
       else _root_.Counted.C.pure none
@@ -521,6 +526,7 @@ theorem Ip.build.up
   have := @fictionet_layer_ip.Counted.Ip.build_loop1.up
   have := @fictionet_layer_ip.Counted.Ip.build_loop2.up
   have := @fictionet_layer_ip.Counted.Ip.build_loop3.up
+  have := @fictionet_layer_ip.Counted.held6.up
   have := @fictionet_layer_ip.Counted.Ip.configured.up
   unfold fictionet_layer_ip.Ip.build Ip.build
   count_walk
@@ -547,6 +553,7 @@ theorem Ip.build.down
   have := @fictionet_layer_ip.Counted.Ip.build_loop1.down
   have := @fictionet_layer_ip.Counted.Ip.build_loop2.down
   have := @fictionet_layer_ip.Counted.Ip.build_loop3.down
+  have := @fictionet_layer_ip.Counted.held6.down
   have := @fictionet_layer_ip.Counted.Ip.configured.down
   unfold fictionet_layer_ip.Ip.build Ip.build
   count_walk

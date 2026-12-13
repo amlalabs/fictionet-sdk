@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
+public import FictionetCore.Groups.layer_Turn
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_wrapping6_loop
@@ -93,8 +94,9 @@ def tx.Stack.emit_udp_eth
           { start := plan.total, «end» := plan.frame_len }
       let s7 ← core.slice.Slice.fill core.clone.CloneU8 s6 0#u8
       let out4 := index_mut_back3 s7
-      ok (self1, udp1, out4)
-    else ok (self1, udp1, out3)
-  else ok (self, udp, out)
+      ok ({ self1 with turn := fictionet_core.layer.Turn.First }, udp1, out4)
+    else
+      ok ({ self1 with turn := fictionet_core.layer.Turn.First }, udp1, out3)
+  else ok ({ self with turn := fictionet_core.layer.Turn.First }, udp, out)
 
 end fictionet_stack

@@ -40,18 +40,27 @@ def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::discard::Discard}]
     Source: 'base/core-examples/src/discard.rs' -/
 @[reducible]
-def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
+impl_def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
   fictionet_core.layer.Layer discard.Discard fictionet_core.layer.NoUnit
   fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit := {
   header :=
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
+  forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
   want := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
+  want_retry := fictionet_core.layer.Layer.want_retry.default
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
   prepare :=
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare
   emit := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.emit
   unsent :=
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.unsent
   deferred := fictionet_core.layer.Layer.deferred.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  deferred_for := fictionet_core.layer.Layer.deferred_for.default
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  lower_progress := fictionet_core.layer.Layer.lower_progress.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
     fictionet_core.layer.NoUnit
   unblocked := fictionet_core.layer.Layer.unblocked.default
