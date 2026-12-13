@@ -1060,7 +1060,7 @@ local macro "row_eq_owe" : tactic => `(tactic| (
     cases pending : row'.reports.pending <;> cases repOwed : s3.reports_owed <;> cases reply <;>
       simp only [written, pending, repOwed, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
         Option.isSome_none, Option.isSome_some] <;>
-      rfl))
+      first | rfl | exact absurd rfl replied))
 
 set_option hygiene false in
 /-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/
@@ -1138,7 +1138,26 @@ theorem take_general_with_mtu_row_eq
         let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s3 back row')
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
-  sorry
+  unfold Tcp.take_general_with_mtu Tcp.take_general_looked
+  by_cases zero : mtu = 0#u32
+  all_goals first
+    | (subst zero; rw [arrive_row_with_mtu_zero] at arrived; simp only [↓reduceIte])
+    | simp only [zero, ↓reduceIte]
+  all_goals
+    simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+    obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
+    cases sst
+    case' some p => obtain ⟨v, e⟩ := p
+    all_goals
+      simp only [bind_ok, uncurry_apply_pair, find, tick, confirm, handoff, view, Bool.false_eq_true,
+        ↓reduceIte]
+      by_cases full : s3.owed_len = Slice.len owed
+      · obtain ⟨noRow, noSyn⟩ := room full
+        simp only [eq_true full, ↓reduceIte]; rw [noRow, bind_ok]
+        simp only [Bool.false_eq_true, ↓reduceIte, noSyn, bind_ok]
+        row_eq_tail
+      · simp only [eq_false full, ↓reduceIte]
+        row_eq_tail
 
 /-- `take_general_with_mtu_row_eq` at MTU 0: the take without a device. -/
 theorem take_general_row_eq
