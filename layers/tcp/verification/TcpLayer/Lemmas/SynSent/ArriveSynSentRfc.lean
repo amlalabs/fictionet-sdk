@@ -128,7 +128,8 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
         { left := UInt32.ofNat b.left.val, right := UInt32.ofNat b.right.val }) =
         x.seg.sackValues.flatten)
     (hsg : arrive.seg_of d len = ok sg)
-    (hrecv : 12 < c.incarnation.agreed.receive_mss.val)
+    (hmms : TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p ≤
+      c.incarnation.agreed.receive_mss.val + 20)
     (hpath : 12 < c.incarnation.send_cold.path_mss.val)
     (hours : conn.Conn.syn_timestamp_offer iR iM eR eM c = ok true → TcpProtoSpec.ourTsOffered p = true)
     (hechoUnsent : x.seg.header.flags.ack = true →
@@ -310,7 +311,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
-        len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec
+        len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hmms hpath rfl hoursSpec
     have hact : TcpProtoSpec.ActionOk net cfg a p { x with d := { x.d with action := .replyRst } } := by
       unfold TcpProtoSpec.ActionOk
       rw [hecho_eq, hecho, hunsent_eq]
@@ -339,7 +340,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
-        len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec
+        len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hmms hpath rfl hoursSpec
     refine ⟨.replyRst, ?_, by simp, fun _ => ⟨reset_for_ok, Or.inl rfl⟩, by simp, by simp⟩
     unfold TcpProtoSpec.ActionOk
     rw [hecho_eq, hecho, hunsent_eq]

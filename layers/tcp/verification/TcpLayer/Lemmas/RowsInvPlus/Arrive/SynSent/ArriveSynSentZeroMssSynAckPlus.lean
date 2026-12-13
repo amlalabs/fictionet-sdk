@@ -306,11 +306,13 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   have rstOff : x.seg.header.flags.rst = false := wireRst.trans noRst
   have synOn : x.seg.header.flags.syn = true := wireSyn.trans synSet
   have clean := (rows.pre_sync_clean at_ row slot).2.2 state
-  obtain ⟨act, actOk, -, replied, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent
+  obtain ⟨act, actOk, -, replied, -, processed⟩ := TcpLayerTopHandshakeSynSentClassify.classify_synSent (net := netSwap (TcpSegmentRfc.netOf net))
     config.receive_bytes key matchedC decoded sg bytes 0#u8 _ x state sent
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 seqSpec specAck flagSpec textEq textBound (Slice.len bytes)
-    optionsRep segment hpath hours hechoUnsent nativeArrive
+    optionsRep segment hpath
+    (by revert reverseNetwork; cases net <;> cases row.ends.network <;> intro h <;> first | rfl | exact h.elim)
+    hours hechoUnsent nativeArrive
   have actCases := action_of_actionOk_synSent_synAck _ inc.agreed inc.proto
     { x with d := { x.d with action := act } } phaseSent ackOn rstOff synOn actOk
   have isRst : act = .replyRst := by

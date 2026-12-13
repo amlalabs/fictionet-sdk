@@ -202,7 +202,8 @@ theorem build_inputs_of_slotInv_local
     row.early.len.val ≤ ((runsLaw laws).view row.early.rows).length ∧
     row.agreed.receive_shift.val ≤ 14 ∧
     row.recv.edge.val - row.recv.next.val ≤ 1073741824 ∧
-    (row.state ≠ .SynSent → row.agreed.send_mss.val ≤ 1460) ∧
+    (row.state ≠ .SynSent →
+      row.agreed.send_mss.val ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val) ∧
     TcpLayerTopTimersBurstHost.ColdTxSound row ∧
     TxChecksumAndMtuOk row := by
   have hRing := inv.slot_wf.recv_ring
@@ -212,8 +213,7 @@ theorem build_inputs_of_slotInv_local
     _, _, matched, _⟩ := bounds four
   refine ⟨hRing, hRuns.1, hShift, hWnd, fun hns => ?_, inv.cold_mask_sound.1, hTx⟩
   have ha := (matched.agreed_sync four hns).1
-  cases hnet : row.ends.network <;> cases hst : row.agreed.stamps <;>
-    simp only [hnet, hst] at ha <;> omega
+  cases hst : row.agreed.stamps <;> simp only [hst] at ha <;> omega
 
 /-- RCV.NXT stays at most `LIMIT - 2` on a live row: RCV.NXT <= right edge < LIMIT - 1. -/
 theorem next_lim_of_slotInv_local

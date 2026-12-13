@@ -272,7 +272,7 @@ theorem step_fresh_open_passive_plus
     case no_owed_rst =>
       exact fun _ h0 => by rw [hinc_proto] at h0; cases h0
     case no_pending_obl =>
-      exact (TcpLayerTopHandshakeTrace.endpointFinished_openPassive_singleton
+      exact (TcpLayerTopHandshakeTrace.endpointFinished_openPassive_singleton (deviceMtu := deviceMtu)
         config.receive_bytes key net_p TcpLayerTopHandshakeOpen.defaultAgreed t la
         (fun l0 hl0 => hnet_la l0 (hba_eq.trans hl0))).2.2.1
     case sent_le_now =>
