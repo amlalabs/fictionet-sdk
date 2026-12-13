@@ -198,7 +198,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies ∧
-      s2.cookie_ack_mtu = s.cookie_ack_mtu := by
+      s2.cookie_ack_mtu = s.cookie_ack_mtu ∧ s2.device_mtu = s.device_mtu := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
       SlotSome mem s j rj → rj.state ≠ .Established := by

@@ -27,9 +27,6 @@ import TcpLayer.Lemmas.Cookie.Tag
 that `find_for` sends to a SYN-RECEIVED row, with a side condition on that
 row (the `unsent`, `due` and `awaited` routes of
 `TcpLayerTopAssemblyDischarges.connected_synRecv_crossing_plus_joined`).
-
-`ipVersion`: the datagram's version nibble names the network `network_of`
-reads off its addresses, so the reading's CE bit equals `ce_of`'s.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -67,23 +64,5 @@ def SynRecvRoute (mem : memory.Memory M Bf Rn Rw Ow)
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
     SlotSome mem s slot row → row.state = .SynReceived → cond row →
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
-
-/-- The datagram's IP version nibble names the network `network_of` reads off
-its addresses (`dg_addresses_spec`: the native header guard picks the address
-family). -/
-theorem ipVersion (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
-    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (network : network_of src dst = ok (some net)) :
-    ((dg.packet.val.headD 0#u8).val / 16 = 6) ↔
-      (match (generalizing := false) net with | .V6 _ _ => True | .V4 _ _ => False) := by
-  obtain ⟨src0, dst0, net0, addr0, net0Read, _, _, family⟩ :=
-    TcpLayerTopDataArrivePrep.dg_addresses_spec dg
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addr0.symm.trans addresses))
-  obtain rfl := Option.some.inj (TcpLayerArrive.ok_inj (net0Read.symm.trans network))
-  rcases family with ⟨v4, a, b, -, -, rfl⟩ | ⟨v6, a, b, -, -, rfl⟩
-  · exact ⟨fun six => absurd six v4, fun no => no.elim⟩
-  · exact ⟨fun _ => trivial, fun _ => v6⟩
-
 
 end TcpLayerTopHandshakeSynRecvConnected

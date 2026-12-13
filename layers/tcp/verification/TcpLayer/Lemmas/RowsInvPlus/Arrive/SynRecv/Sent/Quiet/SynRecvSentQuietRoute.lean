@@ -492,13 +492,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     rw [← below]
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceSpec : ce_of net dg = ok
-      (decide (dg.traffic_class.val % 4 = 3)) :=
-    TcpLayerTopDataArrivePrep.ce_of_spec net dg
-      (TcpLayerTopHandshakeSynRecvConnected.ipVersion dg src dst net addresses network)
-  have ceEq : input.facts.ce = ce := by
-    rw [ceInput]
-    exact TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead)
+  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by

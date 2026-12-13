@@ -136,7 +136,7 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
       simp only [List.mem_singleton] at mem
       rw [mem] at eq
       rw [eq] at hbelow
-      cases f <;> simp [tcpRefusalOf, IpRefusal.below] at hbelow
+      cases hbelow
     · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = _

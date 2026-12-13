@@ -58,8 +58,8 @@ theorem tcpReading_segment_routeFree {d : List (Item (fictionet_interface_datagr
     s.facts.returnRoute = none ∧ s.ip.ipOptions = [] := by
   simp only [tcpReading] at h
   split at h <;> first
+    | (rename_i f; cases f <;> simp [tcpRefusalOf, IpRefusal.below] at h; done)
     | (cases h; done)
-    | (split at h <;> cases h)
     | (cases h; exact ⟨rfl, rfl⟩)
 
 /-- Every input from below of a run is the reading of one input, for a

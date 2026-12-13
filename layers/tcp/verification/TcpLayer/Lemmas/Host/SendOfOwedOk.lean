@@ -348,7 +348,7 @@ theorem endpoints_group_local (n : fictionet_proto_tcp.segment.Network)
   | V4 s t =>
     simp only [TcpEffect.endpointsGroup, TcpEffect.endpointsNetwork, transportLocalGroup,
       TcpProtoSpec.Network.localGroup, UScalar.bv_toNat]
-    have := t.hBounds
+    have hb : t.val ≤ 4294967295 := by scalar_tac
     by_cases a : t.val / 2 ^ 28 = 14 <;> by_cases b : t.val = 0xFFFFFFFF <;> simp [a, b] <;> omega
   | V6 s t =>
     simp only [TcpEffect.endpointsGroup, TcpEffect.endpointsNetwork, transportLocalGroup,
@@ -367,7 +367,7 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (group : (groupDelivery d || transportLocalGroup n) = true) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
-  have local := endpoints_group_local n d addresses network
+  have hlocal := endpoints_group_local n d addresses network
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
     mem s now (.Upward (.Transport protocol d)) = _
   rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
@@ -385,7 +385,7 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   cases hd : d.delivery with
   | Unicast =>
     have g : TcpEffect.endpointsGroup d.endpoints = true := by
-      rw [local]; simpa [groupDelivery, hd] using group
+      rw [hlocal]; simpa [groupDelivery, hd] using group
     simp only [hd, bind_ok, uncurry_apply_pair, ↓reduceIte, TcpEffect.destination_group_eq, g]
     exact stepped
   | Broadcast | Multicast =>

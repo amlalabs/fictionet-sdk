@@ -178,7 +178,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨r, bs, ?_⟩
   obtain ⟨hRel', hAt, hOT, hreads', hrows', hnb', hdue'⟩ :=
     TcpLayerTopRowsInvPlusArrive.step_host_reply_owe_with (s' := s2b) (xs := xs)
-    (hs'_am := by show s2.cookie_ack_mtu = s.cookie_ack_mtu; rw [hshape]; exact hcsa0.2) (hs'_dev := by show s2.device_mtu = s.device_mtu; rw [hshape]; exact hcsa0.2)
+    (hs'_am := by show s2.cookie_ack_mtu = s.cookie_ack_mtu; rw [hshape]; exact hcsa0.2.1) (hs'_dev := by show s2.device_mtu = s.device_mtu; rw [hshape]; exact hcsa0.2.2)
     now eff ev he arr r bs item hRel heff rfl (fun _ _ hc => by simp [he] at hc) rfl rfl
     (fun _ => rfl) (fun _ => rfl) (fun _ _ hc => by simp [ev] at hc)
     (fun cs hreads hrows => by

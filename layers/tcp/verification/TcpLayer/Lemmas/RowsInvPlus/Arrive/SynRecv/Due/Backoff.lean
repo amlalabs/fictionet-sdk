@@ -551,9 +551,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
       rw [← below]; exact ⟨rfl, rfl, rfl⟩
     obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-    have ceSpec := TcpLayerTopDataArrivePrep.ce_of_spec net dg
-      (TcpLayerTopHandshakeSynRecvConnected.ipVersion dg src dst net haddr hnet)
-    have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ok_inj (ceSpec.symm.trans ceRead)
+    have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
     obtain ⟨eff', after0, after2, back2, sg', ends', F⟩ :=
       TcpLayerTopHandshakeSynRecvFrontStep.synRecv_front (effNow s now) dg src dst net bytes sy ce
         input decoded wireSeg slot current hRel_after hnet hdec hsy hign hfind_after hslot_after hsr1

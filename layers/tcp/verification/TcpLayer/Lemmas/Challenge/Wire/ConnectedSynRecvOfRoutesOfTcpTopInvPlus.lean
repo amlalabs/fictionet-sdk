@@ -508,12 +508,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
     rw [← below]
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceSpec :=
-    TcpLayerTopDataArrivePrep.ce_of_spec net dg
-      (TcpLayerTopHandshakeSynRecvConnected.ipVersion dg src dst net addresses network)
-  have ceEq : input.facts.ce = ce := by
-    rw [ceInput]
-    exact (TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead))
+  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
   exact synRecv_dispatch_of_tcpTopInvPlus now proto dg src dst net bytes sy ce
     input decoded slot row relPlus network decode syns ignore find selected state pending wake
     inputBytes sourceMatch (broadcast.trans unicast) broadcast sourceValid pairNet addresses

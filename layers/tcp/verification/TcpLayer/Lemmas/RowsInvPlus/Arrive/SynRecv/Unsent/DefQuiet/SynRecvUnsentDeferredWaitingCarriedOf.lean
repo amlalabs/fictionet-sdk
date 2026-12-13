@@ -585,9 +585,7 @@ theorem synRecv_unsent_quiet_selected_plus
   have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
     rw [← below]; exact ⟨rfl, rfl, rfl⟩
   obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceSpec := TcpLayerTopDataArrivePrep.ce_of_spec net dg
-    (TcpLayerTopHandshakeSynRecvConnected.ipVersion dg src dst net addresses network)
-  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ok_inj (ceSpec.symm.trans ceRead)
+  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
   set wireSeg := TcpLayerTopDataGeneralGoHost.takeSeg decode
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ decode)
   have hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept wireSeg) := by
