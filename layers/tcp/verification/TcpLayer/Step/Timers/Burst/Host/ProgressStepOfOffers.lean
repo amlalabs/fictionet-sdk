@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Segment.Out.NativeBounds
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Segment.Out.SegmentOutRfc
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
+import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeRetransmitArmed
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.Timers.Burst.Host.RefusedPreparedRow
@@ -120,9 +121,16 @@ theorem prepare_unsent_retransmit_armed
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
-    change Tcp.unsent_chosen mem s' now = ok s'' at unsent
-    exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
-      (old := old) present hp ready.rto_ge occupied unsent)⟩
+    have run := (TcpEffect.Tcp.layer_unsent_eq mem s' now why).symm.trans unsent
+    cases why with
+    | Arguments | NoRoute | LocalNetwork =>
+      change Tcp.unsent_chosen mem s' now = ok s'' at run
+      exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
+        (old := old) present hp ready.rto_ge occupied run)⟩
+    | TooLarge limit =>
+      change Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' at run
+      exact ⟨old, present, too_large_row_retransmit_armed mem laws.rows present hp ready.rto_ge
+        occupied run⟩
 
 #print axioms prepare_emit_retransmit_armed
 #print axioms prepare_unsent_retransmit_armed
