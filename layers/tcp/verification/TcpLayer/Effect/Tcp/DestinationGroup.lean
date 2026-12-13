@@ -34,8 +34,7 @@ theorem destination_group_eq (e : fictionet_interface_datagrams.DatagramEndpoint
       ⟨fun h => by rw [← hv, h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [hv, h]; rfl)⟩
     have emax : (d = core.num.U32.MAX) ↔ d.val = 0xFFFFFFFF :=
       ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [h]; rfl)⟩
-    by_cases a : d.val / 2 ^ 28 = 14 <;> by_cases b : d.val = 0xFFFFFFFF <;>
-      simp [a, b, e14, emax]
+    simp [e14, emax]
   | V6 s d =>
     obtain ⟨i, hi, hiv, -⟩ := Library.ok_of_spec
       (UScalar.ShiftRight_IScalar_spec d 120#i32 (by decide) (by decide))
@@ -43,6 +42,6 @@ theorem destination_group_eq (e : fictionet_interface_datagrams.DatagramEndpoint
     simp only [hi, bind_ok, endpointsGroup, ok.injEq]
     have e255 : (i = 255#u128) ↔ d.val / 2 ^ 120 = 255 :=
       ⟨fun h => by rw [← hv, h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [hv, h]; rfl)⟩
-    by_cases a : d.val / 2 ^ 120 = 255 <;> simp [a, e255]
+    simp [e255]
 
 end TcpEffect
