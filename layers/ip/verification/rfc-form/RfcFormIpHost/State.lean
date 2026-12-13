@@ -445,7 +445,6 @@ structure SendRequest where
   length : Nat
   receiverLimit : Option Nat := none
   initializing : Bool := false
-  toLinkBroadcast : Bool := false
 
 /-- The SEND `req` asks for, with the octets `payload` at its buffer. -/
 def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
@@ -460,7 +459,6 @@ def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
   payload := payload
   receiverLimit := req.receiverLimit
   initializing := req.initializing
-  toLinkBroadcast := req.toLinkBroadcast
 
 /-- What the transports hand IP: a SEND, a SEND whose octets are not written
 (`SendRequest`), advice, a datagram IP passed up (its octets and its

@@ -303,9 +303,6 @@ structure IpSend where
   /-- Unspecified sources are restricted to address initialization,
   including Neighbor Discovery's Duplicate Address Detection. -/
   initializing : Bool := false
-  /-- Whether the link layer will send this datagram to a link-layer broadcast
-  address (RFC 1122 3.3.6). -/
-  toLinkBroadcast : Bool := false
 
 /-- Whether the transport requested a nonfragmenting send before IP applies an
 IPv4 path lock. -/

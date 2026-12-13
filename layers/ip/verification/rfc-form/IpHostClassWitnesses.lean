@@ -928,7 +928,7 @@ theorem rerouted_positive_owed_moves_to_new_gateway :
   rw [owedOldGw_key]
   have route : Witness.st5.route Witness.k0 = some ⟨Witness.k0, Witness.gw3⟩ := by decide +kernel
   exact .cached ⟨Witness.k0, Witness.gw3⟩ Witness.far_remote route
-    (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
+    (fun ⟨_, f, _⟩ => by revert f; decide +kernel) (by decide +kernel)
 
 /-- A hop that is not a first hop of the path (`gw1`, while the cache holds
 `gw3`) is refused for a message that was owed to another hop. -/

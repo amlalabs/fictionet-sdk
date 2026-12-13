@@ -464,6 +464,7 @@ theorem ip_build_spec
       groups6Take := rfl
       last4 := fun _ _ h => by cases h
       last4Redir := fun h => by cases h
+      redirGateway := fun h => by cases h
       last6 := fun _ _ _ h => by cases h
       reasm := by show ReasmInv mem _ ip4.reasm []; rw [hr4_eq]; exact hnew0.inv
       reasmV4Ok := fun _ _ h => nomatch h

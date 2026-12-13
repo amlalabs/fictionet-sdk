@@ -127,11 +127,12 @@ theorem ipInv_reconfig (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     case groups6Take => exact hinv.groups6Take
     case last4 => exact hinv.last4
     case last4Redir => exact hinv.last4Redir
+    case redirGateway => exact hinv.redirGateway
     case last6 => intro src dst nh h; cases h
     case reasm => exact reasmInv_reconfig mem c _ e4 e6 _ g4 g6 hinv.reasm
     case reasmV4Ok =>
-      exact fun k r hk hv4 redir st hp =>
-        v4Expirable_reconfig c _ e4 e6 _ g4 g6 redir r (hinv.reasmV4Ok k r hk hv4 redir) st hp
+      exact fun k r hk hv4 redir st hp hru =>
+        v4Expirable_reconfig c _ e4 e6 _ g4 g6 redir r (hinv.reasmV4Ok k r hk hv4 redir) st hp hru
     case owed => exact howes
     case icmpCountHalf => show I.count.val + I.count.val ≤ _; rw [hcount]; exact hinv.icmpCountHalf
     case icmpSizeMtu => show _ ≤ I.size.val; rw [hsize]; exact hinv.icmpSizeMtu

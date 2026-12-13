@@ -316,6 +316,28 @@ RFC 4861 5.2:
   selects a router from the Default Router List (following the rules
   described in Section 6.3.6).
 -/
+/- RFC text (verbatim):
+RFC 1122 3.3.6:
+  When a host sends a datagram to a link-layer broadcast address,
+  the IP destination address MUST be a legal IP broadcast or IP
+  multicast address.
+-/
+/-- A first hop the link sends a datagram to at its link-layer broadcast
+address: an IPv4 limited broadcast, or the directed broadcast of a connected
+network (RFC 1122 3.3.6). IPv6 has no broadcast. -/
+def linkBroadcastHop (cfg : HostConfig) (ipv6 : Bool) (hop : List UInt8) : Bool :=
+  !ipv6 && (limited4 hop || cfg.broadcast4 hop)
+
+/-- RFC 1122 3.3.6 for a datagram on path `k` to first hop `hop`: the link does
+not send it to its broadcast address (`linkBroadcastHop`), or its IP
+destination is a legal IP broadcast or IP multicast address. -/
+def linkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Bool :=
+  !linkBroadcastHop cfg k.ipv6 hop || broadcastTo4 cfg k.destination || multicast4 k.destination
+
+/-- `linkBroadcastLegal` as a proposition. -/
+abbrev LinkBroadcastLegal (cfg : HostConfig) (k : PathKey) (hop : List UInt8) : Prop :=
+  linkBroadcastLegal cfg k hop = true
+
 /-- The first hops a host may send a datagram on path `k` to.
 
 * A destination on a connected network (`direct`, RFC 1122 3.3.1.1; RFC 4861
@@ -331,16 +353,23 @@ RFC 4861 5.2:
   round robin or priority order).
 
 With no entry and no default gateway, a destination off the connected networks
-has no first hop. -/
+has no first hop.
+
+A gateway is a first hop only as RFC 1122 3.3.6 allows (`LinkBroadcastLegal`):
+the link sends a datagram for a gateway that is a broadcast address to its
+link-layer broadcast address, so a datagram whose destination is no IP
+broadcast or multicast address does not go through one. -/
 inductive FirstHop (cfg : HostConfig) (st : HostPaths) (k : PathKey) : List UInt8 → Prop where
   | onLink (here : direct cfg k.ipv6 k.source k.destination = true) :
       FirstHop cfg st k k.destination
   | cached (e : RouteEntry) (remote : direct cfg k.ipv6 k.source k.destination = false)
-      (found : st.route k = some e) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway) :
+      (found : st.route k = some e) (usable : ¬ Replaceable cfg st k.ipv6 e.gateway)
+      (legal : LinkBroadcastLegal cfg k e.gateway) :
       FirstHop cfg st k e.gateway
   | byDefault (g : List UInt8) (remote : direct cfg k.ipv6 k.source k.destination = false)
       (noEntry : ∀ e, st.route k = some e → Replaceable cfg st k.ipv6 e.gateway)
-      (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g) :
+      (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g)
+      (legal : LinkBroadcastLegal cfg k g) :
       FirstHop cfg st k g
 
 /- RFC text (verbatim):
@@ -387,11 +416,15 @@ RFC 1122 3.2.2.2:
 discard a Redirect from `sender` naming gateway `g` for the datagram whose
 header it quotes (path `k`): `g` is on a connected (sub-)net of the host (one
 interface, so the one the Redirect arrived through), and `sender` is a current
-first-hop gateway for the destination. -/
+first-hop gateway for the destination. A Redirect naming a gateway the path's
+datagrams may not go to under RFC 1122 3.3.6 (`LinkBroadcastLegal`: a
+broadcast address, for a destination that is no IP broadcast or multicast) is
+not acceptable: the host could not use the gateway it names. -/
 def RedirectAcceptable4 (cfg : HostConfig) (st : HostPaths) (sender : List UInt8) (k : PathKey)
     (g : List UInt8) : Prop :=
   k.ipv6 = false ∧ (∃ a, cfg.local4 a = true ∧ sameNet4 cfg a g = true) ∧
-    direct cfg false k.source k.destination = false ∧ FirstHop cfg st k sender
+    direct cfg false k.source k.destination = false ∧ FirstHop cfg st k sender ∧
+    LinkBroadcastLegal cfg k g
 
 /- RFC text (verbatim):
 RFC 1122 3.3.1.2:
@@ -852,8 +885,10 @@ the transport set (RFC 1122 3.2.1.6), its TTL or else the configured default
 timestamp step (3.2.1.8; `Ipv4OriginatedOptions`) and its data, whole (offset
 zero, no More Fragments). The datagram encodes (`Ipv4Encodes`) and obeys the
 host send rules (`Ipv4HostMaySend`: TTL not zero, an allowed source, no loopback
-address leaving the host). The Identification is the host's choice, under
-`Ipv4IdentificationUnique`. -/
+address leaving the host). Whether the link sends it to its broadcast address
+is a matter of its first hop, so RFC 1122 3.3.6 is `FirstHop`'s rule
+(`LinkBroadcastLegal`), not this one's. The Identification is the host's
+choice, under `Ipv4IdentificationUnique`. -/
 /- RFC text (verbatim):
 RFC 6864 4.1:
   >> All devices that examine IPv4 headers MUST ignore the IPv4 ID
@@ -869,7 +904,7 @@ RFC 1122 3.3.6:
   multicast address.
 -/
 def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
-    (toLinkBroadcast : Bool := req.toLinkBroadcast) (floorHeld : Bool := false) : Prop :=
+    (floorHeld : Bool := false) : Prop :=
   req.ipv6 = false ∧ req.source.length = 4 ∧ req.destination.length = 4 ∧
     d.header.src = addr4 req.source ∧ d.header.dst = addr4 req.destination ∧
     d.header.protocol.toNat = req.protocol ∧ d.header.tos.toNat = req.tos ∧
@@ -880,7 +915,7 @@ def Ipv4Built (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
     (∃ supplied time, requestOptions4 req.options = some supplied ∧
       Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options) ∧
     (∃ b, Ipv4Encodes d b) ∧
-    Ipv4HostMaySend (hostAddresses cfg) req.initializing true toLinkBroadcast d
+    Ipv4HostMaySend (hostAddresses cfg) req.initializing true false d
 
 /- RFC text (verbatim):
 RFC 1191 3.1:

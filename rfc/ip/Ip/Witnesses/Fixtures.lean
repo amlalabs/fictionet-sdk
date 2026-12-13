@@ -802,7 +802,7 @@ theorem loop_built : ¬ Ipv4Built gwCfg 0 loopReq loopDatagram :=
 showing it is specifically `Ipv4Built`/`Ipv4HostMaySend` (`toNetwork := true`) that
 blocks loopback egress. -/
 theorem loop_firstHop : FirstHop gwCfg emptyPaths (sendKey loopReq) peerIp4 := by
-  refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_
+  refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_ (by decide +kernel)
   · intro e he; simp [HostPaths.route, emptyPaths] at he
   · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
 

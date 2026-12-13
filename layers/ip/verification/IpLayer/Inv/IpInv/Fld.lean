@@ -26,7 +26,7 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- One field of `IpInv0`. -/
 inductive Fld where
   | memLaws | cfgEq | cfgOk | pmax | addr4 | addr6 | groups4Len | groups4Take | groups6Len
-  | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
+  | groups6Take | last4 | last4Redir | redirGateway | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
   | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | sixLen | six | sixFit
@@ -46,6 +46,7 @@ def Fld.reads : Fld → List Part
   | .groups6Take => [.groups6Len, .groups6]
   | .last4 => [.last4, .redirect4Set]
   | .last4Redir => [.redirect4Set, .last4]
+  | .redirGateway => [.redirect4Set, .redirect4Gw]
   | .last6 => [.last6]
   | .reasm => [.reasmMemory, .reasmSlots, .reasmCount, .reasmDataMax, .reasmHolding, .reasmEarliest]
   | .reasmV4Ok => []
@@ -97,6 +98,7 @@ def Fld.specReads : Fld → List SpecPart
   | .groups6Take => []
   | .last4 => []
   | .last4Redir => []
+  | .redirGateway => []
   | .last6 => []
   | .reasm => [.reasm]
   | .reasmV4Ok => [.reasm]
@@ -160,11 +162,13 @@ def Fld.holds (f : Fld)
       ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
         hop4For c e4 none src d tos = some nh
   | .last4Redir => s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
+  | .redirGateway => s.host.redirect4_set = true →
+      bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
   | .last6 => ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
       e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   | .reasm => ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   | .reasmV4Ok => ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
-      ∀ redir st, PathsInv c redir st →
+      ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
         V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
   | .owed => Owes mem s.host.icmp q.owed
   | .icmpCountHalf => s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
@@ -221,6 +225,7 @@ theorem Fld.ofInv
   | groups6Take => exact h.groups6Take
   | last4 => exact h.last4
   | last4Redir => exact h.last4Redir
+  | redirGateway => exact h.redirGateway
   | last6 => exact h.last6
   | reasm => exact h.reasm
   | reasmV4Ok => exact h.reasmV4Ok
@@ -326,6 +331,12 @@ theorem Fld.frame (f : Fld)
   | last4Redir =>
     have e0 : s'.host.redirect4_set = s.host.redirect4_set := ha .redirect4Set (by decide)
     have e1 : s'.host.last4 = s.host.last4 := ha .last4 (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0, e1]
+    exact h
+  | redirGateway =>
+    have e0 : s'.host.redirect4_set = s.host.redirect4_set := ha .redirect4Set (by decide)
+    have e1 : s'.host.redirect4_gw = s.host.redirect4_gw := ha .redirect4Gw (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0, e1]
     exact h

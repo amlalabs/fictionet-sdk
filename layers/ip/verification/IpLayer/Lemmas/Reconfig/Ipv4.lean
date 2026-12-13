@@ -60,13 +60,18 @@ theorem firstHop4_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : 
   have hrep : ∀ g, Replaceable (hostOf { c with gateway6 := gw } e4 e6' g4 g6) st' k.ipv6 g ↔
       Replaceable (hostOf c e4 e6 g4 g6) st k.ipv6 g := by
     intro g; unfold Replaceable; rw [hf]; rfl
+  have hlegal : ∀ g, LinkBroadcastLegal (hostOf { c with gateway6 := gw } e4 e6' g4 g6) k g ↔
+      LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := by
+    intro g
+    simp only [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, broadcastTo4, hostOf_broadcast4]
   cases h with
   | onLink here => exact .onLink (hd.trans here)
-  | cached e remote found usable =>
+  | cached e remote found usable legal =>
     exact .cached e (hd.trans remote) (hr.trans found) (fun u => usable ((hrep _).mp u))
-  | byDefault _ remote noEntry listed usable =>
+      ((hlegal _).mpr legal)
+  | byDefault _ remote noEntry listed usable legal =>
     refine .byDefault _ (hd.trans remote) (fun e he => (hrep _).mpr (noEntry e (hr.symm.trans he)))
-      ?_ (fun u => usable ((hrep _).mp u))
+      ?_ (fun u => usable ((hrep _).mp u)) ((hlegal _).mpr legal)
     simp only [defaultGateways, hk, Bool.false_eq_true, ↓reduceIte] at listed ⊢
     exact listed
 
@@ -156,9 +161,10 @@ or the IPv6 route cache entries: an entry that may expire under the old configur
 may under the new. -/
 theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32)) (r : Reassembly)
-    (h : ∀ st, PathsInv c redir st →
+    (h : ∀ st, PathsInv c redir st → RedirUsable e4 c redir →
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r)
-    (st : HostPaths) (hp : PathsInv { c with gateway6 := gw } redir st) :
+    (st : HostPaths) (hp : PathsInv { c with gateway6 := gw } redir st)
+    (hru : RedirUsable e4 { c with gateway6 := gw } redir) :
     V4ExpirableWith (hostOf { c with gateway6 := gw } e4 e6' g4 g6) st
       (OwedFrameOk { c with gateway6 := gw } e4 e6' g4 g6 redir) r := by
   have stripped := pathsInv_strip6 (c := { c with gateway6 := gw }) (c' := c) rfl rfl hp
@@ -167,7 +173,7 @@ theorem v4Expirable_reconfig (c : Config) (gw : U128) (e4 : List Cidr4) (e6 e6' 
       FirstHop (hostOf c e4 e6 g4 g6) (strip6 st) k hop := fun k hop hk fh =>
     firstHop4_reconfig { c with gateway6 := gw } c.gateway6 e4 e6' e6 g4 g6 st (strip6 st) rfl k hk
       (strip6_route st k hk) hop fh
-  rcases h (strip6 st) stripped with hs | hne
+  rcases h (strip6 st) stripped hru with hs | hne
   · left
     rcases hs with hz | ha | ⟨z, hz, hq⟩
     · exact Or.inl hz

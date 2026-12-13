@@ -129,11 +129,17 @@ structure IpInv0
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
+  /-- A Redirect is held only while neither the default gateway nor the gateway it names
+  is a broadcast address of the host: `handle_redirect` drops a Redirect naming one, and
+  takes a Redirect only from a current first hop, which no broadcast gateway is for a
+  remote path (RFC 1122 3.3.6). -/
+  redirGateway : s.host.redirect4_set = true →
+    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   reasmV4Ok : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
-    ∀ redir st, PathsInv c redir st →
+    ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
@@ -198,6 +204,23 @@ structure IpInv0
   six : SixRel s.host.six e6 c.gateway6 q.six
   /-- The configured IPv6 addresses fit IP's address table. -/
   sixFit : SixFit mem s.host
+
+/-- A held Redirect names no broadcast gateway, and the default gateway is none
+(`IpInv0.redirGateway`), read off `redirOf`. -/
+theorem IpInv0.redir_usable
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : RedirUsable e4 c (redirOf s.host) := by
+  unfold RedirUsable
+  intro rs rd rt rg hr
+  unfold redirOf at hr
+  cases hset : s.host.redirect4_set with
+  | false => simp [hset] at hr
+  | true =>
+    simp only [hset, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hr
+    obtain ⟨-, -, -, rfl⟩ := hr
+    exact h.redirGateway hset
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/

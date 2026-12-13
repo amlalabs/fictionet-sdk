@@ -648,7 +648,7 @@ theorem v4_timed_out_spec
             have hk_eq : key4Datagram out = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, out.header.tos.toNat⟩ := by
               unfold key4Datagram; rw [he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
             rw [hk_eq]
-            exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths e_src.address srcU 0#u8
+            exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths hinv.redir_usable e_src.address srcU 0#u8
               (hnone_all hhop_none e_src he_mem) out.header.tos.toNat
           have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
             have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len

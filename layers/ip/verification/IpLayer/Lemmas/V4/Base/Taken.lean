@@ -4,6 +4,7 @@ import Ipv4Decode
 import IpLayer.Effect.V4.SourceRouted
 import IpLayer.Effect.V4.TakenIngress
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.SpecFields.HostRules
 import IpLayer.Lemmas.SpecFields.WireSpec
 import IpLayer.Lemmas.SpecFields.Ipv4Codec
@@ -701,22 +702,6 @@ def IsLocal4 (e4 : List Cidr4) (d : U32) : Prop :=
 /-- The destination is a broadcast `e4` takes. -/
 def IsBcast4 (e4 : List Cidr4) (d : U32) : Prop :=
   d.val = 4294967295 ∨ d.val = 0 ∨ ∃ e ∈ e4, e.«prefix».val < 31 ∧ (directed e).toNat = d.val
-
-theorem broadcast_of_spec (e : Cidr4) :
-    v4.broadcast_of e ⦃ o =>
-      match o with
-      | none => ¬ e.«prefix».val < 31
-      | some b => e.«prefix».val < 31 ∧ b.bv = directed e ⦄ := by
-  unfold v4.broadcast_of
-  by_cases h31 : e.«prefix» >= 31#u8
-  · simp only [h31, ↓reduceIte, WP.spec_ok]; scalar_tac
-  · simp only [h31, ↓reduceIte]
-    have hlt : e.«prefix».val < 31 := by scalar_tac
-    obtain ⟨m, hm, hmbv⟩ := ok_of_spec (mask4_spec e.«prefix»)
-    rw [hm, bind_ok, lift, bind_ok, lift, bind_ok, lift, bind_ok, WP.spec_ok]
-    refine ⟨hlt, ?_⟩
-    unfold directed RfcFormIpReading.ipDirected
-    simp only [UScalar.bv_or, UScalar.bv_and, UScalar.bv_not, hmbv]
 
 theorem source_allowed_by_prefix4_spec (entry : Cidr4) (source : U32) (loopback : Bool) :
     v4.source_allowed_by_prefix4 entry source loopback ⦃ answer =>

@@ -223,7 +223,10 @@ theorem firstHop4_of_hop4For_evict (c : Config) (e4 : List Cidr4) (e6 : List Cid
     simp only [hdf_b, Bool.false_eq_true, ↓reduceIte, hne] at hhop
     by_cases hg : c.gateway4 = 0#u32
     · simp [hg] at hhop
-    · simp only [hg, ↓reduceIte, Option.some.injEq] at hhop
+    · simp only [hg, ↓reduceIte, gatewayHop4] at hhop
+      split at hhop
+      · cases hhop
+      simp only [Option.some.injEq] at hhop
       subst hhop
       let st' : HostPaths := { st with routes := [⟨k, natBytes 4 c.gateway4.val⟩] }
       refine ⟨st', CacheAfterSendFields.spec
@@ -409,7 +412,7 @@ theorem recoverable_of_not_overdue
   obtain ⟨D⟩ :=
     reasm_drain_recoverable_with_owe H (hostOf c e4 e6 g4 g6) ipChoices
       (OwedFrameOk c e4 e6 g4 g6 (redirOf s.host)) l q t hinv.heldNone hH hrun hlog hunf hdl
-      (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths)
+      (fun k r hm hk => hinv.reasmV4Ok k r hm hk (redirOf s.host) q.paths hinv.paths hinv.redir_usable)
   have hdrain_post := D.post
   have ht_le := hdrain_post.t_le
   have hrun1 := hdrain_post.runs

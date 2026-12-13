@@ -139,10 +139,10 @@ theorem v4_fragment_finish_spec
           ip_frame_rest
           case reasm => exact hrinv_c
           case reasmV4Ok =>
-            intro k0 r0' hm0 hv40 redir st hp
+            intro k0 r0' hm0 hv40 redir st hp hru
             simp only [List.mem_append, List.mem_singleton] at hm0
             rcases hm0 with hm_r | hpair
-            · exact hinv_eff.reasmV4Ok k0 r0' (hrest_sub _ hm_r) hv40 redir st hp
+            · exact hinv_eff.reasmV4Ok k0 r0' (hrest_sub _ hm_r) hv40 redir st hp hru
             · have hr0_eq : r0' = r_new := (Prod.mk.inj hpair).2
               rw [hr0_eq]
               have hz_inv : ∀ z, r_new.zero = some z →
@@ -168,7 +168,7 @@ theorem v4_fragment_finish_spec
                 · rw [hsz, hks_v, Nat.mod_eq_of_lt (u32_lt _)]
                 · rw [hdz, hkd_v, Nat.mod_eq_of_lt (u32_lt _)]
                 · rw [hprz, hkpr]
-              exact v4_expirable_of_zero c e4 e6 g4 g6 hinv.cfgOk r_new h.source h.destination h.protocol hz_inv redir st hp
+              exact v4_expirable_of_zero c e4 e6 g4 g6 hinv.cfgOk r_new h.source h.destination h.protocol hz_inv redir st hp hru
           case sound =>
             intro k0 r0 hm0
             simp only [List.mem_append, List.mem_singleton] at hm0

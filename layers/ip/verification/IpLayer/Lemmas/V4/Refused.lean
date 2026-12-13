@@ -567,7 +567,8 @@ theorem v4_expirable_of_zero
     (hok : ConfigOk c e4 e6 g4 g6)
     (r : FictionetSpec.Ip.Host.Reassembly) (src dst : U32) (prot : U8)
     (hz_inv : ∀ z, r.zero = some z → ZeroExpirable4 c e4 e6 g4 g6 src dst prot z)
-    (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st) :
+    (redir : Option (U32 × U32 × U8 × U32)) (st : HostPaths) (hp : PathsInv c redir st)
+    (hru : RedirUsable e4 c redir) :
     IpLayerReassemble.V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r := by
   cases hz : r.zero with
   | none => exact Or.inl (Or.inl hz)
@@ -730,6 +731,6 @@ theorem v4_expirable_of_zero
         have hk_eq : Whole.key4Datagram out = ⟨false, natBytes 4 e_src.address.val, natBytes 4 src.val, out.header.tos.toNat⟩ := by
           unfold Whole.key4Datagram; rw [he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
         rw [hk_eq]
-        exact no_firstHop4_any_tos c e4 e6 g4 g6 redir st hp e_src.address src 0#u8 hnone_e out.header.tos.toNat
+        exact no_firstHop4_any_tos c e4 e6 g4 g6 redir st hp hru e_src.address src 0#u8 hnone_e out.header.tos.toNat
 
 end IpLayerV4
