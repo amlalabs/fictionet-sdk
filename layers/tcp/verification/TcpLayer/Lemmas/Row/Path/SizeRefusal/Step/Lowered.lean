@@ -148,7 +148,10 @@ theorem size_refusal_send_lowered_step
       loc := TcpLayerTopTimersRowEmitInputs.emitSendLocal inc.agreed inc.proto row
         s'.built.plan.seq seg
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-  -- TIME-WAIT
+  -- TIME-WAIT: not proved. `PathLimitOk` needs the limit below the log's path limit
+  -- (`lowersPath`), which follows from the send MSS fitting that limit; `RowPathCong`
+  -- (`path_sync`, `send_path`) states that fit only outside TIME-WAIT, and no other clause
+  -- bounds a TIME-WAIT row's send MSS by its log's path limit.
   by_cases tw : row.state = .TimeWait
   · sorry
   have live : row.state ≠ .TimeWait := tw
