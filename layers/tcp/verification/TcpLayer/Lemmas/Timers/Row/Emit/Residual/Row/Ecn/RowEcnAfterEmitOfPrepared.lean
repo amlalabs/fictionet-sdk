@@ -134,7 +134,7 @@ theorem row_ecn_after_emit_of_prepared
     (finResent : ∀ at0, row.incarnation.send.fin = conn.Fin.Sent at0 →
       s'.built.plan.flags.val.testBit 0 = true →
       s'.built.plan.seq.val + s'.built.plan.text.val = at0.val) :
-    Fld.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
+    Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync := by
   have four : HasFourTuple row.state := ready.live
   obtain ⟨_, _, _, ackBit⟩ := emit_ports_from_pair mem.coreconvertAsRefSelf_BufferSliceU8Inst

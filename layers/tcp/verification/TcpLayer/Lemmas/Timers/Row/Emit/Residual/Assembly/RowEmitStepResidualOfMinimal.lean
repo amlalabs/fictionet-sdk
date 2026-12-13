@@ -1167,7 +1167,7 @@ theorem rowEmitStepResidual_of_minimal
     reopens_ok_after_emit hrec.2.2.2.1 hrec.2.1 hrec.2.2.1 hpt_init hno_rst
       (fun net hnet => by rw [hnet_eq] at hnet; obtain rfl := Option.some.inj hnet; exact hvu')
       hreop_first
-  have hecn : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
+  have hecn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .ecn_sync := by
     obtain ⟨s0, now0, prep⟩ := hprep
     exact row_ecn_after_emit_of_prepared hRows hslot prep hsel ready hspan hfinOk hff hrm0
       hwr hsent hcore hcur hpost hencs hseq hdlen hsyn hfin hreads hno_rst rfl htr0
@@ -1215,7 +1215,7 @@ theorem rowEmitStepResidual_of_minimal
     rw [hws, hbit1, hbit4]
     change _ ↔ row.incarnation.agreed.scaling = conn.Scaling.Off
     cases row.incarnation.agreed.scaling <;> simp [TcpLayerTopTimersRowEmitActive.scalingIsOn]
-  have hsss : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_sent_syns := by
+  have hsss : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_sent_syns := by
     dsimp only [Fld.holds]
     intro hss'
     have hss0 : row.state = .SynSent := by
@@ -1242,7 +1242,7 @@ theorem rowEmitStepResidual_of_minimal
     exact TcpLayerTopTimersRowEmitActive.syn_sent_syns_after_emit (tx := tx) (more := more)
       hrm0 hcore ready hspan hbuf hwf0.recv_ring hempty hrm0.syn_sent_edge (fun hss => (hreads.syn_sent hss).stamps_off)
       (fun _ => hb4) hsyn hack_bit hb5 hb6 hb7 hwr hencs hoff hss'
-  have hstk : Fld.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_ack_ts_stamps := by
+  have hstk : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 .syn_ack_ts_stamps := by
     dsimp only [Fld.holds]
     intro _ s hfind
     have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl

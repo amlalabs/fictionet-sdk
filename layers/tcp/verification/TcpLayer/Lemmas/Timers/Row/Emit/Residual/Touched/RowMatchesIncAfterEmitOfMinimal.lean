@@ -198,17 +198,17 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hwire_ts : tx.seg.isSynAck = true →
       (!tx.seg.tsValues.isEmpty) = (match row.incarnation.agreed.stamps with
         | .On => true | .Off => false))
-    (hecn : Fld.holds (bufLaw laws) (runsLaw laws)
+    (hecn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .ecn_sync)
     (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       tx.seg.hasSackPermitted = true)
     (hsyn_ws : tx.seg.isSynAck = true →
       (tx.seg.wsValues.isEmpty = true ↔ row.agreed.scaling = conn.Scaling.Off))
-    (hsss : Fld.holds (bufLaw laws) (runsLaw laws)
+    (hsss : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_sent_syns)
-    (hstk : Fld.holds (bufLaw laws) (runsLaw laws)
+    (hstk : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .syn_ack_ts_stamps)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
@@ -231,10 +231,10 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hgateRow : TcpLayerTopRowRecovery.FastGate row inc)
     (harm : row.send.una.val < row.send.max.val →
       row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s'.clock ∨ row.state = .Listen)
-    (hretrans : Fld.holds (bufLaw laws) (runsLaw laws)
+    (hretrans : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .retrans_sync)
-    (hkarn : Fld.holds (bufLaw laws) (runsLaw laws)
+    (hkarn : Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) .karn_sync)
     (hidle_owed : row.keep_alive_owed = conn.KeepAlive.Owed → row.idle = conn.Idle.On)
@@ -387,7 +387,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     rw [hss0.2.2.2.1, hui]
     simp
   have hrest : ∀ f : Fld, f.Touched emitRealChangedParts emitAllKeptObs = true →
-      Fld.holds (bufLaw laws) (runsLaw laws)
+      Fld.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
         (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) f := by
     intro f htf

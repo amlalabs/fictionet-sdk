@@ -575,7 +575,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     ⟨hiss hft, Nat.le_of_eq (congrArg UScalar.val huna_eq), by
       rw [huna_eq, Nat.sub_self]
       decide⟩
-  have kept := timerExpiry_log_kept nm l inc now.val noRetryPosition (by rw [← htr']; exact hno')
+  have kept := timerExpiry_log_kept (deviceMtu := deviceMtu) nm l inc now.val noRetryPosition (by rw [← htr']; exact hno')
   refine TcpLayerTopFrame.rowMatchesInc_frame_extendLast hrm bounds [.ecnState, .timersRetransmit]
     ?_ timerExpiryKept kept ?_
   · intro part unchanged

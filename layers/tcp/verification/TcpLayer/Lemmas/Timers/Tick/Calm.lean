@@ -158,7 +158,7 @@ theorem slotInv_tick_calm
   obtain ⟨hk, _⟩ := idle_due_kept bR bM eR eM
     ({ ({ row with now := now } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn) rowI now
     (fun _ => a2) hidle hI'
-  have hB := slotInv_idle_kept hA hft rfl rfl hk
+  have hB := slotInv_idle_kept (deviceMtu := deviceMtu) hA hft rfl rfl hk
   have keptIdleFields := idleKept_fields hk
   have g1 : rowI.state = row.state := keptIdleFields.state
   have g2 : rowI.generation = row.generation := keptIdleFields.generation

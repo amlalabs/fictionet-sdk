@@ -309,7 +309,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
   have noOutstanding : ¬ row.send.una.val < row.send.max.val := by
     rw [emptyFlight]
     exact Nat.lt_irrefl _
-  have kept := holdRelease_log_kept nm l inc now pending
+  have kept := holdRelease_log_kept (deviceMtu := deviceMtu) nm l inc now pending
   refine rowMatchesInc_frame hrm bounds [.ecnState, .timersRetransmit] ?_ holdReleaseKept kept ?_
   · intro part unchanged
     cases part <;> simp [Part.Same, TcpLayerUser.connSynTimestampOffer] <;>
