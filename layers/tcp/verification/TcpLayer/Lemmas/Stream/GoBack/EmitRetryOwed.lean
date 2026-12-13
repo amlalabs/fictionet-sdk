@@ -40,9 +40,11 @@ open TcpLayerTopRowRecovery (RetryOwedKept)
 open TcpLayerTopRowEmitRecords
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamGoBack
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -91,7 +93,7 @@ theorem synAck_kept_sent_noSyn {a : Agreed} {p : List Event} {x : Tx} {o : List 
 
 /-- **The passive-retry SYN,ACK stays owed across a row emit** (`RetryOwedKept`). -/
 theorem emit_retry_owed_kept
-    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+    (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     RetryOwedKept row row' inc (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ next' _ _ next una max prior owed
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
@@ -140,7 +142,7 @@ theorem emit_retry_owed_kept
   -- the SYN,ACK heads the owed replies: the planner sent the held retry's bare ACK
   have hO : owedReplies inc.agreed inc.proto = .synAck :: rest := hO
   have hmem : Reply.synAck ∈ owedReplies inc.agreed inc.proto := owed
-  have reads : TcpLayerTopRowReads.RowReads row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
+  have reads : TcpLayerTopRowReads.RowReads deviceMtu row inc := C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
   have hni : row.send.next = row.send.iss := UScalar.eq_of_val_eq (by
     dsimp only [conn.Conn.send] at *; omega)
   have huna : row.send.una = row.send.iss := UScalar.eq_of_val_eq (by

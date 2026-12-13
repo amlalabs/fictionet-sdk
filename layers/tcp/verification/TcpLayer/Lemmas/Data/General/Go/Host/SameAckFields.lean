@@ -38,6 +38,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -51,7 +53,7 @@ open TcpLayerTopFrame (Fld) in
 theorem same_ack_send_fields {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     {c c' : conn.Conn Bf Rn} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false)
     (t_iss : c'.send.iss = c.send.iss) (t_una : c'.send.una = c.send.una)
     (t_max : c'.send.max = c.send.max) (t_send_buf : c'.send_buffer = c.send_buffer)
@@ -103,8 +105,8 @@ theorem una_iss_not_established {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hft : HasFourTuple c.state) (hui : c.send.una = c.send.iss) :
     established inc.agreed inc.proto = false := by
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
@@ -128,7 +130,7 @@ theorem same_ack_agreed_rto_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hest_or : established inc.agreed inc.proto = true ∨
       established inc.agreed (inc.proto ++ [.received x]) = false)
@@ -202,13 +204,13 @@ theorem same_ack_last_send_rto {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hproto : inc'.proto = inc.proto ++ [.received x])
     (hest : established inc.agreed inc.proto = true)
     (hnoadv : lt32 (sndState inc.agreed inc.proto).una x.seg.header.ack = false) :
-    TcpLayerTopFrame.Fld.last_send_rto.holds lwB lwE l' nm' c' inc' := by
+    TcpLayerTopFrame.Fld.last_send_rto.holds deviceMtu lwB lwE l' nm' c' inc' := by
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ _ y t0 r0 hout hls
   rw [hentries, hagreed, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt
@@ -232,8 +234,8 @@ theorem same_ack_last_send_rto_slice {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {nm' : Nat} {c c' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {rs : ReceiveState}
     {x : Rx} {m : RecvMore}
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hentries : entries inc'.log = entries inc.log ++ [Entry.received x m])
     (hagreed : inc'.agreed = inc.agreed)
     (hproto : inc'.proto = inc.proto ++ [.received x])

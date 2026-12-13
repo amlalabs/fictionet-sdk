@@ -75,9 +75,11 @@ open TcpLayerTopHandshakeSynRecvRstObs (rstHeld rstHeld_ok)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentFolded
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # SYN-SENT arrivals that process no SYN (RFC 9293 3.10.7.3)
 
@@ -177,12 +179,12 @@ def SynSentQuietOutcome {mem : memory.Memory M Bf Rn Rw Ow}
 `agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
 reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
 def SynSentStampsOff (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn},
-    TcpTopRel mem laws config key cookieKey base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey base cs l →
+    TcpTopRel mem laws config key cookieKey deviceMtu base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey deviceMtu base cs l →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     row.agreed.stamps = .Off
 
@@ -263,11 +265,11 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent)
     (ready : row.send.iss.val < row.send.max.val ∨
       outcome = .replyRst ∨ outcome = .dropSilent)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -275,10 +277,10 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
+      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -397,7 +399,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     unfold rowPhase at hp
     rw [state] at hp
     simpa only [unsent, ↓reduceIte] using hp
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     by_cases sent : row.send.iss.val < row.send.max.val
     ·
       have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
@@ -413,10 +415,10 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
         inc.agreed inc.proto x
       have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
-          synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x :=
+          synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
         TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsentAt_eq_synSentUnsentEcho (x := x)
           reads rows slot list matched state sent optionsRep.ts segment
-      have cfgCheck : (tcpLocalConfigOf config.receive_bytes key).checkSynSentTsEcho = true := rfl
+      have cfgCheck : (tcpLocalConfigOf config.receive_bytes deviceMtu key).checkSynSentTsEcho = true := rfl
       unfold ActionOk
       rw [phase, echoAccepted, cfgCheck, ← echoEq]
       dsimp only [x, Rx.seg, dgArrival]
@@ -503,7 +505,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
             cases nativeCheck
           simp [ActionOk, unsentPhase sent, x, Rx.seg, dgArrival, noRst, ackDisabled, noSyn noRst]
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -524,7 +526,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -691,7 +693,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -752,9 +754,9 @@ theorem arrive_synSent_quiet_of_stampsOff
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -762,10 +764,10 @@ theorem arrive_synSent_quiet_of_stampsOff
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
+      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   exact arrive_synSent_quiet_nonProcess_of_stampsOff rel target state (.inl sent) quiet controls stampsOff
 
 /-- True when the quiet SYN-SENT row has a checked native arrival branch. -/

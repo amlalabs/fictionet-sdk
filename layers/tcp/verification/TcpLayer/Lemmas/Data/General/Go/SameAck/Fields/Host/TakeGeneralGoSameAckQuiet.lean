@@ -80,16 +80,18 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 section Host
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopFrame
 
@@ -120,8 +122,8 @@ theorem same_ack_cubic_sync_quiet
     {rs : ReceiveState} {sg : arrive.Seg} {x : Rx} {m : RecvMore}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {u : Option Nat} {t : Nat} {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (issued : c.send.iss.val < c.send.una.val)
@@ -132,7 +134,7 @@ theorem same_ack_cubic_sync_quiet
     (settings : TcpLayerTopDataGeneralGo.receiveSettings c' = TcpLayerTopDataGeneralGo.receiveSettings c)
     (iss : c'.send.iss = c.send.iss) (una : c'.send.una = c.send.una)
     (establishedRx : established inc.agreed (inc.proto ++ [.received x]) = true) :
-    Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
+    Fld.cubic_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t reduced)) := by
   have four : HasFourTuple c.state := by
@@ -183,8 +185,8 @@ theorem same_ack_cubic_sync_loss
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc inc' : Inc Msg}
     {rs : ReceiveState} {sg : arrive.Seg} {x : Rx}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (issued : c.send.iss.val < c.send.una.val)
@@ -192,7 +194,7 @@ theorem same_ack_cubic_sync_loss
     (noAdvance : lt32 (UInt32.ofNat c.send.una.val) x.seg.header.ack = false)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (cc : c'.cc = c2.cc) (fast : c2.congestion.recovery = .Fast) :
-    Fld.cubic_sync.holds lwB lwE l' nm' c' inc' := by
+    Fld.cubic_sync.holds deviceMtu lwB lwE l' nm' c' inc' := by
   intro _ _ active
   rw [cc] at active
   obtain ⟨_, lifted, old, _⟩ := TcpLayerTopDataGeneralGoReact.same_ack_lift lwB lwE env seg noAdvance
@@ -279,10 +281,10 @@ theorem take_general_go_same_ack_quiet
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival}
     {x : Rx} {inc' : Inc Msg} {l' : List (CallsEv Msg)}
     -- the host before the call
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     -- the take path
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -311,8 +313,8 @@ theorem take_general_go_same_ack_quiet
         ok (arrive.Reply.None, c'))
     -- the row's record
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     -- the arrival: its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hingress : Lookup.discardsIngress arv = false)
@@ -338,16 +340,16 @@ theorem take_general_go_same_ack_quiet
       acksNew inc.agreed inc.proto
         (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf config.receive_bytes key).tsValue (TcpSegmentRfc.netOf netR)
+        sample = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (TcpSegmentRfc.netOf netR)
           arv.segment.header.dstPort arv.segment.header.srcPort c.now.val - v.2)
     (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
-    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -362,7 +364,7 @@ theorem take_general_go_same_ack_quiet
     (hcwL : c.congestion.cwnd.val ≤ 1073725440)
     (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hstep : ∀ q (optUrg : Option Nat),
-      TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key (TcpSegmentRfc.netOf netR)
+      TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu config.receive_bytes key (TcpSegmentRfc.netOf netR)
         inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m ::
@@ -397,13 +399,13 @@ theorem take_general_go_same_ack_quiet
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
@@ -418,7 +420,7 @@ theorem take_general_go_same_ack_quiet
   obtain ⟨-, -, t_agr, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, sameIss,
       sameUna, sameMax, -, -, sameSettings, -, -, -, -, t_est'⟩ :=
     go_slice_tail_owes (config := config) (key := key)
-      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes key) hnoKept) hfin (Or.inl hverd) hnoadv
+      hRows hslot hmatch0 env hrecv0 hseg hdisc hce hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGo.noKeptHistory (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept) hfin (Or.inl hverd) hnoadv
       (fun h _ => hce_back h) hbytes hdata samp hsamp
   have t_est := t_est' hkiss
   rw [TcpLayerTopDataGeneralGoHost.slot_keeps_no_fin hRows hslot hmatch0 env hseg hrst hsyn hack hgo hrun (Or.inl hest) (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin hfin0 (Or.inl hverd) hbytes hnoKept,
@@ -547,7 +549,7 @@ theorem take_general_go_same_ack_quiet
   -- (`same_ack_quiet_drop_sack`), the recovery's deflation (`deflation_of_sack`)
   have hsc : Fld.stream_closed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
     rw [hinc']
-    show StreamClosed (network inc.pair) inc.agreed (entries (procInc inc (Entry.received x m ::
+    show StreamClosed deviceMtu (network inc.pair) inc.agreed (entries (procInc inc (Entry.received x m ::
       TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg)))).log)
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
     have hne : c.state ≠ .TimeWait := by rw [hest]; intro h; cases h

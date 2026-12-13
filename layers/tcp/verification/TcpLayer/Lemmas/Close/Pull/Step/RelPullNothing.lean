@@ -37,11 +37,13 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopCloseSpec TcpLayerTopClosePul
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame TcpLayerTopCloseReports TcpLayerTopCloseStale
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopClosePullStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -67,7 +69,7 @@ continuation (which will plug in `CallsEv.upperRefusal` as soon as it lands).
 /-! ## `skim` is the identity on every row of a `TcpTopRel` state -/
 
 theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) {j : Usize} {o : Option (conn.Conn Bf Rn)}
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {j : Usize} {o : Option (conn.Conn Bf Rn)}
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok o) :
     skim o = o := by
   cases o with
@@ -82,7 +84,7 @@ theorem skim_eq_self {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List 
     · simp [hcond]
 
 theorem skimmed_rows_eq {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) {t' : Rw} {lo hi : Nat}
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {t' : Rw} {lo hi : Nat}
     (hsk : Skimmed mem s.rows t' lo hi) (j : Usize) :
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
@@ -98,17 +100,17 @@ theorem neutral_clockTick (t : Nat) : Neutral (CallsEv.clockTick (Message := Msg
 
 theorem kept_clockTick (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
-    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (hk : Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading l h) :
-    Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading (l ++ [.clockTick t]) h := by
+    (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :
+    Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.clockTick t]) h := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
   refine ⟨allowed_neutral rb key (neutral_clockTick t) rfl hlt hal, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, hbe]; simp [tcpHostForm, HostCalls.form, CallsEv.below]
   · rw [List.flatMap_append, hab]; simp [tcpHostForm, HostCalls.form, CallsEv.above]
-  · have hm : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp (l ++ [.clockTick t]) = (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp l := by
+  · have hm : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ [.clockTick t]) = (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp l := by
       unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; simp [tcpHostForm, HostCalls.form, CallsEv.up]
     rw [hm]; exact hu
-  · have hm : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown (l ++ [.clockTick t]) = (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown l := by
+  · have hm : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ [.clockTick t]) = (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
       unfold Machines.Rfc.madeDown; rw [List.flatMap_append]; simp [tcpHostForm, HostCalls.form, CallsEv.down]
     rw [hm]; exact hd
 
@@ -120,8 +122,8 @@ theorem rmi_reports {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : conn.Reports} (hen : ({ r with reports := rs } : conn.Conn Bf Rn).settings.reports = r.settings.reports)
-    (h : RowMatchesInc lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) :
-    RowMatchesInc lwB lwE l' nm { r with reports := rs } inc :=
+    (h : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) :
+    RowMatchesInc deviceMtu lwB lwE l' nm { r with reports := rs } inc :=
   { h with
     in_names := by rw [hl]; exact h.in_names
     listen_sync := by rw [hl]; exact h.listen_sync
@@ -157,9 +159,9 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     (hprs : pendingReports l = some prs)
     (rr : fictionet_interface_streams.tcp.TcpRowReport)
     (hrem : removeReport (tcpNameId rr.name) (tcpReportOf rr.report) prs = some prs')
-    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (hk : Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading l h) :
-    Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading
+    (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :
+    Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)])
       (h ++ [.up (.record (.Report rr))]) := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
@@ -196,31 +198,31 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     simp [tcpHostForm, HostCalls.form, CallsEv.above, tookAbove]
   · have hups : ups (h ++ [.up (.record (.Report rr))]) = ups h ++ [.record (.Report rr)] := by
       simp [ups, List.filterMap_append, Ev.asUp]
-    have hmade : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp
+    have hmade : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp
         (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)]) =
-        (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp l ++ [.user (tcpNameId rr.name) (.report (tcpReportOf rr.report))] := by
+        (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp l ++ [.user (tcpNameId rr.name) (.report (tcpReportOf rr.report))] := by
       unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; rfl
     rw [hups, hmade]
     exact forall₂_append hu (.cons rfl .nil)
   · have hdowns : downs (h ++ [.up (.record (.Report rr))]) = downs h := by
       simp [downs, List.filterMap_append, Ev.asDown]
-    have hmade : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown
+    have hmade : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown
         (l ++ [.pullReport t (tcpNameId rr.name) (tcpReportOf rr.report)]) =
-        (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown l := by
+        (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
       unfold Machines.Rfc.madeDown; rw [List.flatMap_append]; simp [tcpHostForm, HostCalls.form, CallsEv.down]
     rw [hdowns, hmade]; exact hd
 
 /-! ## `TcpTopRel` after `pull_report` returns `.Nothing` (clearing `reports_owed`) -/
 
 theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {now1 : U64} {t' : Rw} {count : Usize}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
     (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hsk : Skimmed mem s.rows t' 0 count.val)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
-    TcpTopRel mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := false }
+    (hlt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
+    TcpTopRel mem laws config key cookieKey deviceMtu { s with clock := now1, rows := t', reports_owed := false }
       (l ++ [.clockTick tEv]) h := by
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
   let l' : List (CallsEv Msg) := l ++ [.clockTick tEv]
@@ -238,22 +240,22 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have ho := owedState_neutral hne l []
   have hp := pendingReports_neutral hne l []
   simp only [List.append_nil] at hh ho hp
-  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' := by
+  have hlatle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l' := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-  have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' := by
+  have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l' := by
     show now1.val = _
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
-    change now1.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) tEv
+    change now1.val = max ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) tEv
     omega
   have hk := kept_clockTick config.receive_bytes key hlt hrel.kept
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ l' :=
     fun _ _ hx => List.mem_append_left _ hx
-  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
+  have hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l') →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_drop_neutral config.receive_bytes key hne (fun _ _ h => nomatch h) hlatle
   have hnoPend : ∀ j r, SlotSome mem s' j r → r.reports.pending = false := by
     intro j r hsl
@@ -273,8 +275,8 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  have hactIff : ∀ j r inc, ActiveRowInc mem laws s' cs l' j r inc ↔
-      ActiveRowInc mem laws s cs l j r inc := by
+  have hactIff : ∀ j r inc, ActiveRowInc deviceMtu mem laws s' cs l' j r inc ↔
+      ActiveRowInc deviceMtu mem laws s cs l j r inc := by
     intro j r inc
     constructor
     · rintro ⟨hsl, hst, hlast, hm⟩
@@ -421,9 +423,9 @@ theorem neutral_upperRefusal (t : Nat) : Neutral (.upperRefusal t) :=
 
 theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {h : List LayerEv} {t : Nat}
-    (why : Ur) (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (hk : Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading l h) :
-    Kept (tcpHostForm rb key (tcpCookieTags cookieKey)) tcpReading (l ++ [.upperRefusal t]) (h ++ [.above (.refusal why)]) := by
+    (why : Ur) (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hk : Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h) :
+    Kept (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [.upperRefusal t]) (h ++ [.above (.refusal why)]) := by
   obtain ⟨hal, hbe, hab, hu, hd⟩ := hk
   refine ⟨allowed_neutral rb key (neutral_upperRefusal t) rfl hlt hal, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, hbe, tookBelow_append]
@@ -432,21 +434,21 @@ theorem kept_upperRefusal (rb : Usize) (key : Std.Array U8 32#usize)
     simp [tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, tcpReading]
   · have hups : ups (h ++ [.above (.refusal why)]) = ups h := by
       simp [ups, List.filterMap_append, Ev.asUp]
-    have hmade : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp (l ++ [.upperRefusal t]) =
-        (tcpHostForm rb key (tcpCookieTags cookieKey)).madeUp l := by
+    have hmade : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp (l ++ [.upperRefusal t]) =
+        (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeUp l := by
       unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
       simp [tcpHostForm, HostCalls.form, CallsEv.up]
     rw [hups, hmade]; exact hu
   · have hdowns : downs (h ++ [.above (.refusal why)]) = downs h := by
       simp [downs, List.filterMap_append, Ev.asDown]
-    have hmade : (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown (l ++ [.upperRefusal t]) =
-        (tcpHostForm rb key (tcpCookieTags cookieKey)).madeDown l := by
+    have hmade : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown (l ++ [.upperRefusal t]) =
+        (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
       unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
       simp [tcpHostForm, HostCalls.form, CallsEv.down]
     rw [hdowns, hmade]; exact hd
 
 theorem step_refl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     Step mem s s where
   key := rfl
   owed := rfl

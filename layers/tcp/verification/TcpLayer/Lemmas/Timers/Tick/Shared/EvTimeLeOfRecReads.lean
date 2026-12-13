@@ -32,12 +32,14 @@ open TcpLayerTopRecoverable (extendLast total total_cons total_append incAt_appe
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
 namespace TcpLayerTopTimersTickShared
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-!
 # Phase 4 (`TcpLayerTopTimersTickShared`): Shared infrastructure for `tick_row_rel_step`
@@ -88,10 +90,10 @@ theorem latest_append_const {E B U W D : Type} (r : Rfc E B U W D)
 
 theorem kept_append_silent_list {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
-    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ es)) :
-    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h := by
+    (hallowed : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).Allowed (l ++ es)) :
+    Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h := by
   have hfm : ∀ {α : Type} (f : CallsEv Msg → List α) (ys : List (CallsEv Msg)),
       (∀ e ∈ ys, f e = []) → ys.flatMap f = [] := by
     intro α f ys hf

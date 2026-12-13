@@ -36,6 +36,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrame
 
 /-- Field `f` opens with `HasFourTuple row.state →`. -/
@@ -62,7 +64,7 @@ variable {Bf Rn : Type}
 
 /-- A field that opens with `HasFourTuple row.state →` holds for a row without one. -/
 theorem Fld.tupleGated_holds (f : Fld) (hg : f.tupleGated = true)
-    (hnft : ¬ HasFourTuple row.state) : f.holds lwB lwE l nm row inc := by
+    (hnft : ¬ HasFourTuple row.state) : f.holds deviceMtu lwB lwE l nm row inc := by
   cases f <;> first
     | exact absurd hg Bool.false_ne_true
     | exact fun h => absurd h hnft
@@ -71,8 +73,8 @@ theorem Fld.tupleGated_holds (f : Fld) (hg : f.tupleGated = true)
 `HasFourTuple row.state →` nor say nothing in the row's state. -/
 theorem rowMatchesInc_of_noTuple (hnft : ¬ HasFourTuple row.state)
     (h : ∀ f : Fld, f.tupleGated = false → f.offIn row.state = false →
-      f.holds lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm row inc := by
+      f.holds deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm row inc := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases hg : f.tupleGated with
   | true => exact f.tupleGated_holds hg hnft

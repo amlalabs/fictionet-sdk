@@ -40,17 +40,19 @@ open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 2: Queued & Pending `.Reset` Lifecycle (`offer_reset`, `prepare`, `emit`, `unsent`, `deferred`) -/
 
 section ResetLifecycle
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -144,7 +146,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
 theorem pop_owed_host_queue_and_clock
     {s s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (ev : CallsEv Msg) (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hs''_rows : s''.rows = s.rows)
     (hs''_clk : s''.clock = effNow s now)
     (hs''_key : s''.key = s.key)
@@ -167,7 +169,7 @@ theorem pop_owed_host_queue_and_clock
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption)
     (hs''_am : s''.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs''_dev : s''.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue

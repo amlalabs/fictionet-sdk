@@ -82,7 +82,7 @@ open TcpLayerTopDataGeneralGoHost (ackView takeSeg takeSeg_spec)
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil reactCall lossSuffix)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactionStep_nil reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs tailEs advRest procOut_of_adv)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs open_ack_step adv_open_congestion)
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceCut)
@@ -98,15 +98,17 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf)
 open TcpLayerTopDataRunsMem (boardSeqs)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataArriveQuietInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -116,11 +118,11 @@ theorem tcpTopInvPlus_clock_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
-    TcpTopInvPlus mem laws config key cookieKey sClk (l ++ [.clockTick t]) h ∧
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) h ∧
       r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
   intro r t sClk
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
@@ -128,9 +130,9 @@ theorem tcpTopInvPlus_clock_step
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
       hRel.toRel hR hRows hNb hDue
-  have relC' : TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) h := by
+  have relC' : TcpTopRel mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) h := by
     simpa only [List.append_nil, TcpLayerStepClock.stepped] using relC
-  have hRecC : RecordsInv laws sClk cs := by
+  have hRecC : RecordsInv deviceMtu laws sClk cs := by
     dsimp only [sClk]
     split <;> exact hRec
   exact ⟨⟨relC'.kept, relC'.clock_inv, relC'.host_queue,
@@ -138,7 +140,7 @@ theorem tcpTopInvPlus_clock_step
 
 section EstablishedDischarges
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -152,8 +154,8 @@ theorem est_adv_karn_covered {c c2 c' : conn.Conn Bf Rn}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hwf : RingWf (bufLaw laws) c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv (runsLaw laws) c.early c.recv.next.val
       (min c.recv.edge.val
@@ -376,11 +378,11 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -469,8 +471,8 @@ theorem est_tail_alive_fields {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val

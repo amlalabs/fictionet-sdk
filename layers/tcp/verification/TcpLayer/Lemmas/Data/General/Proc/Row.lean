@@ -43,22 +43,24 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The per-slot clauses of `TcpTopRel`'s row invariants at slot `at_`, for the
 row `row'` whose record's last incarnation is `inc'`. -/
 structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' : Tcp M Bf Rn Rw Ow) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc' : Inc Msg)
     : Prop extends RowClauses laws config key row' where
   -- RowsInv, at slot `at_`
   slot_wf : RowSlotWfWith laws config
-    (RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
+    (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row') row' inc' ∧
       row'.generation.val > 0) row'
   -- NotBeforeInv, at slot `at_`
   rto_floor : row'.timers.retransmit ≠ seq.FAR →

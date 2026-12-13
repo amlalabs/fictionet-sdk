@@ -72,6 +72,8 @@ open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 open TcpLayerTopHandshakeSynRecvUnsentRun (UnsentRun unsent_run ack_before_syn_ack_eq)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
@@ -84,7 +86,7 @@ variable {B E : Type}
 /-- How a run of `arrive_open_general_with` on a SYN-RECEIVED row whose
 SYN,ACK has not gone ended, with its reply and the decision on the row read
 with Timestamps off. -/
-inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+inductive UnsentOutcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
@@ -94,7 +96,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
   | nonProc (act : RxAction) (throttled : Bool)
       (hnone : reply = .None)
       (hact : act = .dropSilent ∨ act = .replyAck)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
         (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || false))
@@ -104,7 +106,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
           challenged.incarnation.ack_owed = false)
       (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
         c'.incarnation.recv_cold.invalid_ack_at =
-          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p
               (openRxWithThrottle (offRow c) t bts arv act false rs.queued none throttled) &&
               !TcpEffect.invalidAckWithinPace c then
             c.now
@@ -113,7 +115,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset
       (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
         (openRx (offRow c) t bts arv .reset false rs.queued none))
       (hstays : TcpLayerReturnsToListen.returnsToListen c = false)
       (hrow : arrive.Conn.reset iR iM eR eM c = ok c' ∧ ColdMaskSound c' ∧
@@ -124,7 +126,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
   user has not closed (`returns_to_listen`): back to LISTEN. -/
   | toListenPassive
       (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
         (openRx (offRow c) t bts arv .toListen false rs.queued none))
       (hpassive : c.opened = .Passive)
       (hrow : ∃ rs' : conn.ReopenState,
@@ -138,7 +140,7 @@ inductive UnsentOutcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.conver
   row as it was. -/
   | replyRst0
       (hreply : reply = .Reset 0#u32)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
         (openRx (offRow c) t bts arv .replyRst false rs.queued none))
       (hrow : c' = c)
       (hack : arv.segment.header.flags.ack = true)
@@ -165,7 +167,7 @@ theorem ack_zero_iff (w : U32) : UInt32.ofNat w.val = 0 ↔ w = 0#u32 := by
 
 theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : UnsentEnv c a p rs)
+    (env : UnsentEnv deviceMtu c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -174,7 +176,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnow : c.now.val < seq.FAR.val) :
-    UnsentOutcome iR iM eR eM rb key net c c' a p rs t bts arv sg reply := by
+    UnsentOutcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg reply := by
   classical
   obtain ⟨hB, hB2, hW⟩ := env.recv_bounds
   have hst := env.state
@@ -220,7 +222,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
       obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
-          ActionOk (tcpLocalConfigOf rb key) a p (openRx (offRow c) t bts arv act false rs.queued none) :=
+          ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx (offRow c) t bts arv act false rs.queued none) :=
         fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
           (sr_rst_at rb key a p _ _ hrs hq hact)
       cases hback : TcpLayerReturnsToListen.returnsToListen c with
@@ -333,11 +335,11 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
       refine actionOk_sr_outside rb key a p x env.phase env.time_wait hv1 hv2 rstOff outside ?_ ?_
       · intro wrong
         exact Bool.noConfusion (synOn.symm.trans wrong.2.1)
-      · change .dropSilent = oowReplyActionOf rb key a p x
+      · change .dropSilent = oowReplyActionOf deviceMtu rb key a p x
         rw [oowReplyActionOf_passive_retry rb key a p x reader]
         simp [env.syns]
     · intro rb' key'
-      rw [show invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p x = false from by
+      rw [show invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p x = false from by
         rw [invalidAckPaceEligible_passive_retry rb' key' a p x env.phase (Or.inl rfl) reader]
         simp [env.syns]]
       rfl
@@ -353,7 +355,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
     have hzw_iff := zeroWindowAllow_iff c hseg hB hB2 W ls hWv hls
     have hinw : rxInWin c arv.segment = false := by rw [← hacc_eq]; exact hna
     have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
-        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
+        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
       fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hLs := (segLen_eq hseg L hL).1
     let oowPaceable : Bool :=
@@ -378,7 +380,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
         rw [hnz] at this; cases this
       · have hwp := hpaced rb key
-        change act = oowReplyActionOf rb key a p x
+        change act = oowReplyActionOf deviceMtu rb key a p x
         simp only [oowReplyActionOf, noRetry, Bool.false_and, Bool.false_or]
         simp [x, act, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
           env.phase, env.time_wait, hwp]

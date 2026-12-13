@@ -47,11 +47,13 @@ open TcpLayerTopRowRecovery
 open TcpLayerTopRoundSpec
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRoundEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRoundPlan (FastPlanKind plan_fast_kind)
 
@@ -162,7 +164,7 @@ private theorem plan_first_fin_at {B E : Type}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -242,7 +244,7 @@ theorem kind_at_row
 on an established connection. -/
 theorem recoveryRoundOk_at_emit
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hLR : RecoveryRoundOk inc.agreed (entries inc.log) tcpEndpointConfig.rto)
     (hround : SpecRound row inc) (hgateRow : FastGate row inc)
     (hepEst : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true →
@@ -303,7 +305,7 @@ end Emit
 
 section RowEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
@@ -317,7 +319,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The prepared plan in fast recovery comes from the native planner. -/
 theorem round_plan_of_emit
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (reads : RowReads row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -395,13 +397,13 @@ theorem round_plan_of_emit
 
 /-- Preserve the recovery round bound at a row emit from the open rounds on the old row. -/
 theorem row_recovery_round_ok {nm : Nat}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (reads : RowReads row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
     (recovery : RowRecovery row inc) (rounds : SpecRound row inc)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (episodeEstablished : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true →
       established inc.agreed inc.proto = true)
     (wireText : x.seg.data.length = built.plan.text.val)

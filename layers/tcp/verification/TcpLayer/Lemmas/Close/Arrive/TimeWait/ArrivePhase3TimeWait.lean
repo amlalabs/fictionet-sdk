@@ -48,11 +48,13 @@ open TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le lt_length_of_getElem?_snoc_ne)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -65,7 +67,7 @@ theorem arrive_phase3_timeWait_live_taken
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
@@ -74,27 +76,27 @@ theorem arrive_phase3_timeWait_live_taken
       row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+    (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
-    (hchal_cs : ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
+    (hchal_cs : ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+    TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
     exact slot
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   obtain ⟨inc, hinc_last, hrmi, _⟩ := ((hRows.slot_wf i row hslot).connected h4t).matched
-  have hact : ActiveRowInc mem laws s cs l i row inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l i row inc :=
     ⟨hslot, (by rw [htw]; intro h0; cases h0), hinc_last, hrmi⟩
   rcases TcpLayerTopCloseArriveHandoff.public_time_wait_handoff_or_donor now b hrel hR hRows hNb hDue
       htarg hact htw hnot_tw hnot_ut unicast with taken | ⟨⟨frame⟩⟩
@@ -109,7 +111,7 @@ theorem arrive_phase3_timeWait_live
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
@@ -118,21 +120,21 @@ theorem arrive_phase3_timeWait_live
       row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+    (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     (challengeRead : ∃ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧
-      NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
-      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
+      NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
+      ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   exact (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toTaken.toArriveObl
@@ -144,7 +146,7 @@ theorem arrive_phase3_timeWait_live_records
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (htarg : TargetsRow mem s b i row hasFin)
     (htw : row.state = conn.State.TimeWait)
@@ -153,21 +155,21 @@ theorem arrive_phase3_timeWait_live_records
       row.user_timeout_at.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val))
     (unicast : DestinationUnicast b)
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    (offerRead : ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+    (offerRead : ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
-    (hchal_cs : ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
+    (hchal_cs : ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b :=
   (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords
 

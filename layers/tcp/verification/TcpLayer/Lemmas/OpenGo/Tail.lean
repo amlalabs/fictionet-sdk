@@ -85,6 +85,8 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopOpenGoTail
 
 /-- **The receive tail of an ESTABLISHED / FIN-WAIT-1 / FIN-WAIT-2 row past the
@@ -131,12 +133,12 @@ and its processing (`ActionOk` for `.process`) is the zero-window allowance for
 theorem goVerdict_of (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) {bts : Bytes} {arv : Arrival}
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) {bts : Bytes} {arv : Arrival}
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf rb key) a p (openRx c c.now.val bts arv .process ceHon q samp)) :
+      ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c c.now.val bts arv .process ceHon q samp)) :
     GoVerdict c arv.segment := by
   cases hv : rxVerd c arv.segment with
   | accept => exact Or.inl hv
@@ -159,7 +161,7 @@ FIN-WAIT-1 left for FIN-WAIT-2 / CLOSING for TIME-WAIT on the ACK of our FIN
 theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     ColdMaskSound c2 ∧ c2.recv = c.recv ∧ c2.recv_cold = c.recv_cold ∧
       c2.agreed = c.agreed ∧ c2.last_send = c.last_send ∧
@@ -215,7 +217,7 @@ theorem ack_go_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
 theorem ack_go_settings_next (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     c2.settings = c.settings ∧ (c2.send.una = c.send.una → c2.send.next = c.send.next) := by
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
@@ -258,7 +260,7 @@ theorem close_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hrfin : c.recv.fin = true) (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
@@ -345,7 +347,7 @@ it with `arrive_fin` taking it, a bare FIN taken at RCV.NXT or offered to
 `hold_fin` beyond it). -/
 theorem openTailOut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -397,7 +399,7 @@ theorem open_tail_facts (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (h2st : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2)
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
@@ -536,7 +538,7 @@ theorem open_tail_ecn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful e
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (out : OpenTailOut iR iM eR eM c c2 c' sg bytes ce s) :
     c'.ecn = { c2.ecn with ece_owed := c'.ecn.ece_owed } := by

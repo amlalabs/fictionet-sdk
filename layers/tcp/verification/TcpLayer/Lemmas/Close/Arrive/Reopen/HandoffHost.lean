@@ -12,9 +12,11 @@ open TcpLayerTopRecoverable TcpLayerTopInv TcpLayerTopCloseArriveReopen
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveHandoff
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The wire close queues a normal report and the original SYN starts the
 listener's incarnation. -/
@@ -143,7 +145,7 @@ normal close report. The accepted listener is ready without a deferred mark. -/
 theorem handoff_host_queue
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey deviceMtu host cs l)
     (before : HostQueueInv mem laws host l)
     (donorSlot : SlotSome mem host donor previous)
     (listenerSlot : SlotSome mem host listener next)

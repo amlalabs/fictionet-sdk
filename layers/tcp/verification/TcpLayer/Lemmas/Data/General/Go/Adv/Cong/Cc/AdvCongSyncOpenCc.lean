@@ -45,6 +45,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvCongCc
@@ -263,7 +265,7 @@ theorem adv_cong_sync_quiet
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -289,7 +291,7 @@ theorem adv_cong_sync_quiet
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hflight : c.send.max.val - c.send.una.val < 2147483648)
     (hnotw : c.state ≠ .TimeWait) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by
@@ -486,7 +488,7 @@ theorem adv_cong_sync_open_prev
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -505,7 +507,7 @@ theorem adv_cong_sync_open_prev
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hflight : c.send.max.val - c.send.una.val < 2147483648)
     (hnotw : c.state ≠ .TimeWait) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by
@@ -710,7 +712,7 @@ theorem adv_cong_sync_open_cc
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -728,7 +730,7 @@ theorem adv_cong_sync_open_cc
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hflight : c.send.max.val - c.send.una.val < 2147483648)
     (hnotw : c.state ≠ .TimeWait) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by

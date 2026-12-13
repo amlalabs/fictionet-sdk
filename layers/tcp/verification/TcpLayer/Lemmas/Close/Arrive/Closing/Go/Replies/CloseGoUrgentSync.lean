@@ -58,6 +58,8 @@ open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoReplies
 
 section Urgent
@@ -87,10 +89,10 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -114,7 +116,7 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
       (at'.val < c.send.una.val → c.send_buffer.len.val = 0))
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val) :
-    Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.urgent_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -149,7 +151,7 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     hseg hrst hsyn hack hverd hgo hrun
   -- SND.UNA and the SYN latch of the log with the receive appended
   have hes0 : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => by cases h
-  have hsnd1 : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
+  have hsnd1 : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc [Entry.received x m]) := by
     by_cases hiu : c.send.iss.val < c.send.una.val
     · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := []) lwB lwE env hm hst
         hrfin (Or.inl hiu) hshift hseg hrst hsyn hack hverd hxa hact hgo hrun hes0

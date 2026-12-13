@@ -60,13 +60,15 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -79,7 +81,7 @@ theorem lastAck_close_step
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -87,15 +89,15 @@ theorem lastAck_close_step
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState} {now1 : U64}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ now1.val)
-    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -129,7 +131,7 @@ theorem lastAck_close_step
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -139,18 +141,18 @@ theorem lastAck_close_step
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hclose : LastAckCloseRel laws config i row c' now1) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ es, TcpTopRel mem laws config key cookieKey
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
-      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey { s with clock := now1, rows := rows_final, reports_owed := true }
+        RowsInv mem laws config key cookieKey deviceMtu { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
-        NotBeforeInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+        NotBeforeInv deviceMtu mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
-        DueInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
+        DueInv deviceMtu mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
   intro _
@@ -244,7 +246,7 @@ theorem lastAck_close_step
   let L2 : List (HostEv Msg) :=
     (toHostLog l ++ [HostEv.conn nmId x1]) ++ rsE.map (fun e => HostEv.conn nmId (reactTag e))
   have traceBefore : ∀ net0, network inc.pair = some net0 →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ .received x m :: rsE) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nmId inc) (hostHandedOff (toHostLog l) cs nmId inc) (inc.own.any Ev.isRebuilt) := by
     intro net0 hnet0
@@ -252,7 +254,7 @@ theorem lastAck_close_step
     obtain rfl := Option.some.inj hnet0
     have trace := htrk rsE.length (le_refl _)
     rwa [List.take_of_length_le (le_refl _)] at trace
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 cs2 (tcpCookieTags cookieKey) := by
+  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig L2 cs2 (tcpCookieTags cookieKey) := by
     have restEq : toHostLog (rsE.map (fun e => CallsEv.host (HostEv.conn nmId (reactTag e)))) =
         rsE.map (fun e => HostEv.conn nmId (reactTag e)) := by
       have same := toHostLog_map_host nmId (rsE.map reactTag)
@@ -307,7 +309,7 @@ theorem lastAck_close_step
   obtain ⟨net0, hn0, hownR, traceR⟩ := (hR2.1 nmId hnm2).incOk incR (by rw [hcs2_nm]; simp)
   have hn0eq : net0 = net' := Option.some.inj (hn0.symm.trans hnet_pair)
   subst net0
-  have htrR : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
+  have htrR : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ .received x m :: rsE) inc.start.isReopened
       (hostStaleOffer L2 cs2 nmId incR) (hostHandedOff L2 cs2 nmId incR) (incR.own.any Ev.isRebuilt) := by
     rw [hincR_ent] at traceR
@@ -325,7 +327,7 @@ theorem lastAck_close_step
     (by rw [hprojR]; exact hla1) (by rw [hprojR]; exact hfa1) (by rw [hprojR]; exact htw1)
   have hendF : ended incF.proto = true := by
     rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  have hokF : incF.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hokF : incF.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer L2 cs2 nmId incR) (hostHandedOff L2 cs2 nmId incR) := by
     refine ⟨net', hnet_pair, ?_, by rw [hincF_ent]; exact_flag htrF⟩
     intro ev hev
@@ -345,7 +347,7 @@ theorem lastAck_close_step
     by_cases named : n = nmId
     · subst n; simp [TcpLayerTopTimersTickReads.csAppend, cs', cs3, TcpLayerTopRecoverable.csSnoc, extendEq]; rfl
     · simp [TcpLayerTopTimersTickReads.csAppend, cs', cs3, TcpLayerTopRecoverable.csSnoc, named]
-  have hR4 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR4 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       ((L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr]) cs' (tcpCookieTags cookieKey) := by
     rw [← csEq, List.append_assoc]
     exact TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hR2 hnm2 hcs2_nm
@@ -369,7 +371,7 @@ theorem lastAck_close_step
   have hL4 : (L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr] =
       toHostLog l ++ xs.map (HostEv.conn nmId) := by
     simp [L2, xs, qs, xc, List.map_append, List.map_map, Function.comp_def, List.append_assoc]
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) := by
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) := by
     rw [hhost_eq, ← hL4]; exact hR4
   have hcs'_nm : cs' nmId = pre ++ [incF] := by simp [cs', TcpLayerTopRecoverable.csSnoc, incF]
   have hcs'_ne : ∀ n, n ≠ nmId → cs' n = cs n := fun n hn => by
@@ -397,8 +399,8 @@ theorem lastAck_close_step
   have hne_nm_other : ∀ j (r : conn.Conn Bf Rn), j ≠ i → slotRecordId j r ≠ nmId := by
     intro j r hji heq; unfold slotRecordId nmId at heq
     exact hji (congrArg fictionet_interface_streams.tcp.TcpName.row (tcpNameId_inj heq))
-  have hact_back : ∀ j r' c0, ActiveRowInc mem laws s' cs' l' j r' c0 →
-      j ≠ i ∧ slotRecordId j r' ≠ nmId ∧ ActiveRowInc mem laws s cs l j r' c0 := by
+  have hact_back : ∀ j r' c0, ActiveRowInc deviceMtu mem laws s' cs' l' j r' c0 →
+      j ≠ i ∧ slotRecordId j r' ≠ nmId ∧ ActiveRowInc deviceMtu mem laws s cs l j r' c0 := by
     intro j r' c0 ⟨hsl', hne_cl', hlast', hrmi'⟩
     rcases hslot_back j r' hsl' with ⟨rfl, rfl⟩ | ⟨hji, hsl0⟩
     · exact absurd hclose.state hne_cl'
@@ -427,10 +429,10 @@ theorem lastAck_close_step
         · rw [List.mem_singleton] at h1; subst h1; rfl
     · rw [List.mem_singleton] at h0; subst h0; rfl
   have hl_le : ∀ a ∈ l, ∀ ta, a.time = some ta → ta ≤ x.t := fun a ha ta hta => by
-    have h0 := time_le_latest (cookieKey := cookieKey) config.receive_bytes key l a ha ta hta
+    have h0 := time_le_latest (cookieKey := cookieKey) (deviceMtu := deviceMtu) config.receive_bytes key l a ha ta hta
     rw [← hClk.clock_eq] at h0; omega
   have hnd' : NonDecreasing l' := nonDecreasing_append_at hClk.non_decreasing hl_le hes_t
-  have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' = now1.val := by
+  have hlat_l' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l' = now1.val := by
     rw [TcpLayerTopCloseLog.latest_append,
       latest_all_at config.receive_bytes key es (by simp [es]) hes_t, ← hClk.clock_eq]
     omega
@@ -446,7 +448,7 @@ theorem lastAck_close_step
     rcases he with h0 | rfl
     · rw [← hxt]; exact hhost_le3 e h0 ta hta
     · simp [xr, er, HostEv.time, Ev.time, Entry.time] at hta; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' l' := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -640,7 +642,7 @@ theorem lastAck_close_step
     · rw [hcs'_ne n selected]
   have complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog (l ++ es)) :=
     (toHostLog_append l es).symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe hRows.handOffs_complete ordinary
-  have recipient : ∀ j rr c, ActiveRowInc mem laws s' cs' l' j rr c →
+  have recipient : ∀ j rr c, ActiveRowInc deviceMtu mem laws s' cs' l' j rr c →
       rr.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j rr) c = true := by
     intro j rr c active reopen
     obtain ⟨different, neName, old⟩ := hact_back j rr c active
@@ -653,14 +655,14 @@ theorem lastAck_close_step
         (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take i)) (currentFrame i n)))
       c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
     exact hRows.handoff_recipient j rr c old reopen
-  have floor : HandoffIsnFloor mem laws s' cs' l' := by
+  have floor : HandoffIsnFloor deviceMtu mem laws s' cs' l' := by
     apply TcpLayerTopRecoverable.handoffIsnFloor_append hRows.handoff_isn_floor
       hRows.handOffs_complete (toHostLog_append l es) ordinary currentFrame
     intro j rr c active k _ chosen
     obtain ⟨different, neName, old⟩ := hact_back j rr c active
     rw [hcs'_ne _ neName] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' l' :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' l' :=
     (hRows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hg => by
         have hg0 := hnames_sub _ hg
         exact hg0)
@@ -706,8 +708,8 @@ theorem lastAck_close_step
             hcs'_ne hhost_eq (hne_nm_other j r' hji) (hRows.slot_wf j r' hsl0)
       closed_inc_ended := fun nm hnm c0 hc0 hna' => by
         have hack_of_end : ended c0.proto = true →
-            (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
-                ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
+            (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
+                ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l') →
               AckDeadlinesOkCalls l' nm c0.agreed c0.proto ∧
               FinishedAckOkCalls l' nm c0.agreed c0.proto := fun hend hrec' =>
           closed_inc_ack_of_recoverable hR' (hreop' nm hnm)
@@ -719,7 +721,7 @@ theorem lastAck_close_step
         · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0
           rcases hc0 with hpre | rfl
           · have hc0_old : c0 ∈ cs nmId := by rw [hcs_eq]; exact List.mem_append_left _ hpre
-            have hna0 : ¬ ActiveRowOwns mem laws s l nmId c0 := by
+            have hna0 : ¬ ActiveRowOwns deviceMtu mem laws s l nmId c0 := by
               rintro ⟨_, _, _, _, _, hrmi0⟩
               have hlink := (hR.1 nmId hrmi.in_names).2.1; rw [hcs_eq] at hlink
               have hend0 := ended_pre_of_linked none pre inc hlink c0 hpre
@@ -733,7 +735,7 @@ theorem lastAck_close_step
               fun _ => hendF, fun _ _ _ _ _ => Or.inr (Or.inr hendF),
               fun _ _ _ _ _ _ _ => Or.inr hendF⟩, hack_of_end hendF⟩
         · have hc0_old : c0 ∈ cs nm := by rw [hcs'_ne nm hnn] at hc0; exact hc0
-          have hna0 : ¬ ActiveRowOwns mem laws s l nm c0 := by
+          have hna0 : ¬ ActiveRowOwns deviceMtu mem laws s l nm c0 := by
             rintro ⟨j, r, hsl0, hst0, hid0, hrmi0⟩
             have hji : j ≠ i := by
               intro heq; subst heq; obtain ⟨_, _, _, hr0⟩ := hsl0
@@ -753,7 +755,7 @@ theorem lastAck_close_step
       reopen_saved_sync := fun j r' c0 hact' hftw' => by
         exact hRows.reopen_saved_sync j r' c0 (hact_back j r' c0 hact').2.2 hftw'  })
   -- `NotBeforeInv`
-  have hNb' : NotBeforeInv mem laws s' cs' l' :=
+  have hNb' : NotBeforeInv deviceMtu mem laws s' cs' l' :=
     { rto_floor := fun j r' c0 hact' hne => hNb.rto_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
       persist_floor := fun j r' c0 hact' hne => hNb.persist_floor j r' c0 (hact_back j r' c0 hact').2.2 hne
       persist_at_una := fun j r' c0 hact' =>
@@ -785,7 +787,7 @@ theorem lastAck_close_step
         · rw [hclose.timers]; simp [conn.Timers.NONE_eq]
         · exact hNb.timers_wake_eq j r' hsl0 }
   -- `DueInv`
-  have hDue' : DueInv mem laws s' cs' l' :=
+  have hDue' : DueInv deviceMtu mem laws s' cs' l' :=
     { owed_conn_replies := fun j r' c0 hact' hne =>
         owedHeld_mono (hDue.owed_conn_replies j r' c0 (hact_back j r' c0 hact').2.2 hne) hclk_le
       active_open_syn_due := fun j r' c0 hact' hss hnxt =>
@@ -831,8 +833,8 @@ theorem lastAck_close_step
       · exact Or.inl h1
       · exact Or.inr (Or.inl h1)
     · rw [List.mem_singleton] at h0; subst h0; exact Or.inr (Or.inr ⟨_, _, rfl⟩)
-  have hq := quiet_flatMap (cookieKey := cookieKey) config.receive_bytes key nmId qs hquiet
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
+  have hq := quiet_flatMap (cookieKey := cookieKey) (deviceMtu := deviceMtu) config.receive_bytes key nmId qs hquiet
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro event member t err equal
     rcases List.mem_append.mp member with host | report
@@ -840,7 +842,7 @@ theorem lastAck_close_step
       cases equal
     · obtain rfl := List.mem_singleton.mp report
       cases equal
-  have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
+  have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     have hes_split : es = [CallsEv.host (HostEv.conn nmId x1)] ++
         ((qs.map reactTag).map fun y => CallsEv.host (HostEv.conn nmId y)) ++
@@ -864,22 +866,22 @@ theorem lastAck_close_step
       simp [tookAbove, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1,
         TcpProtoSpec.Ev.above]
     · have hups : ups (h ++ [.below b]) = ups h := by simp [ups, Calls.Ev.asUp]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp l' =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp l := by
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l' =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeUp l := by
         unfold Machines.Rfc.madeUp
         rw [List.flatMap_append, hes_split, List.flatMap_append, List.flatMap_append, hq.2.2.1]
         simp [tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1,
           TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen]
       rw [hups, hmade]; exact hu
     · have hdowns : downs (h ++ [.below b]) = downs h := by simp [downs, Calls.Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown l' =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown l := by
+      have hmade : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l' =
+          (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).madeDown l := by
         unfold Machines.Rfc.madeDown
         rw [List.flatMap_append, hes_split, List.flatMap_append, List.flatMap_append, hq.2.2.2]
         simp [tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, x1, e1,
           TcpProtoSpec.Ev.down]
       rw [hdowns, hmade]; exact hd
-  have hrel' : TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) :=
+  have hrel' : TcpTopRel mem laws config key cookieKey deviceMtu s' l' (h ++ [.below b]) :=
     { kept := hkept'
       clock_inv := hClk'
       host_queue := hQ'
@@ -933,9 +935,9 @@ theorem lastAck_close_step
         · obtain rfl := List.mem_singleton.mp report
           intro equal; cases equal }
   -- `OnTime`
-  have honTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have honTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← hnow1_clk]
     intro hrec
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
@@ -960,13 +962,13 @@ theorem lastAck_close_step
         · have hc0_old : c0 ∈ cs nmId := by rw [hcs_eq]; exact List.mem_append_left _ hpre
           have hend0 : ended c0.proto = true :=
             (hRows'.closed_inc_ended _ hn c0 (by rw [hcs'_nm]; exact List.mem_append_left _ hpre) hna').1
-          have hna0 : ¬ ActiveRowOwns mem laws s l nmId c0 := by
+          have hna0 : ¬ ActiveRowOwns deviceMtu mem laws s l nmId c0 := by
             rintro ⟨_, _, _, _, _, hr0⟩; rw [hr0.not_ended] at hend0; cases hend0
           exact TcpLayerTopRecoverable.finishedAckOkCalls_append_right (hfin_l _ hrmi.in_names c0 hc0_old hna0)
         · rw [hincF_proto]; exact haf.2
       · have hc0_old : c0 ∈ cs n := by rw [hcs'_ne n hnn] at hc0; exact hc0
         have hend0 : ended c0.proto = true := (hRows'.closed_inc_ended n hn c0 hc0 hna').1
-        have hna0 : ¬ ActiveRowOwns mem laws s l n c0 := by
+        have hna0 : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
           rintro ⟨_, _, _, _, _, hr0⟩; rw [hr0.not_ended] at hend0; cases hend0
         exact TcpLayerTopRecoverable.finishedAckOkCalls_append_right (hfin_l n (hnames_sub n hn) c0 hc0_old hna0)
     · intro j r' c0 hact' idx rx hri hna

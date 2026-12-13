@@ -15,9 +15,11 @@ open TcpLayerTopAssembly TcpLayerTopCloseArriveUntaken
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -28,12 +30,12 @@ theorem time_wait_public_take_general
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key cookieKey start l h ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
       SameRows mem start.rows s.rows ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
@@ -58,7 +60,7 @@ theorem time_wait_public_take_general
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
       (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key cookieKey start l h :=
+  have started : TcpTopRel mem laws config key cookieKey deviceMtu start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port

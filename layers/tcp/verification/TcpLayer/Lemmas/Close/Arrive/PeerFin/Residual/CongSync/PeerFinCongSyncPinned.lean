@@ -110,22 +110,24 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PerSlice
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 section AdvCongAny
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGoAdvCong (headEs headEs_quiet3)
 
@@ -159,11 +161,11 @@ theorem peerFin_est_bare_adv_cong_sync_any
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {t : Nat} {optRtt : Option Nat} {reduced : Bool} {ceHon : Bool}
     {samp : Option UInt32} {q : List UInt32} {optUrg : Option Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
@@ -597,11 +599,11 @@ theorem peerFin_adv_cong_sync_pinned
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {optRtt : Option Nat} {ceHon : Bool} {samp : Option UInt32}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -652,11 +654,11 @@ theorem peerFin_cong_sync_pinned
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {tv : U32} {ceHon : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hrec : RowRecords (runsLaw laws) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hopen : IsOpenDataState c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hseg : SegRel sg arv.segment)
     (hsyn : arv.segment.header.flags.syn = false)

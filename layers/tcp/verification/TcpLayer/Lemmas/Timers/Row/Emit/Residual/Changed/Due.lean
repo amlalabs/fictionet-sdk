@@ -46,11 +46,11 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
   appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue NoNewAck)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopFrameHostDue (ChangedNotBefore deviceMtu ChangedDue deviceMtu NoNewAck)
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -68,15 +68,17 @@ open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_o
   rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PostSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -96,8 +98,8 @@ theorem changedDue_after_emit
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
-    (hDue : DueInv mem laws s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
+    (hDue : DueInv deviceMtu mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hclk : s''.clock = s'.clock)
     (holdClock : EcnHoldClock row s'.clock)
@@ -113,8 +115,8 @@ theorem changedDue_after_emit
     (hcur : SentCursor row s'.built.plan row' end1)
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hno_rst : tx.seg.header.flags.rst = false)
@@ -136,13 +138,13 @@ theorem changedDue_after_emit
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
-    ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 := by
+    ChangedDue deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 := by
   intro nm evs sfx inc2 cs'
   have hft : HasFourTuple row.state := ready.live
   have hft' : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr hft
   have hnc : row.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have ⟨hnc', hnl'⟩ := hcore.ne_closed_listen hft
-  have hact0 : ActiveRowInc mem laws s' cs l at_ row inc :=
+  have hact0 : ActiveRowInc deviceMtu mem laws s' cs l at_ row inc :=
     ⟨hslot, hnc, by rw [hcs_nm]; simp, hrm0⟩
   have hproto' : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
   have hag' : inc2.agreed = inc.agreed := TcpLayerTopFrame.appendOwn_agreed _ _

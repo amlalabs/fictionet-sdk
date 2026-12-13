@@ -141,17 +141,19 @@ open TcpLayerTopRecoverable (extendLast)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 open TcpLayerTopCloseArriveDuePlus
 
 namespace TcpLayerTopRowsInvPlusArriveClosing
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section ClosingDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -183,7 +185,7 @@ theorem closing_due_kept_plus
     {events : List (CallsEv Msg)} {cs1 : Nat → List (Inc Msg)}
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : DestinationUnicast b)
-    (relS : TcpTopRel mem laws config key cookieKey { s with rows := rows } l h)
+    (relS : TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows } l h)
     (observed : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -207,21 +209,21 @@ theorem closing_due_kept_plus
     (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after1 i)
     (curSlot : SlotSome mem after1 i cT0)
     (curState : cT0.state = row.state)
-    (rel1 : TcpTopRel mem laws config key cookieKey after1 (l ++ events) h)
-    (reads1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (rel1 : TcpTopRel mem laws config key cookieKey deviceMtu after1 (l ++ events) h)
+    (reads1 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs1 (tcpCookieTags cookieKey))
-    (rowsPlus1 : RowsInvPlus mem laws config key cookieKey after1 cs1 (l ++ events))
-    (nb1 : NotBeforeInv mem laws after1 cs1 (l ++ events))
-    (due1 : DueInv mem laws after1 cs1 (l ++ events))
-    (at1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+    (rowsPlus1 : RowsInvPlus mem laws config key cookieKey deviceMtu after1 cs1 (l ++ events))
+    (nb1 : NotBeforeInv deviceMtu mem laws after1 cs1 (l ++ events))
+    (due1 : DueInv deviceMtu mem laws after1 cs1 (l ++ events))
+    (at1 : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
-    (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+    (on1 : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
-    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now b ∧
-      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
-        ArriveOblPlus mem laws config key cookieKey s l h now b) := by
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu)) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
+      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
+        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
   have rows1 := rowsPlus1.1
   obtain ⟨proto, dg, src, dst, decoded, hb_eq, haddr, hnet, hbytes, hdec, hsy, hign,
     hfind, hslot, hce⟩ := observed
@@ -237,8 +239,8 @@ theorem closing_due_kept_plus
       decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem start _ net _ _ rfl (fun _ => rfl) _ hfind
   have hclk1 : after1.clock = now1 := frame.clock.trans (by rw [hstepped])
-  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-    show (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+    show (effNow start now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
     rw [effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
@@ -363,18 +365,18 @@ theorem closing_due_kept_plus
       simp [hng]
   -- Extract segment, record, and `RowRecords` facts on `(after1, cs1, L1, cT0)`
   let L1 : List (CallsEv Msg) := l ++ events
-  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 = now1.val := by
-    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L1 :=
+  have hL1 : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L1 now1 = now1.val := by
+    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest L1 :=
       rel1.clock_inv.clock_eq
     unfold Machines.Rfc.clock
     rw [← hclock, hclk1]
     exact TcpLayerStepClock.max_callTime_self _
-  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
+  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
   obtain ⟨init, hcs_eq⟩ := List.getLast?_eq_some_iff.mp hlast
-  have hrec1 : RowRecords (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
+  have hrec1 : RowRecords deviceMtu (runsLaw laws) cT0 inc := (rowsPlus1.2 i cT0 curSlot).last inc hlast
   have hcnt_bound := TcpLayerTopChallengeWire.challengeCount_of_rowReads
     config.receive_bytes key hrec1.2.1 h4t1
   have hst6 : cT0.state = .Established ∨ cT0.state = .FinWait1 ∨ cT0.state = .FinWait2 ∨
@@ -480,9 +482,9 @@ theorem closing_due_kept_plus
       ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       Rel afterF (L1 ++ es') (h ++ [.below b]) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now1.val es' →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
-      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey Rel s l h now b := by
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now1.val es' →
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
+      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
     intro Rel xfer afterF es' htake hrelF hatF honF
     obtain ⟨sf, arrived, obs⟩ := publicRun _ _ htake
     refine ⟨.Done, sf, arrived, trivial,
@@ -538,7 +540,7 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv .reset false rs.queued false
-      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun ht => absurd ht Bool.false_ne_true) (fun ht => absurd ht Bool.false_ne_true)
     rw [hnow1] at hchallenge
@@ -569,8 +571,8 @@ theorem closing_due_kept_plus
     obtain ⟨⟨hR1, hAt, hOT⟩, stepR⟩ := H
     rw [hL1] at hR1 hAt hOT stepR
     have recR := TcpLayerTopRowsInvPlusClose.arrive_reset_recordsStep (s' := afterR) hcount hotherF curSlot hrowF rfl stepR
-    exact ⟨finish (TcpTopRel mem laws config key cookieKey) TcpLayerFlow.tcpTopRel_of_flowsObs afterR _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterR _ htake
+    exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterR _ htake hR1 hAt hOT,
+      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterR _ htake
         (TcpTopInvPlus.of_step hR1 recR rowsPlus1.2) hAt hOT⟩
   | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -591,7 +593,7 @@ theorem closing_due_kept_plus
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       cT0 (tcpOcts bytes.val) arv act false rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hmatch.settings_reads.2.1 hmatch.settings_reads.2.2.1 hcnt_bound
       (fun _ hp => by
         change TcpProtoSpec.invalidAckPaced _ _ inc.proto _ = true
@@ -659,8 +661,8 @@ theorem closing_due_kept_plus
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
         (congrArg UScalar.val hnow1).symm hinv_at)
     rw [hL1] at hAt hOT
-    exact ⟨finish (TcpTopRel mem laws config key cookieKey) TcpLayerFlow.tcpTopRel_of_flowsObs afterN _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterN _ htake
+    exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterN _ htake hR1 hAt hOT,
+      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterN _ htake
         (TcpTopInvPlus.of_step hR1 recN rowsPlus1.2) hAt hOT⟩
   | ackStage hverd hflags hact hstep _ =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, hnotgo, _⟩ := hstep
@@ -685,7 +687,7 @@ theorem closing_due_kept_plus
           | false =>
             have := rel1.host_queue.reports_owed_sound hro i cT0 curSlot
             rw [hp] at this; cases this
-      have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
+      have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock L1 now1 := by
         rw [hL1]; exact congrArg UScalar.val hclk1
       have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
@@ -695,7 +697,7 @@ theorem closing_due_kept_plus
       have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
         rw [eread']; simp
-      let go : (CloseGoStep cookieKey) := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
+      let go : (CloseGoStep cookieKey deviceMtu) := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
         go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hce_back hnet_pair
@@ -735,10 +737,10 @@ theorem closing_due_kept_plus
       let esP : List (CallsEv Msg) := procEv (slotRecordId i cT0) inc.pair
         (TcpLayerTopDataGeneralRx.openRx cT0 cT0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
         rest
-      have relA : TcpTopRel mem laws config key cookieKey afterP (L1 ++ esP) (h ++ [.below b]) :=
+      have relA : TcpTopRel mem laws config key cookieKey deviceMtu afterP (L1 ++ esP) (h ++ [.below b]) :=
         tcpTopRel_of_obsEq hobs' relS'
       rw [hL1] at atS' onS'
-      refine ⟨finish (TcpTopRel mem laws config key cookieKey) TcpLayerFlow.tcpTopRel_of_flowsObs afterP esP htake relA atS' onS', fun goRecords => ?_⟩
+      refine ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterP esP htake relA atS' onS', fun goRecords => ?_⟩
       obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         (handoffIssued := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
@@ -754,7 +756,7 @@ theorem closing_due_kept_plus
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
         (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1 env hgo hrun hsr hflags
           hverd (by rw [hnow1]; exact hact) (by omega) hout)
-      exact finish (TcpTopInvPlus mem laws config key cookieKey) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterP esP htake
+      exact finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'
     · -- `step ≠ .Go`: only reachable when `cT0.state = .LastAck` and our FIN is ACKed -> `CLOSED`.
@@ -818,9 +820,9 @@ theorem closing_due_kept_plus
           have htarget1 : TargetsRow mem after1 b i cT0 hasFin :=
             ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec,
               hsy, hign, hfind1, curSlot, hfin_target⟩
-          have hact1 : ActiveRowInc mem laws after1 cs1 L1 i cT0 inc :=
+          have hact1 : ActiveRowInc deviceMtu mem laws after1 cs1 L1 i cT0 inc :=
             ⟨curSlot, (close_state_ne (.inr hla)).1, hlast, hmatch⟩
-          have hsel1 : SelectedCloseArrival mem laws config key cookieKey after1 L1 b i cT0 hasFin :=
+          have hsel1 : SelectedCloseArrival mem laws config key cookieKey deviceMtu after1 L1 b i cT0 hasFin :=
             ⟨htarget1, ⟨cs1, inc, reads1, rows1, nb1, due1, hact1⟩⟩
           have harr_clk1 : arrivalClock after1 now1 = now1 :=
             (TcpLayerStepClock.effNow_of_le after1 now1 (by
@@ -882,7 +884,7 @@ theorem closing_due_kept_plus
             (rows1.all_syns_ws (slotRecordId i cT0) hmatch.in_names inc hinc_mem)
           have hreset1 : cT0.reset = conn.Reset.None :=
             rows1.live_no_reset i cT0 curSlot (close_state_ne (.inr hla)).1
-          have hwf_cT0 : TcpLayerTopCloseFrame.SlotWf laws config cs1 L1 i cT0 := rows1.slot_wf i cT0 curSlot
+          have hwf_cT0 : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs1 L1 i cT0 := rows1.slot_wf i cT0 curSlot
           have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config i cT0 final now1 := by
             have hunsent1 := TcpLayerArrive.syn_ack_unsent_false
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -918,8 +920,8 @@ theorem closing_due_kept_plus
           rw [hL1] at hat htime
           have recL := TcpLayerTopRowsInvPlusClose.lastAck_close_recordsStep (s' := afterS) hcount hotherF curSlot hrowF
             hclose tupleL
-          exact ⟨finish (TcpTopRel mem laws config key cookieKey) TcpLayerFlow.tcpTopRel_of_flowsObs afterT es htake (by rw [heq]; exact hrel') hat htime,
-            fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterT es htake
+          exact ⟨finish (TcpTopRel mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopRel_of_flowsObs afterT es htake (by rw [heq]; exact hrel') hat htime,
+            fun _ => finish (TcpTopInvPlus mem laws config key cookieKey deviceMtu) TcpLayerFlow.tcpTopInvPlus_of_flowsObs afterT es htake
               (by rw [heq]; exact TcpTopInvPlus.of_step hrel' recL rowsPlus1.2) hat htime⟩
       · exact absurd (afterFin.1 (Bool.eq_false_iff.mpr finished)).1 hstepGo
 

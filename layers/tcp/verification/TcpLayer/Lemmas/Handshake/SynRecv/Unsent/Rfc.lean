@@ -52,6 +52,10 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvUnsentRfc
 
 /-- The fifth check against SND.UNA = SND.NXT = 0 and MAX.SND.WND = 0, in
@@ -93,12 +97,12 @@ theorem syncedActionOk_unsent_ack (rb : Aeneas.Std.Usize) (key : Aeneas.Std.Arra
     (hph : phase a p = .synReceived) (hsyns : ourSyns p = [])
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = false)
     (hack : x.seg.header.flags.ack = true) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x act ↔
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x act ↔
       act = if x.seg.header.ack = 0 then .replyRst else .replyAck := by
   have hst := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil a p hsyns
-  have e : ackAction (tcpLocalConfigOf rb key).rfc5961Ack (phase a p == .synReceived)
+  have e : ackAction (tcpLocalConfigOf rb deviceMtu key).rfc5961Ack (phase a p == .synReceived)
       (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) x.seg.header.ack =
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) x.seg.header.ack =
       if x.seg.header.ack = 0 then .replyRst else .replyAck := by
     unfold ackReach
     rw [hst, hph]
@@ -215,9 +219,9 @@ theorem recvOk_unsent (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p
+    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
       (openRxWithThrottle (offRow c) t bts arv act ceHon rs.queued none throttled)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRxWithThrottle (offRow c) t bts arv act ceHon rs.queued none throttled) := by
   have hts0 : tsOkNow a p = rxTsOn (offRow c) := by rw [tsOkNow_unsent a p hsyns]; rfl
   refine TcpLayerTopHandshakeSynRecvClassifyRfc.recvOk_sr net rb key a p (offRow c) t bts arv act

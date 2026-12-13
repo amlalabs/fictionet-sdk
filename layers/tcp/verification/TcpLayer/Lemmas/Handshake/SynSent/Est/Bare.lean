@@ -63,6 +63,8 @@ open TcpLayerTopHandshakeSynSentEstFacts (SynAckRowFacts)
 open TcpLayerTopHandshakeSynSentEstFields
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstBare
@@ -91,7 +93,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss edge : U64}
     {cgN : congestion.Congestion} {rttN : fictionet_core.rtt.Tcp} {kact : Bool}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
@@ -126,9 +128,9 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     (hnoOwed : owedReplies inc.agreed inc.proto = [])
     (hkf : keptPeerFin row = none)
     -- the 10 fields of `synAckTen`, named
-    (hten : ∀ f ∈ synAckTen, f.holds lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg))
+    (hten : ∀ f ∈ synAckTen, f.holds deviceMtu lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg))
     (hres0 : c.incarnation.resend = conn.Resend.No) (hnext0 : c.send.next.val ≤ c.send.max.val) :
-    RowMatchesInc lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg) := by
+    RowMatchesInc deviceMtu lwB lwE (l ++ es) nm row (synAckInc inc a' x m rtt cg urg) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hgood := good
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at hgood
@@ -253,7 +255,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
     exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp
       (TcpLayerTopHandshakeSynSentEstLog.receiveState_synAck_bare hnp htaken hlen)
       (by rcases hst' with e | e <;> rw [e] <;> intro h <;> cases h)
-  · show StreamClosed _ _ _
+  · show StreamClosed deviceMtu _ _ _
     rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries]
     exact StreamClosed.estBurst hnoCong
       (by unfold twLive; simp only [show proj (entries inc.log) = inc.proto from rfl, TcpLayerTopHandshakeSynSentAgreedEventCommon.timeWait_false _ hnp, Bool.false_and])

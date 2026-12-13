@@ -118,19 +118,21 @@ open TcpLayerTopCloseArriveFinStep
    finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section LeafResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **`PeerFinGoInputsResidual` holds**: every peer-`<FIN>` `.Go` slice it routes is proved. -/
-theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
+theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey deviceMtu where
   closeWait_dup := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow
@@ -167,7 +169,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -179,7 +181,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
       (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process
             (arv.ce && rxInWin c arv.segment && ecnOn c) [] (sampOf c sg.stamps ack tv)) m]) := by
       simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
@@ -189,7 +191,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     -- `adv_reaction_ok_pinned_any` (our FIN is unsent, so the log is not LAST-ACK)
     have hs0 : (¬ c.send.una.val < ack.val ∧ pinCong c c2 c' ack = none ∧
         pinCwndRed c c2 ack sg = false) ∨
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (sampOf c sg.stamps ack tv)) m (rttOf c sg.stamps ack tv) none (pinCong c c2 c' ack)
           (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
@@ -199,7 +201,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
           htk.send hiu hlift hadv htv (fun _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft hfin_un).1))
       · exact Or.inl ⟨hadv, (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
           (t := c.now.val)).2.2.2 hadv⟩
-    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
       peerFin_reaction_step_pinned (tv := tv)
       (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) (q := []) (optUrg := none) (m := m)
       hR hcs_nm hmatch0 hrec env hopen hiu (fun h0 => by rw [hcw] at h0; cases h0) hseg hsyn hack hfin
@@ -250,7 +252,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -263,7 +265,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     have hrb := TcpLayerTopDataArriveQuietInputs.open_go_records_bundle (now := c.now) (bts := bts)
       (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet hsyn
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c)
             [] (sampOf c sg.stamps ack tv)) m]) := by
       simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
@@ -273,7 +275,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
       (ceHon := arv.ce && ecnOn c) (q := []) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg
       hrst hsyn hack hnet hdst hsrc hret hgo htk.congestion htk.send hiu hlift hadv htv
       (fun _ => (peerFin_close_flags_of_fin_unsent hmatch0 hft (Or.inl hfin_none)).1)
-    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    have hs1 : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
       peerFin_est_bare_adv_reaction_step (optRtt := rttOf c sg.stamps ack tv) (q := [])
       (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) hR hcs_nm
       hmatch0 hrec env (open_data_state6 hopen) hiu hseg hsyn hack hgo hlift hadv hack_le htk.send htk.congestion hft' hrep
@@ -316,7 +318,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
     have hclk_le : s.clock.val ≤ s'.clock.val := by
       rw [hclk, hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
-    have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
       peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
       hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet
       hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo hrun
@@ -363,7 +365,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
       rw [hs0] at hreadyE hrqA
       rw [hs0, hr0]
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hest]; trivial) hrec
-      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
         peerFin_est_bare_nonAdv_reaction (s' := s') hrel hR hRows hNB hDue hslot hest
         hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc
         hnet hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact hgo
@@ -456,7 +458,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
         have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
           intro ev hev te hte
           have h1 := hrel.clock_inv.host_time_le ev hev te hte
-          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
             rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
           rw [hnow]; omega
         have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -469,12 +471,12 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
           (arv := arv) (m := m) (sg := sg) hrel hR hRows hslot (Or.inl hopen) hcs_nm hmatch0 hrec hnet
           hsyn
         have hsmssCap : c.congestion.mss.val ≤
-            smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+            smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
               (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process
                 (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m]) := by
           simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
             hrb.smss_cap hestL hrr (arv.ce && ecnOn c) (sampOf c sg.stamps ack tv) none none []
-        have h1 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+        have h1 : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
           peerFin_reaction_step_pinned (tv := tv) (ceHon := arv.ce && ecnOn c) (q := [])
           (optUrg := (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)) (m := m) hR hcs_nm hmatch0 hrec env hopen hiu
           (fun h0 => by rw [hfw1] at h0; cases h0) hseg hsyn hack hfin hgo hlift hack_le htk.send htk.congestion hft' hrep
@@ -488,7 +490,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
         -- `adv_reaction_ok_pinned_any` (we closed first, so the log is not LAST-ACK)
         have h0 : (¬ c.send.una.val < ack.val ∧ pinCong c c2 c' ack = none ∧
             pinCwndRed c c2 ack sg = false) ∨
-            AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+            AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
               (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m
               (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
           by_cases hadv : c.send.una.val < ack.val
@@ -522,7 +524,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
           (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)]) = true := by
         rwa [hs0] at hreadyE
       have hpr_off := peerFin_hpr_off hRows hslot (by rw [hfw2]; trivial) hrec
-      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+      have hsub : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
         peerFin_finWait2_reaction (s' := s') (tv := tv) hrel hR hRows hNB hDue hslot
         hfw2 hfresh hnoKept hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc
         hnc hnet hloc hdst hsrc hrr hverd hrst hsyn hack hfin htaken hchecks hingress hact
@@ -538,8 +540,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
 
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
 theorem peerFinGoPlusStep_of_steps
-    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey deviceMtu))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey deviceMtu)) : (PeerFinGoPlusStep cookieKey deviceMtu) :=
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
 
 variable {M Bf Rn Rw Ow : Type}
@@ -549,14 +551,14 @@ theorem peerFin_arrival_quiet_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey deviceMtu))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey deviceMtu)) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
@@ -564,15 +566,15 @@ theorem peerFin_arrival_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey deviceMtu))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey deviceMtu))
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+      ArriveObl mem laws config key cookieKey deviceMtu s l h now b) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_steps untaken keptJoin) onDue
 
 end LeafResidual

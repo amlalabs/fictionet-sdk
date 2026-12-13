@@ -53,6 +53,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckCong
@@ -91,8 +93,8 @@ theorem same_ack_cong_sync_third
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {t : Nat} {reduced : Bool}
     {ur : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = false)
@@ -119,7 +121,7 @@ theorem same_ack_cong_sync_third
       max (outstandingSegments inc.agreed (entries inc.log ++ [Entry.received x m]) / 2) 1)
     (hak : x.seg.header.ack = UInt32.ofNat c.send.una.val)
     (hur : ur = [] ∨ ∃ tu n, ur = [Entry.report tu (.urgent n)]) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
         (ur ++ TcpLayerTopDataGeneralGoReact.lossSuffix c c' t reduced))) := by
   dsimp only [Fld.holds]
@@ -167,7 +169,7 @@ theorem same_ack_cong_sync_third
   have hsplit : entries inc.log ++ rx :: (ur ++ ld :: q) = (P ++ [ld]) ++ q := by
     rw [hPd]; simp
   -- the previous row's field
-  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  have hold : Fld.cong_sync.holds deviceMtu lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
   obtain ⟨-, o2, o3, -, -, o6, -, -, -, -, -, o12⟩ := hold hft hestL
   have hnoEp : (lossEpisode inc.agreed (entries inc.log)).1 = none := by

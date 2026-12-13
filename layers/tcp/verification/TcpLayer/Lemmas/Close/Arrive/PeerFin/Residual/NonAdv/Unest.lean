@@ -70,9 +70,11 @@ open TcpLayerTopCloseArrivePeerFinResidual
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinResidualNonAdvUnest
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Reaction entries leave establishment as it was (they observe no ACK and no SYN). -/
 theorem established_append_react_eq (a : Agreed) (tr es : List (Entry Msg))
@@ -106,7 +108,7 @@ theorem rtoAfter_append_react_unest (p : RtoProfile) (a : Agreed) (tr es : List 
 
 section PerSlice
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -117,10 +119,10 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     {inc : Inc Msg} {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {es : List (Entry Msg)} {ceHon : Bool}
-    (_hRows : RowsInv mem laws config key cookieKey s cs l) (_hslot : SlotSome mem s at_ c)
+    (_hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (_hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hack : arv.segment.header.flags.ack = true)
     (hfin : arv.segment.header.flags.fin = true ∨ sg.text ≠ 0#usize)
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

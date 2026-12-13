@@ -99,7 +99,7 @@ open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
-  (RowRecords RecordsInv TcpTopInvPlus)
+  (RowRecords deviceMtu RecordsInv deviceMtu TcpTopInvPlus)
 
 
 
@@ -108,9 +108,11 @@ open TcpLayerTopCloseArrivePeerFinInputs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinInOrder
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -126,9 +128,9 @@ theorem peerFin_in_order_log
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
@@ -272,12 +274,12 @@ theorem peerFin_est_in_order_state_sync
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    {h : List LayerEv} (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
+    {h : List LayerEv} (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     {init : List (Inc Msg)} (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hest : c.state = .Established)
     (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
@@ -318,7 +320,7 @@ theorem peerFin_est_in_order_state_sync
     peerFin_in_order_log hRows hslot hmatch0 env (Or.inl hest) hfresh hnoKept hseg hrst hsyn hack hfin hverd hbytes hpass hgo hrun htaken samp (Bool.or_eq_true_iff.mpr (Or.inl hready))
   have hfin_none : c.send.fin = .None := hRows.est_fin_none at_ c hslot hest
   have hof : ourFinSeq inc.proto = none := (hmatch0.fin_sent_iff hft).2 (Or.inl hfin_none)
-  have hact_row : ActiveRowInc mem laws s cs l at_ c inc :=
+  have hact_row : ActiveRowInc deviceMtu mem laws s cs l at_ c inc :=
     ⟨hslot, (open_data_state_ne hopen).1, by rw [hcs_nm]; simp, hmatch0⟩
   have hncr : ∀ t, Event.closeRequested t ∉ inc.proto :=
     TcpLayerTopRecoverable.established_no_close_requested hRows hR hact_row hest hrel
@@ -344,11 +346,11 @@ theorem peerFin_finWait2_in_order_state_sync
     {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hfw2 : c.state = .FinWait2)
     (hfresh : c.recv.fin = false) (hnoKept : TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg)
     (hseg : SegRel sg arv.segment)
@@ -517,9 +519,9 @@ theorem peerFin_finWait1_in_order_state_sync
     {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hfw1 : c.state = .FinWait1) (hiss_max : c.send.iss.val < c.send.max.val)
     (hfin_flight : ∀ at' : U64, c.send.fin = .Sent at' →
       c.send.una.val ≤ at'.val ∧ at'.val + 1 = c.send.max.val)

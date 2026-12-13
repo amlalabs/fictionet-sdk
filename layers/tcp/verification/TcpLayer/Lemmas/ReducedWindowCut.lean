@@ -50,6 +50,8 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut eceBlock eceGuard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopReducedWindowCut
 
 variable {Bf Rn : Type}
@@ -60,7 +62,7 @@ variable {Bf Rn : Type}
 
 /-- With SND.UNA = ISS, the data sent is at most the octets from SND.UNA to the data end
 (`written_eq`, `send_buf_bytes`: nothing of the send stream is acknowledged). -/
-theorem sentNew_le_of_una_iss (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem sentNew_le_of_una_iss (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state) (hui : row.send.una = row.send.iss) :
     sentNew inc.agreed (entries inc.log) ≤ ackedStreamOffset inc.agreed inc.proto +
       ((TcpLayerTier1.eceDataEnd row.send).val - row.send.una.val) := by
@@ -92,9 +94,9 @@ new data, the SYN and the FIN past the acknowledged offset
 (`TcpLayerTopDataSend.seqState_ackedStreamOffset`), and the data end is SND.MAX less the FIN. -/
 theorem sentNew_le_of_trace {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hism : row.send.iss.val < row.send.max.val)
     (huna_le : row.send.una.val ≤ row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826) :
@@ -159,7 +161,7 @@ the row `c` (the matched row `row` with another clock: same agreed ECN, send and
 `reducedThisWindow = false`, since a reduced window has its guard hold
 (`RowMatchesInc.reduced_window_guard`). -/
 theorem cut_not_reduced {c : conn.Conn Bf Rn} {sg : arrive.Seg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hag : c.agreed.ecn = row.agreed.ecn) (hs : c.send = row.send) (he : c.ecn = row.ecn)
     (hsent : sentNew inc.agreed (entries inc.log) ≤ ackedStreamOffset inc.agreed inc.proto +
       ((TcpLayerTier1.eceDataEnd row.send).val - row.send.una.val))
@@ -185,7 +187,7 @@ theorem cut_not_reduced {c : conn.Conn Bf Rn} {sg : arrive.Seg}
 
 /-- `cut_not_reduced` with SND.UNA = ISS (`sentNew_le_of_una_iss`). -/
 theorem cut_not_reduced_of_una_iss {c : conn.Conn Bf Rn} {sg : arrive.Seg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hag : c.agreed.ecn = row.agreed.ecn) (hs : c.send = row.send) (he : c.ecn = row.ecn)
     (hui : row.send.una = row.send.iss) (hcut : eceCut c sg) :
     reducedThisWindow inc.agreed (entries inc.log) = false :=
@@ -203,7 +205,7 @@ reduction per window). An ECN-Echo needs ECN on (`eceBlock`), and in fast recove
 SND.UNA is at most `recover` (`RowReads.fast_una_le`), which is below `reduced_until`
 with ECN on (`RowReads.fast_recover_lt_ru`): `handle_ece`'s guard holds. -/
 theorem not_eceCut_of_fast {Bf Rn : Type} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    {sg : arrive.Seg} (reads : TcpLayerTopRowReads.RowReads c inc)
+    {sg : arrive.Seg} (reads : TcpLayerTopRowReads.RowReads deviceMtu c inc)
     (hft : HasFourTuple c.state) (hf : c.congestion.recovery = .Fast) : ¬ eceCut c sg := by
   intro ⟨hblock, hguard⟩
   have on : c.agreed.ecn = conn.Ecn.On := by

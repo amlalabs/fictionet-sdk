@@ -42,6 +42,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoLog
 
 /-- An entry a `.process` arrival's burst may add. -/
@@ -93,7 +95,7 @@ theorem go_log {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {es : List (Entry Msg)}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm row inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc)
     (hes : ∀ e ∈ es, BurstEntry e)
     (hft : HasFourTuple row.state) (hft' : HasFourTuple row'.state)
     (hss' : row'.state ≠ .SynSent) (hsr' : row'.state ≠ .SynReceived)

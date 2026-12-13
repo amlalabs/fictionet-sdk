@@ -55,6 +55,8 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersRowEmitStreamSendData
 
 /-- Of `s + j` for `j < i`, the ones at or past `m` number `i - (m - s)`. -/
@@ -95,7 +97,7 @@ theorem row_sendData_new {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (pl : output.Plan) (seg : Segment)
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
     (hring : RingWf lwB row.send_buffer)
     (hspan : TcpLayerSegmentFin.PlanTextSpan row pl)
     (hiss : 0 < pl.text.val → row.send.iss.val < row.send.una.val)
@@ -229,7 +231,7 @@ theorem emit_sendData_new {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (b : output.Built) (len : Usize) (out out' : Slice U8) (x : Tx)
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
     (hring : RingWf lwB row.send_buffer)
     (hff : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row b.plan)
     (ready : PreparedRowReady bR bM eR eM row b len)

@@ -55,9 +55,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendPlanNoHigh
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The planner sets no URG, ECE or CWR bit -/
 
@@ -457,9 +459,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- The prepared plan sets no URG, ECE or CWR bit: it is a plan of `output.Conn.plan` or the

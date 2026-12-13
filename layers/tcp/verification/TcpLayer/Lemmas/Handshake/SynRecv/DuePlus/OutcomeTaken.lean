@@ -90,11 +90,13 @@ open TcpLayerTopTimersTickCloseLog (closeEv)
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -114,17 +116,17 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -148,7 +150,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hsegrel : SegRel sg seg)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -160,13 +162,13 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (reply, c'))
-    (hO : TcpLayerTopHandshakeSynRecvClassifyEnv.Outcome mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hO : TcpLayerTopHandshakeSynRecvClassifyEnv.Outcome deviceMtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
-    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey)) :
-    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey deviceMtu)) :
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hRows := hRowsPlus.1
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp
@@ -175,9 +177,9 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
     rw [TcpLayerTopHandshakeSynRecvArmOtherRx.pair_of_front F hft hm]; exact hnet_pair _ _
   have hrecvAll : ∀ {x : Rx},
-      RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x →
+      RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x →
       ∀ net', network inc.pair = some net' →
-        RecvOk net' (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+        RecvOk net' (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro x hx net' hn'; rw [hnetI] at hn'; obtain rfl := Option.some.inj hn'; exact hx
   have hretRoute : segIn.facts.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood := by
     intro hs; rw [hret] at hs; cases hs
@@ -196,10 +198,10 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued throttled
-      (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig inc.agreed (entries inc.log)
       hchallenge.1 hchallenge.2.1 hchallenge.2.2
       (fun _ hp => by
-        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
           inc.proto ({ row with now := eff } : conn.Conn Bf Rn).now.val = true
         rw [← TcpLayerTopInv.invalidAckWithinPace_eq_paced (row := { row with now := eff })
           hm.invalid_ack_sync hft heff_far config.receive_bytes key rfl]
@@ -396,7 +398,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hlen3] at hlen4
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       .replyRst false rs.queued none
-    have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
+    have hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
     have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
       rw [hbelow_eq, ← hpair, show x.input segIn.ip = segIn from
@@ -434,11 +436,11 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           Bool.and_false, Bool.false_eq_true, ↓reduceIte]
       rw [h0]; exact (hm.ecn_sync hft).2.2.2.1
     have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
-      (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
       hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetI hfits.1 hfits.2.1 rfl rfl rfl
       F.clock_eq.symm
     have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) present ecr
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) present ecr
       (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
       hm hft hnetI (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
       (by show seg.header.ack = UInt32.ofNat item.seq.val; rw [hseg_hdr, hiseq, F.sg_fields.2.1])

@@ -58,15 +58,17 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PrepareRowOrigin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -303,7 +305,7 @@ end PrepareRowOrigin
 
 section WriteSentEmitTotal
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem finish_write_total {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -630,7 +632,7 @@ end WriteSentEmitTotal
 
 section HostBurstAndAssembly
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `Kept` preservation across `emitCallsEvs`, appending `[.down (.unit rq octets)]` to `h`. -/
 theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
@@ -638,10 +640,10 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
     {nm : Nat} {pair : Lookup.Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {aux : List TimerAuxEntry} {cs' : Nat → List (Inc Msg)}
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {octets : List U8}
-    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
     (haux : ∀ k ∈ aux, (∃ c, k = .congestion c) ∨ k = .cwndReduced)
     (hxt : tx.t = t)
-    (hR' : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+    (hR' : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ emitCallsEvs nm pair t tx more aux)) cs' (tcpCookieTags cookieKey))
     (hrd : tcpReading.down (.unit rq octets)
       (.conn pair.localSocket.address pair.remoteSocket.address
@@ -649,7 +651,7 @@ theorem kept_append_emit_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
     (howed : ∃ ost', owedState (l ++ emitCallsEvs nm pair t tx more aux) = some ost')
     (hprs : ∃ prs', pendingReports (l ++ emitCallsEvs nm pair t tx more aux) = some prs')
     (hnd : NonDecreasing (l ++ emitCallsEvs nm pair t tx more aux)) :
-    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading
+    Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ emitCallsEvs nm pair t tx more aux) (h ++ [.down (.unit rq octets)]) := by
   obtain ⟨hb_nil, ha_nil, hu_nil, hd_one, _, _, _, _⟩ :=
     emitCallsEvs_projections nm pair t tx more aux haux hxt
@@ -692,7 +694,7 @@ theorem pair_mem_stateOf_tcbs_of_fourTuple {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (init : List (Inc Msg)) (aw : Option (Lookup.Awaits Address))
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state) :
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state) :
     inc.pair ∈ (stateOf (init ++ [inc]) (TcpLayerTopRecoverable.total init + inc.own.length) aw).tcbs := by
   unfold stateOf
   rw [TcpLayerTopRecoverable.current_last inc init]

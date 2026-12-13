@@ -52,9 +52,11 @@ open TcpLayerTopTimersRowEmit (rowNet)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHNonSynFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A flag byte without bits 0 and 1 has neither SYN nor FIN. -/
 private theorem syn_fin_zero_of_bits (flags : U8) (b0 : flags.val.testBit 0 = false)
@@ -87,7 +89,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 theorem nonSyn_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).seg.header.flags.syn = false →
     (emitTx s' row inc hd out' seg).seg.header.flags.rst = false →
       synced inc.agreed inc.proto = true ∧

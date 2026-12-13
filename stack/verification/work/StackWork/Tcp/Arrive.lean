@@ -14,6 +14,8 @@ open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Hos
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -24,11 +26,11 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
   (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
     mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
-    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s l h)
+    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (below : Bl) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     {R E F : Nat}
@@ -43,7 +45,7 @@ theorem tcp_arrive_work {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : List (C
       mem s now below).run = ok (out, w) ∧
       w ≤ arriveBound n.val R E F S V (Counted.belowLen below) := by
   obtain ⟨a, s', hok, -⟩ := (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus
-    (cookieKey := cookieKey) mem hBuf hRuns hRows hOwed config key).arrive now below inv
+    (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns hRows hOwed config key).arrive now below inv
   obtain ⟨w, hw⟩ := (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.erase
     mem s now below (a, s')).mp hok
   exact ⟨(a, s'), w, hw, (tcp_arrive_bounded inv hn hR hE hF S V now below).run_le hw⟩

@@ -27,9 +27,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveReopen
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type}
 variable (mem : memory.Memory M B E R O)
@@ -348,9 +350,9 @@ theorem accepted_handoff_of_selected
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    (rows : RowsInv mem laws config key cookieKey host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (timing : ClockInv mem laws config.receive_bytes key cookieKey host l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (timing : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu host l)
     (atClock : host.clock = clock)
     (network : network_of src dst = ok (some net))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
@@ -417,8 +419,8 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
     {donor : Usize} {previous : conn.Conn B E}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
-    (rows : RowsInv mem laws config key cookieKey host cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
     ∃ offers recipient,
@@ -479,13 +481,13 @@ theorem AcceptedHandoff.listener_match {laws : TcpStorageLaws mem}
     {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm prepared inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc :=
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm prepared inc) :
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm accepted inc :=
   TcpLayerTopHandshakeArriveListenSyn.rowMatchesInc_finish_listener_handoff matched run.listener_refresh
 
 section Rows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpProtoSpec.HostCalls
 
@@ -502,10 +504,10 @@ expiry, with the report already owed by the host. -/
 theorem AcceptedHandoff.donor_slot_inv
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l
+    (before : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l
       host.clock host.reports_owed host.advice_owed donor previous)
     (timeWait : previous.state = .TimeWait) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed := by
   have hEnd := run.donor_end
   rw [TcpEffect.end_time_wait_eq, TcpEffect.close_row_eq] at hEnd
@@ -556,10 +558,10 @@ theorem AcceptedHandoff.listener_slot_wf
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     {last : Option (Inc Msg)} {nm : Nat}
-    (ordinary : RowSlotWf laws config last lf nm prepared) :
-    RowSlotWf laws config last lf nm accepted := by
+    (ordinary : RowSlotWf deviceMtu laws config last lf nm prepared) :
+    RowSlotWf deviceMtu laws config last lf nm accepted := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
-  have liftMatch : LastIncMatched laws last lf nm prepared → LastIncMatched laws last lf nm accepted := by
+  have liftMatch : LastIncMatched deviceMtu laws last lf nm prepared → LastIncMatched deviceMtu laws last lf nm accepted := by
     rintro ⟨inc, records, matched, positive⟩
     exact ⟨inc, records, AcceptedHandoff.listener_match mem run matched,
       by rw [shape]; exact positive⟩
@@ -663,12 +665,12 @@ theorem HandoffSlotFrame.other_records {donorId listenerId : Nat} {close receive
 theorem AcceptedHandoff.slot_wf_other
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config key cookieKey host cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     {close receive report : Tagged Msg}
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
-    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf laws config after lf i row := by
+    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
     TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=
@@ -689,8 +691,8 @@ theorem AcceptedHandoff.active_other_before
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} {inc : Inc Msg} (otherDonor : i ≠ donor)
-    (otherListener : i ≠ listener) (active : ActiveRowInc mem laws final after lf i row inc) :
-    ActiveRowInc mem laws host cs l i row inc := by
+    (otherListener : i ≠ listener) (active : ActiveRowInc deviceMtu mem laws final after lf i row inc) :
+    ActiveRowInc deviceMtu mem laws host cs l i row inc := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
     TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=
@@ -709,7 +711,7 @@ tuples retain their original slots. -/
 theorem AcceptedHandoff.unique_tcb
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config key cookieKey host cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (donorSlot : SlotSome mem host donor previous)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
     {i j : Usize} {first second : conn.Conn B E} (distinct : i ≠ j)
@@ -759,13 +761,13 @@ records on the listener, and the existing closed records on the donor. -/
 theorem AcceptedHandoff.records_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : TcpLayerTopRowsInvPlus.RecordsInv laws host cs)
+    (before : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws host cs)
     (otherRecords : ∀ n, n ≠ slotRecordId donor previous → n ≠ slotRecordId listener next →
       after n = cs n)
-    (ordinary : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) prepared
+    (ordinary : TcpLayerTopRowsInvPlus.LastRecords deviceMtu (runsLaw laws) prepared
       (after (slotRecordId listener next)))
     (unsent : prepared.send.max = prepared.send.iss) :
-    TcpLayerTopRowsInvPlus.RecordsInv laws final after := by
+    TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws final after := by
   intro i row slot
   rcases AcceptedHandoff.slot_cases mem run slot with
     ⟨donorSlot, donorRow⟩ | ⟨listenerSlot, listenerRow⟩ | ⟨isDonor, isListener, oldSlot⟩
@@ -796,7 +798,7 @@ theorem AcceptedHandoff.floor_at_new_pair
       (TcpProtoSpec.sndState receipt.previous.agreed
         (TcpProtoSpec.proj (TcpProtoSpec.entries receipt.previousLog))).nxt - 1)
     (i : Nat) (new : (toHostLog l).length ≤ i) :
-    HandoffIsnFloorAt mem laws final after lf i := by
+    HandoffIsnFloorAt deviceMtu mem laws final after lf i := by
   intro donorName tag t j row inc received active close closes _ paired _ _
   have atBoundary : i = receipt.index :=
     (newClose i donorName tag t new close closes).trans boundary.symm

@@ -37,11 +37,13 @@ open TcpLayerTopInv TcpLayerTopDataKept
 open TcpLayerTopRecoverable
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArrivePrep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
@@ -58,22 +60,22 @@ theorem tcpTopRel_clock_step_core_with
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
     (hup : ups hs = []) (hdown : downs hs = [])
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ hs) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey sClk cs (l ++ [.clockTick t]) ∧
-    NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) ∧
-    DueInv mem laws sClk cs (l ++ [.clockTick t]) := by
+    RowsInv mem laws config key cookieKey deviceMtu sClk cs (l ++ [.clockTick t]) ∧
+    NotBeforeInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) ∧
+    DueInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) := by
   intro r t sClk
   rcases hrel with ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩
   have hsClk_val : sClk.clock.val = t := by
@@ -108,7 +110,7 @@ theorem tcpTopRel_clock_step_core_with
     unfold owedState at host ⊢; rw [owedFrom_append, host]; rfl
   have hprs' : pendingReports (l ++ [.clockTick t]) = some prs := by
     unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.clockTick t]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hkept.allowed.2.2.2.2.1
     intro e he time message
@@ -126,9 +128,9 @@ theorem tcpTopRel_clock_step_core_with
     · rw [hup]; simp [r, tcpHostForm, HostCalls.form, CallsEv.up]
     · rw [hdown]; simp [r, tcpHostForm, HostCalls.form, CallsEv.down]
   have ht_ge : s.clock.val ≤ t := by
-    have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) l now
+    have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) l now
     rw [← hclk.clock_eq] at this; exact this
-  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey sClk (l ++ [.clockTick t]) := by
+  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu sClk (l ++ [.clockTick t]) := by
     refine hclk.frame [.log, .clock, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hsClk_val]; exact ht_ge
@@ -173,8 +175,8 @@ theorem tcpTopRel_clock_step_core_with
           exact ⟨fun ⟨i, row, hs, h1, h2⟩ => ⟨i, row, (hslot_iff i row).mpr hs, h1, h2⟩,
                  fun ⟨i, row, hs, h1, h2⟩ => ⟨i, row, (hslot_iff i row).mp hs, h1, h2⟩⟩⟩ }
   have hmatch_iff : ∀ nm row inc,
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.clockTick t]) nm row inc ↔
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.clockTick t]) nm row inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
     intro nm row inc
     constructor <;> intro hm
     · exact { hm with
@@ -192,14 +194,14 @@ theorem tcpTopRel_clock_step_core_with
         syn_recv_listen_carried := fun h1 h2 => by
           have := hm.syn_recv_listen_carried h1 h2; rwa [hto] }
   have hact_iff : ∀ i row inc,
-      ActiveRowInc mem laws sClk cs (l ++ [.clockTick t]) i row inc ↔
-      ActiveRowInc mem laws s cs l i row inc := by
+      ActiveRowInc deviceMtu mem laws sClk cs (l ++ [.clockTick t]) i row inc ↔
+      ActiveRowInc deviceMtu mem laws s cs l i row inc := by
     intro i row inc
     unfold ActiveRowInc
     rw [hslot_iff, hmatch_iff]
   have howns_iff : ∀ nm inc,
-      ActiveRowOwns mem laws sClk (l ++ [.clockTick t]) nm inc ↔
-      ActiveRowOwns mem laws s l nm inc := by
+      ActiveRowOwns deviceMtu mem laws sClk (l ++ [.clockTick t]) nm inc ↔
+      ActiveRowOwns deviceMtu mem laws s l nm inc := by
     intro nm inc
     unfold ActiveRowOwns
     constructor
@@ -207,7 +209,7 @@ theorem tcpTopRel_clock_step_core_with
       exact ⟨i, row, (hslot_iff i row).mp hs, h1, h2, (hmatch_iff _ _ _).mp h3⟩
     · rintro ⟨i, row, hs, h1, h2, h3⟩
       exact ⟨i, row, (hslot_iff i row).mpr hs, h1, h2, (hmatch_iff _ _ _).mpr h3⟩
-  have hRows' : RowsInv mem laws config key cookieKey sClk cs (l ++ [.clockTick t]) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu sClk cs (l ++ [.clockTick t]) :=
     TcpLayerTopFrameRows.rowsInv_same_slots (gen := hsClk_gen) hRows (by rw [hsClk_rows]) (fun i r hs => (hslot_iff i r).mp hs)
       (fun nm h => by rw [hto] at h; exact h) (fun _ _ _ hm => (hmatch_iff _ _ _).mpr hm)
       (fun i r inc ha => (hact_iff i r inc).mp ha) (fun nm inc h => (howns_iff nm inc).mpr h)
@@ -228,7 +230,7 @@ theorem tcpTopRel_clock_step_core_with
             · simpa [List.append_assoc] using hfin
           obtain ⟨ha, hf⟩ := h3 hrec_l
           exact ⟨ackDeadlinesOkCalls_append_right ha, finishedAckOkCalls_append_right hf⟩)
-  have hNB' : NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) :=
+  have hNB' : NotBeforeInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) :=
     { rto_floor := fun i row inc hact => hNB.rto_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_floor := fun i row inc hact => hNB.persist_floor i row inc ((hact_iff _ _ _).mp hact)
       persist_at_una := fun i row inc hact =>
@@ -241,7 +243,7 @@ theorem tcpTopRel_clock_step_core_with
       idle_deadlines_exact := fun i row hs => hNB.idle_deadlines_exact i row ((hslot_iff i row).mp hs)
       rtt_min_floor := fun i row hs => hNB.rtt_min_floor i row ((hslot_iff i row).mp hs)
       timers_wake_eq := fun i row hs => hNB.timers_wake_eq i row ((hslot_iff i row).mp hs) }
-  have hDue' : DueInv mem laws sClk cs (l ++ [.clockTick t]) :=
+  have hDue' : DueInv deviceMtu mem laws sClk cs (l ++ [.clockTick t]) :=
     { owed_conn_replies := fun i row inc hact hne =>
         owedHeld_mono (hDue.owed_conn_replies i row inc ((hact_iff _ _ _).mp hact) hne)
           (by rw [hsClk_val]; omega)
@@ -291,7 +293,7 @@ theorem tcpTopRel_clock_step_core_with
       pending_reset_tracked := fun i row hs => hDue.pending_reset_tracked i row ((hslot_iff i row).mp hs)
       pending_report_pullable := fun i row inc hact hnp => by
         rw [hsClk_rep]; exact hDue.pending_report_pullable i row inc ((hact_iff _ _ _).mp hact) hnp }
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) := by
     rw [hto]
     exact hR
@@ -311,11 +313,11 @@ theorem tcpTopRel_clock_step_core
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
     (hup : ups hs = []) (hdown : downs hs = [])
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ hs) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t := by
   obtain ⟨cs, reads, rows, timers, due⟩ := hrel.witness

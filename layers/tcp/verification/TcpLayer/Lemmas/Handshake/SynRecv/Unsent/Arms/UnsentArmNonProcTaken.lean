@@ -51,12 +51,14 @@ open TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 open TcpLayerTopHandshakeSynRecvUnsentRfc TcpLayerTopHandshakeSynRecvUnsentEnv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeSynRecvUnsentArms
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -67,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 private theorem ordinary_unsent_reply {rb : Usize} {key : Std.Array U8 32#usize}
     {a : Agreed} {p : List Event} {x : Rx} {net : Network}
     (phaseRead : phase a p = .synReceived) (notTimeWait : timeWait a p = false)
-    (noSyns : ourSyns p = []) (recv : RecvOk net (tcpLocalConfigOf rb key) a p x)
+    (noSyns : ourSyns p = []) (recv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p x)
     (reply : x.d.action = .replyAck) : passiveSynRetry a p x = false := by
   cases retry : passiveSynRetry a p x with
   | false => rfl
@@ -96,17 +98,17 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -122,18 +124,18 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {c' : conn.Conn Bf Rn} {rs : ReceiveState}
-    (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
+    (uenv : UnsentEnv deviceMtu { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c'))
     (act : RxAction) (throttled : Bool)
     (hact : act = .dropSilent ∨ act = .replyAck)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key)
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log)
       (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled))
     (hrow : NonProcRow { row with now := eff } c')
@@ -141,13 +143,13 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
     (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
       c'.incarnation.recv_cold.invalid_ack_at =
-        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' key') inc.agreed inc.proto
+        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') inc.agreed inc.proto
             (openRxWithThrottle (offRow { row with now := eff }) eff.val segIn.bytes
               (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
-    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by
@@ -230,17 +232,17 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -256,17 +258,17 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState} {m : U8} {rs' : conn.ReopenState}
-    (uenv : UnsentEnv { row with now := eff } inc.agreed inc.proto rs)
+    (uenv : UnsentEnv deviceMtu { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, refusedRow { row with now := eff } m rs'))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
-    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl

@@ -67,6 +67,8 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
@@ -254,7 +256,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t : Nat} {uc : UserCall}
-    (h : RowRecords lwE row inc)
+    (h : RowRecords deviceMtu lwE row inc)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (hkept : SettingRecordsKept row row')
     (hnow_ge : row.now.val ≤ row'.now.val)
@@ -262,7 +264,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
     (hagreed : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.user t uc])
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords lwE row' inc' := by
+    RowRecords deviceMtu lwE row' inc' := by
   have hpres := hstep.preserves
   have hnc : uc ≠ .close := huc.elim TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting
     (by rintro rfl equal; cases equal)

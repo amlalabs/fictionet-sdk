@@ -49,11 +49,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvToListen
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## What the next log carries -/
 
@@ -175,7 +177,7 @@ theorem handoff_recipient_floor_of_row {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {log : List (CallsEv Msg)} {donor : Nat} {previous recipient : conn.Conn B E} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE log donor previous inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE log donor previous inc)
     (connected : HasFourTuple previous.state)
     (issued : previous.send.iss.val < previous.send.max.val)
     (inherited : recipient.reopen =
@@ -262,8 +264,8 @@ theorem handoff_row_listens {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (active : ActiveRowInc mem laws s cs l i row inc) (floor : row.reopen.from_tw = true) :
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (floor : row.reopen.from_tw = true) :
     listens (listenCarried inc.agreed inc.log) = true ∧
       listening (entries (listenCarried inc.agreed inc.log)) = true :=
   handoff_listenCarried (rows.handoff_recipient i row inc active floor)
@@ -385,7 +387,7 @@ theorem listenNext_carried {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (x : Rx) (m : RecvMore) :
     (listenNext inc x m).carried = listenCarried inc.agreed inc.log := by
   have hph : phase inc.agreed inc.proto = .synReceived := by
@@ -401,7 +403,7 @@ theorem listenNext_proto {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (x : Rx) (m : RecvMore) :
     (listenNext inc x m).proto = [] := by
@@ -419,7 +421,7 @@ theorem listenNext_not_ended {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (x : Rx) (m : RecvMore) :
     ended (listenNext inc x m).proto = false := by
@@ -447,7 +449,7 @@ theorem incOk_listenNext {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hst : row.state = .SynReceived)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hnet : network inc.pair = some net) (x : Rx) (m : RecvMore)
     (timestamps : (cfgOf secret).timestampsForNew = tcpEndpointConfig.timestampsForNew)

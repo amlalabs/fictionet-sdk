@@ -39,11 +39,13 @@ open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersWakeStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## `wake_step` theorem -/
 
@@ -53,8 +55,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
   intro r

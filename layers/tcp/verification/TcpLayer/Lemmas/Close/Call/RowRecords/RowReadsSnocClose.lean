@@ -54,6 +54,8 @@ open TcpLayerTopCloseUserRfc
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseCall
@@ -322,7 +324,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 gated on a four-tuple, TIME-WAIT, SYN-SENT or SYN-RECEIVED, and the queued state stays
 in the same class. -/
 theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
-    (old : TcpLayerTopRowReads.RowReads row inc)
+    (old : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
     (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
     (ka : row'.keep_alive_ms = row.keep_alive_ms)
@@ -358,7 +360,7 @@ theorem rowReads_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t
     (openedEq : row'.opened = row.opened)
     (persistTimer : row'.timers.persist = row.timers.persist)
     (resend : row'.incarnation.resend = row.incarnation.resend) :
-    TcpLayerTopRowReads.RowReads row' inc' := by
+    TcpLayerTopRowReads.RowReads deviceMtu row' inc' := by
   obtain ⟨four0, ss0, tw0, ss', -, sr'⟩ := finQueued_facts sync state
   have hproto : inc'.proto = inc.proto ++ [.closeRequested t] := by
     change proj (entries inc'.log) = proj (entries inc.log) ++ [.closeRequested t]

@@ -25,11 +25,13 @@ open TcpLayerTopInv
 open TcpLayerTopDataRfc
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataHostBurst
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Message : Type}
 
@@ -150,10 +152,10 @@ theorem internalConnEvs_no_active_open {nm t : Nat} {es : List (CallsEv Msg)}
 
 theorem internalConnEv_iface_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {e : CallsEv Msg} (he : IsInternalConnEv nm t e) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below e = [] ∧
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above e = [] ∧
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up e = [] ∧
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down e = [] := by
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).below e = [] ∧
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).above e = [] ∧
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).up e = [] ∧
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).down e = [] := by
   rcases he with ⟨en, rfl, _, hkind⟩ | ⟨r, rfl⟩ | ⟨p, rfl⟩
   · rcases hkind with ⟨_, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;>
       simp [tcpHostForm, HostCalls.form, CallsEv.below, CallsEv.above, CallsEv.up, CallsEv.down,
@@ -171,14 +173,14 @@ theorem internalConnEv_owedStep {nm t : Nat} {e : CallsEv Msg} (st : OwedState)
 theorem internalConnEv_flatMap_empty {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {es : List (CallsEv Msg)}
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e) :
-    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up = [] ∧
-    es.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down = [] := by
+    es.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).below = [] ∧
+    es.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).above = [] ∧
+    es.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).up = [] ∧
+    es.flatMap (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).down = [] := by
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons a rest ih =>
-    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key) (cookieKey := cookieKey)
+    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
       (hes a List.mem_cons_self)
     have hr := ih (fun e he => hes e (List.mem_cons_of_mem _ he))
     exact ⟨by simp [ha.1, hr.1], by simp [ha.2.1, hr.2.1],

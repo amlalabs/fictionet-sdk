@@ -64,15 +64,17 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PrepareRowOrigin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Any segment produced by `plan_row` with `flags = 1#u8` satisfies `FinOk` and
 `PlanTextSpan` on the resulting row `after`, given `SND.UNA ≤ SND.NXT` and `finAt` on `after`. -/
@@ -282,7 +284,7 @@ end PrepareRowOrigin
 
 section WriteSentEmitTotal
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `output.Conn.write` is unconditionally total on a prepared row whose buffer satisfies
 `RingWf` and whose plan satisfies `PlanTextSpan`. -/
@@ -615,7 +617,7 @@ end WriteSentEmitTotal
 
 section HostBurstAndAssembly
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -628,8 +630,8 @@ theorem changedPairs_of_fourTuple
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize}
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hcore : SentCorePreserved row row')
     (hft : HasFourTuple row.state) :
     ChangedPairs mem s' at_ row' where
@@ -688,7 +690,7 @@ theorem openedActively_of_initial_send {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {log : List (Tagged Msg)} {zs : List (Inc Msg)} {k : Nat} {net : Network} {tx : Tx} {more : SendMore}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (live : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (live : HasFourTuple row.state)
     {offers : Inc Msg → Nat → List (Option Bool)} {handoffs : Inc Msg → Bool}
     (reads : RecReads cfgOf secret tolPpm tcpEndpointConfig log zs offers handoffs) (atInc : zs[k]? = some inc)
     (valid : ValidTraceUntimed cfgOf secret net tolPpm inc.agreed (proj (entries inc.log ++ [.sent tx more])))

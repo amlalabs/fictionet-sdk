@@ -101,9 +101,11 @@ open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -117,10 +119,10 @@ theorem takenArrive_selected_of_general_step_unicast
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective,
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
       b = .Upward (.Transport proto dg) →
@@ -133,13 +135,13 @@ theorem takenArrive_selected_of_general_step_unicast
       (if ce then base = s ∧ effective = now
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-      TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
+      TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ prelude) h →
       r.clock (l ++ prelude) effective = t →
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-        TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+        TcpTopRel mem laws config key cookieKey deviceMtu after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    TakenArriveObl mem laws config key cookieKey s l h now b := by
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -155,7 +157,7 @@ theorem takenArrive_selected_of_general_step_unicast
   by_cases group : input.facts.broadcastDestination = true
   · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-        time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+        time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
       intro event member time recorded
       have before := rel.clock_inv.host_time_le event member time recorded
       rw [rel.clock_inv.clock_eq] at before
@@ -164,7 +166,7 @@ theorem takenArrive_selected_of_general_step_unicast
     have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
       cases net <;> exact wire
     let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
     let event : HostEv Msg := .ignored t arriving
     have accepted : arriving.Accepted :=
       ⟨TcpLayerTopHandshakeArriveBase.netSwap (netOf net), pairNet _ _, by
@@ -184,12 +186,12 @@ theorem takenArrive_selected_of_general_step_unicast
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   have done : ∀ {i ce after es}, TcpEffect.dgCe dg = ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
-      TcpTopRel mem laws config key cookieKey after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
-      TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+      TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es →
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
+      TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s after now proto dg addr network datagram syns hce ht unicast
@@ -209,14 +211,14 @@ theorem takenArrive_selected_of_general_step_unicast
     obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
     obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route rows notBefore rel.host_queue
       net bytes sy now decoded decode
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let clockEvents : List (CallsEv Msg) := [.clockTick t]
     let effective := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     obtain ⟨clockRel, clockAt, clockOnTime⟩ :=
       TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now [] (by simp [tookBelow])
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-    have baseRel : TcpTopRel mem laws config key cookieKey base (l ++ clockEvents) h :=
+    have baseRel : TcpTopRel mem laws config key cookieKey deviceMtu base (l ++ clockEvents) h :=
       tcpTopRel_of_obsEq baseObs (by simpa only [List.append_nil, TcpLayerStepClock.stepped] using clockRel)
     have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
       have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
@@ -265,9 +267,9 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -275,10 +277,10 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
+      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
-    TakenArriveObl mem laws config key cookieKey s l h now b := by
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -400,15 +402,15 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     rw [← bad_ack_iff _ _ cycle wireBound, ← value, ← maxEq]
     simp only [Bool.or_eq_true, decide_eq_true_eq]
     exact Iff.rfl
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
     have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
       inc.agreed inc.proto x
     have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
-        synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x :=
+        synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
       TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsentAt_eq_synSentUnsentEcho (x := x)
         reads rows slot list matched state sent optionsRep.ts segment
-    have cfgCheck : (tcpLocalConfigOf config.receive_bytes key).checkSynSentTsEcho = true := rfl
+    have cfgCheck : (tcpLocalConfigOf config.receive_bytes deviceMtu key).checkSynSentTsEcho = true := rfl
     unfold ActionOk
     rw [phase, echoAccepted, cfgCheck, ← echoEq]
     dsimp only [x, Rx.seg, dgArrival]
@@ -468,7 +470,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
           simp only [Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte, ackEnabled,
             true_and, Option.getD_some, badWire, goodAck, badEcho, rstDisabled]
   have outside : x.d.inWindow = x.seg.isSyn := rfl
-  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+  have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by
     simp [ChallengeArrivalOk, x]
   have echo : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -489,7 +491,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -640,7 +642,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -696,9 +698,9 @@ theorem arrive_synSent_quiet_taken
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {outcome : RxAction}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -706,10 +708,10 @@ theorem arrive_synSent_quiet_taken
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
+      SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey) :
-    TakenArriveObl mem laws config key cookieKey s l h now b :=
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey deviceMtu) :
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   let ⟨_, hR, hRows, _, _⟩ := rel.witness
   let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := target
   arrive_synSent_quiet_taken_of_stampsOff rel target state sent quiet controls

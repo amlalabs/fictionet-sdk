@@ -17,6 +17,8 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerAckReach
 
 variable {B E : Type}
@@ -30,7 +32,7 @@ theorem ackReach_eq (rb : Usize) (key : Std.Array U8 32#usize) (a : Agreed) (p :
     (acked : row.incarnation.send.iss.val < row.incarnation.send.una.val →
       ackedStreamOffset a p = row.incarnation.send.una.val - (row.incarnation.send.iss.val + 1))
     (window_le_una : row.incarnation.send.max_window.val ≤ row.incarnation.send.una.val) :
-    ackReach (tcpLocalConfigOf rb key) a p =
+    ackReach (tcpLocalConfigOf rb deviceMtu key) a p =
       row.incarnation.send.una.val - TcpEffect.ackLow row := by
   unfold ackReach
   simp only [tcpLocalConfigOf, Option.getD_none, Bool.true_and, maxWnd, synAcked]

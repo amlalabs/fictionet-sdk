@@ -74,6 +74,8 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopCloseArrivePeerFinResidual (pinCong pinCwndRed pinReaction pinEntryRed exitCong)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamClosedPeerFin
@@ -109,8 +111,8 @@ within the cut (`adv_cut_cong`) and `.cwndReduced` follows; without one the arri
 closure (`rxClosed_noCut`) and the record is the deflation at the end of fast recovery
 (`deflation_of_recovery`) or does not lower cwnd (`adv_noCut_cwnd_ge`). -/
 theorem sc_adv_noEntry {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hnsr : row.state ≠ .SynReceived)
     (hest : established inc.agreed inc.proto = true)
@@ -126,7 +128,7 @@ theorem sc_adv_noEntry {rs0 : ReceiveState}
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered row c2 ack)
     (hcong : c'.congestion = c2.congestion)
     (t : Nat) (optRtt optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       burstEs t optRtt optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         (decide (eceCut row sg))) := by
@@ -203,7 +205,7 @@ theorem entry_head_facts (t : Nat) (optRtt optUrg : Option Nat) (pre : Option Co
 ECN on means the window reduction is recorded (`hred`), and the arrival's own closures: with an
 ECN-Echo cut the entry's record is within the cut (`hcutB`), without one the arrival opens none
 (`rxClosed_noCut`). -/
-theorem sc_entry_of (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem sc_entry_of (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hest : established inc.agreed inc.proto = true)
     (hiu : row.send.iss.val < row.send.una.val) (hle : row.send.una.val ≤ row.send.max.val)
@@ -220,7 +222,7 @@ theorem sc_entry_of (hm : RowMatchesInc lwB lwR l nm row inc)
       c'.congestion.ssthresh.val ≤ lossThresholdFor
         (TcpLayerTopCloseArriveUnaSpec.isCubic row.settings.algorithm)
         (row.send.max.val - row.send.una.val) row.congestion.mss.val) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (hd ++ Entry.lossDetected t (UInt32.ofNat c'.send.una.val) ::
         Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩ :: optCwnd red t)) := by
@@ -247,8 +249,8 @@ and the entry's record are followed by `.cwndReduced` with ECN on (the entry's m
 `adv_ecn_walk`), and with an ECN-Echo cut the entry's record is within the cut
 (`adv_cut_cong`). -/
 theorem sc_adv_entry {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hnsr : row.state ≠ .SynReceived)
     (hest : established inc.agreed inc.proto = true)
@@ -264,7 +266,7 @@ theorem sc_adv_entry {rs0 : ReceiveState}
     (hcong : c'.congestion = c2.congestion)
     (hsaved : row.congestion.recovery = .Fast → row.send_cold.loss_flight.val ≤ 1073741821)
     (t : Nat) (optRtt optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t optRtt optUrg (exitCong c2) false ++
         TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (pinEntryRed row c2 sg))) := by
   rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
@@ -302,8 +304,8 @@ a SACK entry with ECN on leaves the entry's marker (CWR owed, `reduced_until` at
 `sackEntryEcn`); without the entry the row keeps its recovery state and, after an ECN-Echo cut,
 the cut's marker (`reduced_until` past the data sent). -/
 theorem nonAdv_fin_walk {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hncl : row.state ≠ .Closing)
     {sg : arrive.Seg} (hnd : sg.text ≠ 0#usize ∨ ((sg.flags &&& arrive.FIN) != 0#u8) = true)
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
@@ -360,8 +362,8 @@ theorem nonAdv_fin_walk {rs0 : ReceiveState}
 entry's marker records the reduction with ECN on (`nonAdv_fin_walk`), and with an ECN-Echo cut
 the entry's record is within the cut (`same_ack_cut_cong`). -/
 theorem sc_nonAdv_entry {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hncl : row.state ≠ .Closing)
     (hest : established inc.agreed inc.proto = true)
@@ -377,7 +379,7 @@ theorem sc_nonAdv_entry {rs0 : ReceiveState}
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered row c2 ack)
     (hcong : c'.congestion = c2.congestion)
     (t : Nat) (optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++
         TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t (pinEntryRed row c2 sg))) := by
   rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_exit_eq]
@@ -403,7 +405,7 @@ theorem sc_nonAdv_entry {rs0 : ReceiveState}
 /-- An ACK lifted at most to SND.UNA does not advance it on the wire (`lt32` on the segment's
 ACK field). -/
 theorem noadv_of_le {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
     {sg : arrive.Seg} {s : Segment} (hseg : TcpLayerTopDataGeneralRxBridge.SegRel sg s) {ack : U64}
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack) (hle : ack.val ≤ row.send.una.val) :
     lt32 (UInt32.ofNat row.send.una.val) s.header.ack = false := by
@@ -424,8 +426,8 @@ theorem noadv_of_le {rs0 : ReceiveState}
 quiet reaction (`sc_same_ack_quiet`): the row keeps its recovery state and, after a cut, the
 cut's marker (`nonAdv_fin_walk`); a `<FIN>` is no first duplicate ACK. -/
 theorem sc_nonAdv_quiet {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hncl : row.state ≠ .Closing) (hsent : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
@@ -442,7 +444,7 @@ theorem sc_nonAdv_quiet {rs0 : ReceiveState}
     (hcong : c'.congestion = c2.congestion)
     (hru : c'.ecn.reduced_until = c2.ecn.reduced_until)
     (t : Nat) (optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t
           (decide (eceCut row sg)))) := by
@@ -463,8 +465,8 @@ theorem sc_nonAdv_quiet {rs0 : ReceiveState}
 ECN-Echo cut the record is within the cut (`sc_same_ack_cut`), without one the arrival opens no
 closure (`rxClosed_noCut`, `sc_rx_lossSuffix`). -/
 theorem sc_nonAdv_loss {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hest : established inc.agreed inc.proto = true)
     (hiu : row.send.iss.val < row.send.una.val)
@@ -477,7 +479,7 @@ theorem sc_nonAdv_loss {rs0 : ReceiveState}
     (hnadv : ¬ row.send.una.val < ack.val)
     (hcong : c'.congestion = c2.congestion)
     (t : Nat) (optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++
         TcpLayerTopDataGeneralGoReact.lossSuffix row c' t (ecnOn row))) := by
   rw [TcpLayerTopCloseArrivePeerFinResidual.burstEs_urg_eq]
@@ -493,8 +495,8 @@ theorem sc_nonAdv_loss {rs0 : ReceiveState}
 reaction, or the same-ACK quiet reaction) keeps `StreamClosed` (`sc_nonAdv_entry`,
 `sc_nonAdv_quiet`). -/
 theorem sc_pin_nonAdv {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hncl : row.state ≠ .Closing) (hsent : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
@@ -510,7 +512,7 @@ theorem sc_pin_nonAdv {rs0 : ReceiveState}
     (hcong : c'.congestion = c2.congestion)
     (hru : c'.ecn.reduced_until = c2.ecn.reduced_until)
     (t : Nat) (optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++ pinReaction row c2 c' ack sg t)) := by
   by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered row c2 ack
   · rw [((TcpLayerTopCloseArrivePeerFinResidual.pin_facts (c := row) (c2 := c2) (c' := c')
@@ -547,8 +549,8 @@ theorem ru_of_tail {c2 c' : conn.Conn Bf Rn} {sg : arrive.Seg} {ce : Bool}
 recovery state (`same_ack_congestion`: no duplicate step, and the entry needs SND.UNA below
 SND.MAX), and a row in fast recovery has SEG.ACK at or below `recover` (`FastUnaLe`). -/
 theorem noEnt_of_una_max {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hrd : TcpLayerTopRowReads.RowReads row inc) (hft : HasFourTuple row.state)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc) (hft : HasFourTuple row.state)
     (hum : row.send.una.val = row.send.max.val)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {c2 : conn.Conn Bf Rn} {ack : U64}
@@ -583,8 +585,8 @@ theorem noEnt_of_una_max {rs0 : ReceiveState}
 /-- **The pinned reaction of an advancing ACK** keeps `StreamClosed`, with or without the SACK
 entry (`sc_adv_entry`, `sc_adv_noEntry`). -/
 theorem sc_pin_adv {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hnsr : row.state ≠ .SynReceived)
     (hest : established inc.agreed inc.proto = true)
@@ -600,7 +602,7 @@ theorem sc_pin_adv {rs0 : ReceiveState}
     (hcong : c'.congestion = c2.congestion)
     (hsaved : row.congestion.recovery = .Fast → row.send_cold.loss_flight.val ≤ 1073741821)
     (t : Nat) (optRtt optUrg : Option Nat) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t optRtt optUrg (pinCong row c2 c' ack) (pinCwndRed row c2 ack sg) ++
         pinReaction row c2 c' ack sg t)) := by
   obtain ⟨-, hpin, hpinE, -⟩ := TcpLayerTopCloseArrivePeerFinResidual.pin_facts (c := row)
@@ -619,7 +621,7 @@ theorem sc_pin_adv {rs0 : ReceiveState}
 
 /-- **No SACK entry when the ACK check keeps the recovery state** on an ACK of nothing new: a
 row already in fast recovery has SEG.ACK at or below `recover` (`FastUnaLe`). -/
-theorem noEnt_of_kept (hrd : TcpLayerTopRowReads.RowReads row inc) (hft : HasFourTuple row.state)
+theorem noEnt_of_kept (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc) (hft : HasFourTuple row.state)
     {c2 : conn.Conn Bf Rn} {ack : U64}
     (hkept : c2.congestion.recovery = row.congestion.recovery)
     (hle : ack.val ≤ row.send.una.val) :
@@ -632,8 +634,8 @@ theorem noEnt_of_kept (hrd : TcpLayerTopRowReads.RowReads row inc) (hft : HasFou
 entry, the same-ACK quiet reaction otherwise) keeps `StreamClosed` (`sc_nonAdv_loss`,
 `sc_nonAdv_quiet`). -/
 theorem sc_kept {rs0 : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwR row inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads row inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwR row inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc) (hrd : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hncl : row.state ≠ .Closing) (hsent : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
@@ -653,7 +655,7 @@ theorem sc_kept {rs0 : ReceiveState}
       rs = TcpLayerTopDataGeneralGoReact.lossSuffix row c' t (ecnOn row))
     (hrsQ : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered row c2 ack →
       rs = TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t (decide (eceCut row sg))) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m ::
       (burstEs t none optUrg none false ++ rs)) := by
   by_cases hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered row c2 ack
   · rw [hrsE hent]
@@ -692,7 +694,7 @@ theorem sc_noCong_single {net? : Option Network} {a : Agreed} {tr es : List (Ent
     (hq : ∀ e ∈ es, (∃ t c, e = .congestion t c) ∨
       (TcpLayerTopStreamClosed.QuietEntry e ∧ ∀ t c, e ≠ .idleRestart t c))
     (h1 : (es.filter Entry.isCongestion).length ≤ 1) :
-    StreamClosed net? a (tr ++ .received x m :: es) :=
+    StreamClosed deviceMtu net? a (tr ++ .received x m :: es) :=
   StreamClosed.noCong_rx hnone htw hnest hq (hone_of_single h1)
 
 /-- **A kept-`<FIN>` join's reaction after a log with no congestion state** (`keptReaction`):
@@ -705,7 +707,7 @@ theorem sc_noCong_kept {net? : Option Network} {a : Agreed} {tr : List (Entry Ms
     (hrs : rs = TcpLayerTopDataGeneralGoReact.lossSuffix c c' t (ecnOn c) ∨
       (∃ r, rs = TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' t r) ∨
       ∃ red, rs = TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' t red) :
-    StreamClosed net? a (tr ++ .received x m :: (burstEs t none optUrg none false ++ rs)) := by
+    StreamClosed deviceMtu net? a (tr ++ .received x m :: (burstEs t none optUrg none false ++ rs)) := by
   refine sc_noCong_single hnone htw hnest ?_ ?_
   · intro e he
     rcases List.mem_append.mp he with he | he

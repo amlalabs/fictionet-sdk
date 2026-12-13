@@ -30,9 +30,11 @@ open TcpLayerTopCloseArriveTwSpec
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTimeWait
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -48,9 +50,9 @@ theorem time_wait_discard_observation
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {segSpec : TcpProtoSpec.Segment} {now : U64} {offers : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l) (notBefore : NotBeforeInv mem laws s cs l)
-    (active : ActiveRowInc mem laws s cs l i row inc) (inTimeWait : row.state = .TimeWait)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (inTimeWait : row.state = .TimeWait)
     (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
     (options : TcpSegmentRfc.Rep decoded.options segSpec.options)
     (sequence : segSpec.header.seq = UInt32.ofNat seg.seq.val)
@@ -63,15 +65,15 @@ theorem time_wait_discard_observation
       x.t = now.val ∧ x.bytes = tcpOcts bytes.val ∧ x.seg = segSpec ∧
       x.arrival = dgArrival dg net segSpec ∧ x.d.action = .dropSilent ∧
       x.d.timestampOffer = offers ∧
-      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+      ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
         inc.agreed (entries inc.log) x ∧
       (x.d.queued = [] ∧ x.d.ceHonored = false ∧ x.d.throttled = false ∧ x.d.hostThrottled = false) ∧
       (segSpec.header.flags.syn = true ∧ segSpec.header.flags.ack = false ∧
         segSpec.header.flags.rst = false ∧ segSpec.isInitialSyn = true) ∧
       (∀ (rb : Usize) (k : Std.Array U8 32#usize),
-        TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb k) inc.agreed inc.proto x = false) ∧
+        TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto x = false) ∧
       RecvOk (netSwap (TcpSegmentRfc.netOf net))
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x := by
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
   have matched := active.2.2.2
   have four : HasFourTuple row.state := by rw [inTimeWait]; trivial
   have noSynSent : row.state ≠ .SynSent := by rw [inTimeWait]; exact conn.State.noConfusion
@@ -213,7 +215,7 @@ theorem time_wait_discard_observation
       else if segSpec.header.flags.rst then _
       else if verd == .dropMissingTs then false
       else if passiveSynRetry inc.agreed inc.proto _ then _
-      else if timeWait inc.agreed inc.proto && segSpec.isInitialSyn && (tcpLocalConfigOf rb k).rfc6191 &&
+      else if timeWait inc.agreed inc.proto && segSpec.isInitialSyn && (tcpLocalConfigOf rb deviceMtu k).rfc6191 &&
           !rfc6191Honor offers inc.agreed inc.proto segSpec &&
           RxAction.dropSilent == .dropSilent && !false then false
       else _) = false

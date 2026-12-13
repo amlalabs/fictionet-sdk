@@ -26,6 +26,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -311,15 +313,15 @@ inductive Obs where
   deriving DecidableEq, Repr
 
 /-- Field `f` holds after the step for every row it holds for before. -/
-def FieldKept (f : Fld) (nm : Nat) (l l' : List (CallsEv Msg)) (inc inc' : Inc Msg) : Prop :=
+def FieldKept (deviceMtu : Aeneas.Std.U32) (f : Fld) (nm : Nat) (l l' : List (CallsEv Msg)) (inc inc' : Inc Msg) : Prop :=
   ∀ (Bf Rn : Type) (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM) (row : conn.Conn Bf Rn),
-    f.holds lwB lwE l nm row inc → f.holds lwB lwE l' nm row inc'
+    f.holds deviceMtu lwB lwE l nm row inc → f.holds deviceMtu lwB lwE l' nm row inc'
 
 /-- The step from `l` and `inc` to `l'` and `inc'` keeps group `o` (by cases), with `a'`
 the new log's Agreed and `r'` whether it is reopened (`Obs.Kept`, `Obs.KeptTo`). -/
-def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+def keptOf (deviceMtu : Aeneas.Std.U32) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (l' : List (CallsEv Msg)) (a' : Agreed) (r' : Bool) (inc' : Inc Msg) : Obs → Prop
   | .names => ∀ n, n ∈ names (toHostLog l) → n ∈ names (toHostLog l')
   | .awaits => awaitsAt nm (toHostLog l') = awaitsAt nm (toHostLog l)
@@ -413,19 +415,19 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       rtoProbeSince a' (entries inc'.log) y = rtoProbeSince inc.agreed (entries inc.log) y ∧
       ∀ k, sameR1Stall inc.agreed (entries inc.log) y k (entries inc.log).length → sameR1Stall a' (entries inc'.log) y k (entries inc'.log).length
   | .pfx => ∃ s, (entries inc'.log) = (entries inc.log) ++ s
-  | .congF => FieldKept .cong_sync nm l l' inc inc'
+  | .congF => FieldKept deviceMtu .cong_sync nm l l' inc inc'
   | .cubicCa =>
     (cubicCaBounds inc.agreed (entries inc.log)).2 ≤ (cubicCaBounds a' (entries inc'.log)).2
-  | .ecnF => FieldKept .ecn_sync nm l l' inc inc'
-  | .closures => StreamClosed (network inc.pair) inc.agreed (entries inc.log) →
-    StreamClosed (network inc'.pair) a' (entries inc'.log)
+  | .ecnF => FieldKept deviceMtu .ecn_sync nm l l' inc inc'
+  | .closures => StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log) →
+    StreamClosed deviceMtu (network inc'.pair) a' (entries inc'.log)
   | .probeLatch => probeLatched inc.agreed inc.proto = true → probeLatched a' inc'.proto = true
   | .newest => ∀ y, newestOctet a' inc'.proto y = true → newestOctet inc.agreed inc.proto y = true
   | .invalidAckAt =>
     ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a' inc'.proto =
-        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto
-  | .karnF => FieldKept .karn_sync nm l l' inc inc'
+      TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a' inc'.proto =
+        TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
+  | .karnF => FieldKept deviceMtu .karn_sync nm l l' inc inc'
   | .pathRoom =>
     (∀ e ∈ inc.proto, ∀ t n, (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
       TcpProtoSpec.fixedHeaderLen + 12 ≤ n) →
@@ -446,16 +448,16 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       (settingsNow tcpEndpointConfig (entries inc.log)).finTimeoutMs
 
 /-- The step from `l` and `inc` to `l'` and `inc.appendOwn sfx` keeps group `o`. -/
-def Obs.Kept (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+def Obs.Kept (deviceMtu : Aeneas.Std.U32) (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (l' : List (CallsEv Msg)) (sfx : List (Ev Msg)) : Prop :=
-  keptOf nm l inc l' inc.agreed inc.start.isReopened (Inc.appendOwn inc sfx) o
+  keptOf deviceMtu nm l inc l' inc.agreed inc.start.isReopened (Inc.appendOwn inc sfx) o
 
 /-- The step from `l` and `inc` to `l'` and any log `inc'` keeps group `o`, read under
 `inc'`'s own Agreed: a step that swaps the Agreed (a SYN-SENT SYN,ACK) keeps the
 groups whose observers agree under the old and the new one. -/
-def Obs.KeptTo (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
+def Obs.KeptTo (deviceMtu : Aeneas.Std.U32) (o : Obs) (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (l' : List (CallsEv Msg)) (inc' : Inc Msg) : Prop :=
-  keptOf nm l inc l' inc'.agreed inc'.start.isReopened inc' o
+  keptOf deviceMtu nm l inc l' inc'.agreed inc'.start.isReopened inc' o
 
 /-- The groups of log observers field `f` reads. -/
 def Fld.logReads : Fld → List Obs

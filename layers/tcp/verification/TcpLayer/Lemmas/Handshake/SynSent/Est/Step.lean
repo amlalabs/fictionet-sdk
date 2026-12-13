@@ -37,6 +37,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstStep
 
 /-- The parts a bare SYN,ACK changes (`SynAckRowFacts` and the receive side
@@ -93,15 +95,15 @@ parts the steps keep, the record's start and pair, the kept log reads, the
 acknowledged SYN, and the fields `synAckNeeds` lists. -/
 theorem synAck_rowMatchesInc {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
     (hst' : row'.state = .Established ∨ row'.state = .CloseWait)
     (hrow : ∀ p, p ∉ synAckTextChanged → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (hkept : ∀ f ∈ synAckKept, FieldKept f nm l l' inc inc')
+    (hkept : ∀ f ∈ synAckKept, FieldKept deviceMtu f nm l l' inc inc')
     (hack : row'.send.iss.val < row'.send.una.val ∧ row'.send.una.val ≤ row'.send.max.val)
-    (hrest : ∀ f ∈ synAckNeeds synAckChanged .Established, f.holds lwB lwE l' nm row' inc') :
-    RowMatchesInc lwB lwE l' nm row' inc' := by
+    (hrest : ∀ f ∈ synAckNeeds synAckChanged .Established, f.holds deviceMtu lwB lwE l' nm row' inc') :
+    RowMatchesInc deviceMtu lwB lwE l' nm row' inc' := by
   refine rowMatchesInc_step hm synAckTextChanged hrow hsame [] (fun _ h => absurd h List.not_mem_nil)
     synAckKept hkept true (fun _ => hack) ?_
   intro f hf

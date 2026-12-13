@@ -59,6 +59,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvCongCc
@@ -694,8 +696,8 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg) (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
@@ -712,7 +714,7 @@ theorem adv_cong_sync_of_ack_view_cc (lwB : PoolProofs.Lawful iR iM) (lwE : Pool
     (hnf : c.congestion.recovery ≠ .Fast)
     (hnoece : c.agreed.ecn = .Off ∨ x.seg.header.flags.ece = false)
     (quiet : c2.congestion.recovery ≠ .Fast) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
           c'.congestion.mss.val⟩]))) := by

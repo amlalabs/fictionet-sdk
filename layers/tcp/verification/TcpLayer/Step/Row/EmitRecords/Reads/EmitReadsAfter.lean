@@ -89,15 +89,17 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved rowSendMore emitCallsEvs
 open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitAuxNil RowEmitStepResidual)
 open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -107,7 +109,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
-theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowReads row inc) :
     RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hcore := C.hcore

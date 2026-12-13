@@ -15,10 +15,12 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- **The seated cookie step**, from the records and the event rules. -/
-theorem cookieSeatStep_of_records_valid {cookieKey : Option TcpCookieKey}
+theorem cookieSeatStep_of_records_valid {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     (records : SeatRecordsHyp) (retry : SeatRetryHyp) (valid : SeatValidHyp) :
     TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
   cookieSeatStep_of_records records retry TcpLayerCookiePending.seatPendingHyp valid

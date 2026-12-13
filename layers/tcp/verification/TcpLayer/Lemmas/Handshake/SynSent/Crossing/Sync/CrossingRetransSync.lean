@@ -46,6 +46,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd ofNat_succ)
 open TcpLayerTopHandshakeSynSentCrossingFields (crossingInc_agreed sndState_crossingInc)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingSync
@@ -306,7 +308,7 @@ theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (hlas : row'.last_ack_sent = row'.recv.next)
     (hnext : UInt32.ofNat row'.recv.next.val = x.seg.header.seq + 1)
     (hedge : row'.recv.edge = row'.recv.next) :
-    Fld.ts_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ts_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ hon
   obtain ⟨v, htv, hrec, hat⟩ := hts hon
@@ -342,7 +344,7 @@ theorem crossing_ts_sync (hnp : NoProc inc.proto) (hact : x.d.action = .process)
 SYN-SENT), `heard` set the heard and keep-alive clocks to now when idle is
 on, and no zero-window probe was sent or answered (RFC 9293 sections 3.8.4,
 3.8.6.1). -/
-theorem crossing_alive_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_alive_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (huna0 : row.send.una = row.send.iss)
     (hidle : row'.idle = row.idle)
@@ -350,7 +352,7 @@ theorem crossing_alive_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     (hon : row.idle = conn.Idle.On → row'.probes_unanswered = 0#u8 ∧
       row'.last_heard.val = x.t ∧ row'.keep_alive_from.val = x.t)
     (hpa : row'.probe_answered = row.probe_answered) :
-    Fld.alive_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.alive_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hold := rowMatchesInc_field hm .alive_sync
   have hpu := rowMatchesInc_field hm .syn_probe_unanswered
@@ -397,14 +399,14 @@ theorem crossing_alive_sync (hm : RowMatchesInc lwB lwE l nm row inc)
 
 /-- `karn_sync`: the crossing `<SYN>` keeps Karn's marker; the SYN-SENT row's
 clauses carry over the received segment. -/
-theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_karn_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (huna : row'.send.una = row.send.una) (hmx : row'.send.max = row.send.max)
     (hkarn : row'.karn = { row.karn with active := row'.karn.active })
     (hkact : row'.karn.active = true → row.karn.active = true)
     (hkoff : row'.agreed.stamps = .Off → row'.karn.active = row.karn.active)
     (hstoff : row.agreed.stamps = .Off) :
-    Fld.karn_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hold := rowMatchesInc_field hm .karn_sync
@@ -465,7 +467,7 @@ theorem crossing_karn_sync (hm : RowMatchesInc lwB lwE l nm row inc)
 acknowledges nothing, so the stall of SND.UNA, its probe count (none: no
 window was adopted in SYN-SENT) and its R1 report carry over (RFC 9293
 sections 3.8.3, 3.8.6.1). -/
-theorem crossing_retrans_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_retrans_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hinit : x.seg.isInitialSyn = true)
@@ -476,7 +478,7 @@ theorem crossing_retrans_sync (hm : RowMatchesInc lwB lwE l nm row inc)
     (hr1 : row'.retrans.r1_advised = row.retrans.r1_advised) (hidle : row'.idle = row.idle)
     (houts : row'.outstanding_since = row.outstanding_since)
     (hprobe : row.retrans.probe_since = seq.FAR) :
-    Fld.retrans_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hnp' : NoProc (proj (entries inc.log)) := hnp
   have hsent : row.send.una.val < row.send.max.val := by rw [huna0]; omega

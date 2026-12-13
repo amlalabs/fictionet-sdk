@@ -47,10 +47,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -73,6 +73,8 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -266,17 +268,17 @@ theorem emit_obs_kept_all
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {planSeq : U64} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row planSeq tx.seg)
     (hno_rst : tx.seg.header.flags.rst = false)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
-    (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
-    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more (handedOff || inc.start.isReopened))
     (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -343,10 +345,10 @@ theorem emit_obs_kept_all
   case obl =>
     simp only [Obs.Kept, TcpLayerTopFrame.keptOf, hentries]
     intro hno0
-    have hvu'' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    have hvu'' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
         (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) := by
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvu'
-    exact_flag (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
+    exact_flag (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       tx more htr0 (by exact_flag hno0) ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
       hne hrm0.no_abort_call hvu'' hobl

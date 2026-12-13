@@ -77,11 +77,13 @@ open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Case 4: Matched ICMP with `settings.reports = .On` (`[.host (.conn nm .icmp), .queueReport]`) -/
@@ -94,11 +96,11 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (at_ : Usize) (row : conn.Conn Bf Rn) (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (quoted_seq pos : U32 × U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s'))
     (hslot : SlotSome mem s at_ row)
@@ -137,7 +139,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   let _ := pos
   let row' : conn.Conn Bf Rn :=
     { row with
@@ -146,7 +148,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
         pending := true } }
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let rep : Report := .icmp ie.ipv6 ie.type ie.code
@@ -207,7 +209,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)
       (by have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega)
       (span_of_room hf_i.send_room) hlift huna_le hpos_lt
-  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+  have pmtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t ie, .report t rep]) := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
       _, _, _, _, _, _, _, ⟨_, oldPmtu⟩, _⟩ := htrace
@@ -215,9 +217,9 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       msg v6 reading ordinary hv6_eq hkind_eq hcode_eq
       (by intro i ti err; cases i <;> simp) (by intro ti limit; simp)
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_report
-    (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t ie htrace hrm.no_pending_obl hent_le hnq_ie hinf pmtu
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
     refine ⟨net, hnet, fun z hz => ?_, by
       rw [hinc'_ent]
@@ -230,7 +232,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     · exact hev_ok z h0
     · trivial
     · trivial
-  have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc']) := by
+  have hreop' : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc']) := by
     have h0 := hrec_nm.2.2.2.1; rw [hcs_nm] at h0
     exact incReopens_append2_same_proto init inc x1.ev x2.ev hinc'_proto h0
   have hpair_eq : endsToPair row.ends = inc.pair := hrm.pair_eq hft
@@ -259,7 +261,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [List.mem_cons, List.mem_nil_iff, or_false] at member
     rcases member with eq | eq <;> obtain ⟨_, rfl⟩ := HostEv.conn.inj eq <;>
       simp [x1, x2]
-  have contextual : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have contextual : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l ++ [.conn nm x1, .conn nm x2]) cs' nm inc')
       (hostHandedOff (toHostLog l ++ [.conn nm x1, .conn nm x2]) cs' nm inc') := by
     refine TcpLayerTopRecoverable.incOk_extendOwn_no_receive hcs_nm (by simp [cs'])
@@ -308,7 +310,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         simp [entries, x1, x2, lastCall]
       have hp2 : proj (entries (inc.carried ++ (inc.own ++ [x1.ev, x2.ev]))) = proj (entries (inc.carried ++ inc.own)) := hinc'_proto
       simp [hp2, hl2, ha2]
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact hostReads_append2_existing_conn hreads nm x1 x2 init inc hrm.in_names hcs_nm
@@ -394,7 +396,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hnn : n = nm
     · subst n; rw [awaitsAt_snoc_non_open _ _ x2 rfl, awaitsAt_snoc_non_open _ _ x1 rfl]
     · rw [awaitsAt_snoc_ne (Ne.symm hnn), awaitsAt_snoc_ne (Ne.symm hnn)]
-  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
+  have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) nm row' inc' := by
     refine TcpLayerTopFrame.rowMatchesInc_frame hrm
       (TcpLayerTopFrame.rowBounds_of_rowsInv hrows hslot) []
       (fun p _ => by
@@ -675,8 +677,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
             rcases he with rfl | rfl <;> trivial)
   have hsub_ne : ∀ n, n ≠ nm → subLog n (toHostLog (l ++ es)) = subLog n (toHostLog l) := fun n hne => by
     rw [hthl, TcpLayerTopHandshakeHostLog.subLog_append]; simp [subLog, Ne.symm hne]
-  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mpr hm.in_names
       listen_sync := fun hl =>
@@ -686,8 +688,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       syn_recv_listen_carried := fun received passive => by
         rw [haw_eq]
         exact hm.syn_recv_listen_carried received passive }
-  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es) n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := (hnames_iff n).mp hm.in_names
       listen_sync := fun hl =>
@@ -724,7 +726,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rowPendingReports { row with reports.icmp := newReport } := rfl
     rw [sameQueue, rowPendingReports_replace_icmp row newReport rfl]
     simp only [newReport, rep, ie, hv6_eq, hkind_eq, hcode_eq]
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
@@ -828,8 +830,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
               · exact Or.inr ⟨(hprs_mem nm r0).mpr ⟨at_, row, hslot, rfl, hp0⟩, fun ⟨_, hex⟩ => hni hex⟩
             · have hne_id := hslot_ne_nm j rj hja hsj
               exact Or.inr ⟨(hprs_mem n r0).mpr ⟨j, rj, hsj, hid, hp⟩, fun ⟨heq, _⟩ => hne_id (hid.trans heq)⟩ }
-  have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ es) j rj c0 →
-      (at_ = j ∧ row' = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0) := by
+  have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j rj c0 →
+      (at_ = j ∧ row' = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0) := by
     rintro j rj c0 ⟨hsj, hne, hlast, hm0⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
     · simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte] at hlast
@@ -867,7 +869,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     Bool.false_ne_true (hrm.not_ended.symm.trans (priorEnded inc member))
   have newLast : inc' ∉ init := fun member =>
     Bool.false_ne_true (hrm'.not_ended.symm.trans (priorEnded inc' member))
-  have recipient : ∀ j r c, ActiveRowInc mem laws s' cs' (l ++ es) j r c →
+  have recipient : ∀ j r c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r c →
       r.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ es)) cs' (slotRecordId j r) c = true := by
     intro j r c active reopen
     rw [hthl]
@@ -885,7 +887,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         (fun i _ n _ => congrArg (·.listening) (recordFrame i n))
         c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
       exact hrows.handoff_recipient j r c old reopen
-  have floor : HandoffIsnFloor mem laws s' cs' (l ++ es) := by
+  have floor : HandoffIsnFloor deviceMtu mem laws s' cs' (l ++ es) := by
     apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
       hrows.handOffs_complete hthl ordinary currentFrame
     intro j r c active k bound chosen
@@ -909,7 +911,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [show cs' (slotRecordId j r) = cs (slotRecordId j r) by
         simp [cs', hslot_ne_nm j r different old.1]] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) :=
     (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
         rw [hnames_iff] at hmem
         exact hmem)
@@ -994,7 +996,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
             · rw [hcs_nm]; exact List.mem_append_left _ hi
             · exact False.elim (hnot_own ⟨at_, row', (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩), hne_cl, rfl, hrm'⟩)
           · simp only [cs', hnn, ↓reduceIte] at hc0; exact hc0
-        have hnot_own_old : ¬ ActiveRowOwns mem laws s l n c0 := by
+        have hnot_own_old : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
           rintro ⟨j, rj, hsj, hne_j, hid, hm_j⟩
           by_cases hja : j = at_
           · subst j; obtain ⟨_, _, _, hr1⟩ := hslot; obtain ⟨_, _, _, hr2⟩ := hsj
@@ -1052,7 +1054,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · exact hrows.reopen_saved_sync at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hftw
         · exact hrows.reopen_saved_sync j rj c0 ha0 hftw })
-  have hNb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
+  have hNb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact hnb.rto_floor at_ row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ hne
@@ -1094,7 +1096,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨-, hsj⟩
         · exact hnb.timers_wake_eq at_ row hslot
         · exact hnb.timers_wake_eq j rj hsj }
-  have hDue' : DueInv mem laws s' cs' (l ++ es) :=
+  have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es) :=
     { owed_conn_replies := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · rw [hinc'_proto] at hne
@@ -1191,7 +1193,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact ⟨rfl, rfl⟩
         · exact ⟨(hdue.pending_report_pullable j rj c0 ha0 hnp).1, rfl⟩ }
-  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by
@@ -1238,7 +1240,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
           · rw [hcs_nm]; exact List.mem_append_left _ hi
           · rw [hinc'_proto, hrm.not_ended] at hend; cases hend
         · simp only [cs', hnn, ↓reduceIte] at hc0; exact hc0
-      have hna_old : ¬ ActiveRowOwns mem laws s l n c0 := by
+      have hna_old : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
         rintro ⟨_, _, _, _, _, hm⟩; rw [hm.not_ended] at hend; cases hend
       exact finishedAckOkCalls_append_right (hfin_l n hn c0 hc0_old hna_old)
     · intro j rj c0 ha idx rx hidx hna
@@ -1253,7 +1255,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl ⟨k, tx, hik, hk, htm.imp id ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
     refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
     intro j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
@@ -1266,7 +1268,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← List.append_assoc, entries_snoc_icmp]; rfl
       have hlast : entries inc'.log = entries incMid.log ++ [.report t rep] := by
         rw [hinc'_ent, hmid]; simp
-      have recMid : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row incMid :=
+      have recMid : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) row incMid :=
         rowRecords_of_icmp_note row.changed row.soft_error row.reports old.snoc_last rfl
           (Or.inl ⟨t, ie, rfl⟩) rfl hmid (fun _ _ h => nomatch h)
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc

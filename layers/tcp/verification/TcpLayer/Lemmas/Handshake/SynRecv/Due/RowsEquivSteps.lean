@@ -52,6 +52,8 @@ same way: the lemmas here carry the equivalence across those steps. -/
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvDue
 
 open TcpLayerArrive (ok_inj)
@@ -325,7 +327,7 @@ theorem synRecv_established_false {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsr : row.state = .SynReceived) :
     established inc.agreed inc.proto = false := by
   have hph := matched.phase_eq

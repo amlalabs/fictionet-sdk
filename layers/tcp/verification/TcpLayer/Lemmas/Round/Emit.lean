@@ -86,11 +86,13 @@ open TcpLayerTopRowRecovery
 open TcpLayerTopRoundSpec
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRoundEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRoundPlan (FastPlanKind plan_fast_kind)
 
@@ -156,7 +158,7 @@ theorem PartialRounds.mono {a : Agreed} {tr : List (Entry Msg)} {n b una : Nat}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -170,7 +172,7 @@ send. `htx_t`: the send is logged at the clock `Conn::sent` ran with.
 `hboard`: without SACK the scoreboard is empty. -/
 theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usize}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (h : RowRecovery row inc) (hround : SpecRound row inc)
     (hsound : ColdMaskSound row)
     (hap : TcpProtoSpec.SackRecovery.Apart
@@ -206,7 +208,7 @@ theorem specRound_after_emit {built : output.Built} {now end1 : U64} {len : Usiz
     (hboard : row.state ≠ .TimeWait → row.congestion.recovery = .Fast →
       row.congestion.repair = .Partial → row.sacked.len.val = 0)
     (ready : TcpLayerTopTimersBurstHost.PreparedRowReady bR bM eR eM row built len)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (unaNext : row.send.una.val ≤ row.send.next.val) :
     SpecRound row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ hest' hsome' hfast'
@@ -413,7 +415,7 @@ end Emit
 
 section RowEmit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
@@ -431,7 +433,7 @@ theorem emit_spec_round {s'' : Tcp M Bf Rn Rw Ow} {row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : Segment} {tx : Tx} {end1 : U64}
-    (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row'
+    (C : TcpLayerTopRowEmitRecords.EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row'
       init inc hd out out' seg tx more end1)
     (recovery : RowRecovery row inc) (rounds : SpecRound row inc) :
     SpecRound row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by

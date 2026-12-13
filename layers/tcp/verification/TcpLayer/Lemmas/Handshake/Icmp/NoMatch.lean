@@ -41,11 +41,13 @@ open TcpLayerTopHandshakeHostSpecs
 open TcpLayerTopHandshakeArriveDispatch (recordAt_tcb mem_held_tcbs_iff)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpNoMatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,11 +56,11 @@ LISTEN with no protocol event, or holds its own pair as a TCB. -/
 theorem canonical_last {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {c : Inc Msg} (last : (cs nm).getLast? = some c) :
     ended c.proto = true ∨ (c.proto = [] ∧ listens c.log = true) ∨ Uniq.tcbsOf c = [c.pair] := by
-  by_cases owns : ActiveRowOwns mem laws s l nm c
+  by_cases owns : ActiveRowOwns deviceMtu mem laws s l nm c
   · obtain ⟨i, row, slot, notClosed, id, rowMatch⟩ := owns
     cases hst : row.state with
     | Closed => exact (notClosed hst).elim
@@ -82,11 +84,11 @@ error quoting `p` may be set aside (`UnmatchedIcmpOk`). -/
 theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {p : Lookup.Pair AddressesRoutes.Address}
     (noSlot : ∀ i row, SlotSome mem s i row → HasFourTuple row.state → endsToPair row.ends ≠ p) :
-    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
+    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       p ∉ (held cs' (toHostLog l)).tcbs := by
   intro cs' reads' held'
   obtain ⟨cs, hreads, hrows, -, -⟩ := hRel.witness
@@ -104,11 +106,11 @@ row holds the quoted ends. -/
 theorem icmp_unmatched_of_no_connection {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {ends : conn.Ends}
     (noConnection : ∀ j r, SlotSome mem s j r → ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
-    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
+    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       endsToPair ends ∉ (held cs' (toHostLog l)).tcbs :=
   icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
     noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩

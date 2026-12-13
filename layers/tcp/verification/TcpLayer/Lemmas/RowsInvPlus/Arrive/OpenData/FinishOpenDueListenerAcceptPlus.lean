@@ -187,9 +187,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -223,14 +225,14 @@ theorem finish_open_due_listener_accept_plus
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prior : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -462,7 +464,7 @@ theorem finish_open_due_listener_accept_plus
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr2')
   have obsTotal :=
     tcpObsEq_trans obs (tcpObsEq_trans (tcpObsEq_symm hobs_sg2_final) (tcpObsEq_symm obsSf2))
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) clock = clock.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ events) clock = clock.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime

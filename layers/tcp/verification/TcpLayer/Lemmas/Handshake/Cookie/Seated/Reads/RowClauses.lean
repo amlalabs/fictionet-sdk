@@ -17,6 +17,8 @@ open TcpLayerTopInv TcpLayerTopRowReads
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises.SeatedFacts
 
 variable {Bf Rn : Type} {c : conn.Conn Bf Rn} (f : SeatedFacts c) (inc : Inc Msg)
@@ -60,7 +62,7 @@ theorem tw_no_handoff : c.state = .TimeWait → c.retrans.first_handoff = conn.F
 theorem challenge_sync :
     HasFourTuple c.state → c.challenge.window_ms.val ≤ c.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), c.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log) c.challenge.window_ms.val :=
   challengeSync_of_zero f.challengeWindow f.challengeCount
 

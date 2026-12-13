@@ -48,7 +48,7 @@ open TcpLayerTopFrame (Part Fld Obs rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -61,15 +61,17 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section SendLocalAndWire
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4: `RowEmitInputs` producers and `SentEndpointObl` discharges (`TcpLayerTopTimersRowEmitInputs`)
 
@@ -459,7 +461,7 @@ end SendLocalAndWire
 
 section EndpointDischarges
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Unconditional discharge of `SentEndpointObl.ipFields_new` from `RowMatchesInc.settings_sync`
 and route-freedom (`returnRoutes tr = [] ∧ userRoute tr = none`). -/
@@ -469,7 +471,7 @@ theorem emit_ipFields_of_routeFree {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hroutes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none) :
     let m := rowSendMore row inc.pair
     let tr := entries inc.log
@@ -496,9 +498,9 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
-    (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hKept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
+    (hR : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hmem : inc ∈ cs nm) :
     let m := rowSendMore row inc.pair
     let tr := entries inc.log
@@ -522,7 +524,7 @@ theorem emit_sendUrg_of_inactive {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {planSeq : U64} {tx : Tx}
     (hft : HasFourTuple row.state)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hinact : row.incarnation.send_cold.urgent_active = false)
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row planSeq tx.seg) :
     let tr := entries inc.log
@@ -692,7 +694,7 @@ end EndpointDischarges
 
 section ResidualAndAssembly
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -704,15 +706,15 @@ theorem rowMatchesInc_after_emit
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {tx : Tx} {more : SendMore}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hcore : SentCorePreserved row row')
     (htouched : ∀ f : Fld, f.Touched emitChangedParts emitBaseKeptObs = true →
       f.holds (bufLaw laws) (runsLaw laws)
         (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair t tx more emitAuxNil)
         (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws)
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair t tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) :=
   rowMatchesInc_frame hrm0 (rowBounds_of_rowsInv hRows hslot) emitChangedParts

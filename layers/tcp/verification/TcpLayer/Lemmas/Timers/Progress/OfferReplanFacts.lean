@@ -56,10 +56,12 @@ open TcpLayerTopTimersWake (Hot planOf MinIn earliest_loop_spec)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val stepped_clock)
 open TcpLayerTopTimersPlan (pull_ne_taken pull_clock_le)
 open TcpLayerTopTimersDeferred (clear_deferred_spec)
-open TcpLayerTopTimersTickSlot (ActiveAt SlotInv)
+open TcpLayerTopTimersTickSlot (ActiveAt deviceMtu SlotInv)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress

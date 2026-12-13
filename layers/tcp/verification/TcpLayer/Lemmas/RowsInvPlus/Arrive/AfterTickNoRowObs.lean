@@ -21,17 +21,19 @@ open TcpLayerTopDataGeneralDefs (TcpObsEq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The carried relation of a host read through the flow table. -/
 private theorem plus_of_obs {sf next : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (obs : TcpObsEq mem { sf with flows := next.flows } next)
-    (H : TcpTopInvPlus mem laws config key cookieKey next l h) :
-    TcpTopInvPlus mem laws config key cookieKey sf l h := by
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu next l h) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu sf l h := by
   simpa using TcpLayerFlow.tcpTopInvPlus_with_flows
     (TcpLayerTopRowsInvPlusPrepare.tcpTopInvPlus_of_obsEq obs H) sf.flows
 
@@ -54,26 +56,26 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prior : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := next.flows } next)
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due, records⟩ := prior.witness_records
-  have at' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+  have at' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
     rw [← clockBefore]; exact priorAt
-  have on' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have on' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockBefore]; exact priorOnTime
   rcases after_tick_no_row_with clock proto dg addresses network data decode syns mark keepsSyn
       unicast unmatched clockAfter prior.toRel reads rows nb due with

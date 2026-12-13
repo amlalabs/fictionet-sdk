@@ -51,17 +51,19 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 2: `unblocked`, `release`, `refused` -/
 
 section UnblockedReleaseRefused
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -69,11 +71,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (o : Bool) (c : U8) (rep : conn.Reports) (h : LastRecords lwE row L)
+    (o : Bool) (c : U8) (rep : conn.Reports) (h : LastRecords deviceMtu lwE row L)
     (limited : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (c.val &&& conn.COLD_LIMITED.val) ≠ 0)
     (iw : (c.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
-    LastRecords lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
+    LastRecords deviceMtu lwE { row with owes := o, incarnation.cold_mask := c, reports := rep } L :=
   ⟨fun inc hlast =>
     let ⟨h1, h2, h3, h4⟩ := h.last inc hlast
     ⟨{ h1 with
@@ -99,8 +101,8 @@ theorem lastRecords_with_owes_cold_reports {Bf Rn : Type}
 private theorem lastRecords_walkRow {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {b : Bool} {row : conn.Conn Bf Rn} {L : List (Inc Msg)}
-    (h : LastRecords lwE row L) :
-    LastRecords lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
+    (h : LastRecords deviceMtu lwE row L) :
+    LastRecords deviceMtu lwE (TcpLayerTopTimersDeferred.walkRow b row) L := by
   have hlim := TcpLayerTopTimersDeferred.walkRow_limited b row
   have hiw := TcpLayerTopTimersDeferred.walkRow_iw b row
   obtain ⟨o, c, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -110,10 +112,10 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
 
 private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (witness : RowsWitnessAt mem laws config key cookieKey deviceMtu s l cs)
     (hcd : Tcp.clear_deferred mem s = ok s') :
-    RowsWitnessAt mem laws config key cookieKey s' l cs := by
+    RowsWitnessAt mem laws config key cookieKey deviceMtu s' l cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   obtain ⟨t', hcd_eq, hcnt', hiff⟩ :=
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ =>
@@ -125,26 +127,26 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       ∃ row, SlotSome mem s i row ∧ row' = TcpLayerTopTimersDeferred.walkRow b row :=
     fun i row' hs' => (hiff i row').1 hs'
   have hact_back : ∀ i row' inc,
-      ActiveRowInc mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l i row' inc →
-      ∃ row, row' = TcpLayerTopTimersDeferred.walkRow b row ∧ ActiveRowInc mem laws s cs l i row inc := by
+      ActiveRowInc deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l i row' inc →
+      ∃ row, row' = TcpLayerTopTimersDeferred.walkRow b row ∧ ActiveRowInc deviceMtu mem laws s cs l i row inc := by
     intro i row' inc ⟨hs', hst', hlast', hm'⟩
     obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
     rw [TcpLayerTopTimersDeferred.walkRow_id] at hlast' hm'
     refine ⟨row, rfl, hs, by rwa [TcpLayerTopTimersDeferred.walkRow_state] at hst', hlast',
       (TcpLayerTopTimersDeferred.rmi_walk (laws := laws) row inc).1 hm'⟩
-  have howns_fwd : ∀ nm inc, ActiveRowOwns mem laws s l nm inc →
-      ActiveRowOwns mem laws (TcpLayerTopTimersDeferred.cleared s t') l nm inc := by
+  have howns_fwd : ∀ nm inc, ActiveRowOwns deviceMtu mem laws s l nm inc →
+      ActiveRowOwns deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') l nm inc := by
     intro nm inc ⟨i, row, hs, hst, hid, hm⟩
     exact ⟨i, TcpLayerTopTimersDeferred.walkRow b row, (hiff i _).2 ⟨row, hs, rfl⟩,
       by rwa [TcpLayerTopTimersDeferred.walkRow_state],
       by rwa [TcpLayerTopTimersDeferred.walkRow_id],
       (TcpLayerTopTimersDeferred.rmi_walk (laws := laws) row inc).2 hm⟩
-  have hRec' : RecordsInv laws (TcpLayerTopTimersDeferred.cleared s t') cs := by
+  have hRec' : RecordsInv deviceMtu laws (TcpLayerTopTimersDeferred.cleared s t') cs := by
     intro i row' hs'
     obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
     rw [TcpLayerTopTimersDeferred.walkRow_id]
     exact lastRecords_walkRow (hRec i row hs)
-  have hRows' : RowsInv mem laws config key cookieKey (TcpLayerTopTimersDeferred.cleared s t') cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     hRows.keep_same_history
     { count_ok := by
         obtain ⟨n, hn, hle⟩ := hRows.count_ok
@@ -193,7 +195,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
       obtain ⟨row, rfl, old⟩ := hact_back i row' inc active
       obtain ⟨_, _, walked⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
       exact ⟨row, old, TcpLayerTopTimersDeferred.walkRow_id b row i, by rw [walked]⟩)
-  have hNB' : NotBeforeInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
+  have hNB' : NotBeforeInv deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { rto_floor := fun i row' inc ha => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         obtain ⟨_, _, heq⟩ := TcpLayerTopTimersDeferred.walkRow_eq b row
@@ -243,7 +245,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
         have hdm := rel.host_queue.deferred_rows_sync ⟨i, row, hs, hst, hd⟩
         exact (TcpLayerTopTimersDeferred.u8_bne_zero_iff _).mpr (fun h0 => hdm (UScalar.eq_of_val_eq h0))
       exact Or.inl (TcpLayerTopTimersDeferred.walkRow_owes_of_deferred b row hb hd)
-  have hDue' : DueInv mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
+  have hDue' : DueInv deviceMtu mem laws (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     { owed_conn_replies := fun i row' inc ha hne => by
         obtain ⟨row, rfl, ha0⟩ := hact_back i row' inc ha
         refine (hDue.owed_conn_replies i row inc ha0 hne).imp (hready i row ha0.1 ha0.2.1) ?_
@@ -338,19 +340,19 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 
 /-- Clearing the lower deferral preserves the carried row facts. -/
 theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hcd : Tcp.clear_deferred mem s = ok s')
-    (hRel' : TcpTopRel mem laws config key cookieKey s' l h) :
-    TcpTopInvPlus mem laws config key cookieKey s' l h := by
+    (hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' l h) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨cs, witness⟩ := H.witness
   exact plus_of_rowsWitness (cs := cs) hRel' (clear_deferred_plus_at H.toRel witness hcd)
 
 /-- **Field 1 (`unblocked`) — EXACT `RecordsPreserved.unblocked` signature.** -/
 theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')
-    (hRel' : TcpTopRel mem laws config key cookieKey s' l h) :
-    TcpTopInvPlus mem laws config key cookieKey s' l h := by
+    (hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' l h) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
   split at hunb
   · exact clear_deferred_plus H hunb hRel'
@@ -360,10 +362,10 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
 /-- Unblocking preserves the carried row facts at the selected host log reconstruction. -/
 theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (witness : RowsWitnessAt mem laws config key cookieKey deviceMtu s l cs) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopRel mem laws config key cookieKey s' l h ∧ RowsWitnessAt mem laws config key cookieKey s' l cs := by
+      TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsWitnessAt mem laws config key cookieKey deviceMtu s' l cs := by
   obtain ⟨s', hunb, hrel'⟩ := TcpLayerTopTimersDeferred.unblocked_step rel
   refine ⟨s', hunb, hrel', ?_⟩
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
@@ -374,9 +376,9 @@ theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
 theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopInvPlus mem laws config key cookieKey s' l h := by
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨s', hunb, hRel'⟩ := TcpLayerTopTimersDeferred.unblocked_step H.toRel
   exact ⟨s', hunb, records_unblocked H hunb hRel'⟩
 
@@ -385,15 +387,15 @@ theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 theorem release_of_same_hostLog
     {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {k?}
-    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
     (hrel : (tcpTakes mem).HoldsInst.release s' now k? = ok s'')
-    (hRel'' : TcpTopRel mem laws config key cookieKey s'' (l' ++ es') h'')
+    (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'')
     (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')) :
-    TcpTopInvPlus mem laws config key cookieKey s'' (l' ++ es') h'' := by
+    (hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'' := by
   have heq : s'' = s' := (ok_inj hrel).symm
   subst heq
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
@@ -404,15 +406,15 @@ theorem release_of_same_hostLog
 theorem refused_of_same_hostLog
     {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {why}
-    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
     (href : (tcpTakes mem).refused s' now why = ok s'')
-    (hRel'' : TcpTopRel mem laws config key cookieKey s'' (l' ++ es') h'')
+    (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'')
     (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')) :
-    TcpTopInvPlus mem laws config key cookieKey s'' (l' ++ es') h'' := by
+    (hrecBack : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s'' (l' ++ es') h'' := by
   have heq : s'' = s' := (ok_inj href).symm
   subst heq
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
@@ -422,15 +424,15 @@ theorem refused_of_same_hostLog
 theorem refused_upperRefusal_plus
     {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     {why : Ur} {t' : Nat}
-    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
-    (hRel'' : TcpTopRel mem laws config key cookieKey s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :
-    TcpTopInvPlus mem laws config key cookieKey s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)]) := by
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h')
+    (hRel'' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)]) := by
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
     ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
   have hsame : toHostLog (l' ++ [.upperRefusal t']) = toHostLog l' := by
     rw [toHostLog_append]; simp [toHostLog]
-  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ [.upperRefusal t']) := by
+  have hlatle : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l' ≤
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest (l' ++ [.upperRefusal t']) := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
     hsame (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx)

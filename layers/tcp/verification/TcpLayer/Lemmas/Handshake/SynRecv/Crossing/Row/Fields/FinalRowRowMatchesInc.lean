@@ -50,6 +50,8 @@ open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopHandshakeSynRecvCrossingRowLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowFields
@@ -62,13 +64,13 @@ variable {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {eff : U64} {k : Took} {rs : ReceiveState}
 
-theorem f_agreed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_agreed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k)
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = k.rsh.val)
     (ha_s : a'.sndShift = k.ss.val)
     (ha_ts : a'.tsOk = (match k.st with | .On => true | .Off => false))
     (ha_paws : a'.pawsEnabled = true) (hest : established inc.agreed inc.proto = false) :
-    Fld.agreed_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.agreed_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft hne
@@ -87,7 +89,7 @@ theorem f_agreed_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB
 /-- `ts_sync`: the crossed SYN,ACK leaves Timestamps as the peer's SYN
 decided them (RFC 7323 section 3.2); on, the timestamp state stays (the
 SYN,ACK is not processed, so it records no TS.Recent, RFC 7323 section 4.3). -/
-theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (F : RowFacts lwB row x eff k)
     (ha_paws : a'.pawsEnabled = true)
     (hts_now : tsOkNow inc.agreed inc.proto = TcpLayerTopDataGeneralRx.rxTsOn { row with now := eff })
@@ -97,7 +99,7 @@ theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE
       ∀ tc, tsState inc.agreed inc.proto = some tc →
         TcpLayerTopDataGeneralRx.TsSync { row with now := eff } tc)
     (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv { row with now := eff } x.seg) :
-    Fld.ts_sync.holds lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    Fld.ts_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro hft hon
@@ -131,7 +133,7 @@ theorem f_ts_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc lwB lwE
 /-- The match of the row the crossing SYN,ACK leaves, against the record's
 last log read under `a'`. -/
 theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (F : RowFacts lwB row x eff k)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (F : RowFacts lwB row x eff k)
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
     (ha_mss : a'.sendMss = inc.agreed.sendMss) (ha_r : a'.rcvShift = k.rsh.val)
     (ha_s : a'.sndShift = k.ss.val)
@@ -151,7 +153,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     (hce : x.d.ceHonored = false)
     (hmay : ecnMayMark (inc.proto ++ [.received x]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
-    RowMatchesInc lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+    RowMatchesInc deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
   refine rowMatchesInc_step hm crossingChanged (finalRow_parts row eff k F.now) ⟨rfl, rfl⟩
     crossingKept (crossingKept_keptTo L) [] (fun _ h => absurd h List.not_mem_nil) false
@@ -224,7 +226,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_unacked_rx_le L hm
   · -- no congestion state before the crossing (never established); the crossing reply is no
     -- processed arrival, so TIME-WAIT status carries over it
-    show StreamClosed _ _ (entries (crossingInc inc a' x m).log)
+    show StreamClosed deviceMtu _ _ (entries (crossingInc inc a' x m).log)
     rw [crossingInc_entries]
     exact StreamClosed.noCong_snoc hnoCong (TcpLayerTopStreamClosed.twLive_append _ _ _ (by
       intro e he r hr
@@ -255,29 +257,29 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
     have hact_f : (x.d.action == .process || x.d.action == .reopen || x.d.action == .replyRst) = false := by
       rw [L.act]; rfl
     have eligible (rb : Usize) (key : Std.Array U8 32#usize) :
-        invalidAckPaceEligible (tcpLocalConfigOf rb key) a' inc.proto x = x.d.inWindow := by
+        invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x = x.d.inWindow := by
       have hzw : zeroWindowAllowed x = false := by unfold zeroWindowAllowed; simp [hsyn]
       have hrst := F.checks.2.2
-      have h5961 : (tcpLocalConfigOf rb key).rfc5961Syn = true := rfl
+      have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Syn = true := rfl
       unfold invalidAckPaceEligible
       cases hinw : x.d.inWindow <;>
         simp [hph', htw', hact_f, hrst, hvr, hvm, hzw, hsyn, passiveSynRetry, relistens, hpass, h5961, hinw]
     rw [crossingInc_proto]
-    change match invalidAckAt (tcpLocalConfigOf rb' k') a' (inc.proto ++ [.received x]) with
+    change match invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') a' (inc.proto ++ [.received x]) with
       | none => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => (finalRow row eff k).incarnation.recv_cold.invalid_ack_at.val = t
     exact TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
       (row' := finalRow row eff k) (inc := { inc with agreed := a' })
       (fun four rb key => by
-        change match invalidAckAt (tcpLocalConfigOf rb key) a' inc.proto with
+        change match invalidAckAt (tcpLocalConfigOf rb deviceMtu key) a' inc.proto with
           | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
           | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
-        rw [← TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb key) inc.agreed a' L.same]
+        rw [← TcpLayerTopAgreedSameEventTrace.invalidAckAt_agreed (tcpLocalConfigOf rb deviceMtu key) inc.agreed a' L.same]
         exact hm.invalid_ack_sync four rb key)
       hft F.eff_lt_far F.xt
       (fun rb key => by
         change (finalRow row eff k).incarnation.recv_cold.invalid_ack_at =
-          if invalidAckPaceEligible (tcpLocalConfigOf rb key) a' inc.proto x &&
+          if invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) a' inc.proto x &&
               !TcpEffect.invalidAckWithinPace ({ row with now := eff } : conn.Conn Bf Rn) then eff
           else row.incarnation.recv_cold.invalid_ack_at
         rw [eligible rb key]

@@ -48,17 +48,19 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The relation with an offered record appended: an offered record adds no
 host input. -/
 theorem tcpTopRel_offered {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {b : Bl} (kept : TcpTopRel mem laws config key cookieKey s l h) :
-    TcpTopRel mem laws config key cookieKey s l (h ++ [.offered b]) := by
+    {b : Bl} (kept : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    TcpTopRel mem laws config key cookieKey deviceMtu s l (h ++ [.offered b]) := by
   refine { kept with kept := { kept.kept with below := ?_, above := ?_, up := ?_, down := ?_ } }
   · simpa [tookBelow_append, tookBelow] using kept.kept.below
   · simpa [tookAbove_append, tookAbove] using kept.kept.above
@@ -87,20 +89,20 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (unmatched : Tcp.find_for mem after net decoded.fields.source_port
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key cookieKey after l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (prior : TcpTopRel mem laws config key cookieKey deviceMtu after l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey after cs l)
-    (nb : NotBeforeInv mem laws after cs l) (due : DueInv mem laws after cs l) :
+    (rows : RowsInv mem laws config key cookieKey deviceMtu after cs l)
+    (nb : NotBeforeInv deviceMtu mem laws after cs l) (due : DueInv deviceMtu mem laws after cs l) :
     (∃ r next suffix, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) ∧
-      RowsSameAt mem laws config key cookieKey after cs next (l ++ suffix)
+      RowsSameAt mem laws config key cookieKey deviceMtu after cs next (l ++ suffix)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l suffix
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix
         clock.val clock.val) ∨
     (after.owed_len.val = ((owedLaw laws).view after.owed).length ∧
       ∃ next, Tcp.take_general mem after net bytes sy ce clock = ok (.Untaken, next) ∧
-        RowsSameAt mem laws config key cookieKey after cs next l
+        RowsSameAt mem laws config key cookieKey deviceMtu after cs next l
           (h ++ [.offered (.Upward (.Transport proto dg))])) := by
   obtain ⟨src', dst', net', bytes', sy', ce', input, addresses', network', data', syns', mark',
     inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
@@ -137,7 +139,7 @@ theorem after_tick_no_row_with {after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     rwa [TcpLayerTopCloseArriveUntaken.take_with_ce_no_match_eq mem after net bytes sy ce clock
       decode unmatched] at took
   have suffixClock :
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l clock = clock.val := by
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l clock = clock.val := by
     unfold Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter]
     exact max_eq_right (TcpLayerStepClock.callTime_le clock)

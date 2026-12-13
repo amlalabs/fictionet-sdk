@@ -30,11 +30,13 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieRecords
 
 variable {M Bf Rn Rw Ow : Type}
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {free : U64} {seatedRow c' : conn.Conn Bf Rn}
@@ -46,7 +48,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- The final row's flight table is the one `accept_syn` cleared, and nothing
 is outstanding. -/
 theorem seated_final_flight
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
@@ -77,7 +79,7 @@ theorem seated_final_flight
 /-- **The final row's path retry** against the record's log after the seated
 confirmation (see the module comment). -/
 theorem seated_final_rowRetry
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)

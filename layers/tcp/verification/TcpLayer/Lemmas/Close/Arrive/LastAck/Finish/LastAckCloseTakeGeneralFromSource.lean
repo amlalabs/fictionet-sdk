@@ -51,11 +51,13 @@ open TcpLayerTopCloseHelpers TcpLayerTopCloseReopen
 open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
@@ -73,7 +75,7 @@ theorem lastAck_arrive_row_closed
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
     {a : Agreed} {p : List Event} {rs : ReceiveState} {ack : U64}
     (hwf : SlotWf laws config cs l i row)
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) row a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row a p rs)
     (hla : row.state = .LastAck) (hreset : row.reset = .None)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (_hends : ends_of net sp dp = ok ends)
@@ -162,7 +164,7 @@ theorem lastAck_close_take_general
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -170,15 +172,15 @@ theorem lastAck_close_take_general
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ row.now.val)
-    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -207,7 +209,7 @@ theorem lastAck_close_take_general
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -234,7 +236,7 @@ theorem lastAck_close_take_general
     {ackRow : conn.Conn Bf Rn} {ack : U64} {ackState : ReceiveState}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {step : arrive.Step}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto ackState)
     (hack : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -244,10 +246,10 @@ theorem lastAck_close_take_general
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro _
@@ -279,7 +281,7 @@ theorem lastAck_close_take_general_from_source
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -287,15 +289,15 @@ theorem lastAck_close_take_general_from_source
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ row.now.val)
-    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -324,7 +326,7 @@ theorem lastAck_close_take_general_from_source
         s1.wsValues.isEmpty = s2.wsValues.isEmpty))
     (hrsE : ∀ e ∈ rsE, IsAckReact e ∧ e.time = x.t)
     (htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (netSwap (TcpSegmentRfc.netOf net)) 0
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
         tcpEndpointConfig inc.agreed
         (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE.take k)
         inc.start.isReopened
@@ -344,7 +346,7 @@ theorem lastAck_close_take_general_from_source
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     {ack : U64} {ackState : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws)
       row inc.agreed inc.proto ackState)
     (hlift : seq.lift_seq row.send.una sg.ack = ok ack)
     (hin : TcpEffect.AckInside row ack)
@@ -368,10 +370,10 @@ theorem lastAck_close_take_general_from_source
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key cookieKey deviceMtu
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
@@ -399,7 +401,7 @@ theorem lastAck_closed_action {B E : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : TcpProtoSpec.Network)
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {row final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE row a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE row a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (bts : Bytes) (arv : Arrival)
@@ -416,7 +418,7 @@ theorem lastAck_closed_action {B E : Type}
       TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .dropMissingTs) ∧
     (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true) ∧
-    ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb key) a p
+    ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
       (TcpLayerTopDataGeneralRx.openRx row row.now.val bts arv .process ceHon q samp) := by
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
     rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hce hrun hnow

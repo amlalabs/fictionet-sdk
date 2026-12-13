@@ -55,11 +55,13 @@ open TcpLayerTopHandshakeSynRecvFront TcpLayerTopHandshakeArriveBase
 open TcpLayerTopDataGeneralRx
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmOtherRx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The decision's input is the segment the host form read. -/
 theorem input_arrOf {B E : Type} (srcA dstA : fictionet_core.addresses.Address)
@@ -85,10 +87,10 @@ theorem pair_of_front {mem : memory.Memory M Bf Rn Rw Ow}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hft : HasFourTuple row.state)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc) :
     inc.pair = (arrOf srcA dstA segIn seg).pair :=
   (hm.pair_eq hft).symm.trans F.pair_eq.symm
 
@@ -104,12 +106,12 @@ theorem synRecv_rx_facts {mem : memory.Memory M Bf Rn Rw Ow}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hft : HasFourTuple row.state)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -119,7 +121,7 @@ theorem synRecv_rx_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (act : RxAction) (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) :
     let x := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
       act ceHon q samp
-    x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now ∧
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) ∧
     (x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -198,7 +200,7 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (wr : Bool)
@@ -231,7 +233,7 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends} {c' : conn.Conn Bf Rn}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (wr : Bool)
@@ -258,7 +260,7 @@ end TcpLayerTopHandshakeSynRecvArmOtherRx
 
 namespace TcpLayerTopHandshakeSynRecvDispatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynRecvClassifyEnv
 open TcpLayerTopDataGeneralRxBridge (SegRel)
@@ -267,7 +269,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 /-- The marked arm: on a row awaiting the crossing SYN,ACK, a run of
 `arrive_open_general_with` that marked it (`CrossingTimestampOutcome`), then
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
-def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
+def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
       memory.Config → Std.Array U8 32#usize → Option TcpCookieKey → Tcp M Bf Rn Rw Ow →
       List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
@@ -284,18 +286,18 @@ def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key cookieKey s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey s cs l →
-    NotBeforeInv mem laws s cs l →
-    DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey deviceMtu s cs l →
+    NotBeforeInv deviceMtu mem laws s cs l →
+    DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ row →
     row.state = .SynReceived →
     cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
-    TcpLayerTopRowReads.RowReads row inc →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+    TcpLayerTopRowReads.RowReads deviceMtu row inc →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA) →
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -319,7 +321,7 @@ def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
     ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
+    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
     SegRel sg seg →
     TcpSegmentRfc.Rep decoded.options seg.options →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -338,14 +340,14 @@ def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
     (row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    result mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
+    result mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
-abbrev SynRecvCrossingArm (cookieKey : Option TcpCookieKey) : Prop :=
-  SynRecvCrossingArmWith cookieKey (@ArriveObl)
+abbrev SynRecvCrossingArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+  SynRecvCrossingArmWith cookieKey deviceMtu (@ArriveObl)
 
-abbrev SynRecvCrossingTaken (cookieKey : Option TcpCookieKey) : Prop :=
-  SynRecvCrossingArmWith cookieKey (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
+abbrev SynRecvCrossingTaken (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
+  SynRecvCrossingArmWith cookieKey deviceMtu (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
 
 end TcpLayerTopHandshakeSynRecvDispatch

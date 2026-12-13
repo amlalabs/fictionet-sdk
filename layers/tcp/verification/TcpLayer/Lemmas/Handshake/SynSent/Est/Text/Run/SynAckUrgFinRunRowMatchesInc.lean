@@ -52,6 +52,8 @@ open TcpLayerTopHandshakeSynSentEstFields
 open TcpLayerTopHandshakeSynSentEstTextRow (synAckNine)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextRun
@@ -355,7 +357,7 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
     {urg : Option Nat}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {shift : U8} {ack : U64} {rep : arrive.Reply}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (huna0 : c.send.una = c.send.iss)
@@ -443,8 +445,8 @@ theorem synAck_urgFin_run_rowMatchesInc {Secret : Type} {cfgOf : Secret → Loca
         after.flight = offered.flight ∧
         (∀ {es : List (CallsEv Msg)} {rtt : Option Nat} {cg : CongestionVars},
           (∀ f ∈ synAckNine,
-            f.holds lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
-          RowMatchesInc lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
+            f.holds deviceMtu lwB lwE (l ++ es) nm offered (synAckInc inc a' x m rtt cg urg)) →
+          RowMatchesInc deviceMtu lwB lwE (l ++ es) nm after (synAckInc inc a' x m rtt cg urg)) := by
   obtain ⟨rfl, heardRow, agreedRow, masked, acked, offered, irs, nxt, hheard, hirsv, hnxtv, hagree,
     hmasked, hack1, hacked, hoffered, -, -, lower, upper, stage, -⟩ :=
     TcpLayerTopHandshakeSynSentEstText.synAck_after_facts bR bM eR eM lwB lwE c mss ws sack seg

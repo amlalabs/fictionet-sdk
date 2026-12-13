@@ -20,6 +20,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Obs Part)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopAdviceEntry
@@ -47,14 +49,14 @@ variable {Bf Rn : Type}
 theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row)
     (notListen : row.state ≠ .Listen)
     (started : phase inc.agreed inc.proto ≠ .start)
     (hnest : established inc.agreed inc.proto = false)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    RowMatchesInc lwB lwE (l ++ [.negativeAdvice nm pair t]) nm (advised row)
+    RowMatchesInc deviceMtu lwB lwE (l ++ [.negativeAdvice nm pair t]) nm (advised row)
       { inc with own := inc.own ++ [.entry (.negativeAdvice t)] } := by
   set inc' := TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.negativeAdvice t)] with hinc'_def
   have htr' : entries inc'.log = entries inc.log ++ [.negativeAdvice t] := by

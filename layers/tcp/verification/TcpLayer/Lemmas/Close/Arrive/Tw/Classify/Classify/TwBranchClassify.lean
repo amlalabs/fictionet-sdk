@@ -71,11 +71,13 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {offers : Bool}
 
@@ -94,10 +96,10 @@ theorem tw_branch_classify
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {segSpec : TcpProtoSpec.Segment} {now1 : U64} {offers : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (huna_max : row.send.una = row.send.max)
     (hrecv_fin : row.recv.fin = true)
@@ -127,16 +129,16 @@ theorem tw_branch_classify
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
       (x.seg.isSyn = false ∨ x.d.action ≠ .process) ∧
-      RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes key)
+      RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
         inc.agreed inc.proto x ∧
       AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-        (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
         (inc.proto ++ [.received x]) inc.agreed ∧
       (∃ rs, receiveState inc.agreed inc.proto = some rs ∧ x.d.queued = rs.queued ∧ rs.finDone = true) ∧
       (x.d.timestampOffer = twOffer row segSpec offers x.d.action ∧ x.d.hostThrottled = false ∧
         (x.d.throttled = true → TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable row2 = false)) ∧
       (((x.d.action = .dropSilent ∨ x.d.action = .replyAck ∨ x.d.action = .process) ∧
-        TwStayRel row c' now1 inc x) ∨
+        TwStayRel deviceMtu row c' now1 inc x) ∨
        (x.d.action = .reset ∧ TwResetRel row c' now1)) := by
   -- Extract baseline invariants on `row` and `inc`
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
@@ -176,14 +178,14 @@ theorem tw_branch_classify
   have hnet0_eq : net0' = net0 := by
     rw [hnet_pair] at hnet0_p; exact (Option.some.inj hnet0_p).symm
   subst hnet0_eq
-  have hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0 inc.agreed inc.proto :=
+  have hvu0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0 inc.agreed inc.proto :=
     het0.2.2.2.2.1
   obtain ⟨rs, hrs, hrs_nxt, hrs_fd0, -, -⟩ := hrmi.rcv_sync h4t (by rw [htw]; intro h; cases h)
   have hrs_fd : rs.finDone = true := by rw [hrs_fd0, hrecv_fin]
   have hps_some : (peerSyn inc.proto).isSome = true := by
     have h := receiveState_isSome_iff_peerSyn_of_valid hvu0.2.2.2.2.2.2.2.2.2.2
     rw [hrs] at h; exact h.symm
-  have hAg0 : AgreedOk net0.version (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted
+  have hAg0 : AgreedOk net0.version (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted
       inc.proto inc.agreed := by
     cases hp : inc.proto using List.reverseRecOn with
     | nil => rw [hp] at hps_some; simp [peerSyn, rxs] at hps_some
@@ -202,7 +204,7 @@ theorem tw_branch_classify
       have := (hrmi.state_sync h4t).2.2.2; rw [htw] at this; exact this
     exact ourFinAcked_implies_ourSyns_ne_nil hvu0 hofa hns
   obtain ⟨hsnd_iss, hsnd_una, hsnd_nxt, hsnd_sa, hsnd_mw, -⟩ := hrmi.snd_sync h4t hiss_lt
-  have hreach : ackReach (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto =
+  have hreach : ackReach (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto =
       row.send.una.val - TcpEffect.ackLow row :=
     TcpLayerAckReach.ackReach_eq config.receive_bytes key _ _ row hsnd_mw hsnd_sa
       (TcpLayerTopDataGeneralEnvTrace.acked_of_match (bufLaw laws) (runsLaw laws) het0 hrmi h4t
@@ -409,9 +411,9 @@ theorem tw_branch_classify
   have hmk_recvOk : ∀ act,
       (segSpec.isSyn = false ∨ act ≠ .process) →
       (act = .process → segSpec.header.flags.rst = false) →
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
-      RecvOk net0 (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      RecvOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) := by
     intro act hnsyn hproc_nrst hact_ok
     have hnot_hs : isHandshakeSyn inc.proto (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) = false :=
@@ -489,7 +491,7 @@ theorem tw_branch_classify
   -- Shared RFC & state helpers
   have htw_ex0 := hNb.time_wait_exact i row inc hact htw
   have hrst_echo_acc : ∀ act,
-      rstEchoAccepted (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      rstEchoAccepted (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) = true := by
     intro act; unfold rstEchoAccepted
     dsimp only; split_ifs
@@ -530,12 +532,12 @@ theorem tw_branch_classify
       (act = .dropSilent ∨ act = .replyAck ∨ act = .process) →
       (segSpec.isSyn = false ∨ act ≠ .process) →
       (act = .process → segSpec.header.flags.rst = false) →
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
-      TwStayPre row c' now1 inc (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
+      TwStayPre deviceMtu row c' now1 inc (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
       (act = .process → (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = true →
         c'.ecn.ece_owed = true) →
-      TwBranchResult config key row row2 c' now1 inc dg net bytes segSpec offers := by
+      TwBranchResult deviceMtu config key row row2 c' now1 inc dg net bytes segSpec offers := by
     intro act hact_in hnsyn hproc_nrst hact_ok hpre hce
     refine ⟨twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act, rfl, rfl, rfl, hnsyn,
       hmk_recvOk act hnsyn hproc_nrst hact_ok,
@@ -606,7 +608,7 @@ theorem tw_branch_classify
     rw [h6, h1, h2, h3, h4]
     have hle : tm.time_wait.val ≤ seq.FAR.val := by rw [h5]; exact Nat.min_le_right _ _
     simp only [Nat.min_self, Nat.min_eq_left hle, Nat.min_eq_right hle]
-  let env : TwBranchEnv mem config key row row2 c' c' now1 inc dg net bytes seg segSpec rs offers :=
+  let env : TwBranchEnv deviceMtu mem config key row row2 c' c' now1 inc dg net bytes seg segSpec rs offers :=
     { h2g := h2g, hB := hB, hrx_lim := hrx_lim, huna_lim := huna_lim, hW_le := hW_le,
       hnxt_edge := hnxt_edge, hmaxw_le := hmaxw_le, hsh_snd := hsh_snd, hch_le0 := hch_le0,
       huna_max := huna_max, hiss_lo := hiss_lo, hiss_una := hiss_una,
@@ -733,9 +735,9 @@ theorem tw_branch_classify
         · exfalso
           have h1 := congrArg UScalar.val (hat_next.mpr hsq)
           rw [hc1_pres.recv] at hl; omega
-    have hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    have hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) act →
-        ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+        ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
           (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) := by
       intro act hsync
       unfold ActionOk

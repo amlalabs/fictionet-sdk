@@ -12,13 +12,15 @@ open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp TcpLayerTopInv TcpLaye
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem tcp_unsent_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
-    {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey s l h) (now : U64)
+    {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (now : U64)
     {hd : _} {s' : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
     (prepared : fictionet_layer_tcp.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (some hd, s'))
     (why : fictionet_interface_datagrams.SendRefusal) {F R : Nat}
@@ -26,7 +28,7 @@ theorem tcp_unsent_work (laws : TcpStorageLaws mem) {s : fictionet_layer_tcp.Tcp
     (hR : ∀ i row, SlotSome mem s' i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) :
     ∃ s'' w, (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why).run = ok (s'', w) ∧ w ≤ unsentBound F R := by
   have meets := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus mem laws.buf laws.runs
-    laws.rows laws.owed config key (cookieKey := cookieKey)
+    laws.rows laws.owed config key (cookieKey := cookieKey) (deviceMtu := deviceMtu)
   obtain ⟨o, s₁, es, run, kept, -, chosen, -⟩ := meets.prepare now inv
   have same := run.symm.trans prepared
   simp only [ok.injEq, Prod.mk.injEq] at same

@@ -24,9 +24,11 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerStepCookieHeld
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -40,7 +42,7 @@ theorem arrive_transport_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
@@ -82,12 +84,12 @@ theorem arrive_transport_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
       ∃ s2, cookie.Tcp.cookie_overflow mem s0 net decoded sg eff 0#u32 = ok (some .Dropped, s2)) :
     let b : Bl := .Upward (.Transport proto dg)
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ next events,
       (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Dropped, next) ∧
-      TcpTopRel mem laws config key cookieKey next (l ++ events) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu next (l ++ events) (h ++ [.below b]) ∧
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
   intro b form

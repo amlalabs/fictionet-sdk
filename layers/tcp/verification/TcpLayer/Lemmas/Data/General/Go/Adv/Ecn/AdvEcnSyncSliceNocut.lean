@@ -61,6 +61,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvEcn
@@ -111,8 +113,8 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
     {cv : CongestionVars}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -144,7 +146,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hno_ent : ¬ (c2.congestion.recovery = .Fast ∧
       ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val)))
     (hcv : cv.cwnd = c'.congestion.cwnd.val) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c'
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))) := by
   have hft : HasFourTuple c.state := hest.hasFourTuple
@@ -308,8 +310,8 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat}
     {cv : CongestionVars}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -340,7 +342,7 @@ theorem adv_ecn_sync_slice_nocut (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hno_ent : ¬ (c2.congestion.recovery = .Fast ∧
       ¬ (c.congestion.recovery = .Fast ∧ ack.val ≤ c.congestion.recover.val)))
     (hcv : cv.cwnd = c'.congestion.cwnd.val) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c'
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv]))) := by
   have hlog : (headEs t optRtt optUrg ++ [Entry.congestion t cv] ++

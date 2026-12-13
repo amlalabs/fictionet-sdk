@@ -32,6 +32,9 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersRowEmitResidual (PlanFlagFacts)
 
+variable {deviceMtu : Aeneas.Std.U32}
+
+
 namespace TcpLayerTopEmitSendSynAck
 
 variable {Bf Rn : Type}
@@ -73,7 +76,7 @@ they come from:
   is `RowSlotWf.connected (hRows.slot_wf at_ row hslot) hft`.
 * `hnextMax : row.send.next.val ≤ row.send.max.val`: `ready.next_max`. -/
 theorem syn_ack_clause
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hff : PlanFlagFacts row pl)
     (hsyn : seg.header.flags.syn = pl.flags.val.testBit 1)
     (hackIff : seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8)

@@ -22,6 +22,8 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -43,7 +45,7 @@ structure SeatedReceive {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
   hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued
 
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {host : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -51,7 +53,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The seated row meets the receive premises. -/
 theorem seated_receive
-    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     SeatedReceive laws (TcpEffect.cookieSynAckSent seatedRow sent) := by
   obtain ⟨start, _, _, heq⟩ := run.closed

@@ -83,7 +83,7 @@ open TcpLayerTopDataGeneralGoHost (ackView takeSeg takeSeg_spec go_slice_ack_vie
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil reactCall lossSuffix)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactionStep_nil reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk CrossingAckCompatible burstEs tailEs advRest
   go_slice_reads_open_compatible procOut_of_adv)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs open_ack_step adv_open_congestion)
@@ -107,21 +107,23 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
+  (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section DischargedSubObligations
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -134,9 +136,9 @@ a CLOSE in SYN-RECEIVED left keeps SYN-RECEIVED's congestion state, outside fast
 theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hrec : RowRecords (runsLaw laws) c inc)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hfast : c.congestion.recovery = .Fast) :
     c.send.iss.val < c.send.una.val := by
@@ -163,7 +165,7 @@ theorem record_repair_cubic {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {nw : congestion.Congestion}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hcw : cubicOn (entries inc.log) = true ∨ nw.cwnd.val ≤ c.congestion.cwnd.val)
     (hre : nw.round_end = c.congestion.round_end ∨ nw.round_end = c.send.max)
@@ -318,8 +320,8 @@ acknowledgment (`hnew`), the SMSS cap, the RTT witness, the window bound (`hcw_b
 theorem adv_cubic_reaction_ok_frame
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hestL : established inc.agreed inc.proto = true)
     (hcub_alg : c.settings.algorithm = .Cubic)
@@ -328,7 +330,7 @@ theorem adv_cubic_reaction_ok_frame
     (hss : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
     (hre : c'.congestion.round_end = c.congestion.round_end ∨ c'.congestion.round_end = c.send.max)
     (hnew : acksNew inc.agreed inc.proto x = true)
-    (hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net
+    (hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net
       inc.agreed (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (hcw_bound : c.congestion.cwnd.val < c'.congestion.cwnd.val →
@@ -350,7 +352,7 @@ theorem adv_cubic_reaction_ok_frame
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       false (inc.own.any Ev.isRebuilt) := by
@@ -362,7 +364,7 @@ theorem adv_cubic_reaction_ok_frame
   have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
   obtain ⟨record, -, hep⟩ := adv_cubic_record (m := m) (optRtt := optRtt)
     (optUrg := optUrg) (nw := c'.congestion) (x := x)
-    (tcpLocalConfigOf config.receive_bytes key) net hmatch0 hft hestL hnf hnew (fun _ => hcub) hms hss hcap
+    (tcpLocalConfigOf config.receive_bytes deviceMtu key) net hmatch0 hft hestL hnf hnew (fun _ => hcub) hms hss hcap
     hcw_bound
   refine ⟨adv_ca_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
     adv_repair_acked hmatch0 hft hestL hss0.2.1 hss0.2.2.1 env.una_le_max hspan,
@@ -395,15 +397,15 @@ open TcpLayerTopDataGeneralGoAdvCongCc (CcAck) in
 theorem adv_cubic_reaction_ok_core
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hft : HasFourTuple c.state) (hiu : c.send.iss.val < c.send.una.val)
     (hestL : established inc.agreed inc.proto = true)
     (hcub_alg : c.settings.algorithm = .Cubic)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hcc : CcAck c.settings.algorithm c.congestion c'.congestion c.send.una.val c.send.max.val)
     (hnew : acksNew inc.agreed inc.proto x = true)
-    (hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes key) net
+    (hcap : c.congestion.mss.val ≤ smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net
       inc.agreed (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (hcw_bound : c.congestion.cwnd.val < c'.congestion.cwnd.val →
@@ -425,7 +427,7 @@ theorem adv_cubic_reaction_ok_core
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       false (inc.own.any Ev.isRebuilt) := by
@@ -509,7 +511,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rs : List (Entry Msg)}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hntw : c.state ≠ .TimeWait)
     (hiu : c.send.iss.val ≤ c.send.una.val) (hum : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -535,7 +537,7 @@ theorem same_ack_retrans_sync_row {B E : Type}
       c'.retrans.r1_advised = c.retrans.r1_advised ∧
       c'.outstanding_since = c.outstanding_since ∧
       (c'.send.window = 0#u64 → c'.retrans.probe_since = seq.FAR)) :
-    Fld.retrans_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: rs)) := by
   dsimp only [Fld.holds]
   intro _ hfl'
   have hfl : c.send.una.val < c.send.max.val := by rwa [huna, hmax] at hfl'
@@ -708,7 +710,7 @@ that is not the third duplicate ACK): the ACK advances nothing, and an ACK at SN
 third duplicate ACK. -/
 theorem quiet_slice_noadv_guard {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (whichAck : ack.val < c.send.una.val ∨
       (arv.segment.header.ack = UInt32.ofNat c.send.una.val ∧
@@ -752,7 +754,7 @@ end DischargedSubObligations
 #print axioms record_repair_cubic
 section RunVerdict
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -765,7 +767,7 @@ theorem run_ce_false {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) {sg : arrive.Seg} {seg : Segment} (hseg : SegRel sg seg)
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ce : Bool} {reply : arrive.Reply} {c' : conn.Conn B E}
     (hrst : seg.header.flags.rst = false) (hsyn : seg.header.flags.syn = false)
@@ -800,13 +802,13 @@ theorem run_of_verdict_case
     {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hce : ce = true → arv.ce = true)
     (hce_back : arv.ce = true → c.agreed.ecn = .On → ce = true)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

@@ -13,15 +13,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem TcpTopInv.with_prepared {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInv mem laws config key cookieKey s l h) (p : Prepared) :
-    TcpTopInv mem laws config key cookieKey { s with prepared := p } l h := by
+    (H : TcpTopInv mem laws config key cookieKey deviceMtu s l h) (p : Prepared) :
+    TcpTopInv mem laws config key cookieKey deviceMtu { s with prepared := p } l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact
     { kept := H.kept

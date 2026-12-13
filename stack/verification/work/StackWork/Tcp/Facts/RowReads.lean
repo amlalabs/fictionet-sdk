@@ -12,10 +12,12 @@ open Aeneas Aeneas.Std Result fictionet_layer_tcp TcpLayerTopInv TcpLayerTopRows
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+  {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow}
 
 /-- A row the table reads is a row in a slot. -/
@@ -31,7 +33,7 @@ theorem slot_of_read
     simp at hj
   exact ⟨n, hn, lt, hj⟩
 
-theorem read_flight_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey s l h)
+theorem read_flight_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {F : Nat}
     (hF : ∀ i row, SlotSome mem s i row → flightPlaces (runsLaw laws) row.flight ≤ F) :
@@ -43,7 +45,7 @@ theorem read_flight_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key 
   have places := hF j row slot
   omega
 
-theorem read_sacked_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey s l h)
+theorem read_sacked_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {R : Nat}
     (hR : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.sacked.rows).length ≤ R) :
@@ -55,7 +57,7 @@ theorem read_sacked_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key 
   have places := hR j row slot
   omega
 
-theorem read_early_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey s l h)
+theorem read_early_le {l : _} {h : _} (inv : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) {E : Nat}
     (hE : ∀ i row, SlotSome mem s i row → ((runsLaw laws).view row.early.rows).length ≤ E) :

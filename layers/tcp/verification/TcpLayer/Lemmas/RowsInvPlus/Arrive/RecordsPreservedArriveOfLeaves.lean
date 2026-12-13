@@ -56,13 +56,15 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -70,14 +72,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted
 and preserves `TcpTopInvPlus`. -/
 def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-    TcpTopInvPlus mem laws config key cookieKey s l h →
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
     network_of src dst = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -94,13 +96,13 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     ListenSynMssUsable row decoded →
     ∃ s' es,
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
-      TcpTopInvPlus mem laws config key cookieKey s' (l ++ es)
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
 
 /-- Turn the selected native listener acceptance into a carried arrival. -/
 theorem listenSynAcceptPlus :
@@ -125,7 +127,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -141,7 +143,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usable : ListenSynMssUsable row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
     listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
       datagram decode unicast syns admission find selected listens rst ack syn fin usable
@@ -158,7 +160,7 @@ theorem arrive_transport_decoded_plus
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
-    (H : TcpTopInvPlus mem laws config key cookieKey host log events)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -167,8 +169,8 @@ theorem arrive_transport_decoded_plus
     (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
-      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
-        RowsInv mem laws config key cookieKey host cs log →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
+        RowsInv mem laws config key cookieKey deviceMtu host cs log →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (listenSynUsable : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
@@ -180,32 +182,32 @@ theorem arrive_transport_decoded_plus
       (Flags.ofNat decoded.fields.flags.val).syn = true →
       (Flags.ofNat decoded.fields.flags.val).fin = false →
       ListenSynMssUsable row decoded →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → row.state = .SynSent →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (synReceived : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → row.state = .SynReceived →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (openData : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → IsOpenDataState row.state →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (closing : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → IsClosingState row.state →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
     synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
@@ -223,7 +225,7 @@ theorem arrive_transport_decoded_plus
     cases net <;> exact received
   have flags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now := by
+      time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock log now := by
     intro event member time recorded
     have before := rel.clock_inv.host_time_le event member time recorded
     rw [rel.clock_inv.clock_eq] at before
@@ -311,12 +313,12 @@ theorem arrive_transport_decoded_plus
 theorem arrive_transport_of_decoded_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
-    (H : TcpTopInvPlus mem laws config key cookieKey host log events)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (discardedUnicast : ∀ (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
       (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError),
       (∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-        time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now) →
+        time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock log now) →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr) →
       input.bytes = tcpOcts bytes.val →
       input.ip.localAddress = tcpToAddr dst →
@@ -329,7 +331,7 @@ theorem arrive_transport_of_decoded_plus
         (if ce then Tcp.take_with_ce mem host net bytes sy true now
          else Tcp.take mem host net bytes sy now) = ok (r, s') →
         (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (decoded : ∀ (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (d : fictionet_proto_tcp.segment.Decoded),
@@ -338,8 +340,8 @@ theorem arrive_transport_of_decoded_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
       ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
+      ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
@@ -347,7 +349,7 @@ theorem arrive_transport_of_decoded_plus
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
   obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now := by
+      time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock log now := by
     intro event member time recorded
     have before := rel.clock_inv.host_time_le event member time recorded
     rw [rel.clock_inv.clock_eq] at before
@@ -383,27 +385,27 @@ arrival input `b : Bl` across all non-active arms and leaving only the active co
 leaves parameterized. -/
 theorem recordsPreserved_arrive_of_leaves
     (prepare : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (listenerTimestamp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv},
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .Listen →
-      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-        RowsInv mem laws config key cookieKey s cs l →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+        RowsInv mem laws config key cookieKey deviceMtu s cs l →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog l) (slotRecordId slot row))
     (icmp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8)),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Error p e)))
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Error p e)))
     (discardedUnicast : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
       (input : SegmentIn) (decErr : fictionet_proto_tcp.segment.DecodeError),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       (∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-        time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
+        time ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Err decErr) →
       input.bytes = tcpOcts bytes.val →
       input.ip.localAddress = tcpToAddr dst →
@@ -416,14 +418,14 @@ theorem recordsPreserved_arrive_of_leaves
         (if ce then Tcp.take_with_ce mem s net bytes sy true now
          else Tcp.take mem s net bytes sy now) = ok (r, s') →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (decoded : fictionet_proto_tcp.segment.Decoded)
       (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -438,14 +440,14 @@ theorem recordsPreserved_arrive_of_leaves
       (Flags.ofNat decoded.fields.flags.val).syn = true →
       (Flags.ofNat decoded.fields.flags.val).fin = false →
       ListenSynMssUsable row decoded →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (decoded : fictionet_proto_tcp.segment.Decoded)
       (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -455,14 +457,14 @@ theorem recordsPreserved_arrive_of_leaves
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (synReceived : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (decoded : fictionet_proto_tcp.segment.Decoded)
       (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -472,14 +474,14 @@ theorem recordsPreserved_arrive_of_leaves
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (openData : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (decoded : fictionet_proto_tcp.segment.Decoded)
       (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -489,14 +491,14 @@ theorem recordsPreserved_arrive_of_leaves
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → IsOpenDataState row.state →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (closing : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address)
       (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
       (decoded : fictionet_proto_tcp.segment.Decoded)
       (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -506,21 +508,21 @@ theorem recordsPreserved_arrive_of_leaves
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → IsClosingState row.state →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) :
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
-      TcpTopInvPlus mem laws config key cookieKey s l h →
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       (∀ p pn, b ≠ .ProbeDue p pn) →
       (∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv},
-        TcpTopRel mem laws config key cookieKey s' l' h' →
+        TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' →
         s'.rows = s.rows →
         ∃ cs',
-          HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
-          RowsInv mem laws config key cookieKey s' cs' l' ∧
-          NotBeforeInv mem laws s' cs' l' ∧
-          DueInv mem laws s' cs' l' ∧
-          RecordsInv laws s' cs') →
-      ArriveOblPlus mem laws config key cookieKey s l h now b := by
+          HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
+          RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧
+          NotBeforeInv deviceMtu mem laws s' cs' l' ∧
+          DueInv deviceMtu mem laws s' cs' l' ∧
+          RecordsInv deviceMtu laws s' cs') →
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   intro s l h now b H hnotProbe _
   cases b with
   | ProbeDue p pn => exact False.elim (hnotProbe p pn rfl)

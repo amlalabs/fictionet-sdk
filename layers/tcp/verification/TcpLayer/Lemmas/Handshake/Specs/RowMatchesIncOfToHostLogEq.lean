@@ -30,6 +30,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSpecs
@@ -511,8 +513,8 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (heq : toHostLog l' = toHostLog l)
-    (h : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l' nm row inc :=
+    (h : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l' nm row inc :=
   { h with
     in_names := by rw [heq]; exact h.in_names
     listen_sync := fun hs => by rw [heq]; exact h.listen_sync hs

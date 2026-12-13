@@ -49,13 +49,15 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickCloseTw
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -77,10 +79,10 @@ grown by those two events, at the host clock, all the host's own.
 private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {clock bumped : U64} {reports : conn.Reports} {ro ao : Bool}
-    (slot : SlotInv laws config key cookieKey cs l clock ro ao i row)
+    (slot : SlotInv laws config key cookieKey deviceMtu cs l clock ro ao i row)
     (four : HasFourTuple row.state) (clockBound : bumped.val ≤ clock.val) :
     let closed := TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports }
-    SlotInv laws config key cookieKey cs' l' clock (closed.reports.pending || ro)
+    SlotInv laws config key cookieKey deviceMtu cs' l' clock (closed.reports.pending || ro)
       (closed.retrans.negative_advice_owed || ao) i closed := by
   let closed := TcpLayerTopCloseSpec.closedRow { row with now := bumped, reports := reports }
   have cold : ColdMaskSound closed := by
@@ -114,12 +116,12 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
 theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l)
-    (oldDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -130,20 +132,20 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
-    ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeWaitDone .closedNormally).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   have hft : HasFourTuple row.state := by rw [htw.1]; trivial
   have hlive : row.state ≠ .Closed := by rw [htw.1]; exact fun h0 => by cases h0
   let bumped := if row.now.val < now.val then now else row.now
@@ -169,7 +171,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       exact time_wait_closed_slot hold hft bumpedLe)
     (fun inc net hold hlast hrmi _ htr0 htimes => by
       have hrfc := endpointTraceUntimed_and_noPending_append_timer_close
-        (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
+        (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val .timeWaitDone htr0 hrmi.no_pending_obl
         htimes hrmi.no_abort_call ?_ trivial
       · exact ⟨hrfc.1, hrfc.2.1, hrfc.2.2.2.2.2.1, hrfc.2.2.2.2.2.2⟩
@@ -188,12 +190,12 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l)
-    (oldDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -205,20 +207,20 @@ theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
-    ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed ∧
       es = (closeEntries now.val false false false .timeWaitDone .closedNormally).map (closeEv (slotRecordId at_ row) (endsToPair row.ends)) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
-      DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      RowsInv mem laws config key cookieKey deviceMtu (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      NotBeforeInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
+      DueInv deviceMtu mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es now.val now.val := by
   rw [output_tick_bumped] at hrun
   have due : TcpLayerTopCloseSpec.isTimeWaitDue row now = true :=
     (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row now).mpr

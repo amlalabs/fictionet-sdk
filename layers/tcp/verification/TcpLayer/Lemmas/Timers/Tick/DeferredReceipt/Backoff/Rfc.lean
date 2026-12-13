@@ -64,6 +64,8 @@ open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2H
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
@@ -107,7 +109,7 @@ below R2. -/
 theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
@@ -202,7 +204,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
 /-- `rto_sync` after `backoff_waiting_first` on a waiting deferred handoff. -/
 theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
     {r row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm r inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (hstate : row.state = r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (huna : r.send.una = r.send.max)
     (hdef : r.retrans.first_handoff = .Deferred)
@@ -214,7 +216,7 @@ theorem deferred_rto_sync_backoff {l l' : List (CallsEv Msg)} {nm : Nat}
     (hrto : row.rtt.rto.val = min 60000 (2 * r.rtt.rto.val))
     (hsyn : row.rtt.short_syn_timeout = (r.rtt.short_syn_timeout || decide (r.send.una = r.send.iss)))
     (na rep : Bool) :
-    Fld.rto_sync.holds lwB lwE l' nm row
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm row
       (Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep).map Ev.entry)) := by
   simp only [Fld.holds, appendOwn_agreed, appendOwn_entries, entries_map_entry, rtoAfter_backoff,
     hstate]

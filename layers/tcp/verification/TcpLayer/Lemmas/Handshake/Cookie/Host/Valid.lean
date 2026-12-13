@@ -32,6 +32,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieHost
 
 open TcpLayerCookieTrace (Shape)
@@ -51,32 +53,32 @@ theorem cookie_open_valid (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (hts_opt : OptionChoice (r.seg.tsValues.map Prod.fst) r.d.tsVal)
     -- The rebuilt <SYN,ACK>, as a segment sent.
     (sPorts : (r.seg.header.dstPort, r.seg.header.srcPort) = (s.seg.header.srcPort, s.seg.header.dstPort))
-    (sCap : ∀ cap, (tcpLocalConfigOf receiveBytes key).maxSndWndCap = some cap →
+    (sCap : ∀ cap, (tcpLocalConfigOf receiveBytes deviceMtu key).maxSndWndCap = some cap →
       (sndState a [.received r, .sent s]).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift)
     (sTime : r.t ≤ s.t)
     (sTs : a.tsOk = true → (txs [.received r, .sent s]).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-      TsClockOk (tcpLocalConfigOf receiveBytes key).clock 0 (bytesSent [.received r, .sent s]) mslMs)
-    (sIsn : IsnClockOk (tcpLocalConfigOf receiveBytes key).isnClock 0 ∧
-      IsnKeyedOk (tcpLocalConfigOf receiveBytes))
-    (sAgreed : AgreedOk net.version (tcpLocalConfigOf receiveBytes key).rcvShiftWanted
+      TsClockOk (tcpLocalConfigOf receiveBytes deviceMtu key).clock 0 (bytesSent [.received r, .sent s]) mslMs)
+    (sIsn : IsnClockOk (tcpLocalConfigOf receiveBytes deviceMtu key).isnClock 0 ∧
+      IsnKeyedOk (tcpLocalConfigOf receiveBytes deviceMtu))
+    (sAgreed : AgreedOk net.version (tcpLocalConfigOf receiveBytes deviceMtu key).rcvShiftWanted
       [.received r, .sent s] a)
-    (sSend : SendOk net (tcpLocalConfigOf receiveBytes key) a [.received r] s)
+    (sSend : SendOk net (tcpLocalConfigOf receiveBytes deviceMtu key) a [.received r] s)
     -- The <ACK>, as a segment received.
     (yTime : r.t ≤ y.t ∧ s.t ≤ y.t)
     (yPorts : ConnectionPortsOk [.received r, .sent s, .received y])
-    (yCap : ∀ cap, (tcpLocalConfigOf receiveBytes key).maxSndWndCap = some cap →
+    (yCap : ∀ cap, (tcpLocalConfigOf receiveBytes deviceMtu key).maxSndWndCap = some cap →
       (sndState a [.received r, .sent s, .received y]).maxWnd ≤ cap)
-    (yAgreed : AgreedOk net.version (tcpLocalConfigOf receiveBytes key).rcvShiftWanted
+    (yAgreed : AgreedOk net.version (tcpLocalConfigOf receiveBytes deviceMtu key).rcvShiftWanted
       [.received r, .sent s, .received y] a)
-    (yRecv : RecvOk net (tcpLocalConfigOf receiveBytes key) a [.received r, .sent s] y) :
-    ValidTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 a [.received r, .sent s, .received y] := by
+    (yRecv : RecvOk net (tcpLocalConfigOf receiveBytes deviceMtu key) a [.received r, .sent s] y) :
+    ValidTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [.received r, .sent s, .received y] := by
   have hsyn : r.seg.header.flags.syn = true := by rw [sh.r_flags]; rfl
   have hrst : r.seg.header.flags.rst = false := by rw [sh.r_flags]; rfl
   have hack : r.seg.header.flags.ack = false := by rw [sh.r_flags]; rfl
   have v1 := TcpLayerTopHandshakeListenSynTrace.validTraceUntimed_listen_syn receiveBytes key net a r
     sh.r_taken hq hver hinv hiw hrtt hre hce hsyn hrst hack hrec hdisc hloc_grp hmss hts_opt
-  have v2 := TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent (tcpLocalConfigOf receiveBytes) key
+  have v2 := TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent (tcpLocalConfigOf receiveBytes deviceMtu) key
     net 0 a [.received r] s v1
     (by
       intro z hz
@@ -91,7 +93,7 @@ theorem cookie_open_valid (receiveBytes : Usize) (key : Std.Array U8 32#usize)
     (by simp [lastAck, ourFinSeq, txs, Event.tx?])
     (by simp [timeWait, ourFinAcked, ourFinSeq, txs, Event.tx?])
     sSend
-  exact TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx (tcpLocalConfigOf receiveBytes) key
+  exact TcpLayerTopHandshakePreEstRxTrace.validTraceUntimed_snoc_rx (tcpLocalConfigOf receiveBytes deviceMtu) key
     net 0 a [.received r, .sent s] y v2
     (by
       intro ev hev

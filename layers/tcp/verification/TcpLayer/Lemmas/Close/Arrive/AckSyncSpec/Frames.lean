@@ -57,6 +57,8 @@ open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveAckSyncSpec
@@ -368,7 +370,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- An acknowledged active close with no peer FIN is FIN-WAIT-2 in both the row and the record. -/
 theorem finWait2_record {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.state = .FinWait2) :
     finWait2 inc.agreed inc.proto = true ∧ c.recv.fin = false := by
   have live : HasFourTuple c.state := by rw [state]; trivial

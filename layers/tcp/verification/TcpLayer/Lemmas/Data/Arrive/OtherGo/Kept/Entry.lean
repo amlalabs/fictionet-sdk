@@ -67,6 +67,8 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoSameAckFields (SameAckFirst eceBlock ece_bit)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoKeptEntry
@@ -87,8 +89,8 @@ theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {u : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg)
     (hsyn : x.seg.header.flags.syn = false)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
@@ -107,7 +109,7 @@ theorem same_ack_ecn_sync_loss_tail (lwB : PoolProofs.Lawful iR iM) (lwE : PoolP
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false)
     (hloss : SameAckFirst c sg ∨
       (¬ SameAckFirst c sg ∧ c2.congestion.recovery ≠ c.congestion.recovery)) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c'
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (.urgent n)) ++
           TcpLayerTopDataGeneralGoReact.lossSuffix c c' x.t (ecnOn c)))) := by
@@ -178,7 +180,7 @@ changes the recovery state, and then SEG.ACK is SND.UNA. -/
 theorem nonAdv_entered_of_nodup {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hfu : TcpLayerTopRowReads.FastUnaLe c)
     (hnodup_cond : ¬ (sg.text = 0#usize ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = false ∧
       c.send.una.val < c.send.max.val ∧ c.has_rx_ack_window = true ∧

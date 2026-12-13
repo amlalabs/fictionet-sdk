@@ -34,6 +34,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowReads
@@ -47,7 +49,7 @@ inductive RObs where
 /-- The step from the log `inc` to the log `inc'` keeps group `o`: the
 observers are unchanged, or (for the monotone ones) what the clauses read of
 them stays true. -/
-def RObs.Kept (inc inc' : Inc Msg) : RObs → Prop
+def RObs.Kept (deviceMtu : Aeneas.Std.U32) (inc inc' : Inc Msg) : RObs → Prop
   | .owed => owedReplies inc'.agreed inc'.proto = owedReplies inc.agreed inc.proto
   | .bytes => ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
   | .syns =>
@@ -57,9 +59,9 @@ def RObs.Kept (inc inc' : Inc Msg) : RObs → Prop
   | .ecnMark => TcpProtoSpec.ecnMayMark inc.proto = true → TcpProtoSpec.ecnMayMark inc'.proto = true
   | .challenge =>
     ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat),
-      TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+      TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log) w ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc'.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc'.agreed
           (entries inc'.log) w
   | .probes => effProbeAny inc'.agreed inc'.proto = effProbeAny inc.agreed inc.proto
   | .ourSyn => ∀ (Bf Rn : Type) (r : conn.Conn Bf Rn), OurSynIss r inc.proto → OurSynIss r inc'.proto
@@ -153,7 +155,7 @@ theorem RObs.kept_of_proto {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
 /-- Appending entries to the log keeps the challenge ACK counts. -/
 theorem RObs.challenge_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es) :
-    RObs.challenge.Kept inc inc' := by
+    RObs.challenge.Kept deviceMtu inc inc' := by
   show ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat), _ ≤ _
   intro rb key w
   rw [hag, hlog]
@@ -162,7 +164,7 @@ theorem RObs.challenge_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.a
 /-- Appending entries that record no reduction keeps a log with no reduction. -/
 theorem RObs.reduction_of_append {inc inc' : Inc Msg} (hag : inc'.agreed = inc.agreed)
     (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ es)
-    (quiet : ∀ e ∈ es, NoRedEntry e) : RObs.reduction.Kept inc inc' := by
+    (quiet : ∀ e ∈ es, NoRedEntry e) : RObs.reduction.Kept deviceMtu inc inc' := by
   show lastReductionOffset inc.agreed (entries inc.log) = none →
     lastReductionOffset inc'.agreed (entries inc'.log) = none
   intro h

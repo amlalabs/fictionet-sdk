@@ -43,10 +43,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -69,15 +69,17 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section TouchedFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -88,7 +90,7 @@ theorem row_ecn_after_emit_of_prepared
     {l l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {tx : Tx} {more : SendMore} {end1 now : U64}
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -97,7 +99,7 @@ theorem row_ecn_after_emit_of_prepared
     (span : TcpLayerSegmentFin.PlanTextSpan row s'.built.plan)
     (finOk : TcpLayerSegmentFin.FinOk row s'.built.plan)
     (flags : PlanFlagFacts row s'.built.plan)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (write : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out'))
@@ -112,14 +114,14 @@ theorem row_ecn_after_emit_of_prepared
     (textEq : tx.seg.data.length = s'.built.plan.text.val)
     (synBit : tx.seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (finBit : tx.seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (noRst : tx.seg.header.flags.rst = false)
     (wireEct : tx.ect = ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1)))
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
-    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    (sendOk : SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto tx)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (bufBound : ∀ at' : U64, row.send.fin = conn.Fin.Sent at' → row.send.una.val ≤ at'.val →

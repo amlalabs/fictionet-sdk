@@ -50,6 +50,8 @@ open TcpLayerAcceptable (lifted)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAckSndRow
 
 variable {B E : Type}
@@ -92,8 +94,8 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -222,8 +224,8 @@ theorem go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (_hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hsa : c.send.iss.val < c.send.una.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -271,8 +273,8 @@ theorem go_ack_sender_log
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {sg : arrive.Seg} {x : Rx}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
     (segment : SegRel sg x.seg) (processed : x.d.action = .process)
     (ackFlag : x.seg.header.flags.ack = true)
@@ -364,8 +366,8 @@ theorem established_after_processed_ack
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (four : HasFourTuple c.state) (synSent : c.send.iss.val < c.send.max.val)
     (notSyn : x.seg.header.flags.syn = false) (ackFlag : x.seg.header.flags.ack = true)
     (processed : x.d.action = .process) :
@@ -397,8 +399,8 @@ theorem zeroWindowRegime_nonadvancing_go
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {sg : arrive.Seg} {x : Rx}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
     (shift : c.send.iss.val < c.send.una.val →
       sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -470,8 +472,8 @@ theorem ackStall_matches_log
     {l : List (CallsEv Msg)} {nm : Nat} {c c2 : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {sg : arrive.Seg} {x : Rx} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (synSent : c.send.iss.val < c.send.max.val)
     (shift : c.send.iss.val < c.send.una.val →
       sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -533,7 +535,7 @@ fold through `go_snd_sync` (new log) and `RowMatchesInc.snd_sync` (old log). -/
 theorem go_earliestOutstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hiss_max : c.send.iss.val < c.send.max.val)
     -- the processed row's `snd_sync` against the log with the arrival (`go_snd_sync`)

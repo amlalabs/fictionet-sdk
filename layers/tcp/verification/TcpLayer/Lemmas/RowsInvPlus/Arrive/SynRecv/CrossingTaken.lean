@@ -109,9 +109,11 @@ open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Spec facts of the crossing log -/
 
@@ -170,7 +172,7 @@ theorem rowReads_crossing
     (hchal : k.ch = row.challenge ∨
       (k.ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
             (entries inc.log ++ [.received x m]) k.ch.window_ms.val)) :
     RowReads (finalRow row eff k) (crossingInc inc a' x m) := by
   have hsr : row.state = .SynReceived := RF.state
@@ -224,7 +226,7 @@ theorem rowReads_crossing
   case challenge_sync =>
     intro _
     change ch.window_ms.val ≤ eff.val ∧ ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      ch.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) a'
+      ch.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) a'
         (entries (crossingInc inc a' x m).log) ch.window_ms.val
     rw [crossingInc_entries]
     rcases hchal with e | ⟨hw, hcnt⟩
@@ -338,7 +340,7 @@ theorem rowRecords_crossing
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed} {x : Rx} {m : RecvMore}
     {eff : U64} {k : Took}
-    (old : RowRecords lwE row inc) (RF : RowFacts lwB row x eff k)
+    (old : RowRecords deviceMtu lwE row inc) (RF : RowFacts lwB row x eff k)
     (hsame : Same inc.agreed a' inc.proto)
     (hne : x.d.action ≠ .process) (hreply : x.d.action = .replyAck)
     (hc : crossingSynAck inc.proto x = true)
@@ -346,10 +348,10 @@ theorem rowRecords_crossing
     (hchal : k.ch = row.challenge ∨
       (k.ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
             (entries inc.log ++ [.received x m]) k.ch.window_ms.val))
     (hnest : established inc.agreed inc.proto = false) :
-    RowRecords lwE (finalRow row eff k) (crossingInc inc a' x m) := by
+    RowRecords deviceMtu lwE (finalRow row eff k) (crossingInc inc a' x m) := by
   obtain ⟨recovery, reads, path, sack⟩ := old
   obtain ⟨path', sack'⟩ :=
     TcpLayerTopRowsInvPlusArriveSynRecvSentCrossing.pathSack_crossing (m := m) path sack hsame hne RF
@@ -363,7 +365,7 @@ end Records
 /-! ## The carried arm -/
 
 /-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
-theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
+theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey deviceMtu) := by
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
@@ -434,7 +436,7 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
   have hchal : k.ch = row.challenge ∨
       (k.ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (key : Std.Array U8 32#usize), k.ch.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
             (entries inc.log ++
               [.received (crossingDecision { row with now := eff } eff.val segIn.bytes
                 (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip]) k.ch.window_ms.val) := by
@@ -445,8 +447,8 @@ theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Cross
       refine Nat.le_trans (hc rb key) (Nat.le_of_eq ?_)
       rw [TcpLayerTopDataRfcRx.challengeCountSince_snoc, TcpLayerTopDataRfcRx.challengeCountSince_snoc]
       rfl
-  have hrecords : RowRecords (runsLaw laws) row inc →
-      RowRecords (runsLaw laws) (finalRow row eff k)
+  have hrecords : RowRecords deviceMtu (runsLaw laws) row inc →
+      RowRecords deviceMtu (runsLaw laws) (finalRow row eff k)
         (crossingInc inc (TcpLayerTopHandshakeSynRecvCrossingAgreed.crossingAgreed inc.agreed (finalRow row eff k))
           (crossingDecision { row with now := eff } eff.val segIn.bytes
             (arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) :=

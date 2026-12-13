@@ -46,15 +46,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopCloseSpec TcpLayerTopCloseLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseReports
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section RowReports
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
 
@@ -566,8 +568,8 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {prs prs' : List (Nat × Report)} {t nm : Nat} {r : Report}
     (hprs : pendingReports l = some prs) (hnd : NoDupSlot prs)
     (hrem : removeReport nm r prs = some prs')
-    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t) :
-    OnTime (tcpHostForm rb key (tcpCookieTags cookieKey)) l [.pullReport t nm r] t t := by
+    (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :
+    OnTime (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)) l [.pullReport t nm r] t t := by
   intro hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle⟩ := hfin
@@ -610,7 +612,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     rw [pendingReportsFrom_append, pendingReportsFrom_append, hprs]
     simp only [Option.bind_some, pendingReportsFrom, reportsStep, hrem]
     exact hpend'
-  have hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+  have hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (l ++ ([CallsEv.pullReport t nm r] ++ ext')) (tcpCookieTags cookieKey) := by
     have prefixSafe := (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp hicmp).1
     apply unmatchedIcmpOk_append prefixSafe
@@ -638,9 +640,9 @@ finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`
 by prepending `.pullReport t nm r` (which is `Own` with time `t ≥ latest l`). -/
 theorem recoverable_drop_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {t nm : Nat} {r : Report} {t' : Nat}
-    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t) (hle : t ≤ t')
-    (hrec : (tcpHostForm rb key (tcpCookieTags cookieKey)).Recoverable (l ++ [.pullReport t nm r]) t') :
-    (tcpHostForm rb key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm rb key (tcpCookieTags cookieKey)).latest l) := by
+    (hlt : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) (hle : t ≤ t')
+    (hrec : (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Recoverable (l ++ [.pullReport t nm r]) t') :
+    (tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm rb deviceMtu key (tcpCookieTags cookieKey)).latest l) := by
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   refine ⟨.pullReport t nm r :: ext, ?_, ?_, ?_⟩
   · intro e he

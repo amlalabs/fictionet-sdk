@@ -63,11 +63,13 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralClassify
 open TcpLayerTopHandshakeSynRecvClassifyEnv TcpLayerTopHandshakeSynRecvArmOtherRx
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -84,17 +86,17 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -103,8 +105,8 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ = some (netSwap (netOf net)))
     -- The row's step and the classifier's `retrySynAck` outcome.
     {rs : ReceiveState}
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
     (retry : passiveSynRetry inc.agreed inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -112,7 +114,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
@@ -120,15 +122,15 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     let row' := rewoundRow row eff
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
     ∃ cs', (∀ n, cs' n = if n = slotRecordId at_ row then
         init ++ [{ inc with own := inc.own ++ [.entry (.received x segIn.ip)] }] else cs n) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
-      DueInv mem laws s' cs' (l ++ [ev]) := by
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   intro r x ev row' s'
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : x.d.action ≠ .process := by
@@ -150,7 +152,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     show (match row.agreed.stamps with | .On => true | .Off => false) = true
     rw [hst]
   have eligible : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
-      TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' key') inc.agreed inc.proto x = true := by
+      TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') inc.agreed inc.proto x = true := by
     intro rb' key'
     rw [TcpLayerTopDataGeneralRxAction.invalidAckPaceEligible_passive_retry rb' key' inc.agreed
       inc.proto x env.phase (Or.inr rfl) retry]
@@ -232,17 +234,17 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
@@ -258,12 +260,12 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hnot : ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true))
     {rs : ReceiveState}
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, TcpEffect.passiveSynRetryRow { row with now := eff }))
-    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+    (hrecvN : RecvOk (netSwap (netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none))
     (retry : passiveSynRetry inc.agreed inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -272,7 +274,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false)
     (below : ¬ row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
@@ -282,15 +284,15 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       reports_owed := row'.reports.pending || s2.reports_owed }
     (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s'.flows } s') ∧
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
     ∃ cs', (∀ n, cs' n = if n = slotRecordId at_ row then
         init ++ [{ inc with own := inc.own ++ [.entry (.received x segIn.ip)] }] else cs n) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
-      DueInv mem laws s' cs' (l ++ [ev]) := by
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   intro r x ev row' s'
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.

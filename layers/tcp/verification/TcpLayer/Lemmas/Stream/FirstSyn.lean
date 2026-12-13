@@ -44,9 +44,11 @@ open TcpLayerTopTimersRowEmit (rowNet emitIsnChosenAt)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamFirstSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A SYN planned at SND.MAX = ISS goes from SYN-SENT or SYN-RECEIVED. -/
 theorem first_syn_pending {B E : Type}
@@ -62,7 +64,7 @@ theorem first_syn_pending {B E : Type}
         row.state = .Closing)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_nxt : row.send.una.val ≤ row.send.next.val)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hfin : TcpLayerTopRowReads.FinPastIss row)
     (hsyn : pl.flags.val.testBit 1 = true)
     (hmax : row.send.max = row.send.iss) :
@@ -102,15 +104,15 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {pl : output.Plan} {seg : Segment} (tx : Tx)
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key cookieKey s' l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l)
     (hslot : SlotSome mem s' at_ row)
     (hft : HasFourTuple row.state)
     (hseated : TcpLayerTopTimersBurstHost.SynSeated row)
     (hff : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row pl)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hreads : TcpLayerTopRowReads.RowReads row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hreads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (hsrc : seg.header.srcPort = UInt16.ofNat row.ends.local_port.val)
     (hdst : seg.header.dstPort = UInt16.ofNat row.ends.remote_port.val)
     (hseq : seg.header.seq = UInt32.ofNat pl.seq.val)
@@ -119,7 +121,7 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     (htx_isn : tx.isnChosenAt = emitIsnChosenAt row seg) :
     inc.start.isReopened = false →
     hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc = false →
-    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    IsnFormulaOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto tx := by
   intro _fresh notHandedOff
   have hwf := (hRows.slot_wf at_ row hslot).connected

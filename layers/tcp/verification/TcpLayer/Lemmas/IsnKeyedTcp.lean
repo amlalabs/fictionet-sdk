@@ -22,6 +22,8 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
@@ -114,7 +116,7 @@ private theorem isn_hash_v4_zero_eval (key : Std.Array U8 32#usize) (k0 k1 : U64
 the ISN clock `fun t => 250 * t` is key-independent, and SipHash-2-4 ISN offsets depend
 nontrivially on both the 32-byte secret key and the connection 4-tuple. -/
 theorem isnKeyedOk_tcp (receiveBytes : Usize) :
-    IsnKeyedOk (tcpLocalConfigOf receiveBytes) := by
+    IsnKeyedOk (tcpLocalConfigOf receiveBytes deviceMtu) := by
   refine ⟨fun _ _ => rfl, ?_, ?_⟩
   · refine ⟨zeroKey, oneKey, .ipv4 0#32 0#32, 0, 0, ?_⟩
     have h0 := isn_hash_v4_zero_eval zeroKey 0#u64 0#u64 fold_key_zeroKey 0#u16 (lpLo := 0#u8) (lpHi := 0#u16) (lpHi8 := 0#u8) rfl rfl rfl
@@ -159,7 +161,7 @@ namespace TcpLayerTopTimersRowEmitResidual
 
 /-- **100% unconditional `IsnClockOk`** for `tcpLocalConfigOf`'s 250 counts/ms ISN clock. -/
 theorem isnClockOk_tcp (rb : Usize) (key : Std.Array U8 32#usize) :
-    IsnClockOk (tcpLocalConfigOf rb key).isnClock 0 := by
+    IsnClockOk (tcpLocalConfigOf rb deviceMtu key).isnClock 0 := by
   refine ⟨by decide, fun t₁ t₂ h => ?_, fun t₁ t₂ h => ?_⟩
   · change 250 * t₁ < 250 * t₂; omega
   · change let counts := 250 * t₂ - 250 * t₁

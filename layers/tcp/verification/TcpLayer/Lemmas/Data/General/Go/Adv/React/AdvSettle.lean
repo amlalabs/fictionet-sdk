@@ -35,6 +35,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvReact
@@ -239,7 +241,7 @@ theorem adv_settle {B E : Type}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {ack : U64} {optRtt : Option Nat}
-    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hmatch0 : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hstamps : c'.agreed.stamps = c.agreed.stamps)
     (htime : ∀ e ∈ entries inc.log, e.time ≤ c.now.val)
     (w_karn_covered : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →

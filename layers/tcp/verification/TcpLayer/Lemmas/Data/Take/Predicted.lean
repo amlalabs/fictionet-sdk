@@ -85,12 +85,14 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralDefs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
 namespace TcpLayerTopDataTakePredicted
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
 open TcpLayerAcceptable (ok_of_spec)
@@ -102,7 +104,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
     (d : fictionet_proto_tcp.segment.Decoded)
@@ -668,7 +670,7 @@ accepts: with CE `take_with_ce` runs `take_general`; without it, `take_route`. -
 theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hq : HostQueueInv mem laws s l) (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -692,7 +694,7 @@ theorem generalTake_of_targetsRow
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) (now : U64)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (now : U64)
     (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin) :
     GeneralTake mem s b now := by
   obtain ⟨_, _, hRows, hNB, _⟩ := hRel.witness

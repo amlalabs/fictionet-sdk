@@ -40,9 +40,11 @@ open TcpLayerTopCloseArriveTwClassify TcpLayerTopCloseArriveHandoff
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTimeWait
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,11 +56,11 @@ theorem retained_time_wait_taken
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l) (hDue : DueInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (hnot_tw : isTimeWaitDue row (effNow s now) = false)
     (hnot_ut : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
@@ -69,12 +71,12 @@ theorem retained_time_wait_taken
     (hchal : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (hopen : ∀ (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now b i row inc) :
-    TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
+      TwStayRel deviceMtu row c' now1 inc x → TwStayOpen row c' inc x)
+    (frame : RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now b i row inc) :
+    TimeWaitTakenRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   let now1 : U64 := effNow s now
   obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne⟩ :=
     frame.donor_run hrel hR hRows hNb hact htw hnot_tw hnot_ut farRto
@@ -87,7 +89,7 @@ theorem retained_time_wait_taken
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
-  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     unfold Machines.Rfc.clock; rw [← hrel.clock_inv.clock_eq]; omega
   obtain ⟨_, hmax_len, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
   obtain ⟨seg', hseg', -, -, -, -, -, -, htxt0, -⟩ := seg_of_spec decoded bytes h4do
@@ -287,7 +289,7 @@ theorem retained_time_wait_taken
       exact offerRead
     obtain ⟨limit, interval, priorCount⟩ := hchal
     have history : row2.incarnation.challenge = row.incarnation.challenge := hst02.pres.challenge
-    have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
+    have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
         inc.agreed (entries inc.log) x := by
       apply TcpLayerTopCloseArriveSyncSpec.native_challenge_arrival_ok (c := row2)
       · exact hxt.trans (congrArg UScalar.val hst02.pres.now).symm
@@ -296,7 +298,7 @@ theorem retained_time_wait_taken
       · rw [history]; exact priorCount
       · intro hpaced
         have hsync2 : HasFourTuple row2.state → ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-            match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+            match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
             | none => row2.incarnation.recv_cold.invalid_ack_at = seq.FAR
             | some t => row2.incarnation.recv_cold.invalid_ack_at.val = t := fun _ rb k => by
           rw [congrArg (·.invalid_ack_at) hst02.pres.recv_cold]
@@ -304,7 +306,7 @@ theorem retained_time_wait_taken
         have heq := TcpLayerTopInv.invalidAckWithinPace_eq_paced hsync2
           (by rw [hst02.pres.state]; trivial) (by rw [hst02.pres.now]; exact hnow1_lt_far)
           config.receive_bytes key (hxt.trans (congrArg UScalar.val hst02.pres.now).symm)
-        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+        change TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
           inc.proto x.t = true
         rw [← heq]; exact hpaced
       · exact hostThrottle
@@ -359,7 +361,7 @@ theorem retained_time_wait_taken
       cases same
     have prior := TcpLayerTopDataGeneralEnvTraceSyn.agreedOk_of_valid valid nonempty
     have hag_ok : AgreedOk (netSwap (TcpSegmentRfc.netOf net)).version
-        (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed := by
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted (inc.proto ++ [.received x]) inc.agreed := by
       apply TcpLayerTopDataArriveRfcCore.agreedOk_snoc_nonProcess _ _ _ _ _ notProcess noCross
       exact prior
     have hq : x.d.queued = receive.queued :=
@@ -391,7 +393,7 @@ theorem retained_time_wait_taken
         obtain ⟨recent, lastAck, lastRecord, age, _, _⟩ := read c old
         exact ⟨c, rfl, recent, lastAck, lastRecord, age⟩
     have invSync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
         | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t := by
       intro rb k
@@ -399,7 +401,7 @@ theorem retained_time_wait_taken
         TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
       simp only [TcpProtoSpec.invalidAckAtStep, hinelig rb k, Bool.false_eq_true, ↓reduceIte]
       exact hrmi.invalid_ack_sync h4t rb k
-    have stays : TwStayRel row c' now1 inc x :=
+    have stays : TwStayRel deviceMtu row c' now1 inc x :=
       timeWait_silent_stay hst02 silent quietRead.2.1 hxt (hRows.live_no_reset i row hslot hact.2.1)
         (hRows.cold_mask_sound i row hslot) (hidle_eq.trans configuredUt) hka_far configuredUt
         (hwf0.connected h4t).keep_alive_from (hwf0.connected h4t).outstanding_since

@@ -44,6 +44,8 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopRowsInvPlus TcpLayerTopHandsh
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieListenSplit
 
 variable {M Bf Rn Rw Ow : Type}
@@ -73,7 +75,7 @@ it listens on the segment's port and binding, and no row of `after` holds the
 segment's connection), and what the arrival reads of the datagram (as
 `ListenFront` reads it). -/
 structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (after : Tcp M Bf Rn Rw Ow) (l events : List (CallsEv Msg)) (h : List LayerEv)
     (start clocked : Tcp M Bf Rn Rw Ow) (startNow clock : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -82,7 +84,7 @@ structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
     (segIn : TcpProtoSpec.SegmentIn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : TcpProtoSpec.Segment) (sg : arrive.Seg)
     (at_ : Usize) (row : conn.Conn Bf Rn) : Prop where
-  rel : TcpTopRel mem laws config key cookieKey after (l ++ events) h
+  rel : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h
   clock_after : after.clock = clock
   advance : Tcp.step_clock mem start startNow = ok (clock, clocked)
   lookup : ListenLookup mem clocked after net decoded clock at_
@@ -162,25 +164,25 @@ at `startNow` answers, the host it leaves is related with the arrival's
 events `suffix` after `l ++ events`, the events are at the take's clock and on
 time, and the host's records follow from the witness `cs` of `after`. -/
 def SeatOut (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (after : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l events : List (CallsEv Msg))
     (h : List LayerEv) (start : Tcp M Bf Rn Rw Ow) (startNow clock : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool) :
     Prop :=
   ∃ r final suffix, Tcp.take_general mem start net bytes syns ce startNow = ok (r, final) ∧
-    TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
+    TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix ∧
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events) suffix
       clock.val clock.val ∧
-    RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix)
+    RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix)
 
 /-- **The seated step** (RFC 4987 §3.6), from after the lookup and the tick:
 on a LISTEN row the lookup named, whose confirm hook seats the connection the
 cookie stood for (`SeatedRun` on `after` at the take's clock), the take meets
 `SeatOut` at every witness `cs` of `after`. -/
-def CookieSeatStep (cookieKey : Option TcpCookieKey) : Prop :=
+def CookieSeatStep (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -191,15 +193,15 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) : Prop :=
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {sg : arrive.Seg} {at_ : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)},
-    SeatFront mem laws config key cookieKey after l events h start clocked startNow clock proto dg
+    SeatFront mem laws config key cookieKey deviceMtu after l events h start clocked startNow clock proto dg
       srcA dstA net bytes syns segIn decoded seg sg at_ row →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey after cs (l ++ events) →
-    NotBeforeInv mem laws after cs (l ++ events) →
-    DueInv mem laws after cs (l ++ events) →
+    RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events) →
+    NotBeforeInv deviceMtu mem laws after cs (l ++ events) →
+    DueInv deviceMtu mem laws after cs (l ++ events) →
     SeatedRun mem after at_ net decoded sg syns clock →
-    SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
+    SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
       net bytes syns ce
 
 /-- Without a key no confirmation is seated: the relation says the host has no

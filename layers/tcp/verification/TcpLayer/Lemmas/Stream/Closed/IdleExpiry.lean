@@ -25,6 +25,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamClosed
 
 /-! # TcpLayerTopStreamClosed: `RowMatchesInc.stream_closed` across appended entries, and at a send
@@ -252,12 +254,12 @@ def RxClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg) 
 
 /-- An appended path-MTU reduction that closes its own `pmtu` trigger: when it leaves the sender
 unable to send a segment of the recorded SMSS, a congestion record follows it in the suffix. -/
-def PmtuClosed (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat)
+def PmtuClosed (deviceMtu : Aeneas.Std.U32) (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat)
     (e : Entry Msg) : Prop :=
   ∃ t n, e = .wire (.pathMtuReduced t n) ∧
     ∀ pc, congestionNow ((tr ++ sfx).take (tr.length + j)) = some pc →
     ∀ net rb key, net? = some net →
-    smssCap (tcpLocalConfigOf rb key) net a ((tr ++ sfx).take (tr.length + j + 1)) < pc.smss →
+    smssCap (tcpLocalConfigOf rb deviceMtu key) net a ((tr ++ sfx).take (tr.length + j + 1)) < pc.smss →
     ∃ k t' c, j < k ∧ sfx[k]? = some (.congestion t' c)
 
 /-- An appended retransmission-timer expiry that closes its own `tim` and `cwndTim` triggers:
@@ -284,11 +286,11 @@ def TimClosed (a : Agreed) (tr sfx : List (Entry Msg)) (j : Nat) (e : Entry Msg)
 (every closure's trigger but an expiry's `cwndTim` needs one) and no expiry, quiet, a
 congestion record its suffix closes, an arrival its suffix closes, a path-MTU reduction its
 suffix closes, or an expiry its suffix closes. -/
-def AppendOk (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) : Prop :=
+def AppendOk (deviceMtu : Aeneas.Std.U32) (net? : Option Network) (a : Agreed) (tr sfx : List (Entry Msg)) : Prop :=
   ∀ j e, sfx[j]? = some e →
     (congestionNow ((tr ++ sfx).take (tr.length + j)) = none ∧ ∀ t, e ≠ .timerExpired t) ∨
       QuietEntry e ∨ CongClosed a tr sfx j e ∨ RxClosed a tr sfx j e ∨
-      PmtuClosed net? a tr sfx j e ∨ TimClosed a tr sfx j e
+      PmtuClosed deviceMtu net? a tr sfx j e ∨ TimClosed a tr sfx j e
 
 /-- An arrival that acknowledges nothing new, with the log after the step in TIME-WAIT,
 closes every closure it could open. -/
@@ -319,9 +321,9 @@ theorem congClosed_of_noCut {a : Agreed} {tr sfx : List (Entry Msg)} {j t : Nat}
 /-- **Entries that hold no open trigger keep `StreamClosed`.** -/
 theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a : Agreed}
     {tr sfx : List (Entry Msg)}
-    (h : StreamClosed net? a tr) (ok : AppendOk net? a tr sfx)
+    (h : StreamClosed deviceMtu net? a tr) (ok : AppendOk deviceMtu net? a tr sfx)
     (htw : twLive a (proj tr) = true → twLive a (proj (tr ++ sfx)) = true) :
-    StreamClosed net? a (tr ++ sfx) := by
+    StreamClosed deviceMtu net? a (tr ++ sfx) := by
   have htw' : twLive a (proj (tr ++ sfx)) = false → twLive a (proj tr) = false := by
     intro hn; cases ho : twLive a (proj tr)
     · rfl
@@ -329,7 +331,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
   have alt : ∀ i e, tr.length ≤ i → sfx[i - tr.length]? = some e →
       ∀ pc, congestionNow ((tr ++ sfx).take i) = some pc →
         QuietEntry e ∨ CongClosed a tr sfx (i - tr.length) e ∨
-          RxClosed a tr sfx (i - tr.length) e ∨ PmtuClosed net? a tr sfx (i - tr.length) e ∨
+          RxClosed a tr sfx (i - tr.length) e ∨ PmtuClosed deviceMtu net? a tr sfx (i - tr.length) e ∨
           TimClosed a tr sfx (i - tr.length) e := by
     intro i e hle hj pc hpc
     rcases ok (i - tr.length) e hj with ⟨hn, _⟩ | hq
@@ -471,22 +473,22 @@ theorem _root_.TcpLayerTopInv.StreamClosed.append_ok {net? : Option Network} {a 
         exact ⟨tr.length + k, t', by omega, hkl, hk'⟩
 
 theorem appendOk_of_quiet {net? : Option Network} {a : Agreed} {tr sfx : List (Entry Msg)}
-    (quiet : ∀ e ∈ sfx, QuietEntry e) : AppendOk net? a tr sfx :=
+    (quiet : ∀ e ∈ sfx, QuietEntry e) : AppendOk deviceMtu net? a tr sfx :=
   fun _ e hj => Or.inr (Or.inl (quiet e (List.mem_of_getElem? hj)))
 
 /-- **Quiet entries keep `StreamClosed`.** -/
 theorem _root_.TcpLayerTopInv.StreamClosed.append {net? : Option Network} {a : Agreed}
     {tr sfx : List (Entry Msg)}
-    (h : StreamClosed net? a tr) (quiet : ∀ e ∈ sfx, QuietEntry e) :
-    StreamClosed net? a (tr ++ sfx) :=
+    (h : StreamClosed deviceMtu net? a tr) (quiet : ∀ e ∈ sfx, QuietEntry e) :
+    StreamClosed deviceMtu net? a (tr ++ sfx) :=
   h.append_ok (appendOk_of_quiet quiet)
     (twLive_append a tr sfx (fun e he => quiet_noProcess (quiet e he)))
 
 /-- `StreamClosed.append` with the network and the log given by equations. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.append_eq {n n' : Option Network} {a : Agreed}
     {tr tr' sfx : List (Entry Msg)}
-    (h : StreamClosed n a tr) (hn : n' = n) (htr : tr' = tr ++ sfx)
-    (quiet : ∀ e ∈ sfx, QuietEntry e) : StreamClosed n' a tr' := by
+    (h : StreamClosed deviceMtu n a tr) (hn : n' = n) (htr : tr' = tr ++ sfx)
+    (quiet : ∀ e ∈ sfx, QuietEntry e) : StreamClosed deviceMtu n' a tr' := by
   subst hn htr; exact h.append quiet
 
 private theorem peerSyn_isSome_append' (p q : List Event)
@@ -567,7 +569,7 @@ trigger needs one but an expiry's `cwndTim`, which needs ESTABLISHED at the expi
 theorem _root_.TcpLayerTopInv.StreamClosed.of_noCong {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} (h : ∀ j, congestionNow (tr.take j) = none)
     (hnest : ∀ i t, tr[i]? = some (.timerExpired t) → established a (proj (tr.take i)) = false) :
-    StreamClosed net? a tr := by
+    StreamClosed deviceMtu net? a tr := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i _ _ _ _ _ _ pc hpc; rw [h] at hpc; cases hpc
   · intro i _ _ _ pc hpc; rw [h] at hpc; cases hpc
@@ -612,7 +614,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.estBurst {net? : Option Network} {a :
     {tr : List (Entry Msg)} {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
     {urg : Option Nat} (hnone : ∀ j, congestionNow (tr.take j) = none)
     (htw : twLive a (proj tr) = false) (hnest : established a (proj tr) = false) :
-    StreamClosed net? a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) := by
+    StreamClosed deviceMtu net? a (tr ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg) := by
   have h0 : congestionNow tr = none := by
     have := hnone tr.length; rwa [List.take_length] at this
   refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_
@@ -630,9 +632,9 @@ theorem _root_.TcpLayerTopInv.StreamClosed.estBurst {net? : Option Network} {a :
 /-- **An expiry with nothing outstanding** (or outside ESTABLISHED) is no `tim` / `cwndTim`
 trigger: it keeps `StreamClosed` with no record after it. -/
 theorem _root_.TcpLayerTopInv.StreamClosed.idle_expiry {net? : Option Network} {a : Agreed}
-    {tr : List (Entry Msg)} {t : Nat} (h : StreamClosed net? a tr)
+    {tr : List (Entry Msg)} {t : Nat} (h : StreamClosed deviceMtu net? a tr)
     (hno : established a (proj tr) = true → earliestOutstanding a (proj tr) = none) :
-    StreamClosed net? a (tr ++ [.timerExpired t]) := by
+    StreamClosed deviceMtu net? a (tr ++ [.timerExpired t]) := by
   refine h.append_ok ?_ (twLive_append a tr _ (by
     intro e he r hr
     rw [List.mem_singleton] at he
@@ -653,7 +655,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.of_noCongEntries {net? : Option Netwo
     {tr : List (Entry Msg)}
     (h : ∀ e ∈ tr, (∀ t c, e ≠ .congestion t c) ∧ (∀ t c, e ≠ .idleRestart t c))
     (hnt : ∀ e ∈ tr, ∀ t, e ≠ .timerExpired t) :
-    StreamClosed net? a tr :=
+    StreamClosed deviceMtu net? a tr :=
   StreamClosed.of_noCong (fun j => by
     have := congestionNow_append_none (tr := ([] : List (Entry Msg))) (es := tr.take j) rfl
       (fun e he => h e (List.mem_of_mem_take he))
@@ -673,7 +675,7 @@ variable {M : Type} {net : Network} {a : Agreed} {tr : List (Entry Msg)}
 Each is the closure read off the log `tr` the send is appended to; the send's own premises are
 not needed. The two ECN-Echo fields also take that `tr` is not in TIME-WAIT (`twLive`). -/
 
-theorem StreamClosed.congRec_new_ack (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.congRec_new_ack (h : StreamClosed deviceMtu (some net) a tr) :
     ∀ i r m', i < tr.length → tr[i]? = some (.received r m') →
       acksNew a (proj (tr.take i)) r = true →
       inRecovery a (tr.take i) = true →
@@ -683,15 +685,15 @@ theorem StreamClosed.congRec_new_ack (h : StreamClosed (some net) a tr) :
         c.cwnd ≤ pc.ssthresh :=
   fun i r m' _ hi hacks hrec hlep pc hpc => h.ack i r m' hi hacks hrec hlep pc hpc
 
-theorem StreamClosed.congRec_new_pmtu (h : StreamClosed (some net) a tr) (rb : Usize)
+theorem StreamClosed.congRec_new_pmtu (h : StreamClosed deviceMtu (some net) a tr) (rb : Usize)
     (key : Std.Array U8 32#usize) :
     ∀ i t limit, i < tr.length → tr[i]? = some (.wire (.pathMtuReduced t limit)) →
       ∀ pc, congestionNow (tr.take i) = some pc →
-      smssCap (tcpLocalConfigOf rb key) net a (tr.take (i + 1)) < pc.smss →
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net a (tr.take (i + 1)) < pc.smss →
       ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c) :=
   fun i t limit _ hi pc hpc hcap => h.pmtu i t limit hi pc hpc net rb key rfl hcap
 
-theorem StreamClosed.ecnResp_new (h : StreamClosed (some net) a tr)
+theorem StreamClosed.ecnResp_new (h : StreamClosed deviceMtu (some net) a tr)
     (htw : twLive a (proj tr) = false) :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →
@@ -704,14 +706,14 @@ theorem StreamClosed.ecnResp_new (h : StreamClosed (some net) a tr)
   fun i r m' pc _ hi hact hece hest hmay hpc hred =>
     h.ecn i r m' pc hi hact hece hest htw hmay hpc hred
 
-theorem StreamClosed.cwndRed_new_cong (h : StreamClosed (some net) a tr) :
+theorem StreamClosed.cwndRed_new_cong (h : StreamClosed deviceMtu (some net) a tr) :
     ∀ i t c pc, i < tr.length → tr[i]? = some (.congestion t c) →
       congestionNow (tr.take i) = some pc → (c.cwnd < pc.cwnd ∧ c.cwnd < pc.cwnd * c.smss / pc.smss) →
       isRecoveryDeflation a (tr.take i) = false → ectEver (proj (tr.take i)) = true →
       ∃ k t', i < k ∧ k < tr.length ∧ tr[k]? = some (.wire (.cwndReduced t')) :=
   fun i t c pc _ hi hpc hlt hdef hect => h.cwndCong i t c pc hi hpc hlt hdef hect
 
-theorem StreamClosed.cwndRed_new_ece (h : StreamClosed (some net) a tr)
+theorem StreamClosed.cwndRed_new_ece (h : StreamClosed deviceMtu (some net) a tr)
     (htw : twLive a (proj tr) = false) :
     ∀ i r m' pc, i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →

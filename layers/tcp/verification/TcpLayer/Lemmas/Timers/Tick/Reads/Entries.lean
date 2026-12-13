@@ -59,11 +59,13 @@ open TcpLayerTopTimersTickShared (sndState_snoc_nonTxRx proj_entries_dropLast_of
   ev_time_le_of_recReads proto_time_le_of_ev_time_le entry_event?_time)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickReads
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Message : Type}
 
@@ -166,7 +168,7 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
 
 section Step
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -378,7 +380,7 @@ end Step
 
 section Step
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -601,8 +603,8 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     {l : List (CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
     {c : Inc TcpLayerTopInv.Msg}
-    (kept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
-    (reads : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (kept : Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h)
+    (reads : HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (calls : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -616,8 +618,8 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
-    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
-    HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
+    Kept (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
+    HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by

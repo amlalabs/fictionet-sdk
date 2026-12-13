@@ -57,12 +57,14 @@ open TcpLayerTopDataGeneralRx TcpLayerTopHandshakeSynRecvClassifyRfc
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvDispatchProc
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The process arm of the SYN-RECEIVED arrival (see the module comment). -/
-def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
+def SynRecvProcArm (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -76,17 +78,17 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key cookieKey s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l →
-    NotBeforeInv mem laws s cs l →
-    DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
+    NotBeforeInv deviceMtu mem laws s cs l →
+    DueInv deviceMtu mem laws s cs l →
     SlotSome mem s at_ row →
     row.state = .SynReceived →
     cs (slotRecordId at_ row) = init ++ [inc] →
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
     segIn.ip.localAddress = tcpToAddr dstA →
     segIn.facts.returnRoute = none →
     segIn.facts.ce = ce →
@@ -102,7 +104,7 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
     (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) →
     ¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-    SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
+    SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs →
     (∀ y : Rx, y.arrival = (arrOf srcA dstA segIn seg).arrival → crossingSynAck inc.proto y = false) →
     arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -121,7 +123,7 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
       rxVerd { row with now := eff } seg ≠ .dropMissingTs) →
     (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
     (∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp)) →
     (∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -143,7 +145,7 @@ def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
       (step = .Go → reply = .None)) →
     -- the segment as the row reads it
     TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- The processed SYN-RECEIVED decision uses the native receive-window CE guard. -/
 theorem recvOk_go_sr {B E : Type}
@@ -152,7 +154,7 @@ theorem recvOk_go_sr {B E : Type}
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -162,23 +164,23 @@ theorem recvOk_go_sr {B E : Type}
       (match c.agreed.ecn with | .On => true | .Off => false)))
     (hreq : ecnRequired p = true → c.agreed.ecn = .On)
     (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p
+    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv .process ceHon q samp))
     (hsamp : ∀ sample, samp = some sample →
       tsOkNow a p = true ∧
       acksNew a p (openRx c t bts arv .process ceHon q samp) = true ∧
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
-        sample = (tcpLocalConfigOf rb key).tsValue net arv.segment.header.dstPort
+        sample = (tcpLocalConfigOf rb deviceMtu key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort t - v.2) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp) := by
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp) := by
   set x := openRx c t bts arv .process ceHon q samp
   have hseg : x.seg = arv.segment := rfl
   have hhs : isHandshakeSyn p x = false := by
     unfold isHandshakeSyn Segment.isInitialSyn Segment.isSynAck
     rw [hseg]
     simp [hsyn]
-  have hrttm : RttmOk net (tcpLocalConfigOf rb key) a p x := by
+  have hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
     apply TcpLayerTopDataProcRecvOk.rttmOk_open net _ a p x (by rw [hseg]; exact hsyn)
     intro sample hs
     obtain ⟨hts, han, v, hv, htv, hsv⟩ := hsamp sample hs

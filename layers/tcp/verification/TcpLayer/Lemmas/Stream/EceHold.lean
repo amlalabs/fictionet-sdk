@@ -79,15 +79,17 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersRowEmitResidual (PlanQuiet planQuiet_of_ack)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamEceHold
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section HoldPlan
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
@@ -310,7 +312,7 @@ end HoldPlan
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -321,13 +323,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The new octets of a prepared row emit: the plan's text past SND.MAX
 (`RowMatchesInc.sent_before`, as in `row_ecn_after_emit_of_prepared`). -/
 theorem emit_new_count
-   (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+   (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (cursor : TcpLayerTopTimersBurstSent.SentCursor row built.plan row' end1)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (seqEq : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
@@ -335,11 +337,11 @@ theorem emit_new_count
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto tx) :
     newOctets inc.agreed inc.proto tx.seg =
       built.plan.seq.val + built.plan.text.val - max row.send.max.val built.plan.seq.val := by
   have four : HasFourTuple row.state := ready.live
@@ -369,7 +371,7 @@ prepared plan (`PreparedRowReady.plan_source`) is on a row with the same hold, c
 scoreboard and send sequence, the hold sets `COLD_TX` (`RowsInv.cold_mask_sound`), and the plan
 ends by SND.MAX (`plan_hold_within`). -/
 theorem emit_hold_no_new
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -417,13 +419,13 @@ expiry has answered would be held (`RowMatchesInc.ecn_sync` keeps `timer_hold` f
 held emit sends no new octet (`emit_hold_no_new`); so an expiry lies between, and the first one
 is at least one RTO after the reaction (`EceTimerOk`, second conjunct). -/
 theorem emit_eceTim_new
-   (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+   (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (cursor : TcpLayerTopTimersBurstSent.SentCursor row built.plan row' end1)
     (extent : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     (seqEq : tx.seg.header.seq = UInt32.ofNat built.plan.seq.val)
@@ -431,11 +433,11 @@ theorem emit_eceTim_new
     (synBit : tx.seg.header.flags.syn = built.plan.flags.val.testBit 1)
     (noRst : tx.seg.header.flags.rst = false)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto tx) :
     let tr := entries inc.log
     ∀ i r m', i < tr.length → tr[i]? = some (.received r m') → r.d.action = .process →
       r.seg.header.flags.ece = true → ecnMayMark (proj (tr.take i)) = true →

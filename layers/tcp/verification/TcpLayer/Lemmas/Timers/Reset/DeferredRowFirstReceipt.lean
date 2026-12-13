@@ -44,16 +44,18 @@ open TcpLayerTopTimersTickReads (extendMany extendMany_log)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
 namespace TcpLayerTopTimersReset
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Deferred
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -63,9 +65,9 @@ retry position, clock and count in the last host incarnation. -/
 theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (active : ActiveRowInc mem laws s cs l at_ row inc)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (active : ActiveRowInc deviceMtu mem laws s cs l at_ row inc)
     (last : cs (slotRecordId at_ row) = pre ++ [inc])
     (selected : s.prepared = .Row at_)
     (four : HasFourTuple row.state)
@@ -87,8 +89,8 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     ∃ s' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s' ∧
       SlotSome mem s' at_ (deferRow armed) ∧ s'.clock = tick ∧
-      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog afterLog)
+      Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog afterLog)
         (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
@@ -111,9 +113,9 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     unfold mid
     rw [toHostLog_append]
     exact List.append_nil _
-  have retained' : TcpTopRel mem laws config key cookieKey s' mid h := retained
+  have retained' : TcpTopRel mem laws config key cookieKey deviceMtu s' mid h := retained
   have names : nm ∈ names (toHostLog mid) := by rw [sameHost]; exact matched.in_names
-  have reads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have reads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog mid) cs (tcpCookieTags cookieKey) := by rw [sameHost]; exact reads
   have calls : ∀ ev ∈ mid, ∀ t, ev.time = some t → t ≤ tick.val := by
     rw [← nowEq]

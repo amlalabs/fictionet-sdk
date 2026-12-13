@@ -47,13 +47,15 @@ open TcpLayerTopHandshakeSynRecvEndNextListenSlot (ringWf_clear)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickReturnListenSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -69,7 +71,7 @@ theorem listenRow_timers (X : conn.Conn Bf Rn) (rs : conn.ReopenState) :
 theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
     {rs : conn.ReopenState} {d : Inc Msg} (mask : U8)
-    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h0 : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
     (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
@@ -88,14 +90,14 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
     (hcold : ColdMaskSound { listenRow X rs with incarnation.cold_mask := mask })
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) { listenRow X rs with incarnation.cold_mask := mask } d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
     (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
-    SlotInv laws config key cookieKey cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
+    SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i { listenRow X rs with incarnation.cold_mask := mask } := by
   let listener := { listenRow X rs with incarnation.cold_mask := mask }
-  change SlotInv laws config key cookieKey cs' l' clk' ro' ao' i listener
+  change SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i listener
   change ColdMaskSound listener at hcold
-  change RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener d at hm
+  change RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) listener d at hm
   have hid : slotRecordId i listener = slotRecordId i row := by
     unfold slotRecordId
     rw [show listener.generation = row.generation from hgen]
@@ -108,7 +110,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
   have hwfF := w.connected hft
   have hedge : row.recv.edge.val - row.recv.next.val ≤ 1073741824 := hwfF.window_limit
   obtain ⟨_, _, _, hgen0⟩ := hwfF.matched
-  have hact : ∀ inc, ActiveAt laws cs' l' i listener inc → inc = d := by
+  have hact : ∀ inc, ActiveAt deviceMtu laws cs' l' i listener inc → inc = d := by
     intro inc ha
     have h2 := ha.2.1
     rw [hid, hlast] at h2
@@ -233,7 +235,7 @@ theorem slotInv_listenRow_with_mask {cs cs' : Nat → List (Inc Msg)} {l l' : Li
 theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk clk' : U64} {ro ao ro' ao' : Bool} {i : Usize} {row X : conn.Conn Bf Rn}
     {rs : conn.ReopenState} {d : Inc Msg}
-    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h0 : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hst : row.state = .SynReceived)
     (hrs : rs.from_tw = false)
     (hgen : X.generation = row.generation)
@@ -252,10 +254,10 @@ theorem slotInv_listenRow {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsE
     (hao : ao' = false → X.retrans.negative_advice_owed = false)
     (hcold : ColdMaskSound (listenRow X rs))
     (hlast : (cs' (slotRecordId i row)).getLast? = some d)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i row) (listenRow X rs) d)
     (hka_intvl : X.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by rfl)
     (hka_probes : X.settings.keep_alive_probes = row.settings.keep_alive_probes := by rfl) :
-    SlotInv laws config key cookieKey cs' l' clk' ro' ao' i (listenRow X rs) := by
+    SlotInv laws config key cookieKey deviceMtu cs' l' clk' ro' ao' i (listenRow X rs) := by
   have same : ({ listenRow X rs with incarnation.cold_mask := (listenRow X rs).cold_mask } :
       conn.Conn Bf Rn) = listenRow X rs := by
     generalize listenRow X rs = row'

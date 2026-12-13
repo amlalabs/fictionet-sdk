@@ -64,6 +64,8 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
@@ -80,7 +82,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : TcpProtoSpec.Segment}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
     {arr : HostForm.Arriving} {t : Nat}
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hclean : ListenClean l nm row.bound inc)
     (hlis : row.state = .Listen)
     (hnet_of : network_of srcA dstA = ok (some net))
@@ -98,7 +100,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig staleOffer handedOff)
+    (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig staleOffer handedOff)
     (hnot_reop : inc.start ≠ .reopened)
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
     (ht_le : ∀ e ∈ entries inc.log, e.time ≤ t)
@@ -143,8 +145,8 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         own := inc.own ++ [.entry (.received rx more)] }
     let he : HostEv Msg := .conn nm ⟨some arr.pair, none, .entry (.received rx more)⟩
     inc'.proto = [.received rx] ∧
-    inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
+    inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig ∧
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
   intro rx more net' agreed' inc' he
   obtain ⟨r1, hacc1, h1_st, -, h1_ends, h1_bound, h1_now, -, -, -, h1_ack_ow, -, -, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, -, -, h1_sbl,
@@ -238,7 +240,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hmss)
     (by simp only [rx, Rx.seg, harr_arr.1]; exact hts_opt)
     (by constructor <;> intro throttled <;> cases throttled)
-  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have hinc'_ok : inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig := by
     refine ⟨net', hnet_arr, ?_, ?_⟩
     · intro e he0
       rcases List.mem_append.mp he0 with h1 | h2
@@ -491,7 +493,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           exact listened.2.2.2.2.1 entry member
         · intro Secret cfgOf secret network agreed timestamps valid localBound
           exact endpointTraceUntimed_and_noPending_of_listen_prefix
-            (tcpLocalConfigOf config.receive_bytes) key cfgOf secret net_old network
+            (tcpLocalConfigOf config.receive_bytes deviceMtu) key cfgOf secret net_old network
             inc.agreed agreed tcpEndpointConfig row.bound (entries inc.log)
             htr_old hproto0 hent_ok valid timestamps
             (fun address bound => localBound address (by rwa [h1_bound]))
@@ -967,12 +969,12 @@ the accepted listener's incarnation match. -/
 theorem rowMatchesInc_finish_listener_handoff {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {l : List (CallsEv Msg)} {nm : Nat}
     {accepted recipient : conn.Conn Bf Rn} {inc : Inc Msg} {previousMax : U64}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm accepted inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm accepted inc)
     (refreshed : conn.Conn.refresh_cold_mask
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm recipient inc := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm recipient inc := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ _ refreshed
   rw [shape]
   exact { matched with syn_recv_reopened := fun _ _ => rfl }

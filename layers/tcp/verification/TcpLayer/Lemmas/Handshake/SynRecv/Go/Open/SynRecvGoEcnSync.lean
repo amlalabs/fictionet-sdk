@@ -81,6 +81,8 @@ open TcpLayerTopHandshakeSynRecvGoMatch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoOpen
 
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceGuard eceCut tailEcnCe tailEcnCe_cwr ece_bit)
@@ -435,7 +437,7 @@ log is in SYN-RECEIVED (`phase_eq`), which holds no FIN of ours
 data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX, past ISS. -/
 theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {nm : Nat} {l : List (CallsEv Msg)} {c : conn.Conn B E} {inc : Inc Msg}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.incarnation.state = .SynReceived)
     (hlt : c.send.iss.val < c.send.max.val) :
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
@@ -480,12 +482,12 @@ theorem synRecv_go_ecn_sync
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)
     (hlo : 4294967296 ≤ c.recv.next.val)

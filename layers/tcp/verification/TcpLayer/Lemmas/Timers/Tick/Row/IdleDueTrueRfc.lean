@@ -47,6 +47,8 @@ open TcpLayerTopTimersUserTimeout (userTimeoutExpiredAt_eq_true_of
   userTimeoutExpiredAt_eq_false_of_lt)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRow
@@ -747,7 +749,7 @@ theorem userTimeoutExpiredAt_eq_false_of_not_reached {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.incarnation.state)
     (hnot_tw : row.incarnation.state ≠ conn.State.TimeWait)
     (hiss : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
@@ -825,7 +827,7 @@ theorem idle_due_true_rfc {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hidle_on : row.incarnation.idle = conn.Idle.On)
     (hut_le : row.incarnation.user_timeout_at.val ≤ now.val)
     (hut_lt : row.incarnation.user_timeout_at.val < seq.FAR.val)
@@ -927,7 +929,7 @@ theorem keep_alive_abort_due_true_rfc {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hka_due : KeepAliveAbortDue row now)
     (hidle_on : row.incarnation.idle = conn.Idle.On)
     (hka_eq : row.incarnation.keep_alive_at.val = keepAliveDeadline row)
@@ -1051,7 +1053,7 @@ theorem not_keepAliveAbortDue_of_slot_not_eligible
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {now : U64}
-    (hNB : NotBeforeInv mem laws s cs l) (hslot : SlotSome mem s slot row)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l) (hslot : SlotSome mem s slot row)
     (hnot : ¬ TcpEffect.KeepAliveEligible row.incarnation.state) :
     ¬ KeepAliveAbortDue row now := by
   obtain ⟨hmin, _, hoff, hon, _⟩ := hNB.idle_deadlines_exact slot row hslot

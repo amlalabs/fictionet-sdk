@@ -113,7 +113,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactCall)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs tailEs advRest)
 open TcpLayerTopDataGeneralGoAdvCong (headEs)
 open TcpLayerTopDataGeneralGoAdvCongCc (advEntered entryReaction)
@@ -125,11 +125,13 @@ open TcpLayerTopDataArriveQuietResidual
 open TcpLayerTopCloseArrivePeerFinResidual (exitCong pinEntryRed)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoEntry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -139,7 +141,7 @@ variable {M Bf Rn Rw Ow : Type}
 (`EstAdvEntrySlice`: ESTABLISHED, or FIN-WAIT-1 leaving our FIN unacknowledged, `AdvKept`):
 `est_adv_procOut_gen` with the pre-entry record (`exitCong`), no `cwndReduced` in the burst and
 the entry's loss reaction (`entryReaction`). -/
-theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey) := by
+theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -218,7 +220,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey) := by
     hrun0 ht hk.kept hrfin
     geom (hfin.untaken) hverd hbytes
   have hreact : ∀ q (optUrg : Option Nat),
-      AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+      AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := fun q optUrg =>
     TcpLayerTopCloseArriveClosingGoEntry.adv_entry_reaction_ok_any (ceHon := ce0 && ecnOn c) (q := q)
@@ -239,7 +241,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey) := by
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -255,7 +257,7 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey) := by
     (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.1 hent
   -- `ReactionStep`: the pinned witnesses on the SACK entry
   have hstep : ∀ q (optUrg : Option Nat),
-      ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+      ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++
           Entry.received (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q
             (sampOf c sg.stamps ack tv)) m ::
@@ -263,12 +265,12 @@ theorem otherGoEstAdvEntryStep_holds : (OtherGoEstAdvEntryStep cookieKey) := by
         rs := by
     intro q optUrg
     have hsmssCap : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
           (entries inc.log ++ [Entry.received (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q
             (sampOf c sg.stamps ack tv)) m]) := by
       simpa [headEs, optEntry] using
         hrb.smss_cap hestL hrr (ce0 && ecnOn c) (sampOf c sg.stamps ack tv) none none q
-    have h0 : TcpLayerTopDataGeneralGoReact.ReactionStep _ _ _ _ _ _ _ := fun {_ _} =>
+    have h0 : TcpLayerTopDataGeneralGoReact.ReactionStep deviceMtu _ _ _ _ _ _ _ := fun {_ _} =>
       TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_adv_reaction_step
       (optRtt := rttOf c sg.stamps ack tv) (q := q) (optUrg := optUrg) hR hcs_nm hmatch0 hrec env
       hst6 hiu hseg hsyn hack hgo hlift hadv hack_le tSend tCong tFour hrep hsack

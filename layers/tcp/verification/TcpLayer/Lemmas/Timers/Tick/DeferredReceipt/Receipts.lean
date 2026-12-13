@@ -90,17 +90,19 @@ open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section UnifiedBranches
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -110,10 +112,10 @@ private theorem deferred_ready_receipt
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (oldNotBefore : NotBeforeInv deviceMtu mem laws s cs l) (oldDue : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
@@ -139,12 +141,12 @@ private theorem deferred_ready_receipt
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
+    TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now ∧
     (RtoR2Hit row now → DeferredR2Installed mem s' at_ row now closed) := by
   by_cases hr2 : RtoR2Hit row now
-  · have keeps : TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-        TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
+  · have keeps : TickRowOut mem laws config key cookieKey deviceMtu s l h at_ row now closed s' ∧
+        TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h at_ row now ∧
         DeferredR2Installed mem s' at_ row now closed := by
       by_cases returning : row.state = .SynReceived ∧
           TcpLayerReturnsToListen.returnsToListen row = true
@@ -165,7 +167,7 @@ end UnifiedBranches
 
 section ExportedReceipts
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -176,15 +178,15 @@ and `DeferredOriginFacts` across the current `retransmit_timeout` outcomes (retu
 theorem tick_deferred_unheld_receipt_with_r2
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
+    TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) ∧
     r.retrans.first_handoff = .Deferred := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
@@ -218,15 +220,15 @@ theorem tick_deferred_unheld_receipt_with_r2
 theorem tick_deferred_unheld_receipt
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
+    TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h i r s.clock := by
   obtain ⟨out, keep, _⟩ :=
     tick_deferred_unheld_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
   exact ⟨out, keep⟩
@@ -237,15 +239,15 @@ and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes. -/
 theorem tick_deferred_heldExpiry_receipt_with_r2
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
+    TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) := by
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.wake_due)
@@ -267,15 +269,15 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
 theorem tick_deferred_heldExpiry_receipt
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
-    TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
+    TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey deviceMtu s s' cs l h i r s.clock := by
   obtain ⟨out, keep, _⟩ :=
     tick_deferred_heldExpiry_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
   exact ⟨out, keep⟩
@@ -285,14 +287,14 @@ theorem tick_deferred_heldExpiry_receipt
 theorem tickDeferredReceipt_of_inputs
     (inputs : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
       (h : List LayerEv),
-      TcpTopRel mem laws config key cookieKey s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
       DeferredHostInputs mem s cs)
-    (heldFuture : SelectedTickReceipt laws config key cookieKey
+    (heldFuture : SelectedTickReceipt laws config key cookieKey deviceMtu
       (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
       (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)) :
-    TickDeferredReceipt laws config key cookieKey where
+    TickDeferredReceipt laws config key cookieKey deviceMtu where
   unheld s _s' cs l h _i _r _closed rel reads rows nb due present guard tick := by
     have r := tick_deferred_unheld_receipt rel reads rows nb due present guard
       (inputs s cs l h rel reads rows nb due) tick

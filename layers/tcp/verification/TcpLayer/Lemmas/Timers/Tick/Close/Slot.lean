@@ -43,9 +43,11 @@ open TcpLayerTopTimersTickSlot
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickCloseSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Closing a row clears the deferred and initial-window bits and keeps the transmit bit. -/
 theorem cold_tx_of_cleared (c : U8) :
@@ -83,7 +85,7 @@ theorem coldMaskSound_closed {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -91,7 +93,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The slot facts of a CLOSED row `row1` made from the live row `row0`. -/
 theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk : U64} {ro ao ro' ao' : Bool} {i : Usize} {row0 row1 : conn.Conn Bf Rn}
-    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row0)
+    (h0 : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row0)
     (oldWindow : row0.recv.edge.val - row0.recv.next.val ≤ 1073741824)
     (hst : row1.state = .Closed)
     (hnow : row1.now.val ≤ clk.val)
@@ -130,11 +132,11 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
     (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
-    SlotInv laws config key cookieKey cs' l' clk ro' ao' i row1 := by
+    SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   obtain ⟨hN1, hN2, hN3, hN4, hN5, hN6⟩ := timers_none
   have hnot4 : ¬ HasFourTuple row1.state := by rw [hst]; simp [HasFourTuple]
   have hnotL : row1.state ≠ .Listen := by rw [hst]; exact fun h => by cases h
-  have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt laws cs' l' i row1 inc := fun ha => ha.1 hst
+  have hnotA : ∀ {inc : Inc Msg}, ¬ ActiveAt deviceMtu laws cs' l' i row1 inc := fun ha => ha.1 hst
   have hrl := h0.slot_wf.recv_storage
   have hsl := h0.slot_wf.send_storage
   have hel := h0.slot_wf.early_rows
@@ -205,7 +207,7 @@ theorem slotInv_closed_of_challenge_count {cs cs' : Nat → List (Inc Msg)} {l l
 /-- Closing a row directly preserves its challenge accounting. -/
 theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {clk : U64} {ro ao ro' ao' : Bool} {i : Usize} {row0 row1 : conn.Conn Bf Rn}
-    (h0 : SlotInv laws config key cookieKey cs l clk ro ao i row0)
+    (h0 : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row0)
     (hft : HasFourTuple row0.state)
     (hst : row1.state = .Closed)
     (hnow : row1.now.val ≤ clk.val)
@@ -245,7 +247,7 @@ theorem slotInv_closed {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv M
     (hka_intvl : row1.settings.keep_alive_intvl_ms = row0.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row1.settings.keep_alive_probes = row0.settings.keep_alive_probes := by first | rfl | assumption)
     (hflight : row1.flight = TcpEffect.flightCleared row0.flight := by first | rfl | assumption) :
-    SlotInv laws config key cookieKey cs' l' clk ro' ao' i row1 := by
+    SlotInv laws config key cookieKey deviceMtu cs' l' clk ro' ao' i row1 := by
   apply slotInv_closed_of_challenge_count h0 (h0.slot_wf.connected hft).window_limit hst hnow hro hao hcold hrecv_st hsend_st
     hearly_rows hsacked_rows hrecv_wf hsend_wf hsack hruns hedge hnext hack_delay ?_
     hka_ms hut_ms hidle hr2s hrtt_cfg hnext_rtt howes htimers hdef htwf hka_at hut_at hkao hka_intvl hka_probes

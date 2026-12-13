@@ -32,10 +32,12 @@ open TcpLayerTopDataGeneralDefs (TcpObsEq)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveDuePlus
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem phase3_public_take_flows
@@ -43,19 +45,19 @@ theorem phase3_public_take_flows
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l)
-    (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (dueBefore : DueInv deviceMtu mem laws s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key cookieKey start l h ∧
-      RowsInvPlus mem laws config key cookieKey start cs l ∧
-      NotBeforeInv mem laws start cs l ∧
-      DueInv mem laws start cs l ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu start cs l ∧
+      NotBeforeInv deviceMtu mem laws start cs l ∧
+      DueInv deviceMtu mem laws start cs l ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -81,7 +83,7 @@ theorem phase3_public_take_flows
   obtain ⟨startRel, startRows, startNb, startDue⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs rel reads rowsPlus.1
       notBefore dueBefore
-  have startRec : RecordsInv laws start cs :=
+  have startRec : RecordsInv deviceMtu laws start cs :=
     recordsInv_of_rows rowsPlus.2 same.1 same.2
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=

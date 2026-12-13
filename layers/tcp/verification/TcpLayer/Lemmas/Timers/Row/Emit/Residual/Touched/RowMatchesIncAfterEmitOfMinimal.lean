@@ -82,10 +82,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -108,15 +108,17 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section TouchedFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -136,7 +138,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -152,7 +154,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hcur : SentCursor row s'.built.plan row' end1)
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
     (hff : PlanFlagFacts row s'.built.plan)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row s'.built.plan.seq tx.seg)
     (hxt : tx.t = s'.clock.val)
     (hno_rst : tx.seg.header.flags.rst = false)
@@ -177,13 +179,13 @@ theorem rowMatchesInc_after_emit_of_minimal
     (hearly_fin : row.recv.fin = false →
       row.recv_cold.early_fin = seq.FAR ∨ row.recv_cold.early_fin.val < row.recv.edge.val)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
-    (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))
-    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    (hobl : SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more (handedOff || inc.start.isReopened))
     (hsyn_ack_ts : tx.seg.isSynAck = true → (ourSyns inc.proto).any (·.isInitialSyn) = false →
       ∀ syn, peerInitialSyn inc.proto = some syn →
@@ -244,7 +246,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     -- SYN,ACK's retransmission is held: it leaves the cursor at ISS (`plan_row`, `Conn::sent`)
     (hkeep_cursor : row.send.next = row.send.iss → tx.seg.header.flags.syn = false →
       row'.send.next = row'.send.iss) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws)
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)
       (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   let nm := slotRecordId at_ row
@@ -1629,7 +1631,7 @@ theorem rowMatchesInc_after_emit_of_minimal
         r hr
     case invalid_ack_sync =>
       intro _ rb k
-      change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc2.proto with
+      change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc2.proto with
         | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t
       rw [hproto', TcpLayerTopInv.invalidAckAt_append_nonReceived _ _ _ [.sent tx]

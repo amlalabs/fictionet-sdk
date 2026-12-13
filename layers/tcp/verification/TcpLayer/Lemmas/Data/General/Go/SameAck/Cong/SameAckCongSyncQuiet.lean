@@ -36,6 +36,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckCong
@@ -67,7 +69,7 @@ theorem same_ack_cong_sync_quiet
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {ur rq : List (Entry Msg)}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = false)
@@ -107,7 +109,7 @@ theorem same_ack_cong_sync_quiet
       c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
       c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val)
     (hnotw : c.state ≠ .TimeWait) :
-    Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: (ur ++ rq))) := by
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: (ur ++ rq))) := by
   dsimp only [Fld.holds]
   intro _ _
   have hurU : ∀ e ∈ ur, ∃ t n, e = Entry.report t (.urgent n) := by
@@ -184,7 +186,7 @@ theorem same_ack_cong_sync_quiet
       TcpLayerTopDataRfcRx.rxs_snoc_received, List.filter_append]
     simp [hact, hack]
   -- the previous row's field
-  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  have hold : Fld.cong_sync.holds deviceMtu lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, o2, o3, o4, o5, o6, o7, o8, o9, -, -, o12⟩ :=
     hold hft hestL

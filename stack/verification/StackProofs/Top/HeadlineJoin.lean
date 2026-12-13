@@ -14,6 +14,8 @@ open Machines Machines.Calls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackHeadlineJoin
 
 section Unconditional
@@ -370,7 +372,7 @@ theorem iface_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey)
+    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -441,7 +443,7 @@ theorem iface_reach_joined_open_api
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey (tcpCookieTags cookieKey)
+    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -465,7 +467,7 @@ theorem iface_reach_joined_open_api
       (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
         deviceMtu _ startLink).2
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
+    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey deviceMtu
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
       s₀.lower.lower startLink)
@@ -523,7 +525,7 @@ theorem stack_reach_joined_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey)
+    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -577,7 +579,7 @@ theorem stack_reach_joined_open_api
         (addrs6.val.map fun e => (e.address, e.«prefix»))
         groups4.val groups6.val)
       RfcFormIpReading.ipHostChoices
-    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes tcpKey (tcpCookieTags cookieKey)
+    let r₃ := TcpProtoSpec.HostCalls.tcpHostForm tcpCfg.receive_bytes deviceMtu tcpKey (tcpCookieTags cookieKey)
     let v4 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv4 udpArenas.addresses) []
     let v6 := Udp.Host.readOr ((fun a => a.val) <$> udpMem.AddressListInst.ipv6 udpArenas.addresses) []
     let s4 := Udp.Host.readOr
@@ -601,7 +603,7 @@ theorem stack_reach_joined_open_api
       (LinkEffect.link_new_device_mtu arrayLinkMem linkCfg linkArenas medium linkAddr linkSources
         deviceMtu _ startLink).2
     ipMem hA4 hA6 hR4 hR6 hSl hRe hMs hMb hP4 hP6 ipCfg ipLimits ipArenas addrs4 addrs6 groups4 groups6
-    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey
+    tcpMem hTBuf hTRuns hTRows hTOwed tcpCfg tcpArenas tcpKey cookieKey deviceMtu
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     (LinkLayerNdBridge.link_meets_rfc linkCfg linkArenas medium linkAddr linkSources deviceMtu
       s₀.lower startLink)

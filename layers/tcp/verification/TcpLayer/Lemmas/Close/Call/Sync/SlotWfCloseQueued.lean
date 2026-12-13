@@ -29,6 +29,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopCloseLog TcpLayerTopCloseFrame
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseCall
@@ -64,7 +66,7 @@ theorem slotWf_close_queued {cs cs' : Nat → List (Inc Msg)} {l l' : List (Call
     (hst1_cases : r1.state = .SynReceived ∨ r1.state = .FinWait1 ∨ r1.state = .CloseWait)
     (hXge : r.now.val ≤ X.val) (hgen1 : r1.generation = r.generation)
     (hlast1 : (cs' (slotRecordId i r1)).getLast? = some inc1)
-    (hrmi_r1 : RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
+    (hrmi_r1 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i r1) r1 inc1) :
     SlotWf laws config cs' l' i r1 := by
   have a1 := hwfI.recv_ring
   have a2 := hwfI.send_ring

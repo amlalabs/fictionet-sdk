@@ -35,18 +35,20 @@ open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralProcEvs
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 4: Minimal `PeerFinGoLeafResidual` & Drop-in Assembly -/
 
 section LeafResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -57,8 +59,8 @@ theorem peerFin_hpr_off {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
-    (four : HasFourTuple c.state) (hrec : RowRecords (runsLaw laws) c inc) :
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
+    (four : HasFourTuple c.state) (hrec : RowRecords deviceMtu (runsLaw laws) c inc) :
     c.idle = .Off → c.probes_unanswered = 0#u8 := by
   intro hid
   have wf0 := slotWf_of_rowsInv hRows hslot

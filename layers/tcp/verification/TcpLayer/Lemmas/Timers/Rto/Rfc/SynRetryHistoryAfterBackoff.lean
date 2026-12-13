@@ -42,6 +42,8 @@ open TcpLayerTopTimersAuxRfc (TimerAuxEntry TimerAuxCond NotInRxOrLossReaction
   endpointTraceUntimed_and_noPending_snoc_aux validTraceUntimed_snoc_cwndReduced)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRtoRfc
@@ -83,7 +85,7 @@ theorem send_window_zero_of_peerAckWindow_zero {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg} {base : UInt32}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (live : row.state ≠ .TimeWait) (issued : row.send.iss.val < row.send.max.val)
     (zero : peerAckWindow inc.agreed inc.proto = some (base, 0)) :
     row.send.window = 0#u64 := by
@@ -108,7 +110,7 @@ theorem thresholds_of_row {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (hmax : row.send.una.val < row.send.max.val)
@@ -153,7 +155,7 @@ theorem r2_timeout_close_of_logical_clock {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (now : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hft : HasFourTuple row.state)
     (hnot_tw : row.state ≠ conn.State.TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val)

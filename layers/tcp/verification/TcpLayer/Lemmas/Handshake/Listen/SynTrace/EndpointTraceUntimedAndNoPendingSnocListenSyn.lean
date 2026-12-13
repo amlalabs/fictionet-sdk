@@ -32,6 +32,8 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeListenSynTrace
@@ -391,7 +393,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
     (net_old net' : TcpProtoSpec.Network) (a_old a' : Agreed)
     (bound : conn.Bound) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net_old 0 tcpEndpointConfig a_old tr false
+    (htr_old : EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net_old 0 tcpEndpointConfig a_old tr false
       staleOffer handedOff cookie)
     (hproj : proj tr = [])
     (hlisten : listening tr = true)
@@ -412,8 +414,8 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
     (hloc_grp : net'.localGroup = false)
     (hmss : SendMss net'.version rx.seg a'.sendMss)
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal)
-    (challenge : ChallengeArrivalOk (tcpLocalConfigOf receiveBytes key) tcpEndpointConfig a' tr rx) :
-    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes) key net' 0 tcpEndpointConfig a'
+    (challenge : ChallengeArrivalOk (tcpLocalConfigOf receiveBytes deviceMtu key) tcpEndpointConfig a' tr rx) :
+    EndpointTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net' 0 tcpEndpointConfig a'
       (tr ++ [.received rx more]) false (cookie := cookie) ∧
     NoPendingEndpointObligations tcpEndpointConfig a' (tr ++ [.received rx more]) false (cookie := cookie) := by
   let tr' : List (Entry Msg) := tr ++ [.received rx more]

@@ -28,6 +28,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -87,7 +89,7 @@ theorem confirms_pos {tag : Cookie.Tag} {net : Network} {t : Nat} {x : Segment} 
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -96,7 +98,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The accepted row has the cold send fields `start_sending` clears. -/
 theorem Run.acceptedCold
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.send_cold = conn.SendCold.EMPTY := by
   obtain ⟨c', ⟨hrun, -⟩, -, hcold, -⟩ :=
@@ -109,7 +111,7 @@ theorem Run.acceptedCold
 
 /-- The accepted row agrees a positive send MSS. -/
 theorem Run.sendMssNeZero
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     (peerPos : 0 < peerMss.val) :
     accepted.agreed.send_mss ≠ 0#u64 := by
@@ -124,7 +126,7 @@ theorem Run.sendMssNeZero
 
 /-- The accepted row has ECN off: the rebuilt <SYN> carries no CWR. -/
 theorem Run.ecnOff
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.agreed.ecn = .Off := by
   cases h : accepted.agreed.ecn with
@@ -139,7 +141,7 @@ theorem Run.ecnOff
 
 /-- The seated row's fields. -/
 theorem Run.seatedFacts
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SeatedFacts (TcpEffect.cookieSynAckSent seatedRow sent) := by

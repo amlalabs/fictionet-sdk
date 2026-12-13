@@ -57,11 +57,13 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReact
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReads (reactTag)
@@ -169,17 +171,17 @@ theorem proj_reactions {rs : List (Entry Msg)} {t : Nat}
 
 /-- A reaction justified from a log: the endpoint rules and the absence of
 pending endpoint obligations carry from `tr` to `tr ++ rs`. -/
-def ReactionStep (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
+def ReactionStep (deviceMtu : Aeneas.Std.U32) (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
     (reopened : Bool) (tr rs : List (Entry Msg)) : Prop :=
   ∀ {offer : Nat → List (Option Bool)} {handed cookie : Bool},
-  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a tr reopened offer handed cookie →
+  EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a tr reopened offer handed cookie →
   NoPendingEndpointObligations tcpEndpointConfig a tr reopened cookie →
-  EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a (tr ++ rs) reopened offer handed
+  EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig a (tr ++ rs) reopened offer handed
     cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig a (tr ++ rs) reopened cookie
 
 theorem reactionStep_nil (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
-    (reopened : Bool) (tr : List (Entry Msg)) : ReactionStep rb key net a reopened tr [] := by
+    (reopened : Bool) (tr : List (Entry Msg)) : ReactionStep deviceMtu rb key net a reopened tr [] := by
   intro offer handed cookie h1 h2
   simpa using And.intro h1 h2
 
@@ -278,26 +280,26 @@ theorem go_slice_acks_react {mem : memory.Memory M Bf Rn Rw Ow}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
     {rs : List (Entry Msg)} (rest : List (CallsEv Msg))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r) :
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
     let es : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t →
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t →
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
@@ -329,7 +331,7 @@ theorem go_slice_acks_react {mem : memory.Memory M Bf Rn Rw Ow}
 
 section ThirdDuplicate
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -393,7 +395,7 @@ value of SND.UNA lifts to SND.UNA itself. -/
 theorem same_ack_lift (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {seg : arrive.Seg} {s : Segment}
-    (env : OpenEnv lwB lwE c a p rs) (hseg : SegRel seg s)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hseg : SegRel seg s)
     (hnoadv : lt32 (UInt32.ofNat c.send.una.val) s.header.ack = false) :
     ∃ ack, seq.lift_seq c.send.una seg.ack = ok ack ∧ ack.val ≤ c.send.una.val ∧
       (s.header.ack = UInt32.ofNat c.send.una.val ↔ ack = c.send.una) := by
@@ -509,8 +511,8 @@ early FIN ahead of RCV.NXT. -/
 theorem empty_ack_peerFinSeq_none (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx} {seg : arrive.Seg}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hrfin : c.recv.fin = false)
     (runs : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val (c.recv.next.val +
@@ -572,7 +574,7 @@ end ThirdDuplicate
 
 section Karn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -597,13 +599,13 @@ theorem karn_reaction_append_any (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     {es : List (Entry Msg)} (reaction : ∀ e ∈ es, ReactEntry e)
-    (prior : Fld.karn_sync.holds lwB lwE l nm row inc) :
-    Fld.karn_sync.holds lwB lwE l nm row (procInc inc es) := by
+    (prior : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc) :
+    Fld.karn_sync.holds deviceMtu lwB lwE l nm row (procInc inc es) := by
   induction es generalizing inc with
   | nil =>
     simpa only [procInc, List.map_nil, List.append_nil] using prior
   | cons e es ih =>
-    have frame : FieldKept .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
+    have frame : FieldKept deviceMtu .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
       karn_kept_snoc (fun sent more selected =>
         (reaction_not_sent (reaction e List.mem_cons_self) sent more selected).elim)
     have next := frame B E iR iM eR eM lwB lwE row prior
@@ -619,8 +621,8 @@ theorem same_ack_tail_karn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Law
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val

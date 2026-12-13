@@ -24,11 +24,13 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopNoWireClose
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Every connection log of a named record holds no CLOSE in the wire form. -/
 theorem no_wire_close_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
@@ -56,9 +58,9 @@ theorem _root_.TcpLayerTopInv.TcpTopRel.no_wire_close_entries
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (reads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
-    (matched : RowMatchesInc lwB lwE l nm row inc) (present : inc ∈ cs nm) :
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (present : inc ∈ cs nm) :
     ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log :=
   no_wire_close_of_hostReads reads rel.no_wire_close matched.in_names present
 

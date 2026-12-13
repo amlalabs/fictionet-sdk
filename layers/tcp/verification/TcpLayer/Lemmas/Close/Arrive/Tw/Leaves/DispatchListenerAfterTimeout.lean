@@ -50,9 +50,11 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTwLeaves
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 3 (close): TIME-WAIT leaves of `CloseArrivalLeaves`
 
@@ -77,7 +79,7 @@ theorem due_control
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (state : row.state = .TimeWait)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (state : row.state = .TimeWait)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -89,12 +91,12 @@ theorem due_control
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
-  have active : ActiveRowInc mem laws s cs l i row inc :=
+  have active : ActiveRowInc deviceMtu mem laws s cs l i row inc :=
     ⟨selected, by rw [state]; exact conn.State.noConfusion, last, matched⟩
   have records : ∃ pre, cs (slotRecordId i row) = pre ++ [inc] := by
     have nonempty : cs (slotRecordId i row) ≠ [] := by

@@ -49,6 +49,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyR
 open TcpLayerTopHandshakeSynRecvClassifyEnv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassify
@@ -60,7 +62,7 @@ variable {B E : Type}
 /-- The receive-side bounds of a SYN-RECEIVED row (`OpenRowWf`). -/
 private theorem recv_bounds {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) :
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) :
     4294967296 ≤ c.recv.next.val ∧ c.recv.next.val < 2 ^ 62 ∧
       c.recv.edge.val - c.recv.next.val ≤ 1073741824 := by
   have h1 : seq.CYCLE.val ≤ c.recv.irs.val := env.recv_cycle
@@ -80,7 +82,7 @@ RFC 5961 section 5.2) decides. -/
 theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -128,7 +130,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     rw [← hacke] at hackv
     have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
     have haa : ackAction true true (sndState a p).una (sndState a p).nxt
-        (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack =
+        (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack =
         (if c.send.una.val - c.send.max_window.val ≤ ack.val ∧ ack.val ≤ c.send.max.val then
           (if c.send.una.val < ack.val then .process else .replyRst)
          else .replyAck) := by
@@ -147,7 +149,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_ (by simp [openRx])
         show RxAction.process = ackAction true true (sndState a p).una (sndState a p).nxt
-          (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
+          (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_left_of_eq_true _ _ (eq_true hpast)]
       · -- At or below SND.UNA: the reset <SEQ=SEG.ACK><CTL=RST>.
@@ -162,7 +164,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         refine actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
         refine sr_ack rb key a p _ _ env.phase hrs (hsynX _ _ _ _) has ?_ (by simp [openRx])
         show RxAction.replyRst = ackAction true true (sndState a p).una (sndState a p).nxt
-          (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
+          (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack
         rw [haa, ite_eq_left_of_eq_true _ _ (eq_true hrange),
           ite_eq_right_of_eq_false _ _ (eq_false hpast)]
     · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK
@@ -173,7 +175,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       obtain ⟨hrep, hcc⟩ := hng (by rw [← e1]; intro hh; cases hh)
       have hss : arv.segment.header.flags.syn = false := by rw [hseg.flags]; exact hpost.1
       have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
-          TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
+          TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
         fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
       have hhasLen : TcpEffect.segHasLen sg = !(arv.segment.data.isEmpty && !arv.segment.header.flags.fin) := by
         rw [segHasLen_eq hseg.flags hseg.text.symm, hss]; simp
@@ -181,7 +183,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       let act : RxAction := if paceable && TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
       have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
       have hbad : ackAction true true (sndState a p).una (sndState a p).nxt
-          (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack = .replyAck := by
+          (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack = .replyAck := by
         rw [haa, ite_eq_right_of_eq_false _ _ (eq_false hrange)]
       have hcc' : c' = { TcpEffect.dropBadAckRow c sg with
           owes := (TcpEffect.dropBadAckRow c sg).ack_owed || c.owes } := by
@@ -257,7 +259,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
 theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -325,7 +327,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
       obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
-          ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act false rs.queued none) :=
+          ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act false rs.queued none) :=
         fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
           (sr_rst_at rb key a p _ _ hrs hq hact)
       cases hback : TcpLayerReturnsToListen.returnsToListen c with
@@ -432,7 +434,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       change TcpEffect.isSyncedNonTw c.state = false
       rw [hst]; rfl
     have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
-        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
+        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
       fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hLs := (segLen_eq hseg L hL).1
     have hpl_eq : (if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
@@ -470,7 +472,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
         have ack : arv.segment.header.flags.ack = true := (synAck_of_crossingSynAck crossed).2
         rw [hfl, noAck] at ack
         cases ack
-      have record : RecvOk net (tcpLocalConfigOf rb key) a p x := by
+      have record : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
         refine hunproc act false (by simp [act]; split <;> decide) (by simp) noCross ?_
         refine actionOk_sr_outside rb key a p x env.phase env.time_wait
           (by change rxVerd c arv.segment ≠ _; rw [verdict]; decide)
@@ -566,7 +568,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
               aogw_syn_handled iR iM eR eM c sg bytes sack sack_len ce reply c' h hr' hunsent hpass hsyn
             obtain ⟨hpascase, hactcase⟩ := arrive_open_syn_syn_recv_spec iR iM eR eM c sg hst
             have hlistenOk : relistens a p = true →
-                RecvOk net (tcpLocalConfigOf rb key) a p
+                RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p
                   (openRx c t bts arv .toListen false rs.queued none) := fun hrel =>
               hunproc .toListen false (by decide) (fun hh => by cases hh)
                 (cross_of_act p c t bts arv .toListen false rs.queued none false (by decide) (by decide))
@@ -779,7 +781,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                 have : zeroWindowAllow c sg W ls = true := hzw_iff.mpr ⟨hw0, hsy, Or.inl ⟨hsq, Or.inr hu⟩⟩
                 rw [hgo'.2] at this; cases this
               · have hwp := hpaced rb key
-                change act = oowReplyActionOf rb key a p x
+                change act = oowReplyActionOf deviceMtu rb key a p x
                 simp only [oowReplyActionOf, noRetry, Bool.false_and, Bool.false_or]
                 simp [x, act, oowPaceableOf, oowPaceable, openRxWithThrottle, openRx,
                   env.phase, env.time_wait, hwp]

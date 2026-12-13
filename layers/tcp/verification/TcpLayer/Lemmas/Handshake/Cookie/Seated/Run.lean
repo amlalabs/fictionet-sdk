@@ -28,6 +28,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -43,13 +45,13 @@ row `row` in LISTEN at slot `at_` of the host `s`, read as the go lemmas need
 it: the host's row invariant, the accepted row, the seat and the <SYN,ACK>
 marked sent. -/
 structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg))
     (l : List (TcpProtoSpec.HostCalls.CallsEv Msg)) (at_ : Usize) (row : conn.Conn Bf Rn) (eff : U64)
     (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16) (accepted : conn.Conn Bf Rn)
     (ackOwed : Bool) (seatedRow : conn.Conn Bf Rn) (sent : U64) : Prop where
-  rows : RowsInv mem laws config key cookieKey s cs l
-  notBefore : NotBeforeInv mem laws s cs l
+  rows : RowsInv mem laws config key cookieKey deviceMtu s cs l
+  notBefore : NotBeforeInv deviceMtu mem laws s cs l
   slot : SlotSome mem s at_ row
   listening : row.state = .Listen
   accept : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -64,7 +66,7 @@ structure Run (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
 
 section
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (TcpProtoSpec.HostForm.Inc Msg)} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -72,7 +74,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 
 /-- The accept step of the run, as `accept_syn` (standalone MSS). -/
 theorem Run.acceptSyn
-    (run : Run mem laws config key cookieKey s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -83,16 +85,16 @@ theorem Run.acceptSyn
 
 /-- The accepted row's facts the ordinary listener SYN receipt installs. -/
 theorem Run.rowFacts
-    (run : Run mem laws config key cookieKey s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row accepted ends eff :=
-  TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf (cookieKey := cookieKey) run.rows
+  TcpLayerTopHandshakeArriveListenSyn.accept_syn_row_wf (cookieKey := cookieKey) (deviceMtu := deviceMtu) run.rows
     run.notBefore run.slot run.listening run.acceptSyn
 
 /-- The seated row in closed form: ISS at SEG.ACK-1 lifted by one cycle and
 the <SYN,ACK> sent, SND.NXT = SND.MAX = ISS + 1. -/
 theorem Run.closed
-    (run : Run mem laws config key cookieKey s cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     ∃ start : U64,
       start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296 ∧

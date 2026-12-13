@@ -59,6 +59,8 @@ open TcpLayerTopDataProcNoPend TcpLayerTopDataProcTail
 open TcpLayerTopDataProcBurst (optEntry optCwnd ReceiveRttWitness proc_rx_rtt_trace_ok)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinLog
@@ -84,7 +86,7 @@ private def CaAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Messag
 
 private theorem adv_ca_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
@@ -158,7 +160,7 @@ private def RepairAckedClause {Message : Type} (a : Agreed) (tr : List (Entry Me
 
 private theorem adv_repair_acked {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
     (hN : (sndState inc.agreed inc.proto).nxt = UInt32.ofNat c.send.max.val)
@@ -1305,7 +1307,7 @@ theorem witnessOptCong_ok {B E : Type}
     (lcfg : LocalConfig) (net : Network)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
     (hU : (sndState inc.agreed inc.proto).una = UInt32.ofNat c.send.una.val)
@@ -1500,15 +1502,15 @@ theorem finAckedLog_of_recvOk {B E : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs0 : ReceiveState} {x : Rx}
     {offer : Nat → List (Option Bool)} {handed : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs0)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .LastAck)
     (hiss_lt_una : c.send.iss.val < c.send.una.val)
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key (netSwap (TcpSegmentRfc.netOf net)) 0
       tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
-    (hrecv : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf rb key)
+    (hrecv : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf rb deviceMtu key)
       inc.agreed inc.proto x)
     (hact : x.d.action = .process)
     (hsyn : x.seg.header.flags.syn = false)
@@ -1518,9 +1520,9 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (hlocal : ({ localAddress := toAddr dst, ipOptions := [] } : RecvMore).localAddress =
       (netSwap (TcpSegmentRfc.netOf net)).localAddress)
     (hret : x.arrival.returnRoute.isSome → ([] : List (Nat × List UInt8)).any ipOptionUnderstood)
-    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig
+    (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x) :
-    ∃ rsE : List (Entry Msg), FinAckedLog rb key net dst inc x rsE offer handed (inc.own.any Ev.isRebuilt) := by
+    ∃ rsE : List (Entry Msg), FinAckedLog deviceMtu rb key net dst inc x rsE offer handed (inc.own.any Ev.isRebuilt) := by
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
   let tr := entries inc.log
@@ -1557,7 +1559,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   have hrtt_new := witnessOptRtt_new (cookie := inc.own.any Ev.isRebuilt) inc.agreed tr x m hnew
   have hrep_new := witnessOptCong_rep_new inc.agreed tr x
   have hcong_ok := witnessOptCong_ok (optRtt := optRtt) (m := m)
-    (tcpLocalConfigOf rb key) net' hm hft hestL hnew hst_una hst_nxt huna_le_max (by omega)
+    (tcpLocalConfigOf rb deviceMtu key) net' hm hft hestL hnew hst_una hst_nxt huna_le_max (by omega)
   -- Step 1: `.received x m` (`k = 0`)
   have htsTw : timeWait inc.agreed (proj tr) = true →
       x.d.timestampOffer = tsOfferSetting inc.agreed tr inc.start.isReopened := by
@@ -1569,7 +1571,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     have h2 : phase inc.agreed inc.proto = .start := hp
     rw [env.phase] at h2; cases h2
   set tr1 := tr ++ [Entry.received x m]
-  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
+  have htr1 : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed tr1 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) :=
     endpointTraceUntimed_snoc_received htr hm.no_pending_obl
       (fun
@@ -1581,7 +1583,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
       hca_rx hloss_rec5_rx (Or.inl (by simp [isTwSynDrop, hact]))
   -- Step 2: optional `.rtt x.t r`
   set tr2 := tr1 ++ optEntry optRtt (Entry.rtt x.t)
-  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
+  have htr2 : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed tr2 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     cases hr_opt : optRtt with
     | none =>
@@ -1605,7 +1607,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   have hreact2 : ∀ e : Entry Msg, e ∈ headEs x.t optRtt none → e.isReaction = true :=
     headEs_react x.t optRtt none
   set tr4 := tr2 ++ optEntry optCong (Entry.congestion x.t)
-  have htr4 : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
+  have htr4 : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed tr4 inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     cases hc_opt : optCong with
     | none =>
@@ -1648,13 +1650,13 @@ theorem finAckedLog_of_recvOk {B E : Type}
   have hrsE_react : ∀ e ∈ rsE, e.isReaction = true := by
     intro e he
     rcases (hrsE_info e he).1 with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> rfl
-  have htr_full : EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
+  have htr_full : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net' 0 tcpEndpointConfig
       inc.agreed (tr ++ Entry.received x m :: rsE) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     have heq : tr ++ Entry.received x m :: rsE = tr4 := by
       simp [tr4, tr2, tr1, rsE, List.append_assoc]
     rw [heq]; exact htr4
   have htrk : ∀ k, k ≤ rsE.length →
-      EndpointTraceUntimed (tcpLocalConfigOf rb) key net' 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net' 0 tcpEndpointConfig
         inc.agreed (tr ++ Entry.received x m :: rsE.take k) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) := by
     intro k hk
     by_cases hk0 : k = 0

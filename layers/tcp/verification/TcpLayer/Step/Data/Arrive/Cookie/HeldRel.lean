@@ -35,9 +35,11 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerStepCookieHeld
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -45,7 +47,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem cookieKey_of_codec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {rb : Usize} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {codec : cookie.CookieCodec}
-    (clock : ClockInv mem laws rb key cookieKey s l) (keyed : s.cookies = some codec) :
+    (clock : ClockInv mem laws rb key cookieKey deviceMtu s l) (keyed : s.cookies = some codec) :
     cookieKey = some codec.key := by
   have sync := clock.cookie_key_sync
   rw [keyed] at sync
@@ -67,7 +69,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment) (sg : arrive.Seg)
     {s2 : Tcp M Bf Rn Rw Ow}
-    (hRel : TcpTopRel mem laws config key cookieKey B L h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu B L h)
     (heff : eff.val = max B.clock.val (callTime now))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -105,10 +107,10 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some .Dropped, s2)) :
     let arr : HostForm.Arriving :=
       { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := form.clock L now
     s2 = { B with clock := eff } ∧
-    TcpTopRel mem laws config key cookieKey { B with clock := eff } (L ++ [.host (.cookieHeld t arr)])
+    TcpTopRel mem laws config key cookieKey deviceMtu { B with clock := eff } (L ++ [.host (.cookieHeld t arr)])
       (h ++ (.below (.Upward (.Transport proto dg)) :: answer .Done)) ∧
     form.At t [.host (.cookieHeld t arr)] ∧
     OnTime form L [.host (.cookieHeld t arr)] t t := by
@@ -125,7 +127,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
   -- The call's time is `eff`.
   have hteff : t = eff.val := by
     show max (callTime now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L) = eff.val
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest L) = eff.val
     rw [heff, ← hRel.clock_inv.clock_eq, Nat.max_comm]
   -- The segment and its pair.
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -191,9 +193,9 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     simp [TcpProtoSpec.Lookup.discardsIngress, group, hdisc_syn]
   -- No TCB and no record in LISTEN takes the pair, at the relation's reading.
   have hno_match : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog L) cs
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
         (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey B cs L →
+      RowsInv mem laws config key cookieKey deviceMtu B cs L →
       arr.pair ∉ (held cs (toHostLog L)).tcbs ∧
       ∀ w ∈ (held cs (toHostLog L)).listening, ¬ w.takes arr.pair := by
     intro cs hreads hrows
@@ -224,7 +226,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
         hnet (by dsimp only [arr]; rw [hseg_hdr, her]) (by dsimp only [arr]; rw [hseg_hdr, hel])
         (by dsimp only [arr]; rw [hseg_hdr, gseq]) (by dsimp only [arr]; rw [hseg_hdr, gack])
         (by dsimp only [arr]; rw [hseg_hdr, gfl]) hloc_eq hacc hdisc hnt hnl true
-        (tcpLocalConfigOf config.receive_bytes key).mmsR
+        (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR
       subst keyIs
       exact ev)
     (fun _ _ _ hc => by cases hc)

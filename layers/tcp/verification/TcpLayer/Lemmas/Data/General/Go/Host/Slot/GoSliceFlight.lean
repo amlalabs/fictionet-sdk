@@ -16,6 +16,8 @@ open TcpLayerTopDataGeneralRx
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralClassify
 
 variable {B E : Type}
@@ -27,7 +29,7 @@ theorem go_slice_flight {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful
     {rs : ReceiveState} {seg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (state : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2)
     (receiveRing : RingWf lwB c.recv_buffer)
     (earlyRuns : TcpLayerSackInv.RunsInv lwE c.early c.recv.next.val

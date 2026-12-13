@@ -58,6 +58,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -85,7 +87,7 @@ private theorem lt_of_snoc_send {a : Agreed} {tr : List (Entry Msg)} {e : Entry 
 /-- An event that sends no stream octets keeps the Karn field for every row. -/
 theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e : Entry Msg}
     (he : NotStreamSend inc.agreed (entries inc.log) e) :
-    Obs.karnF.Kept nm l inc l' [.entry e] := by
+    Obs.karnF.Kept deviceMtu nm l inc l' [.entry e] := by
   simp only [Obs.Kept, keptOf]
   intro Bf Rn bR bM eR eM lwB lwE row h
   have hent : entries (Inc.appendOwn inc [.entry e]).log = entries inc.log ++ [e] := by
@@ -123,13 +125,13 @@ theorem karn_kept_snoc {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e
 
 /-- An arrival keeps the Karn field. -/
 theorem rxQuiet_karn {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Rx}
-    {m : RecvMore} : Obs.karnF.Kept nm l inc l' [.entry (.received x m)] :=
+    {m : RecvMore} : Obs.karnF.Kept deviceMtu nm l inc l' [.entry (.received x m)] :=
   karn_kept_snoc (fun _ _ h => by cases h)
 
 /-- A reset keeps the Karn field. -/
 theorem txQuiet_karn {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x : Tx}
     {m : SendMore} (hq : TcpLayerTopHandshakeSynRecvRstObs.QuietRst x) :
-    Obs.karnF.Kept nm l inc l' [.entry (.sent x m)] :=
+    Obs.karnF.Kept deviceMtu nm l inc l' [.entry (.sent x m)] :=
   karn_kept_snoc (fun z mz h => by
     injection h with hz _
     subst hz
@@ -543,7 +545,7 @@ theorem txQuiet_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {x :
     exact TcpLayerTopHandshakeSynRecvRstObs.ackAllowance_snoc_quiet inc.agreed inc.proto x hq
   case invalidAckAt =>
     intro rb k
-    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived (tcpLocalConfigOf rb k) inc.agreed inc.proto
+    exact TcpProtoSpec.invalidAckAt_snoc_nonReceived (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto
       (.sent x) (fun _ h => by cases h)
 
 /-- A host event of record `nm` that is not an OPEN. -/

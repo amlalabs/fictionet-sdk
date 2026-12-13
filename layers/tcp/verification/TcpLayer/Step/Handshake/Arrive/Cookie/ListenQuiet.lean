@@ -72,11 +72,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieListenSplit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -237,8 +239,8 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row) →
       s_a.generation = s_b.generation → s_a.cookies = s_b.cookies →
       s_a.cookie_ack_mtu = s_b.cookie_ack_mtu →
-      TcpTopRel mem laws config key cookieKey s_b l' h' →
-      TcpTopRel mem laws config key cookieKey s_a l' h' :=
+      TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h' →
+      TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' :=
     fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b h_g h_ck h_am hR =>
       replace_listen_row_now_rel (hs'_gen := h_g) (hs'_ck := h_ck) (hs'_am := h_am) (hs'_dev := h_dev) at_ eff row hlis
         h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b hR
@@ -273,8 +275,8 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
   let w : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
   have hdisp_listen : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       Lookup.Dispatch (held cs (toHostLog l)) arr.pair arr.arrival (.listen w) ∧
       Holds cs (toHostLog l) nm (.listen w) := by
     intro cs hreads hrows
@@ -389,10 +391,10 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
     rw [flag_test_iff sg.flags arrive.SYN 1 (by simp [arrive.SYN_eq]) (by omega), hseg_hdr, gfl]; rfl
   have hfin_iff : ((sg.flags &&& arrive.FIN) != 0#u8) = true ↔ seg.header.flags.fin = true := by
     rw [flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   -- Helper when `listen` returns `(.None, row1)` (RST = true, or RST = false ∧ ACK = false ∧ (SYN = false ∨ FIN = true))
   have hfinish_none : (seg.header.flags.rst = true ∨ (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ (seg.header.flags.syn = false ∨ seg.header.flags.fin = true))) →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+      ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro hcase
     have hl_ok : listen mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

@@ -53,9 +53,11 @@ open TcpLayerTopCloseArrivalRoute
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseTwStay
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -63,11 +65,11 @@ variable {M Bf Rn Rw Ow : Type}
 selected TIME-WAIT row and its history. -/
 structure TwRowFacts
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (b : Bl) : Prop where
-  idle_off_probes : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+  idle_off_probes : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
-  ecn_off_quiet : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+  ecn_off_quiet : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
 variable {M Bf Rn Rw Ow : Type}
@@ -79,9 +81,9 @@ theorem ce_ignored_of_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row after : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {rx : Rx}
-    (active : ActiveRowInc mem laws s cs l i row inc)
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (state : row.state = .TimeWait)
-    (stay : TwStayRel row after clock inc rx)
+    (stay : TwStayRel deviceMtu row after clock inc rx)
     (quiet : row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false) :
     rx.d.ceHonored = false → after.ecn.ece_owed = true → eceOn (inc.proto ++ [.received rx]) = true := by
   intro unmarked echo
@@ -108,11 +110,11 @@ theorem time_wait_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64} {b : Bl}
-    (facts : TwRowFacts mem laws config key cookieKey s l b) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+    (facts : TwRowFacts mem laws config key cookieKey deviceMtu s l b) :
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
       row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
       ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
-        ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx →
+        ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row after clock inc rx →
           TwStayOpen row after inc rx := by
   intro i row hasFin selected state _ cs inc after rx clock active stay
   have quiet := facts.ecn_off_quiet i row hasFin selected state

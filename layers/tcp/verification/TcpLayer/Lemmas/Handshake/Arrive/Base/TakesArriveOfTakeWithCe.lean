@@ -45,6 +45,8 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeHostSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 /-- The device MTU of a host the top relation holds of is zero
@@ -56,7 +58,7 @@ macro "mtu_zero" : tactic => `(tactic| first
 
 namespace TcpLayerTopHandshakeArriveBase
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Transport datagram setup aligned with `tcpReading.below` -/
 
@@ -387,9 +389,9 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ta ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)
     (hign : syn_ignored decoded.fields.flags syns net = ok true)
@@ -422,7 +424,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=
@@ -526,7 +528,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     unfold TcpProtoSpec.discardsSyn at h1 ⊢
     simpa [HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq,
       hSource] using h1
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   let he : HostEv Msg := .ignored t arr
   obtain ⟨hRel', hAt, hOT⟩ := step_host_non_conn_event
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done) now eff he hRel heff hhost_le
@@ -544,7 +546,7 @@ end TcpLayerTopHandshakeArriveBase
 
 namespace TcpLayerTopCloseArriveUntaken
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 

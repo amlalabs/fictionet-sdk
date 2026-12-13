@@ -60,11 +60,13 @@ open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 private theorem fill_sack_push_preserves {rows : Slice assemble.Run} {idx : Usize}
     {opts opts1 : fictionet_proto_tcp.segment.Summary}
@@ -292,7 +294,7 @@ structure QuietKeepAliveStep {B E : Type} (row before after : conn.Conn B E)
 
 section QuietHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -645,8 +647,8 @@ end QuietHost
 /-- `¬ r.Due (l ++ es) (r.clock l now)` for `tcpHostForm` (whose `Due` is `False`). -/
 theorem prepare_none_not_due {config : memory.Config} {key : Std.Array U8 32#usize}
     (l es : List (CallsEv Msg)) (now : U64) :
-    ¬ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Due (l ++ es)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :=
+    ¬ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Due (l ++ es)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) :=
   fun h => h
 
 #print axioms prepare_none_not_due

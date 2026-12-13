@@ -18,6 +18,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieSeatedPremises
@@ -190,7 +192,7 @@ theorem seat_ka_owed_rxs_due (h : SEAT) :
 theorem seat_invalid_ack_sync (h : SEAT) :
     SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .invalid_ack_sync := by
   intro _ rb k
-  have hnone : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =
+  have hnone : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =
       none := by
     rw [h.op.proto, show [Event.received r, .sent s] = [Event.received r] ++ [.sent s] from rfl,
       invalidAckAt_append_nonReceived _ _ _ _ (fun e he x hx => by

@@ -52,6 +52,8 @@ open TcpLayerTopTimersTickShared
 open TcpLayerTopRecoverable (extendLast)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
@@ -519,7 +521,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {mask : U8}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hnot_lis : row.state ≠ .Listen)
     (hiss : HasFourTuple row.state → row.send.iss.val ≤ row.send.una.val)
     (huna_eq : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = true)
@@ -534,7 +536,7 @@ theorem rmi_ecn_hold_clear_expired {Bf Rn : Type}
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (_hnm' : nm ∈ names (toHostLog (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)]))) :
-    RowMatchesInc lwB lwE
+    RowMatchesInc deviceMtu lwB lwE
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired now.val)⟩)]) nm
       { row with
         incarnation.cold_mask := mask,

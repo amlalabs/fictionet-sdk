@@ -13,6 +13,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopInv
 
 /-- Full row <-> incarnation refinement map between a live row `row` (at record
@@ -20,7 +22,7 @@ ID `nm`) and its current `HostForm.Inc` incarnation `inc` across Phases 1–4. -
 structure RowMatchesInc {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
-    (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+    (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   in_names          : nm ∈ names (toHostLog l)
@@ -315,7 +317,7 @@ structure RowMatchesInc {Bf Rn : Type}
         row.send.iss.val < row.send.una.val) ∨
       (r = .synAck ∧ row.send.next = row.send.iss)
   receive_mss_ok    : HasFourTuple row.state →
-    row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32
+    row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
@@ -569,7 +571,7 @@ structure RowMatchesInc {Bf Rn : Type}
   unacked_rx_le : UnackedRxLe row.state row.recv.next.val row.recv.edge.val inc.agreed inc.proto
   /-- Every congestion or CWR response trigger in the log is followed by its record
   (`StreamClosed`). -/
-  stream_closed : StreamClosed (network inc.pair) inc.agreed (entries inc.log)
+  stream_closed : StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log)
   /-- The run at `early_last` holds every octet of the newest segment at or past RCV.NXT that
   did not advance the Acknowledgment Number: `hold_early` names the run it adds or merges the
   segment into (RFC 2018 section 4, the first SACK block). -/
@@ -590,7 +592,7 @@ structure RowMatchesInc {Bf Rn : Type}
   `TcpProtoSpec.invalidAckAt` under `tcpLocalConfigOf`. -/
   invalid_ack_sync  : HasFourTuple row.state →
     ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed inc.proto with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t
   /-- The row's listener port and bound address follow the record's last OPEN: after a
@@ -613,7 +615,7 @@ variable {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
 
 /-- The SYN is acknowledged in the protocol log exactly when SND.UNA moved past ISS. -/
-theorem RowMatchesInc.synAcked_false_iff (hrm : RowMatchesInc lwB lwE l nm r inc) (hft : HasFourTuple r.state)
+theorem RowMatchesInc.synAcked_false_iff (hrm : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hft : HasFourTuple r.state)
     (hiss : r.send.iss.val ≤ r.send.una.val) (hlt : r.send.una.val < r.send.max.val) :
     (sndState inc.agreed inc.proto).synAcked = false ↔ r.send.una = r.send.iss := by
   have h := (hrm.snd_sync hft (by omega)).2.2.2.1
@@ -635,7 +637,7 @@ theorem syn_ack_ts_offer_of_append' {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft0 : HasFourTuple row.state → HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft0 : HasFourTuple row.state → HasFourTuple c.state)
     (hns0 : row.state ≠ .SynSent → c.state ≠ .SynSent)
     (hag : row.agreed.stamps = c.agreed.stamps) (hu : row.send.una = c.send.una)
     (hi : row.send.iss = c.send.iss)
@@ -665,7 +667,7 @@ theorem syn_ack_ts_offer_of_append {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : row.state = c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : row.state = c.state)
     (hag : row.agreed.stamps = c.agreed.stamps) (hu : row.send.una = c.send.una)
     (hi : row.send.iss = c.send.iss)
     (hos : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto)
@@ -708,7 +710,7 @@ theorem syn_ack_ts_stamps_of_same {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : row.state = c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : row.state = c.state)
     (hag : row.agreed.stamps = c.agreed.stamps)
     (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
     HasFourTuple row.state →
@@ -760,7 +762,7 @@ theorem syn_ack_ts_stamps_of_synSent {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {row : conn.Conn Bf Rn}
     {inc inc' : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hsyns : TcpProtoSpec.ourSyns inc'.proto = TcpProtoSpec.ourSyns inc.proto) :
     HasFourTuple row.state →
       ∀ s, (TcpProtoSpec.ourSyns inc'.proto).find? (·.isSynAck) = some s →
@@ -777,18 +779,18 @@ variable {Bf Rn : Type}
 theorem invalidAckWithinPace_eq_paced_raw {row : conn.Conn Bf Rn}
     {a : Agreed} {p : List Event} {t : Nat}
     (hsync : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) a p with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) a p with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some u => row.incarnation.recv_cold.invalid_ack_at.val = u)
     (hnow : row.now.val < seq.FAR.val)
     (rb : Usize) (key : Std.Array U8 32#usize) (ht : t = row.now.val) :
     TcpEffect.invalidAckWithinPace row =
-      TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb key) a p t := by
+      TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) a p t := by
   have h := hsync rb key
   unfold TcpEffect.invalidAckWithinPace TcpProtoSpec.invalidAckPaced
-  have hcfg : (tcpLocalConfigOf rb key).invalidAckPaceMs = some 500 := rfl
+  have hcfg : (tcpLocalConfigOf rb deviceMtu key).invalidAckPaceMs = some 500 := rfl
   rw [hcfg, conn.INVALID_RATELIMIT_MS_val, ht]
-  cases hat : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) a p with
+  cases hat : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) a p with
   | none =>
     rw [hat] at h
     rw [h]
@@ -803,13 +805,13 @@ theorem invalidAckWithinPace_eq_paced_raw {row : conn.Conn Bf Rn}
 theorem invalidAckWithinPace_eq_paced {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hsync : HasFourTuple row.state →
       ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto with
         | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
     (four : HasFourTuple row.state) (hnow : row.now.val < seq.FAR.val)
     (rb : Usize) (key : Std.Array U8 32#usize) {t : Nat} (ht : t = row.now.val) :
     TcpEffect.invalidAckWithinPace row =
-      TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb key) inc.agreed inc.proto t := by
+      TcpProtoSpec.invalidAckPaced (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto t := by
   exact invalidAckWithinPace_eq_paced_raw (hsync four) hnow rb key ht
 
 /-- `invalid_ack_sync` across any arrival appended directly to `inc.proto`. -/
@@ -817,24 +819,24 @@ theorem invalidAckSync_snoc_received_proto {row row' : conn.Conn Bf Rn} {inc : I
     {x : Rx}
     (hsync : HasFourTuple row.state →
       ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto with
         | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
     (four : HasFourTuple row.state)
     (hnow : row.now.val < seq.FAR.val) (ht : x.t = row.now.val)
     (hat : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       row'.incarnation.recv_cold.invalid_ack_at =
-        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x &&
+        if TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x &&
             !TcpEffect.invalidAckWithinPace row then
           row.now
         else row.incarnation.recv_cold.invalid_ack_at) :
     ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed (inc.proto ++ [.received x]) with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc.agreed (inc.proto ++ [.received x]) with
       | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t := by
   intro rb key
   have hprev := hsync four rb key
-  cases hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb key) inc.agreed inc.proto x
+  cases hel : TcpProtoSpec.invalidAckPaceEligible (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto x
   · have hat' := hat rb key
     rw [hel, Bool.false_and] at hat'
     simp only [Bool.false_eq_true, ↓reduceIte] at hat'
@@ -851,9 +853,9 @@ theorem invalidAckSync_snoc_received_proto {row row' : conn.Conn Bf Rn} {inc : I
     simp only [TcpProtoSpec.invalidAckAtStep, hel, ↓reduceIte]
     have hp := invalidAckWithinPace_eq_paced hsync four hnow rb key ht
     unfold TcpProtoSpec.invalidAckPaced at hp
-    have config : (tcpLocalConfigOf rb key).invalidAckPaceMs = some 500 := rfl
+    have config : (tcpLocalConfigOf rb deviceMtu key).invalidAckPaceMs = some 500 := rfl
     rw [config] at hp
-    cases hpre : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
+    cases hpre : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto with
     | none =>
       simp [hpre] at hp
       simp [hp, ht]
@@ -873,7 +875,7 @@ theorem invalidAckSync_of_nonReceived {row row' : conn.Conn Bf Rn} {inc inc' : I
     {e : TcpProtoSpec.Event}
     (hsync : HasFourTuple row.state →
       ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc.agreed inc.proto with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto with
         | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
     (hfour : HasFourTuple row'.state → HasFourTuple row.state)
@@ -882,7 +884,7 @@ theorem invalidAckSync_of_nonReceived {row row' : conn.Conn Bf Rn} {inc inc' : I
     (hne : ∀ x, e ≠ .received x) :
     HasFourTuple row'.state →
       ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb key) inc'.agreed inc'.proto with
+        match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu key) inc'.agreed inc'.proto with
         | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
         | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t := by
   intro four' rb key

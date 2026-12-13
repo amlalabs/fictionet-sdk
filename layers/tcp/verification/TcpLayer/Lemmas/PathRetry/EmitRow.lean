@@ -45,9 +45,11 @@ open TcpLayerTopTimersBurstHost (PreparedRowReady)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerPathRetry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -76,9 +78,9 @@ theorem RowRetry.after_emit_row
     {at_ : Usize} {nm nm' : Nat} {row after : conn.Conn Bf Rn} {built : output.Built}
     {len : Usize} {now : U64} {init : List (Inc Msg)} {inc : Inc Msg} {tx : Tx}
     {more : SendMore}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s at_ row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -88,7 +90,7 @@ theorem RowRetry.after_emit_row
     (run : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built now = ok after)
-    (matchedAfter : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' after
+    (matchedAfter : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' after
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]))
     (afterFour : HasFourTuple after.state)
     (afterIssUna : after.send.iss.val ≤ after.send.una.val)

@@ -84,11 +84,13 @@ open TcpLayerTopHandshakeListenSynTrace
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -211,7 +213,7 @@ theorem listen_clean_of_history {M B E R O Secret : Type} {mem : memory.Memory M
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
     {staleOffer : Inc Msg → Nat → List (Option Bool)} {handedOff : Inc Msg → Bool}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (state : row.state = .Listen)
     (reads : RecReads cfgOf secret tolPpm cfg (subLog nm (toHostLog l)) (init ++ [inc])
       staleOffer handedOff) : ListenClean l nm row.bound inc := by
@@ -327,10 +329,10 @@ theorem sentNew_zero_of_listenClean {M : Type} {bound : conn.Bound} (a : Agreed)
 
 theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
-    (ht : ev.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
-      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
-  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
+    (ht : ev.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)
   have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with

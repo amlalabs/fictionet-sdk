@@ -67,6 +67,8 @@ open TcpLayerSackInv (boardOf)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieFinal
 
 variable {M Bf Rn Rw Ow : Type}
@@ -74,7 +76,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **The final row of a seated cookie confirmation meets `ProcRowOk`.** -/
 theorem seated_final_procRowOk
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 s' : Tcp M Bf Rn Rw Ow}
+    {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff free : U64} {sg : arrive.Seg} {ends : conn.Ends}
     {peerMss : U16} {accepted seatedRow c' : conn.Conn Bf Rn} {sent : U64} {nm : Nat}
@@ -83,12 +85,12 @@ theorem seated_final_procRowOk
     {y : Rx} {ym : RecvMore} {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     -- the seat (part (a)) and the record's side
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (hnm : slotRecordId at_ row = nm)
     (localPort : ends.local_port = row.ends.local_port)
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net' 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
       (seatInc inc p a r rm s sm).start.isReopened offer handed cookie)
     -- the <ACK> and its arrival on the seated row (part (d))
@@ -120,11 +122,11 @@ theorem seated_final_procRowOk
     -- the step's facts after the call
     (hawaits : awaitsAt nm (toHostLog (seatCalls l nm p r rm s sm ++ procEv nm p y ym :: rest)) =
       awaitsAt nm (toHostLog (seatCalls l nm p r rm s sm)))
-    (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
+    (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
       (seatCalls l nm p r rm s sm ++ procEv nm p y ym :: rest) nm c'
       (procInc (seatInc inc p a r rm s sm) (.received y ym :: es)))
     (hclk : eff.val ≤ s'.clock.val) :
-    ProcRowOk mem laws config key cookieKey s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
+    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm s sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm s sm y ym es) := by
   -- the seated row
   obtain ⟨st0, -, -, gen0, -, now0, -⟩ :=
@@ -192,7 +194,7 @@ theorem seated_final_procRowOk
     TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_ecn_hold_clock st0 wf recv.hfin0 recv.hlo
       recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hack hverd recv.hrfin
       recv.hnoKept hbytes hgo hrun prior hrto0 hrto1 (Nat.le_refl _) (by rw [now0]; exact hclk)
-  have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey)
+  have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     (l := seatCalls l nm p r rm s sm) (rest := rest) (at_ := at_)
     (c := TcpEffect.cookieSynAckSent seatedRow sent) (c' := c') (inc := seatInc inc p a r rm s sm)
     (s' := s') (clk := s'.clock) (x := y) (m := ym) (es := es)

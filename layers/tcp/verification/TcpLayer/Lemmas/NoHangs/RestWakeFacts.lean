@@ -30,9 +30,11 @@ open TcpLayerTopTimersProgress (choose_len_facts prepare_none_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -40,7 +42,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (early : now.val < U64.max / 2)
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (rest : Rest (tcpTakes mem) now s s') :
     s.clock.val ≤ s'.clock.val ∧ s'.clock.val ≤ max s.clock.val now.val ∧
     ∀ w, (tcpTakes mem).LayerInst.wake s' = ok w →
@@ -59,7 +61,7 @@ theorem rest_wake_facts {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
   rw [hct] at hclk1_le hdef1
   have quiet := TcpLayerTopTimersQuiet.prepare_none_quiet mem now rel.toRel hprep
   -- The rest keeps the invariant, so the rows it leaves have plans.
-  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey)
+  have hm := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     mem laws.buf laws.runs laws.rows laws.owed config key
   obtain ⟨l', h', rel'⟩ := keepsRest_of_meetsRfc hm ⟨l, h, rel⟩ ⟨s1, hprep, hpull⟩
   obtain ⟨_, _, hRows', _, _⟩ := rel'.witness

@@ -49,6 +49,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamClosedRxCut
@@ -264,7 +266,7 @@ variable {Bf Rn : Type}
 
 /-- FlightSize (RFC 5681 section 2) of the protocol log is SND.MAX - SND.UNA of the row, past
 our SYN (`TcpLayerTopTimersTickRtoOk.flightSize_of_row` with nothing outstanding allowed). -/
-theorem flightSize_of_row_le (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem flightSize_of_row_le (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val < row.send.una.val) (hle : row.send.una.val ≤ row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826) :
@@ -282,7 +284,7 @@ theorem flightSize_of_row_le (hm : RowMatchesInc lwB lwR l nm row inc)
 record within the cut (`cutCwnd`, the loss threshold of the flight, the row's SMSS) and a
 `.cwndReduced`: the row's congestion state is the last record (`cong_sync`), its controller the
 log's (`settings_sync`) and its flight FlightSize (`flightSize_of_row`). -/
-theorem rxClosed_cut_of_cong (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem rxClosed_cut_of_cong (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hest : established inc.agreed inc.proto = true)
     (hiss : row.send.iss.val < row.send.una.val) (hle : row.send.una.val ≤ row.send.max.val)
     (hdiff : row.send.max.val - row.send.una.val ≤ 1073741826)
@@ -313,7 +315,7 @@ theorem rxClosed_cut_of_cong (hm : RowMatchesInc lwB lwR l nm row inc)
 closures (`rxClosed_cut_of_cong`: the record `lossSuffix` carries within the cut, then
 `.cwndReduced`, ECN being on) and its reaction's record is followed by `.cwndReduced`
 (`sc_rx_lossSuffix`). -/
-theorem sc_rx_lossSuffix_cut (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem sc_rx_lossSuffix_cut (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hest : established inc.agreed inc.proto = true)
     (hiss : row.send.iss.val < row.send.una.val) (hle : row.send.una.val ≤ row.send.max.val)
@@ -325,7 +327,7 @@ theorem sc_rx_lossSuffix_cut (hm : RowMatchesInc lwB lwR l nm row inc)
       (row.send.max.val - row.send.una.val) row.congestion.mss.val)
     (hss : c'.congestion.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
       (row.send.max.val - row.send.una.val) row.congestion.mss.val) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (optEntry u (fun n => Entry.report t (.urgent n)) ++
         TcpLayerTopDataGeneralGoReact.lossSuffix row c' t (ecnOn row))) := by
   refine TcpLayerTopStreamClosedRx.sc_rx_lossSuffix hm hft hne rfl u ?_
@@ -348,7 +350,7 @@ theorem sc_rx_lossSuffix_cut (hm : RowMatchesInc lwB lwR l nm row inc)
 report, the congestion record within the cut, then `.cwndReduced` (`quietReaction` when the cut
 moves `reduced_until`); the arrival closes its own closures (`rxClosed_cut_of_cong`) and the
 record its `cwndCong` trigger (the `.cwndReduced` after it). -/
-theorem sc_rx_pair_cut (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem sc_rx_pair_cut (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hest : established inc.agreed inc.proto = true)
     (hiss : row.send.iss.val < row.send.una.val) (hle : row.send.una.val ≤ row.send.max.val)
@@ -359,7 +361,7 @@ theorem sc_rx_pair_cut (hm : RowMatchesInc lwB lwR l nm row inc)
       (row.send.max.val - row.send.una.val) row.congestion.mss.val)
     (hss : c'.congestion.ssthresh.val ≤ lossThresholdFor (isCubic row.settings.algorithm)
       (row.send.max.val - row.send.una.val) row.congestion.mss.val) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (optEntry u (fun n => Entry.report t1 (.urgent n)) ++
         [Entry.congestion t2
           ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩,
@@ -439,7 +441,7 @@ theorem deflation_of_sack {a : Agreed} {tr pre : List (Entry Msg)} {x : Rx} {m :
 report and `quietReaction` without `.cwndReduced`): the arrival closes its own closures (`hrx`),
 and the reaction's record, when there is one, is no reduction (cwnd not lowered) or SACK recovery
 deflation in fast recovery (`deflation_of_sack`, `RowMatchesInc.sack_agreed_of_repair`). -/
-theorem sc_rx_quiet_nocut (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem sc_rx_quiet_nocut (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     (hsent : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
@@ -449,7 +451,7 @@ theorem sc_rx_quiet_nocut (hm : RowMatchesInc lwB lwR l nm row inc)
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t2 false)) 0 (.received x m))
     (hcase : row.congestion.cwnd.val ≤ c'.congestion.cwnd.val ∨
       (row.congestion.repair = .Sack ∧ row.congestion.recovery = .Fast)) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (optEntry u (fun n => Entry.report t1 (.urgent n)) ++
         TcpLayerTopDataGeneralGoSameAckCong.quietReaction row c' t2 false)) := by
   refine hm.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hm hft hne)
@@ -525,7 +527,7 @@ theorem sc_burst_noCong {net? : Option Network} {a : Agreed} {tr : List (Entry M
     {m : RecvMore} {t : Nat} {rtt urg : Option Nat} {cv : CongestionVars}
     (hnone : ∀ j, congestionNow (tr.take j) = none) (htw : twLive a (proj tr) = false)
     (hnest : established a (proj tr) = false) :
-    StreamClosed net? a (tr ++ Entry.received x m ::
+    StreamClosed deviceMtu net? a (tr ++ Entry.received x m ::
       (TcpLayerTopDataGeneralGoAdvReact.burstEs t rtt urg (some cv) false ++ [])) := by
   have heq : TcpLayerTopDataGeneralGoAdvReact.burstEs t rtt urg (some cv) false ++ [] =
       TcpLayerTopDataGeneralGoAdvCong.headEs t rtt urg ++ [Entry.congestion t cv] := by
@@ -568,7 +570,7 @@ entry on an advancing ACK: the head entries, possibly the pre-entry record, then
 the entry's record and `.cwndReduced` when `red`): each congestion record is followed by the
 final `.cwndReduced` when ECN is on (`hred`), or no ECT was sent (ECN off), given the arrival
 closes its own closures (`hrx`). -/
-theorem sc_rx_entry (hm : RowMatchesInc lwB lwR l nm row inc)
+theorem sc_rx_entry (hm : RowMatchesInc deviceMtu lwB lwR l nm row inc)
     (hft : HasFourTuple row.state) (hne : row.state ≠ .TimeWait)
     {x : Rx} {m : RecvMore} {t : Nat} {lost : UInt32} {cv : CongestionVars} {red : Bool}
     (hd : List (Entry Msg))
@@ -578,7 +580,7 @@ theorem sc_rx_entry (hm : RowMatchesInc lwB lwR l nm row inc)
     (hrx : RxClosed inc.agreed (entries inc.log)
       (.received x m :: (hd ++ Entry.lossDetected t lost :: Entry.congestion t cv ::
         optCwnd red t)) 0 (.received x m)) :
-    StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
+    StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log ++ .received x m ::
       (hd ++ Entry.lossDetected t lost :: Entry.congestion t cv :: optCwnd red t)) := by
   refine hm.stream_closed.rx_append (TcpLayerTopStreamClosedRx.twLive_false_of_row hm hft hne)
     hrx ?_

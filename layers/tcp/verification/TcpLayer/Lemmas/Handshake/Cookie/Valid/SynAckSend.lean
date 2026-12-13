@@ -27,6 +27,8 @@ open TcpLayerCookieTrace
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieValid
 
 variable {r : Rx} {s : Tx} {y : Rx}
@@ -42,7 +44,7 @@ theorem sendOk_synAck (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (hloc : s.loc = { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false })
     (hect : s.ect = false) (hprobe : s.pathProbeLimit = none) (hts : a.tsOk = false)
     (henc : Encodes net s.seg s.bytes) (hlen : s.bytes.length ≤ 1240) :
-    SendOk net (tcpLocalConfigOf rb key) a [.received r] s := by
+    SendOk net (tcpLocalConfigOf rb deviceMtu key) a [.received r] s := by
   have hf := sh.s_flags
   have hd := sh.s_data
   have hst : sndState a [.received r] = SndState.init := sndState_r a r

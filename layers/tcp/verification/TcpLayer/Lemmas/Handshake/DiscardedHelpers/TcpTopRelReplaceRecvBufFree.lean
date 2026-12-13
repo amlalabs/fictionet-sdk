@@ -44,11 +44,13 @@ open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeTrace
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeDiscardedHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -124,12 +126,12 @@ theorem tcpTopRel_replace_recv_buf_free
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ =
       ok (some { row with recv_buffer := r_buf }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
+    (hR : TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
     (hs'_am : s_a.cookie_ack_mtu = s_b.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s_a.device_mtu = s_b.device_mtu := by first | rfl | assumption) :
-    TcpTopRel mem laws config key cookieKey s_a l' h' := by
+    TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
       (j = at_ ∧ r = row2 ∧ SlotSome mem s_b at_ row) ∨ (j ≠ at_ ∧ SlotSome mem s_b j r) := by
@@ -155,8 +157,8 @@ theorem tcpTopRel_replace_recv_buf_free
     rw [hbuf_st, hbuf_len, List.getD_eq_getElem?_getD, List.getD_eq_getElem?_getD, hbuf_live k hk]
   have hboard_nil : TcpLayerSackInv.boardOf ((runsLaw laws).view row.early.rows) row.early.len = [] := by
     rw [hearly0]; simp [TcpLayerSackInv.boardOf]
-  have hrm_iff : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := by
+  have hrm_iff : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row2) row2 inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ row) row inc := by
     intro inc
     have hrid : slotRecordId at_ row2 = slotRecordId at_ row := rfl
     rw [hrid]

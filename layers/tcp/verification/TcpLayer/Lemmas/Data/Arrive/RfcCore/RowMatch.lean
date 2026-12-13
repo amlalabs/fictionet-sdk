@@ -44,6 +44,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopDataUserHelpers TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveRfcCore
@@ -69,7 +71,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
     (hft : HasFourTuple row.state)
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hact : IsNonProcessReply x.d.action)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
@@ -81,7 +83,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
     (hack_mono : row.ack_owed = true → row'.ack_owed = true)
     (reply : (row'.send.next = row.send.next ∧ (x.d.action = .replyAck →
       passiveSynRetry inc.agreed inc.proto x = false ∧ row'.ack_owed = true ∧ row.state ≠ .SynSent)) ∨
-      Fld.owed_sync.holds lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
+      Fld.owed_sync.holds deviceMtu lwB lwE l nm row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]))
     (hrow : ∀ p, p ∉ quietRxParts → p.Same row row')
     (hecn_kept : row'.ecn.cwr_owed = row.ecn.cwr_owed ∧
       row'.ecn.reduced_until = row.ecn.reduced_until ∧ row'.ecn.timer_hold = row.ecn.timer_hold)
@@ -96,12 +98,12 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         row'.recv.edge.val - row'.last_ack_sent.val ≤ 1073741824)
     (hece_sync' : eceOn (inc.proto ++ [.received x]) = true ↔ row'.ecn.ece_owed = true)
     (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
       | none => row'.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row'.incarnation.recv_cold.invalid_ack_at.val = t) :
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
-    RowMatchesInc lwB lwE (l ++ [ev]) nm row' inc' := by
+    RowMatchesInc deviceMtu lwB lwE (l ++ [ev]) nm row' inc' := by
   intro ev inc'
   have hne := isNonProcessReply_ne_process hact
   have hx : RxQuiet inc.agreed inc.proto x :=
@@ -112,7 +114,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
   have hnot_lis : row.state ≠ .Listen := fun h => by rw [h] at hft; exact False.elim hft
   -- A field that reads only parts the arrival keeps holds for `row'` against the old logs.
   have rf (f : Fld) (hf : ∀ p ∈ f.rowReads, p ∉ quietRxParts := by decide) :
-      f.holds lwB lwE l nm row' inc :=
+      f.holds deviceMtu lwB lwE l nm row' inc :=
     f.row_frame (fun p hp => hrow p (hf p hp)) (TcpLayerTopFrame.rowMatchesInc_field hm f)
   have hp1 : (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m)]).proto =
       inc.proto ++ [.received x] := by
@@ -334,7 +336,7 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
         rw [cursor, same .sendMax, same .sendUna, same .resend, same .sendIss]; exact hsendA
       have hsyn' (hn : row.send.next = row.send.iss) : row'.send.next = row'.send.iss := by
         rw [cursor, same .sendIss]; exact hn
-      have kept : Fld.owed_sync.holds lwB lwE l nm row' inc := by
+      have kept : Fld.owed_sync.holds deviceMtu lwB lwE l nm row' inc := by
         intro _ q member
         rcases hm.owed_sync hft q member with ⟨n, rfl, ha, window⟩ | ⟨rfl, ha, send⟩ | ⟨rfl, syn⟩
         · exact .inl ⟨n, rfl, hack_mono ha, by rw [hrN, hrE]; exact window⟩

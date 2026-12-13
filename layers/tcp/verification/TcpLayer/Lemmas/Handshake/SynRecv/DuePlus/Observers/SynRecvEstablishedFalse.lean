@@ -89,11 +89,13 @@ open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -138,7 +140,7 @@ theorem synRecv_idle_not_due_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
-    (nb' : NotBeforeInv mem laws s' cs' l')
+    (nb' : NotBeforeInv deviceMtu mem laws s' cs' l')
     (slot' : SlotSome mem s' slot row1)
     (hsr1 : row1.state = .SynReceived)
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
@@ -174,7 +176,7 @@ theorem synRecv_crossingOffers_of_match {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (hsr : row.state = .SynReceived)
-    (hm : RowMatchesInc lwB lwE l nm row inc) :
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto :=
   hm.crossing_offers (by rw [hsr]; trivial)
 
@@ -185,7 +187,7 @@ theorem synRecv_crossingTaken_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
@@ -201,15 +203,15 @@ theorem synRecv_challenge_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId slot row)).getLast? = some inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc) :
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
     row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
     row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
       row.incarnation.challenge.window_ms.val :=
   TcpLayerTopChallengeWire.challengeTriple_of_rowReads config.receive_bytes key hm
     (rowsPlus.reads hslot hlast) (by rw [hsr]; trivial)
@@ -221,7 +223,7 @@ theorem synRecv_unsent_fresh_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hmax : row.send.max = row.send.iss) :

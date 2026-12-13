@@ -65,6 +65,8 @@ open TcpLayerTopTimersTickReturnRows (r1Reports r1Fresh idleKept_eq r1Hit_of_r2H
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
@@ -328,7 +330,7 @@ theorem WaitingRowFields.ka_owed_rxs_due {laws : TcpStorageLaws mem}
     {row rowI row1 marked : conn.Conn Bf Rn}
     {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (four : HasFourTuple row1.state) (owed : row1.keep_alive_owed = .Owed)
     (probes : 0 < row1.probes_unanswered.val)
     (r : Rx) (hr : r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process)) :

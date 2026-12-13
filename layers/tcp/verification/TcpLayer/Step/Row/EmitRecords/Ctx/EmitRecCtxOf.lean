@@ -57,13 +57,15 @@ open TcpLayerTopTimersRowEmitResidual (SentPost PlanFlagFacts HeldBelow sent_pos
   prepare_row_plan_facts rowEmitStep_of_minimal)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Build
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -75,10 +77,10 @@ theorem emitRecCtx_of
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : TcpProtoSpec.Segment}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsP : RowsInvPlus mem laws config key cookieKey s' cs l)
-    (hNB : NotBeforeInv mem laws s' cs l)
-    (hDue : DueInv mem laws s' cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsP : RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s' cs l)
+    (hDue : DueInv deviceMtu mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hslot'' : SlotSome mem s'' at_ row')
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
@@ -103,19 +105,19 @@ theorem emitRecCtx_of
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row')
     (hcore : SentCorePreserved row row')
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
     (hseq : seg.header.seq = UInt32.ofNat s'.built.plan.seq.val)
     (hack : seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val)
     (hdlen : seg.data.length = s'.built.plan.text.val)
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h)
+    (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h)
     (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hselected : s'.prepared = .Row at_)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
-    ∃ end1, EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg
+    ∃ end1, EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg
         bytes := tcpOcts out'.val

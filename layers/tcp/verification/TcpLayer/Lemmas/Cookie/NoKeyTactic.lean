@@ -19,21 +19,23 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
 theorem TcpTopInv.cookies_none_of {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopInv mem laws config key cookieKey s l h) (noCookie : cookieKey = none) :
+    (rel : TcpTopInv mem laws config key cookieKey deviceMtu s l h) (noCookie : cookieKey = none) :
     s.cookies = none := by
   rw [rel.clock_inv.cookie_key_sync, noCookie]
 
 theorem ClockInv.cookies_none_of {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (clock : ClockInv mem laws receiveBytes key cookieKey s l) (noCookie : cookieKey = none) :
+    (clock : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l) (noCookie : cookieKey = none) :
     s.cookies = none := by
   rw [clock.cookie_key_sync, noCookie]
 

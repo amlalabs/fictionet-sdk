@@ -27,11 +27,13 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem finRoom_le_one (f : conn.Fin) : finRoom f ≤ 1 := by
   cases f <;> simp [finRoom]
@@ -163,11 +165,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
-  clock_eq        : s.clock.val = (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l
+  clock_eq        : s.clock.val = (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
   owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
@@ -190,10 +192,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   `Tcp::new` sets 0, and only `take_cookie_ack` writes it, around its call to
   `take`, putting 0 back before it returns. -/
   cookie_ack_mtu_zero : s.cookie_ack_mtu = 0#u32
-  /-- The device MTU TCP reads segments at is 0, the standalone defaults:
-  `Tcp::new` sets 0 and only `set_device_mtu` writes it, which is not a call
+  /-- The device MTU TCP reads segments and opens connections at is the one
+  the host was put on: only `set_device_mtu` writes it, once, before any call
   of the host form. -/
-  device_mtu_zero : s.device_mtu = 0#u32
+  device_mtu_eq : s.device_mtu = deviceMtu
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
@@ -262,7 +264,7 @@ theorem RowMatchesInc.sack_agreed_of_repair {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matching : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matching : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (sent : row.state ≠ .SynSent) (live : row.state ≠ .TimeWait)
     (est : established inc.agreed inc.proto = true) (repair : row.congestion.repair = .Sack) :
     sackAgreed inc.proto = true := by
@@ -286,7 +288,7 @@ theorem RowMatchesInc.reduced_window_guard {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hon : row.agreed.ecn = .On)
     (hsent : sentNew inc.agreed (entries inc.log) ≤ ackedStreamOffset inc.agreed inc.proto +
       ((TcpLayerTier1.eceDataEnd row.send).val - row.send.una.val))
@@ -303,7 +305,7 @@ end TcpLayerTopInv
 
 namespace TcpLayerTopInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -363,39 +365,39 @@ theorem ConnectedRowWfWith.frame
   probe_since := by rw [probe_since]; exact h.probe_since.imp id (fun le => le.trans now)
   matched := hmatched
 
-abbrev ConnectedRowWf
+abbrev ConnectedRowWf (deviceMtu : Aeneas.Std.U32)
     {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (last : Option (Inc Msg)) (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) : Prop :=
-  ConnectedRowWfWith laws (LastIncMatched laws last l nm row) row
+  ConnectedRowWfWith laws (LastIncMatched deviceMtu laws last l nm row) row
 
 /-- The connected-row facts of slot `i`. -/
 theorem RowsInv.connected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
-    ConnectedRowWf laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
+    ConnectedRowWf deviceMtu laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   (rows.slot_wf i row slot).connected four
 
 /-- Group 2 (`notBefore`): Lower bounds on armed timers (RTO floor, persist floor,
 exact `TIME-WAIT = min (anchor + 2 * mslMs) FAR`, positive eligible idle timer,
 and exact `timers.wake = min` across all 5 deadlines). -/
-structure NotBeforeInv (mem : memory.Memory M Bf Rn Rw Ow)
+structure NotBeforeInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
-  rto_floor : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  rto_floor : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + max 1000 row.rtt.rto.val) seq.FAR.val ≤ row.timers.retransmit.val
-  persist_floor : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  persist_floor : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row.timers.persist.val
-  persist_at_una : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  persist_at_una : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     PersistWake s.clock row
-  time_wait_exact : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  time_wait_exact : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.state = .TimeWait →
     row.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc.agreed inc.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -443,18 +445,18 @@ structure NotBeforeInv (mem : memory.Memory M Bf Rn Rw Ow)
 initial `<SYN>`, delayed ACK deadline `< rx.t + 500` or `AckDeferredBelow`,
 unacked RTO, gated ZWP persist/RTO, queued FIN, pending abort reset, pending
 upward report) is armed or immediately ready to emit (`row.plan ≠ Nothing`). -/
-structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
+structure DueInv (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) : Prop where
-  owed_conn_replies : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  owed_conn_replies : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     TcpProtoSpec.owedReplies inc.agreed inc.proto ≠ [] →
     RowReadyOrDeferred row ∨ SynAckHeld row inc s.clock
-  active_open_syn_due : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  active_open_syn_due : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.state = .SynSent → row.send.next = row.send.iss →
     RowReadyOrDeferred row ∨
     (row.send.una.val < row.send.max.val ∧
       (row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val))
-  ack_deadline_armed : ∀ i row inc idx rx, ActiveRowInc mem laws s cs l i row inc →
+  ack_deadline_armed : ∀ i row inc idx rx, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     inc.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc.agreed (inc.proto.take idx) rx = true →
     (∀ k tx, idx < k → inc.proto[k]? = some (.sent tx) →
@@ -464,7 +466,7 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
      (row.ack_owed = true ∧ (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
        (AckDeferredBelow l (slotRecordId i row) rx ∨ rx.t + TcpProtoSpec.ackDelayMs ≤ s.clock.val)) ∨
      (row.timers.ack ≠ seq.FAR ∧ row.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
-  unacked_rto_armed : ∀ i row inc t0, ActiveRowInc mem laws s cs l i row inc →
+  unacked_rto_armed : ∀ i row inc t0, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     TcpProtoSpec.earliestOutstanding inc.agreed inc.proto = some t0 →
     row.send.una.val < row.send.max.val ∧
     (RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
@@ -473,11 +475,11 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
   deadline is the saturated one (`RtoProgressClock`, ECN hold included), or a FIN is queued
   on an owed row. A LISTEN row keeps the SND.UNA / SND.MAX of the connection it left
   (`listen_again`, arrive.rs:874) with its timers stopped. -/
-  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  unacked_retransmit_armed : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.una.val < row.send.max.val →
     row.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row s.clock ∨
       row.state = .Listen
-  zwp_armed : ∀ i row inc b, ActiveRowInc mem laws s cs l i row inc →
+  zwp_armed : ∀ i row inc b, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     TcpProtoSpec.peerAckWindow inc.agreed inc.proto = some (b, 0) →
     0 < row.send_buffer.len.val →
     (row.send.una = row.send.next →
@@ -487,18 +489,18 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
     (row.send.una.val < row.send.next.val →
       RowReadyOrDeferred row ∨ row.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row s.clock)
-  fin_queued_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  fin_queued_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row ∨
     row.send.una.val < row.send.max.val ∨
     QueuedOutputTimer row s.clock
-  fin_queued_ready : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  fin_queued_ready : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     row.send.fin = conn.Fin.Queued →
     row.send.una = row.send.max →
     row.send_buffer.len = 0#usize →
     row.ecn.timer_hold = false →
     RowReadyOrDeferred row
-  unsent_progress : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  unsent_progress : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     HasFourTuple row.state →
     row.state ≠ .SynSent →
     0 < row.send_buffer.len.val →
@@ -507,7 +509,7 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
     QueuedOutputTimer row s.clock
   pending_reset_tracked : ∀ i row, SlotSome mem s i row →
     row.reset ≠ conn.Reset.None → row.owes = true
-  pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+  pending_report_pullable : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) →
     row.reports.pending = true ∧ s.reports_owed = true
@@ -515,16 +517,16 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
-  kept       : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l h
-  clock_inv  : ClockInv mem laws config.receive_bytes key cookieKey s l
+  kept       : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l h
+  clock_inv  : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey s cs l ∧
-    NotBeforeInv mem laws s cs l ∧
-    DueInv mem laws s cs l
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
+    NotBeforeInv deviceMtu mem laws s cs l ∧
+    DueInv deviceMtu mem laws s cs l
   no_wire_close : NoWireClose (toHostLog l)
   no_rtt_cleared : NoRttClearLog (toHostLog l)
   open_first : OpenFirstLog (toHostLog l)
@@ -532,9 +534,9 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
     Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
-  TcpTopInv mem laws config key cookieKey
+  TcpTopInv mem laws config key cookieKey deviceMtu
 
 /-! ## Convenience projections for Phases 1–4 -/
 
@@ -543,7 +545,7 @@ theorem RowsInv.est_fin_unsent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (i : Usize) (row : conn.Conn Bf Rn)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (i : Usize) (row : conn.Conn Bf Rn)
     (slot : SlotSome mem s i row) (established : row.state = .Established)
     (at' : U64) : row.send.fin ≠ conn.Fin.Sent at' := by
   rw [rows.est_fin_none i row slot established]
@@ -556,7 +558,7 @@ theorem RowMatchesInc.no_close_call_of_fin_none {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state) (fin : row.send.fin = .None) :
     (entries inc.log).any Entry.closeCall = false := by
   cases closeCall : (entries inc.log).any Entry.closeCall with
@@ -570,7 +572,7 @@ theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (live : HasFourTuple row.state) (fin : row.send.fin = .None)
     (wire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by
@@ -592,7 +594,7 @@ theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
 theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     row.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful
@@ -607,9 +609,9 @@ theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem ClockInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (h : ClockInv mem laws receiveBytes key cookieKey s l)
+    (h : ClockInv mem laws receiveBytes key cookieKey deviceMtu s l)
     (tb : Option fictionet_interface_datagrams.TooBig) :
-    ClockInv mem laws receiveBytes key cookieKey { s with too_big := tb } l := by
+    ClockInv mem laws receiveBytes key cookieKey deviceMtu { s with too_big := tb } l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `HostQueueInv` unchanged. -/
@@ -623,16 +625,16 @@ theorem HostQueueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 theorem RowsBody.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsBody mem laws config key cookieKey s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    RowsBody mem laws config key cookieKey { s with too_big := tb } cs l := by
+    (h : RowsBody mem laws config key cookieKey deviceMtu s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsBody mem laws config key cookieKey deviceMtu { s with too_big := tb } cs l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `RowsInv` unchanged. -/
 theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsInv mem laws config key cookieKey s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    RowsInv mem laws config key cookieKey { s with too_big := tb } cs l :=
+    (h : RowsInv mem laws config key cookieKey deviceMtu s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsInv mem laws config key cookieKey deviceMtu { s with too_big := tb } cs l :=
   { toRowsBody := h.toRowsBody.with_too_big tb
     gen_mono := h.gen_mono
     handOffs_complete := h.handOffs_complete
@@ -643,25 +645,25 @@ theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 theorem NotBeforeInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
-    (h : NotBeforeInv mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    NotBeforeInv mem laws { s with too_big := tb } cs l := by
+    (h : NotBeforeInv deviceMtu mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    NotBeforeInv deviceMtu mem laws { s with too_big := tb } cs l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `DueInv` unchanged. -/
 theorem DueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
-    (h : DueInv mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    DueInv mem laws { s with too_big := tb } cs l := by
+    (h : DueInv deviceMtu mem laws s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    DueInv deviceMtu mem laws { s with too_big := tb } cs l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `TcpTopRel` unchanged. -/
 theorem TcpTopInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopInv mem laws config key cookieKey s l h)
+    (hRel : TcpTopInv mem laws config key cookieKey deviceMtu s l h)
     (tb : Option fictionet_interface_datagrams.TooBig) :
-    TcpTopInv mem laws config key cookieKey { s with too_big := tb } l h := by
+    TcpTopInv mem laws config key cookieKey deviceMtu { s with too_big := tb } l h := by
   obtain ⟨hk, hc, hq, ⟨cs, hr, hro, hnb, hdu⟩, hnwc, hnrc, hof⟩ := hRel
   exact ⟨hk, hc.with_too_big tb, hq.with_too_big tb,
     ⟨cs, hr, hro.with_too_big tb, hnb.with_too_big tb, hdu.with_too_big tb⟩, hnwc, hnrc, hof⟩

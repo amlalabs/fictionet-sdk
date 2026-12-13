@@ -31,9 +31,11 @@ open TcpLayerTopDataGeneralGoLog (entries_map_entry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerPathRetry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -46,7 +48,7 @@ theorem retry_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

@@ -61,6 +61,8 @@ open TcpLayerTopCloseArriveTwClassify
 open TcpLayerTopDataRfc (getElem?_snoc_lt take_snoc_of_le lt_length_of_getElem?_snoc_ne)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
@@ -71,7 +73,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (huna_max : row.send.una = row.send.max)
     (hiss_lt : row.send.iss.val < row.send.max.val)
@@ -86,7 +88,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hfinAt : rs.fin = some (rs.next - 1))
     (hps_some : (peerSyn inc.proto).isSome = true)
     (hbounds : TcpLayerTopFrame.RowBounds row)
-    (hstay : TwStayRel row c' now1 inc x)
+    (hstay : TwStayRel deviceMtu row c' now1 inc x)
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
@@ -95,7 +97,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
     (hawaits : awaitsAt (slotRecordId i row) (toHostLog l') =
       awaitsAt (slotRecordId i row) (toHostLog l)) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId i c') c'
       (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   set inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)) with hinc'_def
   have hag' : inc'.agreed = inc.agreed := rfl
@@ -733,7 +735,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   case stream_closed =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .stream_closed
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    show StreamClosed (network inc.pair) inc.agreed (entries inc'.log)
+    show StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc'.log)
     rw [hent']
     have htwL : twLive inc.agreed (proj (entries inc.log ++ [.received x m])) = true := by
       have hp : proj (entries inc.log ++ [.received x m]) = inc.proto ++ [.received x] := by

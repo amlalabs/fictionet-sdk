@@ -51,9 +51,11 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `take_owed` reads the owed arena and writes neither it nor the rows. -/
@@ -80,7 +82,7 @@ variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U
 /-- **Every call keeps the arena counts.** -/
 theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     Keeps (tcpTakes mem) (tcpHostApi mem)
-      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h) (Fixed mem s₁) where
+      (fun s => ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) (Fixed mem s₁) where
   arrive := by
     intro s s' now b a ⟨_, _, rel⟩ p e
     exact arrive_fixed laws rel.toRel.clock_inv.device_mtu_zero e p

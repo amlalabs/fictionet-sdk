@@ -31,10 +31,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
   appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -52,6 +52,8 @@ open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_o
   rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -77,18 +79,18 @@ OR `tx.seg.isSyn = false ∨ (sndState inc.agreed inc.proto).iss.isSome = true`,
 `ReopenIsnOk` when `inc.start = .reopened ∧ tx.seg.isSyn = true ∧ (sndState inc.agreed inc.proto).iss = none`. -/
 theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#usize}
     {init : List (Inc Msg)} {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc]))
+    (hre0 : IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc]))
     (hlinked : Linked none ((init ++ [inc]).map Inc.toConn))
     (hpairs : PairsLinked (init ++ [inc]))
     (hpt : ∀ d ∈ init, ∀ ev ∈ d.proto, ev.time ≤ tx.t)
     (_hno_rst : tx.seg.header.flags.rst = false)
     (hvalid' : ∀ net, network inc.pair = some net →
-      ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed (inc.proto ++ [.sent tx]))
+      ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed (inc.proto ++ [.sent tx]))
     (hreop_first_syn : inc.start = .reopened → tx.seg.isSyn = true →
       (sndState inc.agreed inc.proto).iss = none →
       ∀ prev, init.getLast? = some prev →
         ReopenIsnOk prev.agreed prev.proto tx.seg.header.seq) :
-    IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
+    IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0
       (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]]) := by
   let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
   have hproto2 : inc2.proto = inc.proto ++ [.sent tx] := by rw [appendOwn_proto]; rfl
@@ -96,10 +98,10 @@ theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#us
   · by_cases hfirst : tx.seg.isSyn = true ∧ (sndState inc.agreed inc.proto).iss = none
     · -- `inc.start = .reopened` AND first `<SYN>` (`iss = none` → `some tx.seg.header.seq`)
       have haux : ∀ (xs : List (Inc Msg)),
-          IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (xs ++ [inc]) →
+          IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (xs ++ [inc]) →
           PairsLinked (xs ++ [inc]) →
           (∀ prev, xs.getLast? = some prev → ReopenIsnOk prev.agreed prev.proto tx.seg.header.seq) →
-          IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (xs ++ [inc2]) := by
+          IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (xs ++ [inc2]) := by
         intro xs
         induction xs with
         | nil => intro _ _ _; trivial
@@ -171,18 +173,18 @@ theorem reopens_ok_after_emit {config : memory.Config} {key : Std.Array U8 32#us
         (fun net hnet => by rw [hext_eq, hproto2]; exact hvalid' net hnet)
   · by_cases hres : inc.start.isResumed = false
     · exact TcpLayerTopHandshakeHostReadsSwap.incReopens_replace_last
-        (tcpLocalConfigOf config.receive_bytes) key 0 inc inc2 rfl hreop hres init hre0
+        (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 inc inc2 rfl hreop hres init hre0
     · -- `inc.start.isResumed = true`: handle directly via `Linked` + `PairsLinked` + `hvalid'` (never needs `hiss`)
       have hres_t : inc.start.isResumed = true := by cases h : inc.start.isResumed <;> simp_all
       cases hcs : inc.start with
       | fresh | listen | reopened => rw [hcs] at hres_t; cases hres_t
       | resumed r =>
         have haux_res : ∀ (prev : Option (Conn Msg)) (xs : List (Inc Msg)),
-            IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (xs ++ [inc]) →
+            IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (xs ++ [inc]) →
             Linked prev ((xs ++ [inc]).map Inc.toConn) →
             PairsLinked (xs ++ [inc]) →
             (∀ d ∈ xs, ∀ ev ∈ d.proto, ev.time ≤ tx.t) →
-            IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (xs ++ [inc2]) := by
+            IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (xs ++ [inc2]) := by
           intro prev xs
           induction xs generalizing prev with
           | nil => intro _ _ _ _; trivial

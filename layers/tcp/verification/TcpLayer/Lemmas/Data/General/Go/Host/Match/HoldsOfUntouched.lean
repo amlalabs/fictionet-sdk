@@ -32,6 +32,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -48,7 +50,7 @@ theorem received_settings_field
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hmatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hmatch : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hact : x.d.action = .process) (hno_syn : x.seg.header.flags.syn = false)
     (hsame : receiveSettings c' = receiveSettings c) :
     Fld.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc [Entry.received x m])
@@ -88,11 +90,11 @@ theorem holds_of_untouched {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (f : Fld)
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
     (ht : f.Touched changed kept = false) :
-    f.holds lwB lwE l' nm row' (Inc.appendOwn inc sfx) :=
+    f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) :=
   f.row_frame (fun p hp => hrow p (Fld.untouched_row ht p hp))
     (f.log_frame hm hb (fun o ho => hlog o (Fld.untouched_log ht o ho)) (rowMatchesInc_field hm f))
 

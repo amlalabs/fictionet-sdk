@@ -34,6 +34,8 @@ open TcpLayerTopCloseSpec
 open TcpLayerTopCloseArriveUntaken
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
@@ -723,7 +725,7 @@ theorem timeWaitScope_no_owed {B E : Type}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (tw : row.state = .TimeWait)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (tw : row.state = .TimeWait)
     (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true)
     (sent : row.send.iss.val < row.send.next.val) :
     owedReplies inc.agreed inc.proto = [] := by
@@ -746,7 +748,7 @@ theorem timeWaitScope_ack_history
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (dueInv : DueInv mem laws s cs l) (active : ActiveRowInc mem laws s cs l i row inc)
+    (dueInv : DueInv deviceMtu mem laws s cs l) (active : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (seg : arrive.Seg) (eligible : TcpLayerTier1.timeWaitSynScope row seg = true) :
     ∀ idx rx, inc.proto[idx]? = some (.received rx) →
     needsAck inc.agreed (inc.proto.take idx) rx = true →

@@ -73,13 +73,15 @@ open TcpLayerTopCloseArriveTwClassify
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusClose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section PureLogHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -89,10 +91,10 @@ theorem established_of_timeWait_row
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNb : NotBeforeInv mem laws s cs l)
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (htw : row.state = .TimeWait) :
     established inc.agreed inc.proto = true := by
   have h4t : HasFourTuple row.state := four_of_timeWait htw
@@ -118,7 +120,7 @@ end PureLogHelpers
 
 section TwStay
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -130,7 +132,7 @@ theorem rowRecovery_tw_stay {row c' : conn.Conn Bf Rn} {now1 : U64}
     (old : RowRecovery row inc)
     (oldHandoff : row.state = .TimeWait → row.retrans.first_handoff = .None)
     (htw : row.state = .TimeWait)
-    (stay : TwStayRel row c' now1 inc x)
+    (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
     (hiss_max : row.send.iss.val < row.send.max.val)
@@ -260,9 +262,9 @@ theorem rowRecords_tw_stay
     {lwE : PoolProofs.Lawful eR eM}
     {row c' : conn.Conn Bf Rn} {now1 : U64}
     {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (old : RowRecords lwE row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (htw : row.state = .TimeWait)
-    (stay : TwStayRel row c' now1 inc x)
+    (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
     (hiss_max : row.send.iss.val < row.send.max.val)
@@ -276,9 +278,9 @@ theorem rowRecords_tw_stay
     (hchal : c'.challenge = row.challenge ∨
       (c'.challenge.window_ms.val ≤ c'.now.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
-    RowRecords lwE c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
+    RowRecords deviceMtu lwE c' (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))) := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))
   have hent : entries inc'.log = entries inc.log ++ [.received x m] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])) =
@@ -321,9 +323,9 @@ theorem lastRecords_tw_stay
     {lwE : PoolProofs.Lawful eR eM}
     {row c' : conn.Conn Bf Rn} {now1 : U64}
     {pre : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (old : LastRecords lwE row (pre ++ [inc]))
+    (old : LastRecords deviceMtu lwE row (pre ++ [inc]))
     (htw : row.state = .TimeWait)
-    (stay : TwStayRel row c' now1 inc x)
+    (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
     (hiss_max : row.send.iss.val < row.send.max.val)
@@ -337,9 +339,9 @@ theorem lastRecords_tw_stay
     (hchal : c'.challenge = row.challenge ∨
       (c'.challenge.window_ms.val ≤ c'.now.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
-    LastRecords lwE c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))]) :=
+    LastRecords deviceMtu lwE c' (pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))]) :=
   old.of_snoc
     (fun r => rowRecords_tw_stay r htw stay hest huna_max hiss_max hu hnxt hu' hnow_le hlast_send hmay hchal)
     (.of_state (by rw [stay.state]; exact conn.State.noConfusion))
@@ -364,7 +366,7 @@ theorem lastRecords_tw_stay
 theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     {pre : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hold : RecordsInv laws s cs)
+    (hold : RecordsInv deviceMtu laws s cs)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -376,7 +378,7 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
       pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.received x m))])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (htw : row.state = .TimeWait)
-    (stay : TwStayRel row c' now1 inc x)
+    (stay : TwStayRel deviceMtu row c' now1 inc x)
     (hest : established inc.agreed inc.proto = true)
     (huna_max : row.send.una = row.send.max)
     (hiss_max : row.send.iss.val < row.send.max.val)
@@ -390,9 +392,9 @@ theorem recordsInv_tw_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
     (hchal : c'.challenge = row.challenge ∨
       (c'.challenge.window_ms.val ≤ c'.now.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), c'.challenge.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) c'.challenge.window_ms.val)) :
-    RecordsInv laws s' cs' := by
+    RecordsInv deviceMtu laws s' cs' := by
   have hid : slotRecordId at_ c' = slotRecordId at_ row :=
     recordId_of_generation stay.generation
   refine recordsInv_step hold count other hcs'_other hslot at_row (fun last => ?_)

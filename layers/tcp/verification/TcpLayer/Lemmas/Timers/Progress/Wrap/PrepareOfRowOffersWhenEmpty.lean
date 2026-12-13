@@ -53,15 +53,17 @@ open TcpLayerTopDataGeneralDefs (TcpObsEq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgressWrap
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section OwedPrepare
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -546,7 +548,7 @@ row, and the corresponding header read completes in both cases. -/
 theorem prepare_some_of_choose_len
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s chosen : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (len : Usize) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (len : Usize) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (choice : Tcp.choose_len mem s now = ok (some len, chosen)) :
     ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, chosen) ∧ hd.len = len := by
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
@@ -575,7 +577,7 @@ prepared slot and returns no header. -/
 theorem prepare_of_row_offers_when_empty
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (empty : s.owed_len = 0#usize)
     (Ready : Option Usize → Tcp M Bf Rn Rw Ow → Prop) (ready : Ready none s)
@@ -607,7 +609,7 @@ theorem prepare_of_row_offers_when_empty
 theorem cold_scan_of_full_queue_on_quiet_rows
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (quiet : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧

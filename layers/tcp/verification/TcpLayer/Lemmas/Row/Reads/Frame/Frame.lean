@@ -32,6 +32,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Part RowAgree)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowReads
@@ -68,9 +70,9 @@ theorem Clause.frame (c : Clause) {row row' : conn.Conn Bf Rn} {inc inc' : Inc M
     have enow : row.now.val ≤ row'.now.val := hs .now (by decide)
     have ech : row'.challenge = row.challenge := hx .challenge (by decide)
     have kc : ∀ (rb : Usize) (key : Std.Array U8 32#usize) (w : Nat),
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
             (entries inc.log) w ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc'.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc'.agreed
             (entries inc'.log) w := hk .challenge (by decide)
     dsimp only [Clause.holds] at h ⊢
     intro four

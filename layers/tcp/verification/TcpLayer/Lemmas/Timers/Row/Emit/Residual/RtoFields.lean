@@ -41,10 +41,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree Inc.appendOwn appendOwn_log appendOwn_entries
   appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -62,6 +62,8 @@ open TcpLayerTopTimersRowEmitInputs (emit_open_local_addr emit_open_source_sel_o
   rowPathCong_after_emit rowSackCong_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -97,9 +99,9 @@ theorem rto_sync_after_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row') :
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .rto_sync := by
+    Fld.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .rto_sync := by
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
   intro hft'
   have hft : HasFourTuple row.state := hcore.hasFourTuple_iff.mp hft'
@@ -140,7 +142,7 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {pl : output.Plan} {end1 : U64}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hseq_le : pl.seq.val ≤ row.incarnation.send.max.val)
@@ -153,7 +155,7 @@ theorem last_send_rto_after_emit {Bf Rn : Type}
     (hdlen : tx.seg.data.length = pl.text.val)
     (hsyn_bit : tx.seg.header.flags.syn = pl.flags.val.testBit 1)
     (hfin_bit : tx.seg.header.flags.fin = pl.flags.val.testBit 0) :
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .last_send_rto := by
+    Fld.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .last_send_rto := by
   dsimp only [Fld.holds, TcpLayerTopFrame.appendOwn_agreed]
   have hpr : (Inc.appendOwn inc [.entry (.sent tx more)]).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl

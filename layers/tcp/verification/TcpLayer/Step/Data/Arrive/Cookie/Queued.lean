@@ -39,6 +39,8 @@ open TcpLayerCookieTag (tcpCookieTag)
 open TcpEffect.Cookie (cookieOwed synAckOf advertisedOf peerMssOf)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerStepCookieQueued
@@ -283,11 +285,11 @@ live connection's passive OPEN keeps its port (`persistent_slot_kept`), the
 reply encodes, and it is the `Cookie.SynAckOk` of the form's tag at `t`. -/
 theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
-    {cookieKey : Option TcpCookieKey}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (codec : cookie.CookieCodec) {at_ : Usize}
     (hends : ends_of net sp dp = ok ends)

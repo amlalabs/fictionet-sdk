@@ -29,6 +29,8 @@ open TcpLayerCookieSeatedPremises
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 variable {M Bf Rn Rw Ow : Type}
@@ -51,7 +53,7 @@ theorem lookup_parts {mem : memory.Memory M Bf Rn Rw Ow} {clocked after : Tcp M 
 
 /-- **The take of a seated confirmation.** See the module comment. -/
 theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {start clocked after : Tcp M Bf Rn Rw Ow} {startNow clock : U64}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {at_ : Usize}
@@ -63,7 +65,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
     (dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags syns net = ok false)
-    (run : Run mem laws config key cookieKey after cs l at_ row clock sg ends peerMss accepted
+    (run : Run mem laws config key cookieKey deviceMtu after cs l at_ row clock sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
     (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg syns clock 0#u32 =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })

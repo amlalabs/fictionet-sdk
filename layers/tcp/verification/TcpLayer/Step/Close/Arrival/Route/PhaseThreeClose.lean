@@ -40,9 +40,11 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivalRoute
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -53,10 +55,10 @@ private theorem arrive_phase_three_unicast
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
-    (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)
+    (inputs : CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b)
     (unicast : DestinationUnicast b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨i, row, hasFin, target, kind⟩ := phase
   have four : HasFourTuple row.state := by
     rcases kind with closing | ⟨openRow, _⟩
@@ -90,9 +92,9 @@ theorem arrive_phase_three
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
-    (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (phase : IsPhase3Arrival mem s b)
+    (inputs : CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
@@ -100,9 +102,9 @@ theorem phase_three_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (receive : ∀ {s l h} (now : U64) (b : Bl),
-      TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b) :
-    Phase3Close mem laws config key cookieKey where
+      TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b) :
+    Phase3Close mem laws config key cookieKey deviceMtu where
   arrive_close_fin :=
   fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
   call_close := TcpLayerTopCloseCall.call_close

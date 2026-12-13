@@ -57,9 +57,11 @@ open TcpLayerTopDataGeneralGoReadsReopens (incReopens_extendOwn_live)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoReads
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A reaction a `.process` arrival logs after its `.received` entry: an RTT
 sample, a report, a congestion step, a `cwndReduced`, a loss detection. -/
@@ -147,7 +149,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hend : ended inc.proto = false)
@@ -162,11 +164,11 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+      EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc)
         (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt)) :
-    HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) := by
   let y0 : Tagged Msg := ⟨some inc.pair, none, .entry (.received x m)⟩
@@ -291,7 +293,7 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
         (recordAt cs' ((toHostLog l).take i) n).listening =
           (recordAt cs ((toHostLog l).take i) n).listening :=
       congrArg (·.listening) (TcpLayerTopRecoverable.stateOf_congr _ (currentFrame i n))
-    have before : after.Ok (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
+    have before : after.Ok (tcpLocalConfigOf rb deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) := by
       rw [show after = procInc inc (Entry.received x m :: es) from hinc'.symm]
       refine ⟨net, hnet, fun e he => ?_, ?_⟩

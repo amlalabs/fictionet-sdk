@@ -46,12 +46,14 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopOpenGoRowRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **`OpenGoRowRecords`**, composed from the lemmas above. -/
-theorem openGoRowRecords : (OpenGoRowRecords cookieKey) := by
+theorem openGoRowRecords : (OpenGoRowRecords cookieKey deviceMtu) := by
   unfold OpenGoRowRecords
   intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     hrel hR hRows hNB hDue hslot hst hcs hm hrec hfar henv hack hrun hseg hflags hverd hact hbytes

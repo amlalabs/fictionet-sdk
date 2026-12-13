@@ -38,10 +38,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs rowMatchesInc_row_step Inc.appendOwn appendOwn_entries
   appendOwn_proto)
-open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu ChangedPairs active_after active_before slot_after slot_before
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
-open TcpLayerTopRowsInvPlus (RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu RecordsInv deviceMtu TcpTopInvPlus recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -58,6 +58,8 @@ open TcpLayerTopTimersRowEmitInputs (emitAuxNil emitBaseKeptObs rowPathCong_afte
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowUnsentCond
@@ -174,19 +176,19 @@ theorem send_of_with_tos_hop {net : fictionet_proto_tcp.segment.Network}
 theorem sendOk_and_validExtra_of_validTraceUntimed
     {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
     {a : Agreed} {p : List Event} {tx : Tx}
-    (hvu : ValidTraceUntimed (tcpLocalConfigOf rb) key net 0 a (p ++ [.sent tx])) :
-    SendOk net (tcpLocalConfigOf rb key) a p tx ∧
-    ((∀ cap, (tcpLocalConfigOf rb key).maxSndWndCap = some cap →
+    (hvu : ValidTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 a (p ++ [.sent tx])) :
+    SendOk net (tcpLocalConfigOf rb deviceMtu key) a p tx ∧
+    ((∀ cap, (tcpLocalConfigOf rb deviceMtu key).maxSndWndCap = some cap →
         (sndState a (p ++ [.sent tx])).maxWnd ≤ cap ∧ cap ≤ 65535 * 2 ^ maxShift) ∧
      (a.tsOk = true → (txs (p ++ [.sent tx])).any
         (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
-        TsClockOk (tcpLocalConfigOf rb key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs) ∧
+        TsClockOk (tcpLocalConfigOf rb deviceMtu key).clock 0 (bytesSent (p ++ [.sent tx])) mslMs) ∧
      (!(ourSyns (p ++ [.sent tx])).isEmpty = true →
-        IsnClockOk (tcpLocalConfigOf rb key).isnClock 0 ∧
-          IsnKeyedOk (tcpLocalConfigOf rb)) ∧
+        IsnClockOk (tcpLocalConfigOf rb deviceMtu key).isnClock 0 ∧
+          IsnKeyedOk (tcpLocalConfigOf rb deviceMtu)) ∧
      (bareAck a p tx.seg = true → windowUpdate a p tx.seg = false →
         0 < (ackAllowance a p).1) ∧
-     AgreedOk net.version (tcpLocalConfigOf rb key).rcvShiftWanted (p ++ [.sent tx]) a ∧
+     AgreedOk net.version (tcpLocalConfigOf rb deviceMtu key).rcvShiftWanted (p ++ [.sent tx]) a ∧
      ¬ (lastAck a p = true ∧ ourFinAcked a p = true) ∧
      ¬ (timeWait a p = true ∧ twAnchor a p + 2 * mslMs ≤ tx.t)) := by
   rcases hvu with ⟨_, _, _, hCap, _, _, _, hTs, hIsn, hAckCnt, hEvs⟩

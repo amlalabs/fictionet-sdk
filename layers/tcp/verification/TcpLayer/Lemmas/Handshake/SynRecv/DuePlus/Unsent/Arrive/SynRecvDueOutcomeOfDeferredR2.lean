@@ -69,11 +69,13 @@ open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -84,7 +86,7 @@ theorem synRecv_r2_hit_iff
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
     RtoR2Hit row eff ↔
       3 ≤ row.retrans.retransmissions.val ∧ row.retrans.retry_since.val + 180000 ≤ eff.val := by
@@ -146,7 +148,7 @@ theorem synRecv_unsent_user_timeout_far
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (nb : NotBeforeInv mem laws s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (nb : NotBeforeInv deviceMtu mem laws s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (empty : row.send.una = row.send.max) : row.user_timeout_at = seq.FAR := by
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -161,7 +163,7 @@ theorem synRecv_due_outcome_of_deferred_r2
     (installed : TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row
       clock closed) :
     ∃ current, SlotSome mem after slot current ∧ SynRecvDueTickOutcome row clock closed current ∧
-      (current.state = .SynReceived → (SynRecvProcArmTakenPlus cookieKey)) := by
+      (current.state = .SynReceived → (SynRecvProcArmTakenPlus cookieKey deviceMtu)) := by
   cases installed with
   | closed selected state =>
     exact ⟨_, selected, .closed _ state, fun stay => conn.State.noConfusion (state.symm.trans stay)⟩

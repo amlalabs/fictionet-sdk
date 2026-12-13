@@ -65,6 +65,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoReact
 
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceCut ece_bit)
@@ -99,12 +101,12 @@ by SendMSS and the opening MMS_S less the options in use; the peer's SYN is
 in the log (`phase` is SYN-RECEIVED). -/
 theorem synRecv_smss_le_cap {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : TcpLayerTopRowPath.RowPathCong row inc)
+    (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : TcpLayerTopRowPath.RowPathCong deviceMtu row inc)
     (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (hst : row.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (fresh : TcpLayerTopRowReads.SynRecvCong row)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
-    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
   have four : HasFourTuple row.state := by rw [hst]; trivial
   have hss : row.state ≠ .SynSent := by rw [hst]; intro h; cases h
   have live : row.state ≠ .TimeWait := by rw [hst]; intro h; cases h
@@ -131,13 +133,13 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {cv : CongestionVars}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed cookie)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hsynx : x.seg.header.flags.syn = false) (hroute : x.arrival.returnRoute = none)
-    (hcap : cv.smss ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log))
+    (hcap : cv.smss ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log))
     (hiw : cv.cwnd ≤ initialWindow cv.smss)
     (hlost : synLost inc.proto = true → cv.cwnd ≤ cv.smss)
     (rttWitness : ∀ r, optRtt = some r → TcpLayerTopDataProcBurst.ReceiveRttWitness inc.agreed (entries inc.log) x r)
@@ -151,7 +153,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
       RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
-    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
       (entries inc.log) x m optRtt optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
   have records := htr.congestion_records
   have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment records hnest
@@ -176,12 +178,12 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
   have hcong3 : congestionNow (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg) =
       none := by
     rw [TcpLayerTopDataGeneralGoAdvCong.congestionNow_head, hnoCong]
-  have hcap3 : smssCap (tcpLocalConfigOf rb key) net inc.agreed
+  have hcap3 : smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
       (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg) =
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
     rw [hsplit, TcpLayerTopDataGeneralGoReactInputs.smssCap_append_headEs,
       TcpLayerTopDataGeneralGoReactInputs.smssCap_snoc_received _ _ _ _ _ _ hsynx hroute]
-  refine TcpLayerTopDataGeneralGoReactInputs.adv_reaction_ok_initial (tcpLocalConfigOf rb key) net
+  refine TcpLayerTopDataGeneralGoReactInputs.adv_reaction_ok_initial (tcpLocalConfigOf rb deviceMtu key) net
     records hnest ?_ ?_ rttWitness rttObligation
   · refine ⟨?_, by rw [hcap3]; exact hcap, fun pc h => by rw [hcong3] at h; cases h⟩
     rw [hcong3]
@@ -200,7 +202,7 @@ and the old row's window is within the initial window
 (`RowReads.syn_recv_fresh`, `SynRecvCong.iw_cap`) and at one SMSS after a lost
 SYN or SYN,ACK (`RowReads.syn_recv_lost`). -/
 theorem synRecv_first_window {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu c inc) (hst : c.state = .SynReceived)
     (nat : TcpLayerTopHandshakeSynRecvGoCong.SynRecvGoCongNative c c') :
     c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val ∧
       (synLost inc.proto = true → c'.congestion.cwnd.val ≤ c'.congestion.mss.val) := by
@@ -227,15 +229,15 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed cookie)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
     (hseg : SegRel sg seg) (hxseg : x.seg = seg)
     (hsynx : x.seg.header.flags.syn = false) (hact : x.d.action = .process)
     (hroute : x.arrival.returnRoute = none)
-    (hcap : c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log))
+    (hcap : c'.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log))
     (hiw : c'.congestion.cwnd.val ≤ initialWindow c'.congestion.mss.val)
     (hlost : synLost inc.proto = true → c'.congestion.cwnd.val ≤ c'.congestion.mss.val)
     (hla : lastAck inc.agreed (inc.proto ++ [Event.received x]) = false)
@@ -252,7 +254,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r)
     (hcut : eceCut c sg → reducedThisWindow inc.agreed (entries inc.log) = false) :
-    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
@@ -293,10 +295,10 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened offer handed cookie)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (reads : TcpLayerTopRowReads.RowReads c inc) (hp : TcpLayerTopRowPath.RowPathCong c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu c inc) (hp : TcpLayerTopRowPath.RowPathCong deviceMtu c inc)
     (hroutes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (hst : c.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -320,7 +322,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r)
     (hcut : eceCut c sg → reducedThisWindow inc.agreed (entries inc.log) = false) :
-    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
+    TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by

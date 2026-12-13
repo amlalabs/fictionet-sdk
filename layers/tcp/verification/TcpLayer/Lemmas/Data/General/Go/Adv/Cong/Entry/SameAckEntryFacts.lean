@@ -52,6 +52,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvCongCc
@@ -430,8 +432,8 @@ theorem lossEpisode_none_after_ack_cover
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {ack : Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (establishedRow : established inc.agreed inc.proto = true)
     (newAck : acksNew inc.agreed inc.proto x = true)
     (una : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
@@ -458,8 +460,8 @@ theorem rtoRecoveryPoint_none_after_ack_cover
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {ack : Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (establishedRow : established inc.agreed inc.proto = true)
     (newAck : acksNew inc.agreed inc.proto x = true)
     (una : (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack)
@@ -506,7 +508,7 @@ theorem entry_cong_sync_step
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {x c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {reduced : Bool}
-    (hpre : Fld.cong_sync.holds lwB lwE l nm x inc)
+    (hpre : Fld.cong_sync.holds deviceMtu lwB lwE l nm x inc)
     (hft : HasFourTuple x.state) (hest : established inc.agreed inc.proto = true)
     (hrecX : x.congestion.recovery = .None) (hdupX : x.congestion.duplicate_acks = 0#u64)
     (hrto : rtoRecoveryPoint inc.agreed (entries inc.log) = none)
@@ -529,7 +531,7 @@ theorem entry_cong_sync_step
     (hlast : c'.last_rx_ack_window = x.last_rx_ack_window)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed (entries inc.log) / 2) 1) :
-    Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (entryReaction c' t reduced)) := by
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (entryReaction c' t reduced)) := by
   have hp := hpre
   dsimp only [Fld.holds] at hp ⊢
   intro _ _

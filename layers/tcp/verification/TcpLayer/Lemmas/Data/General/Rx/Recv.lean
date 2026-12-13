@@ -34,6 +34,8 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 open TcpLayerTopDataGeneralRx
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralRxRecv
@@ -139,13 +141,13 @@ theorem recvOk_open_with_throttle (net : Network) (rb : Usize) (key : Std.Array 
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRxWithThrottle c t bts arv act ceHon q samp throttled) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hrq : ReceiveQueueOk a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
-    (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
+    (hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled))
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon q samp throttled) := by
   set x := openRxWithThrottle c t bts arv act ceHon q samp throttled with hx
   have hsy : synced a p = true := by unfold synced; rw [hph]
   have hseg : x.seg = arv.segment := rfl
@@ -187,13 +189,13 @@ theorem recvOk_open (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     (hwnd : rxRcvWnd c < 65536 * 2 ^ rcvShiftNow a p)
     (hhs : isHandshakeSyn p (openRx c t bts arv act ceHon q samp) = false)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
+    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act ceHon q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv act ceHon q samp))
-    (hrttm : RttmOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp))
+    (hrttm : RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act ceHon q samp))
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hce2 : arv.ce = true → rxVerd c arv.segment = .accept → act = .process →
       arv.segment.data ≠ [] → ecnRequired p = true → ceHon = true) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv act ceHon q samp) :=
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act ceHon q samp) :=
   recvOk_open_with_throttle net rb key a p c t bts arv act ceHon q samp false rs
     hrecv hph hps hpaws hts_now hts_some hts_sync hlr_le ht hrs hnext hinw hwnd hhs
     hdisc hact hrq hrttm hce1 hce2

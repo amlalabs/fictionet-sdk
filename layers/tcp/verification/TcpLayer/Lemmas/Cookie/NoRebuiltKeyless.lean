@@ -12,10 +12,12 @@ open TcpProtoSpec TcpProtoSpec.HostForm
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookie
 
 /-- `own_rebuilt_false` at a relation's key, with no key installed. -/
-theorem own_rebuilt_false_keyless {cookieKey : Option TcpCookieKey} [noCookie : NoCookieKey cookieKey]
+theorem own_rebuilt_false_keyless {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} [noCookie : NoCookieKey cookieKey]
     {Message : Type}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}

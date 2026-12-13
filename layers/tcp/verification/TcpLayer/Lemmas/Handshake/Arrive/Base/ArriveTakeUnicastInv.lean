@@ -28,12 +28,14 @@ open TcpLayerTopHandshakeRowSpecs (TcpRowsEquiv tcpRowsEquiv_refl)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeArriveBase
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem rowsEquiv_symm' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a := by
@@ -73,7 +75,7 @@ theorem arrive_take_unicast_inv
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (hRel : TcpTopRel mem laws config key cookieKey after l' h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu after l' h)
     (hclk : after.clock = eff)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))

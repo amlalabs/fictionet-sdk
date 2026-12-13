@@ -39,6 +39,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDropRow
@@ -99,7 +101,7 @@ theorem peerSyn_none_of_synSent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hss : row.state = .SynSent) (hm : RowMatchesInc lwB lwE l nm row inc) :
+    (hss : row.state = .SynSent) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     peerSyn inc.proto = none := by
   apply peerSyn_none_of_phase (a := inc.agreed)
   rw [hm.phase_eq]
@@ -117,7 +119,7 @@ theorem fin_unsent_of_synSent {Bf Rn Secret : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tolerance : Nat}
-    (state : row.state = .SynSent) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (state : row.state = .SynSent) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (valid : ValidTraceUntimed cfgOf secret net tolerance inc.agreed inc.proto) :
     ∀ at' : U64, row.send.fin ≠ conn.Fin.Sent at' := by
   have peer := peerSyn_none_of_synSent state matched
@@ -138,7 +140,7 @@ theorem fin_none_of_synSent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (state : row.state = .SynSent) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (state : row.state = .SynSent) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (calls : UserCallsStateOk inc.agreed (entries inc.log) inc.start.isReopened)
     (closes : CloseCallOk inc.agreed (entries inc.log) inc.start.isReopened) :
     row.send.fin = .None := by

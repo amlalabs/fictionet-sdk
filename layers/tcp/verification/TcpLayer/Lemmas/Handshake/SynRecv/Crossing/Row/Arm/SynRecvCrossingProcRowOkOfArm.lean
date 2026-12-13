@@ -52,9 +52,11 @@ open TcpLayerTopHandshakeSynRecvFront (SynRecvFront arrOf)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvCrossingRowArm
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` from the arm's facts
 
@@ -139,7 +141,7 @@ theorem awaitedQuiet_of_crossing {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {log : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx}
-    (matched : RowMatchesInc lwB lwE log nm row inc) (state : row.state = .SynSent)
+    (matched : RowMatchesInc deviceMtu lwB lwE log nm row inc) (state : row.state = .SynSent)
     (fresh : TcpLayerTopRowReads.SynSentFresh row inc)
     (hproto : inc'.proto = inc.proto ++ [.received x])
     (ece : after.ecn.ece_owed = row.ecn.ece_owed) :
@@ -179,18 +181,18 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     {a' : Agreed}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hnoCong : ∀ j, congestionNow ((entries inc.log).take j) = none)
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) { row with now := eff } inc.agreed inc.proto rs)
     (hseg : SegRel sg seg)
     (hgen : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -210,7 +212,7 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
         rs.queued) = true)
     (hpass : passiveOpen inc.proto = false)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
-    ProcRowOk mem laws config key cookieKey
+    ProcRowOk mem laws config key cookieKey deviceMtu
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair

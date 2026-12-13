@@ -95,17 +95,19 @@ open TcpLayerTopRecoverable (extendLast)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 open TcpLayerTopCloseArriveDuePlus
 
 namespace TcpLayerTopRowsInvPlusArriveClosing
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section ClosingDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -118,14 +120,14 @@ theorem closing_due_unicast_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
+      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -135,14 +137,14 @@ theorem closing_due_unicast_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (unicast : DestinationUnicast b) :
-    ArriveObl mem laws config key cookieKey s l h now b ∧
-      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
-        ArriveOblPlus mem laws config key cookieKey s l h now b) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b ∧
+      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey deviceMtu) →
+        ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b) := by
   have rel := relPlus.toRel
-  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
@@ -170,7 +172,7 @@ theorem closing_due_unicast_plus
       have closes : ClosingTickCloses row (effNow start now) :=
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
       have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-      have plus : ArriveOblPlus mem laws config key cookieKey s l h now b := by
+      have plus : ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
         refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
@@ -204,7 +206,7 @@ theorem closing_due_unicast_plus
       TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
         startNb startDue
     rw [← clockTime] at atClock onTimeClock
-    have steppedRec : RecordsInv laws (stepped start now) cs :=
+    have steppedRec : RecordsInv deviceMtu laws (stepped start now) cs :=
       recordsInv_of_rows_eq startRowsPlus.2 sameRows
     have steppedSlot : SlotSome mem (stepped start now) i row := by
       unfold SlotSome
@@ -262,7 +264,7 @@ theorem closing_due_unicast_plus
         (fun hold => TcpLayerTopTimersTickFrame.slotInv_host
           (TcpLayerTopTimersTickNow.slotInv_now_bump hold hle hclk) hup.clock
           TcpLayerTopTimersTickHost.raiseFlags_ro TcpLayerTopTimersTickHost.raiseFlags_ao)
-    have rec1 : RecordsInv laws after1 cs :=
+    have rec1 : RecordsInv deviceMtu laws after1 cs :=
       TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
         hup.count hup.other hup.at_row
     exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
@@ -279,14 +281,14 @@ theorem closing_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
+      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -296,9 +298,9 @@ theorem closing_due_arrive_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
       (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
@@ -312,13 +314,13 @@ theorem lastAck_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey deviceMtu))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .LastAck) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs

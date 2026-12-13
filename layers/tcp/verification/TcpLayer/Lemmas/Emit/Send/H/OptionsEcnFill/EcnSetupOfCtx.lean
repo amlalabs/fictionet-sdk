@@ -45,9 +45,11 @@ open TcpLayerTopTimersRowEmit (rowNet)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHOptionsEcnFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Row emit: the option and ECN clauses of `SendOk` for the emitted segment
 
@@ -67,9 +69,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## Facts about the emitted segment -/
@@ -172,9 +174,9 @@ end Ctx
 
 section Clauses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## The clauses -/
@@ -183,7 +185,7 @@ include C
 theorem mss_of_ctx :
     ∀ v ∈ (emitTx s' row inc hd out' seg).seg.mssValues,
       (emitTx s' row inc hd out' seg).seg.header.flags.syn = true ∧
-        v + 20 ≤ (tcpLocalConfigOf config.receive_bytes key).mmsR := by
+        v + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
   dsimp only [emitTx]
   intro v hv
   obtain ⟨hmss, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'

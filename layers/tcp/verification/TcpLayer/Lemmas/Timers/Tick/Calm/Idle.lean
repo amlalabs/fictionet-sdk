@@ -48,9 +48,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickCalmIdle
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem ne_closed_of_ft {s : conn.State} (h : HasFourTuple s) : s ≠ .Closed := by
   intro hc; subst hc; exact h
@@ -236,13 +238,13 @@ theorem rmi_idle_kept {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hnow_eq : row.now.val = now.val)
     (hka_le : HasFourTuple row.state → row.keep_alive_from.val ≤ row.now.val)
     (hoff_far : row.idle = conn.Idle.Off → row.keep_alive_at = seq.FAR)
     (hka_exact : row.idle = conn.Idle.On → row.keep_alive_at.val = keepAliveDeadline row)
     (h : IdleKept row row' now) :
-    RowMatchesInc lwB lwE l nm row' inc := by
+    RowMatchesInc deviceMtu lwB lwE l nm row' inc := by
   refine TcpLayerTopTimersTickRfc.rmi_idle_false hrm hnow_eq hka_le hoff_far hka_exact ?_
   rcases h with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact Or.inl rfl
@@ -252,7 +254,7 @@ theorem rmi_idle_kept {Bf Rn : Type}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -260,18 +262,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `activeAt_back` with the activity premise first, so the updated row is read off it. -/
 theorem activeAt_back' {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (ha : ActiveAt laws cs l i row' inc)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (ha : ActiveAt deviceMtu laws cs l i row' inc)
     (hst : row'.state = row.state) (hgen : row'.generation = row.generation) :
-    ActiveAt laws cs l i row inc :=
+    ActiveAt deviceMtu laws cs l i row inc :=
   activeAt_back h hst hgen ha
 
 /-- The slot facts hold after `owes := true` on a row with a four-tuple. -/
 theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state) :
-    SlotInv laws config key cookieKey cs l clk ro ao i { row with owes := true } := by
-  have hback : ∀ inc, ActiveAt laws cs l i { row with owes := true } inc →
-      ActiveAt laws cs l i row inc := fun inc ha =>
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hft : HasFourTuple row.state) :
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with owes := true } := by
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with owes := true } inc →
+      ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     activeAt_back (row' := { row with owes := true }) h rfl rfl ha
   have hrd : RowReadyOrDeferred ({ row with owes := true } : conn.Conn Bf Rn) := Or.inl rfl
   refine
@@ -337,9 +339,9 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 clock `now = row.now`. -/
 theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hnow : row.now = now) (howes : row.owes = true) (hk : IdleKept row row' now) :
-    SlotInv laws config key cookieKey cs l clk ro ao i row' := by
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row' := by
   rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact h
   rcases deadlines with ⟨ka, ut, it, wt⟩
@@ -384,8 +386,8 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         have hms' : row.keep_alive_ms = seq.FAR := hms
         simp [hms'] at hkr2
       | restart => exact h.idle_deadlines_exact.2.1 hms
-  have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
+  have hrmi : ∀ inc, RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row)
         { r1 with
           incarnation.timers := { r1.timers with idle := it, wake := wt },
           incarnation.keep_alive_at := ka,
@@ -441,7 +443,7 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
         simp [ho'] at hlt
   have hnb := arm_idle_notBefore r1 _ ka ut it wt rfl hon1 hka hut hit hms1 hut1 hft_bounds
   have hack_armed : ∀ inc idx rx,
-      ActiveAt laws cs l i
+      ActiveAt deviceMtu laws cs l i
         { r1 with
           incarnation.timers := { r1.timers with idle := it, wake := wt },
           incarnation.keep_alive_at := ka,
@@ -541,7 +543,7 @@ end TcpLayerTopTimersTickCalmIdle
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept

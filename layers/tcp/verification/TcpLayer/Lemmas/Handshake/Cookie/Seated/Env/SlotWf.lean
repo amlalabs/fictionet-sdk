@@ -20,11 +20,13 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {host : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -33,7 +35,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The seated row's slot well-formedness with any `matched` that holds, its
 generation (the listener's) positive. -/
 theorem seated_slotWfWith
-    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     {matched : Prop}
     (hm : (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0 → matched) :
@@ -68,12 +70,12 @@ theorem seated_slotWfWith
 /-- The seated row's slot well-formedness, for a record whose last log `inc'`
 it matches against the call log `l'`. -/
 theorem seated_slotWf
-    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm
       (TcpEffect.cookieSynAckSent seatedRow sent) inc') :
-    RowSlotWf laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent) :=
+    RowSlotWf deviceMtu laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent) :=
   (seated_slotWfWith run fun gen => ⟨inc', rfl, hm, gen⟩).1
 
 #print axioms seated_slotWfWith

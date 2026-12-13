@@ -47,18 +47,20 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val)
-open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
+open TcpLayerTopTimersTickSlot (SlotInv ActiveAt deviceMtu slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersOfferRowInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Bridges
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -73,10 +75,10 @@ private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
 theorem offerRow_rto_of_not_owes
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l)
-    (due : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (due : DueInv deviceMtu mem laws s cs l)
     (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
     (notOwes : row.owes = false) :
@@ -90,7 +92,7 @@ theorem offerRow_rto_of_not_owes
   obtain ⟨_, hIssUna, _, _, _, hDiff, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
     _, _, _, inc, latest, matched, _⟩ := bounds four
   have notClosed : row.state ≠ .Closed := TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four
-  have active : ActiveRowInc mem laws s cs l i row inc := ⟨slot, notClosed, latest, matched⟩
+  have active : ActiveRowInc deviceMtu mem laws s cs l i row inc := ⟨slot, notClosed, latest, matched⟩
   have heo : earliestOutstanding inc.agreed inc.proto = some (UInt32.ofNat row.send.una.val) := by
     rw [TcpLayerTopTimersTickRow.earliestOutstanding_of_row matched four hIssUna
       (Nat.le_of_lt unaLtMax) (span_of_room hDiff), ite_eq_left unaLtMax]
@@ -157,7 +159,7 @@ theorem ackedStreamOffset_eq_zero_of_ourSyns_nil (a : Agreed) (p : List Event)
 the acknowledged stream offset is unconditionally `0`. -/
 theorem offerRow_seatClean_acked_zero {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {l : List (CallsEv Msg)}
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (four : HasFourTuple row.state)
     (hMaxIss : row.send.max = row.send.iss) :
     ackedStreamOffset inc.agreed inc.proto = 0 :=

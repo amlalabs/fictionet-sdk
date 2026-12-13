@@ -22,6 +22,8 @@ open TcpLayerCookieTag (tcpCookieTag)
 open TcpEffect.Cookie (cookieOwed synAckOf advertisedOf peerMssOf)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerStepCookieQueued
@@ -46,11 +48,11 @@ private theorem mod_add_ne {cap st k len : Nat} (hst : st < cap) (hk : k < len) 
 table of `s` and the witness (`RowsSameAt`). -/
 theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s after s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (arr : Arriving)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq : TcpRowsEquiv mem after { s with clock := eff })
     (hover : cookie.Tcp.cookie_overflow mem after net decoded sg eff 0#u32 = ok (some .Cookie, s2))
@@ -75,9 +77,9 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     -- No TCB and no record in LISTEN takes the pair: what the lookup finding
     -- nothing reads as.
     (hno : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
         ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
     -- The layer calls of the arrival.
@@ -89,13 +91,13 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hdown : ∀ t r bs,
       List.Forall₂ tcpReading.down (downs xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ (r : Segment) (bs : Bytes),
-      TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs s2
+      TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu s cs s2
         (l ++ [.cookieOwe (form.clock l now) arr r bs]) (h ++ xs) ∧
       form.At (form.clock l now) [.cookieOwe (form.clock l now) arr r bs] ∧
       OnTime form l [.cookieOwe (form.clock l now) arr r bs] (form.clock l now) (form.clock l now) := by
@@ -158,7 +160,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
     cases net <;> cases Library.ok_inj hends <;> exact ⟨rfl, rfl⟩
   obtain ⟨hadv_le, -⟩ := advertised_default net hdev
   have hok : Cookie.SynAckOk (tcpCookieTag k) (TcpSegmentRfc.netOf ends.network)
-      (tcpLocalConfigOf config.receive_bytes key).mmsR (form.clock l now) arr.seg r := by
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR (form.clock l now) arr.seg r := by
     rw [hclock_eq]
     exact cookie_synAckOk { key := k } ends sg (peerMssOf net decoded) adv eff sequence arr.seg _
       hsyn hfl hseq (by rw [hsrc, hremp]) (by rw [hdst, hlocp]) hpeer hissue hadv
@@ -220,11 +222,11 @@ first lookup found and the relation holds at the host `s` the tick left
 `cookie_overflow` queued a cookie there. -/
 theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (net : fictionet_proto_tcp.segment.Network)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (arr : Arriving)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hclk : s.clock = eff) (hnow : callTime now ≤ eff.val)
     (hover : cookie.Tcp.cookie_overflow mem s net decoded sg eff 0#u32 = ok (some .Cookie, s2))
     -- The arrival read as the spec's `Arriving`.
@@ -248,9 +250,9 @@ theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
     -- No TCB and no record in LISTEN takes the pair: what the lookup finding
     -- nothing reads as.
     (hno : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
         (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
       arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
         ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
     -- The layer calls of the arrival.
@@ -262,13 +264,13 @@ theorem cookie_queued_step_at_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hdown : ∀ t r bs,
       List.Forall₂ tcpReading.down (downs xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).down)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l) :
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ (r : Segment) (bs : Bytes),
-      TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs s2
+      TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey deviceMtu s cs s2
         (l ++ [.cookieOwe (form.clock l now) arr r bs]) (h ++ xs) ∧
       form.At (form.clock l now) [.cookieOwe (form.clock l now) arr r bs] ∧
       OnTime form l [.cookieOwe (form.clock l now) arr r bs] (form.clock l now) (form.clock l now) := by

@@ -184,9 +184,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -204,7 +206,7 @@ theorem openData_due_arrive_plus
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (at_ : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -221,7 +223,7 @@ theorem openData_due_arrive_plus
     (hdue : TcpEffect.tickWakeDue row (effNow s now) = true)
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
+      TickDeferredPlusReceipt laws config key cookieKey deviceMtu)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -231,14 +233,14 @@ theorem openData_due_arrive_plus
         fictionet_proto_tcp.segment.decode_received net' bytes' = ok (.Ok decoded') →
         arrive.seg_of decoded' (Slice.len bytes') = ok seg' →
         ((seg'.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+        (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto' dg')))))
-    (quietGo : (DataQuietGoPlusStep cookieKey))
-    (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey)) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    (quietGo : (DataQuietGoPlusStep cookieKey deviceMtu))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey deviceMtu))
+    (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   let b : Bl := .Upward (.Transport proto dg)
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ce : Bool := dgCeBit dg
   have hce : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit haddr hnet
@@ -248,7 +250,7 @@ theorem openData_due_arrive_plus
     rw [haddr] at ha'; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj ha')
     rw [hnet] at hn'; obtain rfl := Option.some.inj (ok_inj hn')
     exact hunicast
-  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+  have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   obtain ⟨cs0, reads0, rowsPlus0, nb0, due0⟩ := H.witness
   have hrel0 := H.toRel
@@ -259,12 +261,12 @@ theorem openData_due_arrive_plus
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
       startFind, startSlot, sameOwedStart, effEq, startAt, startOnTime, publicRun⟩ :
       ∃ (start : Tcp M Bf Rn Rw Ow) (startNow : U64),
-        TcpTopRel mem laws config key cookieKey start (l ++ prelude) h ∧
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        TcpTopRel mem laws config key cookieKey deviceMtu start (l ++ prelude) h ∧
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ prelude)) cs0 (tcpCookieTags cookieKey) ∧
-        RowsInvPlus mem laws config key cookieKey start cs0 (l ++ prelude) ∧
-        NotBeforeInv mem laws start cs0 (l ++ prelude) ∧
-        DueInv mem laws start cs0 (l ++ prelude) ∧
+        RowsInvPlus mem laws config key cookieKey deviceMtu start cs0 (l ++ prelude) ∧
+        NotBeforeInv deviceMtu mem laws start cs0 (l ++ prelude) ∧
+        DueInv deviceMtu mem laws start cs0 (l ++ prelude) ∧
         Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
           ok (some at_) ∧
         SlotSome mem start at_ row ∧
@@ -347,16 +349,16 @@ theorem openData_due_arrive_plus
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
   have hnow1_t : (effNow start startNow).val = t := by
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now hrel0.clock_inv
-  have keptPlus' : TcpTopInvPlus mem laws config key cookieKey after1 (l ++ fullEvents) h := by
+  have keptPlus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after1 (l ++ fullEvents) h := by
     simpa only [fullEvents, List.append_assoc] using keptPlus
-  have keptReads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have keptReads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ fullEvents)) cs1 (tcpCookieTags cookieKey) := by
     simpa only [fullEvents, List.append_assoc] using keptReads
-  have keptRowsPlus' : RowsInvPlus mem laws config key cookieKey after1 cs1 (l ++ fullEvents) := by
+  have keptRowsPlus' : RowsInvPlus mem laws config key cookieKey deviceMtu after1 cs1 (l ++ fullEvents) := by
     simpa only [fullEvents, List.append_assoc] using keptRowsPlus
-  have keptNb' : NotBeforeInv mem laws after1 cs1 (l ++ fullEvents) := by
+  have keptNb' : NotBeforeInv deviceMtu mem laws after1 cs1 (l ++ fullEvents) := by
     simpa only [fullEvents, List.append_assoc] using keptNb
-  have keptDue' : DueInv mem laws after1 cs1 (l ++ fullEvents) := by
+  have keptDue' : DueInv deviceMtu mem laws after1 cs1 (l ++ fullEvents) := by
     simpa only [fullEvents, List.append_assoc] using keptDue
   have fullAt : r.At (effNow start startNow).val fullEvents := by
     intro ev0 hev0 at0 t0
@@ -571,7 +573,7 @@ theorem openData_due_arrive_plus
     obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htake
     have obsTotal :=
       tcpObsEq_trans obsSf hobs'
-    have hplusS' : TcpTopInvPlus mem laws config key cookieKey s' ((l ++ fullEvents) ++ es)
+    have hplusS' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' ((l ++ fullEvents) ++ es)
         (h ++ .below b :: answer .Done) :=
       TcpTopInvPlus.of_step hRel' hStep' keptRowsPlus'.2
     exact compose_arriveOblPlus_after_events now now1 b hnow1_t fullAt fullOnTime

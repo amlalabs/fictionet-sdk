@@ -79,12 +79,14 @@ open TcpLayerTopRowsInvPlusArriveSynRecvGoRows
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoReads
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **The row reads of the processed SYN-RECEIVED row.** -/
-theorem goRowReads : (GoRowReads cookieKey) := by
+theorem goRowReads : (GoRowReads cookieKey deviceMtu) := by
   unfold GoRowReads
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'

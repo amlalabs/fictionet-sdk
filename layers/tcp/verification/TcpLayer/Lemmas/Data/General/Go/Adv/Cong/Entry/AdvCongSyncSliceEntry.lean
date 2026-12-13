@@ -69,6 +69,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvCongCc
@@ -367,8 +369,8 @@ theorem adv_cong_sync_entry
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat}
     {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hestL : established inc.agreed inc.proto = true) (hiu : c.send.iss.val < c.send.una.val)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hnew : acksNew inc.agreed inc.proto x = true)
@@ -392,7 +394,7 @@ theorem adv_cong_sync_entry
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
         (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
   dsimp only [Fld.holds]
@@ -642,8 +644,8 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ack : U64}
     {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hseg : SegRel sg x.seg) (hack : x.seg.header.flags.ack = true)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hft : HasFourTuple c.state)
@@ -661,7 +663,7 @@ theorem adv_cong_sync_of_ack_view_entry (lwB : PoolProofs.Lawful iR iM)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
         (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -780,8 +782,8 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {ack : U64} {t : Nat} {optRtt optUrg : Option Nat} {reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val
@@ -808,7 +810,7 @@ theorem adv_cong_sync_slice_entry (lwB : PoolProofs.Lawful iR iM)
     (hbudget : c'.send_cold.ep_seg_budget.val ≤
       max (outstandingSegments inc.agreed
         (entries inc.log ++ Entry.received x m :: headEs t optRtt optUrg) / 2) 1) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         entryReaction c' t reduced))) := by
   obtain ⟨view, -, -, -, -, -, -⟩ :=

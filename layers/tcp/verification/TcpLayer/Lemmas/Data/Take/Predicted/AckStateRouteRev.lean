@@ -22,6 +22,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopDataGeneralDefs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
@@ -33,7 +35,7 @@ open TcpLayerTopDataTakePredictedHostAckState
 open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 
 variable {M Bf Rn Rw Ow : Type}
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The end of `ack_state_route_rev`'s taken branch, in a declaration of its
 own: `arrive_open_general` answered `X'`, so `take_general` from `s1` answers
@@ -107,7 +109,7 @@ theorem ack_state_rev_finish (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStor
 theorem ack_state_route_rev {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hq : HostQueueInv mem laws s l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)
     (hs1rows : s1.rows = s.rows) (hs1clk : s1.clock = now1)
     (hs1rep : s1.reports_owed = s.reports_owed) (hs1adv : s1.advice_owed = s.advice_owed)

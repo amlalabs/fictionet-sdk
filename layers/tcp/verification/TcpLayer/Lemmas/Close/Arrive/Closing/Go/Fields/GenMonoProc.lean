@@ -58,6 +58,8 @@ open TcpLayerAcceptable (lifted)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoFields
 
 section Snd
@@ -105,8 +107,8 @@ theorem go_snd_sync_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawfu
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (htw : c.state ≠ .TimeWait)
     (hsa : c.send.iss.val < c.send.una.val ∨
       (c'.send.una = c.send.una ∧ c'.recv.irs = c.recv.irs))
@@ -269,7 +271,7 @@ allowance, with or without a FIN): `c'`'s send fields are `c2`'s, and SND.UNA
 is `c2`'s SND.UNA, at most SND.MAX, with ISS and SND.MAX kept. -/
 theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -329,7 +331,7 @@ theorem close_go_send_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
 for an acceptable segment). -/
 theorem close_go_send (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
@@ -358,8 +360,8 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hsa : c.send.iss.val < c.send.una.val ∨ c'.send.una = c.send.una)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -376,7 +378,7 @@ theorem close_go_snd_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have htw : c.state ≠ .TimeWait := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'
   obtain ⟨hsend, -⟩ := close_go_send_any lwB lwE env hst hrfin hseg hrst hsyn hack hverd hgo hrun
@@ -412,7 +414,7 @@ outstanding octet: `earliestOutstanding` is SND.UNA exactly when SND.UNA and
 SND.NXT differ as 32-bit numbers. -/
 theorem una_lt_max_of_earliest {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hsnd : Fld.snd_sync.holds lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val < row.send.max.val) (hle : row.send.una.val ≤ row.send.max.val)
     {t0 : UInt32} (ht0 : earliestOutstanding inc.agreed inc.proto = some t0) :
     row.send.una.val < row.send.max.val := by

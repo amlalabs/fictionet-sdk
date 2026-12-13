@@ -36,11 +36,13 @@ open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {at_ : Usize} {seatedRow : conn.Conn Bf Rn}
   {l : List (CallsEv Msg)} {nm : Nat} {row accepted : conn.Conn Bf Rn}
   {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
@@ -50,7 +52,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The shared facts of the seated row's match, from the run, the record's
 side, the seat's numbers and the listener's port. -/
 theorem Run.seat
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296)
@@ -164,13 +166,13 @@ theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
 /-- **The seated row does not match the seated log** (`karn_sync` fails), so
 the SYN-RECEIVED go lemmas' `hm` premise is false for it. -/
 theorem seat_not_rowMatchesInc (h : SEAT) :
-    ¬ RowMatchesInc (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+    ¬ RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
       (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) :=
   fun hm => seat_not_karn_sync h (rowMatchesInc_field hm .karn_sync)
 
 /-- The match holds exactly when `karn_sync` does. -/
 theorem seat_rowMatchesInc_iff (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
         (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) ↔
       SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
   refine ⟨fun hm => rowMatchesInc_field hm .karn_sync, fun hk => rowMatchesInc_ofFields fun f => ?_⟩

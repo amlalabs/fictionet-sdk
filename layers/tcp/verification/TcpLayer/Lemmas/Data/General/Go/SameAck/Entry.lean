@@ -68,6 +68,10 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataGeneralGoLog (procInc)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckEntry
@@ -88,8 +92,8 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {t : Nat} {reduced : Bool} {ur : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
     (hiu : c.send.iss.val < c.send.una.val)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, c2))
@@ -111,7 +115,7 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (hwin : c'.has_rx_ack_window = true)
     (hlast : c'.last_rx_ack_window.val = x.seg.header.window.toNat)
     (hur : ur = [] ∨ ∃ tu n, ur = [Entry.report tu (.urgent n)]) :
-    Fld.cong_sync.holds lwB lwE l' nm' c'
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m ::
         (ur ++ TcpLayerTopDataGeneralGoReact.lossSuffix c c' t reduced))) := by
   have hft : HasFourTuple c.state := by
@@ -180,7 +184,7 @@ theorem same_ack_entry_cong_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     (TcpLayerTopDataGeneralGo.not_lt32_of_eq hack_una)
   have hnew : acksNew inc.agreed inc.proto x = false := by
     unfold acksNew; rw [hun, TcpProtoSpec.SendStream.lt32_self]
-  have hold : Fld.cong_sync.holds lwB lwE l nm c inc := hm.cong_sync
+  have hold : Fld.cong_sync.holds deviceMtu lwB lwE l nm c inc := hm.cong_sync
   dsimp only [Fld.holds] at hold
   obtain ⟨-, -, -, o4, o5, -⟩ := hold hft hestL
   -- the duplicate count: one more on both sides for a duplicate-shaped arrival, else kept

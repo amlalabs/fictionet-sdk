@@ -54,6 +54,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGo
 
 /-! ## The burst of the slice with SEG.ACK = SND.UNA: the endpoint log and the host's reading -/
@@ -107,8 +109,8 @@ theorem third_duplicate_ack_history (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
     (hflight : c.send.una.val < c.send.max.val)
     (hcount : c.congestion.duplicate_acks.val = 2)
@@ -191,7 +193,7 @@ theorem third_duplicate_ack_recovery_history (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
     (hfast : c.congestion.recovery ≠ .Fast)
     (hcovered : c.congestion.recover.val < c.send.una.val - 1)
@@ -279,8 +281,8 @@ theorem third_duplicate_ack_loss_trigger (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
     (hflight : c.send.una.val < c.send.max.val)
     (hcount : c.congestion.duplicate_acks.val = 2)
@@ -326,8 +328,8 @@ theorem third_duplicate_enters_fast (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
     (hflight : c.send.una.val < c.send.max.val)
     (hcount : c.congestion.duplicate_acks.val = 2)
@@ -391,7 +393,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     {c after : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {seg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs) (established : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c seg)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (established : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) (hkf1 : TcpLayerTopDataGeneralGoTakesText.TextAckKept c seg)
     (run : arrive.Conn.arrive_ack_with iR iM eR eM c seg sack sack_len = ok (.Go, after))
     (lifted : seq.lift_seq c.send.una seg.ack = ok ack)
     (unadvanced : ack.val ≤ c.send.una.val) :
@@ -482,8 +484,8 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {nm : Nat} {c before after : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
     {seg : arrive.Seg} {ack : U64} {ece reduced : Bool}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hest : established inc.agreed inc.proto = true)
     (hact : x.d.action = .process) (hack : x.seg.header.flags.ack = true)
     (hsyn : x.seg.header.flags.syn = false) (hfin : x.seg.header.flags.fin = false)
@@ -507,7 +509,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     let tr := entries inc.log ++ Entry.received x m ::
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
     let cv : CongestionVars := ⟨after.congestion.cwnd.val, after.congestion.ssthresh.val,
@@ -515,7 +517,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     let rest := Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie →
+    EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie →
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) →
     (∀ y ∈ tr, y.time ≤ x.t) →
     ended (proj tr) = false →
@@ -523,7 +525,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     pendingAbort inc.agreed (proj tr) = false →
     (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) →
     timeWait inc.agreed (proj tr) = false →
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+    EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (tr ++ rest) inc.start.isReopened offer handed cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := cookie) := by
   dsimp only
@@ -631,11 +633,11 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
           after.congestion.ssthresh.val + 3 * after.congestion.mss.val := by
         rw [hmss1]; exact hpostFast0
       exact ⟨hthrLimited, hpostFast⟩
-    · have hcapEq : smssCap (tcpLocalConfigOf rb key) net inc.agreed
+    · have hcapEq : smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed
           ((entries inc.log ++ Entry.received x m ::
             TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) ++
             [Entry.lossDetected x.t (UInt32.ofNat c.send.una.val)]) =
-          smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m]) := by
+          smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log ++ [Entry.received x m]) := by
         rw [smssCap_snoc_lossDetected]
         cases optUrg with
         | none => rfl

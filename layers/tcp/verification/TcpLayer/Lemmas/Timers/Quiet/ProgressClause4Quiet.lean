@@ -57,15 +57,17 @@ open TcpLayerStepClock
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section QuietHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -289,7 +291,7 @@ waits for a free place of the owed ring behind the deferred head; its
 theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row →
@@ -574,14 +576,14 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_ne : w.val ≠ U64.max)
-    (hclk_lt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
+    (hclk_lt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row → ∃ p, planOf mem row = ok p) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by

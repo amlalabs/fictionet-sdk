@@ -29,6 +29,8 @@ open TcpLayerTopInv TcpLayerTopDataGeneralRxBridge TcpLayerTopHandshakeArriveBas
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- `accept_syn_with_mtu` sets the row's clock to `now` before reading it. -/
@@ -90,7 +92,7 @@ theorem seat_ends {srcA dstA : fictionet_core.addresses.Address}
 
 /-- The host's codec is the relation's key: the host form's tag is the
 codec's. -/
-theorem seat_tag {cookieKey : Option TcpCookieKey} {codec : cookie.CookieCodec}
+theorem seat_tag {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {codec : cookie.CookieCodec}
     (sync : some codec = tcpCodecs cookieKey) :
     tcpCookieTags cookieKey = some (TcpLayerCookieTag.tcpCookieTag codec.key) := by
   cases cookieKey with

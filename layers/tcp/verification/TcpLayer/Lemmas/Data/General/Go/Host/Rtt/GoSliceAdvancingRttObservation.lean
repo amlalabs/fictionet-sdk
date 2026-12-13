@@ -37,6 +37,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
@@ -67,7 +69,7 @@ theorem tx_tsval_config_clock {B E : Type}
     {c : conn.Conn B E} {tv : U32}
     (offset : c.send_cold.ts_offset.val = tcpTsOffset key net src dst % 4294967296)
     (read : conn.Conn.tx_tsval iR iM eR eM c = ok tv) :
-    UInt32.ofNat tv.val = (tcpLocalConfigOf rb key).tsValue net src dst c.now.val := by
+    UInt32.ofNat tv.val = (tcpLocalConfigOf rb deviceMtu key).tsValue net src dst c.now.val := by
   obtain ⟨native, nativeRun, nativeClock⟩ :=
     TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
   rw [read] at nativeRun
@@ -94,7 +96,7 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv)
     (advancing : acksNew a p (openRx c c.now.val bytes arv .process ce queued
       (some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val))) = true) :
-    RttmOk net (tcpLocalConfigOf rb key) a p
+    RttmOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRx c c.now.val bytes arv .process ce queued
         (some (UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val))) := by
   let ticks := UInt32.ofNat (core.num.U32.wrapping_sub tv echo).val
@@ -124,7 +126,7 @@ theorem rttm_ok_open_native_timestamp {B E : Type}
       UInt32.toNat_ofNat_of_lt' tvBound, UInt32.toNat_ofNat_of_lt' echoBound,
       core.num.U32.wrapping_sub_val_eq, period]
     omega
-  refine TcpLayerTopDataProcRecvOk.rttmOk_open net (tcpLocalConfigOf rb key) a p rx noSyn ?_
+  refine TcpLayerTopDataProcRecvOk.rttmOk_open net (tcpLocalConfigOf rb deviceMtu key) a p rx noSyn ?_
   intro result observed
   change some ticks = some result at observed
   obtain rfl := Option.some.inj observed
@@ -141,7 +143,7 @@ theorem go_ack_rtt_observation {B E : Type}
     {c c2 row : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {sg : arrive.Seg} {ack : U64}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
     (hest : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (lifted : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -165,8 +167,8 @@ theorem go_slice_advancing_rtt_observation {B E : Type}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hwf : RingWf lwB c.recv_buffer)
     (hruns : RunsInv lwE c.early c.recv.next.val
       (min c.recv.edge.val

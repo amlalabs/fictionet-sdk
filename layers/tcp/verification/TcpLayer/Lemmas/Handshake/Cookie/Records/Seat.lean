@@ -20,10 +20,12 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape TcpLayerCookieCompose
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieRecords
 
 theorem seatRecordsHyp : SeatRecordsHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
     free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx
     s' l' at' l2 nm2 hok named
   have clean : ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>
@@ -34,7 +36,7 @@ theorem seatRecordsHyp : SeatRecordsHyp := by
     (openInc_karnUnsampled c' clean hes ctx.op.shape) []).1
 
 theorem seatRetryHyp : SeatRetryHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
     free seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym
     init ctx _ s' l' at' l2 nm2 hok named
   have clean : ∀ e ∈ entries inc.log, TcpLayerCookieTrace.ListenEntry e := fun e he =>

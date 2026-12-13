@@ -72,6 +72,8 @@ open TcpLayerTopDataProcText (ArriveTextOpenPost)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoMatch
 
 section Keep
@@ -405,7 +407,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {l r : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {b : Bool} (k : SynRecvGoKeep c c' sg b)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hrfin : c.recv.fin = false)
@@ -415,10 +417,10 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hackx : x.seg.header.flags.ack = true)
     (hwinx : x.seg.header.window = UInt16.ofNat sg.window.val)
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd' : Fld.snd_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
-    (hrcv' : Fld.rcv_sync.holds lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
+    (hrcv' : Fld.rcv_sync.holds deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)))
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log) :
-    SynRecvGoLogFields lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
+    SynRecvGoLogFields deviceMtu lwB lwE (l ++ r) nm c' (procInc inc (Entry.received x m :: es)) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
@@ -432,13 +434,13 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     obtain ⟨at', hs⟩ := k.fw2_sent h
     rcases hfin0 with h0 | h0 <;> rw [h0] at hs <;> cases hs
   set inc' := procInc inc (Entry.received x m :: es) with hinc'
-  have hoff : ∀ f : Fld, f.offIn c'.state = true → f.holds lwB lwE (l ++ r) nm c' inc' :=
+  have hoff : ∀ f : Fld, f.offIn c'.state = true → f.holds deviceMtu lwB lwE (l ++ r) nm c' inc' :=
     fun f h => f.off_holds h
   have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
   have hacked : c'.send.iss.val < c'.send.una.val ∧ c'.send.una.val ≤ c'.send.max.val := by
     have := k.una_gt; have := congrArg UScalar.val k.iss
     exact ⟨by omega, k.una_le⟩
-  have hoffA : ∀ f : Fld, f.offAcked = true → f.holds lwB lwE (l ++ r) nm c' inc' :=
+  have hoffA : ∀ f : Fld, f.offAcked = true → f.holds deviceMtu lwB lwE (l ++ r) nm c' inc' :=
     fun f h => f.offAcked_holds h hacked
   have hws := cwndOnly_proj hes
   have hproto : inc'.proto = inc.proto ++ [.received x] ++ proj es := proto_procInc inc x m es

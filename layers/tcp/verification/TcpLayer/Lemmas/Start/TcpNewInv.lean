@@ -40,6 +40,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStart
@@ -66,8 +68,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey
+    (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu
         { s₀ with cookies := tcpCodecs cookieKey } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
       s₀.cookieSentAt = none := by

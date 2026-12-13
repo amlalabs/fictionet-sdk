@@ -42,6 +42,8 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieCompose
 
 /-- A log with no timer expiry has no RTO recovery point. -/
@@ -108,7 +110,7 @@ theorem sndState_rsy_una {r : Rx} {s : Tx} {y : Rx} (a : Agreed) (sh : TcpLayerC
 
 /-- **The final row's open fields.** -/
 theorem seatFieldsHyp : SeatFieldsHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
     seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' ym ctx htr
   obtain ⟨run, op, named, localPort, ack⟩ := ctx
   set c := TcpEffect.cookieSynAckSent seatedRow sent with hc

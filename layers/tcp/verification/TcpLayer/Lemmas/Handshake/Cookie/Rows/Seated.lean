@@ -59,11 +59,13 @@ open TcpLayerTopHandshakeHostLog (totalOwn incAt_append_left current_append_left
 open TcpLayerTopHandshakeListenSynTrace (ListenClean entry_before_last_listen)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieRows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -79,9 +81,9 @@ theorem seated_rowsInv
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
     -- The host before the take.
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     -- The row in LISTEN that takes the <ACK>, and the pair the lookup named.
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
@@ -97,12 +99,12 @@ theorem seated_rowsInv
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
     (hrest : ∀ e ∈ rest, IsInternalConnEv (slotRecordId at_ row) y.t e)
     -- The host's reading of the new log (part b2) and the clock after (part c).
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv)]))
       (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s2
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     -- The host the take leaves.
     (hs2_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
@@ -113,10 +115,10 @@ theorem seated_rowsInv
     (hs2_gen : s2.generation = s.generation)
     -- The final row.
     (hr'_gen : c'.generation = row.generation) (hest : c'.state = .Established)
-    (hok : ProcRowOk mem laws config key cookieKey s2
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv))) :
-    RowsInv mem laws config key cookieKey s2
+    RowsInv mem laws config key cookieKey deviceMtu s2
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym (TcpLayerCookieHost2.cookieEs y.t optUrg cv)]))
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) := by
@@ -126,7 +128,7 @@ theorem seated_rowsInv
   set cs' := TcpLayerCookieHost2.seatedLogs cs (toHostLog l) nm (init ++ [inc']) with hcs'def
   have sh : Shape r sx y := shape_of confirms synSeg synAckSeg synTaken ackTaken
   -- The listener's record before the take.
-  have hrm_old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+  have hrm_old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
     obtain ⟨-, inc0, hlast0, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     rw [hcs, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton,
       Option.some.injEq] at hlast0
@@ -175,17 +177,17 @@ theorem seated_rowsInv
   have hother_ne : ∀ j (rj : conn.Conn Bf Rn), j ≠ at_ → slotRecordId j rj ≠ nm :=
     fun j rj hj => TcpLayerCookieInv.other_id_ne (row := row) j rj hj
   have hft' : HasFourTuple c'.state := by rw [hest]; trivial
-  have hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm c' inc' := by
+  have hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm c' inc' := by
     rw [← hrid]; exact (hok.slot_wf.connected hft').matched.1
   have hgl' : (cs' (slotRecordId at_ c')).getLast? = some inc' := by rw [hrid, hcs'_nm]; simp
-  have hact : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ evs) j rj c0 →
-      (j = at_ ∧ rj = c' ∧ c0 = inc') ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0) :=
+  have hact : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ evs) j rj c0 →
+      (j = at_ ∧ rj = c' ∧ c0 = inc') ∨ (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0) :=
     fun j rj c0 active => TcpLayerCookieInv.active_back hrows rfl hs2_cnt hs2_ne hs2_at hr'_gen j rj c0
       (TcpLayerCookieHost2.activeRowInc_congr agree active)
   -- Another row's match against the grown log.
   have hmatch_other : ∀ i r0 inc0, i ≠ at_ →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId i r0) r0 inc0 := by
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId i r0) r0 inc0 := by
     intro i r0 inc0 hne_i hm0
     have hne_n : slotRecordId i r0 ≠ nm := hother_ne i r0 hne_i
     exact { hm0 with
@@ -274,7 +276,7 @@ theorem seated_rowsInv
       exact frame
     · rw [TcpProtoSpec.HostForm.recordAt_eq, TcpProtoSpec.HostForm.recordAt_eq,
         hcs'_other n same (mem_names_take named)]
-  have handoffRecipient : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ evs) j rj c0 →
+  have handoffRecipient : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ evs) j rj c0 →
       rj.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ evs)) cs' (slotRecordId j rj) c0 = true := by
     intro j rj c0 active reopened
     rcases hact j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨hja, old⟩
@@ -290,7 +292,7 @@ theorem seated_rowsInv
         (fun i _ n named => congrArg (·.listening) (recordFrame i n named))
         c0 (same.symm ▸ List.mem_of_getLast? old.latest)]
       exact hrows.handoff_recipient j rj c0 old reopened
-  have handoffFloor : HandoffIsnFloor mem laws s2 cs' (l ++ evs) := by
+  have handoffFloor : HandoffIsnFloor deviceMtu mem laws s2 cs' (l ++ evs) := by
     refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases hrows.handoff_isn_floor
       hrows.handOffs_complete hthl currentFrame ?_ ?_
     · intro j rj c0 active i donor close t _ atClose closes paired chosen _
@@ -336,7 +338,7 @@ theorem seated_rowsInv
         · rw [hcs]; exact List.mem_append_left _ h1
         · exact absurd ⟨at_, c', hslot2_at, (by rw [hest]; intro h0; cases h0), hrid, hmatch'⟩ hnot
       · rw [hcs'_other n hnn hn_l] at hc0; exact hc0
-    have hnot_old : ¬ ActiveRowOwns mem laws s l n c0 := by
+    have hnot_old : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
       rintro ⟨j, rj, hsj, hne_cl, hid, hrmj⟩
       rcases TcpLayerCookieInv.slot_fwd hslot hs2_cnt hs2_ne j rj hsj with ⟨rfl, rfl⟩ | ⟨hja, hs2j⟩
       · -- The listener owned `c0` before: it is the listener's last log `inc`, not `inc'`.

@@ -23,6 +23,8 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
@@ -436,7 +438,7 @@ later data segment finds every response already recorded (`SentEndpointObl`'s `c
   congestion record with cwnd at most SMSS and, on a first timeout, ssthresh at most the loss
   threshold (RFC 5681 section 3.1, RFC 9293 section 3.8.6.1), and, once ECT was sent, by
   `.cwndReduced` (RFC 3168 section 6.1.2). -/
-structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Msg)) : Prop where
+structure StreamClosed (deviceMtu : Aeneas.Std.U32) (net? : Option Network) (a : Agreed) (tr : List (Entry Msg)) : Prop where
   ack : ∀ i r m', tr[i]? = some (.received r m') →
     acksNew a (proj (tr.take i)) r = true → inRecovery a (tr.take i) = true →
     (lossEpisode a (tr.take i)).1.isNone = true →
@@ -445,7 +447,7 @@ structure StreamClosed (net? : Option Network) (a : Agreed) (tr : List (Entry Ms
   pmtu : ∀ i t n, tr[i]? = some (.wire (.pathMtuReduced t n)) →
     ∀ pc, congestionNow (tr.take i) = some pc →
     ∀ net rb key, net? = some net →
-    smssCap (tcpLocalConfigOf rb key) net a (tr.take (i + 1)) < pc.smss →
+    smssCap (tcpLocalConfigOf rb deviceMtu key) net a (tr.take (i + 1)) < pc.smss →
     ∃ k t' c, i < k ∧ k < tr.length ∧ tr[k]? = some (.congestion t' c)
   ecn : ∀ i r m' pc, tr[i]? = some (.received r m') → r.d.action = .process →
     r.seg.header.flags.ece = true → established a (proj (tr.take i)) = true →

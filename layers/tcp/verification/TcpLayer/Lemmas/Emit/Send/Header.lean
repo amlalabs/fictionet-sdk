@@ -31,6 +31,9 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerTopTimersRowEmitResidual (PlanFlagFacts)
 
+variable {deviceMtu : Aeneas.Std.U32}
+
+
 namespace TcpLayerTopEmitSendHeader
 
 variable {Bf Rn : Type}
@@ -48,7 +51,7 @@ theorem rst_clause (hno_rst : seg.header.flags.rst = false) :
 
 /-- A SYN goes out at the ISS the log has fixed (RFC 9293 §3.4.1). -/
 theorem syn_iss_clause (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hff : PlanFlagFacts row pl)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hff : PlanFlagFacts row pl)
     (hiss_le_max : row.send.iss.val ≤ row.send.max.val)
     (hseq : seg.header.seq = UInt32.ofNat pl.seq.val)
     (hsyn : seg.header.flags.syn = pl.flags.val.testBit 1) :
@@ -67,7 +70,7 @@ theorem syn_iss_clause (hft : HasFourTuple row.state)
     cases hi
 
 /-- A bare SYN (no ACK) goes out only in SYN-SENT, so the log is at `start` or `synSent`. -/
-theorem syn_phase_clause (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hff : PlanFlagFacts row pl)
+theorem syn_phase_clause (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hff : PlanFlagFacts row pl)
     (hsyn : seg.header.flags.syn = pl.flags.val.testBit 1)
     (hack : seg.header.flags.ack = pl.flags.val.testBit 4) :
     seg.header.flags.syn = true → seg.header.flags.ack = false →

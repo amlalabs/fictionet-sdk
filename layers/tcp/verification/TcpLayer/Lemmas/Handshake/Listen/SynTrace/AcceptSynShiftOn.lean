@@ -31,6 +31,8 @@ open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeListenSynTrace
@@ -359,11 +361,11 @@ theorem validTraceUntimed_listen_syn
     (hloc_grp : net.localGroup = false)
     (hmss : SendMss net.version rx.seg a.sendMss)
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal) :
-    ValidTraceUntimed (tcpLocalConfigOf receiveBytes) key net 0 a [.received rx] := by
-  have hmax : (tcpLocalConfigOf receiveBytes key).mmsR ≤ maxSegmentLen net := by
+    ValidTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [.received rx] := by
+  have hmax : (tcpLocalConfigOf receiveBytes deviceMtu key).mmsR ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
-  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ∧
-      ((tcpLocalConfigOf receiveBytes key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
+  have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ∧
+      ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
     cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
       LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_⟩
@@ -412,7 +414,7 @@ theorem validTraceUntimed_listen_syn
         unfold ActionOk
         have hph : phase a [] = .start := rfl
         have hts : tsOkNow a [] = false := by simp [tsOkNow, handshakeSeen, peerSyn, rxs]
-        have hre_t : rstEchoAccepted (tcpLocalConfigOf receiveBytes key) a [] rx = true := by
+        have hre_t : rstEchoAccepted (tcpLocalConfigOf receiveBytes deviceMtu key) a [] rx = true := by
           simp [rstEchoAccepted, hph, hts, ourSyns, txs]
         rw [hre_t]
         simp [hph, hrst, hack, hsyn, hact, Segment.isInitialSyn]

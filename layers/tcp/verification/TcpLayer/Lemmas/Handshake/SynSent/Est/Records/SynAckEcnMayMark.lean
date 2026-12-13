@@ -52,6 +52,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd)
 open TcpLayerTopRowRecovery (Quiet)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstRecords
@@ -253,7 +255,7 @@ theorem synAck_ecnMayMark {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hecnOff : c.agreed.ecn = .Off)
     (h : SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack irs nxt ours smss cg' rtt' kact row)
     (hon : row.agreed.ecn = .On) (hnp : NoProc inc.proto)

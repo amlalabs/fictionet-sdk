@@ -35,13 +35,15 @@ open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Pure helpers for entry times, `caSum`, `IncReopens`, and `HostCalls` -/
@@ -108,10 +110,10 @@ theorem finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls {Secret M : Type}
 
 theorem latest_append_const {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l es : List (CallsEv Msg)) (now : U64) (hne : es ≠ [])
-    (ht : ∀ e ∈ es, e.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ es) =
-      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
-  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
+    (ht : ∀ e ∈ es, e.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ es) =
+      (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)
   have hlat_app : ∀ a b : List (CallsEv Msg), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with
@@ -138,21 +140,21 @@ theorem nonDecreasing_append2 {l : List (CallsEv Msg)} {e1 e2 : CallsEv Msg}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
     (hnd : NonDecreasing l)
     (ht1 : e1.time = some t) (ht2 : e2.time = some t)
-    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t) :
+    (hle : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest l ≤ t) :
     NonDecreasing (l ++ [e1, e2]) := by
   have h1 : NonDecreasing (l ++ [e1]) := nonDecreasing_snoc_ev hnd ht1 hle
   have hsp : l ++ [e1, e2] = (l ++ [e1]) ++ [e2] := by simp
   rw [hsp]
-  have hlat1 : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [e1]) ≤ t := by
+  have hlat1 : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [e1]) ≤ t := by
     have hlat_app : ∀ a b : List (CallsEv Msg),
-        (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (a ++ b) =
-        max ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest a) ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest b) := by
+        (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (a ++ b) =
+        max ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest a) ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest b) := by
       intro a b; induction a with
       | nil => simp [Rfc.latest]
       | cons x rest ih => simp only [List.cons_append, Rfc.latest, ih, Nat.max_assoc]
     rw [hlat_app]
-    have hs : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest [e1] = t := by
-      have : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).time e1 = some t := ht1
+    have hs : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest [e1] = t := by
+      have : (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).time e1 = some t := ht1
       simp [Rfc.latest, this]
     rw [hs]; omega
   exact nonDecreasing_snoc_ev h1 ht2 hlat1

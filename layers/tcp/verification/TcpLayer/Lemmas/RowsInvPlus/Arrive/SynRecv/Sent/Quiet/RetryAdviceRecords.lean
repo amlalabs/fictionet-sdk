@@ -27,6 +27,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvRetry
 
 open TcpLayerTopRowsInvPlusArriveSynRecv
@@ -112,7 +114,7 @@ theorem rowRecords_synRecv_retry_advice
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     {row : conn.Conn Bf Rn} {inc inc1 inc2 : Inc Msg} {x : Rx} {m : RecvMore} {t : Nat}
-    (eff : U64) (old : RowRecords lwE row inc)
+    (eff : U64) (old : RowRecords deviceMtu lwE row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .replyAck)
@@ -129,7 +131,7 @@ theorem rowRecords_synRecv_retry_advice
     (noFin : ourFinSeq inc.proto = none)
     (flag1 : inc.own.any Ev.isRebuilt = inc1.own.any Ev.isRebuilt := by cookie_flag)
     (flag2 : inc1.own.any Ev.isRebuilt = inc2.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
+    RowRecords deviceMtu lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   obtain ⟨recovery, reads, path, sack⟩ := old
   have fresh := reads.syn_recv_fresh hsr

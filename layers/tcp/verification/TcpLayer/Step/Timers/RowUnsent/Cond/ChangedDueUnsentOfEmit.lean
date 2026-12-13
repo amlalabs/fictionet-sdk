@@ -57,11 +57,11 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs rowMatchesInc_row_step Inc.appendOwn appendOwn_entries
   appendOwn_proto)
-open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu ChangedPairs active_after active_before slot_after slot_before
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
-open TcpLayerTopRowsInvPlus (RowRecords RecordsInv TcpTopInvPlus recordsInv_after)
+open TcpLayerTopFrameHostDue (ChangedNotBefore deviceMtu ChangedDue deviceMtu notBefore_after due_after)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu RecordsInv deviceMtu TcpTopInvPlus recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -78,15 +78,17 @@ open TcpLayerTopTimersRowEmitInputs (emitAuxNil emitBaseKeptObs rowPathCong_afte
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowUnsentCond
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section UnsentEmitEquiv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `RowMatchesInc` depends on the call log `l` only through `toHostLog l`. -/
 theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
@@ -96,8 +98,8 @@ theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l₁ l₂ : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
     (hlog : toHostLog l₂ = toHostLog l₁)
-    (hm : RowMatchesInc lwB lwE l₁ nm r inc) :
-    RowMatchesInc lwB lwE l₂ nm r inc :=
+    (hm : RowMatchesInc deviceMtu lwB lwE l₁ nm r inc) :
+    RowMatchesInc deviceMtu lwB lwE l₂ nm r inc :=
   { hm with
     in_names := by rw [hlog]; exact hm.in_names
     listen_sync := fun hlis => by rw [hlog]; exact hm.listen_sync hlis
@@ -115,12 +117,12 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     {l' : List (CallsEv Msg)} {nm : Nat} {after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
     {refusal : IpRefusal} {inc2 : Inc Msg}
-    (hm : RowMatchesInc lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
+    (hm : RowMatchesInc deviceMtu lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
     (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     -- a refused segment that occupied sequence space left SND.NXT past ISS; an
     -- acknowledgment alone leaves the row as `sent` made it, a held SYN,ACK still owed
     (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
-    RowMatchesInc lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
+    RowMatchesInc deviceMtu lwB lwE (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) nm
       (unsentAfterSent occ after) inc2 := by
   have hlog : toHostLog (l' ++ [CallsEv.unsentSeg nm pair tx more refusal]) =
       toHostLog (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) := by
@@ -173,19 +175,19 @@ theorem changedRows_unsent_of_emit {occ : Bool}
       (unsentAfterSent occ after))
     (hft : HasFourTuple after.state)
     (hgl : (cs' (slotRecordId at_ after)).getLast? = some inc2)
-    (hrm_emit : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
-    (hrm_unsent : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm_unsent : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       (slotRecordId at_ after)
       (unsentAfterSent occ after) inc2)
-    (hCR : ChangedRows mem laws config key cookieKey s_emit cs'
+    (hCR : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
       (unsentAfterSent occ after)
-    ChangedRows mem laws config key cookieKey s'' cs'
+    ChangedRows mem laws config key cookieKey deviceMtu s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   let row' : conn.Conn Bf Rn :=
@@ -194,7 +196,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
   have hne_cl' : row'.state ≠ .Closed := hne_cl
   have hne_li' : row'.state ≠ .Listen := fun hl => by rw [hl] at hft'; exact hft'
-  have hact_emit : ActiveRowInc mem laws s_emit cs'
+  have hact_emit : ActiveRowInc deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
@@ -240,19 +242,19 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
     (hclk_eq : s''.clock = s_emit.clock)
     (hft : HasFourTuple after.state)
     (hgl : (cs' (slotRecordId at_ after)).getLast? = some inc2)
-    (hrm_emit : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
-    (hCNB : ChangedNotBefore mem laws s_emit cs'
+    (hCNB : ChangedNotBefore deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
       (unsentAfterSent occ after)
-    ChangedNotBefore mem laws s'' cs'
+    ChangedNotBefore deviceMtu mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
-  have hact_emit : ActiveRowInc mem laws s_emit cs'
+  have hact_emit : ActiveRowInc deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
@@ -285,23 +287,23 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     (hclk_eq : s''.clock = s_emit.clock)
     (hft : HasFourTuple after.state)
     (hgl : (cs' (slotRecordId at_ after)).getLast? = some inc2)
-    (hrm_emit : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm_emit : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
-    (hCR : ChangedRows mem laws config key cookieKey s_emit cs'
+    (hCR : ChangedRows mem laws config key cookieKey deviceMtu s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2)
-    (hCDue : ChangedDue mem laws s_emit cs'
+    (hCDue : ChangedDue deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2)
     (cursor : occ = true → after.state ≠ .TimeWait → after.send.next ≠ after.send.iss) :
     let row' : conn.Conn Bf Rn :=
       (unsentAfterSent occ after)
-    ChangedDue mem laws s'' cs'
+    ChangedDue deviceMtu mem laws s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   have hne_cl : after.state ≠ .Closed := fun hc => by rw [hc] at hft; exact hft
-  have hact_emit : ActiveRowInc mem laws s_emit cs'
+  have hact_emit : ActiveRowInc deviceMtu mem laws s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2 :=
     ⟨hslot_emit, hne_cl, hgl, hrm_emit⟩
@@ -388,10 +390,10 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
-    (h : RowRecords lwE after inc)
+    (h : RowRecords deviceMtu lwE after inc)
     (hto : after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
-    RowRecords lwE (refusedRow after) inc :=
+    RowRecords deviceMtu lwE (refusedRow after) inc :=
   ⟨TcpLayerTopRowRecovery.rowRecovery_frame h.1 [.sendNext]
     (by rr_parts_by [refusedRow, conn.Conn.send, conn.Conn.state, conn.Conn.congestion])
     TcpLayerTopRowRecovery.RFld.all (fun f _ => TcpLayerTopRowRecovery.RFld.logKept_same rfl f)
@@ -506,10 +508,10 @@ theorem rowRecords_unsentAfterSent {Bf Rn : Type} {occ : Bool}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM}
     (after : conn.Conn Bf Rn) (inc : Inc Msg)
-    (h : RowRecords lwE after inc)
+    (h : RowRecords deviceMtu lwE after inc)
     (hto : occ = true → after.congestion.recovery = .Timeout → after.resend = .First →
       after.send.max.val ≤ after.send.una.val) :
-    RowRecords lwE (unsentAfterSent occ after) inc := by
+    RowRecords deviceMtu lwE (unsentAfterSent occ after) inc := by
   cases occ
   · exact h
   · exact rowRecords_refusedRow after inc h (hto rfl)
@@ -525,11 +527,11 @@ theorem recordsInv_after_unsent {occ : Bool}
     {row after row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {tx : Tx} {more : SendMore}
     (hrow' : row' = unsentAfterSent occ after)
-    (H : SlotStep mem laws s' s'' cs cs' l evs tq at_ row row' init inc
+    (H : SlotStep deviceMtu mem laws s' s'' cs cs' l evs tq at_ row row' init inc
       (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) row'
       (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hold : RecordsInv laws s' cs)
+    (hold : RecordsInv deviceMtu laws s' cs)
     (hcore : SentCorePreserved row after)
     (hpm : after.send_cold.path_mss = row.send_cold.path_mss)
     (hcm : after.congestion.mss = row.congestion.mss)
@@ -548,12 +550,12 @@ theorem recordsInv_after_unsent {occ : Bool}
       after.send.max.val ≤ after.send.una.val)
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) after (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]])) :
-    RecordsInv laws s'' cs' := by
+    RecordsInv deviceMtu laws s'' cs' := by
   subst hrow'
   have hlast : (cs (slotRecordId at_ row)).getLast? = some inc := by
     rw [H.cs_nm]; simp
   obtain ⟨hrec0, hrd0, hp0, hs0⟩ := (hold at_ row H.slot).last inc hlast
-  have hrec_after : RowRecords (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
+  have hrec_after : RowRecords deviceMtu (runsLaw laws) after (Inc.appendOwn inc [.entry (.sent tx more)]) :=
     ⟨hrec_new hrec0, hrd_new hrd0,
       rowPathCong_after_emit hp0 hcore hpm hcm,
       rowSackCong_after_emit hs0 hcore hmax hfirst⟩

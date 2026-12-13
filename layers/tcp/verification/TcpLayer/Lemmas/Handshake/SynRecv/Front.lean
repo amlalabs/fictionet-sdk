@@ -60,11 +60,13 @@ open TcpLayerTopInv
 open TcpLayerTopHandshakeSpecs TcpLayerTopHandshakeRowSpecs
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvFront
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -96,7 +98,7 @@ variable {M Bf Rn Rw Ow : Type}
 takes it. `row1 = { row with now := eff }` is the row after the clock step;
 `s2` holds it at `at_`, `back2` writes the slot back. -/
 structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (now : U64)
     (srcA dstA : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
@@ -105,7 +107,7 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (eff : U64) (s0 s2 : Tcp M Bf Rn Rw Ow) (back2 : Option (conn.Conn Bf Rn) → Rw)
     (sg : arrive.Seg) (ends : conn.Ends) : Prop where
   eff_eq : eff.val = max (callTime now) s.clock.val
-  clock_eq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = eff.val
+  clock_eq : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now = eff.val
   /-- The take answers what `take_general` on `s0` answers, up to the flow
   table and the row table's representation (`take_predicted_state_ack` files the
   row of a pure ACK it takes). -/
@@ -176,8 +178,8 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   disc : TcpProtoSpec.discardsSyn (arrOf srcA dstA segIn seg).arrival = false
   pair_eq : (arrOf srcA dstA segIn seg).pair = endsToPair row.ends
   dispatch : ∀ cs,
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey s cs l →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey deviceMtu s cs l →
     Lookup.Dispatch (held cs (toHostLog l)) (arrOf srcA dstA segIn seg).pair
         (arrOf srcA dstA segIn seg).arrival (.tcb (arrOf srcA dstA segIn seg).pair) ∧
       Holds cs (toHostLog l) (slotRecordId at_ row) (.tcb (arrOf srcA dstA segIn seg).pair)
@@ -194,7 +196,7 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (wr present : Bool) (ecr : U32)

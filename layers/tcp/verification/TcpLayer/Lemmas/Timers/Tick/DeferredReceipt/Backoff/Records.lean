@@ -87,8 +87,10 @@ open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue backoffKept
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
@@ -118,8 +120,8 @@ theorem deferred_backoff_rowRecords
     {row rowI row1 marked : conn.Conn Bf Rn} {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
     {inc : Inc Msg} {na rep : Bool}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
-    (hr0 : RowRecords (runsLaw laws) row inc)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hr0 : RowRecords deviceMtu (runsLaw laws) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hft : HasFourTuple row.state) (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (synUna : row.state = .SynReceived → row.send.una = row.send.iss)
@@ -148,7 +150,7 @@ theorem deferred_backoff_rowRecords
     (hna : na = TcpLayerTopTimersTickRtoCond.rtoR1Hit row now)
     (hrep : TcpLayerTopTimersTickRtoCond.rtoR1Hit row now = true → row.retrans.r1_advised = false →
       row.settings.reports = .On → rep = true) :
-    RowRecords (runsLaw laws) row1
+    RowRecords deviceMtu (runsLaw laws) row1
       (Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep).map Ev.entry)) := by
   set inc' := Inc.appendOwn inc ((rtoBackoffEntries now.val none false na rep : List (Entry Msg)).map Ev.entry)
   have hag : inc'.agreed = inc.agreed := rfl

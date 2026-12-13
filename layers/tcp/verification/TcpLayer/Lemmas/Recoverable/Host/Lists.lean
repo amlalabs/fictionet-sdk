@@ -28,13 +28,15 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {Message : Type}
 
 /-! ## Lists of host events -/
@@ -120,10 +122,10 @@ theorem established_no_close_requested
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (active : ActiveRowInc mem laws s cs l i row inc) (established : row.state = .Established)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) :
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (active : ActiveRowInc deviceMtu mem laws s cs l i row inc) (established : row.state = .Established)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by
   obtain ⟨slot, _, last, matched⟩ := active
   have tuple : HasFourTuple row.state := by rw [established]; trivial
@@ -290,28 +292,28 @@ the floors of the handoffs it creates. -/
 theorem handoffIsnFloor_append_cases {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {suffix : List (HostEv Msg)}
-    (floor : HandoffIsnFloor mem laws s cs l)
+    (floor : HandoffIsnFloor deviceMtu mem laws s cs l)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (grown : toHostLog l' = toHostLog l ++ suffix)
     (currentFrame : ∀ i n x t, (toHostLog l)[i]? = some (.conn n x) →
       x.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' n) (subLog n ((toHostLog l).take i)).length).map key =
       (current (cs n) (subLog n ((toHostLog l).take i)).length).map key)
-    (readActive : ∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc →
+    (readActive : ∀ j row inc, ActiveRowInc deviceMtu mem laws s' cs' l' j row inc →
       ∀ i donor x t y, (toHostLog l)[i]? = some (.conn donor x) →
         x.ev = .entry (.wire (.closed t .handOff)) →
         (toHostLog l)[i + 1]? = some (.conn (slotRecordId j row) y) →
         incAt (cs' (slotRecordId j row))
           (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length = some inc →
         (sndState inc.agreed inc.proto).iss = none →
-        ∃ j₀ row₀ inc₀, ActiveRowInc mem laws s cs l j₀ row₀ inc₀ ∧
+        ∃ j₀ row₀ inc₀, ActiveRowInc deviceMtu mem laws s cs l j₀ row₀ inc₀ ∧
           slotRecordId j row = slotRecordId j₀ row₀ ∧ row.reopen = row₀.reopen ∧
           ((sndState inc.agreed inc.proto).iss = none →
             (sndState inc₀.agreed inc₀.proto).iss = none) ∧
           incAt (cs (slotRecordId j₀ row₀))
             (subLog (slotRecordId j row) ((toHostLog l).take (i + 1))).length = some inc₀)
-    (newFloor : ∀ i, (toHostLog l).length ≤ i → HandoffIsnFloorAt mem laws s' cs' l' i) :
-    HandoffIsnFloor mem laws s' cs' l' := by
+    (newFloor : ∀ i, (toHostLog l).length ≤ i → HandoffIsnFloorAt deviceMtu mem laws s' cs' l' i) :
+    HandoffIsnFloor deviceMtu mem laws s' cs' l' := by
   intro i
   by_cases before : i < (toHostLog l).length
   · intro donor x t j row inc y active close closed _ paired chosen unsent
@@ -340,22 +342,22 @@ open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv in
 theorem handoffIsnFloor_append {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {suffix : List (HostEv Msg)}
-    (floor : HandoffIsnFloor mem laws s cs l)
+    (floor : HandoffIsnFloor deviceMtu mem laws s cs l)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (grown : toHostLog l' = toHostLog l ++ suffix)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (currentFrame : ∀ i n,
       (current (cs' n) (subLog n ((toHostLog l).take i)).length).map key =
       (current (cs n) (subLog n ((toHostLog l).take i)).length).map key)
-    (readActive : ∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc →
+    (readActive : ∀ j row inc, ActiveRowInc deviceMtu mem laws s' cs' l' j row inc →
       ∀ k < (subLog (slotRecordId j row) (toHostLog l)).length,
         incAt (cs' (slotRecordId j row)) k = some inc →
-        ∃ j₀ row₀ inc₀, ActiveRowInc mem laws s cs l j₀ row₀ inc₀ ∧
+        ∃ j₀ row₀ inc₀, ActiveRowInc deviceMtu mem laws s cs l j₀ row₀ inc₀ ∧
           slotRecordId j row = slotRecordId j₀ row₀ ∧ row.reopen = row₀.reopen ∧
           ((sndState inc.agreed inc.proto).iss = none →
             (sndState inc₀.agreed inc₀.proto).iss = none) ∧
           incAt (cs (slotRecordId j₀ row₀)) k = some inc₀) :
-    HandoffIsnFloor mem laws s' cs' l' := by
+    HandoffIsnFloor deviceMtu mem laws s' cs' l' := by
   refine handoffIsnFloor_append_cases floor complete grown (fun i n _ _ _ _ => currentFrame i n)
     (fun j row inc active _ _ _ _ _ _ _ paired chosen _ =>
       readActive j row inc active _ (subLog_take_length_lt_of_conn paired) chosen) ?_

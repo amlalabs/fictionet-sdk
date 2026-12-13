@@ -37,15 +37,17 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section OpenCalls
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -86,8 +88,8 @@ given `HostReads` on `cs_comb` and `LastRecords` on `(row', [inc'])`. -/
 theorem tcpTopInvPlus_of_fresh_open_splice
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm' : Nat} {tg : Tagged Msg}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h')
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
+    (hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [.host (.conn nm' tg)]) h')
     (hslot : SlotSome mem s at_ row) (hcl : row.state = .Closed)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -98,22 +100,22 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (hnot_open_other : ∀ n, n ≠ nm' → awaitsAt n (toHostLog l ++ [.conn nm' tg]) = awaitsAt n (toHostLog l))
     (hsplice : ∀ cs cs_rel',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
         (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      RowsInv mem laws config key cookieKey deviceMtu s cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.host (.conn nm' tg)])) cs_rel' (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s' cs_rel' (l ++ [.host (.conn nm' tg)]) →
+      RowsInv mem laws config key cookieKey deviceMtu s' cs_rel' (l ++ [.host (.conn nm' tg)]) →
       ∃ inc', cs_rel' nm' = [inc'] ∧
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ [.host (.conn nm' tg)]))
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
-        LastRecords (runsLaw laws) row' [inc']) :
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
+        LastRecords deviceMtu (runsLaw laws) row' [inc']) :
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [.host (.conn nm' tg)]) h' := by
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness
-  have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
+  have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l)
       (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hR
   obtain ⟨inc', hcs_rel'_nm, hR_comb, hlast_new⟩ := hsplice cs cs_rel' hR_clean hRows hR_rel' hRows_rel'
@@ -136,8 +138,8 @@ theorem tcpTopInvPlus_of_fresh_open_splice
   have hslot_at' : SlotSome mem s' at_ row' := (hslot_cases at_ row').mpr (Or.inl ⟨rfl, rfl⟩)
   have hother_ne : ∀ j rj, j ≠ at_ → slotRecordId j rj ≠ nm' := fun j rj hja heq =>
     hja (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff (heq.trans hid'.symm))
-  have hrm_other : ∀ n r0 c0, n ≠ nm' → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other : ∀ n r0 c0, n ≠ nm' → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := by rw [hthl, TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ hm.in_names
       listen_sync := fun hl => by
@@ -148,8 +150,8 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, hnot_open_other n hne]; exact b5, b6, b7⟩ }
-  have hrm_other_back : ∀ n r0 c0, n ≠ nm' → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other_back : ∀ n r0 c0, n ≠ nm' → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := by
         have hm0 := hm.in_names
@@ -165,9 +167,9 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, hnot_open_other n hne] at b5; exact b5, b6, b7⟩ }
-  have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs_comb (l ++ [ev]) j rj c0 →
-      (at_ = j ∧ row' = rj ∧ ActiveRowInc mem laws s' cs_rel' (l ++ [ev]) at_ row' c0) ∨
-      (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0) := by
+  have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs_comb (l ++ [ev]) j rj c0 →
+      (at_ = j ∧ row' = rj ∧ ActiveRowInc deviceMtu mem laws s' cs_rel' (l ++ [ev]) at_ row' c0) ∨
+      (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0) := by
     intro j rj c0 ⟨hsj, hne_j, hlast_j, hrm_j⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj0⟩
     · rw [hid'] at hlast_j; simp only [cs_comb, ↓reduceIte] at hlast_j
@@ -176,7 +178,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       have hrm0 := hrm_other_back _ _ _ hne_n hrm_j
       simp only [cs_comb, hne_n, hrm0.in_names, ↓reduceIte] at hlast_j
       exact Or.inr ⟨hja, hsj0, hne_j, hlast_j, hrm0⟩
-  have hRec' : RecordsInv laws s' cs_comb := by
+  have hRec' : RecordsInv deviceMtu laws s' cs_comb := by
     intro j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj0⟩
     · rw [hid']; simp only [cs_comb, ↓reduceIte]; exact hlast_new
@@ -226,7 +228,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     rw [hcs_rel'_nm] at hshape
     rw [(List.cons.inj hshape).1]
     exact hcar
-  have hrecipient' : ∀ j rj c0, ActiveRowInc mem laws s' cs_comb (l ++ [ev]) j rj c0 →
+  have hrecipient' : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs_comb (l ++ [ev]) j rj c0 →
       rj.reopen.from_tw = true →
       hostHandedOff (toHostLog (l ++ [ev])) cs_comb (slotRecordId j rj) c0 = true := by
     intro j rj c0 ha hftw
@@ -254,7 +256,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         c0 (by rw [same]; exact List.mem_of_getLast? ha0.2.2.1)
       rw [hthl, kept]
       exact hRows.handoff_recipient j rj c0 ha0 hftw
-  have hfloor' : HandoffIsnFloor mem laws s' cs_comb (l ++ [ev]) := by
+  have hfloor' : HandoffIsnFloor deviceMtu mem laws s' cs_comb (l ++ [ev]) := by
     refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases (suffix := [HostEv.conn nm' tg])
       hRows.handoff_isn_floor hRows.handOffs_complete hthl
       (fun i n x t got _ => by
@@ -268,7 +270,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     · intro i after donor x t at0 row0 inc0 y _ _ _ bound
       rw [hthl, List.length_append, List.length_singleton] at bound
       omega
-  have hRows' : RowsInv mem laws config key cookieKey s' cs_comb (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
       (floor := hfloor') (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok
@@ -306,7 +308,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
             rw [hthl, TcpLayerTopRecoverable.names_append, List.mem_append] at hn
             exact hn.resolve_right (by simp [names, hnn])
           simp only [cs_comb, hnn, hn0, ↓reduceIte] at hc0
-          have hnot_own0 : ¬ ActiveRowOwns mem laws s l n c0 := by
+          have hnot_own0 : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
             rintro ⟨j, rj, hsj, hne_j, hid, hrm_j⟩
             by_cases hja : j = at_
             · subst hja
@@ -324,7 +326,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨hja, ha0⟩
         · exact hRows_rel'.reopen_saved_sync at_ row' c0 ha_rel hftw
         · exact hRows.reopen_saved_sync j rj c0 ha0 hftw })
-  have hNB' : NotBeforeInv mem laws s' cs_comb (l ++ [ev]) :=
+  have hNB' : NotBeforeInv deviceMtu mem laws s' cs_comb (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hNB_rel'.rto_floor at_ row' c0 ha_rel
@@ -347,7 +349,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
       idle_deadlines_exact := hNB_rel'.idle_deadlines_exact
       rtt_min_floor := hNB_rel'.rtt_min_floor
       timers_wake_eq := hNB_rel'.timers_wake_eq }
-  have hDue' : DueInv mem laws s' cs_comb (l ++ [ev]) :=
+  have hDue' : DueInv deviceMtu mem laws s' cs_comb (l ++ [ev]) :=
     { owed_conn_replies := fun j rj c0 ha => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, ha_rel⟩ | ⟨_, ha0⟩
         · exact hDue_rel'.owed_conn_replies at_ row' c0 ha_rel

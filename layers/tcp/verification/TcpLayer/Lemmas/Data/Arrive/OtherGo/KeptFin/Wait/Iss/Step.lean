@@ -142,13 +142,15 @@ open TcpLayerTopDataArriveOtherGoKeptFinWaitIssAdv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
-theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey deviceMtu
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val)
@@ -201,7 +203,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -305,7 +307,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
   -- `AdvReactionOk`: the first congestion record, within the initial window of its SMSS and at one
   -- SMSS after a lost SYN or SYN,ACK (RFC 5681 section 3.1), no `cwndReduced`
   -- (`synRecv_adv_reaction_none`)
-  have hreact0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+  have hreact0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (some cv) false (inc.own.any Ev.isRebuilt) := by
     obtain ⟨-, hrtt⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
       (key := key) hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
@@ -333,7 +335,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
             (List.mem_filterMap.mpr ⟨.received _, List.mem_singleton_self _, rfl⟩)))
       htv
     have hcap0 : c.congestion.mss.val ≤
-        smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) :=
+        smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) :=
       TcpLayerTopRowPath.RowPathCong.smss_le_smssCap_of_cap hmatch0 hrec.2.2.1 hrb.routes_empty hft
         hntw0 hnss (by show (peerSyn inc.proto).isSome = true; rw [env.peer_syn])
         (by rw [hcong0I.mss_eq]; exact (hmatch0.agreed_sync hft hnss).1)
@@ -349,11 +351,11 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
         show c'.congestion.cwnd.val ≤ c'.congestion.mss.val
         rw [htk.congestion, n_mss]; exact le_trans n_cwnd (hlost0I hl))
       (fun r hr => hrtt bts (ce && ecnOn c) [] r hr) honce
-  have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+  have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     rw [hpinC, hpinR, decide_eq_false hnc]; exact hreact0
-  have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+  have hstep : ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) := by
@@ -421,7 +423,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
       hnone' hsome hok hft' hestR⟩
 
 /-- `otherGoKeptJoinFw1IssAdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey deviceMtu
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val) :=
@@ -432,7 +434,7 @@ theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey
 /-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): an ACK
 of nothing new (`otherGoKeptJoinFw1IssNonAdv`, the row to CLOSING) or of our SYN, or SYN and FIN
 (`otherGoKeptJoinFw1IssAdvPart`, the row to CLOSING or TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey deviceMtu
     @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
@@ -441,7 +443,7 @@ theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey
   · exact TcpLayerTopDataArriveOtherGoKeptFinWaitIss.otherGoKeptJoinFw1IssNonAdv_kept ⟨hslice, hadv⟩
 
 /-- `otherGoKeptJoinFw1Iss_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1Iss : (TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep cookieKey) :=
+theorem otherGoKeptJoinFw1Iss : (TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep cookieKey deviceMtu) :=
   (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Iss_kept)
 
 #print axioms otherGoKeptJoinFw1Iss

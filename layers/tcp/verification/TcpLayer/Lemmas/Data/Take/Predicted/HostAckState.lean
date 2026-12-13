@@ -69,6 +69,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
@@ -143,7 +145,7 @@ theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8
 end row
 
 variable {M Bf Rn Rw Ow : Type}
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `tick_row_for_take` on a row not CLOSED with no timer due at `now1` and
 no TIME-WAIT expiry pending: the row, its clock moved to `now1` when it was
@@ -361,7 +363,7 @@ structure AckStateRow (row : conn.Conn Bf Rn) : Prop where
 theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
     (hst : AckState row.incarnation.state) : AckStateRow row := by
   have hft : HasFourTuple row.state := by

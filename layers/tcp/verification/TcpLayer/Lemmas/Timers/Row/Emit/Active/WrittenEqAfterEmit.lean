@@ -42,6 +42,8 @@ open TcpLayerTopTimersBurstSent
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
@@ -101,7 +103,7 @@ theorem state_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hrcv_eq : receiveState inc.agreed (inc.proto ++ [.sent tx]) = receiveState inc.agreed inc.proto)
     (hseq : tx.seg.header.seq = UInt32.ofNat pl.seq.val)
@@ -289,7 +291,7 @@ theorem phase_eq_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hfin_step : row'.incarnation.state =
       (if tx.seg.header.flags.fin then
@@ -426,7 +428,7 @@ theorem written_eq_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {pl : output.Plan} {tx : Tx} {more : SendMore} {end1 : U64}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row pl row' end1)
     (hno_rst : tx.seg.header.flags.rst = false)
@@ -519,7 +521,7 @@ theorem ts_sync_after_emit {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hno_rst : tx.seg.header.flags.rst = false)
     (ht_now : tx.t = row.now.val)

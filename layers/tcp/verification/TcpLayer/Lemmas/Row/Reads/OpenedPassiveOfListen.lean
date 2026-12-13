@@ -31,6 +31,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowReads
 
 /-! # Row reads carried next to `RowMatchesInc`
@@ -189,7 +191,7 @@ def AwaitedSyns {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
 
 /-- The row reads kept outside `RowMatchesInc` for the row `row` against its
 last log `inc`. -/
-structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+structure RowReads (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   ka_off_probes  : HasFourTuple row.state → row.keep_alive_ms = seq.FAR → row.probes_unanswered = 0#u8
   tw_probes_zero : row.state = .TimeWait → row.probes_unanswered = 0#u8
   ecn_off_quiet  : HasFourTuple row.state → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
@@ -198,7 +200,7 @@ structure RowReads {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop
   tw_no_handoff  : row.state = .TimeWait → row.retrans.first_handoff = conn.FirstHandoff.None
   challenge_sync : HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
                      ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
-                       TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+                       TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
                          (entries inc.log) row.challenge.window_ms.val
   syn_sent       : row.state = .SynSent → SynSentFresh row inc
   probe_sync     : HasFourTuple row.state →
@@ -296,7 +298,7 @@ theorem synAckAck_of_synced {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 /-- A repeated passive SYN rewinds only the send cursor. Its queued SYN,ACK
 shares the old queue, so any standalone ACK already owed keeps its origin. -/
 theorem passiveRetryReplies {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : TcpProtoSpec.Rx}
-    (old : RowReads row inc) (received : row.state = .SynReceived)
+    (old : RowReads deviceMtu row inc) (received : row.state = .SynReceived)
     (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto ++ [.received x])
     (answer : x.d.action = .replyAck) (retry : passiveSynRetry inc.agreed inc.proto x = true)
     (prior : (ourSyns inc.proto).any (·.isSynAck) = true) (noFin : ourFinSeq inc.proto = none) :
@@ -327,10 +329,10 @@ theorem passiveRetryOwedSync
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {x : TcpProtoSpec.Rx} (old : RowMatchesInc lwB lwE l nm row inc) (una : row.send.una = row.send.iss)
+    {x : TcpProtoSpec.Rx} (old : RowMatchesInc deviceMtu lwB lwE l nm row inc) (una : row.send.una = row.send.iss)
     (agreed : inc'.agreed = inc.agreed) (proto : inc'.proto = inc.proto ++ [.received x])
     (answer : x.d.action = .replyAck) (retry : passiveSynRetry inc.agreed inc.proto x = true) :
-    TcpLayerTopFrame.Fld.owed_sync.holds lwB lwE l' nm (TcpEffect.passiveSynRetryRow row) inc' := by
+    TcpLayerTopFrame.Fld.owed_sync.holds deviceMtu lwB lwE l' nm (TcpEffect.passiveSynRetryRow row) inc' := by
   intro four q member
   rw [agreed, proto, ResetProgress.owedReplies_append] at member
   rw [Replies.owedStep_replyAck _ answer, ite_eq_left retry] at member
@@ -349,7 +351,7 @@ theorem opened_passive_of_listen
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hlis : row.state = .Listen) :
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hlis : row.state = .Listen) :
     row.opened = conn.Opened.Passive := by
   have hlis_tr : listening (entries inc.log) = true := (hm.listen_sync hlis).2.1
   have hop_pass : openedPassively (entries inc.log) = true := by
@@ -368,7 +370,7 @@ theorem opened_passive_of_listen
 crossing SYN set them together (RFC 7323 section 2.2), and nothing after changes
 them apart. -/
 theorem finWait1_una_iss_send_shift_off_of_reads {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : RowReads row inc) (fw1 : row.state = .FinWait1)
+    (reads : RowReads deviceMtu row inc) (fw1 : row.state = .FinWait1)
     (_una : row.send.una = row.send.iss) (off : row.agreed.scaling = .Off) :
     row.agreed.send_shift.val = 0 :=
   reads.shift_off (by rw [fw1]; trivial) (by rw [fw1]; exact conn.State.noConfusion) off

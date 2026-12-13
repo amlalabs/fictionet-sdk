@@ -10,9 +10,11 @@ open TcpLayerTopInv TcpLayerTopFrameHostDue
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveReopen
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {host final : Tcp M B E R O} {donor listener : Usize}
@@ -23,10 +25,10 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 
 private theorem changedTiming_closed_slot
     {config : memory.Config} {key : Array U8 32#usize} {inc : Inc Msg}
-    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
+    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed) :
-    ChangedNotBefore mem laws final after lf donor closed inc ∧
-      ChangedDue mem laws final after lf donor closed inc :=
+    ChangedNotBefore deviceMtu mem laws final after lf donor closed inc ∧
+      ChangedDue deviceMtu mem laws final after lf donor closed inc :=
   ⟨{ rto_floor := fun active => slot.rto_floor inc active.2
      persist_floor := fun active => slot.persist_floor inc active.2
      persist_at_una := fun active => slot.persist_at_una inc active.2
@@ -58,9 +60,9 @@ theorem AcceptedHandoff.active_source
       cs after l lf close receive report)
     {inc : Inc Msg} (last : (after (slotRecordId listener next)).getLast? = some inc)
     (i : Usize) (row : conn.Conn B E) (record : Inc Msg)
-    (active : ActiveRowInc mem laws final after lf i row record) :
+    (active : ActiveRowInc deviceMtu mem laws final after lf i row record) :
     (i = listener ∧ row = accepted ∧ record = inc) ∨
-      (ActiveRowInc mem laws host cs l i row record ∧
+      (ActiveRowInc deviceMtu mem laws host cs l i row record ∧
         after (slotRecordId i row) = cs (slotRecordId i row)) := by
   have ⟨slot, live, latest, _⟩ := active
   rcases AcceptedHandoff.slot_cases mem run slot with ⟨_, rowEq⟩ | ⟨isListener, rowEq⟩ | ⟨isOtherDonor, isOtherListener, _⟩
@@ -80,18 +82,18 @@ retain their original active reads across both appends. -/
 theorem AcceptedHandoff.timing_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : NotBeforeInv mem laws host cs l) (due : DueInv mem laws host cs l)
+    (before : NotBeforeInv deviceMtu mem laws host cs l) (due : DueInv deviceMtu mem laws host cs l)
     {config : memory.Config} {key : Array U8 32#usize}
-    (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
+    (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     {events : List (CallsEv Msg)} {close receive report : Tagged Msg}
     (append : lf = l ++ events)
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
     {inc : Inc Msg} (last : (after (slotRecordId listener next)).getLast? = some inc)
-    (recipient : ChangedNotBefore mem laws final after lf listener accepted inc ∧
-      ChangedDue mem laws final after lf listener accepted inc) :
-    NotBeforeInv mem laws final after lf ∧ DueInv mem laws final after lf := by
+    (recipient : ChangedNotBefore deviceMtu mem laws final after lf listener accepted inc ∧
+      ChangedDue deviceMtu mem laws final after lf listener accepted inc) :
+    NotBeforeInv deviceMtu mem laws final after lf ∧ DueInv deviceMtu mem laws final after lf := by
   obtain ⟨recipientNB, recipientDue⟩ := recipient
   obtain ⟨donorNB, donorDue⟩ := changedTiming_closed_slot (inc := inc) closedSlot
   have clockLe : host.clock.val ≤ final.clock.val := by

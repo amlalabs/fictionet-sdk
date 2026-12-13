@@ -50,28 +50,30 @@ open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopFrameHost
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrameHostDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The clauses of `NotBeforeInv` for slot `at_` holding `row'` on host `s'`, logs
 `cs'`, call log `l'`, with the record's last log `inc2`. -/
-structure ChangedNotBefore (mem : memory.Memory M Bf Rn Rw Ow)
+structure ChangedNotBefore (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
-  rto_floor : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  rto_floor : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.timers.retransmit ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + max 1000 row'.rtt.rto.val) seq.FAR.val ≤ row'.timers.retransmit.val
-  persist_floor : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  persist_floor : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.timers.persist ≠ seq.FAR →
     ∃ t_arm, t_arm ≤ row'.now.val ∧
       min (t_arm + 1) seq.FAR.val ≤ row'.timers.persist.val
-  persist_at_una : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  persist_at_una : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     PersistWake s'.clock row'
-  time_wait_exact : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  time_wait_exact : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.state = .TimeWait →
     row'.timers.time_wait.val =
       min (TcpProtoSpec.twAnchor inc2.agreed inc2.proto + 2 * TcpProtoSpec.mslMs) seq.FAR.val ∧
@@ -116,18 +118,18 @@ structure ChangedNotBefore (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The clauses of `DueInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`,
 call log `l'`, with the record's last log `inc2` (`pending_report_pullable` holds of
 every active row). -/
-structure ChangedDue (mem : memory.Memory M Bf Rn Rw Ow)
+structure ChangedDue (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg))
     (l' : List (CallsEv Msg)) (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg) : Prop where
-  owed_conn_replies : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  owed_conn_replies : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.owedReplies inc2.agreed inc2.proto ≠ [] →
     RowReadyOrDeferred row' ∨ SynAckHeld row' inc2 s'.clock
-  active_open_syn_due : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  active_open_syn_due : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.state = .SynSent → row'.send.next = row'.send.iss →
     RowReadyOrDeferred row' ∨
     (row'.send.una.val < row'.send.max.val ∧
       (row'.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s'.clock.val + max 1000 row'.rtt.rto.val))
-  ack_deadline_armed : ∀ idx rx, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  ack_deadline_armed : ∀ idx rx, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     inc2.proto[idx]? = some (.received rx) →
     TcpProtoSpec.needsAck inc2.agreed (inc2.proto.take idx) rx = true →
     (∀ k tx, idx < k → inc2.proto[k]? = some (.sent tx) →
@@ -138,16 +140,16 @@ structure ChangedDue (mem : memory.Memory M Bf Rn Rw Ow)
        (AckDeferredBelow l' (slotRecordId at_ row') rx ∨
         rx.t + TcpProtoSpec.ackDelayMs ≤ s'.clock.val)) ∨
      (row'.timers.ack ≠ seq.FAR ∧ row'.timers.ack.val < rx.t + TcpProtoSpec.ackDelayMs))
-  unacked_rto_armed : ∀ t0, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  unacked_rto_armed : ∀ t0, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.earliestOutstanding inc2.agreed inc2.proto = some t0 →
     row'.send.una.val < row'.send.max.val ∧
     (RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
       RtoProgressClock row' s'.clock)
-  unacked_retransmit_armed : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  unacked_retransmit_armed : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.send.una.val < row'.send.max.val →
     row'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock row' s'.clock ∨
       row'.state = .Listen
-  zwp_armed : ∀ b, ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  zwp_armed : ∀ b, ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     TcpProtoSpec.peerAckWindow inc2.agreed inc2.proto = some (b, 0) →
     0 < row'.send_buffer.len.val →
     (row'.send.una = row'.send.next →
@@ -157,18 +159,18 @@ structure ChangedDue (mem : memory.Memory M Bf Rn Rw Ow)
     (row'.send.una.val < row'.send.next.val →
       RowReadyOrDeferred row' ∨ row'.timers.retransmit ≠ seq.FAR ∨
         RtoProgressClock row' s'.clock)
-  fin_queued_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  fin_queued_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     RowReadyOrDeferred row' ∨
     row'.send.una.val < row'.send.max.val ∨
     QueuedOutputTimer row' s'.clock
-  fin_queued_ready : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  fin_queued_ready : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     row'.send.fin = conn.Fin.Queued →
     row'.send.una = row'.send.max →
     row'.send_buffer.len = 0#usize →
     row'.ecn.timer_hold = false →
     RowReadyOrDeferred row'
-  unsent_progress : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
+  unsent_progress : ActiveRowInc deviceMtu mem laws s' cs' l' at_ row' inc2 →
     HasFourTuple row'.state →
     row'.state ≠ .SynSent →
     0 < row'.send_buffer.len.val →
@@ -236,7 +238,7 @@ theorem ready_mono {Bf Rn : Type} {row : conn.Conn Bf Rn} {n' : U64} {ow : Bool}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -246,12 +248,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 original reads for unchanged slots. -/
 theorem notBefore_after_slots {l' : List (CallsEv Msg)}
     (clock : s.clock.val ≤ s'.clock.val)
-    (before : NotBeforeInv mem laws s cs l)
-    (active : ∀ i row inc, ActiveRowInc mem laws s' cs' l' i row inc →
-      ChangedNotBefore mem laws s' cs' l' i row inc ∨ ActiveRowInc mem laws s cs l i row inc)
+    (before : NotBeforeInv deviceMtu mem laws s cs l)
+    (active : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
+      ChangedNotBefore deviceMtu mem laws s' cs' l' i row inc ∨ ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (slot : ∀ i row, SlotSome mem s' i row →
-      (∃ inc, ChangedNotBefore mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
-    NotBeforeInv mem laws s' cs' l' := by
+      (∃ inc, ChangedNotBefore deviceMtu mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
+    NotBeforeInv deviceMtu mem laws s' cs' l' := by
   refine
     { rto_floor := ?_, persist_floor := ?_, persist_at_una := ?_, time_wait_exact := ?_,
       time_wait_only := ?_, user_timeout_valid := ?_, idle_positive_and_eligible := ?_,
@@ -302,12 +304,12 @@ original reads for unchanged slots. -/
 theorem due_after_slots {l' : List (CallsEv Msg)}
     (clock : s.clock.val ≤ s'.clock.val)
     (logSubset : ∀ e, e ∈ l → e ∈ l')
-    (before : DueInv mem laws s cs l)
-    (active : ∀ i row inc, ActiveRowInc mem laws s' cs' l' i row inc →
-      ChangedDue mem laws s' cs' l' i row inc ∨ ActiveRowInc mem laws s cs l i row inc)
+    (before : DueInv deviceMtu mem laws s cs l)
+    (active : ∀ i row inc, ActiveRowInc deviceMtu mem laws s' cs' l' i row inc →
+      ChangedDue deviceMtu mem laws s' cs' l' i row inc ∨ ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (slot : ∀ i row, SlotSome mem s' i row →
-      (∃ inc, ChangedDue mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
-    DueInv mem laws s' cs' l' := by
+      (∃ inc, ChangedDue deviceMtu mem laws s' cs' l' i row inc) ∨ SlotSome mem s i row) :
+    DueInv deviceMtu mem laws s' cs' l' := by
   refine
     { owed_conn_replies := ?_, active_open_syn_due := ?_, ack_deadline_armed := ?_,
       unacked_rto_armed := ?_, unacked_retransmit_armed := ?_, zwp_armed := ?_,
@@ -387,11 +389,11 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
     exact absurd matched.no_pending_obl hnot_np
 
 theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (C : ChangedNotBefore mem laws s' cs' (l ++ evs) at_ row' inc2) :
-    NotBeforeInv mem laws s' cs' (l ++ evs) := by
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (C : ChangedNotBefore deviceMtu mem laws s' cs' (l ++ evs) at_ row' inc2) :
+    NotBeforeInv deviceMtu mem laws s' cs' (l ++ evs) := by
   refine notBefore_after_slots H.clk_le hNB ?_ ?_
   · intro i r0 inc0 hit
     rcases active_after H hRows i r0 inc0 hit with ⟨rfl, rfl, rfl⟩ | ⟨_, same⟩
@@ -403,11 +405,11 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
     · exact Or.inr same
 
 theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hDue : DueInv mem laws s cs l)
-    (C : ChangedDue mem laws s' cs' (l ++ evs) at_ row' inc2) :
-    DueInv mem laws s' cs' (l ++ evs) := by
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
+    (C : ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ row' inc2) :
+    DueInv deviceMtu mem laws s' cs' (l ++ evs) := by
   refine due_after_slots H.clk_le (fun _ h => List.mem_append_left _ h) hDue ?_ ?_
   · intro i r0 inc0 hit
     rcases active_after H hRows i r0 inc0 hit with ⟨rfl, rfl, rfl⟩ | ⟨_, same⟩
@@ -421,13 +423,13 @@ theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
 /-- `ChangedNotBefore` for a row that changes only its clock `now` (forward) and
 `owes`, when a TIME-WAIT row's record keeps its TIME-WAIT anchor. -/
 theorem changedNotBefore_now {n' : U64} {ow : Bool}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
-    (hNB : NotBeforeInv mem laws s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hnow : row.now.val ≤ n'.val)
     (htw : row.state = .TimeWait →
       TcpProtoSpec.twAnchor inc2.agreed inc2.proto = TcpProtoSpec.twAnchor inc.agreed inc.proto) :
-    ChangedNotBefore mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
+    ChangedNotBefore deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
   rto_floor := fun hact hne0 => by
     obtain ⟨t0, ht0, hm0⟩ := hNB.rto_floor at_ row inc (active_before H hact.2.1) hne0
     exact ⟨t0, le_trans ht0 hnow, hm0⟩
@@ -455,14 +457,14 @@ theorem changedNotBefore_now {n' : U64} {ow : Bool}
 only growing, when the record's owed replies and send state are unchanged and the
 new log adds no ACK obligation. -/
 theorem changedDue_now_owes {n' : U64} {ow : Bool}
-    (H : SlotStep mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
+    (H : SlotStep deviceMtu mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
-    (hDue : DueInv mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (how : row.owes = true → ow = true)
     (howed : owedReplies inc2.agreed inc2.proto = owedReplies inc.agreed inc.proto)
     (hsnd : sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto)
     (hack : NoNewAck inc inc2) :
-    ChangedDue mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
+    ChangedDue deviceMtu mem laws s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 where
   owed_conn_replies := fun hact how_ne => by
     rw [howed] at how_ne
     exact owedHeld_frame (hDue.owed_conn_replies at_ row inc (active_before H hact.2.1) how_ne)

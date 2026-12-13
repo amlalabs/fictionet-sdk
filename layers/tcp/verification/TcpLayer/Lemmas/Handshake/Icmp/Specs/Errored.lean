@@ -82,11 +82,13 @@ open TcpLayerTopHandshakeArriveDispatch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpSpecs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## `Usize` cast & `octet` / `ErroredSharedASliceU8` specs -/
 
@@ -180,11 +182,11 @@ theorem report_discards_incomplete_tcp_quote
 
 theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usize}
     {key : Std.Array U8 32#usize} (t : Nat) (e : IcmpError Msg)
-    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (unmatched : e.protocol = 6 → ∀ pair, icmpQuotedPair e = some pair →
-      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
         pair ∉ (held cs (toHostLog l)).tcbs) :
-    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
+    UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ [.unmatchedIcmp t e]) (tcpCookieTags cookieKey) := by
   apply unmatchedIcmpOk_append_iff.mpr
   refine ⟨before, ?_⟩

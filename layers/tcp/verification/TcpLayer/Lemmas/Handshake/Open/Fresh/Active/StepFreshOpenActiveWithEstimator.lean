@@ -76,11 +76,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeOnTime
 open TcpLayerTopHandshakeStatusSet
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! # TcpLayerTopHandshakeOpen: the fresh active OPEN on a CLOSED slot without a reset -/
@@ -96,7 +98,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
@@ -108,7 +110,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       (s_in.generation + 1#u64 = ok g ∧
@@ -118,7 +120,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key cookieKey deviceMtu
         { s_in with
           generation := g
           rows := back (some row') }
@@ -137,7 +139,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
           ([.user t (.openActive (some (tcpToAddr la)) false none)] : List (Entry Msg))).estimate := by
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, ⟨-, hi_am, hi_dev⟩⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
@@ -188,7 +190,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     intro j; rw [hrow1 j]; by_cases hja : j = at_ <;> simp [hja, hi_row j]
   -- Clean witness `cs` outside `names (toHostLog l)` so `recordAt cs` is empty for non-names
   let cs : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs0 n else []
-  have hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) :=
+  have hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) :=
     hostReads_clean hreads0
   have hcs_mem : ∀ n, n ∈ names (toHostLog l) → cs n = cs0 n := fun n hn => by simp [cs, hn]
   -- Fresh record `nm` and singleton incarnation `inc`
@@ -210,7 +212,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     intro hmem; have hle := hrows0.gen_mono at_ row'.generation hmem; omega
   obtain ⟨hp_loc, hp_rem, hp_net, hnet_la⟩ := network_of_facts lp rp hnet
   obtain ⟨-, -, hrem_valid⟩ := open_active_refusal_none_facts row ends href
-  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig := by
+  have hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig := by
     refine ⟨netOf net, hp_net, (fun e he0 => by simp [inc] at he0; subst he0; trivial), ?_⟩
     exact endpointTraceUntimed_openActive_singleton config.receive_bytes key (netOf net)
       defaultAgreed t (tcpToAddr la) hnet_la hrem_valid
@@ -247,7 +249,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         have hne_end' : ended c_last.proto = false := by cases h0 : ended c_last.proto <;> simp_all [Conn.proto]
         have hc_in_cs0 : c_last ∈ cs0 nm' := by
           rw [← hcs_mem nm' hnm'_in, hsp]; exact List.mem_append_right _ (List.mem_singleton_self _)
-        have hown : ActiveRowOwns mem laws s l nm' c_last := by
+        have hown : ActiveRowOwns deviceMtu mem laws s l nm' c_last := by
           by_contra hno
           have hend := (hrows0.closed_inc_ended nm' hnm'_in c_last hc_in_cs0 hno).1
           rw [hend] at hne_end'; cases hne_end'
@@ -287,7 +289,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     · unfold recordAt stateOf at hmem_tcb
       simp [cs, hnm'_in, current] at hmem_tcb
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then [inc] else cs n
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine hostReads_snoc_fresh_conn hreads nm tg inc hfresh rfl rfl rfl
@@ -378,7 +380,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       (fun i _ _ _ _ _ _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi),
       (fun i _ hi => by cases i <;> simp at hi)⟩
-  have hrm_new : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc := by
+  have hrm_new : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc := by
     refine TcpLayerTopFrame.rowMatchesInc_of_states [.SynSent] (List.mem_singleton.mpr hr'_st) ?_
     intro f off
     cases f <;> try exact absurd off (by decide)
@@ -605,8 +607,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       intro _ rb k
       rw [hinc_proto, TcpProtoSpec.invalidAckAt_nil]
       exact open_active_invalid_ack_at _ _ _ _ row row' ends eff hoa
-  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := by rw [hnames_eq]; exact List.mem_append_left _ hm.in_names
       listen_sync := fun hl => by
@@ -617,8 +619,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)]; exact b5, b6, b7⟩ }
-  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
+  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
       in_names := by
         have hm0 := hm.in_names; rw [hnames_eq, List.mem_append, List.mem_singleton] at hm0
@@ -631,8 +633,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       syn_recv_listen_carried := fun hsr hop => by
         obtain ⟨b1, b2, b3, b4, b5, b6, b7⟩ := hm.syn_recv_listen_carried hsr hop
         exact ⟨b1, b2, b3, b4, by rw [hthl, awaitsAt_snoc_ne (Ne.symm hne)] at b5; exact b5, b6, b7⟩ }
-  have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
-      (at_ = j ∧ row' = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs0 l j rj c0) := by
+  have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) j rj c0 →
+      (at_ = j ∧ row' = rj ∧ inc = c0) ∨ (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs0 l j rj c0) := by
     rintro j rj c0 ⟨hsj, hne, hlast, hm0⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩
     · simp only [cs', show slotRecordId at_ row' = nm from rfl, ↓reduceIte,
@@ -642,8 +644,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       have hrm_old := hrm_other_back _ _ _ hne_id hm0
       simp only [cs', hne_id, ↓reduceIte, cs, hrm_old.in_names] at hlast
       exact Or.inr ⟨hja, hsj, hne, hlast, hrm_old⟩
-  have hown_mpr : ∀ n c0, ActiveRowOwns mem laws s l n c0 →
-      ActiveRowOwns mem laws s' (l ++ [ev]) n c0 := by
+  have hown_mpr : ∀ n c0, ActiveRowOwns deviceMtu mem laws s l n c0 →
+      ActiveRowOwns deviceMtu mem laws s' (l ++ [ev]) n c0 := by
     rintro n c0 ⟨j, rj, hsj, hne, hid, hm0⟩
     have hja : j ≠ at_ := by
       intro heq; subst j; obtain ⟨_, _, _, hr2⟩ := hsj; rw [hrow_s] at hr2
@@ -667,8 +669,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
       · exact Or.inl ⟨rfl, hr'_ftw⟩
       · exact Or.inr oldActive)
-  have assembled : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
-      NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) := by
+  have assembled : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧ DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · refine
         { count_ok := by obtain ⟨n, h1, h2⟩ := hrows0.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
@@ -969,7 +971,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact False.elim (hnp hrm_new.no_pending_obl)
             · dsimp only [s']; rw [hi_rep]; exact hdue0.pending_report_pullable j rj c0 ha0 hnp }
-  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) := by
+  have hRel' : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := by

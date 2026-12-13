@@ -51,6 +51,8 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
@@ -290,7 +292,7 @@ waiting deferred first handoff (SYN, open-window data, or ZWP). -/
 theorem deferred_rtoStallSince_and_count {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
@@ -440,7 +442,7 @@ SYN / data R2 settings. -/
 theorem deferred_thresholds_of_row {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {net : Network} {l : List (CallsEv Msg)} {nm : Nat}
     {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)

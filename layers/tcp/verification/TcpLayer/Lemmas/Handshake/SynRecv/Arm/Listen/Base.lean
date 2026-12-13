@@ -47,11 +47,13 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopHandshakeSynRecvFront
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmListenBase
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- A decision on the arrival `arrOf` reads, with the arrival's octets, has
 that arrival as its input. -/
@@ -78,13 +80,13 @@ theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hft : HasFourTuple row.state) {inc : Inc Msg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hbelow_eq : tcpReading.below (downs h) (.record b) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -98,7 +100,7 @@ theorem arm_inputs {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws me
       segIn.ip.localAddress = inc.pair.localSocket.address) ∧
     (x.arrival.returnRoute.isSome → segIn.ip.ipOptions.any ipOptionUnderstood) ∧
     Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair) ∧
-    x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
   have hpair : inc.pair = (arrOf srcA dstA segIn seg).pair := (hm.pair_eq hft).symm.trans F.pair_eq.symm
   refine ⟨?_, ?_, ?_, ?_, ?_⟩
   · rw [hpair, input_eq x srcA dstA segIn seg hx_arr hx_bytes F.source_eq]
@@ -120,7 +122,7 @@ theorem slotSome_back_other {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends) (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow)
     (ht : t.rows = back2 (some c)) (j : Usize) (r : conn.Conn Bf Rn) (hj : j ≠ at_) :
     SlotSome mem t j r ↔ SlotSome mem s j r := by
@@ -144,7 +146,7 @@ theorem slotSome_back {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey deviceMtu s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends) (hslot : SlotSome mem s at_ row)
     (c : conn.Conn Bf Rn) (t : Tcp M Bf Rn Rw Ow) (ht : t.rows = back2 (some c)) :
     SlotSome mem t at_ c := by
@@ -182,12 +184,12 @@ theorem arriveObl_of_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorage
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
     (htake : (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Row at_, s'))
-    (hstep : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
+    (hstep : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   ⟨.Done, s', htake_arr _ _ htake, trivial,
     Or.inl ⟨es, hstep.1, hstep.2.1, hstep.2.2, (fun h0 => by cases h0), (fun _ h0 => by cases h0)⟩⟩
 

@@ -52,9 +52,11 @@ open TcpLayerTopEmitSendIncTrace (inc_trace)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHSeqOk
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -96,7 +98,7 @@ theorem add_ofNat_mod (a b : Nat) :
 log's retransmission queue keeps sits at ISS + 1 + m for a stream position m below `sentNew`,
 and its value is octet m of what the application gave SEND (`SendDataOk`). -/
 theorem stream_values
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     {s : UInt32} (hiss : (sndState inc.agreed inc.proto).iss = some s) :
     ∃ U, TcpProtoSpec.SendStream.HasIss (fun m v => (sendStream (entries inc.log))[m]? = some v)
       inc.agreed inc.proto s (sentNew inc.agreed (entries inc.log)) U := by
@@ -143,7 +145,7 @@ theorem row_data_stream {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     (pl : output.Plan) (seg : Segment)
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (h4 : HasFourTuple row.state)
     (hring : RingWf lwB row.send_buffer)
     (hune : row.send.una.val ≤ pl.seq.val)
     (hend : pl.seq.val + pl.text.val ≤ row.send.una.val + row.send_buffer.len.val)
@@ -193,7 +195,7 @@ theorem row_data_stream {B E : Type}
 
 /-- The same for the segment the row emits. -/
 theorem data_stream
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (htext : 0 < s'.built.plan.text.val) :
     ∀ i < seg.data.length,
       (sendStream (entries inc.log))[(sendStream (entries inc.log)).length -
@@ -232,9 +234,9 @@ theorem retrans_index (iss una max seq i N F U m kU len buflen : Nat)
 
 section Ctx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- What a positive text gives: our SYN is acknowledged, the text starts at or past SND.UNA
@@ -566,7 +568,7 @@ end Ctx
 
 /-- **`SendSequenceOk` for the segment a row emits** (RFC 9293 sections 3.1, 3.4, 3.6). -/
 theorem seqOk_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     SendSequenceOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
   show SendSequenceOk inc.agreed inc.proto seg
   unfold SendSequenceOk

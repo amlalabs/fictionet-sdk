@@ -98,15 +98,17 @@ open TcpLayerTopDataArriveDueKeep
 open TcpLayerTopTimersTickReturnRun (R2Hit)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataCloseDueCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section LastAckClosed
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -121,12 +123,12 @@ FIN without requiring `¬ (row.timers.wake ≤ arrivalClock s now ∧ ...)`, usi
 theorem lastAck_finAckedLog_of_run
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .LastAck)
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hact : ActiveRowInc mem laws s cs l i row inc)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hact : ActiveRowInc deviceMtu mem laws s cs l i row inc)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network)
@@ -142,7 +144,7 @@ theorem lastAck_finAckedLog_of_run
       x.bytes = tcpOcts bytes.val ∧
       x.arrival = dgArrival dg net segSpec ∧
       x.d.action = .process ∧
-      FinAckedLog config.receive_bytes key net dst inc x rsE
+      FinAckedLog deviceMtu config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
   let now1 : U64 := arrivalClock s now
@@ -226,7 +228,7 @@ theorem lastAck_finAckedLog_of_run
   have hst6 : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck :=
     Or.inr (Or.inr (Or.inr (Or.inr (Or.inr state))))
-  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+  have hvu : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (netSwap (TcpSegmentRfc.netOf net0)) 0 inc.agreed inc.proto := hev_inc.2.2.2.2.1
   have hsyns_ne : ourSyns inc.proto ≠ [] :=
     TcpLayerTopDataGeneralEnvTraceSyn.ourSyns_ne_nil_of_synchronized hvu hrmi.not_ended hph
@@ -254,15 +256,15 @@ theorem lastAck_finAckedLog_of_run
         (hwf0.connected h4t).send_room.1 hmax_buf (hwf0.connected h4t).fin_sent }
   obtain ⟨ackState, env⟩ := TcpLayerTopDataGeneralEnv.openEnv_of_slot hRows0 hslot hst6 hrmi henv_tr
   let row0 : conn.Conn Bf Rn := { row with now := now1 }
-  have env0 : OpenEnv (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
+  have env0 : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row0 inc.agreed inc.proto ackState :=
     openEnv_now env hle
-  have hrmi0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row0 inc :=
+  have hrmi0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row0 inc :=
     TcpLayerTopTimersTickRfc.rmi_now_bump hrmi hle
   -- Unpack `FinAckedRun` and get `final.state = .Closed` without requiring `quiet`
   obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hrun_fin
   have hreset := hRows0.live_no_reset i row hslot (by rw [state]; exact conn.State.noConfusion)
-  have hwf_now : TcpLayerTopCloseFrame.SlotWf laws config cs0 l i row0 :=
+  have hwf_now : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs0 l i row0 :=
     TcpLayerTopCloseFrame.slotWf_now laws config hwf0 rfl hle
   have inactive0 : row0.state ≠ .SynReceived := by rw [state]; exact conn.State.noConfusion
   have hunsent0 := TcpLayerArrive.syn_ack_unsent_false
@@ -310,7 +312,7 @@ theorem lastAck_finAckedLog_of_run
     · rfl
     · intro y hy; cases hy
   have hrecvx : RecvOk (netSwap (TcpSegmentRfc.netOf net0))
-      (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x :=
+      (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
     TcpLayerTopDataGeneralGoTextRecv.recvOk_go config.receive_bytes key
       (netSwap (TcpSegmentRfc.netOf net0)) env0 row0.now.val bts arv
       hrecv rfl hdisc hv2 hrst_a hsyn_a hack_a arv.ce (fun h0 => h0) (fun h0 _ _ => h0)
@@ -367,7 +369,7 @@ end LastAckClosed
 
 section DataStillDue
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -689,7 +691,7 @@ theorem arrive_open_sync_total
     {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     (c : conn.Conn Bf Rn) (seg : arrive.Seg) (bytes : Slice U8)
     (hopen : IsOpenDataState c.state)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config last l nm c)
     (sound : ColdMaskSound c)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (text : seg.text.val ≤ 65535) :
@@ -733,9 +735,9 @@ theorem arrive_open_with_sync_total_general
     (c : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (_ends : conn.Ends) (ce : Bool) (_now : U64)
     (hopen : IsOpenDataState c.state)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf deviceMtu laws config last l nm c)
     (sound : ColdMaskSound c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hsyn : c.state = .Established → c.send.una ≠ c.send.iss)
     (fit : seg.at.val + seg.text.val ≤ bytes.length)
     (text : seg.text.val ≤ 65535) :

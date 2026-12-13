@@ -31,6 +31,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -189,7 +191,7 @@ theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc
 /-- Events that send no ACK-bearing segment without SYN or RST keep `ackSince`. -/
 theorem Obs.ackSince_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (h : ∀ e ∈ entries sfx, AckSend e = false) :
-    Obs.ackSince.Kept nm l inc l' sfx := by
+    Obs.ackSince.Kept deviceMtu nm l inc l' sfx := by
   simp only [Obs.Kept, keptOf]
   intro hr
   rw [appendOwn_entries]
@@ -271,7 +273,7 @@ credit (RFC 5681 section 4.2). -/
 theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {p : List Event} {x : Rx} (hp : inc.proto = p ++ [.received x]) :
-    Fld.ack_owed_read.holds lwB lwE l nm row inc := by
+    Fld.ack_owed_read.holds deviceMtu lwB lwE l nm row inc := by
   intro _ _ _ h0 _
   rw [hp] at h0
   have := ackAllowance_snoc_received_pos inc.agreed p x
@@ -281,11 +283,11 @@ theorem ackOwedRead_of_received {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
 leaves the logs as they were keeps every field that reads no changed part. -/
 theorem rowMatchesInc_row_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hrest : ∀ f : Fld, f.rowReads.any (fun p => decide (p ∈ changed)) = true →
-      f.holds lwB lwE l nm row' inc) :
-    RowMatchesInc lwB lwE l nm row' inc := by
+      f.holds deviceMtu lwB lwE l nm row' inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm row' inc := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases ht : f.rowReads.any (fun p => decide (p ∈ changed)) with
   | true => exact hrest f ht
@@ -486,7 +488,7 @@ variable {Bf Rn : Type}
 /-- A field that says nothing in the row's state holds. -/
 theorem Fld.off_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : f.offIn row.state = true) : f.holds lwB lwE l nm row inc := by
+    (h : f.offIn row.state = true) : f.holds deviceMtu lwB lwE l nm row inc := by
   cases f
   case cubic_sync =>
     cases state : row.state <;> rw [state] at h <;> simp [Fld.offIn] at h <;>
@@ -511,7 +513,7 @@ theorem Fld.offAcked_holds (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : f.offAcked = true)
     (hack : row.send.iss.val < row.send.una.val ∧ row.send.una.val ≤ row.send.max.val) :
-    f.holds lwB lwE l nm row inc := by
+    f.holds deviceMtu lwB lwE l nm row inc := by
   have hne : row.send.una ≠ row.send.iss := fun e => by
     have := congrArg UScalar.val e; omega
   cases f
@@ -531,8 +533,8 @@ TIME-WAIT), where the old match carries nothing over. -/
 theorem rowMatchesInc_of_states {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (sts : List conn.State) (hst : row.state ∈ sts)
-    (h : ∀ f : Fld, sts.all f.offIn = false → f.holds lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm row inc := by
+    (h : ∀ f : Fld, sts.all f.offIn = false → f.holds deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm row inc := by
   refine rowMatchesInc_ofFields fun f => ?_
   cases hoff : sts.all f.offIn with
   | true => exact f.off_holds (List.all_eq_true.mp hoff _ hst)
@@ -580,7 +582,7 @@ theorem Fld.state_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     (hb : f.stateBlind = true) (hn : StateNeutral row.state = true) (hn' : StateNeutral row'.state = true)
     (hns : NotIntoSynSent row.state row'.state = true)
     (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
-    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+    (h : f.holds deviceMtu lwB lwE l nm row inc) : f.holds deviceMtu lwB lwE l nm row' inc := by
   have hft := hasFourTuple_eq_of_neutral hn hn'
   have htw := timeWait_eq_of_neutral hn hn'
   cases f
@@ -639,7 +641,7 @@ theorem Fld.state_frame_crossing (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hb : f.stateBlind = true) (hc : CrossingStates row.state row'.state = true)
     (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
-    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+    (h : f.holds deviceMtu lwB lwE l nm row inc) : f.holds deviceMtu lwB lwE l nm row' inc := by
   have hft := hasFourTuple_eq_of_crossing hc
   have htw := timeWait_eq_of_crossing hc
   cases f
@@ -717,7 +719,7 @@ theorem Fld.state_frame_fin (f : Fld) {lwB : PoolProofs.Lawful bR bM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     (hb : f.finBlind = true) (hc : FinAckMove row.state row'.state = true)
     (hs : ∀ p ∈ f.rowReads, p ≠ .state → p.Same row row')
-    (h : f.holds lwB lwE l nm row inc) : f.holds lwB lwE l nm row' inc := by
+    (h : f.holds deviceMtu lwB lwE l nm row inc) : f.holds deviceMtu lwB lwE l nm row' inc := by
   have hft := hasFourTuple_eq_of_finAck hc
   have htw := timeWait_eq_of_finAck hc
   obtain ⟨e1, e2⟩ := states_of_finAckMove hc

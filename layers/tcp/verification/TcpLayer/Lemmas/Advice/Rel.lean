@@ -30,9 +30,11 @@ open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopAdviceEntry
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -41,11 +43,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ (advised row))
     (hro : s'.reports_owed = s.reports_owed)
@@ -55,18 +57,18 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (started : phase inc.agreed inc.proto ≠ .start)
     (hnest : established inc.agreed inc.proto = false)
     (ht : s.clock.val = t) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .negativeAdvice nm inc.pair t
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) h ∧
+    TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ [ev]) h ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     ∃ cs', (∀ n, cs' n = if n = nm then
         init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }] else cs n) ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
-      DueInv mem laws s' cs' (l ++ [ev]) := by
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧ NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
   subst ht
   intro r nm ev
   let t := s.clock.val
@@ -96,14 +98,14 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     intro four
     obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := slot.slot_wf.connected four
     exact ⟨issUna, unaNext.trans nextMax, span_of_room flight⟩
-  have matchAfter : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm (advised row) inc' :=
+  have matchAfter : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm (advised row) inc' :=
     rmi_snoc_advice (pair := inc.pair) matched bounds notListen started hnest (by exact_flag obligations)
   have hcs'_nm : cs' nm = init ++ [inc'] := by simp [cs']
   have hcs'_other : ∀ n, n ≠ nm → cs' n = cs n := fun n hn => by simp [cs', hn]
-  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [show toHostLog (l ++ [ev]) = _ from toHostLog_advice l nm inc.pair t]
-    have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
       (hR.1 nm named).2.2.2.2.2.2.2.2 inc member
     have reads := TcpLayerTopDataRfcTick.hostReads_snoc_conn_negativeAdvice (t := t) hR named hcs
@@ -116,7 +118,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         exact TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice (isTimerOrAdvice t)
           htr matched.no_pending_obl entryTimes (fun _ h0 => by simp [Entry.ecnHoldExpiry?] at h0))
     exact reads
-  have slotAfter : SlotInv laws config key cookieKey cs' (l ++ [ev]) s'.clock s'.reports_owed
+  have slotAfter : SlotInv laws config key cookieKey deviceMtu cs' (l ++ [ev]) s'.clock s'.reports_owed
       s'.advice_owed at_ (advised row) := by
     rw [hup.clock, hro, hao]
     exact slotInv_snoc_advice (pair := inc.pair) slot notListen hcs hcs'_nm matchAfter
@@ -178,7 +180,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       simp only [List.mem_singleton] at hx; subst hx; rfl)
   have own : ∀ e ∈ [ev], r.Own e := fun x hx => by
     simp only [List.mem_singleton] at hx; subst hx; exact ⟨rfl, rfl⟩
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] s.clock.val at_ row
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] s.clock.val at_ row
       (advised row) init inc inc' := {
     slot := hslot, at_row := hup.at_row, count := hup.count, other := hup.other,
     generation_eq := rfl, host_generation := hup.generation,

@@ -28,9 +28,11 @@ open TcpLayerTopHandshakeSynSentAgreedBase (NoProc noProc_append_left peerSyn_no
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentUnsentEcho
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 private theorem ourSyns_empty_of_find_none {p : List Event}
     (h : (txs p).find? (fun t => t.seg.isSyn) = none) :
@@ -340,19 +342,19 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
-      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x := by
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by
@@ -363,7 +365,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
   have hincOk := hrec.incOk inc (by rw [list]; simp)
   obtain ⟨net, hnet, -, hep⟩ := hincOk
   have hshape : ShapeOk (entries inc.log) := hep.1
-  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed
+  have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed
       inc.proto := hep.valid_trace
   have hnp : NoProc inc.proto :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
@@ -490,12 +492,12 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx} {clock : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
     (hclock : clock.val = x.t)
@@ -503,7 +505,7 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
-      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+      synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x := by
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

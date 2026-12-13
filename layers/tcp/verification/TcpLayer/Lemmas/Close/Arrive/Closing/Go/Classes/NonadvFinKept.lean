@@ -102,13 +102,15 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoClasses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Defs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The ACK classes of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClasses`)
 
@@ -139,7 +141,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The premises of `CloseGoInputs`, the lifted ACK `ack` and the run's TSval `tv` included. -/
 structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (now : U64) (at_ : Usize) (c c2 c' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (rs : ReceiveState)
@@ -147,18 +149,18 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (netR : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (ack : U64) (tv : U32) : Prop where
-  rel : TcpTopRel mem laws config key cookieKey s l h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
-  rows : RowsInv mem laws config key cookieKey s cs l
-  nb : NotBeforeInv mem laws s cs l
-  due : DueInv mem laws s cs l
+  rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h
+  reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
+  rows : RowsInv mem laws config key cookieKey deviceMtu s cs l
+  nb : NotBeforeInv deviceMtu mem laws s cs l
+  due : DueInv deviceMtu mem laws s cs l
   slot : SlotSome mem s at_ c
   st : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck
   cs_nm : cs (slotRecordId at_ c) = init ++ [inc]
-  match0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc
-  recs : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc
-  env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs
-  now_eq : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  match0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc
+  recs : TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) c inc
+  env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs
+  now_eq : c.now.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   recv : Received net bts (.accept arv.segment)
   dec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)
   seg_of : arrive.seg_of decoded (Slice.len bytes) = ok sg
@@ -179,7 +181,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
   syn : arv.segment.header.flags.syn = false
   ackf : arv.segment.header.flags.ack = true
   ingress : Lookup.discardsIngress arv = false
-  act : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
+  act : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
     (openRx c c.now.val bts arv .process ceHon q samp)
   go : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -188,7 +190,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c')
-  clk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  clk : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   owed : s'.owed = s.owed
   owed_start : s'.owed_start = s.owed_start
   owed_len : s'.owed_len = s.owed_len
@@ -232,18 +234,18 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The conclusion of `CloseGoInputs` at the witnesses `optRtt`, `optCong`, `emit`, `rr`. -/
 def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (s' : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s' : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (at_ : Usize) (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     (net : Network) (bts : Bytes) (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) (ack : U64)
     (tv : U32) (optRtt : Option Nat) (optCong : Option CongestionVars) (emit : Bool)
     (rr : List (Entry Msg)) : Prop :=
   (∀ e ∈ rr, Reaction e ∧ e.time = c.now.val) ∧
-  ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+  ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
     (entries inc.log ++ Entry.received (xOf c bts arv sg ack tv) m ::
       burstEs c.now.val optRtt none optCong emit) rr ∧
-  AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+  AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
     (xOf c bts arv sg ack tv) m optRtt none optCong emit (inc.own.any Ev.isRebuilt) ∧
-  ProcRowOk mem laws config key cookieKey s'
+  ProcRowOk mem laws config key cookieKey deviceMtu s'
     (logOf l (slotRecordId at_ c) inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
     (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
   TcpLayerTopRowRecovery.RtoEst c' (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
@@ -368,7 +370,7 @@ end Defs
 
 section Classes
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -381,11 +383,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey deviceMtu s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey deviceMtu s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -617,7 +619,7 @@ congestion record, no window cut; nothing is newly acknowledged and nothing is r
 state). -/
 theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hr : rttOf c sg.stamps ack tv = none := by
@@ -697,7 +699,7 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
 
 /-- `AdvReactionOk` of class E: no congestion record, no window cut. -/
 theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hE.1 (Nat.le_of_eq hE.2.2.2.2)
 
@@ -705,7 +707,7 @@ theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
 
 /-- `AdvReactionOk` of class F: no congestion record, no window cut. -/
 theorem classF_reaction (H : CTX) (hF : ClassF c c2 sg ack) :
-    AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
+    AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log) X m
       (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hF.1 (Nat.le_of_lt hF.2.2.2.2)
 
@@ -766,7 +768,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 records bundle and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) :
-    ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+    ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)
       (lossSuffix c c2 c.now.val (ecnOn c)) := by
@@ -779,7 +781,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
   have hr : rttOf c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
-  change ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
+  change ReactionStep deviceMtu config.receive_bytes key net inc.agreed inc.start.isReopened
     (entries inc.log ++ Entry.received X m ::
       TcpLayerTopDataProcBurst.optEntry (none : Option Nat)
         (fun n => Entry.report (X).t (.urgent n)))
@@ -794,7 +796,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -803,7 +805,7 @@ theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c
     (arv := arv) (m := m) (sg := sg) H.rel H.reads H.rows H.slot
     (H.st.imp_left fun hcw => by rw [hcw]; trivial) H.cs_nm H.match0 H.recs H.net_eq H.syn
   have hsmssCap : c.congestion.mss.val ≤
-      smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
+      smssCap (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
         (entries inc.log ++ [Entry.received X m]) := by
     simpa [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerTopDataProcBurst.optEntry] using
       hrb.smss_cap hestL H.ret (arv.ce && rxInWin c arv.segment && ecnOn c)

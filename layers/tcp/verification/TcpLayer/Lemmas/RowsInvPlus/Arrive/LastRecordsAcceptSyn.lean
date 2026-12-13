@@ -69,13 +69,15 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -460,7 +462,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mss ws sack_perm sg ends eff = ok row')
     (hproto' : inc'.proto = [.received rx]) :
-    RowPathCong
+    RowPathCong deviceMtu
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨actual, ⟨hrun, -⟩, -, hcold, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -500,7 +502,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hopened : row.opened = conn.Opened.Passive) :
-    row'.state = .SynReceived ∧ RowRecords (runsLaw laws)
+    row'.state = .SynReceived ∧ RowRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   obtain ⟨state, reads⟩ := rowReads_accept_syn laws (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hproto' hece_off hchal_win hchal_cnt
      (by
@@ -544,7 +546,7 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
     (hchal_win : row'.challenge.window_ms.val ≤ row'.now.val)
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hopened : row.opened = conn.Opened.Passive) :
-    LastRecords (runsLaw laws)
+    LastRecords deviceMtu (runsLaw laws)
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
       (init ++ [inc']) := by
   obtain ⟨state, records⟩ :=
@@ -563,13 +565,13 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
 and refreshes the cold mask. -/
 theorem lastRecords_finish_listener_handoff {accepted recipient : conn.Conn Bf Rn}
     {L : List (Inc Msg)} {previousMax : U64}
-    (records : LastRecords (runsLaw laws) accepted L)
+    (records : LastRecords deviceMtu (runsLaw laws) accepted L)
     (state : accepted.state = .SynReceived) (unsent : accepted.send.max = accepted.send.iss)
     (refreshed : conn.Conn.refresh_cold_mask
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with reopen := { from_tw := true, prev_max := previousMax } } = ok recipient) :
-    LastRecords (runsLaw laws) recipient L := by
+    LastRecords deviceMtu (runsLaw laws) recipient L := by
   let inheriting := { accepted with reopen := { from_tw := true, prev_max := previousMax } }
   obtain ⟨mask, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ inheriting recipient refreshed
   have run : conn.Conn.refresh_cold_mask
@@ -612,7 +614,7 @@ theorem lastRecords_accept_syn_of_run {row accepted : conn.Conn Bf Rn}
     (logNew : entries inc'.log = entries inc.log ++ [.received rx more])
     (protoNew : inc'.proto = [.received rx])
     (opened : row.opened = .Passive) :
-    LastRecords (runsLaw laws)
+    LastRecords deviceMtu (runsLaw laws)
       { accepted with incarnation.send_cold.ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted ts_off }
       (init ++ [inc']) := by
   have runFields := (TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
@@ -642,8 +644,8 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rx : Rx} {more : RecvMore}
-    (hold : RecordsInv laws s cs)
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hold : RecordsInv deviceMtu laws s cs)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -663,7 +665,7 @@ theorem recordsInv_accept_syn {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (hproto0 : inc.proto = [])
     (hlog' : entries inc'.log = entries inc.log ++ [.received rx more])
     (hproto' : inc'.proto = [.received rx]) :
-    RecordsInv laws s' cs' := by
+    RecordsInv deviceMtu laws s' cs' := by
   obtain ⟨actual, ⟨hrun, _, hgen, -⟩, -, -⟩ :=
     TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

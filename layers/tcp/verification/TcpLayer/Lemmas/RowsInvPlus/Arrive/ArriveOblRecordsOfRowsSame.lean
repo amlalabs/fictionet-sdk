@@ -79,13 +79,15 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -111,18 +113,18 @@ theorem recordsStep_of_rowsSame {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (rowsEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s' cs l') (notBefore : NotBeforeInv mem laws s' cs l')
-    (due : DueInv mem laws s' cs l') : RecordsStep mem laws config key cookieKey s cs s' l' :=
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l') (notBefore : NotBeforeInv deviceMtu mem laws s' cs l')
+    (due : DueInv deviceMtu mem laws s' cs l') : RecordsStep mem laws config key cookieKey deviceMtu s cs s' l' :=
   ⟨cs, reads, rows, notBefore, due, fun hold => recordsInv_of_rows hold count rowsEq⟩
 
 /-- An arrival whose every state reads the old row table at the old witness: its
 obligation at the witness. -/
 theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b) :
-    ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
+    (H : ArriveOblOver mem config key cookieKey deviceMtu (RowsSameAt mem laws config key cookieKey deviceMtu s cs) s l h now b) :
+    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b :=
   ArriveOblOver.mono (fun _ _ _ hr =>
     ⟨hr.1, recordsStep_of_rowsSame hr.2.1 hr.2.2.1 hr.2.2.2.1 hr.2.2.2.2.1 hr.2.2.2.2.2.1
       hr.2.2.2.2.2.2⟩) H
@@ -130,20 +132,20 @@ theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 /-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
 record is taken below. -/
 def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
     Prop :=
   ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
 
 /-- A taken arrival meets its obligation through the taken branch. -/
 theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key cookieKey Rel s l h now b) : ArriveOblOver mem config key cookieKey Rel s l h now b := by
+    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) : ArriveOblOver mem config key cookieKey deviceMtu Rel s l h now b := by
   obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
   exact ⟨.Done, s', arrived, trivial,
     Or.inl ⟨es, related, atTime, onTime, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
@@ -151,20 +153,20 @@ theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List 
 theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
     (f : ∀ s l h, Rel s l h → Rel' s l h)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key cookieKey Rel s l h now b) : TakenOver mem config key cookieKey Rel' s l h now b := by
+    (H : TakenOver mem config key cookieKey deviceMtu Rel s l h now b) : TakenOver mem config key cookieKey deviceMtu Rel' s l h now b := by
   obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
   exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
 
 /-- A taken arrival with its records step at every witness is carried. -/
 theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      TakenOver mem config key cookieKey
-        (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
-          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b) :
-    TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) s l h now b := by
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
+      TakenOver mem config key cookieKey deviceMtu
+        (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+          RecordsStep mem laws config key cookieKey deviceMtu s cs s' l') s l h now b) :
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact (step cs reads rows notBefore due).mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
 
@@ -174,8 +176,8 @@ theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
 other than `slotRecordId at_ row` (as in normalized `cs'` witnesses). -/
 theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
-    (hold : RecordsInv laws s cs)
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hold : RecordsInv deviceMtu laws s cs)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -183,9 +185,9 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
     (cs_other : ∀ n, n ≠ slotRecordId at_ row → n ∈ names (toHostLog l) → cs' n = cs n)
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
-    (at_rec : LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
-    RecordsInv laws s' cs' := by
+    (at_rec : LastRecords deviceMtu (runsLaw laws) row (cs (slotRecordId at_ row)) →
+      LastRecords deviceMtu (runsLaw laws) row' (cs' (slotRecordId at_ row'))) :
+    RecordsInv deviceMtu laws s' cs' := by
   intro j r hs'
   by_cases hj : j = at_
   · subst hj
@@ -203,10 +205,10 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
 
 theorem latest_snoc_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
-    (ht : ev.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
-    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
-      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
-  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
+    (ht : ev.time = some ((tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes deviceMtu key (tcpCookieTags cookieKey)
   have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with
@@ -224,8 +226,8 @@ theorem latest_snoc_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize
 
 /-- `RowRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf} {inc : Inc Msg}
-    (h : RowRecords (runsLaw laws) row inc) :
-    RowRecords (runsLaw laws) { row with recv_buffer := r_buf } inc :=
+    (h : RowRecords deviceMtu (runsLaw laws) row inc) :
+    RowRecords deviceMtu (runsLaw laws) { row with recv_buffer := r_buf } inc :=
   TcpLayerTopRowsInvPlusSteps.rowRecords_of_append (es := []) h rfl rfl rfl rfl
     (TcpLayerTopRowsInvPlusSteps.SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
@@ -236,14 +238,14 @@ theorem rowRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring B
 
 /-- `LastRecords` is unchanged by replacing `row.recv_buffer` with `r_buf`. -/
 theorem lastRecords_replace_recv_buf {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
-    {L : List (Inc Msg)} (h : LastRecords (runsLaw laws) row L) :
-    LastRecords (runsLaw laws) { row with recv_buffer := r_buf } L :=
+    {L : List (Inc Msg)} (h : LastRecords deviceMtu (runsLaw laws) row L) :
+    LastRecords deviceMtu (runsLaw laws) { row with recv_buffer := r_buf } L :=
   h.of_kept (fun _ _ r => rowRecords_replace_recv_buf r)
 
 /-- `RecordsInv` is preserved when slot `at_` has `row.recv_buffer` replaced by `r_buf`. -/
 theorem recordsInv_replace_recv_buf {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {r_buf : ring.Ring Bf}
-    (hold : RecordsInv laws s cs)
+    (hold : RecordsInv deviceMtu laws s cs)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -251,7 +253,7 @@ theorem recordsInv_replace_recv_buf {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (slot : SlotSome mem s at_ row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with recv_buffer := r_buf })) :
-    RecordsInv laws s' cs :=
+    RecordsInv deviceMtu laws s' cs :=
   recordsInv_step hold count other (fun _ _ => rfl) slot at_row lastRecords_replace_recv_buf
 
 /-! ## Ignored SYN (`syn_ignored = ok true`) and closed-port untaken / reset arrivals -/
@@ -681,14 +683,14 @@ theorem rowReads_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 /-- `RowRecords` preserved across a `SYN-SENT` `dropSilent` arrival (`x.d.action = .dropSilent`). -/
 theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} (eff : U64) (ow : Bool)
-    (h : RowRecords (runsLaw laws) row inc)
+    (h : RowRecords deviceMtu (runsLaw laws) row inc)
     (hss : row.state = .SynSent)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc' :=
+    RowRecords deviceMtu (runsLaw laws) { row with now := eff, owes := ow } inc' :=
   ⟨rowRecovery_synSent_drop (flag := flag) eff ow h.1 hact hag hlog,
    rowReads_synSent_drop eff ow h.2.1 hss hle hact hag hlog,
    h.2.2.1.of_append (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
@@ -707,7 +709,7 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 /-- `LastRecords` preserved across a `SYN-SENT` `dropSilent` arrival. -/
 theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} (eff : U64) (ow : Bool)
-    (h : LastRecords (runsLaw laws) row (init ++ [inc]))
+    (h : LastRecords deviceMtu (runsLaw laws) row (init ++ [inc]))
     (hss : row.state = .SynSent)
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
@@ -715,7 +717,7 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
+    LastRecords deviceMtu (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
   h.of_snoc
     (fun hr => rowRecords_synSent_drop (flag := flag) eff ow hr hss hle hact hag hlog)
     (fun _ _ waiting => by
@@ -751,7 +753,7 @@ inductive ArriveTarget (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn R
 theorem arrive_transport_target {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (rows : RowsInv mem laws config key cookieKey host cs log) :
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log) :
     ArriveTarget mem host net sp dp := by
   obtain ⟨count, countRead, _⟩ := rows.count_ok
   obtain ⟨found, find, selected, _⟩ := find_for_spec laws.rows host count countRead net sp dp

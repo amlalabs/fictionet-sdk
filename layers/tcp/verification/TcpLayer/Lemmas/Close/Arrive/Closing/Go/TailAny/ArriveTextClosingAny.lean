@@ -49,6 +49,8 @@ open TcpLayerTopDataGeneralGo (tailEcn ecnB tailOwes IdleClauses IdleView heard_
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoTailAny
 
 open TcpLayerArrive (ok_inj bind_ok_inv has_rst has_syn has_ack has_urg has_cwr paws_rejects_eq)
@@ -410,7 +412,7 @@ segment has its TSopt, PAWS keeps it, and `arrive_open_general_with` goes on to 
 check. -/
 theorem close_checks_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {s : Segment} (hseg : SegRel sg s)
     (hsyn : s.header.flags.syn = false)
     (hverd : rxVerd c s = .accept ∨
@@ -489,7 +491,7 @@ theorem closeWait_fin_not_sent {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hcw : c.state = .CloseWait)
+    (hmatch0 : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hcw : c.state = .CloseWait)
     (hrfin : c.recv.fin = true) :
     ∀ at' : U64, c.send.fin ≠ .Sent at' := by
   intro at' hsf
@@ -512,7 +514,7 @@ theorem closeWait_fin_of_match {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hmatch0 : RowMatchesInc lwB lwE l nm c inc) (hrfin : c.recv.fin = true) :
+    (hmatch0 : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hrfin : c.recv.fin = true) :
     c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at' :=
   fun hcw => closeWait_fin_not_sent hmatch0 hcw hrfin
 

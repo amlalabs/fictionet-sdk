@@ -32,23 +32,25 @@ open TcpLayerTopRowsInvPlus TcpLayerTopArriveOver
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArrive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The events of the tick and of the step after it, timed at the call's clock. -/
 private theorem after_tick_timing {l events suffix : List (CallsEv Msg)} {now clock : U64}
     (clockBefore : clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events)
+    (atTime : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ events)
       suffix clock.val clock.val) :
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     form.At (form.clock l now) (events ++ suffix) ∧
       OnTime form l (events ++ suffix) (form.clock l now) (form.clock l now) := by
   intro form
@@ -78,18 +80,18 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due⟩ := prior.witness
   rcases after_tick_no_row_with clock proto dg addresses network data decode syns mark keepsSyn
       unicast unmatched clockAfter prior reads rows nb due with
@@ -99,12 +101,12 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
       by simpa only [answer, ← List.append_assoc] using same.1, at', on',
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · obtain ⟨prepare, control⟩ := untaken full
-    have at' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+    have at' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
       rw [← clockBefore]; exact priorAt
-    have on' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+    have on' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
       rw [← clockBefore]; exact priorOnTime
     exact ⟨.Done, next, resume .Untaken next run, trivial,
       .inr ⟨rfl, prepare, control, events, same.1, at', on'⟩⟩
@@ -127,18 +129,18 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prior : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, reads, rows, nb, due, records⟩ := prior.witness_records
   rcases after_tick_no_row_with clock proto dg addresses network data decode syns mark keepsSyn
       unicast unmatched clockAfter prior.toRel reads rows nb due with
@@ -150,12 +152,12 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
       by simpa only [answer, ← List.append_assoc] using plus, at', on',
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · obtain ⟨prepare, control⟩ := untaken full
-    have at' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+    have at' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
       rw [← clockBefore]; exact priorAt
-    have on' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+    have on' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
       rw [← clockBefore]; exact priorOnTime
     have plus := TcpTopInvPlus.of_step same.1 (recordsStep_of_rowsSame same.2.1 same.2.2.1
       same.2.2.2.1 same.2.2.2.2.1 same.2.2.2.2.2.1 same.2.2.2.2.2.2) records
@@ -181,24 +183,24 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
       decoded.fields.destination_port = ok none)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
-    (step : RecordsStep mem laws config key cookieKey s cs after (l ++ events))
-    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
+    (step : RecordsStep mem laws config key cookieKey deviceMtu s cs after (l ++ events))
+    (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
-    ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs', reads, rows, nb, due, records⟩ := step
   have stepOf : ∀ {next : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv},
-      RowsSameAt mem laws config key cookieKey after cs' next l' h' →
-      TcpTopRel mem laws config key cookieKey next l' h' ∧
-        RecordsStep mem laws config key cookieKey s cs next l' := by
+      RowsSameAt mem laws config key cookieKey deviceMtu after cs' next l' h' →
+      TcpTopRel mem laws config key cookieKey deviceMtu next l' h' ∧
+        RecordsStep mem laws config key cookieKey deviceMtu s cs next l' := by
     intro next l' h' same
     obtain ⟨rel, count, rowsEq, reads', rows', nb', due'⟩ := same
     exact ⟨rel, cs', reads', rows', nb', due',
@@ -211,12 +213,12 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
       by simpa only [answer, ← List.append_assoc] using stepOf same, at', on',
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · obtain ⟨prepare, control⟩ := untaken full
-    have at' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+    have at' : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) events := by
       rw [← clockBefore]; exact priorAt
-    have on' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+    have on' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) := by
       rw [← clockBefore]; exact priorOnTime
     exact ⟨.Done, next, resume .Untaken next run, trivial,
       .inr ⟨rfl, prepare, control, events, stepOf same, at', on'⟩⟩

@@ -38,50 +38,52 @@ open TcpLayerTopInv TcpLayerTopStart TcpLayerTopAssembly
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopPhases
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Phases
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Transport arrivals of the handshake phase. -/
 def HandshakeTransport (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8)),
-    TcpTopRel mem laws config key cookieKey s l h →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     IsPhase1Arrival mem s (.Upward (.Transport proto dg)) →
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
 
 /-- The `OpenActive` call. -/
 def OpenActive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data)
 
 /-- The `OpenPassive` call. -/
 def OpenPassive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data)
 
 /-- Phase 1 from its ICMP arrivals, its transport arrivals and the two open
 calls. `ProbeDue`, `Status` and `Set` come from their checked producers. -/
 theorem phase_one_handshake
-    (icmpArrive : IcmpArrive mem laws config key cookieKey)
-    (handshakeTransport : HandshakeTransport mem laws config key cookieKey)
-    (openActive : OpenActive mem laws config key cookieKey)
-    (openPassive : OpenPassive mem laws config key cookieKey) :
-    Phase1Handshake mem laws config key cookieKey where
+    (icmpArrive : IcmpArrive mem laws config key cookieKey deviceMtu)
+    (handshakeTransport : HandshakeTransport mem laws config key cookieKey deviceMtu)
+    (openActive : OpenActive mem laws config key cookieKey deviceMtu)
+    (openPassive : OpenPassive mem laws config key cookieKey deviceMtu) :
+    Phase1Handshake mem laws config key cookieKey deviceMtu where
   arrive_handshake :=
   fun {_ _ _} now b rel phase => by
     cases b with
@@ -99,8 +101,8 @@ theorem phase_one_handshake
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/
-theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey) :
-    Phase2Data mem laws config key cookieKey where
+theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey deviceMtu) :
+    Phase2Data mem laws config key cookieKey deviceMtu where
   arrive_data := dataArrive
   call_send := TcpLayerTopDataSend.call_send
   call_receive := TcpLayerTopDataRecv.call_receive
@@ -109,21 +111,21 @@ theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey) :
 
 /-- The receive continuations of every close-phase arrival. -/
 def CloseInputs (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key cookieKey s l h →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     IsPhase3Arrival mem s b →
-    TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b
+    TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey deviceMtu s l h now b
 
 /-- Phase 3 from its receive continuations. -/
-theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieKey) :
+theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieKey deviceMtu) :
     Phase3Close mem laws config key cookieKey := by
   exact (TcpLayerTopCloseArrivalRoute.phase_three_close closeInputs)
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/
-theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey) :
-    Phase4Timers mem laws config key cookieKey where
+theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey deviceMtu) :
+    Phase4Timers mem laws config key cookieKey deviceMtu where
   prepare_step :=
   prepare
   unblocked_step := TcpLayerTopTimersDeferred.unblocked_step

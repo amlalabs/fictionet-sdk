@@ -61,6 +61,8 @@ open TcpLayerTopFrame (Fld)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoMatch
 
 section Keep
@@ -145,7 +147,7 @@ moved to TIME-WAIT too (eighth check, TIME-WAIT STATE: "Restart the 2 MSL
 time-wait timeout"), from `TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any`. -/
 theorem close_go_keep_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hcwfin : c.state = .CloseWait → ∀ at' : U64, c.send.fin ≠ .Sent at')
     {sg : arrive.Seg} {bytes : Slice U8}
@@ -328,49 +330,49 @@ variable {B E : Type}
 
 /-- The fields of `RowMatchesInc` of the processed CLOSING or LAST-ACK row that
 `close_go_log_fields` proves. -/
-structure CloseGoLogFields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+structure CloseGoLogFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn B E) (inc : Inc Msg) : Prop where
-  in_names : Fld.in_names.holds lwB lwE l nm row inc
-  pair_eq : Fld.pair_eq.holds lwB lwE l nm row inc
-  receive_mss_ok : Fld.receive_mss_ok.holds lwB lwE l nm row inc
-  sent_le_now : Fld.sent_le_now.holds lwB lwE l nm row inc
-  fin_sent_iff : Fld.fin_sent_iff.holds lwB lwE l nm row inc
-  no_abort_call : Fld.no_abort_call.holds lwB lwE l nm row inc
-  fin_called_iff : Fld.fin_called_iff.holds lwB lwE l nm row inc
-  settings_sync : Fld.settings_sync.holds lwB lwE l nm row inc
-  path_room : Fld.path_room.holds lwB lwE l nm row inc
-  our_syns_ws : Fld.our_syns_ws.holds lwB lwE l nm row inc
-  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds lwB lwE l nm row inc
-  not_ended : Fld.not_ended.holds lwB lwE l nm row inc
-  not_awaiting_rst : Fld.not_awaiting_rst.holds lwB lwE l nm row inc
-  not_pending_abort : Fld.not_pending_abort.holds lwB lwE l nm row inc
-  no_owed_rst : Fld.no_owed_rst.holds lwB lwE l nm row inc
-  listening_eq : Fld.listening_eq.holds lwB lwE l nm row inc
-  phase_eq : Fld.phase_eq.holds lwB lwE l nm row inc
-  live_sync : Fld.live_sync.holds lwB lwE l nm row inc
-  agreed_scaling_sync : Fld.agreed_scaling_sync.holds lwB lwE l nm row inc
-  agreed_sack_sync : Fld.agreed_sack_sync.holds lwB lwE l nm row inc
-  repair_sack_sync : Fld.repair_sack_sync.holds lwB lwE l nm row inc
-  agreed_sync : Fld.agreed_sync.holds lwB lwE l nm row inc
-  rx_ack_window_sync : Fld.rx_ack_window_sync.holds lwB lwE l nm row inc
-  fin_in_closing : Fld.fin_in_closing.holds lwB lwE l nm row inc
-  unsent_syn_no_syns : Fld.unsent_syn_no_syns.holds lwB lwE l nm row inc
-  ecn_setup_syn_ack : Fld.ecn_setup_syn_ack.holds lwB lwE l nm row inc
-  listen_sync : Fld.listen_sync.holds lwB lwE l nm row inc
-  syn_sent_syns : Fld.syn_sent_syns.holds lwB lwE l nm row inc
-  syn_recv_passive : Fld.syn_recv_passive.holds lwB lwE l nm row inc
-  syn_recv_reopened : Fld.syn_recv_reopened.holds lwB lwE l nm row inc
-  syn_recv_not_resumed : Fld.syn_recv_not_resumed.holds lwB lwE l nm row inc
-  syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds lwB lwE l nm row inc
-  syn_unacked_no_text : Fld.syn_unacked_no_text.holds lwB lwE l nm row inc
-  early_fin_below_edge : Fld.early_fin_below_edge.holds lwB lwE l nm row inc
-  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds lwB lwE l nm row inc
-  syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds lwB lwE l nm row inc
-  syn_sent_edge : Fld.syn_sent_edge.holds lwB lwE l nm row inc
-  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds lwB lwE l nm row inc
-  syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds lwB lwE l nm row inc
-  rx_urgent_sync : Fld.rx_urgent_sync.holds lwB lwE l nm row inc
-  rx_urgent_floor : Fld.rx_urgent_floor.holds lwB lwE l nm row inc
+  in_names : Fld.in_names.holds deviceMtu lwB lwE l nm row inc
+  pair_eq : Fld.pair_eq.holds deviceMtu lwB lwE l nm row inc
+  receive_mss_ok : Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row inc
+  sent_le_now : Fld.sent_le_now.holds deviceMtu lwB lwE l nm row inc
+  fin_sent_iff : Fld.fin_sent_iff.holds deviceMtu lwB lwE l nm row inc
+  no_abort_call : Fld.no_abort_call.holds deviceMtu lwB lwE l nm row inc
+  fin_called_iff : Fld.fin_called_iff.holds deviceMtu lwB lwE l nm row inc
+  settings_sync : Fld.settings_sync.holds deviceMtu lwB lwE l nm row inc
+  path_room : Fld.path_room.holds deviceMtu lwB lwE l nm row inc
+  our_syns_ws : Fld.our_syns_ws.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_syn_acks : Fld.syn_unacked_syn_acks.holds deviceMtu lwB lwE l nm row inc
+  not_ended : Fld.not_ended.holds deviceMtu lwB lwE l nm row inc
+  not_awaiting_rst : Fld.not_awaiting_rst.holds deviceMtu lwB lwE l nm row inc
+  not_pending_abort : Fld.not_pending_abort.holds deviceMtu lwB lwE l nm row inc
+  no_owed_rst : Fld.no_owed_rst.holds deviceMtu lwB lwE l nm row inc
+  listening_eq : Fld.listening_eq.holds deviceMtu lwB lwE l nm row inc
+  phase_eq : Fld.phase_eq.holds deviceMtu lwB lwE l nm row inc
+  live_sync : Fld.live_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_scaling_sync : Fld.agreed_scaling_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_sack_sync : Fld.agreed_sack_sync.holds deviceMtu lwB lwE l nm row inc
+  repair_sack_sync : Fld.repair_sack_sync.holds deviceMtu lwB lwE l nm row inc
+  agreed_sync : Fld.agreed_sync.holds deviceMtu lwB lwE l nm row inc
+  rx_ack_window_sync : Fld.rx_ack_window_sync.holds deviceMtu lwB lwE l nm row inc
+  fin_in_closing : Fld.fin_in_closing.holds deviceMtu lwB lwE l nm row inc
+  unsent_syn_no_syns : Fld.unsent_syn_no_syns.holds deviceMtu lwB lwE l nm row inc
+  ecn_setup_syn_ack : Fld.ecn_setup_syn_ack.holds deviceMtu lwB lwE l nm row inc
+  listen_sync : Fld.listen_sync.holds deviceMtu lwB lwE l nm row inc
+  syn_sent_syns : Fld.syn_sent_syns.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_passive : Fld.syn_recv_passive.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_reopened : Fld.syn_recv_reopened.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_not_resumed : Fld.syn_recv_not_resumed.holds deviceMtu lwB lwE l nm row inc
+  syn_recv_listen_carried : Fld.syn_recv_listen_carried.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_no_text : Fld.syn_unacked_no_text.holds deviceMtu lwB lwE l nm row inc
+  early_fin_below_edge : Fld.early_fin_below_edge.holds deviceMtu lwB lwE l nm row inc
+  syn_unacked_fin_sent : Fld.syn_unacked_fin_sent.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_ts_stamps : Fld.syn_ack_ts_stamps.holds deviceMtu lwB lwE l nm row inc
+  syn_sent_edge : Fld.syn_sent_edge.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_ts_offer : Fld.syn_ack_ts_offer.holds deviceMtu lwB lwE l nm row inc
+  syn_ack_peer_sync : Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE l nm row inc
+  rx_urgent_sync : Fld.rx_urgent_sync.holds deviceMtu lwB lwE l nm row inc
+  rx_urgent_floor : Fld.rx_urgent_floor.holds deviceMtu lwB lwE l nm row inc
 
 end Log
 
@@ -393,8 +395,8 @@ theorem close_go_recv_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -411,11 +413,11 @@ theorem close_go_recv_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val) (hq : x.d.queued = rs.queued)
     (hle : c.recv.next.val ≤ c.recv.edge.val) :
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rcv_sync.holds lwB lwE l' nm' c' inc' ∧
-    Fld.recv_buf_bytes.holds lwB lwE l' nm' c' inc' ∧
-    Fld.recv_early_bytes.holds lwB lwE l' nm' c' inc' ∧
-    Fld.early_above_next.holds lwB lwE l' nm' c' inc' ∧
-    Fld.kept_fin_backed.holds lwB lwE l' nm' c' inc' := by
+    Fld.rcv_sync.holds deviceMtu lwB lwE l' nm' c' inc' ∧
+    Fld.recv_buf_bytes.holds deviceMtu lwB lwE l' nm' c' inc' ∧
+    Fld.recv_early_bytes.holds deviceMtu lwB lwE l' nm' c' inc' ∧
+    Fld.early_above_next.holds deviceMtu lwB lwE l' nm' c' inc' ∧
+    Fld.kept_fin_backed.holds deviceMtu lwB lwE l' nm' c' inc' := by
   intro inc'
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
@@ -513,7 +515,7 @@ acknowledged: the log's send state sets the acknowledged-SYN latch and takes
 the window from the segment, as the row does (`hwnd'`). -/
 theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw wv : Nat}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val) (hui : c.send.una = c.send.iss)
     (hcyc : 4294967296 ≤ c.send.una.val) (hle : c.send.una.val ≤ c.send.max.val)
@@ -533,7 +535,7 @@ theorem snd_sync_syn_acked {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : co
     (hwnd' : c'.send.window.val = wv * 2 ^ c.agreed.send_shift.val ∧
       UInt32.ofNat c'.send.wl1.val = x.seg.header.seq ∧
       c'.send.wl2.val = lifted c.send.una.val aw) :
-    Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (.received x m :: es)) := by
+    Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (.received x m :: es)) := by
   intro _ _
   obtain ⟨hs_iss, hs_una, hs_nxt, hs_sa, hs_mw, -⟩ := hm.snd_sync hft hsyn
   have huv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
@@ -600,8 +602,8 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hiss_max : c.send.iss.val < c.send.max.val)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hseg : SegRel sg arv.segment)
@@ -612,7 +614,7 @@ theorem go_snd_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
     (hsend : c'.send = c2.send)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hadv : c.send.una.val < c'.send.una.val) :
-    Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hU : 4294967296 ≤ c.send.una.val := by
     have := env.iss_lo; have := env.iss_le_una
@@ -707,8 +709,8 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -722,7 +724,7 @@ theorem close_go_ack_allowance (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
     (hrun : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ack_allowance_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h | h | h <;> rw [h] <;> intro h' <;> cases h'

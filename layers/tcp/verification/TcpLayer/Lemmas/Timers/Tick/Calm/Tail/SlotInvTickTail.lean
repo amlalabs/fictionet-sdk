@@ -36,9 +36,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickCalmTail
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalmTail`): the end of a tick that logs nothing
 
@@ -64,12 +66,12 @@ theorem rmi_tick_tail {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hack_mono : row.ack_owed = true → ack_owed' = true)
     (hack_new : ack_owed' = true → row.ack_owed = true ∨
       (HasFourTuple row.state → row.state ≠ .SynSent → 0 < row.recv.unacknowledged.val))
     (hack_t : ack_t' = seq.FAR ∨ ack_t' = row.timers.ack) :
-    RowMatchesInc lwB lwE l nm
+    RowMatchesInc deviceMtu lwB lwE l nm
       { row with
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
@@ -111,8 +113,8 @@ theorem rmi_wake_set {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} (w : U64)
-    (hrm : RowMatchesInc lwB lwE l nm row inc) :
-    RowMatchesInc lwB lwE l nm { row with incarnation.timers := { row.timers with wake := w } } inc :=
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.timers := { row.timers with wake := w } } inc :=
   rmi_tick_tail (ack_owed' := row.ack_owed) (ack_t' := row.timers.ack)
     (persist_t' := row.timers.persist) (wake_t' := w) hrm id Or.inl (Or.inr rfl)
 
@@ -147,11 +149,11 @@ theorem rmi_tick_tail_of {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
       (ack_owed' = row.ack_owed ∧ ack_t' = row.timers.ack)) :
-    RowMatchesInc lwB lwE l nm
+    RowMatchesInc deviceMtu lwB lwE l nm
       { row with
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } inc := by
@@ -170,7 +172,7 @@ theorem rmi_tick_tail_of {Bf Rn : Type}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -183,7 +185,7 @@ SYN-SENT) holds a positive count of segments not yet acknowledged (`RowMatchesIn
 theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (howes : row.owes = true)
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
@@ -191,7 +193,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hpers : persist_t' = seq.FAR ∨ persist_t' = row.timers.persist)
     (hwake : wake_t'.val = min row.timers.retransmit.val
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
-    SlotInv laws config key cookieKey cs l clk ro ao i
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i
       { row with
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by

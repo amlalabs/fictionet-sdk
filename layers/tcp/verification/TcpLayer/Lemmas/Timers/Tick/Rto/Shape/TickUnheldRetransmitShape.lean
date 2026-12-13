@@ -44,9 +44,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickRtoShape
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
@@ -231,7 +233,7 @@ theorem idle_preserves_slot_constants {B E : Type} {row after : conn.Conn B E} {
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -243,7 +245,7 @@ theorem tick_unheld_retransmit_shape
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn}
-    (inv : SlotInv laws config key cookieKey cs l now ro ao i row)
+    (inv : SlotInv laws config key cookieKey deviceMtu cs l now ro ao i row)
     (noTw : ¬ TcpLayerTopTimersTickReturnRun.TwDue row now)
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (wake : row.timers.wake.val ≤ now.val ∧ row.timers.wake.val < seq.FAR.val)

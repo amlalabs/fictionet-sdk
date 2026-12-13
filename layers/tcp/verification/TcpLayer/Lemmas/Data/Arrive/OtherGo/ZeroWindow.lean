@@ -97,7 +97,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactCall)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
@@ -111,17 +111,19 @@ open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoZeroWindow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
-theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) := by
+theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -159,7 +161,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) :=
   have geom : TcpLayerTopDataGeneralGo.TailGeometry (bufLaw laws) (runsLaw laws) c sg :=
     Or.inl hnoKept
   have history := TcpLayerTopDataGeneralGo.noKeptHistory
-    (tcpLocalConfigOf config.receive_bytes key) hnoKept (a := inc.agreed) (p := inc.proto)
+    (tcpLocalConfigOf config.receive_bytes deviceMtu key) hnoKept (a := inc.agreed) (p := inc.proto)
   have hcutFast : eceCut c sg → c.congestion.recovery ≠ .Fast := fun hcut hf =>
     TcpLayerTopReducedWindowCut.not_eceCut_of_fast hrec.2.1 hft hf hcut
   obtain ⟨net0, -, -, het0⟩ := (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc
@@ -189,7 +191,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) :=
     -- An advancing ACK that enters no fast recovery, no ECN-Echo cut.
     have hncut := hcut
     have hreact : ∀ q (optUrg : Option Nat),
-        AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
+        AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed (entries inc.log)
           (openRx c c.now.val (tcpOcts bytes.val) arv .process (false && ecnOn c) q
             (sampOf c sg.stamps ack tv))
           m (rttOf c sg.stamps ack tv) optUrg
@@ -330,7 +332,7 @@ theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) :=
 is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK class: an ECN-Echo
 cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
-theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey) := by
+theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

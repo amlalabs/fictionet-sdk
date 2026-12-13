@@ -53,15 +53,17 @@ open TcpLayerTopTimersBurstSent (sentTupStep tupToConn sentAfterTuple sent_walk_
   sent_tail_shape sent_cold_fields)
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Native
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -727,7 +729,7 @@ end Native
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -744,7 +746,7 @@ theorem eo_none_of_rm {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l0 : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {i : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l0 nm r i) (hf : HasFourTuple r.state)
     (heq : r.send.una = r.send.max) (hle : r.send.iss.val ≤ r.send.max.val) :
     earliestOutstanding i.agreed (proj (entries i.log)) = none := by
   by_cases hlt : r.send.iss.val < r.send.max.val
@@ -757,7 +759,7 @@ theorem eo_none_of_rm {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert
     simp [earliestOutstanding, TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil]
 
 /-- An emit that sends no FIN keeps the row's state. -/
-theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (f0 : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
     row'.state = row.state := by
   have hst := C.hpost.state_eq
@@ -767,7 +769,7 @@ theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key cookieKey s' s''
   simpa using hst
 
 /-- After the emit the deferred first handoff is the old one, or none. -/
-theorem emit_handoff_none (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_handoff_none (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : row.retrans.first_handoff = .None) : row'.retrans.first_handoff = .None := by
   rcases C.hpost.first_handoff_cleared_or_kept with e | e
   · exact e

@@ -33,9 +33,11 @@ open TcpLayerTopInv TcpLayerTopAssembly TcpLayerTopHandshakeRowSpecs TcpLayerTop
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieListenSplit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 open TcpLayerScoreboard (ok_inj)
@@ -52,7 +54,7 @@ theorem listenRun_exists {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (F : ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
+    (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row) :
     ∃ eff s0 s2 sg row2, ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
@@ -114,21 +116,21 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg}
-    (F : ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
+    (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row)
     (R : ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg) :
     ∃ (events : List (CallsEv Msg)) (row1 : conn.Conn Bf Rn),
-      SeatFront mem laws config key cookieKey s2 l events h s0 s0 eff eff proto dg srcA dstA net
+      SeatFront mem laws config key cookieKey deviceMtu s2 l events h s0 s0 eff eff proto dg srcA dstA net
         bytes syns segIn decoded seg sg at_ row1 ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
-      eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
+      eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
   obtain ⟨hRel, hnet_of, hdec, hsyns, hign, hfind, hslot, hlis, -, -, hrec_raw,
     hseg_hdr, hbytes_eq, hloc_eq, hnot_broadcast, hbcast_eq, hsrcv_eq, hnet_pair, hbelow_eq, -⟩ := F
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [R.clock] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   -- The take's clock is the host form's clock of the call.
-  have hclock : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have hclock : eff.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now := by
     unfold Rfc.clock
     rw [← hRel.clock_inv.clock_eq, Nat.max_comm]
     exact heff
@@ -253,8 +255,8 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
 obligation at any key: the confirm hook seats the connection the cookie
 stood for (`CookieSeatStep`, from the host the row's tick left), or leaves the
 host as it was (`ListenQuietStep`). -/
-theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey)
-    (quiet : ListenQuietStep cookieKey)
+theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey deviceMtu)
+    (quiet : ListenQuietStep cookieKey deviceMtu)
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -263,9 +265,9 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey)
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (F : ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
+    (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, s2, sg, row2, R, slot2⟩ := listenRun_exists F
   rcases confirm_cases laws (net := net) (decoded := decoded) (sg := sg) (syns := syns) (eff := eff) slot2 with
     confirm | seated

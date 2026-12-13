@@ -25,9 +25,11 @@ open TcpLayerTopHandshakeIcmpSpecs
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -38,11 +40,11 @@ SND.MAX, and the learned path is cut below the configured path. -/
 theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row reduced : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {room : Nat} {mtu : U32} {total ihl : U16}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ row)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (pathCong : RowPathCong row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (pathCong : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (live : row.state ≠ .TimeWait)
     (_path : icmp.Conn.path_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -55,8 +57,8 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       rowOptions row = (if inc.agreed.tsOk then 12 else 0) ∧
       ∀ at' : U64, row.send.fin = .Sent at' → at'.val < row.send.max.val) ∧
     (∀ (rb : Usize) (key' : Std.Array U8 32#usize),
-      min reduced.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen) <
-        min row.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen)) := by
+      min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen) <
+        min row.send_cold.path_mss.val (cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen)) := by
   obtain ⟨pmss, smss, _, _, pathRead, sendRead, _, _, _, _, _, _, _, shape⟩ :=
     written
   have lowered : smss.val < row.agreed.send_mss.val := by
@@ -153,12 +155,12 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   · intro rb key'
     have smssPos : 0 < row.agreed.send_mss.val := by omega
     have capFit : row.agreed.send_mss.val + rowOptions row ≤
-        cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen := by
+        cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen := by
       rw [cfgPath_nil]
       unfold rowIpVersion rowOptions fixedHeaderLen
       cases network : row.ends.network <;> cases stamps : row.agreed.stamps <;>
         simp only [network, stamps] at sendCap ⊢ <;> omega
-    generalize cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen = cap at capFit ⊢
+    generalize cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen = cap at capFit ⊢
     rw [shape]
     change min pmss.val cap < min row.send_cold.path_mss.val cap
     rw [pathRead]
@@ -171,11 +173,11 @@ it (`armed_path_facts`). -/
 theorem armed_path_cut {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row reduced : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {mtu : U32} {total ihl : U16}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ row)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (pathCong : RowPathCong row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (pathCong : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (live : row.state ≠ .TimeWait)
     (path : icmp.Conn.path_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -184,8 +186,8 @@ theorem armed_path_cut {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (arms : reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una)
     (rb : Usize) (key' : Std.Array U8 32#usize) :
-    min reduced.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen) <
-      min row.send_cold.path_mss.val (cfgPath rb key' (rowIpVersion row) [] - fixedHeaderLen) := by
+    min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen) <
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen) := by
   obtain ⟨computed, run, observed⟩ := path_mtu_exact_spec _ _ _ _ row mtu total ihl
   cases TcpLayerScoreboard.ok_inj (run.symm.trans path)
   rcases observed with same | ⟨reported, _, written⟩

@@ -45,6 +45,8 @@ open TcpLayerTopTimersTickReturnRun
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickReturnRows
 
 variable {B E : Type}
@@ -128,10 +130,10 @@ theorem rmi_r1 {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowMatchesInc lwB lwE l nm r inc)
+    (h : RowMatchesInc deviceMtu lwB lwE l nm r inc)
     (hq : HasFourTuple r.state → r.send.una.val < r.send.max.val → False)
     (a b : Bool) (rep : conn.Reports) (cm : U8) :
-    RowMatchesInc lwB lwE l nm
+    RowMatchesInc deviceMtu lwB lwE l nm
       { r with
         incarnation.retrans := { r.retrans with r1_advised := a, negative_advice_owed := b },
         reports := rep, incarnation.cold_mask := cm } inc :=

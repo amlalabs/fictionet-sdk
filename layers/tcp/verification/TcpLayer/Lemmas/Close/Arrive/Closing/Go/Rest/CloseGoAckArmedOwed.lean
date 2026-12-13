@@ -56,6 +56,8 @@ open TcpLayerTopCloseArriveClosingGoMatch (CloseGoKeep AckArmed)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoRest
 
 section Cover
@@ -72,8 +74,8 @@ theorem close_go_ack_armed_owed (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProof
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
@@ -110,8 +112,8 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (state : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (fin : c.recv.fin = true)
     (issued : c.send.iss.val < c.send.una.val ∨
@@ -132,8 +134,8 @@ theorem close_go_cubic_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     (reactions : ∀ e ∈ es, ReactEntry e)
     (single : c'.cc.cubic.epoch_active = true → (es.filter Entry.isCongestion).length ≤ 1)
     (saved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
-    (recorded : Fld.cong_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
-    Fld.cubic_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    (recorded : Fld.cong_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es))) :
+    Fld.cubic_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   intro four' live' active
   obtain issued : c.send.iss.val < c.send.una.val := by
     rcases issued with h | inactive

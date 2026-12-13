@@ -44,6 +44,8 @@ open TcpLayerTopCloseUserRfc
 open TcpLayerTopCloseHelpers
 open TcpLayerTopHandshakeReclaim
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseCall
@@ -58,7 +60,7 @@ gains the call. -/
 theorem rowRecords_snoc_close
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg} {t : Nat}
-    (h : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (h : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (sync : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
     (state : row'.state = TcpLayerTopCloseSpec.finQueuedState row.state)
     (iss : row'.send.iss = row.send.iss) (una : row'.send.una = row.send.una)
@@ -107,7 +109,7 @@ theorem rowRecords_snoc_close
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
       (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
   have iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc' := by

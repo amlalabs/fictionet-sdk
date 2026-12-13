@@ -75,11 +75,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept -/
@@ -264,7 +266,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (sy : Syns) (ce : Bool) (decoded : fictionet_proto_tcp.segment.Decoded)
     (slot : Usize) (row : conn.Conn Bf Rn)
-    (rel : TcpTopRel mem laws config key cookieKey host log events)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
@@ -411,13 +413,13 @@ theorem rowMatchesInc_listener_replacement {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {history : List (CallsEv Msg)} {nm : Nat} {old row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (matched : RowMatchesInc lwB lwE history nm old inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE history nm old inc)
     (oldListen : old.state = .Listen) (listening : row.state = .Listen)
     (sameBound : row.bound = old.bound) (samePort : row.ends.local_port = old.ends.local_port)
     (sameListener : row.listener_port = old.listener_port)
     (sameSettings : row.settings = old.settings) (sameOpen : row.opened = old.opened)
     (sameProbe : row.retrans.probe_at = old.retrans.probe_at) :
-    RowMatchesInc lwB lwE history nm row inc := by
+    RowMatchesInc deviceMtu lwB lwE history nm row inc := by
   have clean := matched.listen_sync oldListen
   have empty := clean.2.2.1
   have noTuple : ¬ HasFourTuple row.state := by
@@ -474,7 +476,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rows : RowsInv mem laws config key cookieKey host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log) (notBefore : NotBeforeInv deviceMtu mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port)
     (accepts : user.Conn.accept_syn
@@ -487,7 +489,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
-    TcpLayerTopCloseFrame.SlotWf laws config cs log slot listener := by
+    TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs log slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -551,7 +553,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rows : RowsInv mem laws config key cookieKey host cs log) (notBefore : NotBeforeInv mem laws host cs log)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log) (notBefore : NotBeforeInv deviceMtu mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
     (accepts : user.Conn.accept_syn
@@ -565,9 +567,9 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
-    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs log host.clock
       host.reports_owed host.advice_owed slot row) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -608,8 +610,8 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have newPort : listener.ends.local_port = row.ends.local_port := by
     rw [shape, layout]
     exact (congrArg conn.Ends.local_port endpoints).trans port
-  have oldActive (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
-      TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot row inc := by
+  have oldActive (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs log slot listener inc) :
+      TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs log slot row inc := by
     obtain ⟨_, latest, matched⟩ := this
     rw [owner] at latest matched
     exact ⟨by rw [listening]; exact conn.State.noConfusion, latest,
@@ -619,7 +621,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
         (by rw [shape, layout]; exact settings.symm)
         (by rw [shape, layout]; exact opened.symm)
         (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).listener listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
-  have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt laws cs log slot listener inc) :
+  have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
   have rtFloor := timers.2.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -738,7 +740,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {offset : U32} {mask : U8}
-    (rel : TcpTopRel mem laws config key cookieKey host log events)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
     (accepts : user.Conn.accept_syn
@@ -754,7 +756,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
-    TcpTopRel mem laws config key cookieKey next log events := by
+    TcpTopRel mem laws config key cookieKey deviceMtu next log events := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

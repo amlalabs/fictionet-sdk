@@ -22,9 +22,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrameSendHeld
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -43,7 +45,7 @@ structure RowsHeld (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws me
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}
 
@@ -63,8 +65,8 @@ theorem RowsHeld.slot_fwd (H : RowsHeld mem laws s rows₁) {i : Usize} {r : con
 
 theorem RowsHeld.active_back (H : RowsHeld mem laws s rows₁) {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {r₁ : conn.Conn Bf Rn} {inc : Inc Msg}
-    (ha : ActiveRowInc mem laws { s with rows := rows₁ } cs l i r₁ inc) :
-    ∃ r, ActiveRowInc mem laws s cs l i r inc ∧ SendHeld (bufLaw laws) r r₁ := by
+    (ha : ActiveRowInc deviceMtu mem laws { s with rows := rows₁ } cs l i r₁ inc) :
+    ∃ r, ActiveRowInc deviceMtu mem laws s cs l i r inc ∧ SendHeld (bufLaw laws) r r₁ := by
   obtain ⟨hs, hcl, hgl, hm⟩ := ha
   obtain ⟨r, hs0, hh⟩ := H.slot_back hs
   have hm0 := rowMatchesInc_of_sendHeld hh.symm hm
@@ -74,8 +76,8 @@ theorem RowsHeld.active_back (H : RowsHeld mem laws s rows₁) {cs : Nat → Lis
   · exact hm0
 
 theorem RowsHeld.owns_fwd (H : RowsHeld mem laws s rows₁) {l : List (CallsEv Msg)} {nm : Nat}
-    {inc : Inc Msg} (ha : ActiveRowOwns mem laws s l nm inc) :
-    ActiveRowOwns mem laws { s with rows := rows₁ } l nm inc := by
+    {inc : Inc Msg} (ha : ActiveRowOwns deviceMtu mem laws s l nm inc) :
+    ActiveRowOwns deviceMtu mem laws { s with rows := rows₁ } l nm inc := by
   obtain ⟨i, r, hs, hcl, hid, hm⟩ := ha
   obtain ⟨r₁, hs1, hh⟩ := H.slot_fwd hs
   have hm1 := rowMatchesInc_of_sendHeld hh hm
@@ -86,11 +88,11 @@ theorem RowsHeld.owns_fwd (H : RowsHeld mem laws s rows₁) {l : List (CallsEv M
 theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (H : RowsHeld mem laws s rows₁)
-    (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
-    RowsInv mem laws config key cookieKey { s with rows := rows₁ } cs l ∧
-      NotBeforeInv mem laws { s with rows := rows₁ } cs l ∧
-      DueInv mem laws { s with rows := rows₁ } cs l := by
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l) :
+    RowsInv mem laws config key cookieKey deviceMtu { s with rows := rows₁ } cs l ∧
+      NotBeforeInv deviceMtu mem laws { s with rows := rows₁ } cs l ∧
+      DueInv deviceMtu mem laws { s with rows := rows₁ } cs l := by
   refine ⟨?_, ?_, ?_⟩
   · exact
       hrows.keep_same_history
@@ -192,14 +194,14 @@ theorem witness_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usiz
 theorem tcpTopRel_of_rowsHeld {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (H : RowsHeld mem laws s rows₁)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l) :
-    TcpTopRel mem laws config key cookieKey { s with rows := rows₁ } l h ∧
-      RowsInv mem laws config key cookieKey { s with rows := rows₁ } cs l ∧
-      NotBeforeInv mem laws { s with rows := rows₁ } cs l ∧
-      DueInv mem laws { s with rows := rows₁ } cs l := by
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l) :
+    TcpTopRel mem laws config key cookieKey deviceMtu { s with rows := rows₁ } l h ∧
+      RowsInv mem laws config key cookieKey deviceMtu { s with rows := rows₁ } cs l ∧
+      NotBeforeInv deviceMtu mem laws { s with rows := rows₁ } cs l ∧
+      DueInv deviceMtu mem laws { s with rows := rows₁ } cs l := by
   obtain ⟨hrows', hnb', hdue'⟩ := witness_of_rowsHeld H hrows hnb hdue
   refine ⟨{ hRel with
     clock_inv := { hRel.clock_inv with

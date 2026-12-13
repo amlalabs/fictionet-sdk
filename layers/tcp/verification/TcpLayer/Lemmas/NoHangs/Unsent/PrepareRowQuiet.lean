@@ -18,6 +18,8 @@ open TcpLayerTopTimersDeferred (clear_deferred_spec)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
@@ -147,7 +149,7 @@ theorem choose_len_row_quiet
         (fun j row hj _ hr => hwf_all j row hj hr) h ridx len rfl hsel
     · cases (Prod.mk.inj (ok_inj h)).1
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- **The row `prepare` chooses is marked deferred, or no retransmission
 timeout of it is due at the host's clock.** -/
@@ -156,7 +158,7 @@ theorem prepare_row_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_) :
     RowQuietAt mem s' at_ := by

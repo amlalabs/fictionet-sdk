@@ -32,9 +32,11 @@ open TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -52,7 +54,7 @@ theorem seated_hostQueueInv
     {nm : Nat} {p : Pair Address} {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore}
     {y : Rx} {ym : RecvMore} {rest : List (CallsEv Msg)} {urg : Option Nat}
     (hq : HostQueueInv mem laws s l)
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hnm : slotRecordId at_ row = nm)
     -- the events

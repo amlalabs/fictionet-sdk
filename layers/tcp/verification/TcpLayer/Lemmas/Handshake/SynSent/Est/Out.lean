@@ -58,11 +58,13 @@ open TcpLayerTopHandshakeSynSentEstKept (synAckInc synAckInc_proto synAckInc_agr
 open TcpLayerTopDataGeneralGoReact (reactCall toHostLog_reactCalls)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstOut
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The host events after the `<SYN,ACK>`'s: its reactions on record `nm`. -/
 def synAckRest (nm t : Nat) (rtt : Option Nat) (cg : CongestionVars) : List (CallsEv Msg) :=
@@ -80,7 +82,7 @@ theorem synAck_procOut
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : slotRecordId at_ row ∈ names (toHostLog l))
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -95,7 +97,7 @@ theorem synAck_procOut
     (hdispatch : Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := inc.own.any Ev.isRebuilt))
@@ -108,14 +110,14 @@ theorem synAck_procOut
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hreports : after.reports = row.reports)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws config key cookieKey s'
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckRest (slotRecordId at_ row) x.t rtt cg)
       at_ after (synAckInc inc a' x m rtt cg none))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
       ∃ r, rtt = some r) :
-    TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
+    TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey deviceMtu s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none := by
   exact {
     time := hxt

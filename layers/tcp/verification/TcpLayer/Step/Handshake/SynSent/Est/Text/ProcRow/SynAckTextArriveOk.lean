@@ -34,16 +34,18 @@ open TcpLayerTopHandshakeSynSentEstText (TextShape note_urgent_early_fin)
 open TcpLayerTopCloseArriveSpec (keepAliveVal userTimeoutVal)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
-theorem synAckTextArriveOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
-    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
-    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
+theorem synAckTextArriveOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey deviceMtu))
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey deviceMtu)) :
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey deviceMtu) :=
   TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
     (synAckTextTakenOk facts react)
 

@@ -42,6 +42,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -670,7 +672,7 @@ theorem prior_occ_lt_max {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {M' : Nat}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hest : established inc.agreed inc.proto = true)
     (iss_una : row.send.iss.val ≤ row.send.una.val) (una_max : row.send.una.val ≤ row.send.max.val)
     (hM' : row.send.max.val ≤ M') (hspan : M' - row.send.una.val < 4294967296) :

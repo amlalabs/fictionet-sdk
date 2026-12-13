@@ -116,9 +116,11 @@ open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -142,7 +144,7 @@ theorem listen_room_or_rst_taken_plus
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (slot : Usize)
     (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key cookieKey host log events)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu host log events)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -155,7 +157,7 @@ theorem listen_room_or_rst_taken_plus
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (roomOrRst : host.owed_len.val < ((owedLaw laws).view host.owed).length ∨
       (Flags.ofNat decoded.fields.flags.val).rst = true) :
-    TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) host log events now
+    TakenOver mem config key cookieKey deviceMtu (TcpTopInvPlus mem laws config key cookieKey deviceMtu) host log events now
       (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
@@ -189,8 +191,8 @@ theorem listen_room_or_rst_taken_plus
         roomOrRst.resolve_right (fun reset => by rw [pure.1] at reset; cases reset)
       have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected
         state reads rows).1
-      exact TakenOver.plus (cookieKey := cookieKey) H fun _ reads0 rows0 nb0 due0 =>
-        arrive_transport_listener_zero_mss_records (cookieKey := cookieKey) now proto dg src dst net bytes sy ce input decoded
+      exact TakenOver.plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H fun _ reads0 rows0 nb0 due0 =>
+        arrive_transport_listener_zero_mss_records (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded
           slot row rel network decode ignored find selected state port room usable syns inputBytes
           (broadcast.trans unicast) broadcast sourceValid
           (fun _ incoming r0 w0 => (selected_listener_dispatch_arrive src dst net _ _ slot row
@@ -212,8 +214,8 @@ theorem listen_room_or_rst_taken_plus
     have notFull : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)
-    exact TakenOver.plus (cookieKey := cookieKey) H fun _ reads0 rows0 nb0 due0 =>
-      (arrive_transport_listen_non_syn_with (cookieKey := cookieKey) now proto dg src dst net bytes sy ce input decoded seg
+    exact TakenOver.plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H fun _ reads0 rows0 nb0 due0 =>
+      (arrive_transport_listen_non_syn_with (cookieKey := cookieKey) (deviceMtu := deviceMtu) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
         finishUnicast reads0 rows0 nb0 due0)
@@ -223,13 +225,13 @@ theorem listen_room_or_rst_taken_plus
 /-- **Route 4 (unsent, due, R2) over the carried relation.** The R2 receipt of the due
 deferred tick installs a CLOSED, LISTEN or TIME-WAIT row; the arrival is then taken on it. -/
 theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
-      (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
+      (clock : U64), TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
+    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       TickDeferredDue)
-    (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
+    (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey deviceMtu
       (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -253,15 +255,15 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
             ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+      ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩
-  have rel : TcpTopRel mem laws config key cookieKey s l h := H.toRel
+  have rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h := H.toRel
   have prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
-      (kept : TcpTopInvPlus mem laws config key cookieKey after l' h) (positive : 0 < after.owed_len.val) :
+      (kept : TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h) (positive : 0 < after.owed_len.val) :
       (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) kept.toRel positive (prepareTotal (effNow s now) kept)
@@ -307,7 +309,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   subst heff_eq
   have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
-  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
@@ -321,14 +323,14 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨_, sameRowsS, sameClockS, clockTimeS, steppedRel, steppedReads, steppedRows,
     steppedNB, steppedDue, atClock, onTimeClock⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows nb due
-  have steppedRec : RecordsInv laws (stepped s now) cs :=
+  have steppedRec : RecordsInv deviceMtu laws (stepped s now) cs :=
     recordsInv_of_rows_eq records sameRowsS
   have hsteppedEq : stepped s now = { s with clock := effNow s now } := by
     unfold stepped effNow; split <;> rfl
   have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
     rw [hsteppedEq]; exact heq0
   have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
-  have s0RowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs (l ++ clockEvents) :=
+  have s0RowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs (l ++ clockEvents) :=
     rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
   have s0Rows := s0RowsPlus.1
   have s0NB := notBeforeInv_of_rowsEquiv heq0_stepped steppedNB
@@ -379,9 +381,9 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (.inl ⟨wakeE.1, wakeE.2⟩)
   have nativeTick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after) := by
     rwa [hs0_clk_eq]
-  have result : TickRowOut mem laws config key cookieKey s0 (l ++ clockEvents) h slot row s0.clock closed
+  have result : TickRowOut mem laws config key cookieKey deviceMtu s0 (l ++ clockEvents) h slot row s0.clock closed
         after ∧
-      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey after cs (l ++ clockEvents) h
+      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey deviceMtu after cs (l ++ clockEvents) h
         (slotRecordId slot row) s0.clock ∧
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s0.clock closed ∧
       row.retrans.first_handoff = .Deferred := by
@@ -395,38 +397,38 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
   obtain ⟨out, keep, installed, marker⟩ := result
   obtain ⟨_, _, _, _, hframe, _, _, _, _, _⟩ := out
   rw [hs0_clk_eq] at installed
-  obtain ⟨current, hslot_after, outcome, _⟩ := synRecv_due_outcome_of_deferred_r2 (cookieKey := cookieKey) installed
+  obtain ⟨current, hslot_after, outcome, _⟩ := synRecv_due_outcome_of_deferred_r2 (cookieKey := cookieKey) (deviceMtu := deviceMtu) installed
   obtain ⟨tickEvents, kept, atTick, _, cs', afterReads, afterPlus, afterNB, afterDue, _, timed⟩ :=
     keep
   rw [hs0_clk_eq] at atTick timed
   -- The ticked host.
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
-  have hPlus_after : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h := by
+  have hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h := by
     simpa only [events, List.append_assoc] using
       (⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
-        TcpTopInvPlus mem laws config key cookieKey after ((l ++ clockEvents) ++ tickEvents) h)
-  have hRel_after : TcpTopRel mem laws config key cookieKey after (l ++ events) h := hPlus_after.toRel
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (effNow s now).val events := by
+        TcpTopInvPlus mem laws config key cookieKey deviceMtu after ((l ++ clockEvents) ++ tickEvents) h)
+  have hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h := hPlus_after.toRel
+  have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (effNow s now).val events := by
     rw [← clockTimeS] at atClock
     intro e he t ht
     rcases List.mem_append.mp he with h1 | h2
     · exact atClock e h1 t ht
     · exact atTick e h2 t ht
-  have hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+  have hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       (effNow s now).val (effNow s now).val := by
     rw [← clockTimeS] at onTimeClock
     intro hrec
     simpa only [events, List.append_assoc] using timed (onTimeClock hrec)
-  have hRows_after : RowsInv mem laws config key cookieKey after cs' (l ++ events) := by
+  have hRows_after : RowsInv mem laws config key cookieKey deviceMtu after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterPlus.1
-  have hNB_after : NotBeforeInv mem laws after cs' (l ++ events) := by
+  have hNB_after : NotBeforeInv deviceMtu mem laws after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterNB
-  have hofferRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
+  have hofferRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     obtain ⟨inc, last, matched, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour_s

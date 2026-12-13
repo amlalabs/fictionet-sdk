@@ -39,6 +39,8 @@ open TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoTakesText
 
 section stage
@@ -61,7 +63,7 @@ clauses; in FIN-WAIT-1, where the ACK leaves our FIN unacknowledged
 (`arrive_ack_with_stage_detail_spec`). -/
 theorem takesText_ack_same (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hkf1 : TextAckKept c sg) {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
@@ -149,7 +151,7 @@ hold of the row it leaves, on FIN-WAIT-1 as on ESTABLISHED: `after_ack` leaves t
 row as it is when our FIN is not acknowledged (`arrive_ack_with_stage_detail_spec`). -/
 theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hk : (c.state = .Established ∨ c.state = .FinWait1) ∧ TextAckKept c sg) {ack : U64}
@@ -250,7 +252,7 @@ theorem advKept_ack_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
 `arrive_ack_with_sync_total_detail_spec` (`takesText_after_ack`). -/
 theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack) :
@@ -280,7 +282,7 @@ theorem ack_go_state (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
 /-- `ack_go_state` as a state move, without naming the ACK. -/
 theorem ack_go_move (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     AckMove c.state c2.state := by
@@ -300,7 +302,7 @@ theorem ack_go_move (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR 
 /-- `ack_go_state` when the ACK leaves our FIN unacknowledged on FIN-WAIT-1 (`FinKept`). -/
 theorem ack_go_state_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (hest : TakesText c.state)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     {ack : U64} (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hfk : FinKept c sg) :

@@ -131,9 +131,11 @@ open TcpLayerTopDataProcText (ArriveTextOpenPost)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoMatch
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -309,7 +311,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (unaIss : c.send.una = c.send.iss)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     -- the receive premises of `open_tail_shape`
@@ -397,7 +399,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
 
 section Recv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
 
@@ -498,7 +500,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -670,7 +672,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -1059,7 +1061,7 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -1163,8 +1165,8 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : SynRecvEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -1494,7 +1496,7 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -1580,7 +1582,7 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
@@ -1740,7 +1742,7 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
@@ -2058,21 +2060,21 @@ theorem synRecv_go_urgent_sync
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hui : c.send.una = c.send.iss)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hdiff : c.send.max.val - c.send.una.val ≤ 1073741826)
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd' : Fld.snd_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)))
+    (hsnd' : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)))
     (hurg : c'.send_cold.urgent = c.send_cold.urgent)
     (huact : c'.send_cold.urgent_active =
       (if c.send_cold.urgent_active && (c'.send.una >= c.send_cold.urgent) then false
        else c.send_cold.urgent_active)) :
-    Fld.urgent_sync.holds lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.urgent_sync.holds deviceMtu lwB lwE l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
   have hiu : c.send.iss.val = c.send.una.val := (congrArg UScalar.val hui).symm
   have hki := congrArg UScalar.val k.iss
@@ -2737,7 +2739,7 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hreads : TcpLayerTopRowReads.SynRecvGoReads c inc)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -2819,8 +2821,8 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {clock clock' : Nat}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
-    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -3033,7 +3035,7 @@ end Recv
 
 section Match
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
 
@@ -3065,13 +3067,13 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {nm : Nat} {l r : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
-    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
+    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -3125,9 +3127,9 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     -- the events after the old log open nothing for the record
     (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
     -- the fields still named
-    (named : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
+    (named : SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) nm c'
       (procInc inc (.received x m :: es))) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r) nm c' (procInc inc (.received x m :: es)) := by
   obtain ⟨port, bound⟩ := TcpLayerOuter.open_general_keeps_binding hrun
   have hnu : ∀ e ∈ Entry.received x m :: es, ∀ t c0, e ≠ Entry.user t c0 := by
     intro e he t c0 same
@@ -3350,7 +3352,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     intro _ rb' k'
     have hproto := TcpLayerTopDataGeneralGoAckObs.proto_procInc inc x m es
     have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
-    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' k') inc.agreed
+    change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
         (procInc inc (.received x m :: es)).proto with
       | none => c'.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c'.incarnation.recv_cold.invalid_ack_at.val = t
@@ -3372,7 +3374,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
       rw [hst] at h
       show (timeWait inc.agreed inc.proto && _) = false
       rw [h]; rfl
-    show StreamClosed _ _ (entries (procInc inc (.received x m :: es)).log)
+    show StreamClosed deviceMtu _ _ (entries (procInc inc (.received x m :: es)).log)
     rw [TcpLayerTopDataGeneralGoLog.procInc_entries]
     exact StreamClosed.noCong_rx hnoCong htw0
       (by rw [TcpLayerTopStreamClosed.established_agreed _ inc.agreed]; exact hnest) (fun e he => by
@@ -3389,7 +3391,7 @@ end Match
 
 section Proc
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M B E Rw Ow : Type}
 
@@ -3442,8 +3444,8 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (t_os : c'.outstanding_since.val ≤ c'.now.val) (t_lh : c'.last_heard.val ≤ c'.now.val)
     (t_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val)
     (hgen : c.generation.val > 0)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc') :
-    RowSlotWfWith laws config (RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧ c'.generation.val > 0) c' := by
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc') :
+    RowSlotWfWith laws config (RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧ c'.generation.val > 0) c' := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   obtain ⟨-, r_rring, r_sring, r_rlen, r_slen, r_elen, r_klen, r_board, r_runs, r_ad, r_ch,
@@ -3540,14 +3542,14 @@ theorem synRecv_go_procRowOk
     {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
     (hgen : c.generation.val > 0)
-    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
+    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
@@ -3637,18 +3639,18 @@ theorem synRecv_go_procRowOk
       (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)) =
         awaitsAt (slotRecordId at_ c) (toHostLog l))
     -- the fields still named
-    (fields : SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
+    (fields : SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock) :
-    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
+    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
   have hid : slotRecordId at_ c' = slotRecordId at_ c := by
     unfold slotRecordId
     rw [k.generation]
-  have hrm : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)) := by
     rw [hid] at fields ⊢

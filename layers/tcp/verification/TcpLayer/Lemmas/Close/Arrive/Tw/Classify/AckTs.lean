@@ -36,6 +36,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
@@ -50,7 +52,7 @@ theorem tw_branch_ack_ts
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
+    (env : TwBranchEnv deviceMtu mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hrst_f : ((seg.flags &&& arrive.RST) != 0#u8) = false)
     (hsyn_f : ((seg.flags &&& arrive.SYN) != 0#u8) = false)
     (hack_f : ((seg.flags &&& arrive.ACK) != 0#u8) = true)
@@ -204,7 +206,7 @@ theorem tw_ts_non_proc
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {seg : arrive.Seg} {segSpec : TcpProtoSpec.Segment} {rs : ReceiveState}
-    (env : TwBranchEnv mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
+    (env : TwBranchEnv deviceMtu mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (act : RxAction) (hact : act ≠ .process) :
     row.agreed.stamps = conn.Stamps.On →
     ∀ tc, tsState inc.agreed (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) = some tc →

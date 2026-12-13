@@ -52,6 +52,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowPath
 
 /-- The IP version of a row's network. -/
@@ -68,28 +70,28 @@ def rowOptions {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 
 /-- The path limit of the TCP layer's configuration for IP version `v`
 after `p`. -/
-noncomputable def cfgPath (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) (p : List Event) : Nat :=
-  pathLimit ((tcpLocalConfigOf rb key).pathVersion v) p
+noncomputable def cfgPath (deviceMtu : Aeneas.Std.U32) (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) (p : List Event) : Nat :=
+  pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion v) p
 
 /-- The path facts of the live row `row` against its incarnation `inc`. -/
-structure RowPathCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
+structure RowPathCong (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
   path_sync : HasFourTuple row.state → row.state ≠ .TimeWait →
     ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
-        cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen
+      min row.send_cold.path_mss.val (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) =
+        cfgPath deviceMtu rb key (rowIpVersion row) inc.proto - fixedHeaderLen
   mss_path : HasFourTuple row.state → row.state ≠ .TimeWait → row.send_cold.path_mss ≠ seq.FAR →
     row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val
   path_floor : HasFourTuple row.state → row.state ≠ .TimeWait → 27 < row.send_cold.path_mss.val
 
 /-- The learned path MSS is above the largest option overhead of a segment without SYN. -/
 theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    (h : RowPathCong deviceMtu row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
     12 < row.send_cold.path_mss.val :=
   Nat.lt_trans (by decide) (h.path_floor four live)
 
 /-- The opening path limit: 1480 for IPv4, 1240 for IPv6. -/
 theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
-    cfgPath rb key v [] = match v with | .v4 => 1480 | .v6 => 1240 := by
+    cfgPath deviceMtu rb key v [] = match v with | .v4 => 1480 | .v6 => 1240 := by
   cases v
   · exact (tcpLocalConfigOf_path_limits rb key).1
   · exact (tcpLocalConfigOf_path_limits rb key).2
@@ -182,13 +184,13 @@ theorem pathLimit_proj_append_reduced {M : Type} (cfg : LocalConfig) (tr pre pos
 /-- A row that keeps the path state, SMSS and option use, against a log whose
 path limit is unchanged, keeps the path facts. -/
 theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong row inc)
+    (h : RowPathCong deviceMtu row inc)
     (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
       HasFourTuple row.state ∧ row.state ≠ .TimeWait)
     (en : row'.ends.network = row.ends.network)
     (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (cm : row'.congestion.mss = row.congestion.mss) (ag : row'.agreed.stamps = row.agreed.stamps)
-    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' where
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong deviceMtu row' inc' where
   path_sync := fun four live rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
     unfold cfgPath
@@ -210,7 +212,7 @@ theorem RowPathCong.same_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
 
 /-- The path facts across entries that log no path-MTU event. -/
 theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    {es : List (Entry Msg)} (h : RowPathCong row inc)
+    {es : List (Entry Msg)} (h : RowPathCong deviceMtu row inc)
     (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
       HasFourTuple row.state ∧ row.state ≠ .TimeWait)
     (en : row'.ends.network = row.ends.network)
@@ -218,7 +220,7 @@ theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (cm : row'.congestion.mss = row.congestion.mss) (ag : row'.agreed.stamps = row.agreed.stamps)
     (hent : entries inc'.log = entries inc.log ++ es)
     (hq : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) :
-    RowPathCong row' inc' :=
+    RowPathCong deviceMtu row' inc' :=
   h.of_same st en pm cm ag (fun cfg => by
     show pathLimit cfg (proj (entries inc'.log)) = pathLimit cfg (proj (entries inc.log))
     rw [hent]
@@ -226,7 +228,7 @@ theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
 
 /-- A row without a four-tuple, or in TIME-WAIT, has no path facts to keep. -/
 theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : HasFourTuple row.state → row.state = .TimeWait) : RowPathCong row inc where
+    (h : HasFourTuple row.state → row.state = .TimeWait) : RowPathCong deviceMtu row inc where
   path_sync := fun four live => (live (h four)).elim
   mss_path := fun four live => (live (h four)).elim
   path_floor := fun four live => (live (h four)).elim
@@ -235,10 +237,10 @@ theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
 new connection (`start_sending` sets `path_mss := FAR`). -/
 theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (far : row.send_cold.path_mss = seq.FAR)
-    (pl : ∀ cfg, pathLimit cfg inc.proto = pathLimit cfg []) : RowPathCong row inc where
+    (pl : ∀ cfg, pathLimit cfg inc.proto = pathLimit cfg []) : RowPathCong deviceMtu row inc where
   path_sync := fun _ _ rb key => by
     have hnil := cfgPath_nil rb key (rowIpVersion row)
-    have heq : cfgPath rb key (rowIpVersion row) inc.proto = cfgPath rb key (rowIpVersion row) [] := by
+    have heq : cfgPath deviceMtu rb key (rowIpVersion row) inc.proto = cfgPath deviceMtu rb key (rowIpVersion row) [] := by
       unfold cfgPath; exact pl _
     rw [heq, far, seq.FAR_val]
     revert hnil
@@ -249,14 +251,14 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- A step that keeps the learned path and the path limit and sets SMSS and
 the option use anew, with SMSS plus options fitting any learned path. -/
 theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong row inc)
+    (h : RowPathCong deviceMtu row inc)
     (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
       HasFourTuple row.state ∧ row.state ≠ .TimeWait)
     (en : row'.ends.network = row.ends.network)
     (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (fits : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.send_cold.path_mss ≠ seq.FAR →
       row'.congestion.mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
-    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' where
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong deviceMtu row' inc' where
   path_sync := fun four live rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
     unfold cfgPath
@@ -280,7 +282,7 @@ limit is cut to `min limit (r + 20)` for the row's IP version (a validated
 reduction to `r + 20`, or no event when `r + 20` is at or above the limit),
 keeps the path facts, given the floor survives (`path_mtu_preserves_floor`). -/
 theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong row inc) (r : Nat) (hr : r < 2 ^ 32)
+    (h : RowPathCong deviceMtu row inc) (r : Nat) (hr : r < 2 ^ 32)
     (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
       HasFourTuple row.state ∧ row.state ≠ .TimeWait)
     (en : row'.ends.network = row.ends.network)
@@ -289,9 +291,9 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (cm : row'.congestion.mss.val = min row.congestion.mss.val (r - rowOptions row))
     (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 27 < row'.send_cold.path_mss.val)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
-      cfgPath rb key (rowIpVersion row) inc'.proto =
-        min (cfgPath rb key (rowIpVersion row) inc.proto) (r + fixedHeaderLen)) :
-    RowPathCong row' inc' where
+      cfgPath deviceMtu rb key (rowIpVersion row) inc'.proto =
+        min (cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) (r + fixedHeaderLen)) :
+    RowPathCong deviceMtu row' inc' where
   path_sync := fun four live rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
     have old := h.path_sync (st four live).1 (st four live).2 rb key
@@ -319,14 +321,14 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
 turn on and SMSS loses the option's 12 octets, the learned path and the log's
 path limit stay. -/
 theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong row inc)
+    (h : RowPathCong deviceMtu row inc)
     (st : HasFourTuple row'.state → row'.state ≠ .TimeWait →
       HasFourTuple row.state ∧ row.state ≠ .TimeWait)
     (en : row'.ends.network = row.ends.network)
     (pm : row'.send_cold.path_mss = row.send_cold.path_mss)
     (on : row'.agreed.stamps = .On)
     (cm : row'.congestion.mss.val = row.congestion.mss.val - 12)
-    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong row' inc' :=
+    (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto) : RowPathCong deviceMtu row' inc' :=
   h.of_mss st en pm (fun four live learned => by
     have old := h.mss_path (st four live).1 (st four live).2 (pm ▸ learned)
     have fl := h.path_floor (st four live).1 (st four live).2
@@ -356,7 +358,7 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
     (hpeer : (peerSyn (proj (entries inc.log))).isSome = true)
@@ -364,7 +366,7 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
       min inc.agreed.sendMss (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         rowOptions row)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
-    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
   have hts : inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) :=
     (rmi.agreed_sync four hss).2.2.2.1
   have hpair := rmi.pair_eq four
@@ -400,9 +402,9 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
   have hproto : inc.proto = proj (entries inc.log) := rfl
   rw [hproto] at hsync
   generalize (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) = ts at htsle ⊢
-  generalize pathLimit ((tcpLocalConfigOf rb key).pathVersion (rowIpVersion row))
+  generalize pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (rowIpVersion row))
     (proj (entries inc.log)) = L at hsync ⊢
-  generalize hL0 : pathLimit ((tcpLocalConfigOf rb key).pathVersion (rowIpVersion row)) [] = L0 at hsync hnil
+  generalize hL0 : pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (rowIpVersion row)) [] = L0 at hsync hnil
   unfold fixedHeaderLen at hsync ⊢
   generalize rowOptions row = o at hcap' hmp htsle
   have hlim : (match row.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) = L0 - 20 := by
@@ -425,12 +427,12 @@ theorem RowPathCong.smss_le_smssCap {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
+    (rmi : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hp : RowPathCong deviceMtu row inc)
     (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) (hss : row.state ≠ .SynSent)
     (hest : established inc.agreed inc.proto = true)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (hnet : network inc.pair = some net) :
-    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) := by
+    row.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net inc.agreed (entries inc.log) := by
   obtain ⟨-, -, hcap, -⟩ := rmi.cong_sync four hest
   have hpeer : (peerSyn (proj (entries inc.log))).isSome = true := by
     unfold established at hest

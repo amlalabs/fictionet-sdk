@@ -18,6 +18,8 @@ open TcpLayerTopInv TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace StackWork.Tcp
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
@@ -42,16 +44,16 @@ theorem tcp_host_call_work
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey}
+    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s l h)
+    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (call : fictionet_interface_streams.tcp.TcpHostCall)
     (notSend : ∀ nm k u, call ≠ .SendWritten nm k u) {n : Usize}
     (hn : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n) :
     ∃ out w, (fictionet_layer_tcp.Counted.Tcp.host_call mem s now call).run = ok (out, w) ∧
       w ≤ hostCallBound n.val ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view s.owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) mem hBuf hRuns
+    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
       hRows hOwed config key).call now (call, Slice.new U8) trivial inv
   have hok : ∃ r, fictionet_layer_tcp.Tcp.host_call mem s now call = ok r := by
     cases call with
@@ -81,9 +83,9 @@ theorem tcp_host_call_send_work
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (hOwed : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
-    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey}
+    (config : memory.Config) (key : Std.Array U8 32#usize) {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s l h)
+    (inv : TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s l h)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (k : Usize) (urgent : Bool)
     (data : Slice U8) {room : Option (Slice U8 × Slice U8)}
     {back : Option (Slice U8 × Slice U8) → Tcp M Bf Rn Rw Ow}
@@ -95,7 +97,7 @@ theorem tcp_host_call_send_work
       w ≤ hostCallBound n.val
         ((owedLaw ⟨hBuf, hRuns, hRows, hOwed⟩).view (sendWrittenState room back data).owed).length := by
   obtain ⟨x, s', es, hcall, -⟩ :=
-    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) mem hBuf hRuns
+    (TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) mem hBuf hRuns
       hRows hOwed config key).call now (.SendWritten nm k urgent, data) trivial inv
   dsimp only at hcall
   obtain ⟨p, hp, hrest⟩ := bind_ok_inv hcall

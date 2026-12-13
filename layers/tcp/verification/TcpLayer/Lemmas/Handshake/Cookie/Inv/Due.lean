@@ -29,9 +29,11 @@ open TcpLayerCookieShape
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieInv
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -43,7 +45,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
 /-- An active row of the new host is `c'` with the record's new last log, or
 an active row of the old host. -/
-theorem active_back (hRows : RowsInv mem laws config key cookieKey s cs l)
+theorem active_back (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnm : slotRecordId at_ row = nm)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -51,8 +53,8 @@ theorem active_back (hRows : RowsInv mem laws config key cookieKey s cs l)
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation) :
-    ∀ i r0 inc0, ActiveRowInc mem laws s' (Function.update cs nm (init ++ [inc'])) l' i r0 inc0 →
-      (i = at_ ∧ r0 = c' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
+    ∀ i r0 inc0, ActiveRowInc deviceMtu mem laws s' (Function.update cs nm (init ++ [inc'])) l' i r0 inc0 →
+      (i = at_ ∧ r0 = c' ∧ inc0 = inc') ∨ (i ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc0) := by
   intro i r0 inc0 ⟨hs0, hne0, hgl, _⟩
   rcases slot_back hs'_cnt hs'_other hs'_at i r0 hs0 with ⟨hi_eq, hr_eq⟩ | ⟨hne_i, hs⟩
   · subst i; subst r0
@@ -78,8 +80,8 @@ theorem seated_notBefore
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)}
     {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {sx : Tx}
     {sm : SendMore} {y : Rx} {ym : RecvMore} {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hnm : slotRecordId at_ row = nm)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
@@ -88,9 +90,9 @@ theorem seated_notBefore
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation)
-    (hok : ProcRowOk mem laws config key cookieKey s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
-    NotBeforeInv mem laws s'
+    NotBeforeInv deviceMtu mem laws s'
       (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
   refine notBefore_after_slots hclk hNB ?_ ?_
@@ -115,8 +117,8 @@ theorem seated_due
     {at_ : Usize} {row c' : conn.Conn Bf Rn} {nm : Nat} {init : List (Inc Msg)}
     {inc : Inc Msg} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {sx : Tx}
     {sm : SendMore} {y : Rx} {ym : RecvMore} {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hnm : slotRecordId at_ row = nm)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
@@ -125,9 +127,9 @@ theorem seated_due
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c'))
     (hgen : c'.generation = row.generation)
-    (hok : ProcRowOk mem laws config key cookieKey s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
+    (hok : ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) at_ c'
       (openInc inc p a r rm sx sm y ym es)) :
-    DueInv mem laws s'
+    DueInv deviceMtu mem laws s'
       (Function.update cs nm (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs nm p r rm sx sm y ym ++ rest)) := by
   refine due_after_slots hclk (fun _ h => List.mem_append_left _ h) hDue ?_ ?_

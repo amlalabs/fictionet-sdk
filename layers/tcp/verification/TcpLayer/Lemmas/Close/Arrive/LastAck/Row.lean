@@ -55,6 +55,8 @@ open TcpLayerTopCloseArriveLastAckBurst TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveLastAckRow
 
 private theorem ok_pair_inj {α β : Type} {a a' : α} {b b' : β}
@@ -71,7 +73,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
     (hwf : SlotWf laws config cs0 l0 i c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
     (hnow : c.now.val ≤ now1.val)
@@ -209,7 +211,7 @@ theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
     (hwf : SlotWf laws config cs0 l0 i c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
     (hnow : c.now.val ≤ now1.val)
@@ -233,7 +235,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
     (hwf : SlotWf laws config cs0 l0 i c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
     (hnow : c.now.val ≤ now1.val)

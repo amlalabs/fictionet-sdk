@@ -74,9 +74,11 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -87,7 +89,7 @@ theorem synSent_unsent_deferred_controlOnly
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
@@ -103,7 +105,7 @@ theorem synSent_unsent_deferred_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -173,7 +175,7 @@ theorem synSent_unsent_zeroMss_controlOnly
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
@@ -194,7 +196,7 @@ theorem synSent_unsent_zeroMss_controlOnly
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -294,8 +296,8 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start chosenAt : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hState : row.state = .SynSent)
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
@@ -319,7 +321,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false →
       FreshIssSelected key seated ∧ chosenAt.val ≤ clk.val) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i seated := by
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i seated := by
   have four : HasFourTuple row.state := by rw [hState]; trivial
   have hOrState : row.state = .SynSent ∨ row.state = .SynReceived := Or.inl hState
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hOrState
@@ -341,11 +343,11 @@ theorem slotInv_seat_syn_iss_unsent_synSent
               (core.num.U64.saturating_sub row.incarnation.send_cold.urgent
                 (core.num.U64.saturating_add row.incarnation.send.iss 1#u64)) }
         else row.incarnation.send_cold } := hEq
-  have hback : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt laws cs l i seated inc →
-      TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc := fun inc ha =>
+  have hback : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i seated inc →
+      TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     TcpLayerTopTimersTickCalmIdle.activeAt_back' h ha (by rw [hEq]) (by rw [hEq])
-  have hframe : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i seated) seated inc := by
+  have hframe : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i seated) seated inc := by
     intro inc ha
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? ha.2.1
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ ha.2.2.in_names).2.2.2.2.2.2.2.2 inc hmem
@@ -358,7 +360,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     have nextMax := (h.slot_wf.connected four).next_le_max
     rw [hUnaIss] at unaNext; rw [hMaxIss] at nextMax
     exact UScalar.eq_of_val_eq (by omega)
-  have rdOf : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt laws cs l i seated inc →
+  have rdOf : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i seated inc →
       RowReadyOrDeferred seated := by
     intro inc ha
     rcases h.active_open_syn_due inc (hback inc ha) hState hNextIss with hrd | ⟨hlt, _⟩
@@ -481,7 +483,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     obtain ⟨b1, _, _, _, _, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16,
       a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, _, a28, a29,
       inc, last, matched, generation⟩ := bounds ft
-    have hact : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc :=
+    have hact : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs l i row inc :=
       ⟨TcpLayerTopTimersTickCalmIdle.ne_closed_of_ft four, last, matched⟩
     have hmem : inc ∈ cs (slotRecordId i row) := List.mem_of_getLast? last
     obtain ⟨_, _, _, trace⟩ := (reads.1 _ matched.in_names).2.2.2.2.2.2.2.2 inc hmem
@@ -520,16 +522,16 @@ theorem slotInv_seat_syn_iss_unsent_synSent
 unsent `SYN-SENT` row `row` on `base` at `nativeClock` for a bare `<SYN>` arrival. -/
 structure SeatedUnsentBase
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (base baseSeated : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row rowSeat : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (ce : Bool) (nativeClock : U64) : Prop where
-  rel : TcpTopRel mem laws config key cookieKey baseSeated l h
-  rows : RowsInv mem laws config key cookieKey baseSeated cs l
-  notBefore : NotBeforeInv mem laws baseSeated cs l
-  due : DueInv mem laws baseSeated cs l
+  rel : TcpTopRel mem laws config key cookieKey deviceMtu baseSeated l h
+  rows : RowsInv mem laws config key cookieKey deviceMtu baseSeated cs l
+  notBefore : NotBeforeInv deviceMtu mem laws baseSeated cs l
+  due : DueInv deviceMtu mem laws baseSeated cs l
   slot : SlotSome mem baseSeated at_ rowSeat
   clock_eq : baseSeated.clock = base.clock
   owed_eq : baseSeated.owed = base.owed
@@ -591,7 +593,7 @@ structure SeatedUnsentBase
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg bytes rowSeat.agreed.receive_shift
   records : (row.isn = .Due → row.retrans.first_handoff = .None) →
-    RecordsInv laws base cs → RecordsInv laws baseSeated cs
+    RecordsInv deviceMtu laws base cs → RecordsInv deviceMtu laws baseSeated cs
   isn_seated : rowSeat.isn = .Seated
   fresh_iss : row.reopen.from_tw = false →
     (row.isn = .Seated → TcpLayerTopTimersEmitRow.FreshIssSelected base.key row ∧

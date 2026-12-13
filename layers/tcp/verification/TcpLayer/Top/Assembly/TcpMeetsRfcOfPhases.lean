@@ -26,11 +26,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopStart
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopAssembly
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The 4 frozen phase interfaces -/
 
@@ -41,28 +43,28 @@ Non-data/handshake/control/unmatched arrivals (`IsPhase1Arrival`) plus
 `OpenActive`, `OpenPassive`, `Status`, and `Set` in `host_call`. -/
 structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   arrive_handshake : ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key cookieKey s l h →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     IsPhase1Arrival mem s b →
-    ArriveObl mem laws config key cookieKey s l h now b
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now b
   call_open_active : ∀ {s l h} (now : U64) (row : Usize)
       (la : fictionet_core.addresses.Address) (lp : U16)
       (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data)
   call_open_passive : ∀ {s l h} (now : U64) (row : Usize) (lp : U16)
       (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.OpenPassive row lp bound, data)
   call_status : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.Status nm, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.Status nm, data)
   call_set : ∀ {s l h} (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
       (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8),
-    TcpTopRel mem laws config key cookieKey s l h →
-    CallObl mem laws config key cookieKey s l h now (.Set nm setting, data)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    CallObl mem laws config key cookieKey deviceMtu s l h now (.Set nm setting, data)
 
 /-- **Phase 4 (`Timers`):**
 `Layer.prepare` (`emit`, `unsent`, `deferred`, and quiet `none` with `CleanAt`,
@@ -70,12 +72,12 @@ structure Phase1Handshake (mem : memory.Memory M Bf Rn Rw Ow)
 `Recoverable`), and `MeetsRfc.progress` (`rank`, `burst`). -/
 structure Phase4Timers (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   prepare_step : ∀ {s l h} (now : U64),
-    TcpTopRel mem laws config key cookieKey s l h →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
@@ -100,18 +102,18 @@ structure Phase4Timers (mem : memory.Memory M Bf Rn Rw Ow)
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
   unblocked_step : ∀ {s l h},
-    TcpTopRel mem laws config key cookieKey s l h →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopRel mem laws config key cookieKey s' l h
+      TcpTopRel mem laws config key cookieKey deviceMtu s' l h
   wake_step : ∀ {s l h},
-    TcpTopRel mem laws config key cookieKey s l h →
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
   progress_step :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey deviceMtu
     ∃ (rank burst : Tcp M Bf Rn Rw Ow → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
@@ -160,10 +162,10 @@ theorem tcp_meets_rfc_of_phases
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
-    (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) :
+    (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+    (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+    (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) :
     ∃ Rel,
       Rel s₁ [] [] ∧
       MeetsRfc
@@ -191,7 +193,7 @@ theorem tcp_meets_rfc_of_phases
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
-        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey))
         TcpProtoSpec.HostCalls.tcpReading
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
@@ -199,12 +201,12 @@ theorem tcp_meets_rfc_of_phases
         Rel := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  refine ⟨TcpTopRel mem laws config key cookieKey, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-    start cookieKey installed).toRel, ?_⟩
+  refine ⟨TcpTopRel mem laws config key cookieKey deviceMtu, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
+    start cookieKey deviceMtu installed).toRel, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
       arrive := fun {s l h} now b hRel => by
-        have hObl : ArriveObl mem laws config key cookieKey s l h now b := by
+        have hObl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
           by_cases h2 : IsPhase2Arrival mem s b
           · exact p2.arrive_data now b hRel h2
           · by_cases h3 : IsPhase3Arrival mem s b

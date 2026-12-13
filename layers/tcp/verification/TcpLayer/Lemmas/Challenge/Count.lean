@@ -14,6 +14,8 @@ open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataRfcRx
 
 /-- Count prior challenge decisions at or after the native window start. -/
@@ -63,7 +65,7 @@ theorem challengeCountSince_le_append {M : Type} (lcfg : LocalConfig) (a : Agree
 TCP constructor turns on. -/
 theorem challengeCountSince_tcpLocalConfigOf {M : Type} (rb rb' : Usize)
     (key key' : Std.Array U8 32#usize) (a : Agreed) (tr : List (Entry M)) (start : Nat) :
-    challengeCountSince (tcpLocalConfigOf rb key) a tr start =
-      challengeCountSince (tcpLocalConfigOf rb' key') a tr start := rfl
+    challengeCountSince (tcpLocalConfigOf rb deviceMtu key) a tr start =
+      challengeCountSince (tcpLocalConfigOf rb' deviceMtu key') a tr start := rfl
 
 end TcpLayerTopDataRfcRx

@@ -25,6 +25,8 @@ open TcpLayerTopOpenGoTail (OpenTailOut ack_go_facts)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopOpenGoRetryFlight
 
 variable {B E : Type}
@@ -37,7 +39,7 @@ table, any other keeps it; SND.UNA is `ack` or the old one. -/
 theorem ack_go_flight (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2)) :
     ∃ ack : U64, c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
       (c.send.una.val < ack.val → ∃ pending : Bool,
@@ -91,7 +93,7 @@ theorem go_tail_flight (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful 
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {s : Segment}
-    (env : OpenEnv lwB lwE c a p rs) (hseg : SegRel sg s)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hseg : SegRel sg s)
     (hrst : s.header.flags.rst = false) (hsyn : s.header.flags.syn = false)
     (hack : s.header.flags.ack = true) (hverd : GoVerdict c s)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))

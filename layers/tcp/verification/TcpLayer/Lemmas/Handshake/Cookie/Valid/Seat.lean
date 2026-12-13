@@ -39,17 +39,19 @@ open TcpLayerCookieSeatedPremises TcpLayerCookieShape TcpLayerCookieCompose
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieValid
 
 /-- The seated row's receive MSS fits MMS_R: it is the device MSS, at most
 1460 (`accept_syn_with_mtu` at MTU 0). -/
 theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {cookieKey : Option TcpCookieKey} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg}
     {ends : conn.Ends} {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool}
     {seatedRow : conn.Conn Bf Rn} {sent : U64}
-    (run : Run mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val + 20 ≤ 1480 := by
   obtain ⟨start, -, -, heq⟩ := run.closed
@@ -60,7 +62,7 @@ theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 
 /-- **The protocol log of a seated cookie open meets the event rules.** -/
 theorem seatValidHyp : SeatValidHyp := by
-  intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
+  intro M Bf Rn Rw Ow mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted free
     seatedRow sent nm inc net tag p si x q bytes sack sackLen ce reply c' ctx hrecv _hlocal _hopts
     _hroute hbcast hvalid hspec hgrp
   have sh := ctx.op.shape

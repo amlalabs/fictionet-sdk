@@ -56,11 +56,13 @@ open TcpLayerTopHandshakeIcmpTrace
 open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 /-- The ended opening trace includes the new ICMP report exactly when the
@@ -72,7 +74,7 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (t : Nat)
     (ie : IcmpError Msg) (passive : Bool)
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
     {offer : Nat → List (Option Bool)} {handed : Bool}
@@ -277,9 +279,9 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (active : ActiveRowInc mem laws s cs l slot row inc)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (active : ActiveRowInc deviceMtu mem laws s cs l slot row inc)
     (tuple : HasFourTuple row.state)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)
     (hardRead : icmp.reading msg v6 = ok .Hard)
@@ -290,7 +292,7 @@ theorem opening_hard_icmp_model_inputs {M B E W O : Type}
     (inFlight : row.send.una ≤ pos ∧ pos < row.send.max) :
     icmpQuotedPair ie = some inc.pair ∧ ie.hard = true ∧ (ie.ipv6 = true ∨ ie.code ≠ 4) ∧
       ie.seqInFlight inc.agreed inc.proto = true ∧
-      ∀ t passive, IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
+      ∀ t passive, IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
         (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]) := by
   have matched := active.2.2.2
   have present : inc ∈ cs (slotRecordId slot row) := List.mem_of_getLast? active.2.2.1

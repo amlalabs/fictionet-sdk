@@ -42,11 +42,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopCloseLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseFrame
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- `r'` is the row `r` with its clock moved forward, to at most `c`. -/
 def Bumped {Bf Rn : Type} (c : Nat) (r r' : conn.Conn Bf Rn) : Prop :=
@@ -96,7 +98,7 @@ structure LogStep (l l' : List (CallsEv Msg)) :
 
 section rows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s s' : Tcp M Bf Rn Rw Ow}
@@ -119,7 +121,7 @@ end rows
 
 section rmi
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -127,9 +129,9 @@ variable {Bf Rn : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
 theorem rmi_now {l l' : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowMatchesInc lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) (x : U64)
+    (h : RowMatchesInc deviceMtu lwB lwE l nm r inc) (hl : toHostLog l' = toHostLog l) (x : U64)
     (hx : r.now.val ≤ x.val) :
-    RowMatchesInc lwB lwE l' nm { r with now := x } inc :=
+    RowMatchesInc deviceMtu lwB lwE l' nm { r with now := x } inc :=
   { h with
     in_names := by rw [hl]; exact h.in_names
     sent_le_now := fun t ht => by
@@ -151,20 +153,20 @@ end rmi
 
 section frame
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- The `slot_wf` clause of `RowsInv` at one row. -/
-def SlotWf (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
+def SlotWf (deviceMtu : Aeneas.Std.U32) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (i : Usize)
     (row : conn.Conn Bf Rn) : Prop :=
-  RowSlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
+  RowSlotWf deviceMtu laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row
 
 theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
-    {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf laws config cs l i r)
+    {r : conn.Conn Bf Rn} {x : U64} (h : SlotWf deviceMtu laws config cs l i r)
     (hl : toHostLog l' = toHostLog l) (hx : r.now.val ≤ x.val) :
-    SlotWf laws config cs l' i { r with now := x } := by
+    SlotWf deviceMtu laws config cs l' i { r with now := x } := by
   have a15 := h.listener
   have a16 := h.connected
   refine { h with
@@ -184,10 +186,10 @@ theorem slotWf_now {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i 
 variable {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
 
 theorem activeRowInc_back {key : Std.Array U8 32#usize}
-    (hrows : RowsInv mem laws config key cookieKey s cs l) (hs : Step mem s s')
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hs : Step mem s s')
     {i : Usize} {r' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ActiveRowInc mem laws s' cs l' i r' inc) :
-    ∃ r x, r' = { r with now := x } ∧ r.now.val ≤ x.val ∧ ActiveRowInc mem laws s cs l i r inc := by
+    (h : ActiveRowInc deviceMtu mem laws s' cs l' i r' inc) :
+    ∃ r x, r' = { r with now := x } ∧ r.now.val ≤ x.val ∧ ActiveRowInc deviceMtu mem laws s cs l i r inc := by
   obtain ⟨hsl, hst, hlast, _⟩ := h
   obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
   obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
@@ -207,22 +209,22 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees; the witness `cs` reads the grown log. -/
 theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hs : Step mem s s')
     (hl : LogStep l l')
-    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
-    TcpTopRel mem laws config key cookieKey s' l' h' ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
-      DueInv mem laws s' cs l' := by
+    (hk : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s' cs l' ∧ NotBeforeInv deviceMtu mem laws s' cs l' ∧
+      DueInv deviceMtu mem laws s' cs l' := by
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  have postClock : ClockInv mem laws config.receive_bytes key cookieKey s' l' := by
+  have postClock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' l' := by
     refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hs.key
@@ -259,7 +261,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         obtain ⟨row, previous, stepped⟩ := slot_back hs hsl
         rw [stepped.1]
         exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
-  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
@@ -351,7 +353,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     · intro i r' hsl
       obtain ⟨r, hsl0, hb⟩ := slot_back hs hsl
       obtain ⟨x, rfl, hx, -⟩ := bumped_cases hb
-      have h0 : SlotWf laws config cs l i r := hrows.slot_wf i r hsl0
+      have h0 : SlotWf deviceMtu laws config cs l i r := hrows.slot_wf i r hsl0
       exact slotWf_now laws config h0 hl.host hx
     · intro nm hnm inc hinc hnot
       have before : nm ∈ names (toHostLog l) := hl.host ▸ hnm
@@ -511,12 +513,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/
 theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) (hs : Step mem s s')
+    (hrel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (hs : Step mem s s')
     (hl : LogStep l l')
-    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
+    (hlat : s'.clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
-    TcpTopRel mem laws config key cookieKey s' l' h' := by
+    (hk : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' := by
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
 

@@ -73,6 +73,8 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
@@ -201,7 +203,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     (hcar : inc.carried = [])
     (hown : inc.own = [.entry (.user t (.openActive la b rem))]) :
     let row_ts : conn.Conn Bf Rn := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := ts_off } }
-    LastRecords lwE row_ts [inc] := by
+    LastRecords deviceMtu lwE row_ts [inc] := by
   intro row_ts
   obtain ⟨r0, rowFacts, emptyEst⟩ := TcpLayerTopHandshakeConnOps.open_active_full_spec bR bM eR eM lwB c ends eff generation href
   rw [hoa] at rowFacts
@@ -293,7 +295,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
         rw [hproto]; simp [established, peerSyn, rxs])
       lt_credit := TcpLayerTopRowIwCount.LtCredit.of_not_est (by
         rw [hproto]; simp [established, peerSyn, rxs]) }
-  have hreads : TcpLayerTopRowReads.RowReads row_ts inc := by
+  have hreads : TcpLayerTopRowReads.RowReads deviceMtu row_ts inc := by
     -- The opened row is in SYN-SENT: only the clauses SYN-SENT leaves to prove.
     refine TcpLayerTopRowReads.RowReads.of_states [.SynSent]
       (TcpLayerTopRowReads.state_mem_single hrts_st) ?_
@@ -394,7 +396,7 @@ theorem rowRecords_of_open_active {Bf Rn : Type}
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max])
-  have hpath : TcpLayerTopRowPath.RowPathCong row_ts inc :=
+  have hpath : TcpLayerTopRowPath.RowPathCong deviceMtu row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh hr'_pmss (fun _ => by rw [hproto])
   have hsack : TcpLayerTopRowSack.RowSackCong lwE row_ts inc :=
     TcpLayerTopRowSack.RowSackCong.of_empty (first := TcpLayerTopRowSack.FirstOwed.of_none_out (Nat.le_of_eq (by change row'.send.max.val = row'.send.una.val; rw [hr'_una, hr'_max]))) (by change row'.sacked.len.val = 0; rw [hr'_sl]; rfl)

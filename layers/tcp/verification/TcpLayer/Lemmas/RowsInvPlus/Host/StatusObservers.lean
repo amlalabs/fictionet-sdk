@@ -50,15 +50,17 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section StatusSet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -132,8 +134,8 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
 theorem rmi_snoc_status_or_setting
    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s i row)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (owned : row.orphaned = false)
     (hnow_ge : row.now.val ≤ row'.now.val)
@@ -146,7 +148,7 @@ theorem rmi_snoc_status_or_setting
     let nm := slotRecordId i row
     let ev : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.user t uc)⟩)
     let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.user t uc)] }
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by
   intro nm ev inc'
   have hpres := hstep.preserves
   have hst : row'.state = row.state := hpres.state

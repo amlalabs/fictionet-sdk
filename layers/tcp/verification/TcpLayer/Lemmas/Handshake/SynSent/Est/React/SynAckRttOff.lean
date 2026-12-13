@@ -53,9 +53,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentEstReact
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
@@ -110,7 +112,7 @@ the learned path from `RowPathCong`).
 theorem synSentFacts_of_records {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : TcpLayerTopRowsInvPlus.RowRecords lwE row inc) (state : row.state = .SynSent) :
+    (h : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc) (state : row.state = .SynSent) :
     SynSentFacts row inc ∧ TcpLayerTopRowSack.RowSackCong lwE row inc := by
   obtain ⟨recovery, reads, _, sack⟩ := h
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -139,7 +141,7 @@ record's last log. -/
 theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
+    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (list : cs (slotRecordId at_ row) = init ++ [inc]) :
@@ -148,7 +150,7 @@ theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/
-theorem synSentFactsOk_of_records : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey) :=
+theorem synSentFactsOk_of_records : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey deviceMtu) :=
   (fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list)
 
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the
@@ -163,8 +165,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
-    (hp : TcpLayerTopRowPath.RowPathCong c inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hp : TcpLayerTopRowPath.RowPathCong deviceMtu c inc)
     (hroute : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (hnet : network inc.pair = some net)
     (hps : peerSyn inc.proto = none)
@@ -173,7 +175,7 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     (ha : a' = TcpLayerTopHandshakeSynSentEstFields.synAckSpecAgreed c mss ws shift seg)
     (hsyn : x.seg.isSyn = true) (hact : x.d.action = .process)
     (hrr : x.arrival.returnRoute = none) :
-    after.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net a'
+    after.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb deviceMtu key) net a'
       ((entries inc.log ++ [.received x m]) ++
         (match rtt with | none => [] | some r => [.rtt x.t r])) := by
   have four : HasFourTuple c.state := by rw [hst]; trivial
@@ -185,10 +187,10 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     cases c.incarnation.congestion.recovery <;> exact h3
   have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
   -- the RTT entry keeps the cap
-  have hcap_rtt : smssCap (tcpLocalConfigOf rb key) net a'
+  have hcap_rtt : smssCap (tcpLocalConfigOf rb deviceMtu key) net a'
       ((entries inc.log ++ [.received x m]) ++
         (match rtt with | none => [] | some r => [.rtt x.t r])) =
-      smssCap (tcpLocalConfigOf rb key) net a' (entries inc.log ++ [.received x m]) := by
+      smssCap (tcpLocalConfigOf rb deviceMtu key) net a' (entries inc.log ++ [.received x m]) := by
     cases rtt with
     | none => rw [List.append_nil]
     | some r => exact TcpLayerTopDataGeneralGoReactInputs.smssCap_snoc_rtt _ _ _ _ _ _
@@ -251,8 +253,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
   have hnil := TcpLayerTopRowPath.cfgPath_nil rb key (TcpLayerTopRowPath.rowIpVersion c)
   unfold TcpLayerTopRowPath.cfgPath at hsync hnil
   have hown : TcpLayerTier1.ownMss c.ends.network + 20 =
-        pathLimit ((tcpLocalConfigOf rb key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] ∧
-      20 < pathLimit ((tcpLocalConfigOf rb key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] := by
+        pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] ∧
+      20 < pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] := by
     rw [hnil]
     unfold TcpLayerTopRowPath.rowIpVersion
     cases c.ends.network
@@ -280,8 +282,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     (inc.proto ++ [.received x]) then 12 else 0) = ts at hts ⊢
   generalize (if TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome then 12 else 0) = o
     at hts ⊢
-  generalize pathLimit ((tcpLocalConfigOf rb key).pathVersion net.version) inc.proto = L at hsync ⊢
-  generalize pathLimit ((tcpLocalConfigOf rb key).pathVersion net.version) [] = L0 at hsync hown
+  generalize pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version) inc.proto = L at hsync ⊢
+  generalize pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version) [] = L0 at hsync hown
   generalize TcpLayerTier1.ownMss c.ends.network = own at hown ⊢
   generalize TcpLayerTier1.peerSendMss c.ends.network mss = P
   generalize c.send_cold.path_mss.val = pm at hsync ⊢
@@ -289,7 +291,7 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
 
 section RttOff
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -418,7 +420,7 @@ theorem synAck_sample_off
 
 /-- The send variables of the SYN-SENT log after a `<SYN,ACK>` that
 acknowledges our SYN, under any agreement: SND.UNA is SEG.ACK. -/
-theorem synAck_una_any (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+theorem synAck_una_any (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (noProc : NoProc inc.proto) {x : Rx} {ack : U64}
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -435,7 +437,7 @@ theorem synAck_una_any (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = 
 /-- With Karn's sample selected, the log's Karn witness of it under the
 `<SYN,ACK>`'s agreement: SEG.ACK acknowledges new data, and the sample is the
 time since our SYN, sent once and now acknowledged (RFC 6298 section 3). -/
-theorem synAck_karn_witness (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+theorem synAck_karn_witness (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (noProc : NoProc inc.proto) {a' : Agreed} {x : Rx} {ack : U64}
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
@@ -474,7 +476,7 @@ theorem synAck_karn_witness (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.sta
 /-- Without a selected Karn sample and with Timestamps off on the SYN-SENT row,
 Karn's algorithm allows no sample for any once-sent segment the `<SYN,ACK>`
 covers (RFC 6298 section 3): `RttSamplingPossible` fails. -/
-theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+theorem synAck_karn_none (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
@@ -550,7 +552,7 @@ theorem synAck_rtt_off
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' dataRtt : fictionet_core.rtt.Tcp} {kact : Bool}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (sent : c.send.iss.val < c.send.max.val) (maxBound : c.send.max.val ≤ c.send.iss.val + 1)
     (una : c.send.una = c.send.iss) (stampsOff : c.agreed.stamps = .Off)
     (noProc : NoProc inc.proto)
@@ -625,7 +627,7 @@ end RttOff
 
 section RttOn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -743,7 +745,7 @@ end RttOn
 
 section BareRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -760,7 +762,7 @@ theorem synAck_echo {B E : Type} {rb : Usize} {key : Std.Array U8 32#usize} {net
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore} {seg : arrive.Seg}
     {v echo : U32}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (offset : c.send_cold.ts_offset.val =
       tcpTsOffset key net x.seg.header.dstPort x.seg.header.srcPort % 4294967296)

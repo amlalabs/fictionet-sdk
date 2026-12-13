@@ -43,11 +43,13 @@ open TcpLayerTopInv TcpLayerTopHandshakeSynRecvEndNextDefs
 open TcpLayerTopHandshakeSynRecvToListen TcpLayerTopHandshakeSynRecvEndNextListen
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- Append the report to the ended passive connection's receive trace. -/
 theorem endpointTrace_abandoned_report {Secret : Type}
@@ -258,20 +260,20 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} (rs : conn.ReopenState)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row)
     (hst : row.state = .SynReceived)
     (hop : row.opened = conn.Opened.Passive)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hact : x.d.action = .toListen)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hinc1_ok : (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
@@ -301,7 +303,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    EndNextStep mem laws config key cookieKey s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
+    EndNextStep mem laws config key cookieKey deviceMtu s s' cs l now at_ row ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) init inc x m
       (listenNext inc x m) := by
   set nm := slotRecordId at_ row with hnm_def
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -323,18 +325,18 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
     show (entries inc.log).Sublist (entries (inc.carried ++ (inc.own ++ [.entry (.received x m)])))
     rw [← List.append_assoc, TcpLayerTopHandshakeSynRecvBoundLocal.entries_append]
     exact List.sublist_append_left _ _
-  have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 inc.agreed [] :=
+  have hv0 : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 inc.agreed [] :=
     validTraceUntimed_nil _ _ _ _ _ hetu1.valid_trace
   have hrec := hR.1 nm hm.in_names
   rw [hcs_nm] at hrec
   have hnames : nm ∈ names (toHostLog (l ++ [endEv nm inc.pair x m])) := by
     rw [toHostLog_append, TcpLayerTopHandshakeHostLog.names_append]
     exact List.mem_append_left _ hm.in_names
-  have hm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+  have hm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       (listenRow { row with now := n' } rs) (listenNext inc x m) :=
     listenRow_match (TcpLayerTopTimersTickRfc.rmi_now_bump hm hn) hst hop x m rs hnames hawait
-      (tcpLocalConfigOf config.receive_bytes) key net rfl hv0 hloc
-  have hm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
+      (tcpLocalConfigOf config.receive_bytes deviceMtu) key net rfl hv0 hloc
+  have hm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [endEv nm inc.pair x m]) nm
       ({ listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }) (listenNext inc x m) :=
     rmi_cold_changed cm ch hm0
   have htn : (listenRow { row with now := n' } rs).timers.retransmit = seq.FAR ∧
@@ -351,7 +353,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       inc1_pending := hinc1_pending, inc1_syns_ws := hinc1_syns,
       d_own := rfl, d_pair := rfl, d_not_ended := listenNext_not_ended hm hst hop x m,
       follows := follows_listenNext _ x m hact,
-      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes) key net hm hst hop hnet x m rfl hv0
+      d_ok := incOk_listenNext (tcpLocalConfigOf config.receive_bytes deviceMtu) key net hm hst hop hnet x m rfl hv0
         hloc,
       reopens := ?_, d_clean := ?_, d_syns_ws := ?_, to_end := fun _ => rfl,
       clk := hclk', owed := howed, owed_start := hstart, owed_len := hlen, key_eq := hkey,

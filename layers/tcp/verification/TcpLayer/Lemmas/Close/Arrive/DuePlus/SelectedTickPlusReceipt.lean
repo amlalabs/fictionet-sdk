@@ -99,11 +99,13 @@ open TcpLayerTopRecoverable (extendLast)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Due Phase-3 close and peer-`<FIN>` arrivals over `TcpTopInvPlus` (`TcpLayerTopCloseArriveDuePlus`)
 
@@ -320,7 +322,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : RowRecords lwE row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (hco : IsCloseOrOpenState row.state)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
@@ -332,7 +334,7 @@ theorem rowRecords_close_open_calm_tick {Bf Rn : Type}
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
-    RowRecords lwE row1 inc := by
+    RowRecords deviceMtu lwE row1 inc := by
   have keptIdleFields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   have hfinAck : TcpLayerTopRowReads.FinAckOwed row → TcpLayerTopRowReads.FinAckOwed row1 := by
     intro hfa
@@ -388,7 +390,7 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {L : List (Inc Msg)}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : LastRecords lwE row L)
+    (old : LastRecords deviceMtu lwE row L)
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hle_now : row.now.val ≤ now.val)
@@ -401,7 +403,7 @@ theorem lastRecords_close_open_calm_tick {Bf Rn : Type}
     (hrow1 : row1 = { rowI with
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } }) :
-    LastRecords lwE row1 L := by
+    LastRecords deviceMtu lwE row1 L := by
   obtain ⟨_, _, _, _, _, _, idle⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
   exact old.of_kept
     (fun _ _ o => rowRecords_close_open_calm_tick o hco hle_now hk hack_s hrow1)
@@ -421,8 +423,8 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row rowI r2 row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64} {mask : U8}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
-    (old : RowRecords lwE row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (hco : IsCloseOrOpenState row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
     (huna : row.send.una = row.send.max)
@@ -445,7 +447,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords lwE row1 (extendLast inc (.entry (.timerExpired now.val))) := by
+    RowRecords deviceMtu lwE row1 (extendLast inc (.entry (.timerExpired now.val))) := by
   let afterInc := extendLast inc (.entry (.timerExpired now.val))
   have hentries : entries afterInc.log = entries inc.log ++ [.timerExpired now.val] :=
     TcpLayerTopTimersTickEcnRfc.entries_extendLast inc (.timerExpired now.val)
@@ -698,7 +700,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
     case recv_fin_state =>
       exact TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
         (congrArg (·.fin) hrecv)
-  have hPath1 : RowPathCong row1 afterInc :=
+  have hPath1 : RowPathCong deviceMtu row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) hends) (congrArg (·.path_mss) hsc) (congrArg (·.mss) hcong)
       (congrArg (·.stamps) hag) (fun _ => by rw [hproto])
@@ -719,8 +721,8 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat}
     {row rowI r2 row1 : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64} {mask : U8}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
-    (old : LastRecords lwE row (pre ++ [inc]))
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (old : LastRecords deviceMtu lwE row (pre ++ [inc]))
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hiss : row.send.iss.val ≤ row.send.una.val)
@@ -744,7 +746,7 @@ theorem lastRecords_close_open_ecn_release {Bf Rn : Type}
       incarnation.timers := { r2.timers with ack := at', persist := pt', wake := wt' } })
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    LastRecords lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) := by
+    LastRecords deviceMtu lwE row1 (pre ++ [extendLast inc (.entry (.timerExpired now.val))]) := by
   have last : (pre ++ [inc]).getLast? = some inc := by simp
   refine LastRecords.snoc
     (rowRecords_close_open_ecn_release matched (old.last inc last) hco hiss huna hsynSent hnoHandoff
@@ -801,7 +803,7 @@ theorem rowRecovery_backoff_not_synSent {Bf Rn : Type} {row0 row row' : conn.Con
 
 section UnifiedDueTick
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
@@ -809,25 +811,25 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A selected native deferred-RTO timer branch that updates its slot and carries `RowsInvPlus`. -/
 def SelectedTickPlusReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (guard : conn.Conn Bf Rn → U64 → Prop) : Prop :=
   ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn) (closed : Bool),
-    TcpTopRel mem laws config key cookieKey s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-    RowsInvPlus mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey deviceMtu s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInvPlus mem laws config key cookieKey deviceMtu s cs l → NotBeforeInv deviceMtu mem laws s cs l → DueInv deviceMtu mem laws s cs l →
     SlotSome mem s i r → guard r s.clock →
     Tcp.tick_row_for_take mem s i s.clock = ok (closed, s') →
-    TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+    TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInvPlus mem laws config key cookieKey s' cs' (l ++ es) ∧
-        NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
+        RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
+        NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧
-        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val
+        OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val
 
 end UnifiedDueTick
 

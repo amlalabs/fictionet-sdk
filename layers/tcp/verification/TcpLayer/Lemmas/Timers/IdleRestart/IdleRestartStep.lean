@@ -49,21 +49,23 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
+open TcpLayerTopTimersTickSlot (SlotInv ActiveAt deviceMtu slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopFrame
 
 section ReceiptAndPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -73,7 +75,7 @@ theorem slotInv_after_idleRestart
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row restarted : conn.Conn Bf Rn}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg} {cv : CongestionVars}
-    (hold : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (hold : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (four : HasFourTuple row.state) (noTw : row.state ≠ .TimeWait)
     (noSs : row.state ≠ .SynSent) (noSr : row.state ≠ .SynReceived)
     (hcs : cs (slotRecordId i row) = pre ++ [inc])
@@ -84,12 +86,12 @@ theorem slotInv_after_idleRestart
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok (true, restarted))
     (_hcv : cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩)
-    (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened (inc'.own.any Ev.isRebuilt)) :
-    SlotInv laws config key cookieKey cs'
+    SlotInv laws config key cookieKey deviceMtu cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
   have hm_bound := ((hold.connected four).congestion_wf).1
@@ -106,8 +108,8 @@ theorem slotInv_after_idleRestart
       simp [TcpLayerTopTimersTickReads.csAppend, TcpLayerTopTimersTickReads.extendMany,
         TcpLayerTopFrame.Inc.appendOwn]
     rw [hcsnm, List.getLast?_concat]
-  have hback : ∀ inc0, ActiveAt laws cs' (l ++ esIdle) i restarted inc0 →
-      inc0 = inc' ∧ ActiveAt laws cs l i row inc := by
+  have hback : ∀ inc0, ActiveAt deviceMtu laws cs' (l ++ esIdle) i restarted inc0 →
+      inc0 = inc' ∧ ActiveAt deviceMtu laws cs l i row inc := by
     intro inc0 ⟨hlive0, hlast0, hrm0⟩
     rw [hid_eq, hgetLast] at hlast0
     obtain rfl := Option.some.inj hlast0
@@ -355,10 +357,10 @@ theorem idleRestart_step
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {plan : output.Plan} (now : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s i row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (hclk : s.clock = TcpLayerStepClock.effNow s now)
@@ -374,13 +376,13 @@ theorem idleRestart_step
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       TcpLayerTopRowRecovery.LastSendLe row inc) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
-      NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
-      DueInv mem laws s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ esIdle) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ esIdle) ∧
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val ∧
@@ -546,7 +548,7 @@ theorem idleRestart_step
         fun hcl => by rw [hframe.state] at hcl; exact (hlive hcl).elim,
         fun _ => hrm',
         ⟨hcs_ne', hcs_nm'⟩⟩)
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (TcpLayerStepClock.effNow s now).val esIdle := by
+  have hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At (TcpLayerStepClock.effNow s now).val esIdle := by
     intro ev hev ta hta
     obtain rfl := List.mem_singleton.mp hev
     change some s.clock.val = some ta at hta
@@ -555,8 +557,8 @@ theorem idleRestart_step
   have hSlot2 : SlotSome mem s' i restarted := (TcpLayerTopTimersTickFrame.slot_cases hup hslot i restarted).2 (Or.inl ⟨rfl, rfl⟩)
   have hid_eq : slotRecordId i restarted = nm := by dsimp only [nm]; unfold slotRecordId; rw [hframe.generation]
   have hlive' : restarted.state ≠ .Closed := fun hc => by rw [hframe.state] at hc; exact hlive hc
-  have hrm'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := hrm'
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l esIdle
+  have hrm'' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := hrm'
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l esIdle
       (TcpLayerStepClock.effNow s now).val (TcpLayerStepClock.effNow s now).val := by
     rw [← hclk]
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
@@ -595,7 +597,7 @@ theorem idleRestart_step
         rw [hcs_ne _ hne_id] at hj_last
         have hli0 := ((slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot0).slot_wf).listener
         have hft0 := ((slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdue hslot0).slot_wf).connected
-        have hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r') r' c := by
+        have hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId j r') r' c := by
           cases hst : r'.state with
           | Closed => exact (hj_live hst).elim
           | Listen =>

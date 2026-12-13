@@ -46,9 +46,11 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynSentCompose
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerArrive (ok_inj)
 
@@ -216,7 +218,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
@@ -225,8 +227,8 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
     (afterState : afterRow.state = .SynReceived ∨ afterRow.state = .Established ∨
       afterRow.state = .CloseWait)
     (sameGen : afterRow.generation = row.generation)
-    (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key cookieKey s l h now b := by
+    (hobl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b) :
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨out, s', harr', -, hbranch⟩ := hobl
   rw [harr] at harr'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj harr')
@@ -278,13 +280,13 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
     have hlogEq : subLog nm (toHostLog (l ++ es)) =
         subLog nm (toHostLog l) ++ subLog nm (toHostLog es) := by
       rw [toHostLog_append, TcpProtoSpec.HostCalls.Uniq.subLog_append]
-    have hrec2 : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hrec2 : RecReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (subLog nm (toHostLog l) ++ subLog nm (toHostLog es)) (cs' nm)
         (hostStaleOffer (toHostLog (l ++ es)) cs' nm) (hostHandedOff (toHostLog (l ++ es)) cs' nm) := by
       rw [← hlogEq]; exact hrec2_raw
     have hnoRxExt : ∀ e ∈ proj (entries ((subLog nm (toHostLog es)).map Tagged.ev)),
         match e with | .received _ => False | _ => True := by
-      have hreads2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      have hreads2 : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog l ++ toHostLog es) cs' (tcpCookieTags cookieKey) := by
         rw [← toHostLog_append]; exact reads'
       exact TcpProtoSpec.HostCalls.Uniq.own_ext_no_received hreads2 hown nm
@@ -311,7 +313,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
       exact TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none
         htr0.events_ok hnoPeer
     have hincStart : inc.start ≠ .reopened := by
-      have hrec1Split : RecReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      have hrec1Split : RecReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (subLog nm (toHostLog l)) (init ++ [inc])
           (hostStaleOffer (toHostLog l) cs nm) (hostHandedOff (toHostLog l) cs nm) := hsplit ▸ hrec1
       rcases TcpLayerTopHandshakeSynSentCrossingArrive.start_fresh_or_listen_of_noProc
@@ -428,7 +430,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_crossing
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
@@ -436,8 +438,8 @@ theorem takenArriveObl_of_arriveObl_of_synSent_crossing
     (afterSelected : SlotSome mem after slot afterRow)
     (afterState : afterRow.state = .SynReceived)
     (sameGen : afterRow.generation = row.generation)
-    (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key cookieKey s l h now b :=
+    (hobl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b) :
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   takenArriveObl_of_arriveObl_of_synSent_peerSyn rel selected state sent harr afterSelected
     (.inl afterState) sameGen hobl
 
@@ -450,7 +452,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_est
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {slot : Usize} {row afterRow : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
@@ -458,8 +460,8 @@ theorem takenArriveObl_of_arriveObl_of_synSent_est
     (afterSelected : SlotSome mem after slot afterRow)
     (afterState : afterRow.state = .Established ∨ afterRow.state = .CloseWait)
     (sameGen : afterRow.generation = row.generation)
-    (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key cookieKey s l h now b :=
+    (hobl : ArriveObl mem laws config key cookieKey deviceMtu s l h now b) :
+    TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
   takenArriveObl_of_arriveObl_of_synSent_peerSyn rel selected state sent harr afterSelected
     (.inr afterState) sameGen hobl
 

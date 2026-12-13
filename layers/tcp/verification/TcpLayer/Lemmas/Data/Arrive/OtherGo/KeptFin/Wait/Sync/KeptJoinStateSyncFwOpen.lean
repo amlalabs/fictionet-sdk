@@ -78,13 +78,15 @@ open TcpLayerSackInv (boardOf RunsInv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section receive
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Text that reaches a retained FIN on a FIN-WAIT-1 or FIN-WAIT-2 row: the state flags and the
 receive (`TcpLayerTopDataArriveOtherGoKeptFinWaitSync`)
@@ -113,8 +115,8 @@ theorem retained_fin_receive_of_open_row_sync {B E : Type}
     {inc : TcpProtoSpec.HostForm.Inc Msg}
     {c final beforeFin : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8} {textPosition : U64}
     {rs : ReceiveState} {bts : Bytes} {arv : Arrival}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c inc.agreed inc.proto rs)
-    (rowMatch : RowMatchesInc lwB lwE l nm c inc)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs)
+    (rowMatch : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (connected : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
     (synced : (established inc.agreed inc.proto ||
       ((peerSyn inc.proto).isSome && (ourFinSeq inc.proto).isSome)) = true)
@@ -180,7 +182,7 @@ end TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitSync
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -189,7 +191,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 when it advances, and leaves `ackedState` (from `arrive_ack_with_sync_total_detail_spec`). -/
 theorem ack_go_fin_una
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs) (hest : TakesText c.state)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs) (hest : TakesText c.state)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -234,10 +236,10 @@ theorem kept_join_recv_fw_open
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hdata : ∀ i, i < sg.text.val →
@@ -337,12 +339,12 @@ theorem kept_join_state_sync_fw_open
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)

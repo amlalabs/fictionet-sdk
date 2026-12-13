@@ -61,15 +61,17 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
 open TcpLayerTopRowRecovery (RowRecovery)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Emit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -80,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- The changed row's flight is within the slot bound after the emit (`post_slot`). -/
-theorem emit_flight_bound (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_flight_bound (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hf' : HasFourTuple row'.state) :
     row'.incarnation.send.max.val - row'.incarnation.send.una.val ≤ 1073741826 := by
   have hrm' := C.hrm'
@@ -93,7 +95,7 @@ theorem emit_flight_bound (C : EmitRecCtx mem laws config key cookieKey s' s'' c
   exact (span_of_room (w_ft hf').send_room)
 
 /-- **`RowRecovery.retrans_origin_sync` across the emit.** -/
-theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_retrans_origin_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     HasFourTuple row'.state → row'.send.una.val < row'.send.max.val →
     earliestRtoPosition (Inc.appendOwn inc [.entry (.sent tx more)]).agreed

@@ -49,10 +49,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -75,15 +75,17 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section TouchedFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # TcpLayerTopTimersRowEmitResidual: RowMatchesInc after the emit from the minimal residual -/
 
@@ -97,11 +99,11 @@ theorem agreed_sack_after_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn}
     {inc : Inc Msg} {tx : Tx} {more : SendMore}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hsyn_sack : tx.seg.isSyn = true → row.agreed.sack = conn.Sack.On →
       tx.seg.hasSackPermitted = true) :
-    Fld.holds lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .agreed_sack_sync := by
+    Fld.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [.entry (.sent tx more)]) .agreed_sack_sync := by
   dsimp only [Fld.holds]
   intro hft' hss' htw'
   have hft1 : HasFourTuple row'.incarnation.state := hft'
@@ -172,7 +174,7 @@ theorem emit_win_le_nonSyn {Bf Rn : Type}
     (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
     (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
     (hpost : SentPost lwB row row' b now end1)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1)
     (hnosyn : seg.isSyn = false) (hack : seg.header.flags.ack = true) :
     seg.header.window.toNat * 2 ^ rcvShiftNow inc.agreed inc.proto ≤
@@ -265,7 +267,7 @@ theorem emit_win_le {Bf Rn : Type}
     (hwr : output.Conn.write bR bM eR eM row b out = ok (true, out'))
     (hencs : TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val))
     (hpost : SentPost lwB row row' b now end1)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hsyn : seg.header.flags.syn = b.plan.flags.val.testBit 1) :
     seg.header.flags.ack = true →
     (if seg.isSyn then seg.header.window.toNat
@@ -290,7 +292,7 @@ theorem emit_crossingSyns_of_snoc {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {pl : output.Plan} {tx : Tx}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hff : PlanFlagFacts row pl)
     (hack_iff : tx.seg.header.flags.ack = true ↔ (pl.flags &&& arrive.ACK) ≠ 0#u8) :
     crossingSyns (inc.proto ++ [.sent tx]) = true → crossingSyns inc.proto = true := by
@@ -333,7 +335,7 @@ theorem emit_touched_state_sync
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -343,7 +345,7 @@ theorem emit_touched_state_sync
     (hcur : SentCursor row s'.built.plan row' end1)
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
     (hff : PlanFlagFacts row s'.built.plan)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hloc : tx.loc = emitSendLocal inc.agreed inc.proto row s'.built.plan.seq tx.seg)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hseq : tx.seg.header.seq = UInt32.ofNat s'.built.plan.seq.val)
@@ -354,7 +356,7 @@ theorem emit_touched_state_sync
       (((s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.FIN) != 0#u8))
     (hend_span : end1.val - row.incarnation.send.una.val ≤ 1073741826)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
+    (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (f_iss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val)
@@ -528,7 +530,7 @@ theorem ts_sync_of_emit
     (hnow : row.now = s'.clock)
     (hcore : SentCorePreserved row row')
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (hxt : tx.t = s'.clock.val)
     (hno_rst : tx.seg.header.flags.rst = false)
     (hdlen : tx.seg.data.length = s'.built.plan.text.val)
@@ -623,12 +625,12 @@ theorem probeAtSync_after_emit
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {tx : Tx} {end1 : U64}
-    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row s'.built.plan row' end1)
     (hpost : SentPost (bufLaw laws) row row' s'.built s'.clock end1)
-    (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hft : HasFourTuple row.state) (hnl' : row'.state ≠ .Listen)
     (hseq : tx.seg.header.seq = UInt32.ofNat s'.built.plan.seq.val)
     (hdlen : tx.seg.data.length = s'.built.plan.text.val)

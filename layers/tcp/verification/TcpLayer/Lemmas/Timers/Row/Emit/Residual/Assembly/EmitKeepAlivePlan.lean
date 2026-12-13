@@ -26,6 +26,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -89,7 +91,7 @@ theorem emit_keepAlive_plan {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {pl : output.Plan} {seg : Segment}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hc3 : (row.incarnation.send.una.val ≤ pl.seq.val ∧
       (row.incarnation.send.next.val ≤ pl.seq.val ∨ 0 < pl.text.val ∨
         (pl.flags &&& arrive.FIN) ≠ 0#u8)) ∨

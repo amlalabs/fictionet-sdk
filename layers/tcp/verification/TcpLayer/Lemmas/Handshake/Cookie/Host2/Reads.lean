@@ -46,9 +46,11 @@ open TcpLayerCookieShape TcpLayerCookieHost
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieHost2
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- The cookie <ACK>'s reactions are reaction entries at its time. -/
 theorem cookieEs_react (t : Nat) (optUrg : Option Nat) (cv : CongestionVars) :
@@ -95,9 +97,9 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {a : Agreed} {peerMss localMss : Nat}
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {optUrg : Option Nat} {cv : CongestionVars} {rest : List (CallsEv Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs
       (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (keyed : tcpCookieTags cookieKey = some tag)
     (hostTimes : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ y.t)
     -- The row in LISTEN that takes the <ACK>, and the pair the lookup named.
@@ -116,7 +118,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss)
     (synAckSeg : sx.seg = Cookie.rebuiltSynAck net y.seg localMss)
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
-    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 a
+    (valid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 a
       [.received r, .sent sx, .received y])
     (localBound : ∀ address, TcpLayerTopInv.boundToAddr row.bound = some address →
       net.localAddress = address)
@@ -135,12 +137,12 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
     (ackThrottle : y.d.hostThrottled = false ∧ y.d.throttled = false)
     -- The <ACK>'s reactions: the urgent report, if any, and the first congestion record.
     (urgent : UrgentOk a (entries inc.log ++ [.received r rm, .sent sx sm]) y optUrg)
-    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes key) net a
+    (record : CongestionRecordOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net a
       (entries inc.log ++ [.received r rm, .sent sx sm] ++ Entry.received y ym ::
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report y.t (.urgent n))) cv)
     (hrest : toHostLog rest =
       (cookieEs y.t optUrg cv).map fun e => HostEv.conn (slotRecordId at_ row) (reactTag e)) :
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest))
       (seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym (cookieEs y.t optUrg cv)]))
@@ -151,7 +153,7 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
   have hreads0 := TcpLayerTopHandshakeOnTime.hostReads_clean hreads
   have hrec0 : ∀ n, n ∈ names (toHostLog l) → recordAt cs0 (toHostLog l) n = recordAt cs (toHostLog l) n :=
     fun n hn => by simp [recordAt, cs0, hn]
-  have hrm_old : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+  have hrm_old : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
     obtain ⟨-, inc0, hlast0, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis
     rw [hcs, List.getLast?_append_of_ne_nil _ (by simp), List.getLast?_singleton,
       Option.some.injEq] at hlast0

@@ -77,7 +77,7 @@ open TcpLayerTopTimersTickFrame
 open TcpLayerTopTimersTickCalmIdle
 open TcpLayerTopTimersTickEcnShape
 open TcpLayerTopTimersTickCloseLog (closeEv)
-open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv RowsInvPlus
+open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus
   recordsInv_step)
 open TcpLayerTopRowsInvPlusSteps (SendColdKept rowRecords_of_append_finAckOwed)
 open TcpLayerTopRecoverable (extendLast csSnoc)
@@ -85,9 +85,11 @@ open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickHeldFuture
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Release an ECN pacing hold while the first handoff is still deferred
 
@@ -100,7 +102,7 @@ advance together.
 /-- Under `RowReads`, a row with `retrans.first_handoff = .Deferred` cannot be in `TIME-WAIT`
 (`RowReads.tw_no_handoff`). -/
 theorem no_timeWait_of_rowReads_deferred {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : TcpLayerTopRowReads.RowReads row inc)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu row inc)
     (deferred : row.retrans.first_handoff = .Deferred) :
     row.state ≠ .TimeWait := by
   intro htw
@@ -265,7 +267,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {mask : U8} {deadline : U64} {now : Nat}
-    (hrm : RowMatchesInc lwB lwE l nm row inc)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (bounds : HasFourTuple row.state → RowBounds row)
     (four : HasFourTuple row.state)
     (emptyFlight : row.send.una = row.send.max)
@@ -280,7 +282,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       incarnation.ecn.timer_hold := false,
       incarnation.timers.retransmit := deadline,
       incarnation.cold_mask := mask }
-    RowMatchesInc lwB lwE (l ++ [closeEv nm inc.pair release]) nm out
+    RowMatchesInc deviceMtu lwB lwE (l ++ [closeEv nm inc.pair release]) nm out
       (Inc.appendOwn inc [.entry release]) := by
   dsimp only
   set release : Entry Msg := .ecnHoldReleased now
@@ -432,7 +434,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
 
 section HeldFutureSlotAndRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -454,7 +456,7 @@ theorem rowRecords_of_held_future
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI ready row1 : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     {mask : U8} {deadline : U64} {ack : Bool} {ackAt persist wake : U64}
-    (hold : RowRecords lwE row inc)
+    (hold : RowRecords deviceMtu lwE row inc)
     (hnow_le : row.now.val ≤ now.val)
     (hidle : ¬ row.send.una.val < row.send.max.val)
     (hk : IdleKept ({ row with now := now, owes := true } : conn.Conn Bf Rn) rowI now)
@@ -473,7 +475,7 @@ theorem rowRecords_of_held_future
     (hheld : row.ecn.timer_hold = true)
     (hmaskLim : (mask.val &&& conn.COLD_LIMITED.val) = (rowI.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hmaskIw : (mask.val &&& conn.COLD_IW.val) = (rowI.cold_mask.val &&& conn.COLD_IW.val)) :
-    RowRecords lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
+    RowRecords deviceMtu lwE row1 (Inc.appendOwn inc [.entry (.ecnHoldReleased now.val)]) := by
   let release : Entry Msg := .ecnHoldReleased now.val
   let inc' := Inc.appendOwn inc [Ev.entry release]
   have logEq : entries inc'.log = entries inc.log ++ [release] := by
@@ -653,7 +655,7 @@ theorem rowRecords_of_held_future
     rcases hk with rfl | ⟨rr, _, rfl, rearmed⟩
     · rfl
     · rcases rearmed.row_change with rfl | ⟨_, _, ⟨⟩ | ⟨⟩ | ⟨⟩⟩ <;> rfl
-  have hrec' : RowRecords lwE row1 inc' :=
+  have hrec' : RowRecords deviceMtu lwE row1 inc' :=
     rowRecords_of_append_finAckOwed
       (iwRow := fun h => TcpLayerTopRowIwCount.IwCount.of_same h (fun f => hstate ▸ f)
         (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hsend]) (by rw [hbuf])
@@ -752,7 +754,7 @@ end HeldFutureSlotAndRecords
 
 section HeldFutureCore
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -767,7 +769,7 @@ theorem tick_ecn_deferred_not_due_step
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (inv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
     (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧

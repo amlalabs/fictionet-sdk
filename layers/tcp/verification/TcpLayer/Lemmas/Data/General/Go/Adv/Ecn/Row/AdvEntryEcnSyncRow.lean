@@ -41,6 +41,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvEcnRow
@@ -78,7 +80,7 @@ ECN-Echo, RFC 3168 section 6.1.2). From row facts:
 theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hntw : c.state ≠ .TimeWait)
     (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
@@ -117,7 +119,7 @@ theorem adv_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hnoNew : red = false →
       lastReductionOffset inc.agreed (entries inc.log ++ [Entry.received x m] ++ es0) =
         lastReductionOffset inc.agreed (entries inc.log)) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c'
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (es0 ++ optCwnd red t0))) := by
   dsimp only [Fld.holds]
   intro _
@@ -323,7 +325,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)} {red : Bool} {t0 : Nat} {lost : UInt32}
     {cv0 : CongestionVars}
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hntw : c.state ≠ .TimeWait)
     (before : established inc.agreed inc.proto = true ∨ congestionNow (entries inc.log) = none)
     (hact : x.d.action = .process) (hsynx : x.seg.header.flags.syn = false)
@@ -354,7 +356,7 @@ theorem adv_entry_ecn_sync_row {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     (hiss : c'.send.iss = c.send.iss) (hsyn' : c'.state ≠ .SynSent)
     (hcov : c.agreed.ecn = .On →
       max (TcpLayerTier1.eceDataEnd c'.send).val (c.send.iss.val + 1) ≤ c'.ecn.reduced_until.val) :
-    Fld.ecn_sync.holds lwB lwE l' nm' c'
+    Fld.ecn_sync.holds deviceMtu lwB lwE l' nm' c'
       (procInc inc (Entry.received x m :: (es0 ++
         (Entry.lossDetected t0 lost :: Entry.congestion t0 cv0 :: optCwnd red t0)))) := by
   dsimp only [Fld.holds]

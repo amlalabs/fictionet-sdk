@@ -32,6 +32,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Part RowAgree)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowReads
@@ -91,7 +93,7 @@ section
 variable {Bf Rn : Type}
 
 /-- Each field's statement, word for word as in `RowReads`. -/
-def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
+def Clause.holds (deviceMtu : Aeneas.Std.U32) (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .ka_off_probes =>
     HasFourTuple row.state → row.keep_alive_ms = seq.FAR → row.probes_unanswered = 0#u8
   | .tw_probes_zero => row.state = .TimeWait → row.probes_unanswered = 0#u8
@@ -104,7 +106,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .challenge_sync =>
     HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
       ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu key) inc.agreed
           (entries inc.log) row.challenge.window_ms.val
   | .syn_sent => row.state = .SynSent → SynSentFresh row inc
   | .probe_sync =>

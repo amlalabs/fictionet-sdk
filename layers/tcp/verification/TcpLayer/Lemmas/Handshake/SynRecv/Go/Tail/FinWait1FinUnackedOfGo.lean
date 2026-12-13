@@ -68,6 +68,8 @@ open TcpLayerTopDataRunsMem (inBoard)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoTail
 
 section Tail
@@ -464,7 +466,7 @@ theorem finWait1_fin_unacked_after_ack (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {c c2 : conn.Conn B E} {a p rs} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hst2 : c2.state = .FinWait1) :
     ∀ at' : U64, c2.send.fin = .Sent at' → c2.send.una.val ≤ at'.val := by
@@ -531,7 +533,7 @@ theorem finWait1_fin_unacked_of_go (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {c c2 c5 : conn.Conn B E} {a p rs} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hst5 : c5.state = c2.state) (hsend5 : c5.send = c2.send) :
     c5.state = .FinWait1 → ∀ at' : U64, c5.send.fin = .Sent at' → c5.send.una.val ≤ at'.val := by

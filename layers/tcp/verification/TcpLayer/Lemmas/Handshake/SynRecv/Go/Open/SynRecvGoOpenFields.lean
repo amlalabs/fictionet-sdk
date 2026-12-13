@@ -68,6 +68,8 @@ open TcpLayerTopHandshakeSynRecvGoMatch
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoOpen
 
 open TcpLayerTopDataGeneralGoSameAckFields (eceBlock eceGuard eceCut tailEcnCe tailEcnCe_cwr ece_bit)
@@ -108,7 +110,7 @@ ISS and SND.MAX <= ISS + 1 before it (`RowReads.synrecv_max`).
 /-- A SYN-RECEIVED row whose <SYN,ACK> has gone, read as `RowReads` says,
 owes an ACK while the log owes a <SYN,ACK> none of which was sent. -/
 theorem synAckOwed_of_reads {c : conn.Conn B E} {inc : Inc Msg}
-    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived)
+    (reads : TcpLayerTopRowReads.RowReads deviceMtu c inc) (hst : c.state = .SynReceived)
     (hui : c.send.una = c.send.iss) (sentLt : c.send.iss.val < c.send.max.val) :
     Reply.synAck ∈ owedReplies inc.agreed inc.proto →
       (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true := by
@@ -141,7 +143,7 @@ theorem synRecv_go_owed_sync
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (synAckOwed : Reply.synAck ∈ owedReplies inc.agreed inc.proto →
       (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true)
     (hph : phase inc.agreed inc.proto = .synReceived)
@@ -313,11 +315,11 @@ theorem synRecv_go_open_fields
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
-    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (synrecvMax : TcpLayerTopRowReads.SynRecvMaxLe c) (fresh0 : TcpLayerTopRowReads.SynRecvFresh c)
     (mayMark : HasFourTuple c.state → c.state ≠ .SynSent → TcpLayerTopRowReads.EcnMayMarkReady c →
       c.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc.proto = true)
@@ -328,7 +330,7 @@ theorem synRecv_go_open_fields
         rp = UInt32.ofNat (c.congestion.recover.val + 1) ∧
         c.send.una.val ≤ c.congestion.recover.val ∧
         c.congestion.recover.val + 1 ≤ c.send.max.val)
-    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
+    (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -376,7 +378,7 @@ theorem synRecv_go_open_fields
     (hoff : c.agreed.ecn = .Off → c.ecn.ece_owed = false) :
     let cv : CongestionVars := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val,
       c'.congestion.mss.val⟩
-    SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) l' nm' c'
+    SynRecvGoOpenFields deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: (headEs x.t optRtt optUrg ++ [Entry.congestion x.t cv] ++
         optCwnd (decide (eceCut c sg)) x.t))) := by
   intro cv

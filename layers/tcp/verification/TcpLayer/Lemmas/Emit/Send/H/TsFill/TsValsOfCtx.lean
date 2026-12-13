@@ -50,9 +50,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHTsFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Row emit: the Timestamps clauses of `SendRules`
 
@@ -472,9 +474,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 namespace CtxTs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## The clauses -/
@@ -545,7 +547,7 @@ theorem not_synSent_of_peerSyn (hps : (peerSyn inc.proto).isSome = true) : row.s
 end CtxTs
 
 theorem tsOn_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     tsOkNow inc.agreed inc.proto = true →
       (emitTx s' row inc hd out' seg).seg.header.flags.rst = false →
         (emitTx s' row inc hd out' seg).seg.tsValues ≠ [] := by
@@ -570,9 +572,9 @@ theorem tsOn_of_ctx
   simp at hw
 
 theorem tsVals_of_ctx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ q ∈ (emitTx s' row inc hd out' seg).seg.tsValues,
-      (q.1 = (tcpLocalConfigOf config.receive_bytes key).tsValue (rowNet row.ends.network)
+      (q.1 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (rowNet row.ends.network)
             (emitTx s' row inc hd out' seg).seg.header.srcPort
             (emitTx s' row inc hd out' seg).seg.header.dstPort
             (emitTx s' row inc hd out' seg).t ∨
@@ -589,7 +591,7 @@ theorem tsVals_of_ctx
             q.2 ∈ lastRxTsVals inc.proto) := by
   intro q hq
   change q ∈ seg.tsValues at hq
-  show (q.1 = (tcpLocalConfigOf config.receive_bytes key).tsValue (rowNet row.ends.network)
+  show (q.1 = (tcpLocalConfigOf config.receive_bytes deviceMtu key).tsValue (rowNet row.ends.network)
       seg.header.srcPort seg.header.dstPort s'.clock.val ∨ _) ∧ (seg.header.flags.ack = true → _)
   obtain ⟨⟨tv, htv, hq1⟩, hq2⟩ := (CtxTs.wire_ts C).2 q hq
   refine ⟨Or.inl ?_, fun ha => Or.inl ?_⟩

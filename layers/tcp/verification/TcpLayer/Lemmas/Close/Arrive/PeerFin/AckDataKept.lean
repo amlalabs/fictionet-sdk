@@ -32,6 +32,8 @@ open TcpLayerTopCloseArrivePeerFinInputs (FinTailKeep)
 open TcpLayerTopDataGeneralGoAckDataKept (AckDataSend ack_ackData_kept)
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivePeerFinAckDataKept
 
 variable {B E : Type}
@@ -42,7 +44,7 @@ variable {B E : Type}
 theorem peerFin_ackData_kept (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c2 c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (htk : FinTailKeep c2 c') (owed : AckDataSend c) : AckDataSend c' := by
   obtain ⟨next, una, none, iss⟩ := ack_ackData_kept lwB lwE env hgo owed

@@ -57,11 +57,13 @@ open TcpLayerTopTimersTickRtoOk
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -75,29 +77,29 @@ theorem synRecv_due_tick_plus
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs l)
-    (hNB : NotBeforeInv mem laws s0 cs l)
-    (hDue : DueInv mem laws s0 cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s0 cs l)
+    (hDue : DueInv deviceMtu mem laws s0 cs l)
     (hclk : s0.clock = eff)
     (hslot : SlotSome mem s0 slot row)
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
       SlotSome mem after slot current ∧
-      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInvPlus mem laws config key cookieKey after cs' (l ++ events) ∧
-      NotBeforeInv mem laws after cs' (l ++ events) ∧
-      DueInv mem laws after cs' (l ++ events) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
+      NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧
+      DueInv deviceMtu mem laws after cs' (l ++ events) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynRecvDueTickOutcome row eff closed current := by
   obtain ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, _⟩ :=
     synRecv_due_tick_plus_branch hRel hR hRowsPlus hNB hDue hclk hslot hsr hsent hwake hinputs

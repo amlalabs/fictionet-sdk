@@ -56,15 +56,17 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section RowEmitAndUnsentPlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -73,14 +75,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 discharged automatically! -/
 structure RowEmitPlusStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out' : Slice U8) (seg : TcpProtoSpec.Segment) : Prop
     extends TcpLayerTopTimersRowEmitInputs.RowEmitStepResidual
-      mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg where
+      mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out' seg where
   recovery_after :
     let loc := TcpLayerTopTimersRowEmitInputs.emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
     let tx : Tx :=
@@ -110,7 +112,7 @@ structure RowEmitPlusStepResidual
 
 /-- Host-wide `RowEmitPlusResidual` bundle over `RowsInvPlus` / `TcpTopInvPlus`. -/
 structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
   step :
     ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
@@ -119,10 +121,10 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
       {out out' : Slice U8} {seg : TcpProtoSpec.Segment},
       let nm := slotRecordId at_ row
       let net := TcpLayerTopTimersRowEmit.rowNet row.ends.network
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInvPlus mem laws config key cookieKey s' cs l →
-      NotBeforeInv mem laws s' cs l →
-      DueInv mem laws s' cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInvPlus mem laws config key cookieKey deviceMtu s' cs l →
+      NotBeforeInv deviceMtu mem laws s' cs l →
+      DueInv deviceMtu mem laws s' cs l →
       SlotSome mem s' at_ row →
       SlotSome mem s'' at_ row' →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows =
@@ -149,19 +151,19 @@ structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpSto
         mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built s'.clock = ok row' →
       TcpLayerTopTimersRowEmit.SentCorePreserved row row' →
       cs nm = init ++ [inc] →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc →
       TcpProtoSpec.Encodes net seg (tcpOcts out'.val) →
       seg.header.seq = UInt32.ofNat s'.built.plan.seq.val →
       (seg.header.flags.ack = true → seg.header.ack = UInt32.ofNat row.incarnation.recv.next.val) →
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h) →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey deviceMtu s' l h) →
       (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
       (∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) →
-      RowEmitPlusStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg
+      RowEmitPlusStepResidual mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out' seg
 
 private theorem activeOpen_of_open_not_listens_emit_local (l : List (Ev Msg))
     (hany : (entries l).any Entry.openCall = true) (hnl : listens l = false) :
@@ -206,7 +208,7 @@ theorem mem_stateOf_tcbs_eq_pair_emit_local (init : List (Inc Msg)) (d : Inc Msg
 theorem pair_mem_stateOf_tcbs_of_fourTuple_emit_local
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (init : List (Inc Msg)) (aw : Option (Lookup.Awaits Address))
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc) (hft : HasFourTuple row.state) :
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc) (hft : HasFourTuple row.state) :
     inc.pair ∈ (stateOf (init ++ [inc]) (TcpLayerTopRecoverable.total init + inc.own.length) aw).tcbs := by
   unfold stateOf
   rw [TcpLayerTopRecoverable.current_last inc init]

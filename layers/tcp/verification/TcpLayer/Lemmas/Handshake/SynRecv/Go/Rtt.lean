@@ -86,6 +86,8 @@ open TcpLayerTopCloseArriveAckSpec (ackRttSample AckRttObservation)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvGoRtt
 
 section Rtt
@@ -128,7 +130,7 @@ theorem establishing_ack_rto_sync
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
     {valid : (RttProofs.config xr.rtt_config).Valid}
-    (matched : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (beforeOpen : established inc.agreed inc.proto = false)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
@@ -143,7 +145,7 @@ theorem establishing_ack_rto_sync
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
-    Fld.holds lwB lwE l' nm' row
+    Fld.holds deviceMtu lwB lwE l' nm' row
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) .rto_sync ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -281,7 +283,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
-    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss)
     -- the receive premises of `open_tail_shape`

@@ -50,11 +50,13 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopStart
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSeat
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -72,7 +74,7 @@ theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {row : conn.Conn Bf R
 
 theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (t : Rw) (p : Prepared)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (added : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
@@ -80,7 +82,7 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         InitialRowFacts laws config r)
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r) :
-    TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu { s with rows := t, prepared := p } l h := by
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := t, prepared := p }
   have back : ∀ j r, SlotSome mem s' j r → SlotSome mem s j r ∨ InitialRowFacts laws config r := by
     rintro j r ⟨n, hn, hlt, hr⟩
@@ -92,12 +94,12 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     rcases removed j r hr with hr1 | hc
     · exact Or.inl ⟨n, by rw [show s'.rows = t from rfl, count]; exact hn, hlt, hr1⟩
     · exact Or.inr hc
-  have active_back : ∀ cs j r c, ActiveRowInc mem laws s' cs l j r c → ActiveRowInc mem laws s cs l j r c := by
+  have active_back : ∀ cs j r c, ActiveRowInc deviceMtu mem laws s' cs l j r c → ActiveRowInc deviceMtu mem laws s cs l j r c := by
     rintro cs j r c ⟨hs, hne, hlast, hm⟩
     rcases back j r hs with hs0 | hf
     · exact ⟨hs0, hne, hlast, hm⟩
     · exact absurd hf.state hne
-  have owns_back : ∀ nm c, ActiveRowOwns mem laws s l nm c → ActiveRowOwns mem laws s' l nm c := by
+  have owns_back : ∀ nm c, ActiveRowOwns deviceMtu mem laws s l nm c → ActiveRowOwns deviceMtu mem laws s' l nm c := by
     rintro nm c ⟨j, r, hs, hne, hid, hm⟩
     rcases fwd j r hs with hs1 | hc
     · exact ⟨j, r, hs1, hne, hid, hm⟩

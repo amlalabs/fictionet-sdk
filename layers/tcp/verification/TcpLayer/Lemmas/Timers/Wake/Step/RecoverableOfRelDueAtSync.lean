@@ -41,15 +41,17 @@ open TcpLayerTopTimersPlan (planOf_total ack_owed_plan_not_nothing)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersWakeStep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section DeferredWalk
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -674,7 +676,7 @@ theorem earliest_deferred_spec
 theorem wake_far_no_deferred
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (queue : HostQueueInv mem laws s l)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (queue : HostQueueInv mem laws s l)
     (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
     ∀ i row, SlotSome mem s i row → (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro i row slot
@@ -729,21 +731,21 @@ with `t ≤ timers.ack`. -/
 theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (ht : s.clock.val ≤ t)
-    (hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
-    (hrows_ok : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
+    (hrec_lat : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))
+    (hrows_ok : ∀ i row inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       (CallsEv.deferred s.clock.val (slotRecordId i row) ∈ l) ∨
       ((row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen → row.incarnation.state ≠ .SynSent →
           ¬ (row.incarnation.ack_owed = true ∧ row.owes = true)) ∧
        (row.incarnation.timers.ack ≠ seq.FAR → t ≤ row.incarnation.timers.ack.val))) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l t := by
+  have hrec_clk : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

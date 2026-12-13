@@ -54,11 +54,13 @@ open TcpLayerTopDataGeneralProcEvs (procEv)
 open TcpLayerTopHandshakeSynRecvCrossingRowFields
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -69,25 +71,25 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hDue : DueInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
+    (hDue : DueInv deviceMtu mem laws s cs l)
     (hHoldClock : EcnHoldClock row s.clock)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (F : RowFacts (bufLaw laws) row x eff k)
     (hcold : ColdMaskSound (finalRow row eff k))
     (hch : k.ch.count.val ≤ row.settings.challenge_limit.val)
     (hclk : s.clock.val ≤ s'.clock.val)
     (hpass : passiveOpen inc.proto = false)
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
       (finalRow row eff k) (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key cookieKey s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
+    ProcRowOk mem laws config key cookieKey deviceMtu s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
   have hst := F.state
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hcl : row.state ≠ .Closed := by rw [hst]; intro h; cases h
-  have hact : ActiveRowInc mem laws s cs l at_ row inc := ⟨hslot, hcl, (by rw [hcs]; simp), hm⟩
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc := ⟨hslot, hcl, (by rw [hcs]; simp), hm⟩
   have hnow := F.now
   have hsent := F.sent
   have huna := F.una

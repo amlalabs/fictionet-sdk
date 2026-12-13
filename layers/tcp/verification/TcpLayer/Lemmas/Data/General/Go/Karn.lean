@@ -42,6 +42,8 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGo
 
 section SliceTrace
@@ -103,7 +105,7 @@ theorem go_slice_karn_writeback (lwB : PoolProofs.Lawful iR iM)
     {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {bytes : Slice U8}
-    (env : OpenEnv lwB lwE c a p rs) (hest : c.state = .Established)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (hest : c.state = .Established)
     (hgo : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len = ok (.Go, c2))
     (hc3 : alive.Conn.heard iR iM eR eM c2 c2.now = ok c3)
     (hc4a : c3.agreed.stamps = .On → arrive.Conn.note_timestamp iR iM eR eM c3 sg = ok c4)
@@ -138,13 +140,13 @@ private theorem karn_reaction_append (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     {es : List (Entry Msg)} (reaction : ∀ e ∈ es, ReactEntry e)
-    (prior : Fld.karn_sync.holds lwB lwE l nm row inc) :
-    Fld.karn_sync.holds lwB lwE l nm row (procInc inc es) := by
+    (prior : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc) :
+    Fld.karn_sync.holds deviceMtu lwB lwE l nm row (procInc inc es) := by
   induction es generalizing inc with
   | nil =>
     simpa only [procInc, List.map_nil, List.append_nil] using prior
   | cons e es ih =>
-    have frame : FieldKept .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
+    have frame : FieldKept deviceMtu .karn_sync nm l l inc (Inc.appendOwn inc [.entry e]) :=
       karn_kept_snoc (fun sent more selected =>
         (reaction_not_sent (reaction e List.mem_cons_self) sent more selected).elim)
     have next := frame B E iR iM eR eM lwB lwE row prior
@@ -162,15 +164,15 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {c after row : conn.Conn B E} {l l' : List (CallsEv Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {ack : U64}
-    (matched : RowMatchesInc lwB lwE l nm c inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (four : HasFourTuple c.state)
     (native : AckAdvancingKarn c after ack) (marker : row.karn = after.karn)
     (una : row.send.una.val = ack.val) (advancing : c.send.una.val ≤ ack.val)
     (maxSeq : row.send.max = c.send.max) (stamps : row.agreed.stamps = c.agreed.stamps)
     (inactive : row.agreed.stamps = .Off → row.karn.active = false → c.karn.active = false)
     {es : List (Entry Msg)} (reaction : ∀ e ∈ es, ReactEntry e) :
-    Fld.karn_sync.holds lwB lwE l' nm row (procInc inc (.received x m :: es)) := by
-  have before : Fld.karn_sync.holds lwB lwE l nm row inc := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm row (procInc inc (.received x m :: es)) := by
+  have before : Fld.karn_sync.holds deviceMtu lwB lwE l nm row inc := by
     dsimp only [Fld.holds]
     intro _
     obtain ⟨activeBefore, inactiveBefore⟩ := matched.karn_sync four
@@ -187,7 +189,7 @@ theorem advancing_ack_karn_received (lwB : PoolProofs.Lawful iR iM)
       exact inactiveBefore (stamps ▸ ts) (inactive ts stopped) i sent more index entry stream once y
         (by rw [una] at lower; exact advancing.trans lower)
         (by rw [maxSeq] at upper; exact upper) occupies
-  have kept : FieldKept .karn_sync nm l l' inc (procInc inc [.received x m]) :=
+  have kept : FieldKept deviceMtu .karn_sync nm l l' inc (procInc inc [.received x m]) :=
     rxQuiet_karn (nm := nm) (l := l) (l' := l') (inc := inc) (x := x) (m := m)
   have received := kept B E iR iM eR eM lwB lwE row before
   have result := karn_reaction_append lwB lwE reaction received
@@ -206,7 +208,7 @@ theorem karn_cleared_by_rtt_reaction (lwB : PoolProofs.Lawful iR iM)
     (cleared : row.karn.active = false)
     (reaction : ∀ e ∈ es, ReactEntry e)
     {j t delay : Nat} (sample : es[j]? = some (.rtt t delay)) :
-    Fld.karn_sync.holds lwB lwE l nm row (procInc inc (.received x m :: es)) := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l nm row (procInc inc (.received x m :: es)) := by
   dsimp only [Fld.holds]
   intro _
   refine ⟨?_, ?_⟩
@@ -255,7 +257,7 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     let rest := Entry.lossDetected x.t (UInt32.ofNat before.send.una.val) ::
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
-    Fld.karn_sync.holds lwB lwE l nm row (procInc inc ((Entry.received x m :: ur) ++ rest)) := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l nm row (procInc inc ((Entry.received x m :: ur) ++ rest)) := by
   let ur : List (Entry Msg) := TcpLayerTopDataProcBurst.optEntry urgent (fun n => Entry.report x.t (.urgent n))
   have ⟨hclear, hwitness⟩ :=
     go_slice_third_duplicate_karn (tr := entries inc.log ++ Entry.received x m :: ur)

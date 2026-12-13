@@ -39,15 +39,17 @@ open TcpLayerTopTimersTickRtoRmiQuiet (cwOpt)
 open TcpLayerTopTimersUserTimeout (IsNonWireTxRx)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoRmiLog
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M : Type}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoRmiLog`): the endpoint log after an RTO backoff
@@ -650,7 +652,7 @@ end TcpLayerTopTimersTickRtoRmiLog
 
 namespace TcpLayerTopTimersTickRtoRmiLog
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -667,23 +669,23 @@ theorem onTime_backoff_of_step
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {before after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc next : Inc Msg} {reduced : Bool}
-    (relation : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (post : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (relation : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (post : TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h)
+    (postReads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
-    (postRows : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
-    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l es s.clock.val i before after init inc next)
+    (postRows : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l es s.clock.val i before after init inc next)
     (clock : s'.clock = s.clock)
     (live : before.state ≠ .Closed) (state : after.state = before.state)
     (logged : next.proto = cwOpt reduced s.clock.val inc.proto)
-    (atNow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es)
-    (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e)
+    (atNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es)
+    (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e)
     (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback) :
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val := by
+    (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val := by
   have extension : ∃ ext : List Event, next.proto = inc.proto ++ ext ∧
       (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
       (∀ e ∈ ext, e.time = s.clock.val) := by
@@ -702,7 +704,7 @@ theorem onTime_backoff_of_step
   have postLive : after.state ≠ .Closed := fun closed => live (state.symm.trans closed)
   have last := TcpLayerTopFrameHost.getLast_at step
   have matched := TcpLayerTopFrameHost.match_of_last postRows postSlot postLive last
-  have owned : ActiveRowOwns mem laws s' (l ++ es) (slotRecordId i before) next := by
+  have owned : ActiveRowOwns deviceMtu mem laws s' (l ++ es) (slotRecordId i before) next := by
     refine ⟨i, after, postSlot, postLive, TcpLayerTopFrameHost.recordId_eq step, ?_⟩
     rw [← TcpLayerTopFrameHost.recordId_eq step]
     exact matched

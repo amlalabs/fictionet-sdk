@@ -80,11 +80,13 @@ open TcpLayerTopHandshakeIcmpSpecs
 open TcpLayerTopHandshakeArriveIcmp
 open TcpLayerTopRecoverable
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj)
 
 /-- `RowReads.iss_guard` across a path MTU cut. At
@@ -118,7 +120,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row after : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {t n : Nat} {pmss smss cmss cwnd : U64} {owes : Bool} {stored : flight.Flight Rn}
-    (hr0 : TcpLayerTopRowsInvPlus.RowRecords lwE row inc)
+    (hr0 : TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE row inc)
     (ha_shape : after = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := smss },
@@ -128,7 +130,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hmss : row.agreed.send_mss = row.congestion.mss → smss = cmss)
     (hag' : inc'.agreed = inc.agreed)
     (hent' : entries inc'.log = entries inc.log ++ [.wire (.pathMtuReduced t n)])
-    (hpath' : TcpLayerTopRowPath.RowPathCong after inc')
+    (hpath' : TcpLayerTopRowPath.RowPathCong deviceMtu after inc')
     (hwin : row.state = .SynReceived ∨ row.send.una = row.send.iss → PathMtuWindow row cmss cwnd)
     (hcmle : cmss.val ≤ row.congestion.mss.val)
     (hcwle : cwnd.val ≤ row.congestion.cwnd.val)
@@ -138,7 +140,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
       row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
     (hsent : row.send.max ≠ row.send.iss)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
+    TcpLayerTopRowsInvPlus.RowRecords deviceMtu lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
   have hproto' : inc'.proto = inc.proto ++ [ev] := by
@@ -669,7 +671,7 @@ theorem cut_cmss_pos {Bf Rn : Type}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {row reduced row1 : conn.Conn Bf Rn} {inc : Inc Msg} {cmss : U64}
-    (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
+    (path : TcpLayerTopRowPath.RowPathCong deviceMtu row inc) (four : HasFourTuple row.state)
     (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
     (same : row1.congestion.mss = reduced.congestion.mss)
@@ -694,12 +696,12 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (tb : Option fictionet_interface_datagrams.TooBig)
     (msg : fictionet_interface_datagrams.IcmpMessage)
     (v6 : Bool) (mtu : U32) (quoted_seq : U32) (pos : U64) (total ihl : U16)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l)
-    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l)
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv deviceMtu laws s cs)
     (heff : eff.val = max s.clock.val (callTime now))
     (harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done,
       if row.reports.pending then
@@ -729,10 +731,10 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       row mtu total ihl = ok reduced)
     (noCut : ¬ (min reduced.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen) <
       min row.send_cold.path_mss.val
-        (TcpLayerTopRowPath.cfgPath config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
+        (TcpLayerTopRowPath.cfgPath deviceMtu config.receive_bytes key (TcpLayerTopRowPath.rowIpVersion row) [] -
           fixedHeaderLen)))
     (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
       reduced.incarnation.send.iss < reduced.incarnation.send.una))
@@ -741,7 +743,7 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
         if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Error p e)) := by
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
     (hs'_gen := by split <;> rfl) (hs'_ck := by split <;> rfl) (hs'_am := by split <;> rfl) (hs'_dev := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue

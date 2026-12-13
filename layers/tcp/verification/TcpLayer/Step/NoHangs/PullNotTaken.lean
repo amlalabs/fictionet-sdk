@@ -14,15 +14,17 @@ open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-  {cookieKey : Option TcpCookieKey}
+  {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-- TCP's `pull` never answers `Taken`. -/
 theorem pull_not_taken {s s' : Tcp M Bf Rn Rw Ow} {now : U64}
-    (_ : ∃ l h, TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (_ : ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
     (tcpTakes mem).pull s now ≠ ok (.Taken, s') :=
   fun taken => TcpLayerTopTimersPlan.pull_ne_taken mem taken
 

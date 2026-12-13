@@ -51,6 +51,8 @@ open TcpLayerTopFrame (Fld Inc.appendOwn)
 open TcpLayerTopTimersBurstSent (SentCursor)
 open TcpLayerTopTimersRowEmit (SentCorePreserved)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
@@ -294,7 +296,7 @@ theorem wrap_free_of_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hshape : ShapeOk (entries inc.log))
     (hv : ValidTraceUntimed cfgOf secret net tol inc.agreed inc.proto)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
@@ -324,7 +326,7 @@ theorem stream_send_of_emit {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {plan : output.Plan} {tx : Tx}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (hunamax : row.send.una.val ≤ row.send.max.val)
     (hmax_span : row.send.max.val - row.send.una.val ≤ 1073741826)
@@ -352,7 +354,7 @@ theorem cong_sync_after_emit_wired {Bf Rn : Type}
     {inc : Inc Msg} {built : output.Built} {now : U64} {tx : Tx} {more : SendMore} {end1 : U64}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
     (hft : HasFourTuple row.state)
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hcore : SentCorePreserved row row')
     (hcur : SentCursor row built.plan row' end1)
     (hcong_eq : row'.congestion = row.congestion)
@@ -380,7 +382,7 @@ theorem cong_sync_after_emit_wired {Bf Rn : Type}
         episodeDataSend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = true →
         partialAckResend inc.agreed (entries inc.log ++ [.sent tx more]) (entries inc.log).length = false →
         row.send_cold.ep_seg_sent.val < row.send_cold.ep_seg_budget.val) :
-    Fld.holds lwB lwE l' nm' row' (Inc.appendOwn inc [.entry (.sent tx more)]) .cong_sync := by
+    Fld.holds deviceMtu lwB lwE l' nm' row' (Inc.appendOwn inc [.entry (.sent tx more)]) .cong_sync := by
   have hunamax : row.send.una.val ≤ row.send.max.val := by
     dsimp only [conn.Conn.send]; omega
   have hmspan : row.send.max.val - row.send.una.val ≤ 1073741826 := hmax_span

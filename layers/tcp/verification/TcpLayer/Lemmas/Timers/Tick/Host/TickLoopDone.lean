@@ -40,11 +40,13 @@ open TcpLayerTickRowForTake
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickHost`): the host around a row's tick
 
@@ -68,7 +70,7 @@ theorem output_tick_bumped {B E : Type}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -104,17 +106,17 @@ clock moves to `now` (the host clock); nothing is logged, and `cs` still reads t
 theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (due : DueInv deviceMtu mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     let after := raiseFlags row0 { s with rows := back (some row0) }
-    TcpTopRel mem laws config key cookieKey after l h ∧ RowsInv mem laws config key cookieKey after cs l ∧
-      NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
+    TcpTopRel mem laws config key cookieKey deviceMtu after l h ∧ RowsInv mem laws config key cookieKey deviceMtu after cs l ∧
+      NotBeforeInv deviceMtu mem laws after cs l ∧ DueInv deviceMtu mem laws after cs l := by
   intro row0 after
   have hup := slotUpdate_raise (laws := laws) (row1 := row0) hmut
   have hle : row.now.val ≤ row0.now.val := by
@@ -138,12 +140,12 @@ theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
 theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
-    TcpTopRel mem laws config key cookieKey (raiseFlags row0 { s with rows := back (some row0) }) l h := by
+    TcpTopRel mem laws config key cookieKey deviceMtu (raiseFlags row0 { s with rows := back (some row0) }) l h := by
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 

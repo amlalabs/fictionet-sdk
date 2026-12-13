@@ -78,11 +78,13 @@ open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease)
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -94,9 +96,9 @@ theorem rowRecords_synRecv_ecn_release
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (old : RowRecords (runsLaw laws) row inc)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
     (hsr : row.state = .SynReceived)
     (hmaxIss : row.send.max = row.send.iss)
     (hbr : TickEcnRelease row clk)
@@ -104,7 +106,7 @@ theorem rowRecords_synRecv_ecn_release
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
-    RowRecords (runsLaw laws) row1
+    RowRecords deviceMtu (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
       row1.state = .SynReceived := by
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
@@ -422,7 +424,7 @@ theorem rowRecords_synRecv_ecn_release
     case rto_armed =>
       exact TcpLayerTopRowReads.rtoArmed_of_idle
           (by rw [hsend]; exact Nat.le_of_not_lt hbr.no_outstanding)
-  have hPath1 : RowPathCong row1 inc' :=
+  have hPath1 : RowPathCong deviceMtu row1 inc' :=
     old.2.2.1.of_same (RowPathCong.same_state hstate) (congrArg (·.network) hends)
       (congrArg (·.path_mss) hsendCold) (congrArg (·.mss) hcong) (congrArg (·.stamps) hagRow)
       (fun _ => by rw [hproto])

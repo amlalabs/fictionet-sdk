@@ -51,6 +51,8 @@ open TcpLayerTopFrame
 open TcpLayerTopTimersTickRtoRmiQuiet
 open TcpLayerArrive (ok_inj)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
@@ -68,7 +70,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {inc : Inc Msg}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : RowRecords lwE row inc)
+    (old : RowRecords deviceMtu lwE row inc)
     (hsr : row.state = .SynReceived)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
@@ -81,7 +83,7 @@ theorem rowRecords_synRecv_calm_tick {Bf Rn : Type}
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
-    RowRecords lwE row1 inc := by
+    RowRecords deviceMtu lwE row1 inc := by
   have fields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   have quiet := old.2.1.syn_timers_quiet (Or.inr hsr)
   have state : row1.state = row.state := by rw [hrow1]; exact fields.state
@@ -133,7 +135,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
     {lwE : PoolProofs.Lawful eR eM}
     {row rowI row1 : conn.Conn Bf Rn} {L : List (Inc Msg)}
     {now : U64} {a' : Bool} {at' pt' wt' : U64}
-    (old : LastRecords lwE row L)
+    (old : LastRecords deviceMtu lwE row L)
     (hsr : row.state = .SynReceived)
     (hle_now : row.now.val ≤ now.val)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
@@ -146,7 +148,7 @@ theorem lastRecords_synRecv_calm_tick {Bf Rn : Type}
       incarnation.ack_owed := a',
       incarnation.timers := { rowI.timers with ack := at', persist := pt', wake := wt' } })
     (hpt : pt' = seq.FAR ∨ pt' = rowI.timers.persist) :
-    LastRecords lwE row1 L := by
+    LastRecords deviceMtu lwE row1 L := by
   have fields := TcpLayerTopTimersTickCalmIdle.idleKept_fields hk
   have hst : row1.state = row.state := by
     rw [hrow1]; exact fields.state

@@ -73,6 +73,8 @@ open TcpLayerTopHandshakeSynRecvRstRfc (replyRstTx rstTx)
 open TcpLayerTopHandshakeConnRstStep (rstInc)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentConnRstRow
@@ -130,13 +132,13 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
     {x : Rx} {m : RecvMore} {net : Network} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore}
     (hss : row.state = .SynSent)
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hact : x.d.action = .replyRst)
     (hce : x.d.ceHonored = false)
     (hb : TcpLayerTopFrame.RowBounds row)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (rstInc inc x m (rstTx net x.seg t stamp hold) more).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    RowMatchesInc lwB lwE
+    RowMatchesInc deviceMtu lwB lwE
       (l ++ [.connRstOwe t nm inc.pair x m (rstTx net x.seg t stamp hold) more]) nm
       row
       (rstInc inc x m (rstTx net x.seg t stamp hold) more) := by
@@ -357,14 +359,14 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
     {x : Rx} {m : RecvMore} {net : Network} {stamp : Option UInt32} {hold : UInt32 → Bool}
     {more : SendMore}
     (hss : row.state = .SynSent)
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hce : x.d.ceHonored = false)
     (hb : TcpLayerTopFrame.RowBounds row)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (rstInc inc x m (replyRstTx net x.seg t stamp hold) more).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    RowMatchesInc lwB lwE
+    RowMatchesInc deviceMtu lwB lwE
       (l ++ [.connRstOwe t nm inc.pair x m (replyRstTx net x.seg t stamp hold) more]) nm
       row
       (rstInc inc x m (replyRstTx net x.seg t stamp hold) more) := by

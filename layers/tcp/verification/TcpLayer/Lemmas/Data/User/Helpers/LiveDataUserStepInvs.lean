@@ -44,11 +44,13 @@ open TcpLayerTopInv TcpLayerTopDataRing TcpLayerTopDataRfc
 open TcpLayerTopDataKept TcpLayerTopDataRelOnTime
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -61,24 +63,24 @@ theorem live_dataUser_step_invs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l)
+    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l)
+    (hdue : DueInv deviceMtu mem laws s cs l)
     (now now1 : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (row row' : conn.Conn Bf Rn) (init : List (Inc Msg)) (last : Inc Msg)
     (e : Entry Msg)
     (he : IsDataUserEntry e)
     (hnow1 : now1.val = max (callTime now) s.clock.val)
-    (ht_e : e.time = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (ht_e : e.time = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (hslot : SlotSome mem s nm.row row)
     (hgen : row.generation = nm.generation)
     (hne_cl : row.state ≠ .Closed)
     (hcs_nm : cs (tcpNameId nm) = init ++ [last])
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (tcpNameId nm) row last)
     (hclk : s'.clock = now1)
     (howed : s'.owed = s.owed) (hstart : s'.owed_start = s.owed_start) (hlen : s'.owed_len = s.owed_len)
     (hkey : s'.key = s.key) (hturn : s'.turn = s.turn) (hrep : s'.reports_owed = s.reports_owed)
@@ -166,13 +168,13 @@ theorem live_dataUser_step_invs
       row'.send.max.val ≤ textStart row' + row'.send_buffer.len.val +
         (match row'.send.fin with | .Sent at' => if row'.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
     (hlast_ok : ∀ net, network last.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
         last.agreed (entries (last.carried ++ last.own) ++ [e]) last.start.isReopened
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (cookie := last.own.any Ev.isRebuilt))
     (hr_match' :
       let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (tcpNameId nm) row'
         { last with own := last.own ++ [.entry e] })
     (hr_slot_wf' :
       RowSlotWfWith laws config (row'.generation.val > 0) row')
@@ -185,18 +187,18 @@ theorem live_dataUser_step_invs
       first | rfl | assumption)
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
       first | exact fun _ => rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
     let cs' : Nat → List (Inc Msg) := fun n =>
       if n = tcpNameId nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     r.Allowed (l ++ [ev]) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
-    NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
-    DueInv mem laws s' cs' (l ++ [ev]) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) ∧
+    NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
+    DueInv deviceMtu mem laws s' cs' (l ++ [ev]) ∧
     OnTime r l [ev] t t := by
   intro r t ev cs'
   let hev : HostEv Msg := .conn (tcpNameId nm) ⟨none, none, .entry e⟩
@@ -216,10 +218,10 @@ theorem live_dataUser_step_invs
     rw [hto_snoc, names_append]
     simp only [hev, names, List.mem_append, List.mem_singleton]
     exact ⟨fun hor => hor.elim id (fun heq => heq ▸ hmatch0.in_names), Or.inl⟩
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hto_snoc]
-    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) := by
       obtain ⟨net, hnet, hsh, _⟩ :=
@@ -297,7 +299,7 @@ theorem live_dataUser_step_invs
     exact Nat.le_max_right _ _
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -409,8 +411,8 @@ theorem live_dataUser_step_invs
       tcpNameId_inj heq
     exact hne (congrArg fictionet_interface_streams.tcp.TcpName.row h1)
   have hmatch_other : ∀ i r0 inc, i ≠ nm.row →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId i r0) r0 inc := by
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) (slotRecordId i r0) r0 inc := by
     intro i r0 inc hne hm
     refine { hm with
       in_names := (hnames_eq _).mpr hm.in_names
@@ -471,9 +473,9 @@ theorem live_dataUser_step_invs
         exact hrows.listen_start_clean _ hn_old last (by rw [hcs_nm]; simp) (hstart ▸ hx)
     · simp only [cs', heq, ↓reduceIte] at hinc
       exact hrows.listen_start_clean _ hn_old inc hinc hx
-  have hact_back : ∀ i r0 inc', ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc' →
-      (i = nm.row ∧ r0 = row' ∧ inc' = last' ∧ ActiveRowInc mem laws s cs l nm.row row last) ∨
-      (i ≠ nm.row ∧ ActiveRowInc mem laws s cs l i r0 inc') := by
+  have hact_back : ∀ i r0 inc', ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) i r0 inc' →
+      (i = nm.row ∧ r0 = row' ∧ inc' = last' ∧ ActiveRowInc deviceMtu mem laws s cs l nm.row row last) ∨
+      (i ≠ nm.row ∧ ActiveRowInc deviceMtu mem laws s cs l i r0 inc') := by
     intro i r0 inc' ⟨hs', hne0, hgl', hm'⟩
     rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
     · have hinc_eq : inc' = last' := by
@@ -487,7 +489,7 @@ theorem live_dataUser_step_invs
       have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by rw [← hcs_eq]; exact hgl'
       -- Recover `RowMatchesInc` at `l` from `hrows.slot_wf`
       have hwf := hrows.slot_wf i r0 hs
-      have hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
+      have hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
         cases hst : r0.state with
         | Closed => exact absurd hst hne0
         | Listen =>
@@ -521,7 +523,7 @@ theorem live_dataUser_step_invs
   have onlyNew : last' ∉ init := fun member =>
     Bool.false_ne_true ((show ended last'.proto = false by rw [hproto_last']; exact hmatch0.not_ended).symm.trans
       (priorEnded last' member))
-  have recipient : ∀ i r0 c, ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 c →
+  have recipient : ∀ i r0 c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) i r0 c →
       r0.reopen.from_tw = true → hostHandedOff (toHostLog (l ++ [ev])) cs' (slotRecordId i r0) c = true := by
     intro i r0 c active reopen
     rw [hto_snoc]
@@ -542,7 +544,7 @@ theorem live_dataUser_step_invs
           (TcpLayerTopRecoverable.stateOf_congr (awaitsAt n ((toHostLog l).take j)) (currentFrame j n)))
         c (same.symm ▸ List.mem_of_getLast? old.2.2.1)]
       exact hrows.handoff_recipient i r0 c old reopen
-  have floor : HandoffIsnFloor mem laws s' cs' (l ++ [ev]) := by
+  have floor : HandoffIsnFloor deviceMtu mem laws s' cs' (l ++ [ev]) := by
     apply TcpLayerTopRecoverable.handoffIsnFloor_append hrows.handoff_isn_floor
       hrows.handOffs_complete hto_snoc ordinary currentFrame
     intro i r0 c active k bound chosen
@@ -561,7 +563,7 @@ theorem live_dataUser_step_invs
     · rw [show cs' (slotRecordId i r0) = cs (slotRecordId i r0) by
         simp [cs', hother_id_ne i r0 different]] at chosen
       exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) := by
     refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
       exact hnm_l)
@@ -628,7 +630,7 @@ theorem live_dataUser_step_invs
           · exfalso
             exact hno ⟨nm.row, row', hslot_at', by rw [hr_state]; exact hne_cl, hrec_id', hr_match'⟩
         · simpa [cs', heq] using hinc
-      have hno_l : ¬ ActiveRowOwns mem laws s l nm' inc := by
+      have hno_l : ¬ ActiveRowOwns deviceMtu mem laws s l nm' inc := by
         rintro ⟨i, r0, hs, hne0, hnm0, hm0⟩
         by_cases hi : i = nm.row
         · subst hi
@@ -657,7 +659,7 @@ theorem live_dataUser_step_invs
     · intro i r0 inc' hact hftw
       rcases hslot_rel i r0 hact.1 with ⟨rfl, rfl⟩ | ⟨hne, hs⟩
       · have hftw0 : row.reopen.from_tw = true := by rw [← hr_reopen]; exact hftw
-        have hact0 : ActiveRowInc mem laws s cs l nm.row row last :=
+        have hact0 : ActiveRowInc deviceMtu mem laws s cs l nm.row row last :=
           ⟨hslot, hne_cl, by rw [hrec_id, hcs_nm]; simp, by rw [hrec_id]; exact hmatch0⟩
         have hinc_eq : inc' = last' := by
           have hgl := hact.2.2.1
@@ -677,7 +679,7 @@ theorem live_dataUser_step_invs
         have hgl : (cs (slotRecordId i r0)).getLast? = some inc' := by
           rw [← hcs_eq]; exact hact.2.2.1
         have hwf := hrows.slot_wf i r0 hs
-        have hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
+        have hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i r0) r0 inc' := by
           cases hst : r0.state with
           | Closed => exact absurd hst hact.2.1
           | Listen =>
@@ -688,7 +690,7 @@ theorem live_dataUser_step_invs
             obtain ⟨inc0, hgl0, hm0, _⟩ := (hrows.connected hs hft).matched
             rw [hgl0] at hgl; obtain rfl := Option.some.inj hgl; exact hm0
         exact hrows.reopen_saved_sync i r0 inc' ⟨hs, hact.2.1, hgl, hm⟩ hftw
-  have hnb' : NotBeforeInv mem laws s' cs' (l ++ [ev]) := by
+  have hnb' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i r0 inc' hact hne_far
       rcases hact_back i r0 inc' hact with ⟨rfl, rfl, rfl, hact0⟩ | ⟨_, hact0⟩
@@ -741,7 +743,7 @@ theorem live_dataUser_step_invs
       rcases hslot_rel i r0 hs' with ⟨rfl, rfl⟩ | ⟨_, hs⟩
       · rw [hr_timers]; exact hnb.timers_wake_eq nm.row row hslot
       · exact hnb.timers_wake_eq i r0 hs
-  have hdue' : DueInv mem laws s' cs' (l ++ [ev]) := by
+  have hdue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) := by
     have hsub : ∀ x ∈ l, x ∈ l ++ [ev] := fun x hx => List.mem_append_left _ hx
     have hr_rod : RowReadyOrDeferred row → RowReadyOrDeferred row' := by
       rintro (h1 | h2)

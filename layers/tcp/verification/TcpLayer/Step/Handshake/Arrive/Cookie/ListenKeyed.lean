@@ -17,9 +17,11 @@ open TcpLayerTopInv TcpLayerTopAssembly
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieListenSplit
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **A non-SYN segment to a LISTEN row meets the step's obligation at any
@@ -33,9 +35,9 @@ theorem arrive_transport_listen_non_syn_keyed
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    (F : ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
+    (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+    ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
   arrive_transport_listen_non_syn_of_seat TcpLayerCookieCompose.cookieSeatStep F
 
 #print axioms arrive_transport_listen_non_syn_keyed

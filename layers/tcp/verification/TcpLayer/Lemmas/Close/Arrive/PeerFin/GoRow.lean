@@ -75,6 +75,8 @@ open TcpLayerTopInv TcpLayerTopAssembly
 open TcpLayerTopCloseArriveTextSpec (TextHostFrame)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 set_option linter.unusedVariables false
 
@@ -125,7 +127,7 @@ theorem peerFin_go_host {B E : Type}
     {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)
@@ -274,7 +276,7 @@ theorem peerFin_go_row_fields {B E : Type}
     {c c2 c' : conn.Conn B E} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
     {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : TcpLayerTopDataGeneralClassify.OpenEnv lwB lwE c a p rs)
+    (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu lwB lwE c a p rs)
     (hopen : IsOpenDataState c.state)
     (noRst : (Flags.ofNat sg.flags.val).rst = false)
     (checks : TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg)

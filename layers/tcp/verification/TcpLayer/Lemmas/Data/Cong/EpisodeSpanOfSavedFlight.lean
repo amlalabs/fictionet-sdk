@@ -42,6 +42,8 @@ open TcpLayerTopDataArriveCore TcpLayerTopDataArriveText TcpLayerTopDataArriveAc
 open TcpLayerTopDataTick
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataCong
@@ -325,7 +327,7 @@ theorem episode_span_of_saved_flight {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.incarnation.state)
+    (hrm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.incarnation.state)
     (establishedNow : established inc.agreed inc.proto = true)
     (span : row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826)
     (savedFlight : row.incarnation.send_cold.loss_flight.val ≤ 1073741821) :

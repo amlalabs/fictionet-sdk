@@ -48,6 +48,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoSameAckReact
@@ -268,8 +270,8 @@ theorem react_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)} (hf : f ≠ .retrans_sync)
     (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
-    (h : f.holds lwB lwE l nm row inc) :
-    f.holds lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
+    (h : f.holds deviceMtu lwB lwE l nm row inc) :
+    f.holds deviceMtu lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
   cases hs : f.swapFrames
   case true =>
     exact f.log_frame_to (l := l) (inc := inc) (inc' := Inc.appendOwn inc sfx) hs rfl rfl
@@ -444,7 +446,7 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       (fun e he => by obtain ⟨t, rfl⟩ := hws e he; rfl)] at newest
   case invalidAckAt =>
     intro rb k
-    exact TcpLayerTopInv.invalidAckAt_append_nonReceived (tcpLocalConfigOf rb k) inc.agreed inc.proto (proj es)
+    exact TcpLayerTopInv.invalidAckAt_append_nonReceived (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto (proj es)
       (fun e he x hx => by obtain ⟨t, rfl⟩ := hws e he; cases hx)
 
 #print axioms react_kept

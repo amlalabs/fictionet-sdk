@@ -64,11 +64,13 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto)
 open TcpLayerTopRowRecovery (RowRecovery FastGate SeenAck)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## `Conn::sent`, the Limited Transmit credit and the partial-ACK mark -/
 
@@ -87,7 +89,7 @@ theorem CreditKeep.of_left {a a' b : conn.SendCold} (h : CreditKeep a' b)
 
 section CreditNative
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -464,7 +466,7 @@ theorem lossEpisodeStart_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (x : Tx)
 
 section EmitGate
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -484,7 +486,7 @@ private theorem sat_add_one_val' (a : U64) :
   rfl
 
 /-- **`RowRecovery.fast_gate` across the emit.** -/
-theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     FastGate row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _

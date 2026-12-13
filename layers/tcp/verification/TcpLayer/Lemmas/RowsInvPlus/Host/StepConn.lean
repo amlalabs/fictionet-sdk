@@ -55,22 +55,24 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section StatusSet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem step_status_or_setting_conn_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row row' : conn.Conn Bf Rn) (uc : UserCall)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s i row)
     (hne_cl : row.state ≠ .Closed)
@@ -84,32 +86,32 @@ theorem step_status_or_setting_conn_plus
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow_eq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       if j = i then ok (some row') else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
+    (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
     (hts : TsOffsetSync key row')
     (hkept : SettingRecordsKept row row')
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc)
     (hsettings_new : ∀ (tr : List (Entry Msg)),
       TcpLayerTopHandshakeStatusSet.SettingsMatch tr row →
-      TcpLayerTopHandshakeStatusSet.SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc]) row')
+      TcpLayerTopHandshakeStatusSet.SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) row')
     (hreads_new : ∀ (tr : List (Entry Msg)),
       TcpLayerTopHandshakeStatusSet.SettingsReads tr row →
-      TcpLayerTopHandshakeStatusSet.SettingsReads (tr ++ [.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc]) row')
+      TcpLayerTopHandshakeStatusSet.SettingsReads (tr ++ [.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc]) row')
     (hbelow : tookBelow tcpReading h xs = [])
     (habove : tookAbove tcpReading h xs = [.call (slotRecordId i row) uc.toAsk])
     (hup : List.Forall₂ tcpReading.up (ups xs) (HostEv.conn (Message := Msg) (slotRecordId i row)
-      ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
+      ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let nm := slotRecordId i row
   let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
@@ -133,7 +135,7 @@ theorem step_status_or_setting_conn_plus
   have hthl : toHostLog (l ++ [ev]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
   have hwf_i := hRows.slot_wf i row hslot
   have hinc_ex : ∃ inc, (cs nm).getLast? = some inc ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc ∧ row.generation.val > 0 := by
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc ∧ row.generation.val > 0 := by
     cases hst : row.state with
     | Closed => exact absurd hst hne_cl
     | Listen => exact (hwf_i.listener hst).2
@@ -180,9 +182,9 @@ theorem step_status_or_setting_conn_plus
     | SynSent | SynReceived | Established | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
       exact (hrm.live_sync (by simp [HasFourTuple, hst])).1
   obtain ⟨htrace', hno'⟩ := TcpLayerTopHandshakeUserTrace.endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
-    (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
+    (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t uc htrace hrm.no_pending_obl hent_le (Or.inl huc) hlive_uc
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact (TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release hR (Or.inl huc)
@@ -191,11 +193,11 @@ theorem step_status_or_setting_conn_plus
   have hsm0 : TcpLayerTopHandshakeStatusSet.SettingsMatch (entries inc.log) row := by
     obtain ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9, _⟩ := hrm.settings_sync
     exact ⟨s1, s2, s3, s4, s5, s6, s7, s8, s9⟩
-  have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
+  have hrm' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' :=
     rmi_snoc_status_or_setting hRows hslot hrm hstep owned hnow_ge huc hno'
       (hsettings_new (entries inc.log) hsm0)
       (hreads_new (entries inc.log) hrm.settings_reads) hent_le
-  have hRec' : RecordsInv laws s' cs' := by
+  have hRec' : RecordsInv deviceMtu laws s' cs' := by
     refine recordsInv_step (row' := row') hRec hcnt_eq (fun j hj => by rw [hrow_eq j]; simp [hj])
       (fun n hn => by simp [cs', nm, hn]) hslot (by rw [hrow_eq i]; simp) ?_
     intro old
@@ -226,14 +228,14 @@ theorem step_status_or_setting_conn_plus
       · exact ⟨n_cnt, hcnt_eq.trans hcnt_s, hi_lt, by rw [hrow_eq i]; simp⟩
       · exact ⟨n', hcnt_eq.trans hn', hjlt, by rw [hrow_eq j]; simp [hj, hr']⟩
   have hostAppend : toHostLog (l ++ [ev]) = toHostLog l ++ [tg].map (HostEv.conn nm) := hthl
-  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 := fun _ _ _ hne hm =>
+  have hrm_other_back : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 := fun _ _ _ hne hm =>
     TcpLayerTopCloseHelpers.rmi_other_slot_back hne hostAppend hm
   have hslot_ne_nm : ∀ j rj, j ≠ i → slotRecordId j rj ≠ nm :=
     TcpLayerTopFrameHost.other_id_ne (at_ := i) (row := row)
   have hid_eq : slotRecordId i row' = nm := by simp [slotRecordId, nm, hpres.generation]
-  have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs' (l ++ [ev]) j rj c0 →
-      (i = j ∧ row' = rj ∧ inc' = c0) ∨ (j ≠ i ∧ ActiveRowInc mem laws s cs l j rj c0) := by
+  have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s' cs' (l ++ [ev]) j rj c0 →
+      (i = j ∧ row' = rj ∧ inc' = c0) ∨ (j ≠ i ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0) := by
     intro j rj c0 ⟨hsj, hne_j, hlast_j, hrm_j⟩
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hji, hsj0⟩
     · rw [hid_eq] at hlast_j
@@ -249,7 +251,7 @@ theorem step_status_or_setting_conn_plus
     cases c <;> first
       | rfl
       | exact absurd kind (by simp [TcpLayerTopHandshakeUserTrace.IsStatusOrSetting, UserCall.isSetting])
-  have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] t i row row' init inc inc' :=
+  have step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws s s' cs cs' l [ev] t i row row' init inc inc' :=
     { slot := hslot
       at_row := by rw [hrow_eq i]; simp
       count := hcnt_eq
@@ -270,7 +272,7 @@ theorem step_status_or_setting_conn_plus
         exact ⟨tg, member, quietCall uc t huc, rfl⟩
       clk_le := by rw [hf_clk]; exact hclk_le
       reports_owed := fun owed => by rw [hf_rep]; exact owed }
-  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ [ev]) i row' inc' :=
+  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) i row' inc' :=
     { toRowClauses :=
         (hRows.rows i row hslot).of_setting hpres hstep.retrans_r2_syn hstep.cold_mask_sound hts
       reopen_no_syn_data := fun y m hre =>
@@ -351,7 +353,7 @@ theorem step_status_or_setting_conn_plus
           hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ hftw)
         exact ⟨hpres.state.trans state, hpres.opened.trans opened,
           TcpLayerTopInv.ReopenSeatIss.of_eqs seat hpres.send hpres.reopen hpres.isn⟩ }
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ [ev]) :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hRel'.clock_inv changed
       (TcpLayerTopFrameHost.changedPairs_of_same step hRows hpres.ends hpres.state) hne_cl
       (fun _ => hpres.reopen)
@@ -360,7 +362,7 @@ theorem step_status_or_setting_conn_plus
         rw [List.mem_singleton] at member
         rw [(HostEv.conn.inj member).2] at same
         exact nomatch same)
-  have hNB' : NotBeforeInv mem laws s' cs' (l ++ [ev]) :=
+  have hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     { rto_floor := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · obtain ⟨ta, hta, hle⟩ := hNB.rto_floor i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.timer_retx ▸ hne)
@@ -413,7 +415,7 @@ theorem step_status_or_setting_conn_plus
           have hw_set := hpres.timers_settled (by simpa only [Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw0)
           simpa only [Nat.min_assoc, Nat.min_left_comm, Nat.min_comm] using hw_set
         · exact hNB.timers_wake_eq j rj hsj0 }
-  have hDue' : DueInv mem laws s' cs' (l ++ [ev]) :=
+  have hDue' : DueInv deviceMtu mem laws s' cs' (l ++ [ev]) :=
     { owed_conn_replies := fun j rj c0 ha hne => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨_, ha0⟩
         · rw [hinc'_proto] at hne

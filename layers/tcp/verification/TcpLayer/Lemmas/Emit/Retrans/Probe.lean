@@ -53,9 +53,11 @@ open TcpLayerTopEmitSendCtx
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitRetransProbe
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 theorem synMask_zero_iff (f : U8) : (f &&& arrive.SYN) = 0#u8 ↔ f.val.testBit 1 = false := by
   have hs : (arrive.SYN : U8).val = 2 ^ 1 := arrive.SYN_val
@@ -92,14 +94,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- A plan with text carries no SYN (`PlanTextSpan`). -/
 theorem text_no_syn
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     0 < s'.built.plan.text.val → (s'.built.plan.flags &&& arrive.SYN) = 0#u8 :=
   fun hpos => (synMask_zero_iff _).mpr (C.hspan hpos).2.2
 
 /-- With a zero send window and no SYN, `COLD_TX` is set: past SYN-SENT a zero window is a cold
 transmit condition (`coldTx`), and a SYN-SENT row sends only its SYN (`synSent_only`). -/
 theorem cold_tx
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     row.incarnation.send.window = 0#u64 → (s'.built.plan.flags &&& arrive.SYN) = 0#u8 →
       (row.incarnation.cold_mask.val &&& conn.COLD_TX.val) ≠ 0 := by
   intro hw hsyn
@@ -118,7 +120,7 @@ theorem cold_tx
 /-- **`Conn::sent` on the probe clock of the emitting row**: `now` exactly when `sent_zwp`
 starts it, else the clock before. -/
 theorem probe_since_sent
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     row'.retrans.probe_since =
       (if row.send.window = 0#u64 ∧ (s'.built.plan.flags &&& arrive.SYN) = 0#u8 ∧
           s'.built.plan.seq.val < end1.val ∧ s'.built.plan.seq.val ≤ row.send.una.val ∧
@@ -134,7 +136,7 @@ theorem probe_since_sent
 /-- With a zero send window the planner sends text only as the one octet at SND.UNA
 (`plan_zero_window_probe`). -/
 theorem zero_window_text_at_una
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hw0 : row.send.window = 0#u64) :
     0 < s'.built.plan.text.val → s'.built.plan.seq.val = row.send.una.val := by
   intro ht
@@ -152,7 +154,7 @@ theorem zero_window_text_at_una
 
 /-- A segment that occupies sequence space starts at or past SND.UNA (`HeldBelow`). -/
 theorem una_le_seq
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hlt : s'.built.plan.seq.val < end1.val) :
     row.send.una.val ≤ s'.built.plan.seq.val := by
   have unaNext := ((C.hRows.slot_wf at_ row C.hslot).connected C.hft).una_le_next
@@ -166,7 +168,7 @@ theorem una_le_seq
 only past SYN-SENT and SYN-RECEIVED with the SYN acknowledged (`text_iss_lt_una`), and a FIN
 alone sits at SND.NXT past the ISS or right after the queued text (`FinOk`, `fin_sent`). -/
 theorem iss_lt_una_of_occupies
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hsyn : (s'.built.plan.flags &&& arrive.SYN) = 0#u8) (hlt : s'.built.plan.seq.val < end1.val)
     (hat : s'.built.plan.seq.val = row.send.una.val) :
     row.send.iss.val < row.send.una.val := by
@@ -218,7 +220,7 @@ the specification counts a transmission in the zero-window regime with no SYN th
 send occupying SND.UNA; `sent_zwp` starts the clock for a segment with no SYN whose sequence space
 covers SND.UNA. -/
 theorem probe_cond_iff
-    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hw0 : row.send.window = 0#u64) :
     (zeroWindowRegime inc.agreed inc.proto && !(emitTx s' row inc hd out' seg).seg.header.flags.syn &&
         streamSend inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg &&

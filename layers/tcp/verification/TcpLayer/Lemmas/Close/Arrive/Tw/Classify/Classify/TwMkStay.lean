@@ -34,6 +34,8 @@ open TcpLayerTopCloseHelpers
 open TcpLayerTopCloseArriveTwRfc TcpLayerTopCloseArriveTwSpec
 open TcpLayerAcceptable (ok_of_spec lift_seq_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
@@ -96,12 +98,12 @@ theorem tw_mk_stay_gen {Bf Rn : Type}
       (x.d.ceHonored = false ∧
         ¬ (x.d.action = .process ∧ x.seg.header.flags.cwr = true ∧ row.agreed.ecn = conn.Ecn.On) ∧
         c2.ecn.ece_owed = c1.ecn.ece_owed))
-    (hchw : TwChallengeWrite row c2 now1 inc x)
+    (hchw : TwChallengeWrite deviceMtu row c2 now1 inc x)
     (hinv_s : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed (inc.proto ++ [.received x]) with
       | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t) :
-    TwStayPre row c2 now1 inc x :=
+    TwStayPre deviceMtu row c2 now1 inc x :=
   { state := hcore.state.trans hc1_pres.state,
     now := hcore.now.trans hc1_pres.now,
     generation := hcore.generation.trans hc1_pres.generation,
@@ -234,13 +236,13 @@ theorem tw_mk_stay {Bf Rn : Type}
       min c2.timers.retransmit.val (min c2.timers.ack.val
         (min c2.timers.time_wait.val (min c2.timers.persist.val c2.timers.idle.val))))
     (hnp : act ≠ .process) (hao_r : act = .replyAck → c2.ack_owed = true)
-    (hchw : TwChallengeWrite row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
+    (hchw : TwChallengeWrite deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (hinv_s : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed
+      match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed
           (inc.proto ++ [.received (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)]) with
       | none => c2.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => c2.incarnation.recv_cold.invalid_ack_at.val = t) :
-    TwStayPre row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) :=
+    TwStayPre deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) :=
   tw_mk_stay_gen hc1_pres hc1_step hc1_reset hc1_def hc1_times.2.1 hcore.toW
     (by rw [hcore.cold_mask])
     (by rw [hcore.cold_mask])

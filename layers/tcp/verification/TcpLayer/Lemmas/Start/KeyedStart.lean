@@ -22,6 +22,8 @@ open TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStart
 
 variable {M Bf Rn Rw Ow : Type}
@@ -36,7 +38,7 @@ def InstallsCookieKey (mem : memory.Memory M Bf Rn Rw Ow) (s₀ s₁ : Tcp M Bf 
 /-- The host `InstallsCookieKey` names is `s₀` with the key's codec, once `s₀`
 has none sent and no key. -/
 theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn Rw Ow}
-    {cookieKey : Option TcpCookieKey} (h : InstallsCookieKey mem s₀ s₁ cookieKey)
+    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} (h : InstallsCookieKey mem s₀ s₁ cookieKey)
     (noKey : s₀.cookies = none) (noSent : s₀.cookieSentAt = none) :
     s₁ = { s₀ with cookies := tcpCodecs cookieKey } := by
   cases cookieKey with
@@ -72,11 +74,11 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ s₁ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (cookieKey : Option TcpCookieKey) (installed : InstallsCookieKey mem s₀ s₁ cookieKey) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₁ [] [] := by
+    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (installed : InstallsCookieKey mem s₀ s₁ cookieKey) :
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s₁ [] [] := by
   obtain ⟨H, -, noKey, noSent⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
-      cookieKey
+      cookieKey deviceMtu
   rw [installs_eq installed noKey noSent]
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,

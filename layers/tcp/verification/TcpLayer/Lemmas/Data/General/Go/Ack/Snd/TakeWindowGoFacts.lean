@@ -31,6 +31,8 @@ open TcpLayerAcceptable (lifted)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAckSnd
 
 variable {Bf Rn : Type}
@@ -62,7 +64,7 @@ its lifted sequence number advances the native SND.UNA. This also covers
 the ACK of our SYN and arrivals carrying FIN. -/
 theorem snd_after_lifted_ack {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {aw : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (synSent : c.send.iss.val < c.send.max.val)
     (cycle : 4294967296 ≤ c.send.una.val) (ordered : c.send.una.val ≤ c.send.max.val)
     (flight : c.send.max.val - c.send.una.val ≤ 1073741826)
@@ -131,7 +133,7 @@ loses the octets acknowledged, saturating at 0 (`take_window`), which is
 scaled SEG.WND. -/
 theorem snd_sync_go {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {aw wv : Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (htw : c.state ≠ .TimeWait)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hsyn : c.send.iss.val < c.send.max.val)

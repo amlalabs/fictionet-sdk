@@ -36,23 +36,25 @@ open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersDeferred
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section Keep
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `clear_deferred` keeps `TcpTopRel`, with the same log and history. -/
 theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (hRel : TcpTopRel mem laws config key cookieKey s l h) :
-    ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopRel mem laws config key cookieKey s' l h := by
+    {h : List LayerEv} (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
+    ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopRel mem laws config key cookieKey deviceMtu s' l h := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
       ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
@@ -385,9 +387,9 @@ theorem clear_deferred_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- The `unblocked_step` field of `TcpLayerTopAssembly.Phase4Timers`. -/
 theorem unblocked_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopRel mem laws config key cookieKey s' l h := by
+      TcpTopRel mem laws config key cookieKey deviceMtu s' l h := by
   rw [unblocked_spec]
   split
   · exact clear_deferred_keeps hRel
@@ -401,7 +403,7 @@ end TcpLayerTopTimersDeferred
 
 namespace TcpLayerTopTimersBurstHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopTimersBurstRows
 
@@ -449,7 +451,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem burstRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     BurstRowWf (runsLaw laws) s.clock row := by

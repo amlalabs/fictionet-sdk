@@ -119,8 +119,8 @@ theorem room_written_fixed (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
 
 theorem host_open_active_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     {now : U64} {row : Usize} {la ra : fictionet_core.addresses.Address} {lp rp : U16}
-    {x : fictionet_interface_streams.tcp.TcpHostAnswer}
-    (h : Tcp.host_open_active mem s now row (la, lp) (ra, rp) 0#u32 = ok (x, s'))
+    {mtu : U32} {x : fictionet_interface_streams.tcp.TcpHostAnswer}
+    (h : Tcp.host_open_active mem s now row (la, lp) (ra, rp) mtu = ok (x, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.Tcp.host_open_active_eq] at h
   fixed_walk_with

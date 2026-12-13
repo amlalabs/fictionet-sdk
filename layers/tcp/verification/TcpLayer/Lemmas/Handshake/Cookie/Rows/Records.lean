@@ -31,9 +31,11 @@ open TcpLayerTopInv TcpLayerTopDataHostBurst TcpLayerCookieShape TcpLayerTopRows
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieRows
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -47,7 +49,7 @@ theorem seated_recordsStep
     {r : Rx} {rm : RecvMore} {sx : Tx} {sm : SendMore} {y : Rx} {ym : RecvMore}
     {es : List (Entry Msg)} {rest : List (CallsEv Msg)}
     -- The host before the take, and the LISTEN row in slot `at_`.
-    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     -- The events, at the <ACK>'s time.
     (synAt : r.t = y.t) (synAckAt : sx.t = y.t)
@@ -61,26 +63,26 @@ theorem seated_recordsStep
     (hr'_gen : c'.generation = row.generation) (hest : c'.state = .Established)
     -- The witness after the take: the host's reading (part b2), `RowsInv`
     -- (`seated_rowsInv`), `NotBeforeInv` and `DueInv` (part c).
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))
       (tcpCookieTags cookieKey))
-    (hrows' : RowsInv mem laws config key cookieKey s2
+    (hrows' : RowsInv mem laws config key cookieKey deviceMtu s2
       (TcpLayerCookieHost2.seatedLogs cs (toHostLog l) (slotRecordId at_ row)
         (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
-    (hNB' : NotBeforeInv mem laws s2
+    (hNB' : NotBeforeInv deviceMtu mem laws s2
       (Function.update cs (slotRecordId at_ row) (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
-    (hDue' : DueInv mem laws s2
+    (hDue' : DueInv deviceMtu mem laws s2
       (Function.update cs (slotRecordId at_ row) (init ++ [openInc inc p a r rm sx sm y ym es]))
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)))
     -- The final row's records against the opened log.
-    (hrecords : RowRecords (runsLaw laws) c' (openInc inc p a r rm sx sm y ym es))
+    (hrecords : RowRecords deviceMtu (runsLaw laws) c' (openInc inc p a r rm sx sm y ym es))
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) c'
       (init ++ [openInc inc p a r rm sx sm y ym es])) :
-    RecordsStep mem laws config key cookieKey s cs s2
+    RecordsStep mem laws config key cookieKey deviceMtu s cs s2
       (l ++ (openEvs (slotRecordId at_ row) p r rm sx sm y ym ++ rest)) := by
   have hin : slotRecordId at_ row ∈ names (toHostLog l) := by
     obtain ⟨-, inc0, -, hrm0, -⟩ := (hrows.slot_wf at_ row hslot).listener hlis

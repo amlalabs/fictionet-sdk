@@ -54,13 +54,15 @@ What `Tcp.offer` leaves of the row it reads when it answers `none`: quiet past t
 time it asks, owing nothing or, with the owed ring full, still owing its abort reset. -/
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
 section QuietHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

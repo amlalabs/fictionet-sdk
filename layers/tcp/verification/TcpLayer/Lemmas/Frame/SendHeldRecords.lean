@@ -17,14 +17,16 @@ open TcpLayerTopInv TcpLayerTopRowsInvPlus TcpLayerTopRowsInvPlusSteps
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrameSendHeld
 
 /-- A row whose send ring storage changed keeps its records against the same log. -/
 theorem rowRecords_of_sendStorage {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {inc : Inc Msg} (t : Bf)
-    (h : RowRecords lwE row inc) :
-    RowRecords lwE { row with send_buffer := { row.send_buffer with storage := t } } inc :=
+    (h : RowRecords deviceMtu lwE row inc) :
+    RowRecords deviceMtu lwE { row with send_buffer := { row.send_buffer with storage := t } } inc :=
   rowRecords_of_append (es := []) h rfl rfl rfl rfl (SendColdKept.of_eq rfl) rfl rfl rfl rfl rfl
     (Nat.le_refl _) rfl
     (fun st => TcpLayerTopRowReads.synSent_of_same h.2.1.syn_sent id id rfl rfl rfl rfl rfl rfl rfl id
@@ -36,16 +38,16 @@ theorem rowRecords_of_sendStorage {Bf Rn : Type}
 theorem lastRecords_of_sendStorage {Bf Rn : Type}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwE : PoolProofs.Lawful eR eM} {row : conn.Conn Bf Rn} {L : List (Inc Msg)} (t : Bf)
-    (h : LastRecords lwE row L) :
-    LastRecords lwE { row with send_buffer := { row.send_buffer with storage := t } } L :=
+    (h : LastRecords deviceMtu lwE row L) :
+    LastRecords deviceMtu lwE { row with send_buffer := { row.send_buffer with storage := t } } L :=
   h.of_kept (fun _ _ r => rowRecords_of_sendStorage t r)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s : Tcp M Bf Rn Rw Ow} {rows₁ : Rw}
 
 theorem recordsInv_of_rowsHeld {cs : Nat → List (Inc Msg)}
-    (H : RowsHeld mem laws s rows₁) (hrec : RecordsInv laws s cs) :
-    RecordsInv laws { s with rows := rows₁ } cs := fun i r₁ hs => by
+    (H : RowsHeld mem laws s rows₁) (hrec : RecordsInv deviceMtu laws s cs) :
+    RecordsInv deviceMtu laws { s with rows := rows₁ } cs := fun i r₁ hs => by
   obtain ⟨r, hs0, t, rfl, -, -⟩ := H.slot_back hs
   exact lastRecords_of_sendStorage t (hrec i r hs0)
 

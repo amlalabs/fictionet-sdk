@@ -34,9 +34,11 @@ open TcpLayerTopInv
 open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralClassify
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvReact
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # TcpLayerTopDataGeneralGo: the slice's endpoint log and host reading with SEG.ACK = SND.UNA, and GoStep on the slice for ProcRowOk (one module: the urgent steps restate the reads' match) -/
 
@@ -100,9 +102,9 @@ theorem crossing_settlement_options
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (sendShiftOff : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
     (crossed : crossingSyns inc.proto = true)
@@ -145,7 +147,7 @@ end TcpLayerTopDataGeneralGoAdvReact
 
 namespace TcpLayerTopDataGeneralGo
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible crossingAckCompatible_of_settled
   validTraceUntimed_snoc_process_open_compatible crossing_settlement_options)
@@ -160,10 +162,10 @@ theorem crossingAckCompatible_of_row
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState} {x : Rx}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i c)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i c)
     (four : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (sendShiftOff : c.send.una = c.send.iss → c.agreed.scaling = .Off →
       c.agreed.send_shift.val = 0) :
     CrossingAckCompatible inc.agreed inc.proto x := by
@@ -185,7 +187,7 @@ theorem crossingAckCompatible_of_row
 
 section SliceTrace
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -194,7 +196,7 @@ handshake is already settled. -/
 theorem crossingAckCompatible_of_iss_lt {lwB : PoolProofs.Lawful iR iM}
     {lwE : PoolProofs.Lawful eR eM} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E}
     {inc : Inc Msg} {rs : ReceiveState} {x : Rx}
-    (env : OpenEnv lwB lwE c inc.agreed inc.proto rs) (hm : RowMatchesInc lwB lwE l nm c inc)
+    (env : OpenEnv deviceMtu lwB lwE c inc.agreed inc.proto rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hiu : c.send.iss.val < c.send.una.val) :
     CrossingAckCompatible inc.agreed inc.proto x := by
@@ -212,9 +214,9 @@ theorem crossingAckCompatible_of_textIss
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i c)
-    (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s i c)
+    (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c) (x : Rx) :
     CrossingAckCompatible inc.agreed inc.proto x := by
@@ -237,7 +239,7 @@ open TcpLayerTopFrame in
 /-- On an open row, no position the log calls outstanding lies below SND.UNA. -/
 theorem not_lt32_una_of_outstanding (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs) (y : UInt32)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (y : UInt32)
     (hout : outstanding (sndState a p) y = true) : lt32 y (sndState a p).una = false := by
   obtain ⟨yN, h1, h2, rfl⟩ := TcpLayerTopDataGeneralGoAckSeq.outstanding_nat (sndState a p)
     c.send.una.val c.send.max.val y env.snd_una env.snd_nxt env.una_le_max

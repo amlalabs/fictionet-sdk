@@ -103,11 +103,13 @@ open TcpLayerAcceptable (lift_seq_spec ok_of_spec)
 open TcpLayerArrive (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -156,7 +158,7 @@ private theorem synSent_idle_not_due_after
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {eff : U64}
-    (nb' : NotBeforeInv mem laws s' cs' l')
+    (nb' : NotBeforeInv deviceMtu mem laws s' cs' l')
     (slot' : SlotSome mem s' slot row1)
     (hss1 : row1.state = .SynSent)
     (hnoIdle : TcpLayerTopTimersTickCalmIdle.IdleNoClose row eff)
@@ -194,29 +196,29 @@ theorem synSent_due_tick_plus
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs l)
-    (hNB : NotBeforeInv mem laws s0 cs l)
-    (hDue : DueInv mem laws s0 cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s0 cs l)
+    (hNB : NotBeforeInv deviceMtu mem laws s0 cs l)
+    (hDue : DueInv deviceMtu mem laws s0 cs l)
     (hclk : s0.clock = eff)
     (hslot : SlotSome mem s0 slot row)
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff) :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
       SlotSome mem after slot current ∧
-      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInvPlus mem laws config key cookieKey after cs' (l ++ events) ∧
-      NotBeforeInv mem laws after cs' (l ++ events) ∧
-      DueInv mem laws after cs' (l ++ events) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu after cs' (l ++ events) ∧
+      NotBeforeInv deviceMtu mem laws after cs' (l ++ events) ∧
+      DueInv deviceMtu mem laws after cs' (l ++ events) ∧
+      (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events ∧
+      OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynSentDueTickOutcome row eff closed current := by
   subst hclk
   have hRows := hRowsPlus.1
@@ -252,10 +254,10 @@ theorem synSent_due_tick_plus
     obtain ⟨_, _, _, _, frame, _, cur, currentSlot, closedIff, _⟩ := id out
     have hstClosed : cur.state = .Closed := closedIff.mp hcl_true
     subst hcl_true
-    have hrec' : RecordsInv laws after cs' :=
+    have hrec' : RecordsInv deviceMtu laws after cs' :=
       recordsInv_out_gone hRec hslot out
         (fun r hr => by rw [TcpLayerTopHandshakeSynSentDuePlus.slot_row_eq hr currentSlot, hstClosed]; exact id) off
-    have hplus' : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h :=
+    have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
       ⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
     exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
@@ -284,10 +286,10 @@ theorem synSent_due_tick_plus
           rw [hdirect.1, hrow1Cl]; rfl
         have hstCl : cur.state = .Closed := closedIff.mp hcl_true
         subst hcl_true
-        have hrec' : RecordsInv laws after cs' :=
+        have hrec' : RecordsInv deviceMtu laws after cs' :=
           recordsInv_out_gone hRec hslot out
             (fun r hr => by rw [TcpLayerTopHandshakeSynSentDuePlus.slot_row_eq hr currentSlot, hstCl]; exact id) off
-        have hplus' : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h :=
+        have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
         exact ⟨true, after, cur, events, cs', htick, frame, currentSlot, hplus', reads',
@@ -304,7 +306,7 @@ theorem synSent_due_tick_plus
           TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
         obtain ⟨init, hcs_last⟩ := List.getLast?_eq_some_iff.mp hlast
         have hrange : TimerResentRange row inc := (hinputs.1 hbranch init inc hcs_last).1
-        have hretry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc row s0.clock :=
+        have hretry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc row s0.clock :=
           (hinputs.1 hbranch init inc hcs_last).2
         let nm := slotRecordId slot row
         let es := rtoEntries inc row row1.congestion s0.clock
@@ -343,14 +345,14 @@ theorem synSent_due_tick_plus
           inc hmember
         have hresent := resent_by_timer_of_range matched hft (hpre.iss hft) houtstanding
           hpre.diff hrange
-        have holdRec : RowRecords (runsLaw laws) row inc := (hRec slot row hslot).last inc hlast
+        have holdRec : RowRecords deviceMtu (runsLaw laws) row inc := (hRec slot row hslot).last inc hlast
         obtain ⟨hest_false, _, hproto_eq⟩ :=
           synSent_backoff_proto_eq matched holdRec.2.1 hss hsent row1.congestion s0.clock
         obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
           row_matches_backoff hinv matched hbranch hrun0 hsamples hvalid htimed hresent hretry
             (fun he => by rw [hest_false] at he; cases he)
             (fun he => by rw [hest_false] at he; cases he)
-        have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        have hhostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
             (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
           host_reads_backoff hR hnamed hcs_last holdTimes matched.not_ended
             hRows.handOffs_complete validAfter
@@ -399,24 +401,24 @@ theorem synSent_due_tick_plus
             (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
           obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
           exact ⟨openCall, time⟩
-        have hnewRec : RowRecords (runsLaw laws) row1 afterInc :=
+        have hnewRec : RowRecords deviceMtu (runsLaw laws) row1 afterInc :=
           rowRecords_synSent_rto_backoff hinv matched holdRec hss hsent hbranch hrun0
             hretry containsAfter
         have hrec_nm : records (slotRecordId slot row) = init ++ [afterInc] := step.cs'_nm
-        have hlastRec1 : LastRecords (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
+        have hlastRec1 : LastRecords deviceMtu (runsLaw laws) row1 (records (slotRecordId slot row1)) := by
           rw [recordId_of_generation fields.generation_eq, hrec_nm]
           have holdRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) := by
             simpa only [hcs_last] using (hRec slot row hslot).retry
           exact LastRecords.snoc hnewRec
             (fun _ waiting => by rw [hstSs] at waiting; cases waiting)
             (TcpLayerPathRetry.retry_rto_backoff hinv hbranch hrun0 holdRetry)
-        have framed : TcpTopRel mem laws config key cookieKey installed (l ++ evs) h ∧
+        have framed : TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ evs) h ∧
             ∃ cs',
-              HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+              HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
                 (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) ∧
-              RowsInv mem laws config key cookieKey installed cs' (l ++ evs) ∧
-              NotBeforeInv mem laws installed cs' (l ++ evs) ∧
-              DueInv mem laws installed cs' (l ++ evs) ∧
+              RowsInv mem laws config key cookieKey deviceMtu installed cs' (l ++ evs) ∧
+              NotBeforeInv deviceMtu mem laws installed cs' (l ++ evs) ∧
+              DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
               (∀ n, n ≠ slotRecordId slot row → cs' n = cs n) ∧ cs' = records := by
           refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
             (recordsFit := fun cs' => cs' = records)
@@ -457,17 +459,17 @@ theorem synSent_due_tick_plus
           · rw [hproto_eq]
             exact hRows.all_syns_ws nm hnamed inc hmember
         obtain ⟨kept, chosen, reads', rows', nb', due', off, rfl⟩ := framed
-        have hrec' : RecordsInv laws installed records :=
+        have hrec' : RecordsInv deviceMtu laws installed records :=
           recordsInv_of_slotUpdate hRec update hslot off (fun _ => hlastRec1)
-        have atNow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s0.clock.val evs :=
+        have atNow : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s0.clock.val evs :=
           TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
-        have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+        have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
           fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
         have logEq : afterInc.proto = cwOpt (!TcpLayerTopTimersTickRtoShape.rtoProbe row && ectEver inc.proto) s0.clock.val inc.proto := by
           change proj (entries (Inc.appendOwn inc ((rtoEntries inc row row1.congestion s0.clock).map Ev.entry)).log) = _
           rw [appendOwn_entries, entries_map_entry, rtoEntries, proj_backoff]
           rfl
-        have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l evs s0.clock.val s0.clock.val :=
+        have onTime' : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l evs s0.clock.val s0.clock.val :=
           (onTime_backoff_of_step hRel hR hRows kept reads' rows' step update.clock hlive hstate
             logEq atNow own
             (fun _ found t feedback same => by
@@ -522,7 +524,7 @@ theorem synSent_due_tick_plus
           have htf : row1.incarnation.tw_at_far = false :=
             (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).2
           rw [htf] at hf; cases hf.2
-        have hplus' : TcpTopInvPlus mem laws config key cookieKey installed (l ++ evs) h :=
+        have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu installed (l ++ evs) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨records, reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
         exact ⟨false, installed, row1, evs, records, hselectedTick, hframe, currentSlot,
@@ -598,7 +600,7 @@ theorem synSent_due_tick_plus
       have hrow2Eq : row2 = rowI := by
         rw [ite_eq_right_of_eq_false _ _ (eq_false hnoRtoI)] at hstep; exact hstep
       subst row2
-      have hrec' : RecordsInv laws after cs :=
+      have hrec' : RecordsInv deviceMtu laws after cs :=
         recordsInv_of_tickFrame hRec frame hslot currentSlot (fun _ _ => rfl)
           (fun old => by
             rw [recordId_of_generation hgenEq]
@@ -642,11 +644,11 @@ theorem synSent_due_tick_plus
         have htf : row1.incarnation.tw_at_far = false :=
           (nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [hstSs]; simp)).2
         rw [htf] at hf; cases hf.2
-      have hplus' : TcpTopInvPlus mem laws config key cookieKey after (l ++ []) h := by
+      have hplus' : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ []) h := by
         simpa only [List.append_nil] using
           (⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
-            TcpTopInvPlus mem laws config key cookieKey after l h)
+            TcpTopInvPlus mem laws config key cookieKey deviceMtu after l h)
       exact ⟨false, after, row1, [], cs, htick, frame, currentSlot, hplus',
         by simpa only [List.append_nil] using hR,
         ⟨by simpa only [List.append_nil] using rows', hrec'⟩,

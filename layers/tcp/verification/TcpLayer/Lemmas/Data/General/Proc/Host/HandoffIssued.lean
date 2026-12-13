@@ -26,9 +26,11 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralProcHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -38,7 +40,7 @@ theorem iss_issued_of_sent
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (sent : row.send.iss.val < row.send.max.val) :
     (sndState inc.agreed inc.proto).iss ≠ none := by
   have issued := (hm.snd_sync hft sent).1
@@ -52,10 +54,10 @@ theorem iss_issued_of_synReceived_ack
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat} {ack : U64}
     (hslot : SlotSome mem s i row) (hsr : row.state = .SynReceived)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc)
     (past : row.send.una.val < ack.val) (within : ack.val ≤ row.send.max.val) :
     (sndState inc.agreed inc.proto).iss ≠ none := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -70,16 +72,16 @@ theorem handoffIssued_of_state
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state)
     (hcs : cs (slotRecordId i row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (issued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)) :
     row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none := by
   intro inherited
-  have active : ActiveRowInc mem laws s cs l i row inc :=
+  have active : ActiveRowInc deviceMtu mem laws s cs l i row inc :=
     ⟨hslot, fun closed => by rw [closed] at hft; exact hft, by rw [hcs]; simp, hm⟩
   rcases issued with notSynReceived | earlier
   · exact (notSynReceived (hRows.reopen_saved_sync i row inc active inherited).1).elim

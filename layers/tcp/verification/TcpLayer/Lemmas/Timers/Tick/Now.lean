@@ -40,13 +40,15 @@ open TcpLayerTopTimersTickSlot
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopTimersTickNow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -54,10 +56,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A live slot matches the last incarnation of its record. -/
 theorem rmi_last_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hne : row.state ≠ .Closed)
     (hlast : (cs (slotRecordId i row)).getLast? = some inc) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc := by
   have hli := h.slot_wf.listener
   have hft := h.slot_wf.connected
   by_cases hl : row.state = .Listen
@@ -77,10 +79,10 @@ theorem rmi_last_of_slot {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 was. -/
 theorem activeAt_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hst : row'.state = row.state) (hgen : row'.generation = row.generation)
-    (ha : ActiveAt laws cs l i row' inc) :
-    ActiveAt laws cs l i row inc := by
+    (ha : ActiveAt deviceMtu laws cs l i row' inc) :
+    ActiveAt deviceMtu laws cs l i row inc := by
   have hid : slotRecordId i row' = slotRecordId i row := by unfold slotRecordId; rw [hgen]
   obtain ⟨hne, hlast, _⟩ := ha
   rw [hst] at hne
@@ -90,11 +92,11 @@ theorem activeAt_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- The slot facts hold after `row.now := n'` with `row.now ≤ n' ≤ clk`. -/
 theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {n' : U64}
-    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i row)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ clk.val) :
-    SlotInv laws config key cookieKey cs l clk ro ao i { row with now := n' } := by
-  have hback : ∀ inc, ActiveAt laws cs l i { row with now := n' } inc →
-      ActiveAt laws cs l i row inc := fun inc ha =>
+    SlotInv laws config key cookieKey deviceMtu cs l clk ro ao i { row with now := n' } := by
+  have hback : ∀ inc, ActiveAt deviceMtu laws cs l i { row with now := n' } inc →
+      ActiveAt deviceMtu laws cs l i row inc := fun inc ha =>
     activeAt_back (row' := { row with now := n' }) h rfl rfl ha
   refine
     { row_now_le := hclk

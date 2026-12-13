@@ -50,6 +50,8 @@ open TcpLayerTopHandshakeSynSentEstFields (SynSentSnd maxWnd_noProc ofNat_succ o
   demandedReply_process_ne_rst ackAllowance_snoc_rx)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingFields
@@ -177,7 +179,7 @@ theorem not_established_crossing (hs : SynSentSnd row inc) (hnp : NoProc inc.pro
 /-! ## The kept log reads' named inputs (`crossing_fieldKept`) -/
 
 /-- No FIN of ours is on the SYN-SENT log while the row has sent none. -/
-theorem crossing_ourFinSeq_none (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_ourFinSeq_none (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnot : ∀ at', row.send.fin ≠ conn.Fin.Sent at') :
     ourFinSeq inc.proto = none := by
   have h := rowMatchesInc_field hm .fin_sent_iff
@@ -209,7 +211,7 @@ theorem crossing_owed_sync (hnp : NoProc inc.proto) (hact : x.d.action = .proces
     (howed0 : owedReplies inc.agreed inc.proto = [])
     (hackf : x.seg.header.flags.ack = false)
     (hnext : row'.send.next = row'.send.iss) :
-    Fld.owed_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.owed_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro _ r hr
   rw [crossingInc_agreed, crossingInc_proto, owedReplies_synAck hnp hact, howed0] at hr
@@ -229,14 +231,14 @@ theorem crossing_owed_sync (hnp : NoProc inc.proto) (hact : x.d.action = .proces
 
 /-- `ack_timer_unacked`: the delayed-ACK timer the SYN-SENT row left is off. -/
 theorem crossing_ack_timer_unacked (hackt : row'.timers.ack = seq.FAR) :
-    Fld.ack_timer_unacked.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ack_timer_unacked.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro _ _ hne
   exact absurd hackt hne
 
 /-- `kept_fin_backed` when the row keeps no peer FIN out of order. -/
 theorem crossing_kept_fin_backed (hkf : keptPeerFin row' = none) :
-    Fld.kept_fin_backed.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.kept_fin_backed.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds]
   intro _ h
   rw [hkf] at h
@@ -246,7 +248,7 @@ theorem crossing_phase_eq (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hsyn : x.seg.isSyn = true) (hinit : x.seg.isInitialSyn = true)
     (hfin : ourFinSeq inc.proto = none) (hst' : row'.state = .SynReceived) :
-    Fld.phase_eq.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.phase_eq.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   rw [phase_snoc_crossing hs hnp hact hackf hsyn hinit hfin]
   unfold rowPhase
@@ -256,7 +258,7 @@ theorem crossing_phase_eq (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
 theorem crossing_cong_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hinit : x.seg.isInitialSyn = true) :
-    Fld.cong_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.cong_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto,
     not_established_crossing hs hnp hact hackf hinit]
   intro _ h
@@ -266,7 +268,7 @@ theorem crossing_cong_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
 theorem crossing_last_send_rto (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hinit : x.seg.isInitialSyn = true) :
-    Fld.last_send_rto.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.last_send_rto.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto,
     not_established_crossing hs hnp hact hackf hinit]
   intro _ h
@@ -285,7 +287,7 @@ theorem crossing_snd_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hmw : peerWindow x.seg 0 = row'.send.max_window.val)
     (hwl1 : x.seg.header.seq = UInt32.ofNat row'.send.wl1.val)
     (hwl2 : x.seg.header.ack = UInt32.ofNat row'.send.wl2.val) :
-    Fld.snd_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.snd_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _
   rw [sndState_crossingInc hs hnp hact hackf hinit]
@@ -321,7 +323,7 @@ theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x])) :
-    Fld.sent_before.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.sent_before.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsnd := sndState_crossingInc (a' := a') hs hnp hact hackf hinit
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ y hy hlt
@@ -352,7 +354,7 @@ theorem crossing_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {s
 /-- `ack_allowance_sync`: the `<SYN>` is a segment to acknowledge, and the
 SYN-SENT row has counted none unacknowledged. -/
 theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
-    Fld.ack_allowance_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, ackAllowance_snoc_rx]
   intro _ _
   refine ⟨?_, fun h => (by cases h), fun _ => Or.inl ?_⟩
@@ -361,7 +363,7 @@ theorem crossing_ack_allowance_sync (hunack : row'.recv.unacknowledged = 0#u8) :
 
 /-- `ack_owed_read` after the crossing `<SYN>`: it leaves ACK credit. -/
 theorem crossing_ack_owed_read :
-    Fld.ack_owed_read.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ack_owed_read.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _ _ _ h0
   have := ackAllowance_snoc_received_pos a' inc.proto x
@@ -374,7 +376,7 @@ theorem crossing_recv_buf_bytes (hrcvd : rcvdData a' (inc.proto ++ [.received x]
     (hlen0 : row'.recv_buffer.len = 0#usize) (hfin : row'.recv.fin = false)
     (hnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hsig : row'.recv_cold.urgent_signaled = false) :
-    Fld.recv_buf_bytes.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.recv_buf_bytes.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, crossingInc_entries,
     TcpLayerTopHandshakePreEstRxTrace.receivedStream_snoc_rx, hrs, hrcvd, hlen0, hfin, hsig]
   intro _ _
@@ -384,7 +386,7 @@ theorem crossing_recv_buf_bytes (hrcvd : rcvdData a' (inc.proto ++ [.received x]
 /-- `rx_urgent_floor` with no receive urgent pointer: RCV.UP = RCV.NXT = IRS + 1. -/
 theorem crossing_rx_urgent_floor (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hup : row'.recv.irs.val + 1 ≤ row'.recv.urgent.val) :
-    Fld.rx_urgent_floor.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.rx_urgent_floor.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, hup0]
   intro _ _ _
   exact ⟨hup, fun _ v hv => by cases hv⟩
@@ -393,7 +395,7 @@ theorem crossing_rx_urgent_floor (hup0 : rcvUpOffset a' (inc.proto ++ [.received
 theorem crossing_rx_urgent_sync (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hsig : row'.recv_cold.urgent_signaled = false)
     (hup : row'.recv.urgent.val ≤ row'.recv.irs.val + 1) :
-    Fld.rx_urgent_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.rx_urgent_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto, hup0]
   intro _ _ _
   exact ⟨fun _ => ⟨hsig, hup⟩, fun v hv => by cases hv⟩
@@ -403,7 +405,7 @@ SEG.SEQ + 1. -/
 theorem crossing_syn_ack_peer_sync (hnp : NoProc inc.proto) (hsyn : x.seg.isSyn = true)
     (hact : x.d.action = .process)
     (hnext : UInt32.ofNat row'.recv.next.val = x.seg.header.seq + 1) :
-    Fld.syn_ack_peer_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _ _
   exact ⟨x, peerSyn_snoc_crossing hnp hsyn hact, hnext⟩
@@ -413,7 +415,7 @@ section 6.1.1), which is the peer's SYN. -/
 theorem crossing_ecn_setup_syn_ack (hnp : NoProc inc.proto) (hinit : x.seg.isInitialSyn = true)
     (hact : x.d.action = .process)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true) :
-    Fld.ecn_setup_syn_ack.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.ecn_setup_syn_ack.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ hon _
   exact List.any_eq_true.mpr ⟨x.seg,
@@ -424,7 +426,7 @@ theorem crossing_ecn_setup_syn_ack (hnp : NoProc inc.proto) (hinit : x.seg.isIni
 endpoint obligations of its log). -/
 theorem crossing_no_pending_obl (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    Fld.no_pending_obl.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.no_pending_obl.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries, crossingInc_start]
   exact (by exact_flag hno)
 
@@ -523,7 +525,7 @@ theorem crossing_unacked_rx_le (hnp : NoProc inc.proto)
     (hrs : receiveState a' (inc.proto ++ [.received x]) =
       some { next := x.seg.header.seq + 1, queued := x.d.queued, fin := none, finDone := false })
     (hst' : row'.state = .SynReceived) :
-    Fld.unacked_rx_le.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.unacked_rx_le.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   exact TcpLayerTopHandshakeSynSentEstLog.unackedRxLe_noProc_syn hnp hrs
     (by rw [hst']; intro h; cases h)
@@ -538,7 +540,7 @@ theorem crossing_rcv_sync (hnp : NoProc inc.proto)
     (hseqw : x.seg.header.seq = UInt32.ofNat row'.recv.irs.val)
     (hnext : row'.recv.next.val = row'.recv.irs.val + 1)
     (hfin : row'.recv.fin = false) (hkf : keptPeerFin row' = none) :
-    Fld.rcv_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.rcv_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   have hsa' : sentAcks a' (inc.proto ++ [.received x]) = [] := by
     rw [TcpLayerTopDataArriveRfcCore.sentAcks_snoc_rx,
       TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]
@@ -576,7 +578,7 @@ theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action
     (hshift : row'.agreed.scaling = conn.Scaling.On →
       ∃ sc ∈ x.seg.wsValues, row'.agreed.send_shift.val = effectiveShift sc)
     (hts : row'.agreed.stamps = conn.Stamps.On → x.seg.tsValues ≠ []) :
-    Fld.agreed_scaling_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.agreed_scaling_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyns_snoc_syn hnp hact hsyn]
@@ -593,11 +595,11 @@ theorem crossing_agreed_scaling_sync (hnp : NoProc inc.proto) (hact : x.d.action
 /-- `agreed_sack_sync`: SACK is on exactly when the crossing `<SYN>`, the one
 peer SYN, permits it (RFC 2018 section 2); our SYNs, all sent in SYN-SENT,
 permit it (`syn_sent_syns`). -/
-theorem crossing_agreed_sack_sync (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_agreed_sack_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto) (hact : x.d.action = .process)
     (hsyn : x.seg.isSyn = true)
     (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true) :
-    Fld.agreed_sack_sync.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.agreed_sack_sync.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
@@ -609,12 +611,12 @@ theorem crossing_agreed_sack_sync (hm : RowMatchesInc lwB lwE l nm row inc)
 /-- `crossing_offers` for the SYN-RECEIVED row of a crossing `<SYN>`: our SYNs are the
 SYN-SENT row's (`syn_sent_syns`), and with timestamps on both SYNs offered them
 (`TcpLayerTopHandshakeSynSentCrossingOffers.crossingOffers_snoc_crossingSyn`). -/
-theorem crossing_crossing_offers (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_crossing_offers (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent) (hnp : NoProc inc.proto)
     (hinit : x.seg.isInitialSyn = true) (hact : x.d.action = .process)
     (hstamps : row'.agreed.stamps = .On →
       TcpLayerUser.connSynTimestampOffer row = true ∧ (!x.seg.tsValues.isEmpty) = true) :
-    Fld.crossing_offers.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.crossing_offers.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_proto]
   intro _
   exact TcpLayerTopHandshakeSynSentCrossingOffers.crossingOffers_snoc_crossingSyn row row' a'
@@ -625,11 +627,11 @@ theorem crossing_crossing_offers (hm : RowMatchesInc lwB lwE l nm row inc)
 SYNs are the SYN-SENT row's, each carrying a Timestamps option exactly when the
 row's offer is on (`syn_sent_syns`), the offer is kept (`hoffer`), and either one
 of our SYNs was sent (`hsent`) or the crossing options are already settled. -/
-theorem crossing_syn_recv_crossing_offer (hm : RowMatchesInc lwB lwE l nm row inc)
+theorem crossing_syn_recv_crossing_offer (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
     (hsent : ourSyns inc.proto ≠ [] ∨ row'.send_cold.crossing = .Settled)
     (hoffer : TcpLayerUser.connSynTimestampOffer row' = TcpLayerUser.connSynTimestampOffer row) :
-    Fld.syn_recv_crossing_offer.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.syn_recv_crossing_offer.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ hcr _
   rcases hsent with hne | hset
@@ -696,7 +698,7 @@ theorem crossing_syn_unacked_syn_acks {Secret : Type} {cfgOf : Secret → LocalC
     {secret : Secret} {net : Network} {tolPpm : Nat}
     (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hinit : x.seg.isInitialSyn = true)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x])) :
-    Fld.syn_unacked_syn_acks.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
+    Fld.syn_unacked_syn_acks.holds deviceMtu lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_proto]
   intro _ _ _ hnc s hs
   exfalso
@@ -712,7 +714,7 @@ theorem crossing_syn_unacked_syn_acks {Secret : Type} {cfgOf : Secret → LocalC
 
 /-- A row that has sent its SYN has a SYN of ours in the log (`snd_sync`). -/
 theorem ourSyns_ne_of_sent {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hlt : row.send.iss.val < row.send.max.val) : TcpProtoSpec.ourSyns inc.proto ≠ [] := by
   intro hnil
   obtain ⟨h1, -⟩ := hm.snd_sync hft hlt

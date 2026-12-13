@@ -44,6 +44,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxAction TcpLayerTopDataGene
 open TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGeneralOpenBranch TcpLayerTopDataGeneralClassify
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralClassifyRun
@@ -77,7 +79,7 @@ retransmission outcome of the actual ACK call. -/
 private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -133,7 +135,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
   obtain rfl := TcpLayerArrive.ok_inj hack''
   have hw : sg.ack.val < 4294967296 := by have := sg.ack.hBounds; simpa using this
   have haa : ackAction true false (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack =
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack =
       (if TcpEffect.ackLow c ≤ ack.val ∧ ack.val ≤ c.send.max.val
        then .process else .replyAck) := by
     rw [env.ackReach_eq rb key, env.snd_una, env.snd_nxt, hseg.ack, hackv]
@@ -157,7 +159,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     refine actionOk_synced rb key a p _ env.phase env.time_wait hv1 hv2 hpass_spec ?_
     refine synced_ack rb key a p _ _ env.phase hrs hss has ?_ (by simp [openRx])
     show RxAction.process = ackAction true false (sndState a p).una (sndState a p).nxt
-      (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack
+      (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack
     rw [haa, ite_eq_left_of_eq_true _ _ (eq_true ⟨hrange.low, hrange.high⟩)]
   · -- RFC 5961 section 5.2: an ACK outside the window is answered with an ACK
     -- unless zero-length and paced.
@@ -165,7 +167,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     subst hst_d hc2
     obtain ⟨hrep, hcc⟩ := hng (by intro hh; cases hh)
     have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
-        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
+        TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
       fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
     have hhasLen : TcpEffect.segHasLen sg = !(arv.segment.data.isEmpty && !arv.segment.header.flags.fin) := by
       rw [segHasLen_eq hseg.flags hseg.text.symm, hss]; simp
@@ -173,7 +175,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
     let act : RxAction := if paceable && TcpEffect.invalidAckWithinPace c then .dropSilent else .replyAck
     have hact_or : act = .dropSilent ∨ act = .replyAck := by dsimp [act]; split <;> simp
     have hbad : ackAction true false (sndState a p).una (sndState a p).nxt
-        (ackReach (tcpLocalConfigOf rb key) a p) arv.segment.header.ack = .replyAck := by
+        (ackReach (tcpLocalConfigOf rb deviceMtu key) a p) arv.segment.header.ack = .replyAck := by
       rw [haa, ite_eq_right_of_eq_false _ _ (eq_false fun h => hrange ⟨h.1, h.2⟩)]
     have hcc' : c' = { TcpEffect.dropBadAckRow c sg with
         owes := (TcpEffect.dropBadAckRow c sg).ack_owed || c.owes } := by
@@ -208,7 +210,7 @@ private theorem classify_checked_ack (rb : Usize) (key : Std.Array U8 32#usize) 
 private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -254,7 +256,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
     change TcpEffect.isSyncedNonTw c.state = true
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> rfl
   have hpaced : ∀ (rb' : Usize) (k' : Std.Array U8 32#usize),
-      TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' k') a p t :=
+      TcpEffect.invalidAckWithinPace c = invalidAckPaced (tcpLocalConfigOf rb' deviceMtu k') a p t :=
     fun rb' k' => TcpLayerTopInv.invalidAckWithinPace_eq_paced_raw env.invalid_ack_sync hnow rb' k' ht
   have hLs := (segLen_eq hseg L hL).1
   let pl : U64 := if (Flags.ofNat sg.flags.val).syn && TcpEffect.isSyncedNonTw c.incarnation.state
@@ -473,7 +475,7 @@ private theorem classify_checked (rb : Usize) (key : Std.Array U8 32#usize) (net
 theorem classify_general_with (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {c c' : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : OpenEnv lwB lwE c a p rs)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs)
     {sg : arrive.Seg} {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {reply : arrive.Reply}
     (t : Nat) (bts : Bytes) (arv : Arrival) (hseg : SegRel sg arv.segment) (ht : t = c.now.val)
@@ -592,7 +594,7 @@ theorem established_advancing_ack_go
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64}
-    (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (established : c.state = .Established)
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)
     (advancing : c.send.una.val < ack.val) (sent : ack.val ≤ c.send.max.val) :
     ∃ afterAck, arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sackLen = ok (.Go, afterAck) ∧
@@ -636,7 +638,7 @@ theorem arrive_open_options_advancing_ack_with_backed_fin
     {c final : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
     {ce twOffers : Bool} {reply : arrive.Reply} {ack : U64}
-    (env : OpenEnv lwB lwE c a p rs) (established : c.state = .Established)
+    (env : OpenEnv deviceMtu lwB lwE c a p rs) (established : c.state = .Established)
     (backed : ∃ held ∈ TcpLayerSackInv.boardOf (lwE.view c.early.rows) c.early.len,
       held.2 = c.recv_cold.early_fin.val)
     (lift : seq.lift_seq c.send.una sg.ack = ok ack)

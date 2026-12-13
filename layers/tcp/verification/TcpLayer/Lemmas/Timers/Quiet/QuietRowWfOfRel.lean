@@ -42,11 +42,13 @@ open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec sub0_val)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -54,14 +56,14 @@ private theorem timeWait_buf_zero_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
     row.send_buffer.len = 0#usize := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
   have fourTuple : HasFourTuple row.incarnation.state := by rw [htw]; trivial
   have facts := (rows.slot_wf i row hslot).connected fourTuple
   obtain ⟨inc, last, matched, _⟩ := facts.matched
-  have active : ActiveRowInc mem laws s cs l i row inc := by
+  have active : ActiveRowInc deviceMtu mem laws s cs l i row inc := by
     refine ⟨hslot, ?_, last, matched⟩
     change row.incarnation.state ≠ .Closed
     rw [htw]
@@ -73,7 +75,7 @@ private theorem timeWait_buf_zero_of_rel
 theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     QuietRowWf (runsLaw laws) s.clock row := by
@@ -102,7 +104,7 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
 
 section QuietHost
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

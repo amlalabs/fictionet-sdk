@@ -29,6 +29,8 @@ open TcpLayerCookieTrace
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -46,7 +48,7 @@ structure SeatedLog (c : conn.Conn Bf Rn) (a : Agreed) (p : List Event) (incB : 
   old_armed : ∀ clk : Nat, TcpLayerTopCloseArriveClosingGoMatch.AckArmed c a p l nm clk
 
 variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
-  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {host : Tcp M Bf Rn Rw Ow}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {host : Tcp M Bf Rn Rw Ow}
   {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
@@ -56,7 +58,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 /-- The seated row and the log of the rebuilt <SYN> and <SYN,ACK> meet the
 log premises, for every call log `l'` and record `nm'`. -/
 theorem seated_log
-    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+    (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
     (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     {l' : List (CallsEv Msg)} {nm' : Nat} :

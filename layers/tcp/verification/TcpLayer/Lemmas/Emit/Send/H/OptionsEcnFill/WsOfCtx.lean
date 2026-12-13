@@ -48,9 +48,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopEmitSendHOptionsEcnFill
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -62,9 +64,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 theorem newData_iff (pos : 0 < s'.built.plan.text.val) :
@@ -81,9 +83,9 @@ end Ctx
 
 section Clauses
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- RFC 3168 sections 6.1.1, 6.1.5, 6.1.6: ECT only on new, non-probe data of a connection
@@ -228,9 +230,9 @@ end Clauses
 
 section Ws
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- RFC 7323 section 2.2: Window Scale only on a SYN, on a `<SYN,ACK>` only answering the
@@ -240,8 +242,8 @@ theorem ws_of_ctx :
       (emitTx s' row inc hd out' seg).seg.header.flags.syn = true ∧
         ((emitTx s' row inc hd out' seg).seg.header.flags.ack = true →
             (peerInitialSynHas inc.proto fun o => !o.wsValues.isEmpty) = true) ∧
-          c = (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted ∧
-            (tcpLocalConfigOf config.receive_bytes key).rcvShiftWanted ≤ maxShift := by
+          c = (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted ∧
+            (tcpLocalConfigOf config.receive_bytes deviceMtu key).rcvShiftWanted ≤ maxShift := by
   dsimp only [emitTx]
   intro c hc
   obtain ⟨_, hws, -⟩ := TcpLayerTopTimersRowEmitActive.write_wire_facts _ _ _ _ row s'.built hd.len out out'
@@ -323,10 +325,10 @@ theorem ws_of_ctx :
         obtain ⟨net0, -, -, het0⟩ :=
           (C.hR.1 (slotRecordId at_ row) C.hrm0.in_names).2.2.2.2.2.2.2.2 inc
             (by rw [C.hcs_nm]; simp)
-        have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net0 0
+        have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net0 0
             inc.agreed inc.proto := het0.2.2.2.2.1
         have hEvs : ∀ pe ∈ withPrefix inc.proto,
-            EventOk net0 (tcpLocalConfigOf config.receive_bytes key) inc.agreed pe := by
+            EventOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed pe := by
           obtain ⟨_, _, _, _, _, _, _, _, _, _, hevok⟩ := hvalid
           exact hevok
         by_cases hnil : ourSyns inc.proto = []
@@ -357,7 +359,7 @@ theorem ws_of_ctx :
           obtain ⟨l0, r0, x, hsplit, hxs⟩ := TcpLayerTopTsSynAckPrefix.sent_of_mem_ourSyns hs1
           have hmem : (l0, Event.sent x) ∈ withPrefix inc.proto := by
             rw [hsplit]; exact TcpLayerTopTsSynAckPrefix.mem_withPrefix_mid l0 r0 _
-          have hok : SendOk net0 (tcpLocalConfigOf config.receive_bytes key) inc.agreed l0 x :=
+          have hok : SendOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed l0 x :=
             (hEvs _ hmem).2.2.2.2.2.2
           obtain ⟨-, hrules, -⟩ := hok
           obtain ⟨-, -, -, -, -, -, -, -, hwsR, -⟩ := hrules

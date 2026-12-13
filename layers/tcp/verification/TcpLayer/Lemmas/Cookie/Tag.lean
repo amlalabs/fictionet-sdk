@@ -27,6 +27,8 @@ open TcpProtoSpec
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieTag
 
 /-- The native network of a spec network: the same two addresses. -/

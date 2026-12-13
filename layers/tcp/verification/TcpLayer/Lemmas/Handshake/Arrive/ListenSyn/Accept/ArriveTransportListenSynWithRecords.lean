@@ -65,11 +65,13 @@ open TcpLayerTopHandshakeHostLog
 open TcpLayerTopHandshakeArriveDispatch
 open TcpLayerTopHandshakeListenSynTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -83,7 +85,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
@@ -155,13 +157,13 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (finalGeneration : s2.generation = s.generation)
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
+    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l)
     (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption)
     (finalAckMtu : s2.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
     (finalDeviceMtu : s2.device_mtu = s.device_mtu := by first | rfl | assumption) :
-    ListenSynAcceptAt mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    ListenSynAcceptAt mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
+  let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := by
     intro entry member time recorded
@@ -237,8 +239,8 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     simp [arr, pair', HostForm.Arriving.pair, hseg_hdr]
   have acceptedIncarnation :
       inc'.proto = [.received rx] ∧
-      inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
+      inc'.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig ∧
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm row' inc' := by
     have matched :=
       accept_syn_rowMatchesInc_core (mem := mem) (laws := laws) (config := config)
         (key := key) (arr := arr) hrm_old hclean hlis hnet_of
@@ -255,7 +257,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   let xs : List LayerEv := .below (.Upward (.Transport proto dg)) :: answer .Done
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
-  have matchedFinalRow : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
+  have matchedFinalRow : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) nm finalRow inc' := by
     exact { hrm_new with }
   obtain ⟨hkept', hclk_inv', hqueue', hreads', hAt, hOnTime_of_rows⟩ :=
     arrive_listen_syn_host_and_ontime (s2 := s2) (row' := finalRow) now eff proto dg srcA dstA net bytes segIn decoded seg rx more agreed'
@@ -287,18 +289,18 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have hostSuffix : toHostLog (l ++ [.host he]) = toHostLog l ++
       ([⟨some pair', none, .entry (.received rx more)⟩] : List (Tagged Msg)).map (HostEv.conn nm) :=
     hthl
-  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) n r0 c0 :=
+  have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) n r0 c0 :=
     fun _ _ _ different matched =>
       TcpLayerTopCloseHelpers.rmi_other_slot (laws := laws) different hostSuffix matched
   have hrm_other_back : ∀ n r0 c0, n ≠ nm →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.host he]) n r0 c0 →
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l n r0 c0 :=
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [.host he]) n r0 c0 →
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 :=
     fun _ _ _ different matched =>
       TcpLayerTopCloseHelpers.rmi_other_slot_back (laws := laws) different hostSuffix matched
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
-  have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j rj c0 →
-      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc mem laws s cs l j rj c0) := by
+  have hact_cases : ∀ j rj c0, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ [.host he]) j rj c0 →
+      (at_ = j ∧ finalRow = rj ∧ inc' = c0) ∨ (j ≠ at_ ∧ ActiveRowInc deviceMtu mem laws s cs l j rj c0) := by
     clear *- hslot2_cases hrid hslot_ne_nm hnames' hrm_other_back
     intro j rj c0 ⟨hsj, hne, hgl, hm⟩
     rcases (hslot2_cases j rj).mp hsj with ⟨sameSlot, sameRow⟩ | ⟨hja, hs_old⟩
@@ -389,7 +391,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       exact stateOf_snoc_listen_le init inc pair' agreed' (.entry (.received rx more)) hclean.1 hent_ok limit _
     · rw [priorRecord n same (mem_names_take named)]
   have freshListener : finalRow.reopen.from_tw = false := rowFacts.timers.fromTimeWait
-  have handoffRecipient : ∀ j r c, ActiveRowInc mem laws s2 cs' (l ++ [.host he]) j r c →
+  have handoffRecipient : ∀ j r c, ActiveRowInc deviceMtu mem laws s2 cs' (l ++ [.host he]) j r c →
       r.reopen.from_tw = true →
       hostHandedOff (toHostLog (l ++ [.host he])) cs' (slotRecordId j r) c = true := by
     intro j r c active inherited
@@ -405,7 +407,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         (fun i _ n named => congrArg (·.listening) (recordFrame i n named))
         c (same.symm ▸ List.mem_of_getLast? old.latest)]
       exact hrows.handoff_recipient j r c old inherited
-  have handoffFloor : HandoffIsnFloor mem laws s2 cs' (l ++ [.host he]) := by
+  have handoffFloor : HandoffIsnFloor deviceMtu mem laws s2 cs' (l ++ [.host he]) := by
     refine TcpLayerTopRecoverable.handoffIsnFloor_append_cases hrows.handoff_isn_floor
       hrows.handOffs_complete hthl currentFrame ?_ ?_
     · intro j r c active i donor close t receive atClose closes paired chosen _
@@ -426,7 +428,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
-  have hrows' : RowsInv mem laws config key cookieKey s2 cs' (l ++ [.host he]) :=
+  have hrows' : RowsInv mem laws config key cookieKey deviceMtu s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
         exact hmem_l)
@@ -469,7 +471,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
               intro impossible
               cases impossible
           · simp only [cs', hnn, hn_l, ↓reduceIte] at hc0; exact hc0
-        have hnot_old : ¬ ActiveRowOwns mem laws s l n c0 := by
+        have hnot_old : ¬ ActiveRowOwns deviceMtu mem laws s l n c0 := by
           rintro ⟨j, rj, hsj, hne_cl, hid, hrmj⟩
           by_cases hja : j = at_
           · subst hja
@@ -529,7 +531,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       (recipient := handoffRecipient) (floor := handoffFloor))
   have hnb' := listen_syn_not_before hnb (by rw [finalClock]; exact hclk_le)
     hact_cases hslot2_cases rowFacts.state rowFacts.timers
-  have hdue' : DueInv mem laws s2 cs' (l ++ [.host he]) :=
+  have hdue' : DueInv deviceMtu mem laws s2 cs' (l ++ [.host he]) :=
     dueInv_after_listen_syn hdue hact_cases hslot2_cases rowFacts.owes rowFacts.reset
       matchedFinalRow.no_pending_obl hproto' (needsAck_listen_syn agreed' rx rfl rfl)
       finalClock hclk_le finalReports
@@ -546,7 +548,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         change row'.send.una = row'.send.max
         rw [same]
         exact una.trans maxEq.symm)
-  have hRel2 : TcpTopRel mem laws config key cookieKey s2 (l ++ [.host he]) (h ++ xs) :=
+  have hRel2 : TcpTopRel mem laws config key cookieKey deviceMtu s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)), hRel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; cases equal)),
       hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
@@ -572,7 +574,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hign : syn_ignored decoded.fields.flags syns net = ok false)
@@ -620,9 +622,9 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
-    (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
-    ListenSynAcceptResult mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
+    (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧ NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l) :
+    ListenSynAcceptResult mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,

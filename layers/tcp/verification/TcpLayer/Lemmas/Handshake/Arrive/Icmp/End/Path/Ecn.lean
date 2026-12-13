@@ -40,6 +40,8 @@ open TcpLayerTopHandshakeUserTrace
 open TcpLayerTopHandshakeReclaim
 open TcpLayerTopHandshakeIcmpTrace
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
@@ -132,7 +134,7 @@ theorem path_reduction_ecn_window {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {error : IcmpError Msg} {current : Option CongestionVars}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (four : HasFourTuple row.state)
     (log : entries next.log = entries old.log ++ [.icmp t error, .wire (.pathMtuReduced t limit)] ++
       current.toList.map (Entry.congestion t))
@@ -179,13 +181,13 @@ theorem path_reduction_ecn_sync {B E : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {error : IcmpError Msg} {current : Option CongestionVars}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (log : entries next.log = entries old.log ++ [.icmp t error, .wire (.pathMtuReduced t limit)] ++
       current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
     (state : after.state = row.state) (send : after.send = row.send) (ecn : after.ecn = row.ecn)
     (negotiated : after.agreed.ecn = row.agreed.ecn) (timers : after.timers = row.timers) :
-    TcpLayerTopFrame.Fld.holds lwB lwE l' nm after next .ecn_sync := by
+    TcpLayerTopFrame.Fld.holds deviceMtu lwB lwE l' nm after next .ecn_sync := by
   change HasFourTuple after.state → _
   intro four
   have oldFour : HasFourTuple row.state := by rwa [state] at four
@@ -262,13 +264,13 @@ theorem path_reduction_karn_sync {B E : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {suffix : List (Entry Msg)}
-    (matched : RowMatchesInc lwB lwE l nm row old)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (state : after.state = row.state) (karn : after.karn = row.karn)
     (una : after.send.una = row.send.una) (max : after.send.max = row.send.max)
     (stamps : after.agreed.stamps = row.agreed.stamps)
     (log : entries next.log = entries old.log ++ suffix) (agreement : next.agreed = old.agreed)
     (noSends : ∀ entry ∈ suffix, ∀ send more, entry ≠ .sent send more) :
-    TcpLayerTopFrame.Fld.karn_sync.holds lwB lwE l' nm after next := by
+    TcpLayerTopFrame.Fld.karn_sync.holds deviceMtu lwB lwE l' nm after next := by
   have sentOnceKept (prior tail : List (Entry Msg))
       (quiet : ∀ entry ∈ tail, ∀ send more, entry ≠ .sent send more)
       (i : Nat) (oldIndex : i < prior.length) (send : Tx) :

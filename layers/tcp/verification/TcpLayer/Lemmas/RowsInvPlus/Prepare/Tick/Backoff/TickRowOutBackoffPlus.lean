@@ -101,15 +101,17 @@ open TcpLayerTopTimersChosen (deferRow canArmDeferredFirst firstDeferredEvent)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_clock step_clock_eq)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec add_ok)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section RowTickOfferAndPreparePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -117,7 +119,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 private theorem saved_flight_from_log_local {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {r : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm r inc)
+    (hrm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm r inc)
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (valid : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (four : HasFourTuple r.state) (opened : established inc.agreed inc.proto = true)
@@ -245,7 +247,7 @@ private theorem tick_rto_extra_preserved
 
 /-- `RowsInvPlus` upgrade of `TickBackoffOut`. -/
 def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (s s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (s s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (i : Usize) (r row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock
@@ -258,17 +260,17 @@ def TickBackoffOutPlus (laws : TcpStorageLaws mem) (config : memory.Config)
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate) ∧
   SlotSome mem s' i row ∧
-  TcpTopRel mem laws config key cookieKey s' (l ++ suffix) h ∧
-  (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val suffix ∧
-  (∀ e ∈ suffix, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+  TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ suffix) h ∧
+  (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val suffix ∧
+  (∀ e ∈ suffix, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e) ∧
   TcpLayerTopTimersTickRelOut.TickFrame mem s s' i ∧
-  Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l suffix s.clock.val s.clock.val ∧
+  Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l suffix s.clock.val s.clock.val ∧
     ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
         (toHostLog (l ++ suffix)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInvPlus mem laws config key cookieKey s' cs' (l ++ suffix) ∧
-      NotBeforeInv mem laws s' cs' (l ++ suffix) ∧
-      DueInv mem laws s' cs' (l ++ suffix) ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu s' cs' (l ++ suffix) ∧
+      NotBeforeInv deviceMtu mem laws s' cs' (l ++ suffix) ∧
+      DueInv deviceMtu mem laws s' cs' (l ++ suffix) ∧
       ∀ n, n ≠ slotRecordId i r → cs' n = cs n
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersTickRtoOk.tick_row_out_backoff`:
@@ -277,10 +279,10 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rows : RowsInvPlus mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l) (dueBefore : DueInv deviceMtu mem laws s cs l)
     (present : SlotSome mem s i r)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some r, back))
     (last : cs (slotRecordId i r) = init ++ [inc])
@@ -290,9 +292,9 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TcpLayerTopTimersTickRtoOk.TimerResentRange r inc)
-    (retry : TcpLayerTopTimersTickRtoOk.BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickBackoffOutPlus laws config key cookieKey s s' cs l h i r row inc := by
+    (retry : TcpLayerTopTimersTickRtoOk.BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc r s.clock) :
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧
+    TickBackoffOutPlus laws config key cookieKey deviceMtu s s' cs l h i r row inc := by
   let nm := slotRecordId i r
   let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock
   let evs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
@@ -343,7 +345,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (TcpLayerTopTimersTickRtoCond.rtoR1Report r s.clock)
   have named : nm ∈ names (toHostLog l) := matched.in_names
   have member : inc ∈ cs nm := by rw [last]; simp
-  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
     (reads.1 nm named).2.2.2.2.2.2.2.2 inc member
   have samples : RttSamplesOk inc.agreed (entries inc.log) := by
@@ -371,7 +373,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
   obtain ⟨validAfter, _, matchAfter, containsAfter⟩ :=
     TcpLayerTopTimersTickRtoOk.row_matches_backoff slot matched branch run samples valid timed
       resent retry episodeSpan historyAfter
-  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+  have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) :=
     TcpLayerTopTimersTickRtoOk.host_reads_backoff reads named last oldTimes matched.not_ended
       rows.1.handOffs_complete validAfter
@@ -430,13 +432,13 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
       (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
     obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
     exact ⟨openCall, time⟩
-  have framed : TcpTopRel mem laws config key cookieKey installed (l ++ evs) h ∧
+  have framed : TcpTopRel mem laws config key cookieKey deviceMtu installed (l ++ evs) h ∧
       ∃ cs',
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+        HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
           (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey installed cs' (l ++ evs) ∧
-        NotBeforeInv mem laws installed cs' (l ++ evs) ∧
-        DueInv mem laws installed cs' (l ++ evs) ∧
+        RowsInv mem laws config key cookieKey deviceMtu installed cs' (l ++ evs) ∧
+        NotBeforeInv deviceMtu mem laws installed cs' (l ++ evs) ∧
+        DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
       (recordsFit := fun cs' => cs' = records)
@@ -480,15 +482,15 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         exact rows.1.all_syns_ws nm named inc member
   have installedEq : s' = installed :=
     congrArg Prod.snd (ok_inj (tick.symm.trans selectedTick))
-  have atClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val evs :=
+  have atClock : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At s.clock.val evs :=
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
-  have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+  have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).Own e :=
     fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
   have rowOut := TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual
     (Or.inl state) ⟨evs, framed.1, atClock, own⟩ tick
   obtain ⟨chosen, postReads, postRows, postNotBefore, postDue, otherRecords, same⟩ := framed.2
   subst chosen
-  have timedOut : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l evs s.clock.val s.clock.val :=
+  have timedOut : Machines.Calls.OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l evs s.clock.val s.clock.val :=
     (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step rel reads rows.1 framed.1
       postReads postRows step update.clock live state logEq atClock own
       (fun _ found _ _ sameEv => by
@@ -498,7 +500,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     tick_rto_extra_preserved hk hrto_run hrow_eq branch.outstanding (span_of_room flight) cwWf.1
       slot.rtt_min_floor.2 cfgValid rttBounded rtoLo rtoHi branch.r2_not_hit
   -- Prove `RowRecords (runsLaw laws) row after` and `RecordsInv laws installed records`.
-  have hRecInstalled : RecordsInv laws installed records := by
+  have hRecInstalled : RecordsInv deviceMtu laws installed records := by
     refine TcpLayerTopRowsInvPlus.recordsInv_after step rows.2 ?_
       ?_ (retry := fun old => TcpLayerPathRetry.RowRetry.cancelled (es := es) old
         backoffRun.effects.flight (kept .sendUna (by decide)) (kept .sendMax (by decide))
@@ -784,8 +786,8 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
       have ho : TcpLayerTopRowPath.rowOptions row = TcpLayerTopRowPath.rowOptions r := by
         unfold TcpLayerTopRowPath.rowOptions; rw [kept .agreed (by decide)]
-      have hpath_eq : ∀ rb k, TcpLayerTopRowPath.cfgPath rb k (TcpLayerTopRowPath.rowIpVersion r) after.proto =
-          TcpLayerTopRowPath.cfgPath rb k (TcpLayerTopRowPath.rowIpVersion r) inc.proto := by
+      have hpath_eq : ∀ rb k, TcpLayerTopRowPath.cfgPath deviceMtu rb k (TcpLayerTopRowPath.rowIpVersion r) after.proto =
+          TcpLayerTopRowPath.cfgPath deviceMtu rb k (TcpLayerTopRowPath.rowIpVersion r) inc.proto := by
         intro rb k
         unfold TcpLayerTopRowPath.cfgPath
         rw [logEq]

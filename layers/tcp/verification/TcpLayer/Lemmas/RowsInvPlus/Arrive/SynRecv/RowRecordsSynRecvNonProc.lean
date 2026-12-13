@@ -77,6 +77,8 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowsInvPlusArriveSynRecv
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
@@ -386,7 +388,7 @@ theorem rowReads_synRecv_nonProc
     (hchal : ch = row.challenge ∨
       (ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val)) :
     RowReads (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
   let c' := owing { row with now := eff } ak ow ch ece cm invAt
@@ -477,7 +479,7 @@ theorem rowReads_synRecv_nonProc
 theorem rowRecords_synRecv_nonProc
     {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
     (eff : U64) (ak ow : Bool) (ch : conn.ChallengeLimit) (ece : Bool) (cm : U8) (invAt : U64)
-    (old : RowRecords (runsLaw laws) row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
     (hsr : row.state = .SynReceived)
     (hle : row.now.val ≤ eff.val)
     (hne : x.d.action ≠ .process)
@@ -494,12 +496,12 @@ theorem rowRecords_synRecv_nonProc
     (hchal : ch = row.challenge ∨
       (ch.window_ms.val ≤ eff.val ∧
         ∀ (rb : Usize) (k : Std.Array U8 32#usize), ch.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb deviceMtu k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val))
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
     (hnest : established inc.agreed inc.proto = false)
     (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
-    RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
+    RowRecords deviceMtu (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
   ⟨rowRecovery_synRecv_nonProc (flag := flag) eff ak ow ch ece cm invAt old.1 hne keep hag hlog hlim hnest,
    rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
@@ -568,14 +570,14 @@ variable {B E : Type}
 /-- Extra native postconditions needed by `rowRecords_synRecv_nonProc`: ECN-Echo
 is unchanged, and the challenge-ACK window/count either stays
 identical or stays within `challengeCountSince` after appending `.received x m`. -/
-def NonProcExtra {M : Type} (c c' : conn.Conn B E) (a : Agreed) (tr : List (Entry M))
+def NonProcExtra (deviceMtu : Aeneas.Std.U32) {M : Type} (c c' : conn.Conn B E) (a : Agreed) (tr : List (Entry M))
     (x : Rx) (m : RecvMore) : Prop :=
   c'.ecn.ece_owed = c.ecn.ece_owed ∧
   (c'.challenge = c.challenge ∨
     (c'.challenge.window_ms.val ≤ c'.now.val ∧
       ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
         c'.challenge.count.val ≤
-          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 k0) a
+          TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 deviceMtu k0) a
             (tr ++ [.received x m]) c'.challenge.window_ms.val))
 
 theorem challengeAnswered_sr_rst (rb0 : Usize) (k0 : Std.Array U8 32#usize)
@@ -584,7 +586,7 @@ theorem challengeAnswered_sr_rst (rb0 : Usize) (k0 : Std.Array U8 32#usize)
     (hact : x.d.action = .replyAck)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hrst : x.seg.header.flags.rst = true) :
-    challengeAnswered (tcpLocalConfigOf rb0 k0) a p x = true := by
+    challengeAnswered (tcpLocalConfigOf rb0 deviceMtu k0) a p x = true := by
   unfold challengeAnswered tcpLocalConfigOf
   rw [hph, hact, bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, hrst]
   rfl
@@ -595,7 +597,7 @@ theorem challengeAnswered_sr_syn (rb0 : Usize) (k0 : Std.Array U8 32#usize)
     (hact : x.d.action = .replyAck)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true) :
-    challengeAnswered (tcpLocalConfigOf rb0 k0) a p x = true := by
+    challengeAnswered (tcpLocalConfigOf rb0 deviceMtu k0) a p x = true := by
   unfold challengeAnswered tcpLocalConfigOf
   rw [hph, stays, hact, bne_iff_ne.mpr hv1, bne_iff_ne.mpr hv2, hrst, hsyn]
   rfl
@@ -607,13 +609,13 @@ theorem nonProcExtra_of_challenge_owe {M : Type}
     (hwin0 : c.incarnation.challenge.window_ms.val ≤ c.now.val)
     (hcnt0 : ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
       c.incarnation.challenge.count.val ≤
-        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 k0) a tr
+        TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb0 deviceMtu k0) a tr
           c.incarnation.challenge.window_ms.val)
     (hrec : TcpLayerTopCloseArriveSyncSpec.challengeAckAvailable c = true →
       ∀ (rb0 : Usize) (k0 : Std.Array U8 32#usize),
-        challengeAnswered (tcpLocalConfigOf rb0 k0) a (proj tr) x = true) :
+        challengeAnswered (tcpLocalConfigOf rb0 deviceMtu k0) a (proj tr) x = true) :
     let c' := if c1'.incarnation.ack_owed then { c1' with owes := true } else c1'
-    NonProcExtra c c' a tr x m := by
+    NonProcExtra deviceMtu c c' a tr x m := by
   intro c'
   obtain ⟨res, hrd, _, _, hframe, _, _, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveSyncSpec.owe_challenge_ack_window_spec iR iM eR eM c
@@ -633,21 +635,21 @@ theorem nonProcExtra_of_challenge_owe {M : Type}
       (m := m) howe ht hwin0 (hcnt0 _ _) (fun hy => hrec hy _ _)).1
     rwa [hch_eq, hnow_eq]
   · have hc := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf rb0 k0)
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf rb0 deviceMtu k0)
       (m := m) howe ht hwin0 (hcnt0 rb0 k0) (fun hy => hrec hy rb0 k0)).2
     rwa [hch_eq]
 
 theorem syncedAction_of_admitted {net : Network}
     {rb : Usize} {key : Std.Array U8 32#usize} {a : Agreed} {p : List Event} {x : Rx}
-    (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p x)
+    (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p x)
     (hdisc : (discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup)) = false)
     (hphase : phase a p = .synReceived) (htw : timeWait a p = false)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
     (hpass : x.seg.header.flags.rst = true ∨ x.d.inWindow = true) :
-    SyncedActionOk (tcpLocalConfigOf rb key) a p x x.d.action := by
+    SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action := by
   have hgate := hrecv.2.2.2.2.2.2.2.1
   rw [hdisc] at hgate
-  have hact : ActionOk (tcpLocalConfigOf rb key) a p x := hgate
+  have hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := hgate
   rw [TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_iff rb key a p x hphase htw] at hact
   rcases hpass with hrst | hin
   · simpa [hv1, hv2, hrst, tcpLocalConfigOf] using hact

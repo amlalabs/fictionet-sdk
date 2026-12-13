@@ -70,6 +70,8 @@ open TcpLayerTopFrame (Fld)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataGeneralGoAdvRtt
 
 /-! ## The log: reactions without an RTT sample -/
@@ -255,7 +257,7 @@ theorem advancing_ack_rto_sync {B E : Type}
     {es2 : List (Entry Msg)}
     {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
     {valid : (RttProofs.config c.rtt_config).Valid}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (beforeEstablished : established inc.agreed inc.proto = true)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
@@ -268,7 +270,7 @@ theorem advancing_ack_rto_sync {B E : Type}
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate) :
-    Fld.holds lwB lwE l' nm' row
+    Fld.holds deviceMtu lwB lwE l' nm' row
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) .rto_sync ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto
@@ -365,7 +367,7 @@ theorem advancing_ack_retrans_timer {B E : Type}
       (core.num.U64.saturating_add now (TcpEffect.rtoMs row)).val ≤
         row.timers.retransmit.val ∨
       row.send.una = row.send.max) :
-    Fld.retrans_timer_ge_lastSend.holds lwB lwE l' nm' row
+    Fld.retrans_timer_ge_lastSend.holds deviceMtu lwB lwE l' nm' row
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   dsimp only [Fld.holds]
   intro _ running outstanding t0 r0 last
@@ -472,7 +474,7 @@ theorem advancing_ack_last_send_rto {B E : Type}
     (shrinks : ∀ y, outstanding (sndState inc.agreed
         (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))).proto) y = true →
       outstanding (sndState inc.agreed inc.proto) y = true) :
-    Fld.last_send_rto.holds lwB lwE l' nm' row
+    Fld.last_send_rto.holds deviceMtu lwB lwE l' nm' row
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) := by
   dsimp only [Fld.holds]
   intro _ _ y t0 r0 outNew last
@@ -635,7 +637,7 @@ theorem advancing_ack_retrans_sync {B E : Type}
     {l' : List (CallsEv Msg)} {nm' : Nat} {row : conn.Conn B E}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hes : ∀ e ∈ es, ReactEntry e)
-    (hsnd : Fld.snd_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)))
+    (hsnd : Fld.snd_sync.holds deviceMtu lwB lwE l' nm' row (procInc inc (.received x m :: es)))
     (hmoved : ((sndState inc.agreed inc.proto).una !=
       (sndState inc.agreed (inc.proto ++ [.received x])).una) = true)
     (hiss : row.send.iss.val < row.send.una.val)
@@ -646,7 +648,7 @@ theorem advancing_ack_retrans_sync {B E : Type}
     (r1 : row.retrans.r1_advised = false)
     (outst : row.idle = .On → row.outstanding_since = row.retrans.una_since)
     (probe : row.send.window = 0#u64 → row.retrans.probe_since = seq.FAR) :
-    Fld.retrans_sync.holds lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
+    Fld.retrans_sync.holds deviceMtu lwB lwE l' nm' row (procInc inc (.received x m :: es)) := by
   dsimp only [Fld.holds]
   intro four outstandingRow
   have hproto : (procInc inc (.received x m :: es)).proto = inc.proto ++ [.received x] ++ proj es :=

@@ -47,10 +47,10 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopFrame (Part Fld Obs RowAgree rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_log appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
-open TcpLayerTopFrameHost (SlotStep slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep deviceMtu slot_after slot_before
   active_before active_after recordId_eq)
 open TcpLayerTopFrameHostRows (ChangedRows nextStart_ne_listen)
-open TcpLayerTopRowsInvPlus (RecordsInv RowRecords RowsInvPlus TcpTopInvPlus
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowRecords deviceMtu RowsInvPlus TcpTopInvPlus
   recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
@@ -73,15 +73,17 @@ open TcpLayerTopTimersRowEmitInputs (emitSendLocal emitSendLocal_held_ok
   rowSackCong_after_emit recordsInv_after_emit)
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section TouchedFields
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row's ECN state after the emit of a prepared row -/
 
@@ -198,7 +200,7 @@ theorem finSent_lt_max {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {cfg : LocalConfig} {at0 : U64}
-    (hrm0 : RowMatchesInc lwB lwE l nm row inc)
+    (hrm0 : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (hft : HasFourTuple row.state)
     (hiss : row.send.iss.val < row.send.max.val)
@@ -245,7 +247,7 @@ theorem prepared_text_starts_in_stream {B E : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig} {tx : Tx}
     (ready : PreparedRowReady bR bM eR eM row built len)
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (shape : ShapeOk (entries inc.log))
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
@@ -326,7 +328,7 @@ theorem prepared_text_before_sent_fin {B E : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig} {finAt : U64}
     (ready : PreparedRowReady bR bM eR eM row built len)
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (position : (row.send.una.val ≤ finAt.val → finAt.val = textStart row + row.send_buffer.len.val) ∧
@@ -359,11 +361,11 @@ theorem prepared_new_text_has_syn_ack
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig}
-    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ row)
+    (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (slot : SlotSome mem s at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (flags : PlanFlagFacts row built.plan) (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (finPosition : ∀ at', row.send.fin = conn.Fin.Sent at' →
@@ -405,7 +407,7 @@ theorem ackedPlusFlight_eq_sentNew_of_noFin {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {cfg : LocalConfig}
-    (hft : HasFourTuple row.state) (matched : RowMatchesInc lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (shape : ShapeOk (entries inc.log))
     (events : ∀ pe ∈ withPrefix inc.proto, EventOk net cfg inc.agreed pe)
     (synAcked : row.send.iss.val < row.send.una.val)
@@ -609,7 +611,7 @@ theorem ecn_setup_agreed_after_write {B E : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn B E} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {out out' : Slice U8} {seg : Segment}
-    (matched : RowMatchesInc lwB lwE l nm row inc)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (ready : PreparedRowReady bR bM eR eM row built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row built.plan)
     (flags : PlanFlagFacts row built.plan)

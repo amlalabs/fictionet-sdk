@@ -34,6 +34,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
@@ -45,9 +47,9 @@ variable {Bf Rn : Type}
 /-- A row whose owed resend is kept or cleared to `Resend::No` keeps its match. -/
 theorem rowMatchesInc_resend {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (resend : conn.Resend)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (resend : conn.Resend)
     (cleared : resend = row.incarnation.resend ∨ resend = .No) :
-    RowMatchesInc lwB lwE l nm { row with incarnation.resend := resend } inc := by
+    RowMatchesInc deviceMtu lwB lwE l nm { row with incarnation.resend := resend } inc := by
   refine rowMatchesInc_row_step hm [.resend] (fun p away => ?_) ?_
   · cases p <;> first
       | exact absurd (by decide) away

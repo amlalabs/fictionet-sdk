@@ -26,6 +26,8 @@ open TcpLayerTopInv
 open TcpLayerTopFrame (Obs)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopAdviceEntry
@@ -82,7 +84,7 @@ theorem lt_of_snoc_ne {α : Type} {tr : List α} {e x : α} {i : Nat}
 /-- A negative-advice entry opens no closure: every trigger of `StreamClosed` is an arrival,
 a congestion record, a path-MTU reduction or an expiry. -/
 theorem streamClosed_snoc_advice {net? : Option Network} {a : Agreed} {tr : List (Entry Msg)}
-    {t : Nat} (h : StreamClosed net? a tr) : StreamClosed net? a (tr ++ [.negativeAdvice t]) := by
+    {t : Nat} (h : StreamClosed deviceMtu net? a tr) : StreamClosed deviceMtu net? a (tr ++ [.negativeAdvice t]) := by
   have hlen : (tr ++ [Entry.negativeAdvice t]).length = tr.length + 1 := by simp
   have keep {k : Nat} {e : Entry Msg} (hk : tr[k]? = some e) :
       k < (tr ++ [Entry.negativeAdvice t]).length ∧ (tr ++ [Entry.negativeAdvice t])[k]? = some e := by

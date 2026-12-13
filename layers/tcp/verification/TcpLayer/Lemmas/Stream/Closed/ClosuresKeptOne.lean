@@ -25,6 +25,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopStreamClosed
 
 /-- **An RTO backoff's entries keep `StreamClosed`** when its congestion record is followed by
@@ -34,7 +36,7 @@ and, once ECT was sent, its `.cwndReduced` (`hcwt`) (`rtoEntries`: both need no 
 the record needs ESTABLISHED, the CWR record ECT sent). -/
 theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : Agreed}
     {tr : List (Entry Msg)} {t : Nat} {cong : Option CongestionVars} {cr na rep : Bool}
-    (h : StreamClosed net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true)
+    (h : StreamClosed deviceMtu net? a tr) (hcr : cong.isSome = true → ectEver (proj tr) = true → cr = true)
     (htim : established a (proj tr) = true → (congestionNow tr).isSome = true →
       earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
       ∃ c, cong = some c ∧ c.cwnd ≤ c.smss ∧
@@ -43,7 +45,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.backoff {net? : Option Network} {a : 
     (hcwt : established a (proj tr) = true → ectEver (proj tr) = true →
       earliestOutstanding a (proj tr) ≠ none → onlyZeroWindowProbeOutstanding a (proj tr) = false →
       cr = true) :
-    StreamClosed net? a (tr ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep) := by
+    StreamClosed deviceMtu net? a (tr ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep) := by
   have hp : proj (tr ++ [Entry.timerExpired t]) = proj tr := by
     simp [proj, List.filterMap_append, Entry.event?]
   have hshape : (TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep : List (Entry Msg)) =
@@ -105,7 +107,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.noCong_snoc {net? : Option Network} {
     {tr : List (Entry Msg)} {e : Entry Msg} (hnone : ∀ j, congestionNow (tr.take j) = none)
     (htw : twLive a (proj tr) = true → twLive a (proj (tr ++ [e])) = true)
     (hnest : established a (proj tr) = false) :
-    StreamClosed net? a (tr ++ [e]) := by
+    StreamClosed deviceMtu net? a (tr ++ [e]) := by
   refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_ htw
   intro j e' hj
   rcases j with _ | j
@@ -132,7 +134,7 @@ theorem _root_.TcpLayerTopInv.StreamClosed.noCong_rx {net? : Option Network} {a 
       (QuietEntry e ∧ ∀ t c, e ≠ .idleRestart t c))
     (hone : ∀ i t c, es[i]? = some (.congestion t c) →
       ∀ e ∈ es.take i, ∀ t' c', e ≠ .congestion t' c') :
-    StreamClosed net? a (tr ++ .received x m :: es) := by
+    StreamClosed deviceMtu net? a (tr ++ .received x m :: es) := by
   have h0 : congestionNow tr = none := by
     have := hnone tr.length; rwa [List.take_length] at this
   refine (StreamClosed.of_noCong hnone (noEstTim_of_not_established hnest)).append_ok ?_
@@ -166,9 +168,9 @@ theorem _root_.TcpLayerTopInv.StreamClosed.noCong_rx {net? : Option Network} {a 
 /-- **A step whose entries hold no trigger keeps `Obs.closures`.** -/
 theorem closures_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {sfx : List (Ev Msg)}
     (quiet : ∀ e ∈ entries sfx, QuietEntry e) :
-    TcpLayerTopFrame.Obs.closures.Kept nm l inc l' sfx := by
-  show StreamClosed (network inc.pair) inc.agreed (entries inc.log) →
-    StreamClosed (network (TcpLayerTopFrame.Inc.appendOwn inc sfx).pair) inc.agreed
+    TcpLayerTopFrame.Obs.closures.Kept deviceMtu nm l inc l' sfx := by
+  show StreamClosed deviceMtu (network inc.pair) inc.agreed (entries inc.log) →
+    StreamClosed deviceMtu (network (TcpLayerTopFrame.Inc.appendOwn inc sfx).pair) inc.agreed
       (entries (TcpLayerTopFrame.Inc.appendOwn inc sfx).log)
   intro h
   rw [TcpLayerTopFrame.appendOwn_entries]
@@ -177,7 +179,7 @@ theorem closures_kept {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {sf
 /-- One entry that is no trigger keeps `Obs.closures`. -/
 theorem closures_kept_one {nm : Nat} {l l' : List (CallsEv Msg)} {inc : Inc Msg} {e : Entry Msg}
     (quiet : QuietEntry e) :
-    TcpLayerTopFrame.Obs.closures.Kept nm l inc l' [.entry e] :=
+    TcpLayerTopFrame.Obs.closures.Kept deviceMtu nm l inc l' [.entry e] :=
   closures_kept (by
     intro e' he'
     have : entries [Ev.entry e] = [e] := rfl

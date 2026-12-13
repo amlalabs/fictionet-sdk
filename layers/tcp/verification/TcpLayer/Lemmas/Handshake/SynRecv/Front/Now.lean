@@ -41,9 +41,11 @@ open TcpLayerTopTimersTickFrame
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvFrontNow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -51,12 +53,12 @@ theorem rel_row_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val) :
-    TcpTopRel mem laws config key cookieKey s' l h :=
+    TcpTopRel mem laws config key cookieKey deviceMtu s' l h :=
   rel_of_slot_update hRel hslot hup (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
@@ -68,16 +70,16 @@ theorem rel_row_now_bump_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hnb : NotBeforeInv deviceMtu mem laws s cs l) (hdue : DueInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val) :
-    TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
-      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
+    TcpTopRel mem laws config key cookieKey deviceMtu s' l h ∧ RowsInv mem laws config key cookieKey deviceMtu s' cs l ∧
+      NotBeforeInv deviceMtu mem laws s' cs l ∧ DueInv deviceMtu mem laws s' cs l :=
   rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup
     (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl

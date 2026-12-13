@@ -24,9 +24,11 @@ open TcpLayerStepClock (effNow)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerNoHangs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -34,7 +36,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepare_reset_fresh_below {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (below : (effNow s now).val < seq.FAR.val - 1) :
     s₁.prepared = .Reset → (s₁.deferred_mask &&& DEFERRED_OWED) = 0#u8 := by
@@ -49,7 +51,7 @@ theorem prepare_reset_fresh_below {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsE
 theorem prepare_effNow_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁)) :
     (effNow s now).val ≤ (effNow s₁ now).val := by
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
@@ -65,7 +67,7 @@ theorem prepare_effNow_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 theorem prepare_reset_fresh_at {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
-    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (hreset : s₁.prepared = .Reset) (below : (effNow s₁ now).val < seq.FAR.val - 1) :
     (s₁.deferred_mask &&& DEFERRED_OWED) = 0#u8 :=

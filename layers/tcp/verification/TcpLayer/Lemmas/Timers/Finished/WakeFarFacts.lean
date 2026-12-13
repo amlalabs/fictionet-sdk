@@ -51,15 +51,17 @@ open TcpLayerTopTimersQuiet (prepare_none_quiet)
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersFinished
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section RfcHelpers
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! # Phase 4: `prepare_none_finished` (`wake = U64.max → Finished`)
 
@@ -522,7 +524,7 @@ end RfcHelpers
 
 section WakeFar
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -548,11 +550,11 @@ theorem wake_far_facts
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     {cs' : Nat → List (Inc Msg)} (now w : U64)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
-    (hNB' : NotBeforeInv mem laws s' cs' (l ++ es))
-    (hDue' : DueInv mem laws s' cs' (l ++ es))
+    (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
+    (hNB' : NotBeforeInv deviceMtu mem laws s' cs' (l ++ es))
+    (hDue' : DueInv deviceMtu mem laws s' cs' (l ++ es))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_max : w.val = U64.max)
     (hno_def : ∀ i row, SlotSome mem s' i row →
@@ -780,7 +782,7 @@ end WakeFar
 
 section Main
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

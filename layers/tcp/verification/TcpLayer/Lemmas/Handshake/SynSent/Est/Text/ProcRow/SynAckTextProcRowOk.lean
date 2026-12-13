@@ -57,11 +57,13 @@ open TcpLayerTopHandshakeSynSentEstText (TextShape note_urgent_early_fin)
 open TcpLayerTopCloseArriveSpec (keepAliveVal userTimeoutVal)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## The per-slot clauses of the new row -/
 
@@ -86,11 +88,11 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {bytes : Slice U8}
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hNB : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
+    (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (hst : row.state = .SynSent)
     (far : row.incarnation.recv_cold.early_fin = seq.FAR)
@@ -127,19 +129,19 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hnp : NoProc inc.proto)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
-      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
+      EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened staleOffer handedOff cookie)
     (_hrest : ∀ n ∈ names (toHostLog rest), n = slotRecordId at_ row)
-    (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
+    (hmatch' : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       (slotRecordId at_ row) after inc') :
-    ProcRowOk mem laws config key cookieKey s'
+    ProcRowOk mem laws config key cookieKey deviceMtu s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       at_ after inc' := by
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial
-  have hact : ActiveRowInc mem laws s cs l at_ row inc :=
+  have hact : ActiveRowInc deviceMtu mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro h; cases h), (by rw [hcs]; simp), hm⟩
   have o_rwf := (hRows.slot_wf at_ row hslot).recv_ring
   have o_swf := (hRows.slot_wf at_ row hslot).send_ring
@@ -532,7 +534,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
   have hA_sacked : after.sacked = row.sacked := e_sacked.trans hO_sacked
   have hid : slotRecordId at_ after = slotRecordId at_ row := by
     unfold slotRecordId; rw [hA_gen]
-  have hmatchA : RowMatchesInc (bufLaw laws) (runsLaw laws)
+  have hmatchA : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       (slotRecordId at_ after) after inc' := by
     rw [hid]; exact hmatch'

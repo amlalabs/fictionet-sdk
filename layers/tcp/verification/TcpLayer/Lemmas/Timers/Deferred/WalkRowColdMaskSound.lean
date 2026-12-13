@@ -31,6 +31,8 @@ open TcpLayerTopInv
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersDeferred
@@ -186,8 +188,8 @@ theorem rmi_with {Bf Rn : Type}
     (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     (l : List (CallsEv Msg)) (nm : Nat)
     (row : conn.Conn Bf Rn) (o : Bool) (c : U8) (inc : Inc Msg) :
-    RowMatchesInc lwB lwE l nm { row with owes := o, incarnation.cold_mask := c } inc ↔
-      RowMatchesInc lwB lwE l nm row inc :=
+    RowMatchesInc deviceMtu lwB lwE l nm { row with owes := o, incarnation.cold_mask := c } inc ↔
+      RowMatchesInc deviceMtu lwB lwE l nm row inc :=
   ⟨fun h => { h with }, fun h => { h with }⟩
 
 /-- A row without the mark is left as it is. -/
@@ -482,16 +484,16 @@ theorem slot_fwd {i : Usize} {row : conn.Conn Bf Rn} (h : SlotSome mem s i row) 
 
 omit hiff in
 theorem rmi_walk {l : List (CallsEv Msg)} {nm : Nat} (row : conn.Conn Bf Rn) (inc : Inc Msg) :
-    RowMatchesInc (bufLaw laws) (runsLaw laws) l nm (walkRow b row) inc ↔
-      RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc := by
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm (walkRow b row) inc ↔
+      RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm row inc := by
   obtain ⟨o, c, heq⟩ := walkRow_eq b row
   rw [heq]
   exact rmi_with _ _ l nm row o c inc
 
 theorem active_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     {row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ActiveRowInc mem laws (cleared s t') cs l i row' inc) :
-    ∃ row, ActiveRowInc mem laws s cs l i row inc ∧ row' = walkRow b row := by
+    (h : ActiveRowInc deviceMtu mem laws (cleared s t') cs l i row' inc) :
+    ∃ row, ActiveRowInc deviceMtu mem laws s cs l i row inc ∧ row' = walkRow b row := by
   obtain ⟨hs, hst, hlast, hm⟩ := h
   obtain ⟨row, hrow, rfl⟩ := slot_back (b := b) hiff hs
   rw [walkRow_state] at hst
@@ -499,8 +501,8 @@ theorem active_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : 
   exact ⟨row, ⟨hrow, hst, hlast, (rmi_walk (b := b) (laws := laws) row inc).1 hm⟩, rfl⟩
 
 theorem owns_fwd {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg}
-    (h : ActiveRowOwns mem laws s l nm inc) :
-    ActiveRowOwns mem laws (cleared s t') l nm inc := by
+    (h : ActiveRowOwns deviceMtu mem laws s l nm inc) :
+    ActiveRowOwns deviceMtu mem laws (cleared s t') l nm inc := by
   obtain ⟨i, row, hs, hst, hid, hm⟩ := h
   refine ⟨i, walkRow b row, slot_fwd hiff hs, ?_, ?_, ?_⟩
   · rw [walkRow_state]; exact hst

@@ -111,11 +111,13 @@ open TcpLayerTopRecoverable (extendLast)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -124,7 +126,7 @@ theorem runPre_of_slotInv
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize} {row : conn.Conn Bf Rn}
-    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hft : HasFourTuple row.state) :
     TcpLayerTopTimersTickReturnRun.RunPre row := by
   have hfr := hinv.slot_wf.connected
@@ -149,7 +151,7 @@ private theorem rto_backoff_extra_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
-    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := clk } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
@@ -228,15 +230,15 @@ theorem rowRecords_close_open_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (old : RowRecords (runsLaw laws) row inc)
+    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
     (hco : IsCloseOrOpenState row.state)
     (hbr : TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc row clk)
+    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc row clk)
     (containsAfter :
       let es := rtoEntries inc row row1.congestion clk
       let after := Inc.appendOwn inc (es.map Ev.entry)
@@ -246,7 +248,7 @@ theorem rowRecords_close_open_rto_backoff
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
     (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
-    RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
+    RowRecords deviceMtu (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)
@@ -471,7 +473,7 @@ theorem rowRecords_close_open_rto_backoff
       exact TcpLayerTopRowReads.recvFinState_of_same old.2.1.recv_fin_state hstate
         hfin_eq
   -- 3. `RowPathCong row1 afterInc`
-  have hPath1 : RowPathCong row1 afterInc :=
+  have hPath1 : RowPathCong deviceMtu row1 afterInc :=
     old.2.2.1.of_same (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
       hpath_mss hcong.1 (congrArg (·.stamps) (keptParts .agreed (by decide)))
@@ -497,18 +499,18 @@ theorem lastRecords_close_open_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
-    (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
-    (old : RowRecords (runsLaw laws) row inc)
+    (hinv : SlotInv laws config key cookieKey deviceMtu cs l clk ro ao slot row)
+    (matched : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
+    (old : RowRecords deviceMtu (runsLaw laws) row inc)
     {offer : Nat → List (Option Bool)} {handedOff : Bool}
-    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer handedOff)
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig offer handedOff)
     (hco : IsCloseOrOpenState row.state)
     (hst1 : row1.state = row.state)
     (hbr : TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc row clk)
+    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc row clk)
     (containsAfter :
       let es := rtoEntries inc row row1.congestion clk
       let after := Inc.appendOwn inc (es.map Ev.entry)
@@ -519,7 +521,7 @@ theorem lastRecords_close_open_rto_backoff
     (shape : ShapeOk (entries inc.log))
     (oldRetry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc])) :
     let es := rtoEntries inc row row1.congestion clk
-    LastRecords (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
+    LastRecords deviceMtu (runsLaw laws) row1 (init ++ [Inc.appendOwn inc (es.map Ev.entry)]) :=
   LastRecords.snoc
     (rowRecords_close_open_rto_backoff hinv matched old hco hbr hrun retry containsAfter shape)
     (fun _ waiting => by
@@ -530,7 +532,7 @@ theorem lastRecords_close_open_rto_backoff
 
 section UnifiedDueTick
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
@@ -538,16 +540,16 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 with `SND.UNA = SND.MAX` (`unheld` and `heldExpiry`); the `heldFuture` branch is discharged
 directly inside `close_open_due_tick_plus` via `TcpLayerTopTimersTickHeldFuture`. -/
 structure TickDeferredPlusReceipt (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
-  unheld : SelectedTickPlusReceipt laws config key cookieKey TickDeferredDue
-  heldExpiry : SelectedTickPlusReceipt laws config key cookieKey
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop where
+  unheld : SelectedTickPlusReceipt laws config key cookieKey deviceMtu TickDeferredDue
+  heldExpiry : SelectedTickPlusReceipt laws config key cookieKey deviceMtu
     (fun row now => TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
 
 end UnifiedDueTick
 
 section ClosingDuePlus
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -557,11 +559,11 @@ theorem phase3_public_take_general_plus
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l)
-    (dueBefore : DueInv mem laws s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
+    (notBefore : NotBeforeInv deviceMtu mem laws s cs l)
+    (dueBefore : DueInv deviceMtu mem laws s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (phase3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
     (hack_due : row.state = .Closing ∨ row.state = .LastAck →
@@ -569,10 +571,10 @@ theorem phase3_public_take_general_plus
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key cookieKey start l h ∧
-      RowsInvPlus mem laws config key cookieKey start cs l ∧
-      NotBeforeInv mem laws start cs l ∧
-      DueInv mem laws start cs l ∧
+      TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
+      RowsInvPlus mem laws config key cookieKey deviceMtu start cs l ∧
+      NotBeforeInv deviceMtu mem laws start cs l ∧
+      DueInv deviceMtu mem laws start cs l ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -597,7 +599,7 @@ theorem phase3_public_take_general_plus
   obtain ⟨startRel, startRows, startNb, startDue⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs rel reads rowsPlus.1
       notBefore dueBefore
-  have startRec : RecordsInv laws start cs :=
+  have startRec : RecordsInv deviceMtu laws start cs :=
     recordsInv_of_rows rowsPlus.2 same.1 same.2
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=

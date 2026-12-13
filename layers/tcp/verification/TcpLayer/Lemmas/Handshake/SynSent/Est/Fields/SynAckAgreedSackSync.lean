@@ -49,6 +49,8 @@ open TcpLayerTopHandshakeSynSentEstKept (synAckInc synAckInc_proto synAckInc_agr
 open TcpLayerTopHandshakeSynSentEstLog
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstFields
@@ -61,7 +63,7 @@ variable {Bf Rn : Type}
 /-- `SynSentSnd` from the old row's match. -/
 theorem synSentSnd_of_match {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hsent : c.send.iss.val < c.send.max.val) (hmax : c.send.max.val ≤ c.send.iss.val + 1)
     (huna : c.send.una = c.send.iss) : SynSentSnd c inc := by
   have h := rowMatchesInc_field hm .snd_sync
@@ -93,7 +95,7 @@ theorem synAck_snd_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
       wl1 := irs,
       wl2 := ack,
       max_window := W }) :
-    Fld.snd_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.snd_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed]
   intro _ _
   rw [sndState_synAckInc hs hnp hact hackf hack hackw]
@@ -123,7 +125,7 @@ theorem synAck_last_send_rto {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hack : ack.val = c.send.iss.val + 1)
     (hackw : x.seg.header.ack = UInt32.ofNat ack.val) :
-    Fld.last_send_rto.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.last_send_rto.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed]
   intro _ _ y t0 r0 hout
   rw [sndState_synAckInc hs hnp hact hackf hack hackw, outstanding_of_una_eq_nxt] at hout
@@ -137,7 +139,7 @@ theorem synAck_phase_eq {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hst : row.state = .Established ∨ row.state = .CloseWait)
     (hest : established a' (inc.proto ++ [.received x]) = true) :
-    Fld.phase_eq.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.phase_eq.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   unfold phase rowPhase
   rw [hest]
@@ -153,7 +155,7 @@ theorem synAck_receive_mss_ok {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg rtt kact row)
     (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32) :
-    Fld.receive_mss_ok.holds lwB lwE l' nm row inc' := by
+    Fld.receive_mss_ok.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _
   show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32
@@ -175,7 +177,7 @@ theorem synAck_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (huna : row.send.una = ack) (hmx : row.send.max = c.send.max)
     (hiss : row.send.iss = c.send.iss) :
-    Fld.sent_before.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.sent_before.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have hsnd := sndState_synAckInc (a' := a') (m := m) (rtt := rtt) (cg := cg) (urg := urg) hs hnp
     hact hackf hack hackw
   rw [synAckInc_proto] at hsnd
@@ -205,11 +207,11 @@ theorem synAck_written_eq {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {ack : U64}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent) (hnp : NoProc inc.proto)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent) (hnp : NoProc inc.proto)
     (huna0 : c.send.una = c.send.iss) (hack : ack.val = c.send.iss.val + 1)
     (huna : row.send.una = ack) (hmx : row.send.max = c.send.max)
     (hiss : row.send.iss = c.send.iss) (hbuf : row.send_buffer = c.send_buffer) :
-    Fld.written_eq.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.written_eq.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have h := rowMatchesInc_field hm .written_eq
   simp only [Fld.holds] at h ⊢
   intro _
@@ -226,12 +228,12 @@ theorem synAck_send_buf_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {ack : U64}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hfin : ourFinSeq inc.proto = none)
     (huna0 : c.send.una = c.send.iss) (hack : ack.val = c.send.iss.val + 1)
     (huna : row.send.una = ack) (hiss : row.send.iss = c.send.iss)
     (hfinr : row.send.fin = c.send.fin) (hbuf : row.send_buffer = c.send_buffer) :
-    Fld.send_buf_bytes.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.send_buf_bytes.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnot : ∀ at', c.send.fin ≠ conn.Fin.Sent at' := by
     intro at' he
@@ -260,7 +262,7 @@ theorem synAck_rx_ack_window_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)
     (hhas : row.has_rx_ack_window = true)
     (hwin : UInt16.ofNat row.last_rx_ack_window.val = x.seg.header.window) :
-    Fld.rx_ack_window_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.rx_ack_window_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.rxs_snoc_rx,
     List.filter_append, hhas, ↓reduceIte]
   intro _
@@ -289,9 +291,9 @@ theorem owedReplies_synAck {a a' : Agreed} {p : List Event} {x : Rx} (hnp : NoPr
 theorem synAck_no_owed_rst {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hnp : NoProc inc.proto)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) :
-    Fld.no_owed_rst.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.no_owed_rst.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have h0 := rowMatchesInc_field hm .no_owed_rst
   simp only [Fld.holds] at h0 ⊢
   intro o ho
@@ -318,7 +320,7 @@ theorem synAck_owed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     (hackOwed : row.ack_owed = true)
     (hsend : row.send.next = row.send.max ∧ row.send.una = row.send.max ∧
       row.incarnation.resend = conn.Resend.No ∧ row.send.iss.val < row.send.una.val) :
-    Fld.owed_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.owed_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds]
   intro _ r hr
   rw [synAckInc_agreed, synAckInc_proto, owedReplies_synAck hnp hact, howed0] at hr
@@ -342,11 +344,11 @@ theorem synAck_owed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
 theorem synAck_live_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hst' : row.state = .Established ∨ row.state = .CloseWait)
     (hact : x.d.action = .process)
     (hest : established a' (inc.proto ++ [.received x]) = true) :
-    Fld.live_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.live_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have h := rowMatchesInc_field hm .live_sync
   have hne := rowMatchesInc_field hm .not_ended
@@ -376,7 +378,7 @@ theorem synAck_ack_allowance_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hunack : row.recv.unacknowledged = 0#u8) :
-    Fld.ack_allowance_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.ack_allowance_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, ackAllowance_snoc_rx]
   intro _ _
   refine ⟨?_, fun h => (by cases h), fun _ => Or.inl ?_⟩
@@ -388,7 +390,7 @@ theorem synAck_crossing_offers {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hest : established a' (inc.proto ++ [.received x]) = true) :
-    Fld.crossing_offers.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.crossing_offers.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
   intro _ e
   rw [hest] at e
@@ -401,7 +403,7 @@ theorem synAck_rx_urgent_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hnp : NoProc inc.proto) (hurg : x.seg.header.flags.urg = false)
     (hsig : row.recv_cold.urgent_signaled = false)
     (hup : row.recv.urgent.val ≤ row.recv.irs.val + 1) :
-    Fld.rx_urgent_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.rx_urgent_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, rcvUpOffset_synAck_none hnp hurg]
   intro _ _ _
   exact ⟨fun _ => ⟨hsig, hup⟩, fun v hv => by cases hv⟩
@@ -416,7 +418,7 @@ theorem synAck_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hlen0 : row.recv_buffer.len = 0#usize) (hfin : row.recv.fin = false)
     (hnext : row.recv.next.val = row.recv.irs.val + 1)
     (hsig : row.recv_cold.urgent_signaled = false) :
-    Fld.recv_buf_bytes.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.recv_buf_bytes.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto, synAckInc_entries,
     TcpLayerTopHandshakeEstRxTrace.receivedStream_estBurst, hrs, rcvdData_synAck_bare hnp htaken hlen,
     hlen0, hfin, hsig]
@@ -427,7 +429,7 @@ theorem synAck_recv_buf_bytes {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
 /-- A SYN-SENT row keeps no peer FIN out of order (`early_fin_below_edge`). -/
 theorem synAck_early_fin_far {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hrfin0 : c.recv.fin = false) : c.recv_cold.early_fin = seq.FAR :=
   (hm.early_fin_below_edge (by rw [hst]; trivial) hrfin0).resolve_right (fun h => h.1 hst)
 
@@ -483,7 +485,7 @@ theorem synAck_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
-    Fld.no_pending_obl.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.no_pending_obl.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_entries,
     TcpLayerTopHandshakeSynSentEstKept.synAckInc_start]
   exact (by exact_flag hno)
@@ -504,7 +506,7 @@ theorem synAck_agreed_sack_sync {lwB : PoolProofs.Lawful bR bM}
     (hnp : NoProc inc.proto) (hact : x.d.action = .process) (hsyn : x.seg.isSyn = true)
     (hsp : TcpSegmentRfc.isYes sack = x.seg.hasSackPermitted)
     (hours : ∀ s ∈ ourSyns inc.proto, s.hasSackPermitted = true) :
-    Fld.agreed_sack_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.agreed_sack_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_proto]
   intro _ _ _
   rw [TcpLayerTopHandshakeSynSentAgreedOk.peerSyn_snoc_syn hnp hact hsyn,
@@ -535,7 +537,7 @@ theorem synAck_karn_off {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
     {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
     (hmax : c.send.max.val = c.send.iss.val + 1) (hack : ack.val = c.send.iss.val + 1) :
@@ -560,7 +562,7 @@ theorem synAck_karn_off {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
 theorem synAck_karn_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc' : Inc Msg}
     (hk : row.karn.active = false) (heq : row.send.una = row.send.max) :
-    Fld.karn_sync.holds lwB lwE l' nm row inc' := by
+    Fld.karn_sync.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _
   refine ⟨fun ha => (by rw [hk] at ha; cases ha), fun _ _ => ?_⟩
@@ -578,7 +580,7 @@ theorem synAck_rcv_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (hseqw : x.seg.header.seq = UInt32.ofNat row.recv.irs.val)
     (hnext : row.recv.next.val = row.recv.irs.val + 1)
     (hfin : row.recv.fin = false) (hkf : keptPeerFin row = none) :
-    Fld.rcv_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    Fld.rcv_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   have hrs := receiveState_synAck_bare (a' := a') hnp htaken hlen
   have hsa' := sentAcks_synAck (a' := a') (x := x) hnp hsa0
   simp only [Fld.holds, synAckInc_agreed, synAckInc_proto]
@@ -614,7 +616,7 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     {l l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {c row : conn.Conn Bf Rn} {dataRtt : fictionet_core.rtt.Tcp}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent)
     (hnp : NoProc inc.proto)
     (hest : established a' (inc.proto ++ [.received x]) = true)
     (hdata : fictionet_core.rtt.Tcp.begin_data c.incarnation.rtt = ok dataRtt)
@@ -629,7 +631,7 @@ theorem synAck_rto_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
         rtt = some r ∧ obs.Eligible ∧ obs.acknowledgedAt - obs.sentAt = r ∧
         RttProofs.tcp row.rtt = RttSpec.FiniteTcp.observe
           ⟨RttProofs.config c.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs) :
-    Fld.rto_sync.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) ∧
+    Fld.rto_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto a' (entries (synAckInc inc a' x m rtt cg urg).log)).estimate := by
   have hft : HasFourTuple c.state := by rw [hst]; trivial

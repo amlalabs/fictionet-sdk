@@ -21,6 +21,8 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv TcpLayerTopFrame
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerCookieSeatedPremises
@@ -108,7 +110,7 @@ theorem seat_urgent_sync (h : SEAT) :
 
 theorem seat_stream_closed (h : SEAT) :
     SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .stream_closed := by
-  show StreamClosed (network p) a (entries (seatInc inc p a r rm s sm).log)
+  show StreamClosed deviceMtu (network p) a (entries (seatInc inc p a r rm s sm).log)
   have hok := h.op.clean.2.2.1
   exact StreamClosed.of_noCongEntries (by
       rw [seatInc_entries]
@@ -159,7 +161,7 @@ theorem seat_syn_recv_listen_carried (h : SEAT) :
     exact listened.2.2.2.2.1 entry member
   · intro Secret cfgOf secret network agreed timestamps valid localBound
     exact TcpLayerTopHandshakeListenSynTrace.endpointTraceUntimed_and_noPending_of_listen_prefix
-      (tcpLocalConfigOf config.receive_bytes) key cfgOf secret net_old network
+      (tcpLocalConfigOf config.receive_bytes deviceMtu) key cfgOf secret net_old network
       inc.agreed agreed tcpEndpointConfig row.bound (entries inc.log)
       htr_old h.op.clean.1 h.op.clean.2.2.1 valid timestamps
       (fun address bound => localBound address (by

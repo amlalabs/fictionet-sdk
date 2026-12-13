@@ -38,8 +38,8 @@ open TcpLayerTopFrame (Part Fld Obs rowBounds_of_rowsInv rowMatchesInc_frame
   Inc.appendOwn appendOwn_entries appendOwn_proto NonOpenOf hostQuiet_kept)
 open TcpLayerTopFrameHost (SlotStep)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
-open TcpLayerTopRowsInvPlus (RecordsInv recordsInv_after)
+open TcpLayerTopFrameHostDue (ChangedNotBefore deviceMtu ChangedDue)
+open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu recordsInv_after)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
@@ -52,15 +52,17 @@ open TcpLayerTopTimersRowEmit (rowNet SentCorePreserved emitChangedParts rowSend
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok ok_of_spec)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 section ResidualAndAssembly
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 /-! ## Section 4: Minimal `RowEmitResidual` & End-to-End `RowEmitInputs` / `TcpTopInvPlus` Producers -/
 
@@ -78,7 +80,7 @@ variable {M Bf Rn Rw Ow : Type}
   proved unconditionally by `emit_obs_kept_base`). -/
 structure RowEmitStepResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
@@ -96,7 +98,7 @@ structure RowEmitStepResidual
         loc := loc
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
-    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key (rowNet row.ends.network) 0
+    ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes deviceMtu) key (rowNet row.ends.network) 0
       inc.agreed (proj (entries inc.log ++ [Entry.sent tx more]))
   sent_obl :
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -109,7 +111,7 @@ structure RowEmitStepResidual
         loc := loc
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
-    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
+    SentEndpointObl (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       tcpEndpointConfig inc.agreed (entries inc.log) tx more
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc || inc.start.isReopened)
   syn_ack_ts :
@@ -132,7 +134,7 @@ structure RowEmitStepResidual
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := rowSendMore row inc.pair
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
-    IncReopens (tcpLocalConfigOf config.receive_bytes) key 0 (init ++ [inc2])
+    IncReopens (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 (init ++ [inc2])
   touched_holds :
     let nm := slotRecordId at_ row
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
@@ -165,10 +167,10 @@ structure RowEmitStepResidual
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
-    RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 →
-      ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
-      ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
-      ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2
+    RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2 →
+      ChangedRows mem laws config key cookieKey deviceMtu s'' cs' (l ++ evs) at_ row' inc2 ∧
+      ChangedNotBefore deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
+      ChangedDue deviceMtu mem laws s'' cs' (l ++ evs) at_ row' inc2
 
 end ResidualAndAssembly
 end TcpLayerTopTimersRowEmitInputs

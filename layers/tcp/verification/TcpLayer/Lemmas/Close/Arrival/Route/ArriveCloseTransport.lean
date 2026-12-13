@@ -45,9 +45,11 @@ open TcpLayerTopHandshakeArriveBase TcpLayerTopCloseArriveCommon
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArrivalRoute
 
-variable {cookieKey : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -61,7 +63,7 @@ theorem timeWaitUserTimeout
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .TimeWait) : row.user_timeout_at = seq.FAR := by
   obtain ⟨_, _, _, _, notBefore, _, active⟩ := selected.active
   have deadlines := notBefore.idle_deadlines_exact i row active.1
@@ -76,38 +78,38 @@ theorem timeWaitUserTimeout
 selected row. Live TIME-WAIT uses its observer facts. -/
 structure CloseArrivalInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
-  time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
-    row.state = .TimeWait → TimeWaitArrivalDue s row now → ArriveObl mem laws config key cookieKey s l h now b
-  time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+  time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
+    row.state = .TimeWait → TimeWaitArrivalDue s row now → ArriveObl mem laws config key cookieKey deviceMtu s l h now b
+  time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
     ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx → TwStayOpen row after inc rx
-  time_wait_retransmit : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+      ActiveRowInc deviceMtu mem laws s cs l i row inc → TwStayRel deviceMtu row after clock inc rx → TwStayOpen row after inc rx
+  time_wait_retransmit : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait → row.incarnation.timers.retransmit = seq.FAR
-  time_wait_timestamp : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
-    row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
+  time_wait_timestamp : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
+    row.state = .TimeWait → ∀ cs inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
-  time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+  time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
     row.state = .TimeWait →
     ∃ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧
-      NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l ∧
-      ∀ inc, ActiveRowInc mem laws s cs l i row inc →
+      HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey deviceMtu s cs l ∧
+      NotBeforeInv deviceMtu mem laws s cs l ∧ DueInv deviceMtu mem laws s cs l ∧
+      ∀ inc, ActiveRowInc deviceMtu mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
         row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-          (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+          (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val
   prepare_owed : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now)
-  closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
-    row.state = .Closing → ArriveObl mem laws config key cookieKey s l h now b
-  last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
-    row.state = .LastAck → ArriveObl mem laws config key cookieKey s l h now b
-  peer_fin : ∀ i row, SelectedCloseArrival mem laws config key cookieKey s l b i row true →
-    IsOpenDataState row.state → ArriveObl mem laws config key cookieKey s l h now b
+  closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
+    row.state = .Closing → ArriveObl mem laws config key cookieKey deviceMtu s l h now b
+  last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin →
+    row.state = .LastAck → ArriveObl mem laws config key cookieKey deviceMtu s l h now b
+  peer_fin : ∀ i row, SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row true →
+    IsOpenDataState row.state → ArriveObl mem laws config key cookieKey deviceMtu s l h now b
 
 end TcpLayerTopCloseArrivalRoute

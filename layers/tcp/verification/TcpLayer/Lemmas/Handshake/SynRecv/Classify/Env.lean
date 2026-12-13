@@ -55,6 +55,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck TcpLayerTopHandshakeSynRecvClassifyR
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvClassifyEnv
@@ -65,7 +67,7 @@ variable {B E : Type}
 
 /-- The facts of a `SYN-RECEIVED` row `c` and of the log `p` (agreement `a`,
 receive state `rs`) that the classifier reads. -/
-structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
+structure SynRecvEnv (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     (c : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState) : Prop where
   /-- The row is in SYN-RECEIVED. -/
   state : c.state = .SynReceived
@@ -142,13 +144,13 @@ structure SynRecvEnv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR
     (ourSyns p).any (·.isSynAck) = true
   /-- `RowMatchesInc.invalid_ack_sync`. -/
   invalid_ack_sync : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
-    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) a p with
+    match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) a p with
     | none => c.incarnation.recv_cold.invalid_ack_at = seq.FAR
     | some t => c.incarnation.recv_cold.invalid_ack_at.val = t
 
 /-- How a run of `arrive_open_general_with` on a `SYN-RECEIVED` row ended, with
 its reply. -/
-inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+inductive Outcome (deviceMtu : Aeneas.Std.U32) (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (c c' : conn.Conn B E) (a : Agreed) (p : List Event) (rs : ReceiveState)
@@ -162,7 +164,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hact : act = .dropSilent ∨ act = .replyAck)
       (ordinary : act = .replyAck → passiveSynRetry a p
         (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled))
       (hrow : NonProcRow c c')
       (hece : c'.ecn.ece_owed = (c.ecn.ece_owed || ceHon))
       (hreply : act = .replyAck → c'.owes = true ∧ c'.ack_owed = true)
@@ -173,7 +175,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hcross : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
       (hinv_at : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
         c'.incarnation.recv_cold.invalid_ack_at =
-          if invalidAckPaceEligible (tcpLocalConfigOf rb' key') a p
+          if invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p
               (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) &&
               !TcpEffect.invalidAckWithinPace c then
             c.now
@@ -182,7 +184,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   raises the host's negative advice (`TcpEffect.passiveSynRetryReply`). -/
   | retrySynAck
       (hnone : reply = TcpEffect.passiveSynRetryReply c)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .replyAck false rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .replyAck false rs.queued none))
       (retry : passiveSynRetry a p (openRx c t bts arv .replyAck false rs.queued none) = true)
       (prior : (ourSyns p).any (·.isSynAck) = true)
       (unpaced : TcpEffect.invalidAckWithinPace c = false)
@@ -192,7 +194,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   actively, or the user has called CLOSE): the connection is reset. -/
   | reset
       (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .reset false rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .reset false rs.queued none))
       (hseq : arv.segment.header.seq = rxRcvNxt c)
       (hrst : arv.segment.header.flags.rst = true)
       (hstays : TcpLayerReturnsToListen.returnsToListen c = false)
@@ -206,7 +208,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   SEND bytes as abandoned. -/
   | toListenPassive
       (hnone : reply = .None)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .toListen false rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .toListen false rs.queued none))
       (hpassive : c.opened = .Passive)
       (hrow : ∃ rs' : conn.ReopenState,
         rs'.from_tw = false ∧ rs'.prev_max = seq.CYCLE ∧
@@ -219,7 +221,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
   <SEQ=SEG.ACK><CTL=RST> answered. -/
   | replyRst
       (hreply : reply = .Reset sg.ack)
-      (hrecv : RecvOk net (tcpLocalConfigOf rb key) a p (openRx c t bts arv .replyRst false rs.queued none))
+      (hrecv : RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .replyRst false rs.queued none))
       (hstep : arrive.Conn.arrive_ack_with iR iM eR eM c sg sack sack_len =
         ok (.Reset (.Reset sg.ack), c))
       (hrow : c' = { c with owes := c.ack_owed || c.owes })
@@ -236,7 +238,7 @@ inductive Outcome (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMu
       (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
       (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.ack = true)
       (hact : ∀ ceHon q samp,
-        ActionOk (tcpLocalConfigOf rb key) a p (openRx c t bts arv .process ceHon q samp))
+        ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv .process ceHon q samp))
       (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn B E),
         seq.lift_seq c.send.una sg.ack = ok ack ∧
         c.send.una.val < ack.val ∧ ack.val ≤ c.send.max.val ∧
@@ -295,14 +297,14 @@ theorem synAck_of_crossingSynAck {p : List Event} {x : Rx} (h : crossingSynAck p
 theorem recvOk_unprocessed_sr (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
-    (env : SynRecvEnv lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
+    (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (hrecv : Received net bts (.accept arv.segment)) (ht : t = c.now.val)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
     (act : RxAction) (ceHon throttled : Bool) (hne : act ≠ .process)
     (hce1 : ceHon = true → arv.ce = true ∧ arv.segment.header.flags.rst = false)
     (hnc : crossingSynAck p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) = false)
-    (hact : ActionOk (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
-    RecvOk net (tcpLocalConfigOf rb key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
+    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled)) :
+    RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRxWithThrottle c t bts arv act ceHon rs.queued none throttled) := by
   have hsy : synced a p = true := synced_of_sr a p env.phase
   refine recvOk_sr net rb key a p c t bts arv act ceHon rs.queued none throttled rs hrecv hsy
     (peerSyn_of_sr a p env.phase) env.paws env.ts_now env.ts_some env.ts_sync env.lr_le ht env.rcv

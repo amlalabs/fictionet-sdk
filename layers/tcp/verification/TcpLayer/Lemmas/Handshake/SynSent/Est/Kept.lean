@@ -56,6 +56,8 @@ open TcpLayerTopHandshakeSynSentAgreedBase (NoProc noProc_snoc_received sndState
 open TcpLayerTopHandshakeEstRxTrace (estBurst)
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstKept
@@ -102,8 +104,8 @@ theorem synAck_syn_ack_ts_stamps {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {c row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state = .SynSent) :
-    TcpLayerTopFrame.Fld.syn_ack_ts_stamps.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm c inc) (hst : c.state = .SynSent) :
+    TcpLayerTopFrame.Fld.syn_ack_ts_stamps.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   dsimp only [TcpLayerTopFrame.Fld.holds]
   intro _ s hf
   rw [synAckInc_proto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx] at hf
@@ -238,7 +240,7 @@ theorem synAck_fieldKept {nm : Nat} {l es : List (CallsEv Msg)} {inc : Inc Msg} 
     (hoff : ackedStreamOffset a' (inc.proto ++ [.received x]) =
       ackedStreamOffset inc.agreed inc.proto) :
     ∀ f ∈ TcpLayerTopHandshakeSynSentEstStep.synAckKept,
-      FieldKept f nm l (l ++ es) inc (synAckInc inc a' x m rtt cg urg) := by
+      FieldKept deviceMtu f nm l (l ++ es) inc (synAckInc inc a' x m rtt cg urg) := by
   have hfa : ∀ (b : Agreed) (p : List Event), ourFinSeq p = none → ourFinAcked b p = false := by
     intro b p hp
     unfold ourFinAcked

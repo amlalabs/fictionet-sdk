@@ -35,6 +35,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowRecoveryAck
 
 open TcpLayerTopRowRecovery
@@ -48,7 +50,7 @@ theorem lossDetected_of_fast_after_receive {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (matched : RowMatchesInc lwB lwE l nm row inc') (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc') (four : HasFourTuple row.state)
     (establishedRow : established inc'.agreed inc'.proto = true)
     (fast : row.congestion.recovery = .Fast)
     (agreed : inc'.agreed = inc.agreed)
@@ -209,7 +211,7 @@ theorem noEp_of_cong {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {lcfg : LocalConfig} {p : RtoProfile} {net : Network}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hf : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hf : HasFourTuple row.state)
     (records : CongestionRecordsOk lcfg p net inc.agreed (entries inc.log))
     (notFast : established inc.agreed inc.proto = true → row.congestion.recovery ≠ .Fast) :
     (lossEpisode inc.agreed (entries inc.log)).1 = none := by
@@ -235,9 +237,9 @@ theorem same_ack_sack_entry_log {Bf Rn : Type}
     {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {lcfg : LocalConfig} {p : RtoProfile} {net : Network}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
+    (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (records : CongestionRecordsOk lcfg p net inc.agreed (entries inc.log))
-    (matchedAfter : RowMatchesInc lwB lwE l' nm' row' inc') (fourAfter : HasFourTuple row'.state)
+    (matchedAfter : RowMatchesInc deviceMtu lwB lwE l' nm' row' inc') (fourAfter : HasFourTuple row'.state)
     (establishedAfter : established inc'.agreed inc'.proto = true)
     (idle : row.congestion.recovery = .None) (fast : row'.congestion.recovery = .Fast)
     (sameAck : acksNew inc.agreed inc.proto x = false)
@@ -264,7 +266,7 @@ theorem hopen_of_partial {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hm : RowMatchesInc lwB lwE l nm row inc) (hf : HasFourTuple row.state)
+    (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hf : HasFourTuple row.state)
     (hest : established inc.agreed inc.proto = true)
     (hep : (lossEpisode inc.agreed (entries inc.log)).1.isSome = true)
     (hu' : (sndState inc.agreed ((proj (entries inc.log)) ++ [.received x])).una =
