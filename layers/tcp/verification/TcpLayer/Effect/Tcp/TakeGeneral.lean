@@ -124,25 +124,26 @@ back, its report flag raised, and its reply owed. -/
 inductive Arrive (h : Tcp M Bf Rn Rw Ow) (at1 : Usize)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ce : Bool) (eff : U64)
-    (twOffers : Bool) (prevMax : Option U64) : Tcp M Bf Rn Rw Ow → Prop
+    (mtu : U32) (twOffers : Bool) (prevMax : Option U64) : Tcp M Bf Rn Rw Ow → Prop
   | vacant {back : Option (conn.Conn Bf Rn) → Rw}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at1 = ok (none, back)) :
-      Arrive h at1 network bytes decoded sg ce eff twOffers prevMax { h with rows := back none }
+      Arrive h at1 network bytes decoded sg ce eff mtu twOffers prevMax { h with rows := back none }
   | live {row row1 row2 : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
       {reply : arrive.Reply} {tos : U8} {hop : Option U8} {tsVal : U32}
       {owed : Tcp M Bf Rn Rw Ow}
       (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut h.rows at1 = ok (some row, back))
-      (arrived : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      (arrived : arrive_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row h.key decoded sg bytes network
-        decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row1))
+        decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu =
+          ok (reply, row1))
       (finish : FinishHandoff mem prevMax row1 row2)
       (fields : ResetFields mem row2 reply tos hop tsVal)
       (owe : Owe mem (if row2.reports.pending
           then { h with rows := back (some row2), reports_owed := true }
           else { h with rows := back (some row2) })
         network decoded sg reply tos hop tsVal owed) :
-      Arrive h at1 network bytes decoded sg ce eff twOffers prevMax owed
+      Arrive h at1 network bytes decoded sg ce eff mtu twOffers prevMax owed
 
 /-- The segment at the row `at_` the host found for it: checks `time_wait_handoff`,
 keeps the old row when the candidate listener has no send room, refuses a
@@ -180,7 +181,7 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         Tcp.syn_would_owe_reset mem h (handoffSlot handed at_) sg
           decoded.options.mss network mtu = ok false)
       (hand : HandOff mem h at_ handed h1 prevMax)
-      (arrive : Arrive mem h1 (handoffSlot handed at_) network bytes decoded sg ce eff
+      (arrive : Arrive mem h1 (handoffSlot handed at_) network bytes decoded sg ce eff mtu
         twOffers prevMax h') :
       AtRow h at_ network bytes decoded sg ce eff mtu (.Row (handoffSlot handed at_)) h'
 
@@ -315,6 +316,32 @@ private theorem tcp_reports_owed_eta (h : Tcp M Bf Rn Rw Ow) (r : Rw) :
       { h with rows := r } := by
   cases h; rfl
 
+/-- The row arrival `take_general_looked` makes at the device MTU `mtu`: at 0 it
+calls `arrive_row_with`, which is `arrive_row_with_mtu` at 0. -/
+theorem arrive_row_pick {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
+    (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
+    (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
+    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
+    (sp dp : U16) (ce twOffers : Bool) (now : U64) (mtu : U32) :
+    (if mtu = 0#u32 then
+      (do
+        let (r1, row2) ← arrive_row_with i1 i2 i3 i4 row key decoded sg bytes network sp dp ce
+          twOffers now
+        ok (row2, r1))
+    else
+      (do
+        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp
+          ce twOffers now mtu
+        ok (row2, r1)) : Result (conn.Conn B E × arrive.Reply)) =
+      (do
+        let (r1, row2) ← arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp
+          ce twOffers now mtu
+        ok (row2, r1)) := by
+  split
+  · next zero => subst zero; rfl
+  · rfl
+
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/
 local macro "owe_mpr" curRow:ident : tactic => `(tactic| (
@@ -374,7 +401,7 @@ local macro "arrive_mpr" : tactic => `(tactic| (
     | @live row row1 row2 back reply tos hop tsVal owed slot arrived finish fields owe =>
       rw [slot, bind_ok]
       simp only [uncurry_apply_pair]
-      rw [arrived, bind_ok]
+      rw [arrive_row_pick, arrived, bind_ok]
       simp only [uncurry_apply_pair, bind_ok]
       cases finish with
       | none isNone =>
@@ -602,6 +629,7 @@ local macro "arrive_mp" targetSlot:ident : tactic => `(tactic| (
     | some row =>
       try simp only [] at inner
       obtain ⟨⟨row1, r1⟩, swapped, inner⟩ := Library.bind_ok_inv inner
+      rw [arrive_row_pick] at swapped
       obtain ⟨⟨reply, next⟩, arrived, hswap⟩ := Library.bind_ok_inv swapped
       try simp only [uncurry_apply_pair] at hswap
       obtain ⟨sameRow, sameReply⟩ := Library.ok_pair_inj hswap
