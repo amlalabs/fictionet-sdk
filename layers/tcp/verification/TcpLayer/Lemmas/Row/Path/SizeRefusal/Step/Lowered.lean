@@ -58,6 +58,15 @@ theorem size_refusal_send_lowered_step
         (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  intro m r
+  obtain ⟨_, _, _, hr_at⟩ := hslot
+  obtain ⟨o_mut, back, hread_mut, hmut⟩ := laws.rows.1 s'.rows at_
+  rw [hr_at] at hread_mut
+  obtain rfl := (TcpLayerScoreboard.ok_inj hread_mut).symm
+  have run := unsent_too_large_lowered mem s' now limit at_ row w back selected hmut hrun lowered
+  obtain ⟨eff, stepped, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem
+    ({ s' with rows := back (some w), prepared := Prepared.Nothing } : Tcp M Bf Rn Rw Ow) now
+  -- The invariant step (records, host, trace, Kept, OnTime, queue) is not proved yet.
   sorry
 
 end TcpLayerSizeRefusal
