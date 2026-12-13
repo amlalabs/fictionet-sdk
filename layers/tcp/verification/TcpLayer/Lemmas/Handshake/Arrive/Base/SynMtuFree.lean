@@ -92,8 +92,6 @@ theorem time_wait_handoff_quiet {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     split
     · next syn =>
       simp only [rowAt, bind_ok]
-      all_goals (cases hs : row.incarnation.state <;> simp only [hs, syn, ↓reduceIte] <;>
-        first | rfl | exact absurd hs ntw)
     · next syn => simp only [syn, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, one mtu, fun m => one m⟩
 
