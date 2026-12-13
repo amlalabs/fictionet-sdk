@@ -149,7 +149,7 @@ open TcpLayerTopDataGeneralGoSameAckFields
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopDataGeneralGoSameAckReact
   (QuietReact quietReact_reaction quietReact_react quietReaction_quiet lossSuffix_quiet
-   react_kept (deviceMtu := deviceMtu) react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
+   react_kept react_frame procInc_cons_split reads_kept same_ack_procRowOk_react
    QuietEntry quietEntry_react urgent_quiet_entries)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf open_rtt_inputs w_rtt_native_of)
 open TcpLayerTopDataGeneralGoReactInputs (routes_of_rel hcap_open adv_reaction_rest_open
@@ -1185,8 +1185,8 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey d
     (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey deviceMtu))
     (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey deviceMtu))
     (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey deviceMtu)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey deviceMtu))
-    (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
-    (fw1IssJoinGeom : Fw1IssJoinGeomCase) : (DataQuietGoPlusStep cookieKey deviceMtu) := by
+    (estJoinGeom : EstJoinGeomCase deviceMtu) (fw1JoinGeom : Fw1JoinGeomCase deviceMtu) (fw2JoinGeom : Fw2JoinGeomCase deviceMtu)
+    (fw1IssJoinGeom : Fw1IssJoinGeomCase deviceMtu) : (DataQuietGoPlusStep cookieKey deviceMtu) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
