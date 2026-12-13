@@ -1894,8 +1894,9 @@ impl<M: Memory> Ip<M> {
 
     /// Builds a validated IP layer with `config`, `limits`, `arenas`, initial
     /// IPv4/IPv6 addresses, and initial multicast groups; returns `None` if
-    /// any arena does not fit or any configuration parameter breaks RFC host
-    /// validity rules.
+    /// any arena does not fit, any configuration parameter breaks RFC host
+    /// validity rules, or there are more IPv6 addresses than
+    /// [`CONFIGURED6`].
     #[cold]
     #[inline(never)]
     #[must_use]
@@ -1927,6 +1928,11 @@ impl<M: Memory> Ip<M> {
             return None;
         }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
+            return None;
+        }
+        // Every IPv6 address the host is built with is configured
+        // (`held6`), so no report of the link drops one it holds.
+        if addrs6.len() > CONFIGURED6 {
             return None;
         }
         let Some(mut ip) = Self::new(config, limits, arenas) else {
