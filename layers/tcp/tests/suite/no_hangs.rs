@@ -75,15 +75,25 @@ fn row_ticks_in_segments(cap: u64, seg: u64) -> u64 {
     3 * (cap + 2).div_ceil(seg) + 93
 }
 
+/// The send MSS a row can lose to size refusals at one time
+/// (`sendMssBudget`): a connected row's send MSS fits the device MSS, at most
+/// 65495 octets.
+const SEND_MSS_BUDGET: u64 = 65495;
+
 /// The bound `tcp_no_hangs` states on silent moves at one time (`tcpTicks`),
-/// from the arenas of the host `Tcp::new` was given: per row its `rowTicks`,
-/// per owed place its reset refused and the head deferred, and one.
+/// from the arenas of the host `Tcp::new` was given: per row its `rowTicks`
+/// and `SEND_MSS_BUDGET`, per owed place its reset refused and the head
+/// deferred, and one.
 fn ticks(h: &Host) -> u64 {
-    let rows: u64 = (0..h.rows.count())
+    rows_ticks(h) + 2 * h.owed.len() as u64 + 1
+}
+
+/// The rows' share of `tcpTicks`.
+fn rows_ticks(h: &Host) -> u64 {
+    (0..h.rows.count())
         .filter_map(|at| h.rows.row(at))
-        .map(|c| row_ticks(c.send_buffer.capacity() as u64))
-        .sum();
-    rows + 2 * h.owed.len() as u64 + 1
+        .map(|c| row_ticks(c.send_buffer.capacity() as u64) + SEND_MSS_BUDGET)
+        .sum()
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
@@ -1184,8 +1194,9 @@ fn no_hangs_below_too_large() {
 /// send buffer on a device of IP MTU 9000 (MSS 8960) holds one octet to send;
 /// the layer below refuses every segment as too large, naming a limit that
 /// lowers the send MSS by one octet. Each refusal drops the segment, the row
-/// owes it again, and `prepare` chooses it again: the silent moves at one
-/// time are one fewer than the send MSS less the floor `MIN_SEND_MSS`.
+/// owes it again, and `prepare` chooses it again: a silent move for each
+/// octet the send MSS falls. Without the send MSS a row can lose
+/// (`SEND_MSS_BUDGET`), `tcpTicks` is below that run.
 #[test]
 fn size_refusals_one_octet_at_a_time() {
     use crate::common::{Opens, made_rows, row_send, settle};
@@ -1227,11 +1238,16 @@ fn size_refusals_one_octet_at_a_time() {
             break;
         }
     }
+    let without = ticks - a.rows.count() as u64 * SEND_MSS_BUDGET;
     println!(
-        "send MSS {start} -> {}: {silent} silent moves at {now}; tcpTicks {ticks}",
+        "send MSS {start} -> {}: {silent} silent moves at {now}; tcpTicks {ticks}, {without} without the send MSS",
         a.rows[0].incarnation.agreed.send_mss
     );
-    assert!(silent > ticks, "the size refusals run past tcpTicks");
+    assert!(
+        silent > without,
+        "the run needs the send MSS a row can lose"
+    );
+    assert!(silent <= ticks, "the size refusals stay within tcpTicks");
 }
 
 /// `rank` at the clock's last value, `FAR - 1`, polled at a small `now`: a
