@@ -6179,8 +6179,8 @@ theorem not_actionOk_of_versions {cfg : LocalConfig} {a : Agreed} {p : List Even
     (h4 : ¬ ActionOk (.ipv4 0 0) cfg a p x) (h6 : ¬ ActionOk (.ipv6 0 0) cfg a p x) (net : Network) :
     ¬ ActionOk net cfg a p x := by
   cases net
-  · exact (actionOk_iff_of_version rfl cfg a p x).not.mpr h4
-  · exact (actionOk_iff_of_version rfl cfg a p x).not.mpr h6
+  · exact fun h => h4 ((actionOk_iff_of_version rfl cfg a p x).mp h)
+  · exact fun h => h6 ((actionOk_iff_of_version rfl cfg a p x).mp h)
 
 /- RFC 9293 §3.10.7.2, verbatim:
 
