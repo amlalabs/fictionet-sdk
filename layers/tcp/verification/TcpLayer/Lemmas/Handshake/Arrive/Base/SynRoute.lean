@@ -17,8 +17,10 @@ answer is the `take_with_mtu` answer at every MTU
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTakeGeneral
+open TcpLayerTopInv (TcpStorageLaws)
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
 
 namespace TcpLayerArriveSynMtu
 
