@@ -66,19 +66,21 @@ theorem typed_network (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (source, destination) ∧
       network_of source destination = ok (some (endpointsNetwork d.endpoints)) ∧
       transport_network d.endpoints = ok (endpointsNetwork d.endpoints) := by
-  refine ⟨_, _, ?_, ?_, transport_network_eq _⟩
-  · rfl
-  · cases h : d.endpoints with
-    | V4 s t =>
-      simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.addresses,
+  cases h : d.endpoints with
+  | V4 s t =>
+    refine ⟨.V4 (core.num.U32.to_be_bytes s), .V4 (core.num.U32.to_be_bytes t), ?_, ?_,
+      transport_network_eq _⟩
+    · simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.addresses,
         fictionet_interface_datagrams.DatagramEndpoints.addresses, h,
-        fictionet_core.addresses.Address.v4, lift, bind_ok, network_of, u32_from_to_be,
-        endpointsNetwork]
-    | V6 s t =>
-      simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.addresses,
+        fictionet_core.addresses.Address.v4, lift, bind_ok]
+    · simp only [network_of, lift, bind_ok, u32_from_to_be, endpointsNetwork]
+  | V6 s t =>
+    refine ⟨.V6 (core.num.U128.to_be_bytes s), .V6 (core.num.U128.to_be_bytes t), ?_, ?_,
+      transport_network_eq _⟩
+    · simp only [fictionet_interface_datagrams.DatagramSharedASliceU8.addresses,
         fictionet_interface_datagrams.DatagramEndpoints.addresses, h,
-        fictionet_core.addresses.Address.v6, lift, bind_ok, network_of, u128_from_to_be,
-        endpointsNetwork]
+        fictionet_core.addresses.Address.v6, lift, bind_ok]
+    · simp only [network_of, lift, bind_ok, u128_from_to_be, endpointsNetwork]
 
 /-- Any address pair the datagram reports gives the network of its endpoints. -/
 theorem network_of_addresses (d : fictionet_interface_datagrams.Datagram (Slice U8))
