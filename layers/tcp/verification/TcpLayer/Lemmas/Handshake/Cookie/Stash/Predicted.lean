@@ -29,6 +29,7 @@ macro "lock_walk_with " step:tacticSeq : tactic => `(tactic| (
   repeat' (first
     | ($step)
     | ((have hp := Library.ok_pair_inj h; obtain ⟨rfl, rfl⟩ := hp); subst hg; rfl)
+    | ((have hp := Library.ok_inj h; subst hp); subst hg; rfl)
     | (with_reducible (have hi := TcpLayerWalk.ite_cases h; clear h; rcases hi with ⟨hc, h⟩ | ⟨hc, h⟩) <;> first | (rw [ite_eq_left hc] at hg) | (rw [ite_eq_right hc] at hg))
     | (with_reducible (have hb := Library.bind_ok_inv h; clear h; obtain ⟨_, he, h⟩ := hb); (rw [he, Aeneas.Std.bind_ok] at hg); split_pairs; (try dsimp only at h hg))
     | (simp only [Aeneas.Std.uncurry_apply_pair] at h hg)

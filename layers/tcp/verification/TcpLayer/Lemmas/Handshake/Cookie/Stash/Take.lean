@@ -59,14 +59,24 @@ theorem file_stash {s out : Tcp M Bf Rn Rw Ow} (m : U32) {at_ bucket : Usize}
   | placed sentinel way cast small loop =>
     exact .placed sentinel way cast small (fileLoopRun_stash mem m loop)
 
+/-- `find_filed` reads past the stash. -/
+theorem find_filed_stash {s : Tcp M Bf Rn Rw Ow} (m : U32) {net : fictionet_proto_tcp.segment.Network}
+    {sp dp : U16} {o : Option Usize} (h : Tcp.find_filed mem s net sp dp = ok o) :
+    Tcp.find_filed mem (stash m s) net sp dp = ok o := by
+  refine (TcpEffect.find_filed_effect mem (stash m s) net sp dp).mpr ?_
+  cases (TcpEffect.find_filed_effect mem s net sp dp).mp h with
+  | first count read nonempty answer => exact .first count read nonempty answer
+  | table count result read other lookup =>
+    exact .table count result read other ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mpr
+      ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mp lookup))
+
 theorem afterPredicted_stash {self1 self2 self3 : Tcp M Bf Rn Rw Ow} (m : U32)
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ : Usize} {taken : Arrived}
     (h : afterPredicted mem self1 net sp dp at_ taken self2 = ok self3) :
     afterPredicted mem (stash m self1) net sp dp at_ taken (stash m self2) = ok (stash m self3) := by
   unfold afterPredicted at h ⊢
   obtain ⟨o, filed, h⟩ := Library.bind_ok_inv h
-  have filed' : Tcp.find_filed mem (stash m self1) net sp dp = ok o := filed
-  rw [filed', bind_ok]
+  rw [find_filed_stash mem m filed, bind_ok]
   cases o with
   | some _ => cases Library.ok_inj h; rfl
   | none =>
@@ -116,27 +126,37 @@ theorem scanPredicted_stash (laws : TcpStorageLaws mem) {s1 : Tcp M Bf Rn Rw Ow}
       header_len flags window = ok (r, t)) :
     scanPredicted mem network bytes syns (stash m s1) now1 sp dp seq_wire ack_wire w3 w4 data_offset
       header_len flags window = ok (r, stash m t) := by
-  unfold scanPredicted at h ⊢
+  generalize hg : scanPredicted mem network bytes syns (stash m s1) now1 sp dp seq_wire ack_wire w3 w4
+    data_offset header_len flags window = g
+  unfold scanPredicted at h hg
   obtain ⟨o, found, h⟩ := Library.bind_ok_inv h
-  rw [find_for_stash, found, bind_ok]
+  rw [find_for_stash, found, bind_ok] at hg
   cases o with
-  | none => exact take_general_stash mem laws m (quiet_at_clock mem clock quiet) h
+  | none =>
+    (try dsimp only at h); (try dsimp only at hg)
+    rw [← hg]
+    exact take_general_stash mem laws m (quiet_at_clock mem clock quiet) h
   | some at1 =>
+    (try dsimp only at h); (try dsimp only at hg)
     obtain ⟨⟨o1, s2⟩, taken, h⟩ := Library.bind_ok_inv h
-    rw [take_predicted_stash mem m taken, bind_ok]
+    rw [take_predicted_stash mem m taken, bind_ok] at hg
+    (try dsimp only at h); (try dsimp only at hg)
     cases o1 with
     | none =>
+      (try dsimp only at h); (try dsimp only at hg)
       obtain ⟨kept, count, rows⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem
         laws.rows s1 at1 bytes seq_wire ack_wire w3 w4 data_offset header_len flags window now1 s2 taken
       have clock2 : s2.clock = now1 := by
         rw [← clock]; exact congrArg Tcp.clock kept
+      rw [← hg]
       exact take_general_stash mem laws m (quiet_at_clock mem clock2 (fun decoded sg d seg =>
         rowQuiet_of_rows mem count rows (quiet decoded sg d seg))) h
     | some arrived =>
+      (try dsimp only at h); (try dsimp only at hg)
       obtain ⟨s3, after, h⟩ := Library.bind_ok_inv h
+      rw [afterPredicted_stash mem m after, bind_ok] at hg
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-      dsimp only
-      rw [afterPredicted_stash mem m after, bind_ok]
+      rw [← hg]
 
 /-- `take` after its clock step reads past the stash where its two branches do. -/
 theorem takeAfterClock_stash {fast : PredictedBranch M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
