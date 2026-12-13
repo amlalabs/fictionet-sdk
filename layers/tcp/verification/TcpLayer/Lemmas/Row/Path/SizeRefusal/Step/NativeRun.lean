@@ -39,7 +39,7 @@ theorem unsent_too_large_lowered (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M 
   rw [TcpEffect.Tcp.layer_unsent_eq]
   show Tcp.too_large_chosen mem s now (.Segment limit) = _
   rw [TcpEffect.Tcp.too_large_chosen_eq]
-  simp only [selected, hmut, bind_ok, uncurry_apply_pair, hrun, lowered, decide_true,
+  simp only [selected, hmut, bind_ok, uncurry_apply_pair, hrun, lowered,
     ↓reduceIte]
 
 end TcpLayerSizeRefusal
