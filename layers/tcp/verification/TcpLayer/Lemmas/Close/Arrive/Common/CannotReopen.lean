@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.ArriveRowWithMtu
 import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
@@ -700,6 +701,27 @@ theorem timeWaitFarGuard_false {B E : Type} {row : conn.Conn B E} {now : U64}
   exact notDue.2
 
 
+/-- A TIME-WAIT row's arrival at the device MTU `mtu` is its open-row receive: the
+row is not LISTEN, so the MTU is not read. -/
+theorem arrive_row_with_mtu_time_wait_reduce (row live : conn.Conn B E)
+    (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
+    (ce twOffers : Bool) (now : U64) (mtu : U32)
+    (time : row.now = now) (state : live.incarnation.state = .TimeWait)
+    (notDue : isTimeWaitDue live now = false)
+    (tick : (if decide (row.incarnation.timers.wake.val < seq.FAR.val ∧ row.incarnation.timers.wake.val ≤ now.val)
+      then output.Conn.tick iR iM eR eM { row with now := now } now
+      else ok { row with now := now }) = ok live) :
+    arrive_row_with_mtu iR iM eR eM row key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce twOffers now mtu =
+      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
+  simp only [TcpEffect.arrive_row_with_mtu_eq]
+  have clock : (if now > row.now then ok now else ok row.now) = ok now := by
+    rw [time]; simp
+  rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
+  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
+
+/-- `arrive_row_with_mtu_time_wait_reduce` at MTU 0. -/
 theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     (key : Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (net : fictionet_proto_tcp.segment.Network)
@@ -711,12 +733,9 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
       else ok { row with now := now }) = ok live) :
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
-      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers := by
-  simp only [TcpEffect.arrive_row_with_eq]
-  have clock : (if now > row.now then ok now else ok row.now) = ok now := by
-    rw [time]; simp
-  rw [clock, bind_ok, TcpLayerTier1.reached_eq_set_first, bind_ok, tick, bind_ok, state]
-  simp only [timeWaitFarGuard_false state notDue, Bool.false_eq_true, ↓reduceIte]
+      arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers :=
+  arrive_row_with_mtu_time_wait_reduce iR iM eR eM row live key decoded seg bytes net ce twOffers now
+    0#u32 time state notDue tick
 
 end liveTw
 /-- An eligible donor has no protocol reply left in its queue. -/

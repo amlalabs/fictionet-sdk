@@ -293,7 +293,7 @@ theorem emit_obs_kept_all
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     ∀ o ∈ emitAllKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro nm evs sfx o ho
-  have hbase := emit_obs_kept_base nm l inc tx.t tx more
+  have hbase := emit_obs_kept_base (deviceMtu := deviceMtu) nm l inc tx.t tx more
   have hproto : (Inc.appendOwn inc sfx).proto = inc.proto ++ [.sent tx] := by
     rw [appendOwn_proto]; rfl
   have hentries : entries (Inc.appendOwn inc sfx).log = entries inc.log ++ [.sent tx more] := by

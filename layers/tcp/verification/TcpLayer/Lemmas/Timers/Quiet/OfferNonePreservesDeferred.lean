@@ -16,27 +16,9 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
-import TcpLayer.Lemmas.Timers.Plan.PlanNeNothingOfUnsentPos
 import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
-import TcpLayer.Effect.Output.SegmentOrNothing
-import TcpLayer.Effect.Output.PlanSynReceived
-import TcpLayer.Effect.Output.PlanOpen
-import TcpLayer.Effect.Output.Plan
-import TcpLayer.Effect.Output.PlanEcnHold
-import TcpLayer.Effect.Output.PlanNewTx
-import TcpLayer.Effect.Output.PlanNewText
-import TcpLayer.Effect.Output.PlanLimitedTransmit
-import TcpLayer.Effect.Output.PlanNewCold
-import TcpLayer.Effect.Output.PlanNewInitial
-import TcpLayer.Effect.Output.PlanNew
-import TcpLayer.Effect.Output.PlanOwed
-import TcpLayer.Effect.Output.PlanResend
-import TcpLayer.Effect.Output.PlanLost
-import TcpLayer.Effect.Output.PlanFirst
-import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Tcp.Offer
-import TcpLayer.Lemmas.PathRetry.PlanFacts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
