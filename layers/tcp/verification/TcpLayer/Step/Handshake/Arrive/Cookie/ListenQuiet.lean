@@ -1,4 +1,5 @@
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatStep
+import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 import TcpProtoSpec.WireRoundTrip
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -152,7 +153,7 @@ theorem takeOut_quiet (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
 confirm hook left the host as it was meets the step's obligation. -/
 theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
-    decoded seg at_ row eff s0 s2 sg F R quiet
+    decoded seg at_ row eff s0 s2 sg F R quietM quiet
   obtain ⟨hRel, hnet_of, hdec, hsyns, hign, hfind, hslot, hlis, hnon_syn, hnot_full, hrec_raw,
     hseg_hdr, hbytes_eq, hloc_eq, hnot_broadcast, hbcast_eq, hsrcv_eq, hnet_pair, hbelow_eq,
     htake_arr⟩ := F
@@ -394,6 +395,18 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
     rw [flag_test_iff sg.flags arrive.FIN 0 (by simp [arrive.FIN_eq]) (by omega), hseg_hdr, gfl]; rfl
   let t := (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now
   -- Helper when `listen` returns `(.None, row1)` (RST = true, or RST = false ∧ ACK = false ∧ (SYN = false ∨ FIN = true))
+  have free : TcpLayerCookieListenMtu.NoAccept sg.flags := by
+    rcases hnon_syn with e | e | e | e
+    · exact .inl (hrst_iff.mpr e)
+    · exact .inr (.inl (hack_iff.mpr e))
+    · refine .inr (.inr (.inl ?_))
+      cases hb : ((sg.flags &&& arrive.SYN) != 0#u8) with
+      | false => rfl
+      | true => rw [hsyn_iff.mp hb] at e; cases e
+    · exact .inr (.inr (.inr (hfin_iff.mpr e)))
+  have hrowT : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0_ticked.rows at_ =
+      ok (some row1) := by
+    dsimp only [s0_ticked]; rw [hrow_b1 at_]; simp
   have hfinish_none : (seg.header.flags.rst = true ∨ (seg.header.flags.rst = false ∧ seg.header.flags.ack = false ∧ (seg.header.flags.syn = false ∨ seg.header.flags.fin = true))) →
       ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro hcase
@@ -439,15 +452,15 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
         · simp [syn]
         · simp [fin]
     let s2 : Tcp M Bf Rn Rw Ow := { s0_ticked with rows := back2 (some row1), reports_owed := s0.reports_owed }
-    have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-        else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
-      rw [htk_eq]
+    have hgen : Tcp.take_general mem s0 net bytes syns ce eff = ok (.Row at_, s2) := by
       have hgo := (takeOut_quiet mem laws (sy := syns) (ce := ce) (wr := false) (present := seg_ts_present)
         (ecr := seg_ts_ecr) hclk0 hdec hsg hign_sg hmarks hfind0 htick_take quiet hmut2 notTimeWait hends (fun _ => hrwor_false) (fun _ => opening)).2
         (fun h0 => by cases h0.2) .None row1 0#u8 none (harr_row_listen1 .None row1 hl_ok)
         ⟨fun _ => ⟨rfl, rfl⟩, fun h0 => absurd hlis h0.2⟩
       rw [hgo.1 rfl, hrep_row1]
-    have harr := htake_arr (.Row at_) s2 htake_ok
+    have harr := htake_arr (.Row at_) s2 (htk_eq _ _
+        (TcpLayerCookieListenMtu.take_general_listen_mtu mem hclk0 hdec hsg hfind0 htick_take hrowT hlis
+          free quiet quietM hgen))
     let he : HostEv Msg := .listen t nm arr none
     have hlis_ok (mmsS : Nat) (offer : Bool) : TcpProtoSpec.ListenOk mmsS offer arr.arrival .ignore true := by
       rcases hcase with hr | ⟨hr, ha, hdrop⟩
@@ -523,9 +536,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact ham0
       have hs2_dev : s2.device_mtu = s.device_mtu := by
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hdev0
-      have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-          else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
-        rw [htk_eq]
+      have hgen : Tcp.take_general mem s0 net bytes syns ce eff = ok (.Row at_, s2) := by
         have hgo := (takeOut_quiet mem laws (sy := syns) (ce := ce) (wr := false) (present := seg_ts_present)
           (ecr := seg_ts_ecr) hclk0 hdec hsg hign_sg hmarks hfind0 htick_take quiet hmut2 notTimeWait hends
           (fun h0 => absurd h0 howed_len_ne) (fun h0 => absurd h0 howed_len_ne)).2
@@ -536,7 +547,9 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
           unfold TcpLayerTopCloseSpec.resetTimestampValue
           rw [show row1.incarnation.state = .Listen from hlis]
         exact hgo.2 s2 (fun h0 => by cases h0) (by rw [hrep_row1, listenZero]; exact howe)
-      have harr := htake_arr (.Row at_) s2 htake_ok
+      have harr := htake_arr (.Row at_) s2 (htk_eq _ _
+        (TcpLayerCookieListenMtu.take_general_listen_mtu mem hclk0 hdec hsg hfind0 htick_take hrowT hlis
+          free quiet quietM hgen))
       have hitem_pair : endsToPair item.ends = arr.pair := by
         rw [hitem_ends, hpair_eq]
         cases srcA with

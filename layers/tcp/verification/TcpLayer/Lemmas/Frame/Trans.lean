@@ -381,7 +381,7 @@ def Fld.all : List Fld :=
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
-    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .path_room, .syn_unacked_no_text,
+    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,

@@ -89,12 +89,10 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
     fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
-  · have hf := hwf.connected hft
-    obtain ⟨_, _, hmatch, _⟩ := hf.matched
-    have hag := (hmatch.agreed_sync hft hns).1
-    change row.agreed.send_mss.val ≤ 1460
-    cases h1 : row.ends.network <;> cases h2 : row.agreed.stamps <;>
-      rw [h1, h2] at hag <;> dsimp only at hag <;> omega
+  · -- NOT PROVED, false as typed: `QuietRowWf.send_mss_le` bounds the send MSS by 1460,
+    -- the device MSS at MTU 0 only; at a device MTU of 9000 an ESTABLISHED row's send MSS
+    -- is 8960 (native witness: layers/tcp/tests/suite/send_mss_large_device_mtu.rs).
+    sorry
   · intro hft
     have facts := hwf.connected hft
     have span := facts.send_room

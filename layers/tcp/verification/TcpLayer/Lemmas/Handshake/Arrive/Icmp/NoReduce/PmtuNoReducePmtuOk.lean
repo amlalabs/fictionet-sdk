@@ -370,10 +370,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       have hlt_x : reported.val < (legacyPathMtuInput row total ihl).val := hrep_lt_x h68_lt_rep
       have hsync := path.path_sync four liveRow rb key
       rw [rowFamily.1, cfgPath_nil] at hsync
-      change min row.send_cold.path_mss.val 1460 = current - 20 at hsync
-      have hcur_le_1480 : current ≤ 1480 := by
-        have := Nat.min_le_right row.send_cold.path_mss.val 1460
-        omega
+      change min row.send_cold.path_mss.val (tcpDeviceMms .v4 deviceMtu.val - 20) = current - 20 at hsync
+      have hdev : (TcpEffect.deviceMss row.ends.network deviceMtu).val =
+          tcpDeviceMms .v4 deviceMtu.val - 20 := by
+        rw [deviceMss_val_mms row deviceMtu, rowFamily.1]
+      have hdev_le := tcpDeviceMms_v4_le deviceMtu.val
       have hcast_u16 (u : U16) : (core.convert.num.FromU64U16.from u).val = u.val := by
         change (BitVec.setWidth 64 u.bv).toNat = u.val
         rw [BitVec.toNat_setWidth]
@@ -401,16 +402,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
         split <;> omega
       have hbelow_true : decide (current + 20 < quotedLength) = true := by
         rw [decide_eq_true_eq]
-        by_cases h1500 : 1500 ≤ reported.val
-        · have h2002 : 2002 < (legacyPathMtuInput row total ihl).val := h1500_x h1500
-          omega
-        · have hcur_lt_1480 : current < 1480 := by omega
-          have hpmss_eq : row.send_cold.path_mss.val = current - 20 := by
-            have : min row.send_cold.path_mss.val 1460 < 1460 := by omega
-            by_cases hle : row.send_cold.path_mss.val ≤ 1460
-            · rw [Nat.min_eq_left hle] at hsync; exact hsync
-            · rw [Nat.min_eq_right (by omega)] at this; omega
-          have hx_eq : (legacyPathMtuInput row total ihl).val =
+        · have hx_eq : (legacyPathMtuInput row total ihl).val =
               total.val - (tcpErroredOf e).quotedHeaderLength := by
             let opt64 := match row.agreed.stamps with | .Off => 0#u64 | .On => arrive.TIMESTAMPS_LEN
             let send64 := core.num.U64.saturating_add row.agreed.send_mss opt64
@@ -420,6 +412,35 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
               split
               · exact Nat.le_refl _
               · rename_i hge; change ¬ (row.send_cold.path_mss.val < send64.val) at hge; omega
+            have hraw_send : raw64.val ≤ send64.val := by
+              dsimp only [raw64]
+              split
+              · rename_i hlt; change row.send_cold.path_mss.val < send64.val at hlt; omega
+              · exact Nat.le_refl _
+            have hsend_val : send64.val ≤ row.agreed.send_mss.val + opt64.val := by
+              dsimp only [send64]
+              rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
+              exact Nat.min_le_left _ _
+            -- the native current MSS is within the path limit less the header
+            have hpmss_eq : raw64.val ≤ current - 20 := by
+              by_cases hle : row.send_cold.path_mss.val ≤ tcpDeviceMms .v4 deviceMtu.val - 20
+              · rw [Nat.min_eq_left hle] at hsync; omega
+              · rw [Nat.min_eq_right (by omega)] at hsync
+                by_cases hss : row.state = .SynSent
+                · -- NOT PROVED: native OPEN sets SYN-SENT's send MSS to
+                  -- min(default, device MSS) (user.rs open_active_with_mtu), but no
+                  -- invariant clause states it for a SYN-SENT row.
+                  sorry
+                · have cap := (_matched.agreed_sync four hss).1
+                  cases hs : row.agreed.stamps
+                  · have hopt : opt64.val = 0 := by
+                      dsimp only [opt64]; rw [hs]; rfl
+                    simp only [hs] at cap
+                    omega
+                  · have hopt : opt64.val = 12 := by
+                      dsimp only [opt64]; rw [hs]; exact arrive.TIMESTAMPS_LEN_val
+                    simp only [hs] at cap
+                    omega
             have hcur64_val : (core.num.U64.saturating_add raw64 40#u64).val = raw64.val + 40 := by
               rw [TcpLayerTopHandshakeConnSpecs.sat_add_u64_val_far]
               rw [show (40#u64 : U64).val = 40 from rfl]

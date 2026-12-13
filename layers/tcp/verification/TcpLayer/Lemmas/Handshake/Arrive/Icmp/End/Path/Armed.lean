@@ -122,8 +122,9 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have oldFit : row.agreed.send_mss.val + rowOptions row ≤ row.send_cold.path_mss.val := by
     by_cases far : row.send_cold.path_mss = seq.FAR
     · rw [far, seq.FAR_val]
-      have small : row.agreed.send_mss.val ≤ 1460 := by
-        cases network : row.ends.network <;> simp only [network] at sendCap <;> omega
+      have small : row.agreed.send_mss.val ≤ 65535 := by
+        have := TcpEffect.deviceMss_lt_65536 row.ends.network deviceMtu
+        omega
       omega
     · have fit := mssPath far
       omega
@@ -157,9 +158,10 @@ theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have capFit : row.agreed.send_mss.val + rowOptions row ≤
         cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen := by
       rw [cfgPath_nil]
-      unfold rowIpVersion rowOptions fixedHeaderLen
-      cases network : row.ends.network <;> cases stamps : row.agreed.stamps <;>
-        simp only [network, stamps] at sendCap ⊢ <;> omega
+      have device := deviceMss_val_mms row deviceMtu
+      unfold rowOptions fixedHeaderLen
+      cases stamps : row.agreed.stamps <;>
+        simp only [stamps] at sendCap ⊢ <;> omega
     generalize cfgPath deviceMtu rb key' (rowIpVersion row) [] - fixedHeaderLen = cap at capFit ⊢
     rw [shape]
     change min pmss.val cap < min row.send_cold.path_mss.val cap

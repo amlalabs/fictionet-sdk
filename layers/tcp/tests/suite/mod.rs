@@ -14,6 +14,7 @@ mod connection_setup;
 mod cookie_ack_mtu_reset;
 mod listen_small_device_mtu;
 mod time_wait_handoff_device_mtu;
+mod due_close_syn_device_mtu;
 #[cfg(feature = "cubic")]
 mod cubic_reno_friendly;
 #[cfg(feature = "cubic")]
@@ -71,12 +72,15 @@ mod recovery_round_zero_window_fin;
 mod resource_bounds;
 mod retransmission_deadline;
 mod row_rst_tsval;
+mod rst_timestamps_small_device_mtu;
 mod row_segment_pulls;
 mod rto_ecn_reduction;
 mod sack_blocks_before_established;
 mod sack_board_full;
 mod sack_first_block_newest;
 mod sack_straddle_una;
+mod send_mss_large_device_mtu;
+mod device_mss_clauses;
 mod seat_and_unseat;
 mod send_ceiling_boundary;
 mod send_data_past_limit;

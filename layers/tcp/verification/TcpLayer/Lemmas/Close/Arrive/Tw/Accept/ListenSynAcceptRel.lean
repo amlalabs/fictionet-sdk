@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ArriveTransportListenSynWithRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenSynAcceptPlusOf
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuNeZero
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -82,11 +83,11 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hher : ends.remote_port = decoded.fields.source_port)
     (hhen : ends.network = swapNet net)
     (htsOffset : ts_offset s.key ends = ok ts_off)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok row')
+      sg ends eff deviceMtu = ok row')
     (usable : ListenSynMssUsable deviceMtu net row decoded)
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len)
@@ -113,12 +114,21 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) ∧
       RecordsStep mem laws config key cookieKey deviceMtu s cs s2 (l ++ es) := by
+  have roomEnds : (if ({ row with now := eff } : conn.Conn Bf Rn).settings.offer_timestamps &&
+      sg.stamps.isSome then 12 else 0) < (TcpEffect.deviceMss ends.network deviceMtu).val := by
+    have same : sg.stamps.isSome = decoded.options.timestamps.isSome := by
+      rw [hsg_stamps, Option.isSome_map]
+    show (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) < _
+    rw [same, hhen]
+    revert usable; unfold ListenSynMssUsable; generalize net = n; cases n <;> exact id
+  have positive : row'.agreed.send_mss ≠ 0#u64 :=
+    TcpLayerListenMtu.accept_syn_with_mtu_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff deviceMtu hacc roomEnds
   obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
     listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc
       hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts hsourceMatch hsegIn_ret hdisc_false hnotGroup
       hloc_grp_false hbelow_eq usable eff ts_off s2 row' sg ends heff hsg_seq hsg_flags hsg_window
-      hsg_stamps hhel hher hhen htsOffset hacc finalOwed finalOwedStart finalOwedLen finalKey finalTurn
+      hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed finalOwedStart finalOwedLen finalKey finalTurn
       finalReports finalAdvice finalDeferred finalDeferredAt finalClock finalCount finalSelected
       finalOther hs'_gen ⟨hreads, hrows, hnb, hdue⟩
   exact ⟨events, related, atTime, onTime,
