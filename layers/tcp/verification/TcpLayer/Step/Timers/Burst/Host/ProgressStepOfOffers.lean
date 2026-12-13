@@ -159,12 +159,14 @@ theorem prepare_unsent_retransmit_armed
         left
         refine ⟨_, slotW _ (by unfold stepped; split <;> rfl), lowered, rfl, rfl, rfl, rfl,
           by unfold stepped; split <;> rfl⟩
-      · obtain ⟨row, slot, rtt, frontier, armed⟩ :=
+      · let t0 : Tcp M Bf Rn Rw Ow :=
+          { s' with
+            rows := back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow))
+            prepared := Prepared.Row j }
+        obtain ⟨row, slot, rtt, frontier, armed⟩ :=
           TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
-            (s := { s' with rows := back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)),
-              prepared := .Row j })
-            (old := TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
-            (slotW _ rfl) rfl ready.rto_ge occupied unsent
+            (s := t0) (old := TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
+            (slotW t0 rfl) rfl ready.rto_ge occupied unsent
         exact Or.inr ⟨row, slot, rtt, frontier, armed⟩
     | _ =>
       exact Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
