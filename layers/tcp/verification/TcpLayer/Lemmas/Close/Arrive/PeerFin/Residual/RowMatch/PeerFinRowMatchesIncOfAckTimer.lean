@@ -701,7 +701,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     case owed_sync => exact openF.owed_sync
     case receive_mss_ok =>
       intro _
-      change c'.agreed.receive_mss = TcpEffect.deviceMss c'.ends.network 0#u32
+      change c'.agreed.receive_mss = TcpEffect.deviceMss c'.ends.network deviceMtu
       rw [hagr', hends']
       exact hmatch0.receive_mss_ok hft
     case path_room =>

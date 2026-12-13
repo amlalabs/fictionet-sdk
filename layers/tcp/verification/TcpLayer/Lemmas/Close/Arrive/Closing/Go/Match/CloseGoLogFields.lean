@@ -212,7 +212,7 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
     rw [k.ends]
     exact hm.pair_eq hft
   · intro _
-    change c'.agreed.receive_mss = TcpEffect.deviceMss c'.ends.network 0#u32
+    change c'.agreed.receive_mss = TcpEffect.deviceMss c'.ends.network deviceMtu
     rw [k.agreed, k.ends]
     exact hm.receive_mss_ok hft
   · change ∀ t, c'.now.val ≤ t → bytesSent (procInc inc (Entry.received x m :: es)).proto t =
