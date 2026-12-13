@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynByte
 import TcpLayer.Lemmas.Handshake.Listen.IgnoredRoute
 import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
+import TcpLayer.Lemmas.Handshake.Listen.UndecodedRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -456,7 +457,7 @@ theorem arrive_transport_of_decoded
       ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
-    _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
+    synsRead, ceRead, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, -⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
   obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
@@ -486,11 +487,14 @@ theorem arrive_transport_of_decoded
     | false =>
       exact TcpLayerTopHandshakeArriveDiscarded.arrive_transport_discarded now proto dg src dst
         net bytes sy ce input e rel hostTime decode inputBytes inputLocal pairNet below wire
-        (fun r s' ht => finish host s' now r
-          -- Not proved: a segment that does not decode is dropped alike by `take_with_mtu` at
-          -- the device MTU and by `take_with_ce`; the cookie-ACK stash route (`take_cookie_ack`
-          -- at a nonzero MTU without CE) needs `cookie_ack_mtu = 0` on the host.
-          sorry group ht)
+        (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host s' now
+          proto dg addresses network datagram synsRead ceRead
+          (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded laws host.device_mtu
+            rel.clock_inv.cookie_ack_mtu_zero decode (by
+              cases ce
+              · rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using ht
+              · simpa using ht))
+          (broadcast.symm.trans group))
     | true =>
       exact arrive_transport_discarded_same now eff proto dg src dst net bytes input e rel effVal
         hostTime (clockOnly host now eff group clock) inputBytes inputLocal pairNet below wire

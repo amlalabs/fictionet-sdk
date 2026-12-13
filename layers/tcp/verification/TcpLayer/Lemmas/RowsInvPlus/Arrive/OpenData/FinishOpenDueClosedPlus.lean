@@ -410,7 +410,7 @@ theorem finish_open_due_listener_ignored_plus
     (fun cs1 reads1 rows1 => by
       obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)
       obtain ⟨awaits, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
-      exact ⟨inputLocal, accepted, trivial, awaits, routes, holds, ignores _⟩)
+      exact ⟨inputLocal, accepted, trivial, awaits, routes, holds, ignores _ _⟩)
     (fun _ _ _ hc => by simp [he] at hc)
     (by simp [he, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
     (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
