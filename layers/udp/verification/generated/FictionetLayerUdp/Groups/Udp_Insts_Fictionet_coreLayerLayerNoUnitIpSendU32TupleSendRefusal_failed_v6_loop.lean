@@ -34,8 +34,7 @@ def
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (t : Clause0_Rows) (hop : Array Std.U8 16#usize) (count : Std.Usize)
-  («at» : Std.Usize) :
+  (t : Clause0_Rows) (hop : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
   Result Clause0_Rows
   := do
   if «at» < count
@@ -53,13 +52,10 @@ def
           | WaitV6.None => ok (WaitV6.None, false)
           | WaitV6.Resolving waiting =>
             do
-            let b1 ←
-              core.array.equality.PartialEqArray.eq core.cmp.PartialEqU8
-                waiting hop
-            let b2 ← if b1
+            let b1 ← if waiting = hop
                        then ok true
                        else ok false
-            ok (s.wait_v6, b2)
+            ok (s.wait_v6, b1)
           | WaitV6.Failed => ok (WaitV6.Failed, false)
         if b
         then ok (row_mut_back (some { s with wait_v6 := WaitV6.Failed }))
@@ -78,15 +74,14 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (_now : Std.U64) (hop : Std.U128) :
+  (_now : Std.U64) (hop : Std.U64) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
-  let hop1 ← lift (core.num.U128.to_be_bytes hop)
   let count ←
     memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows
   let t ←
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6_loop
-      memoryMemoryInst self.rows hop1 count 0#usize
+      memoryMemoryInst self.rows hop count 0#usize
   Udp.queue_failed_v6 memoryMemoryInst { self with rows := t }
 
 end fictionet_layer_udp

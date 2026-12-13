@@ -227,10 +227,10 @@ def icmp.Conn.resolution_failed_v6
           {
             self.incarnation
               with
+              wait_v6 := 0#u64,
               soft_error :=
                 (some
-                  fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6),
-              wait_v6 := 0#u128
+                  fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6)
           }
     } fictionet_interface_datagrams.IcmpMessage.ADDRESS_UNREACHABLE6 true
 

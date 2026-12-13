@@ -45,7 +45,7 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.take_failed_v6
   : layer.Learns U Clause4_Lesson)
   (self : layer.Chain L U Clause1_Request Clause2_Clause0_Request
   Clause2_Clause0_Unsendable) :
-  Result ((Option Std.U128) × (layer.Chain L U Clause1_Request
+  Result ((Option Std.U64) × (layer.Chain L U Clause1_Request
     Clause2_Clause0_Request Clause2_Clause0_Unsendable))
   := do
   let (o, t) ← LayerInst.take_failed_v6 self.upper

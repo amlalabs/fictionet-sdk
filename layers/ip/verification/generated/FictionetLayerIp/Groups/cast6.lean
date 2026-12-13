@@ -107,7 +107,8 @@ def
         memoryMemoryInst self1
     ok (fictionet_core.layer.Arrival.Done, self2)
   | fictionet_interface_packets.ToIp.Unreachable au =>
-    let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
+    let self1 ←
+      Ip.unreachable memoryMemoryInst self au.next_hop au.resolution
     let self2 ←
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
         memoryMemoryInst self1

@@ -54,6 +54,8 @@ impl_def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
   want_retry := fictionet_core.layer.Layer.want_retry.default
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  resolving_v6 := fictionet_core.layer.Layer.resolving_v6.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
   prepare :=
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.prepare
   emit :=
@@ -65,6 +67,15 @@ impl_def quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
     fictionet_core.layer.NoUnit
   deferred_for := fictionet_core.layer.Layer.deferred_for.default
     quiet_stack.Middle.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
+  waiting_for_v6 := fictionet_core.layer.Layer.waiting_for_v6.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  take_failed_v6 := fictionet_core.layer.Layer.take_failed_v6.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
+  failed_v6 := fictionet_core.layer.Layer.failed_v6.default
+    fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit
   lower_progress := fictionet_core.layer.Layer.lower_progress.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
     fictionet_core.layer.NoUnit

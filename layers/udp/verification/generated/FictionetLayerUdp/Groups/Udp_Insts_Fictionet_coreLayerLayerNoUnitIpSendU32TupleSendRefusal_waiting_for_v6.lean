@@ -33,7 +33,7 @@ def
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  (hop : Std.U128) :
+  (hop : Std.U64) :
   Result (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   := do
   let (o, row_mut_back) ←
@@ -43,8 +43,7 @@ def
   | none => let t := row_mut_back none
             ok { self with rows := t }
   | some s =>
-    let a ← lift (core.num.U128.to_be_bytes hop)
-    let t := row_mut_back (some { s with wait_v6 := (WaitV6.Resolving a) })
+    let t := row_mut_back (some { s with wait_v6 := (WaitV6.Resolving hop) })
     ok { self with rows := t }
 
 end fictionet_layer_udp

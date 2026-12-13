@@ -30,7 +30,7 @@ def
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (t : Clause0_Rows)
-  (b : Bool) (hop : Std.U128) (count : Std.Usize) («at» : Std.Usize) :
+  (b : Bool) (hop : Std.U64) (count : Std.Usize) («at» : Std.Usize) :
   Result (Clause0_Rows × Bool)
   := do
   if «at» < count
@@ -70,7 +70,7 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
   : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (_now : Std.U64) (hop : Std.U128) :
+  (_now : Std.U64) (hop : Std.U64) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let count ←

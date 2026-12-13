@@ -90,6 +90,7 @@ structure conn.Incarnation where
   send : conn.Sending
   recv : conn.Receiving
   congestion : congestion.Congestion
+  wait_v6 : Std.U64
   rtt : fictionet_core.rtt.Tcp
   min_rtt_sample : Option Std.U64
   rtt_config : fictionet_core.rtt.TcpConfig
@@ -105,7 +106,6 @@ structure conn.Incarnation where
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
   soft_error : Option fictionet_interface_datagrams.IcmpMessage
-  wait_v6 : Std.U128
   retrans : conn.RetransLimits
   karn : conn.KarnRtt
   challenge : conn.ChallengeLimit

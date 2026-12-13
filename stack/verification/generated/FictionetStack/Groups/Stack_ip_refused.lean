@@ -156,22 +156,32 @@ def Stack.deliver_frame_eth
       then
         let i4 ← Slice.index_usize frame 12#usize
         let i5 ← Slice.index_usize frame 13#usize
-        let i6 ← Slice.index_usize frame 0#usize
-        let i7 ← lift (i6 &&& 1#u8)
-        let i8 ← Array.index_usize self.link.address 0#usize
+        let i6 ←
+          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i4, i5 ]))
+        let i7 ← Slice.index_usize frame 0#usize
+        let i8 ← lift (i7 &&& 1#u8)
         let i9 ← Slice.index_usize frame 1#usize
-        let i10 ← Array.index_usize self.link.address 1#usize
-        let i11 ← Slice.index_usize frame 2#usize
-        let i12 ← Array.index_usize self.link.address 2#usize
-        let i13 ← Slice.index_usize frame 3#usize
-        let i14 ← Array.index_usize self.link.address 3#usize
-        let i15 ← Slice.index_usize frame 4#usize
-        let i16 ← Array.index_usize self.link.address 4#usize
-        let i17 ← Slice.index_usize frame 5#usize
-        let i18 ← Array.index_usize self.link.address 5#usize
-        if ((((((((i4 = 8#u8) && (i5 = 0#u8)) && (i7 = 0#u8)) && (i6 = i8)) &&
-          (i9 = i10)) && (i11 = i12)) && (i13 = i14)) && (i15 = i16)) && (i17 =
-          i18)
+        let i10 ← Slice.index_usize frame 2#usize
+        let i11 ← Slice.index_usize frame 3#usize
+        let i12 ←
+          lift (core.num.U32.from_be_bytes
+            (Array.make 4#usize [ i7, i9, i10, i11 ]))
+        let i13 ← Array.index_usize self.link.address 0#usize
+        let i14 ← Array.index_usize self.link.address 1#usize
+        let i15 ← Array.index_usize self.link.address 2#usize
+        let i16 ← Array.index_usize self.link.address 3#usize
+        let i17 ←
+          lift (core.num.U32.from_be_bytes
+            (Array.make 4#usize [ i13, i14, i15, i16 ]))
+        let i18 ← Slice.index_usize frame 4#usize
+        let i19 ← Slice.index_usize frame 5#usize
+        let i20 ←
+          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i18, i19 ]))
+        let i21 ← Array.index_usize self.link.address 4#usize
+        let i22 ← Array.index_usize self.link.address 5#usize
+        let i23 ←
+          lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i21, i22 ]))
+        if (((i6 = 2048#u16) && (i8 = 0#u8)) && (i12 = i17)) && (i20 = i23)
         then
           let l ←
             fictionet_layer_link.Link.advance
@@ -181,16 +191,16 @@ def Stack.deliver_frame_eth
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) frame
               { start := fictionet_layer_link.HEADER }
-          let (o, i19, upper1) ←
+          let (o, i24, upper1) ←
             deliver_ip_packet UpperInst self.ip upper self.last_now
               (fictionet_interface_packets.ToIp.Packet
               (fictionet_interface_packets.IpInput.Ipv4 s
               fictionet_interface_packets.LinkCast.Unicast))
           let (self1, upper2) ←
             match o with
-            | none => ok ({ self with link := l, ip := i19 }, upper1)
+            | none => ok ({ self with link := l, ip := i24 }, upper1)
             | some why =>
-              Stack.ip_refused UpperInst { self with link := l, ip := i19 }
+              Stack.ip_refused UpperInst { self with link := l, ip := i24 }
                 upper1 self.last_now why
           let self2 ← Stack.sync_link_due self1
           ok (self2, upper2)
