@@ -179,7 +179,7 @@ theorem seated_final_procRowOk
   -- the ECN hold clause of the final row: the seated row holds no ECN timer
   have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent) s'.clock := by
     intro _ _ hold _
-    rw [(run.seatedFacts op).timerHold] at hold
+    rw [(run.seatedFacts).timerHold] at hold
     cases hold
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, hrto0, -⟩ := wf.connected hft
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, hrto1, -⟩ :=

@@ -37,7 +37,7 @@ theorem seated_ka_off_probes
       seatedRow sent)
     (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).keep_alive_ms = seq.FAR → (TcpEffect.cookieSynAckSent seatedRow sent).probes_unanswered = 0#u8 :=
-  SeatedFacts.ka_off_probes (run.seatedFacts op)
+  SeatedFacts.ka_off_probes (run.seatedFacts)
 
 /-- `probe_sync` of the seated row. -/
 theorem seated_probe_sync
@@ -49,7 +49,7 @@ theorem seated_probe_sync
                          ((withPrefix (seatInc inc p a r rm s sm).proto).any fun pe => match pe.2 with
                            | .sent x => isEffProbe (seatInc inc p a r rm s sm).agreed pe.1 x.seg | _ => false) = true) ∧
                        ((TcpEffect.cookieSynAckSent seatedRow sent).probe_answered = conn.Answered.Yes → (TcpEffect.cookieSynAckSent seatedRow sent).retrans.probe_seen = true) :=
-  SeatedFacts.probe_sync (run.seatedFacts op) op.shape op.proto
+  SeatedFacts.probe_sync (run.seatedFacts) op.shape op.proto
 
 /-- `synrecv_max` of the seated row. -/
 theorem seated_synrecv_max
@@ -57,7 +57,7 @@ theorem seated_synrecv_max
       seatedRow sent)
     (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynRecvMaxLe (TcpEffect.cookieSynAckSent seatedRow sent) :=
-  SeatedFacts.synrecv_max (run.seatedFacts op)
+  SeatedFacts.synrecv_max (run.seatedFacts)
 
 /-- `first_syn_ack` of the seated row. -/
 theorem seated_first_syn_ack
@@ -65,7 +65,7 @@ theorem seated_first_syn_ack
       seatedRow sent)
     (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     FirstSynAckOwed (TcpEffect.cookieSynAckSent seatedRow sent) (seatInc inc p a r rm s sm) :=
-  SeatedFacts.first_syn_ack (run.seatedFacts op) op.shape op.proto
+  SeatedFacts.first_syn_ack (run.seatedFacts) op.shape op.proto
 
 
 end TcpLayerCookieSeatedPremises

@@ -125,7 +125,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
   have timers := seated_timers run
   have logs := seated_log run op (l' := l) (nm' := nm)
   have env := seated_synRecvEnv run op
-  have f := run.seatedFacts op
+  have f := run.seatedFacts
   have hproto := op.proto
   have hm := TcpLayerCookieFinal.seated_butKarn run op localPort
   obtain ⟨-, hverd, ⟨hrst, hsyn, hackf⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=

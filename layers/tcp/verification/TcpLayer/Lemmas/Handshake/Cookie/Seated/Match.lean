@@ -73,10 +73,10 @@ local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends 
 
 /-- **Every field of the seated row's match but `karn_sync`.** -/
 theorem seat_field (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    ∀ f : Fld, f ≠ .karn_sync → SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm f := by
+    ∀ f : Fld, f ≠ .karn_sync → SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm f := by
   intro f hf
   have off : ∀ g : Fld, g.offIn (seatRow accepted ackOwed start sent).state = true →
-      SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm g :=
+      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm g :=
     fun g hg => Fld.off_holds g hg
   cases f
   case in_names => exact seat_in_names h
@@ -174,7 +174,7 @@ theorem seat_not_rowMatchesInc (h : SEAT) :
 theorem seat_rowMatchesInc_iff (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
         (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm) ↔
-      SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
+      SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
   refine ⟨fun hm => rowMatchesInc_field hm .karn_sync, fun hk => rowMatchesInc_ofFields fun f => ?_⟩
   by_cases hf : f = .karn_sync
   · subst hf; exact hk

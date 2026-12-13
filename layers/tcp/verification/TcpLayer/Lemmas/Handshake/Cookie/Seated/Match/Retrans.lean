@@ -59,7 +59,7 @@ theorem Seat.occupiesIss (h : SEAT) : occupies s.seg (UInt32.ofNat start.val) = 
   rw [hlen1]; decide
 
 theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_sync := by
   intro _ _
   have hsplit : entries (seatInc inc p a r rm s sm).log =
       (entries inc.log ++ [Entry.received r rm]) ++ [Entry.sent s sm] := by

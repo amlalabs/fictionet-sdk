@@ -141,8 +141,7 @@ theorem Run.ecnOff
 /-- The seated row's fields. -/
 theorem Run.seatedFacts
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+      seatedRow sent) :
     SeatedFacts (TcpEffect.cookieSynAckSent seatedRow sent) := by
   obtain ⟨start, -, hsent, hc⟩ := run.closed
   rw [hc]

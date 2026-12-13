@@ -41,7 +41,7 @@ local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends 
 /-- **The seated row fails `karn_sync`**: its rebuilt <SYN,ACK> is outstanding,
 sent once, untimed, and followed by nothing on the log. -/
 theorem seat_not_karn_sync (h : SEAT) :
-    ¬ SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
+    ¬ SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .karn_sync := by
   intro hk
   dsimp only [SeatFld, Fld.holds] at hk
   have hft : HasFourTuple (seatRow accepted ackOwed start sent).state := by

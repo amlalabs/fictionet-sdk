@@ -32,7 +32,7 @@ variable {M Bf Rn Rw Ow : Type}
 local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem seat_ecn_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ecn_sync := by
   intro _
   have hp := h.op.proto
   have sh := h.op.shape

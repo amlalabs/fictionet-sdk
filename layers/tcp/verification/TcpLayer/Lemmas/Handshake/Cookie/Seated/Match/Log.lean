@@ -34,39 +34,39 @@ variable {M Bf Rn Rw Ow : Type}
 local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem seat_in_names (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .in_names :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .in_names :=
   names_seatCalls l nm p r rm s sm nm h.op.matched.in_names
 
 theorem seat_not_ended (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .not_ended := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .not_ended := by
   show ended (seatInc inc p a r rm s sm).proto = false
   rw [h.op.proto]; exact ended_rs h.op.shape
 
 theorem seat_not_awaiting_rst (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .not_awaiting_rst := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .not_awaiting_rst := by
   show awaitingRstClose (seatInc inc p a r rm s sm).proto = false
   rw [h.op.proto]; exact awaitingRstClose_rs
 
 theorem seat_not_pending_abort (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .not_pending_abort := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .not_pending_abort := by
   show pendingAbort a (seatInc inc p a r rm s sm).proto = false
   rw [h.op.proto]; exact pendingAbort_rs a h.op.shape
 
 theorem seat_no_abort_call (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .no_abort_call := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .no_abort_call := by
   show (entries (seatInc inc p a r rm s sm).log).any Entry.abortCall = false
   rw [seatInc_entries, List.any_append, h.op.matched.no_abort_call]
   rfl
 
 theorem seat_no_owed_rst (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .no_owed_rst := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .no_owed_rst := by
   intro o ho
   change Reply.rst o ∈ owedReplies a (seatInc inc p a r rm s sm).proto at ho
   rw [h.op.proto, owedReplies_rs a h.op.shape] at ho
   cases ho
 
 theorem seat_no_pending_obl (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .no_pending_obl := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .no_pending_obl := by
   show NoPendingEndpointObligations tcpEndpointConfig a (entries (seatInc inc p a r rm s sm).log)
     (seatInc inc p a r rm s sm).start.isReopened ((seatInc inc p a r rm s sm).own.any Ev.isRebuilt)
   rw [seatInc_entries, h.notReopened]
@@ -74,24 +74,24 @@ theorem seat_no_pending_obl (h : SEAT) :
     r rm s sm h.op.clean.2.2.1 h.op.synTaken).withCookie _
 
 theorem seat_sent_le_now (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_le_now := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_le_now := by
   intro t _
   rw [h.op.proto, bytesSent_rs h.op.shape, bytesSent_rs h.op.shape]
 
 theorem seat_pair_eq (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .pair_eq := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .pair_eq := by
   intro _
   show endsToPair accepted.ends = p
   rw [h.acc.facts.ends_eq]
   exact h.op.pair
 
 theorem seat_phase_eq (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .phase_eq := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .phase_eq := by
   show phase a (seatInc inc p a r rm s sm).proto = rowPhase (seatRow accepted ackOwed start sent)
   rw [h.op.proto, TcpLayerCookieTrace.phase_rs a h.op.shape, rowPhase, h.state]
 
 theorem seat_listening_eq (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .listening_eq := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .listening_eq := by
   show listening (entries (seatInc inc p a r rm s sm).log) =
     (match (seatRow accepted ackOwed start sent).state with | .Listen => true | _ => false)
   rw [h.state]
@@ -101,7 +101,7 @@ theorem seat_listening_eq (h : SEAT) :
   simp
 
 theorem seat_live_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .live_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .live_sync := by
   intro _
   refine ⟨?_, fun hs => by rw [h.state] at hs; cases hs⟩
   show connectionLive a (entries (seatInc inc p a r rm s sm).log)

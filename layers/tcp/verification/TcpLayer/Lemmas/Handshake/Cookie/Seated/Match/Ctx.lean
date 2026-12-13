@@ -147,11 +147,11 @@ theorem Seat.notReopened
 end
 
 /-- Field `f` of the seated row's match against the seated log. -/
-abbrev SeatFld {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+abbrev SeatFld (deviceMtu : Aeneas.Std.U32) {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (l : List (CallsEv Msg)) (nm : Nat) (accepted : conn.Conn Bf Rn) (ackOwed : Bool)
     (start sent : U64) (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx) (rm : RecvMore)
     (s : Tx) (sm : SendMore) (f : TcpLayerTopFrame.Fld) : Prop :=
-  f.holds (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
+  f.holds deviceMtu (bufLaw laws) (runsLaw laws) (seatCalls l nm p r rm s sm) nm
     (seatRow accepted ackOwed start sent) (seatInc inc p a r rm s sm)
 
 end TcpLayerCookieSeatedPremises

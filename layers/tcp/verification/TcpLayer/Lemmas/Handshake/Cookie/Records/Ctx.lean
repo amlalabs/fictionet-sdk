@@ -102,7 +102,7 @@ theorem seated_go
       -, hgo, hackMax⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
       bits op.ackSeg sack sackLen
-  refine ⟨c2, ⟨st0, wf, recv, run.seatedFacts op, hverd, hgv, hrst, hsyn, hack,
+  refine ⟨c2, ⟨st0, wf, recv, run.seatedFacts, hverd, hgv, hrst, hsyn, hack,
     ⟨ack, hlift, hadv, hmax, hackMax⟩, hgo, ?_, rfl⟩⟩
   exact TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_keep st0 wf recv.hlo recv.hwnd recv.hruns
     recv.hroom recv.hnot op.ackSeg hrst hsyn hack (fun _ => recv.hfin0) hgv recv.hrfin

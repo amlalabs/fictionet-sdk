@@ -239,10 +239,10 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some row1) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row) →
       s_a.generation = s_b.generation → s_a.cookies = s_b.cookies →
-      s_a.cookie_ack_mtu = s_b.cookie_ack_mtu →
+      s_a.cookie_ack_mtu = s_b.cookie_ack_mtu → s_a.device_mtu = s_b.device_mtu →
       TcpTopRel mem laws config key cookieKey deviceMtu s_b l' h' →
       TcpTopRel mem laws config key cookieKey deviceMtu s_a l' h' :=
-    fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b h_g h_ck h_am hR =>
+    fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b h_g h_ck h_am h_dev hR =>
       replace_listen_row_now_rel (hs'_gen := h_g) (hs'_ck := h_ck) (hs'_am := h_am) (hs'_dev := h_dev) at_ eff row hlis
         h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b hR
   -- `Arriving` & `Dispatch = .listen w`
@@ -459,7 +459,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
       (fun _ _ hc => by simp [he] at hc) rfl rfl
       (fun cs hreads hrows => by
         obtain ⟨hd, hh⟩ := hdisp_listen cs hreads hrows
-        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok _⟩)
+        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok _ _⟩)
       (fun _ _ _ hc => by simp [he] at hc)
       (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
       (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -468,7 +468,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
     have hRel2 := hrel_replace_row1 s2 s1 _ _ ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       (hcnt_b.trans hcnt0) rfl
       (fun j hne => by dsimp only [s2, s1]; rw [hrow_b j]; simp [hne, hne.symm, hrow0_eq j])
-      (by dsimp only [s2]; rw [hrow_b at_]; simp) hrow_at hgen0 hck0 ham0 hRel1
+      (by dsimp only [s2]; rw [hrow_b at_]; simp) hrow_at hgen0 hck0 ham0 hdev0 hRel1
     exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[.host he], hRel2, hAt, hOT,
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   cases hrst : seg.header.flags.rst with

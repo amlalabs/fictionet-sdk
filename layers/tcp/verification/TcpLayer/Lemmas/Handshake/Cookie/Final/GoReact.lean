@@ -111,7 +111,7 @@ theorem seated_no_cut
     (seg : arrive.Seg) :
     decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut
       (TcpEffect.cookieSynAckSent seatedRow sent) seg) = false := by
-  have off := (run.seatedFacts op).ecn
+  have off := (run.seatedFacts).ecn
   refine decide_eq_false (fun cut => ?_)
   have block := cut.1
   simp [TcpLayerTopDataGeneralGoSameAckFields.eceBlock, TcpLayerTopDataGeneralGoTextRecv.ecnOn,
@@ -231,7 +231,7 @@ theorem seated_record
       run.seatIss run.synAckEnd
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
-  have f := run.seatedFacts op
+  have f := run.seatedFacts
   obtain ⟨-, hverd, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
       bits op.ackSeg sack sackLen

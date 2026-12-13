@@ -47,7 +47,7 @@ theorem Seat.rcvUpOffset_none (h : SEAT) : rcvUpOffset (seatInc inc p a r rm s s
   simp [rcvUpOffset, TcpLayerCookieTrace.withPrefix_rs, h1]
 
 theorem seat_rcv_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .rcv_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .rcv_sync := by
   intro _ _
   have hnext : UInt32.ofNat accepted.recv.next.val = r.seg.header.seq + 1 := h.rnext_u32
   have hsa : sentAcks (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = [(s.seg.header.ack, 0)] := by
@@ -76,7 +76,7 @@ theorem seat_rcv_sync (h : SEAT) :
     cases hq
 
 theorem seat_rx_ack_window_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_ack_window_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_ack_window_sync := by
   intro _
   show (if accepted.has_rx_ack_window then some _ else none) =
     ((rxs (seatInc inc p a r rm s sm).proto).filter _).getLast?.map _
@@ -84,7 +84,7 @@ theorem seat_rx_ack_window_sync (h : SEAT) :
   simp [h.op.shape.r_flags, Cookie.synOnly]
 
 theorem seat_rx_urgent_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_urgent_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_urgent_sync := by
   intro _ _ _
   refine ⟨fun _ => ⟨h.acc.urgentSignaled, ?_⟩, fun v hv => ?_⟩
   · show accepted.recv.urgent.val ≤ accepted.recv.irs.val + 1
@@ -102,7 +102,7 @@ theorem Seat.rcvdData_zero (h : SEAT) : rcvdData (seatInc inc p a r rm s sm).agr
   simp [rcvdData, TcpLayerCookieTrace.withPrefix_rs, h0, h1]
 
 theorem seat_recv_buf_bytes (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .recv_buf_bytes := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .recv_buf_bytes := by
   intro _ _
   have hrs : receivedStream (entries (seatInc inc p a r rm s sm).log) = [] := by
     rw [seatInc_entries]
@@ -126,25 +126,25 @@ theorem seat_recv_buf_bytes (h : SEAT) :
     exact absurd hk (Nat.not_lt_zero _)
 
 theorem seat_recv_early_bytes (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .recv_early_bytes := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .recv_early_bytes := by
   intro _ _ r0 hr0
   change r0 ∈ TcpLayerSackInv.boardOf _ accepted.early.len at hr0
   simp [TcpLayerSackInv.boardOf, h.acc.earlyLen] at hr0
 
 theorem seat_early_above_next (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .early_above_next := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .early_above_next := by
   intro _ r0 hr0
   change r0 ∈ TcpLayerSackInv.boardOf _ accepted.early.len at hr0
   simp [TcpLayerSackInv.boardOf, h.acc.earlyLen] at hr0
 
 theorem seat_kept_fin_backed (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .kept_fin_backed := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .kept_fin_backed := by
   intro _ active
   rw [keptPeerFin_fresh (seatRow accepted ackOwed start sent) h.acc.earlyFin] at active
   cases active
 
 theorem seat_rx_urgent_floor (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_urgent_floor := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .rx_urgent_floor := by
   intro _ _ _
   refine ⟨?_, fun _ v hv => ?_⟩
   · show accepted.recv.irs.val + 1 ≤ accepted.recv.urgent.val
@@ -152,17 +152,17 @@ theorem seat_rx_urgent_floor (h : SEAT) :
   · rw [h.rcvUpOffset_none] at hv; cases hv
 
 theorem seat_early_fin_below_edge (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .early_fin_below_edge :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .early_fin_below_edge :=
   fun _ _ => Or.inl h.acc.earlyFin
 
 theorem seat_early_last_newest (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .early_last_newest :=
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .early_last_newest :=
   TcpLayerTopSackNewest.earlyLastNewest_of_len_zero (by
     show accepted.early.len.val = 0
     rw [h.acc.earlyLen]; rfl)
 
 theorem seat_ack_allowance_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_allowance_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_allowance_sync := by
   intro _ _
   have hal : ackAllowance (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = (1, false) := by
     rw [h.op.proto]; exact ackAllowance_rs a h.op.shape
@@ -172,25 +172,25 @@ theorem seat_ack_allowance_sync (h : SEAT) :
   rw [h.acc.unacknowledged]; decide
 
 theorem seat_ack_owed_read (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_owed_read := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_owed_read := by
   intro _ _ _ hz
   have hal : ackAllowance (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto = (1, false) := by
     rw [h.op.proto]; exact ackAllowance_rs a h.op.shape
   rw [hal] at hz; cases hz
 
 theorem seat_ack_timer_unacked (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_timer_unacked := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ack_timer_unacked := by
   intro _ _ hne
   exact absurd (show accepted.timers.ack = seq.FAR from h.acc.facts.timers.2.2.2.1) hne
 
 theorem seat_ka_owed_rxs_due (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .ka_owed_rxs_due := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .ka_owed_rxs_due := by
   intro _ hk
   change accepted.keep_alive_owed = _ at hk
   rw [h.acc.facts.timers.2.2.2.2.2.2.2.1] at hk; cases hk
 
 theorem seat_invalid_ack_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .invalid_ack_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .invalid_ack_sync := by
   intro _ rb k
   have hnone : TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) (seatInc inc p a r rm s sm).agreed (seatInc inc p a r rm s sm).proto =
       none := by
