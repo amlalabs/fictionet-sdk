@@ -253,7 +253,7 @@ theorem synSent_unsent_zeroMss_controlOnly
   have initSyn : spec.isInitialSyn = true := by
     simp [Segment.isInitialSyn, synOn, ackOff]
   obtain ⟨⟨m, mssHead, mssSmall⟩, _⟩ :=
-    zeroMss_mss_head_and_noSendRoom row decoded spec pathRoom
+    zeroMss_mss_head_and_noSendRoom (mmsS := 0) row decoded spec pathRoom
       (by
         rw [matched.receive_mss_ok four]
         apply TcpEffect.deviceMss_gt_12

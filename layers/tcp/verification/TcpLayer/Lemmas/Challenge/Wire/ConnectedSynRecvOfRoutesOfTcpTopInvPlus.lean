@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Untaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
@@ -308,9 +309,20 @@ theorem synRecv_dispatch_of_rowsInvPlus
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg
-      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
-    rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
+    -- The take at the device MTU answers as `take_with_ce` for this quiet SYN-RECEIVED row.
+    have target : TargetsRow mem s (.Upward (.Transport proto dg)) at_ row
+        ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
+      ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns,
+        hign, hfind, hslot, rfl⟩
+    have route := TcpLayerArriveSynMtu.ceRoute_of_row hRel target
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [show row.incarnation.state = row.state from rfl, hsr]; exact nofun)
+      (by rw [F.clock_eq, F.eff_eq]; exact hwake)
+      (by rw [hsr]; exact ⟨nofun, Or.inl nofun⟩)
+    exact TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route haddr hnet_of hbytes hsyns hce
+      (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht)
+      (hbcast_eq.symm.trans hnot_broadcast)
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft
   obtain ⟨init, hcs_nm⟩ := List.getLast?_eq_some_iff.mp hgl
   have hwf := (hRows.slot_wf at_ row hslot).connected hft

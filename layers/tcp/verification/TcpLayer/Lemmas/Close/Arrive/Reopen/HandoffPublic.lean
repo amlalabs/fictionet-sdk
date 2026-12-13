@@ -68,7 +68,7 @@ theorem handoff_final_witness
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
     (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
-    (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
+    (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu)
     (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
