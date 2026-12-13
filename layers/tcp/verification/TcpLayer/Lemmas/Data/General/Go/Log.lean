@@ -129,7 +129,7 @@ theorem go_log {Bf Rn : Type}
         (match row'.opened with | .Passive => true | .Active => false)) ∧
     (entries inc'.log).any TcpProtoSpec.Entry.abortCall = false ∧
     (row'.send.fin ≠ conn.Fin.None ↔ List.any (entries inc'.log) TcpProtoSpec.Entry.closeCall = true) ∧
-    row'.agreed.receive_mss.val + 20 ≤ 1480 ∧
+    row'.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu ∧
     (row'.state = .Listen → False) ∧
     (row'.state = .SynSent → False) ∧
     (row'.state = .SynReceived → False) := by
@@ -162,7 +162,7 @@ theorem go_log {Bf Rn : Type}
   · unfold openedPassively; rw [hlc, hopened]; exact s10
   · rw [hent, hab]; exact hm.no_abort_call
   · rw [hent, hcl, hfin]; exact hm.fin_called_iff hft
-  · rw [hrmss, hm.receive_mss_ok hft]; exact TcpEffect.deviceMss_zero_le_1460 _
+  · rw [hrmss]; exact hm.receive_mss_ok hft
   · intro h; rw [h] at hft'; exact hft'
   · exact fun h => hss' h
   · exact fun h => hsr' h

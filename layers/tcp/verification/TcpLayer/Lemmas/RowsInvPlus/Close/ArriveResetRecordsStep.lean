@@ -682,7 +682,7 @@ theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s i row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some c'))
-    (hclose : LastAckCloseRel laws config i row c' now1)
+    (hclose : LastAckCloseRel laws config deviceMtu i row c' now1)
     (cs'_other : ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
     RecordsInv deviceMtu laws s' cs' :=
   recordsInv_gone hold count other hslot at_row (by rw [hclose.state]; exact id) cs'_other
@@ -696,7 +696,7 @@ theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hslot : SlotSome mem s i row)
     (at_row : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some c'))
-    (hclose : LastAckCloseRel laws config i row c' now1)
+    (hclose : LastAckCloseRel laws config deviceMtu i row c' now1)
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' l' ∧ NotBeforeInv deviceMtu mem laws s' cs' l' ∧

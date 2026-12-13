@@ -52,7 +52,7 @@ namespace TcpLayerTopDataGeneralGoReactInputs
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
 open TcpLayerTopDataGeneralGo
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactionStep_nil)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs AdvReactionRest adv_reaction_ok_open)
 

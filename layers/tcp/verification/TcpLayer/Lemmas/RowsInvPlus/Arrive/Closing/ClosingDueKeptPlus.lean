@@ -885,7 +885,7 @@ theorem closing_due_kept_plus
           have hreset1 : cT0.reset = conn.Reset.None :=
             rows1.live_no_reset i cT0 curSlot (close_state_ne (.inr hla)).1
           have hwf_cT0 : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs1 L1 i cT0 := rows1.slot_wf i cT0 curSlot
-          have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config i cT0 final now1 := by
+          have hclose : TcpLayerTopCloseArriveLastAckBurst.LastAckCloseRel laws config deviceMtu i cT0 final now1 := by
             have hunsent1 := TcpLayerArrive.syn_ack_unsent_false
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

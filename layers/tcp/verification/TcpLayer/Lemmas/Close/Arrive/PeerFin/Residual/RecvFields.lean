@@ -79,7 +79,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -136,7 +136,7 @@ theorem peerFin_ts_sync {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       c'.recv_cold.ts_recent_at = c4.recv_cold.ts_recent_at)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) := by
   let x := openRx c c.now.val bts arv .process ceHon q samp
   refine TcpLayerTopDataGeneralGoAdvRow.ts_sync_react (l := l) (nm := slotRecordId at_ c) hes ?_
@@ -292,7 +292,7 @@ theorem peerFin_ts_sync_outside
       c6.recv_cold.ts_recent_at = c5.recv_cold.ts_recent_at ∧ c6.state ≠ .Closed)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) := by
   let x := openRx c c.now.val bts arv .process ceHon q samp
   refine TcpLayerTopDataGeneralGoAdvRow.ts_sync_react (l := l) (nm := slotRecordId at_ c) hes ?_
@@ -419,11 +419,11 @@ theorem peerFin_closeWait_dup_recv_fields {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
       samp
     let inc' := procInc inc (Entry.received x m :: es)
-    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.rcv_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_early_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.early_above_next.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.kept_fin_backed.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   intro x inc'
   have hft : HasFourTuple c.state := by rw [hcw]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hcw]; intro h; cases h

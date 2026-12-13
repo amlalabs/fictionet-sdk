@@ -405,7 +405,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val)
     (hfastle : TcpLayerTopRowReads.FastUnaLe c)
     (hcong : c'.congestion = c2.congestion) (optUrg : Option Nat) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)) ++
           pinReaction c c2 c' ack sg c.now.val))) := by
@@ -775,7 +775,7 @@ theorem peerFin_nonAdv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val)
     (hfastle : TcpLayerTopRowReads.FastUnaLe c)
     (hcong : c'.congestion = c2.congestion) (optUrg : Option Nat) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m ::
         (TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)) ++
           pinReaction c c2 c' ack sg c.now.val))) :=

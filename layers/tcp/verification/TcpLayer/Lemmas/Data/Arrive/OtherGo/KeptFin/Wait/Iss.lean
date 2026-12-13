@@ -437,7 +437,7 @@ theorem fw1_iss_kept_quiet_procRowOk
   have hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val :=
     TcpLayerTopSndShift.snd_shift_sync hR (by rw [hcs_nm]; simp) hmatch0 hft
       (by rw [hfw1]; intro h0; cases h0) env.phase hrec.2.1.shift_off
-  have hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     intro hft' hlt
     have h0 := TcpLayerTopCloseArriveClosingGoFields.go_snd_sync_open (m := m) (x := x)
@@ -458,7 +458,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   have hft' : HasFourTuple c'.state := by rw [hcl_st]; trivial
-  have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
+  have hsnd1 : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc [Entry.received x m]) := by
     dsimp only [Fld.holds] at hsnd ⊢
     intro h1 h2
@@ -498,7 +498,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     constructor
     · rintro ⟨-, h0⟩; rw [hno'] at h0; cases h0
     · intro h0; cases h0
-  have halive' : Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have halive' : Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     TcpLayerTopDataGeneralGoProcAlive.alive_sync_proc (l := l) (nm := slotRecordId at_ c)
       hmatch0.alive_sync hft
@@ -508,7 +508,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       (by obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, o_kaf, -⟩ :=
             (hRows.slot_wf at_ c hslot).connected hft; exact o_kaf)
       hidle' hpr0 (fun hon => ⟨(hon_pr hon).2.1, (hon_pr hon).2.2⟩) (fun _ => hzwp)
-  have howed' : Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have howed' : Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) :=
     peerFin_bare_owed_sync hmatch0 env hft hgo htk
       (fun hn => by
@@ -534,7 +534,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       (by rw [hnext']; have : c.recv.next.val ≤ c.recv_cold.early_fin.val := hkept.1; omega)
       (by rw [hnext']; have : c.recv_cold.early_fin.val < c.recv.edge.val := hkept.2; omega)
       hedge'
-  have hretrans' : Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
+  have hretrans' : Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
     obtain ⟨-, w_nz, w_pre⟩ :=
       TcpLayerTopDataArriveQuietResidual.same_ack_retrans_walk (runsLaw laws) env.sacked
@@ -580,7 +580,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row_tail (x := x) (bufLaw laws)
       (runsLaw laws) env hseg hgo ht hkf1 hnoadv htk.send htk.agreed tecn hrt_k est2
   have htimer : c'.timers.retransmit = c.timers.retransmit := hkeepT hncut
-  have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
+  have hrt_ge' : Fld.retrans_timer_ge_lastSend.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs)
       (slotRecordId at_ c) c' (procInc inc (Entry.received x m :: es)) := by
     dsimp only [Fld.holds]
     intro _ running houts t0 r0 last
@@ -603,7 +603,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     show ([] ++ TcpLayerTopDataProcBurst.optEntry u (fun n => Entry.report x.t (Report.urgent n)) ++
       [] ++ []) ++ rs = _
     rw [List.nil_append, List.append_nil, List.append_nil]
-  have hcong' : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hcong' : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     dsimp only [Fld.holds]
     intro _ hest'
@@ -619,7 +619,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     rw [hag, hnew, hunestAfter] at hest'
     cases hest'
   -- `ecn_sync`: nothing ECN-Capable was sent before our SYN was acknowledged
-  have hecn' : Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
+  have hecn' : Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ r_evs) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
     rw [hes_u, hrsNil, List.append_nil]
     clear_value u

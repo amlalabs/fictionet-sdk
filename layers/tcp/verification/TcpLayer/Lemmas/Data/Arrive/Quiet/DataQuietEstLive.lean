@@ -119,7 +119,7 @@ theorem arrive_open_with_open_data_reduce_and_total {M B E Rw Ow : Type}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (bytes : Slice U8) (ce : Bool) (now1 : U64)
     (openRow : IsOpenDataState row.state)
-    (wf : SlotWf laws config last l nm { row with now := now1 })
+    (wf : SlotWf deviceMtu laws config last l nm { row with now := now1 })
     (sound : ColdMaskSound { row with now := now1 })
     (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws)
       { row with now := now1 } a p rs)

@@ -586,7 +586,7 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
     (hes : ∀ e ∈ es, ReactEntry e)
     (hreads : TcpLayerTopRowReads.RowReads deviceMtu c inc)
     (hunseen : c.send.una = c.send.iss → c.retrans.probe_seen = false) :
-    Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any (bufLaw laws) (runsLaw laws) env
     hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd hgo hrun
@@ -635,7 +635,7 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
         · exact TcpLayerTopCloseArriveClosingGoRest.close_shift hR hlast hmatch0 hst
             hreads.shift_off
       have hes0 : ∀ e ∈ ([] : List (Entry Msg)), ReactEntry e := fun _ h => by cases h
-      have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+      have hsnd1 : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
           (procInc inc [Entry.received x m]) := by
         by_cases hsa : c.send.iss.val < c.send.una.val
         · exact TcpLayerTopCloseArriveClosingGoFields.close_go_snd_sync (es := [])
@@ -744,7 +744,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
     let x := openRx c c.now.val bts arv .process ceHon q samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     ∀ (l' : List (CallsEv Msg)) (nm' : Nat) (row : conn.Conn Bf Rn),
-      Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) l' nm' row
+      Fld.no_pending_obl.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' row
         (procInc inc (Entry.received x m :: es)) := by
   intro x es l' nm' row
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> trivial

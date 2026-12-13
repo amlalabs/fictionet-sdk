@@ -126,6 +126,8 @@ set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveClosingGoClassBNonadv
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
@@ -225,7 +227,7 @@ theorem nonadv_noadv (H : CTX) (hle : ack.val ≤ c.send.una.val)
 
 theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false
@@ -371,7 +373,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val false)) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false

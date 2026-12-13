@@ -264,7 +264,7 @@ theorem lastAck_finAckedLog_of_run
   obtain ⟨hrst, hchecks, hsyn, hack_flag, ack, reply, final, hlift, hin, hfin, hrun⟩ :=
     hrun_fin
   have hreset := hRows0.live_no_reset i row hslot (by rw [state]; exact conn.State.noConfusion)
-  have hwf_now : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs0 l i row0 :=
+  have hwf_now : TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs0 l i row0 :=
     TcpLayerTopCloseFrame.slotWf_now laws config hwf0 rfl hle
   have inactive0 : row0.state ≠ .SynReceived := by rw [state]; exact conn.State.noConfusion
   have hunsent0 := TcpLayerArrive.syn_ack_unsent_false

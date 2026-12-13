@@ -123,7 +123,7 @@ open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
-  (RowRecords deviceMtu RecordsInv deviceMtu TcpTopInvPlus)
+  (RowRecords RecordsInv TcpTopInvPlus)
 
 set_option autoImplicit false
 

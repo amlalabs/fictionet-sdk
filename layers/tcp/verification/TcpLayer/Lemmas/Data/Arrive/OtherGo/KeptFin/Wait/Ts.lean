@@ -111,7 +111,7 @@ theorem kept_join_ts_sync_fw
     (hslice : KeptJoinTextFw laws c arv sg)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, TcpLayerTopDataGeneralGoAckObs.ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) := by
   have hfw : c.state = .FinWait1 ∨ c.state = .FinWait2 := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1

@@ -121,7 +121,7 @@ theorem handoff_rows_body
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws config tcpKey prepared)
-    (recipientWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+    (recipientWf : RowSlotWf laws config deviceMtu (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared)
     (recipientPassive : prepared.opened = .Passive)
     (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)
@@ -189,7 +189,7 @@ theorem handoff_rows_inv
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey deviceMtu after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws config tcpKey prepared)
-    (recipientWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+    (recipientWf : RowSlotWf laws config deviceMtu (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared)
     (recipientPassive : prepared.opened = .Passive)
     (issuance : prepared.incarnation.isn = .Due ∧ prepared.send.max = prepared.send.iss)

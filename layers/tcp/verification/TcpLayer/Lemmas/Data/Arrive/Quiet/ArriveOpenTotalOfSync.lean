@@ -228,7 +228,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {last : Option (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat}
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
-    (state : SyncState c.state) (wf : SlotWf laws config last l nm c)
+    (state : SyncState c.state) (wf : SlotWf deviceMtu laws config last l nm c)
     (sound : ColdMaskSound c)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ next, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst

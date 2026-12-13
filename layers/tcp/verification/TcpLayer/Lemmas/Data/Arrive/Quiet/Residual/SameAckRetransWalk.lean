@@ -68,7 +68,7 @@ open TcpLayerTopDataGeneralGoHost (ackView takeSeg takeSeg_spec go_slice_ack_vie
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactionStep_nil reactCall lossSuffix)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk CrossingAckCompatible burstEs tailEs advRest
   go_slice_reads_open_compatible procOut_of_adv)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs open_ack_step adv_open_congestion)
@@ -92,7 +92,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
+  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -596,8 +596,8 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : IsOpenDataState c.state)
-    (geom : EstJoinGeomCase) (geomFw1 : Fw1JoinGeomCase) (geomFw2 : Fw2JoinGeomCase)
-    (geomFw1Iss : Fw1IssJoinGeomCase) (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
+    (geom : EstJoinGeomCase deviceMtu) (geomFw1 : Fw1JoinGeomCase deviceMtu) (geomFw2 : Fw2JoinGeomCase deviceMtu)
+    (geomFw1Iss : Fw1IssJoinGeomCase deviceMtu) (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfw1fin : c.state = .FinWait1 → c.recv.fin = false)
     (hseg : SegRel sg arv.segment) (hsyn : arv.segment.header.flags.syn = false)
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)

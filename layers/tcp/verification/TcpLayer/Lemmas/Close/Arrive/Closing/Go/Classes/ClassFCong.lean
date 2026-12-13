@@ -168,7 +168,7 @@ theorem nonadv_cong_rq (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hqcw : c.congestion.recovery ≠ .Fast →
       c'.congestion.cwnd.val ≤ c.congestion.cwnd.val ∧
       c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false rq) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false rq) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
@@ -397,7 +397,7 @@ check keeps cwnd and ssthresh (`same_ack_no_eceCut_not_fast_cong_eq`). -/
 theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hnf : c.congestion.recovery ≠ .Fast)
     (hnf2 : c2.congestion.recovery ≠ .Fast) (hnc : ¬ eceCut c sg) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
@@ -426,14 +426,14 @@ theorem nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-- `cong_sync` of the processed row, class E. -/
 theorem classE_cong (H : CTX) (hE : ClassE c c2 sg ack) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_cong H hE.1 (Nat.le_of_eq hE.2.2.2.2) hE.2.1 hE.2.2.1 hE.2.2.2.1
 
 /-- `cong_sync` of the processed row, class F. -/
 theorem classF_cong (H : CTX) (hF : ClassF c c2 sg ack) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_cong H hF.1 (Nat.le_of_lt hF.2.2.2.2) hF.2.1 hF.2.2.1 hF.2.2.2.1
@@ -602,7 +602,7 @@ and the episode's budget; the receive tail keeps the ACK check's congestion and 
 (`close_tail_any`). The log side is `same_ack_cong_sync_third`. As
 `same_ack_cong_sync_slice_third` and `same_ack_third_budget` on ESTABLISHED. -/
 theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false
@@ -739,7 +739,7 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
     rw [show (X).t = c.now.val from rfl]
     unfold lossSuffix
     rw [vcong]
-  show Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) _ NM c'
+  show Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) _ NM c'
     (procInc inc (Entry.received X m :: ([] ++ lossSuffix c c2 c.now.val (ecnOn c))))
   rw [hls]
   have hlog := TcpLayerTopDataGeneralGoSameAckCong.third_dup_log_facts H.match0 hft hestL hnew hisdup

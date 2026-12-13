@@ -93,7 +93,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -137,13 +137,13 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       (es.filter Entry.isCongestion).length ≤ 1)
     (saved : established inc.agreed inc.proto = true → c.congestion.recovery = .Fast →
       c.send_cold.loss_flight.val ≤ 1073741821)
-    (hsnd : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)))
-    (recorded : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (recorded : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)))
     (synEpoch : c.send.una = c.send.iss → c'.cc.cubic.epoch_active = true →
       c'.state = .TimeWait) :
-    Fld.cubic_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.cubic_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro four' live' active
   have four : HasFourTuple c.state := open_data_has_four_tuple hst
@@ -666,7 +666,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       active_open_syn_due := fun h => absurd h hnss'
       ack_deadline_armed := fun _ _ _ _ _ => ⟨hncl', hnl', hnss', Or.inl ⟨hack_owed', howes'⟩⟩
       unacked_rto_armed := fun t0 ht0 =>
-        ⟨una_lt_max_of_earliest (lwB := bufLaw laws) (lwE := runsLaw laws)
+        ⟨una_lt_max_of_earliest (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws)
           (l := l') (nm := slotRecordId at_ c) hmatch'.snd_sync hft' (by rw [g_iss, g_max]; exact hiss_max)
           (le_trans g_un g_nm) ht0, Or.inl hreadyR⟩
       unacked_retransmit_armed := fun hlt => by
