@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -210,11 +211,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     (by
       have h32 := TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range net.version
         hrel.clock_inv.device_mtu_range
-        (fun _ => sorry /- NOT PROVED, false as typed: an IPv6 device of IP MTU 68 to 71
-          carries 28 to 31 octets, and the row's reset carries Timestamps whenever the segment
-          it answers does (`seg_ts_present` in `take_general`), even when the connection sent
-          no timestamped segment: 32 octets, longer than MMS_S. Native witness:
-          layers/tcp/tests/suite/rst_timestamps_small_device_mtu.rs -/)
+        (fun hv => (hmatch0.v6_version hft hnet hv).imp id (fun _ => by omega))
       cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen] at h32 ⊢ <;>
         omega) rfl
     hchallenge hrecv hact htsStart hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf

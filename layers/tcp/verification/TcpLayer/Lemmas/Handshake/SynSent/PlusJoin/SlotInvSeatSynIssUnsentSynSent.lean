@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -260,12 +261,17 @@ theorem synSent_unsent_zeroMss_controlOnly
         rcases H.toRel.clock_inv.device_mtu_range with zero | ⟨low, _⟩
         · exact Or.inl zero
         · right
-          split
-          · omega
-          · sorry /- NOT PROVED: our MSS exceeds the Timestamps option only from an IPv6
-              device MTU of 73; at 68 to 72 the device MSS is 8 to 12 and this exfalso route
-              (`zeroMss_mss_head_and_noSendRoom`) does not apply. Open owner decision on IPv6
-              device MTUs below 73 (as `hpl0`). -/)
+          -- an IPv6 row runs on a device of IP MTU at least 1280 (`v6_device`, RFC 8200 section 5)
+          have dev := matched.v6_device four
+          revert dev
+          cases row.ends.network with
+          | V4 _ _ => intro _; show 53 ≤ deviceMtu.val; omega
+          | V6 _ _ =>
+            intro dev
+            show 73 ≤ deviceMtu.val
+            rcases dev with z | big
+            · rw [z] at low; simp at low
+            · omega)
       optionsRep zero).2
   let nm := slotRecordId slot row
   have readers := reads.1 nm matched.in_names

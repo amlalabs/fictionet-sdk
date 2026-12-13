@@ -254,7 +254,7 @@ theorem tcp_meets_rfc_plus
            | c => do
              let (ans, s') ← Tcp.host_call mem s now c
              ok ((ans, []), s')
-         admits := fun _ _ => True } :
+         admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
         Api (Tcp M Bf Rn Rw Ow)
           (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
           (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
@@ -263,7 +263,8 @@ theorem tcp_meets_rfc_plus
       TcpProtoSpec.maxIpPayload
       TcpProtoSpec.HostCalls.tcpBack
       (fun _ _ => True)
-        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) := by
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
     TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey) (deviceMtu := deviceMtu)
@@ -398,7 +399,7 @@ theorem tcp_meets_rfc_discharged
              | c => do
                let (ans, s') ← Tcp.host_call mem s now c
                ok ((ans, []), s')
-           admits := fun _ _ => True } :
+           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
@@ -407,7 +408,8 @@ theorem tcp_meets_rfc_discharged
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel ∧
+        Rel
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) ∧
       (Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst →
         (∀ s l h at_ row r s', Rel s l h →
           (∃ lay, memory.layout config = ok lay ∧

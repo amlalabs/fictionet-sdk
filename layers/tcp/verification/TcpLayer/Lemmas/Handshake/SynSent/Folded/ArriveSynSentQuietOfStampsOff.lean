@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -731,9 +732,10 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
           fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
         · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
             baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
-        · sorry /- NOT PROVED: `connRst_hostReads*_of_tcb` asks 32 ≤ MMS_S (`hpl0`), false
-            for IPv6 at a device MTU of 68 to 71 (MMS 28 to 31); the stamp-free RST here
-            fits. Waits on INVAR's restatement of `hpl0` (Conn/Rst/Log). -/) rfl
+        · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
+            baseRel.clock_inv.device_mtu_range
+            (fun _ => (matched.v6_version fourTuple pairNetwork (by first | rfl | simp [Network.version])).imp id
+              (fun _ => by omega))) rfl
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))

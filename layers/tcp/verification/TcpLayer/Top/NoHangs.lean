@@ -114,7 +114,7 @@ theorem tcp_no_hangs
              | c => do
                let (ans, s') ← Tcp.host_call mem s now c
                ok ((ans, []), s')
-           admits := fun _ _ => True } :
+           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
@@ -123,7 +123,8 @@ theorem tcp_no_hangs
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        Rel ∧
+        Rel
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) ∧
       Machines.Calls.NoHangs
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)

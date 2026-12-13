@@ -755,7 +755,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
              | c => do
                let (ans, s') ← Tcp.host_call mem s now c
                ok ((ans, []), s')
-           admits := fun _ _ => True } :
+           admits := fun _ q => TcpProtoSpec.HostCalls.tcpAdmits deviceMtu q } :
           Api (Tcp M Bf Rn Rw Ow)
             (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
             (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
@@ -764,7 +764,8 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         TcpProtoSpec.maxIpPayload
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
-        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu) := by
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
+        (arrivalEvidence := some (TcpProtoSpec.HostCalls.tcpArrivalEvidence deviceMtu)) := by
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -775,17 +776,17 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     exact ⟨o, s', run⟩
   exact
     { kept := fun hRel => hRel.toRel.kept
-      arrive := fun now b hRel => by
+      arrive := fun now b hRel _ => by
         obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
           arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
           exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩
-      call := fun now q _ hRel => by
+      call := fun now q hadm hRel => by
         rcases q with ⟨c, data⟩
         cases c with
         | OpenActive row la lp ra rp =>
-          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hRel
+          exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hadm hRel
         | OpenPassive row lp bound =>
           exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel
         | SendWritten nm count urgent =>

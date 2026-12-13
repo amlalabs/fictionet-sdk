@@ -56,15 +56,24 @@ theorem HeldThen.restrict {R P : S → Prop} (kp : Keeps m api R P) {s : S} {l :
   obtain ⟨k, ek, s₂, es₂, e₂, rel₂, at₂, on₂⟩ := ref why bu
   exact ⟨k, ek, s₂, es₂, e₂, ⟨rel₂, kp.release p e₂⟩, at₂, on₂⟩
 
+/-- A conclusion that implies another keeps the arrival evidence it asks for. -/
+theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Prop} (f : P → Q)
+    (h : withArrivalEvidence ev b P) : withArrivalEvidence ev b Q := by
+  cases ev with
+  | none => exact f h
+  | some e => exact fun he => f (h he)
+
 /-- **`MeetsRfc` on a relation with a kept fact.** -/
-theorem MeetsRfc.restrict {P : S → Prop}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
+theorem MeetsRfc.restrict {P : S → Prop} {ev : Option (Bl → Prop)}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown (arrivalEvidence := ev))
     (kp : Keeps m api (fun s => ∃ l h, Rel s l h) P) :
-    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown where
+    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown
+      (arrivalEvidence := ev) where
   kept := fun rel => hm.kept rel.1
   arrive := by
     intro s l h now b ⟨rel, p⟩
-    obtain ⟨a, s', e, hands, rest⟩ := hm.arrive now b rel
+    refine withArrivalEvidence_mono (fun res => ?_) (hm.arrive now b rel)
+    obtain ⟨a, s', e, hands, rest⟩ := res
     have p' := kp.arrive ⟨l, h, rel⟩ p e
     refine ⟨a, s', e, hands, ?_⟩
     rcases rest with ⟨es, relA, at_, on, held, up⟩ | ⟨done, owes, ctrl, es, relD, at_, on⟩

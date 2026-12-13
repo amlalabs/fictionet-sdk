@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 /-! # A SYN-RECEIVED row's bad ACK and its reset: the `TcpTopRel` step
 
@@ -215,10 +216,10 @@ theorem arrive_replyRst_synRecv_step_rel
         fixedHeaderLen]
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
           hrel.clock_inv.device_mtu_range (fun e => nomatch e)
-      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
-          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
-          tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
-          (Conn/Rst/Log). -/) rfl
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
+          hrel.clock_inv.device_mtu_range
+          (fun _ => (hmatch0.v6_version hft hnet (by first | rfl | simp [Network.version])).imp id
+            (fun _ => by omega))) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
     hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   rw [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hno'

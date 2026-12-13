@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.ArriveText
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -531,6 +532,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     { in_names := ?_, pair_eq := ?_, receive_mss_ok := fun _ => by rw [k.agreed, k.ends]; exact hm.receive_mss_ok hft,
       device_mss_sync := TcpLayerTopFrame.device_mss_sync_kept hm.device_mss_sync (fun _ => hft)
         k.agreed k.ends,
+      v6_device := TcpLayerTopFrame.v6_device_frame hm.v6_device (fun _ => hft) (by rw [k.ends]),
       sent_le_now := ?_,
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
       settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, not_ended := ?_,

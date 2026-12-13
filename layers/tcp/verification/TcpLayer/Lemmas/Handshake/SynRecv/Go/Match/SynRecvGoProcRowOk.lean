@@ -3263,6 +3263,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | owed_sync => exact named.owed_sync
   | receive_mss_ok => exact logf.receive_mss_ok
   | device_mss_sync => exact logf.device_mss_sync
+  | v6_device => exact logf.v6_device
   | smss_le_send_mss =>
     exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) k.agreed k.mss
   | path_room => exact logf.path_room

@@ -676,7 +676,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (tail_noRtt x.t optUrg optCong emitCwndRed rs hrs_rtt) w_rtt_native htime w_rtt_contained
     ?_ (fun hn => absurd hnp hn) hclk hnow' hissRow).elim
     fun hrow hcont => ⟨himp hrow (fun _ => hcont), hcont⟩
-  · intro f h1 h2 h3 h4 h5 h6 h7 h8 hdms hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
+  · intro f h1 h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21 h22 h23
       h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43 h44 h45 h46
       h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57
     by_cases hnpo : f = .no_pending_obl
@@ -688,7 +688,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hro : f = .release_orphaned
     · subst hro
       exact advBinding.2
-    exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 hdms hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
+    exact hfields f h1 h2 h3 h4 h5 h6 h7 h8 hdms hv6d hsmss h9 h10 h11 h12 hreopenLog h13 h14 h15 h16 h16s h16a h16t h16e h17 h18 h19 h20 h21
       h22 h23 h24 h25 h26 h27 h28 h29 h30 h31 h32 h33 h34 h35 h36 h37 h38 h39 h39s repairField h40 h41 h42 h43
       h44 h45 h46 hnpo h47 h48 h49 h50 h51 h52 h53 h54 h55 h56 hka_rxs h57 hpbs hro
 

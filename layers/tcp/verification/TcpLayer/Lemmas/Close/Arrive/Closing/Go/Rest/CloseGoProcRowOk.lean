@@ -795,6 +795,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case owed_sync => exact named.owed_sync
   case receive_mss_ok => exact lf.receive_mss_ok
   case device_mss_sync => exact lf.device_mss_sync
+  case v6_device => exact lf.v6_device
   case smss_le_send_mss =>
     exact TcpLayerTopFrame.smss_le_send_mss_of_mss hm.smss_le_send_mss (fun _ => hft) k.agreed k.mss
   case path_room => exact lf.path_room

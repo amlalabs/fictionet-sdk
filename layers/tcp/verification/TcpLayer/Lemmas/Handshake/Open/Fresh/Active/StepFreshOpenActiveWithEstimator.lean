@@ -107,6 +107,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
+    (hv6 : TcpEffect.V6Device net deviceMtu)
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
@@ -505,6 +506,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact TcpLayerTopFrame.device_mss_sync_of_off
         (fun _ => by rw [hr'_ends]; exact TcpLayerTopHandshakeOpenMtu.open_active_mtu_send_mss_le hoa)
         (fun _ => hr'_stamps_off)
+    case v6_device =>
+      exact fun _ => by rw [hr'_ends]; exact hv6
     case smss_le_send_mss =>
       exact TcpLayerTopFrame.smss_le_send_mss_of_eq
         (TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)

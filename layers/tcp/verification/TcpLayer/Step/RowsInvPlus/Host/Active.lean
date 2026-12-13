@@ -38,6 +38,7 @@ import TcpLayer.Effect.User.OpenActiveRefusal
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Open.V6Admits
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_active over TcpTopInvPlus -/
 
@@ -69,6 +70,7 @@ theorem call_open_active_plus
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
+    (hadm : TcpProtoSpec.HostCalls.tcpAdmits deviceMtu (.OpenActive row la lp ra rp, data))
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
     CallOblPlus mem laws config key cookieKey deviceMtu s l h now (.OpenActive row la lp ra rp, data) := by
   let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -230,7 +232,7 @@ theorem call_open_active_plus
                 cases hrst : c.reset with
                 | None =>
                   exact call_open_active_fresh_plus now row la lp ra rp data net c H
-                    hnet hslot hcl hrst hgen hrep0 hconf href howed
+                    hnet (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm hnet) hslot hcl hrst hgen hrep0 hconf href howed
                 | Owed ends_o sq tos hop ts_p ts_v ts_e =>
                   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
                   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
@@ -292,7 +294,7 @@ theorem call_open_active_plus
                   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hfw⟩ :=
                     step_fresh_open_active_plus (s_in := s_fl) now eff row la lp ra rp net data row_fl
                       hPlus_fl heff_fl (by rw [hs_fl_eq]; exact TcpLayerTopHandshakeRowSpecs.tcpRowsEquiv_refl mem s_fl)
-                      hnet hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl hpos
+                      hnet (TcpLayerTopHandshakeOpen.v6Device_of_admits hadm hnet) hslot_fl rfl rfl (by rw [hgen_fl]; exact hgen) hrep0 hconf_fl href_fl hpos
                   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
                   have hclk_eq_fl : r.clock (l ++ [ev_fl]) now = t := by
                     have hlat_fl : r.latest (l ++ [ev_fl]) = t :=

@@ -75,6 +75,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Frame.SmssLeSendMss
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1389,6 +1390,8 @@ theorem rowMatchesInc_after_emit_of_minimal
       intro _; dsimp only [conn.Conn.agreed, conn.Conn.ends]; rw [hcore.agreed_eq, hcore.ends_eq]; exact hrm0.receive_mss_ok hft
     case device_mss_sync =>
       intro _; dsimp only [conn.Conn.agreed, conn.Conn.ends]; rw [hcore.agreed_eq, hcore.ends_eq]; exact hrm0.device_mss_sync hft
+    case v6_device =>
+      intro _; dsimp only [conn.Conn.ends]; rw [hcore.ends_eq]; exact hrm0.v6_device hft
     case smss_le_send_mss =>
       exact TcpLayerTopFrame.smss_le_send_mss_of_mss hrm0.smss_le_send_mss (fun _ => hft)
         (by dsimp only [conn.Conn.agreed]; rw [hcore.agreed_eq])

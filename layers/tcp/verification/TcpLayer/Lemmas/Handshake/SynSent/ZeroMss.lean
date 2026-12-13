@@ -64,6 +64,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 /-! # SYN-SENT arrivals that leave no send room (RFC 9293 §3.10.7.3, §3.7.1)
 
@@ -681,10 +682,10 @@ theorem arrive_synSent_zeroMss_bare_taken
         fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
           rel.clock_inv.device_mtu_range (fun e => nomatch e)
-      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
-          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
-          tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
-          (Conn/Rst/Log). -/) rfl
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
+          rel.clock_inv.device_mtu_range
+          (fun _ => (matched.v6_version fourTuple pairNetwork (by first | rfl | simp [Network.version])).imp id
+            (fun _ => by omega))) rfl
     challenge receive rfl stampEcho
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
       (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)

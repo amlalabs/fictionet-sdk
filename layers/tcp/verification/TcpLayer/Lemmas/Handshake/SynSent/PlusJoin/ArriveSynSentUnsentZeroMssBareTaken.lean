@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.V6Device
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -229,12 +230,17 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
         rcases baseRel.clock_inv.device_mtu_range with zero | ⟨low, _⟩
         · exact Or.inl zero
         · right
-          split
-          · omega
-          · sorry /- NOT PROVED: our MSS exceeds the Timestamps option only from an IPv6
-              device MTU of 73; at 68 to 72 the device MSS is 8 to 12 and this exfalso route
-              (`zeroMss_mss_head_and_noSendRoom`) does not apply. Open owner decision on IPv6
-              device MTUs below 73 (as `hpl0`, tests/suite/rst_timestamps_small_device_mtu.rs). -/)
+          -- an IPv6 row runs on a device of IP MTU at least 1280 (`v6_device`, RFC 8200 section 5)
+          have dev := matchedSeat.v6_device fourSeat
+          revert dev
+          cases rowSeat.ends.network with
+          | V4 _ _ => intro _; show 53 ≤ deviceMtu.val; omega
+          | V6 _ _ =>
+            intro dev
+            show 73 ≤ deviceMtu.val
+            rcases dev with z | big
+            · rw [z] at low; simp at low
+            · omega)
       optionsRep zeroSeat0).2
   have fourRow : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
@@ -438,11 +444,10 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
         fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
       · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
           baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
-      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
-          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
-          tests/suite/rst_timestamps_small_device_mtu.rs; SYN-SENT:
-            rst_timestamps_small_device_mtu_syn_sent.rs). Open owner decision on `hpl0`
-          (Conn/Rst/Log). -/) rfl
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v6
+          baseRel.clock_inv.device_mtu_range
+          (fun _ => (matchedSeat.v6_version fourSeat pairNetwork (by first | rfl | simp [Network.version])).imp id
+            (fun _ => by omega))) rfl
     challenge receive rfl
     (fun _ _ => tsOfferSeat)
     stampEcho

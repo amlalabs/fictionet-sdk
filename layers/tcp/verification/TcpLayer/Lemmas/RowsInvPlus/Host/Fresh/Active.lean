@@ -79,6 +79,7 @@ theorem step_fresh_open_active_plus
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
+    (hv6 : TcpEffect.V6Device net deviceMtu)
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
@@ -111,7 +112,7 @@ theorem step_fresh_open_active_plus
   let t := r.clock l now
   obtain ⟨g, row', back, ev, ⟨hg, hmut, hoa, hev_t, hRel', hOT⟩, hev_eq, -, -⟩ :=
     TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator now eff at_ la lp ra rp net
-      data row H.toRel heff heq_in hnet hslot hcl hrst hgen hrep0 hconf href hpos
+      data row H.toRel heff heq_in hnet hv6 hslot hcl hrst hgen hrep0 hconf href hpos
   let s' : Tcp M Bf Rn Rw Ow := { s_in with rows := back (some row'), generation := g }
   let nm' : Nat := slotRecordId at_ row'
   let tg : Tagged Msg := ⟨none, some (.active (UInt16.ofNat lp.val) ⟨tcpToAddr ra, UInt16.ofNat rp.val⟩),
@@ -300,6 +301,7 @@ theorem call_open_active_fresh_plus
     (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
     (hnet : network_of la ra = ok (some net))
+    (hv6 : TcpEffect.V6Device net deviceMtu)
     (hslot : SlotSome mem s row c)
     (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
@@ -353,7 +355,7 @@ theorem call_open_active_fresh_plus
   have hkey_fl : s_fl.key = key := heq_fl.2.2.2.1.trans H.clock_inv.key_eq
   obtain ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hPlus'', hforward⟩ :=
     step_fresh_open_active_plus now eff row la lp ra rp net data c
-      H heff heq_fl hnet hslot hcl hrst hgen hrep0 hconf href hpos
+      H heff heq_fl hnet hv6 hslot hcl hrst hgen hrep0 hconf href hpos
   let s'' : Tcp M Bf Rn Rw Ow := { s_fl with rows := back (some row'), generation := g }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
       ok ((.Named { row := row, generation := g }, []), s'') :=
