@@ -43,7 +43,12 @@ private theorem drain_link_up_loop_step_nothing {U : Type} (UpperInst : Upper U)
   exact drain_link_up_loop_true UpperInst l1 ip upper now
 
 /-- With nothing owed up and neither the discovery timer nor the ARP timer
-due, the drain pulls nothing and leaves the link and IP as they are. -/
+due, the drain pulls nothing and leaves the link and IP as they are. 
+The ARP premise is needed: with the ARP timer due, the pull advances the
+link's clock and runs the ARP failure scan, so the link comes back changed
+(native run 2026-12-13 on the current code: nothing owed up, `due` far off,
+`arp_due = 0`, `last_now = 5`; after `drain_link_up` the link clock went from
+0 to 5). -/
 theorem drain_link_up_empty_before_due {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hnow : now.val < l.due.val) (harp : now.val < l.arp_due.val) :
@@ -276,19 +281,19 @@ private theorem deliver_queued_link_notice_filter
     rw [deliver_unreachable_eq]
     exact (by rw [run1, bind_ok, run2, bind_ok])
 
-open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
-/-- Before both deadlines, the actual FIFO applies the per-hop drop filters
-and the IPv6 link MTU updates in queue order, telling the upper layer after
-each notice. The queue holds unreachable notices and parameter notices
-naming IP's router (`KeepsSix`). -/
+/-! ## NOT PROVED: `drain_link_up_filter_before_due`
+
+The statement, as it stood before the upper layer was threaded through the
+drain (the removed failure flag replaced by the upper layer the loop now
+tells after each notice, with the premise that it answers):
+
+```
 theorem drain_link_up_filter_before_due {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (q : Whole.State) (upper : U) (now : U64),
       IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q →
-      (∀ item ∈ LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32,
-        KeepsSix ip.host.six.router item) →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
       let notices := LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32
@@ -303,70 +308,18 @@ theorem drain_link_up_filter_before_due {U : Type} (UpperInst : Upper U)
             owed := q.owed.filter keep
             linkMtu6 := notices.foldl (queuedLinkMtu c.mtu.val) q.linkMtu6 } ∧
         (∀ entry rest, q.owed = entry :: rest → keep entry = true →
-          q.owed.filter keep = entry :: rest.filter keep) := by
-  intro n
-  induction n with
-  | zero =>
-    intro l ip q upper now hinv _ hlen _ hlnow hnow harpQuiet notices keep
-    have hzero : l.owed_up_len = 0#usize := by scalar_tac
-    refine ⟨l, ip, upper, ?_, hzero, hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
-    · exact drain_link_up_empty_before_due UpperInst l ip upper now hzero hnow (by omega)
-    · simpa only [keep, notices, LinkLayerState.ringElems_zero, List.all_nil, List.filter_true,
-        List.foldl_nil] using hinv
-    · intro entry rest he hk
-      rw [he]
-      simp only [List.filter_cons, hk, ↓reduceIte]
-  | succ n ih =>
-    intro l ip q upper now hinv hkeeps hlen hstart hlnow hnow harpQuiet notices keep
-    obtain ⟨item, l2, _, hpull, _, hst, hlen2, hclock, hAclock, holen, ho, host, hdue, harp, hnd, hring⟩ :=
-      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harpQuiet
-    have hnotices0 : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 =
-        item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 32 := hring
-    obtain ⟨ip2, hdelivery, hipclock, hsix2, hinv2⟩ := deliver_queued_link_notice_filter ip now item hinv
-      (hkeeps item (by rw [hnotices0]; exact List.mem_cons_self))
-    let mid := { q with
-      owed := q.owed.filter (keepQueuedNotice item)
-      linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 item }
-    have nextQuiet : max now.val l2.now.val < l2.arp_due.val := by
-      have requested : now.val < l2.arp_due.val := by rw [harp]; omega
-      omega
-    obtain ⟨upper1, told⟩ := hupper upper
-    obtain ⟨l', ip', upper', htail, hzero, hclock', holen', ho', host', hdue', harp', hnd',
-      hipclock', hinv', -⟩ := ih l2 ip2 mid upper1 now
-        hinv2 (fun x hx => by rw [hsix2]; exact hkeeps x (by rw [hnotices0]; exact List.mem_cons_of_mem _ hx))
-        hlen2 hst hclock (by rw [hdue]; exact hnow) nextQuiet
-    let tail := LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 32
-    have hnotices : notices = item :: tail := hring
-    have hkeep : ∀ entry, keep entry = (keepQueuedNotice item entry && tail.all
-        (fun notice => keepQueuedNotice notice entry)) := by
-      intro entry
-      change notices.all _ = _
-      rw [hnotices]
-      rfl
-    have hfilters : mid.owed.filter (fun entry => tail.all
-        (fun notice => keepQueuedNotice notice entry)) = q.owed.filter keep := by
-      change (q.owed.filter _).filter _ = _
-      rw [List.filter_filter]
-      congr 1
-      funext entry
-      rw [hkeep]
-      exact Bool.and_comm _ _
-    have hmtu : tail.foldl (queuedLinkMtu c.mtu.val) mid.linkMtu6 =
-        notices.foldl (queuedLinkMtu c.mtu.val) q.linkMtu6 := by
-      rw [hnotices]
-      rfl
-    change IpLayerSend.IpInv _ c e4 e6 g4 g6 ip'
-      { mid with
-        owed := mid.owed.filter (fun entry => tail.all
-          (fun notice => keepQueuedNotice notice entry))
-        linkMtu6 := tail.foldl (queuedLinkMtu c.mtu.val) mid.linkMtu6 } at hinv'
-    rw [hfilters, hmtu] at hinv'
-    refine ⟨l', ip', upper', ?_, hzero, hclock', holen'.trans holen, ho'.trans ho, host'.trans host,
-      hdue'.trans hdue, harp'.trans harp, hnd'.trans hnd, hipclock'.trans hipclock, hinv', ?_⟩
-    · rw [drain_link_up_loop_step_up_to UpperInst l l2 ip ip2 upper upper1 now _ hpull hdelivery told, htail]
-    · intro entry rest he hk
-      rw [he]
-      simp only [List.filter_cons, hk, ↓reduceIte]
+          q.owed.filter keep = entry :: rest.filter keep)
+```
+
+Not proved. IP now answers a queued address report with `Ip.address6` and a
+parameter notice with `Ip.router6`, and both can run `Ip.apply6`, which
+rewrites IP's IPv6 addresses and gateway. `IpInv` holds the configuration
+`c` and the addresses `e6` fixed, and IP's own proof of the invariant across
+`apply6` is open (`IpLayer/Top/Rfc/IpMeetsRfcAux.lean`, marked NOT PROVED
+there). The case of a queue holding only unreachable notices and parameter
+notices that name IP's router is proved step by step by
+`deliver_queued_link_notice_filter` under the premise `KeepsSix`;
+the full statement waits on IP's `apply6` invariant. -/
 
 private def pendingLinkDrain (s : LinkLayerState.ArrayLink) : Nat :=
   s.owed_up_len.val + LinkLayerState.pendingArpCount s
@@ -577,7 +530,12 @@ private theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
     §6.3.2 link parameters (`Link.Nd.Host.Variables.parameters`), and leaves
     `Stack.next_poll_ms` after `last_now` exactly when the independent IPv4
     identification wake is after `last_now`, if a poll is scheduled. The
-    upper layer is told after each notice, and its `unblocked` answers. -/
+    upper layer is told after each notice, and its `unblocked` answers. 
+The premise `six.len ≤ 8` is needed: IP walks its eight IPv6 slots up to
+`six.len` on an address report (native run 2026-12-13 on the current code:
+every other premise held, one address report owed up, `six.len = 9`;
+`drain_link_up` panicked in `Ip::address6`, index 8 out of bounds, which
+the translation answers with failure). -/
 theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
