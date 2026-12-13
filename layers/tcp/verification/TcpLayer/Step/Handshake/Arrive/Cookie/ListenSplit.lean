@@ -1,4 +1,5 @@
 import TcpLayer.Step.Handshake.Arrive.Cookie.SeatStep
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.Specs.FindForCongr
@@ -56,7 +57,7 @@ theorem listenRun_exists {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row) :
-    ∃ eff s0 s2 sg row2, ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg ∧
+    ∃ eff s0 s2 sg row2, ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
@@ -67,8 +68,8 @@ theorem listenRun_exists {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     rw [hr1] at hr2; obtain rfl := Option.some.inj (TcpLayerScoreboard.ok_inj hr2)
     rw [F.lis]; intro hc; cases hc
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_phase1 now net bytes syns ce
-      decoded seg F.rel hnot_est
+    TcpLayerCookieStash.take_with_mtu_route now net bytes syns ce
+      decoded seg F.rel F.dec hnot_est
       (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot F.find F.slot (by simp [F.lis])) F.rec_raw F.seg_hdr
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := F.rec_raw.2.2.2.1; rw [← F.rec_raw.2.2.2.2.2.1, F.seg_hdr] at h1
@@ -118,7 +119,7 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row)
-    (R : ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg) :
+    (R : ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg) :
     ∃ (events : List (CallsEv Msg)) (row1 : conn.Conn Bf Rn),
       SeatFront mem laws config key cookieKey deviceMtu s2 l events h s0 s0 eff eff proto dg srcA dstA net
         bytes syns segIn decoded seg sg at_ row1 ∧
@@ -270,13 +271,18 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey d
       segIn decoded seg at_ row) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, s2, sg, row2, R, slot2⟩ := listenRun_exists F
-  rcases confirm_cases laws (net := net) (decoded := decoded) (sg := sg) (syns := syns) (eff := eff) slot2 with
-    confirm | seated
-  · exact quiet F R confirm
-  · -- Not yet restated: `ListenFront`/`ListenRun` still route the arrival to the
-    -- general path at MTU 0 (`take_general`, confirm hook at 0), while the seated
-    -- step is at the device MTU (`SeatedRun … deviceMtu`, `take_general_with_mtu`).
-    -- The arrival-level restatement on `take_with_mtu … deviceMtu` closes this.
-    sorry
+  have cam2 : s2.cookie_ack_mtu = 0#u32 :=
+    (TcpLayerCookieStash.tick_row_for_take_keep mem R.tick).trans
+      (R.equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans F.rel.clock_inv.cookie_ack_mtu_zero)
+  rcases confirm_cases_both laws (net := net) (decoded := decoded) (sg := sg) (syns := syns) (eff := eff)
+      F.rel.clock_inv.device_mtu_range cam2 slot2 with ⟨confirmM, confirm0⟩ | seated
+  · exact quiet F R confirmM confirm0
+  · obtain ⟨events, row1, front, priorAt, priorOnTime, clockBefore⟩ := seatFront_of_listen F R
+    obtain ⟨cs, reads, rows, notBefore, due⟩ := front.rel.witness
+    obtain ⟨r, final, suffix, run, related, atTime, onTime, -⟩ :=
+      seat (ce := ce) front reads rows notBefore due seated
+    have arrived := F.take_arr r final (R.take r final run)
+    exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ clockBefore priorAt
+      priorOnTime arrived related atTime onTime
 
 end TcpLayerCookieListenSplit
