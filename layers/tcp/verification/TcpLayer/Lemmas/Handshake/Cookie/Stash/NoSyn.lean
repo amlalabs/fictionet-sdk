@@ -34,7 +34,7 @@ theorem time_wait_handoff_noSyn (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M B
     Tcp.time_wait_handoff mem s at_ net sp dp sg mss mtu =
       Tcp.time_wait_handoff mem s at_ net sp dp sg mss mtu' := by
   rw [TcpEffect.time_wait_handoff_eq, TcpEffect.time_wait_handoff_eq, noSyn]
-  rfl
+  simp only [bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
 
 theorem syn_would_owe_reset_noSyn (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (at_ : Usize) (sg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network)
@@ -42,8 +42,7 @@ theorem syn_would_owe_reset_noSyn (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M
     Tcp.syn_would_owe_reset mem s at_ sg mss net mtu =
       Tcp.syn_would_owe_reset mem s at_ sg mss net mtu' := by
   unfold Tcp.syn_would_owe_reset
-  rw [has_syn_false noSyn]
-  rfl
+  simp only [has_syn_false noSyn, bind_ok, Bool.false_eq_true, ↓reduceIte]
 
 theorem listen_with_mtu_noSyn {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
     (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
@@ -65,8 +64,13 @@ theorem arrive_row_with_mtu_noSyn {B E : Type} (i1 : core.convert.AsRef B (Slice
     (noSyn : sg.flags &&& arrive.SYN = 0#u8) :
     arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu =
       arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now mtu' := by
+  have toMtu : ∀ (r : conn.Conn B E) (ends : conn.Ends),
+      fictionet_layer_tcp.listen i1 i2 i3 i4 r key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted sg ends now =
+      listen_with_mtu i1 i2 i3 i4 r key decoded.options.mss decoded.options.window_scale
+        decoded.options.sack_permitted sg ends now 0#u32 := fun _ _ => rfl
   unfold arrive_row_with_mtu
-  simp only [listen, listen_with_mtu_noSyn i1 i2 i3 i4 _ key _ _ _ sg _ now _ noSyn, ite_self]
+  simp only [toMtu, listen_with_mtu_noSyn i1 i2 i3 i4 _ key _ _ _ sg _ now _ noSyn, ite_self]
 
 /-- `confirm_cookie` on the host with `m` in the stash at MTU `mtu` is the one
 on the host with the stash `c` at MTU `mtu'` when both read the same MTU, with
