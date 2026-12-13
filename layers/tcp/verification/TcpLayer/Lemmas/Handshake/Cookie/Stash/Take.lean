@@ -59,6 +59,10 @@ theorem file_stash {s out : Tcp M Bf Rn Rw Ow} (m : U32) {at_ bucket : Usize}
   | placed sentinel way cast small loop =>
     exact .placed sentinel way cast small (fileLoopRun_stash mem m loop)
 
+theorem bind_eq_of_ok {α β : Type} {e : Result α} {f : α → Result β} {x : α} {r : Result β}
+    (he : e = ok x) (hf : f x = r) : Aeneas.Std.bind e f = r := by
+  rw [he, bind_ok]; exact hf
+
 /-- `find_filed` reads past the stash. -/
 theorem find_filed_stash {s : Tcp M Bf Rn Rw Ow} (m : U32) {net : fictionet_proto_tcp.segment.Network}
     {sp dp : U16} {o : Option Usize} (h : Tcp.find_filed mem s net sp dp = ok o) :
@@ -66,8 +70,8 @@ theorem find_filed_stash {s : Tcp M Bf Rn Rw Ow} (m : U32) {net : fictionet_prot
   refine (TcpEffect.find_filed_effect mem (stash m s) net sp dp).mpr ?_
   cases (TcpEffect.find_filed_effect mem s net sp dp).mp h with
   | first count read nonempty answer => exact .first count read nonempty answer
-  | table count result read other lookup =>
-    exact .table count result read other ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mpr
+  | table count _ read other lookup =>
+    exact .table count _ read other ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mpr
       ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mp lookup))
 
 theorem afterPredicted_stash {self1 self2 self3 : Tcp M Bf Rn Rw Ow} (m : U32)
@@ -147,16 +151,17 @@ theorem scanPredicted_stash (laws : TcpStorageLaws mem) {s1 : Tcp M Bf Rn Rw Ow}
       obtain ⟨kept, count, rows⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem
         laws.rows s1 at1 bytes seq_wire ack_wire w3 w4 data_offset header_len flags window now1 s2 taken
       have clock2 : s2.clock = now1 := by
-        rw [← clock]; exact congrArg Tcp.clock kept
+        have same := congrArg Tcp.clock kept
+        rw [← clock]; exact same
       rw [← hg]
       exact take_general_stash mem laws m (quiet_at_clock mem clock2 (fun decoded sg d seg =>
         rowQuiet_of_rows mem count rows (quiet decoded sg d seg))) h
     | some arrived =>
       (try dsimp only at h); (try dsimp only at hg)
       obtain ⟨s3, after, h⟩ := Library.bind_ok_inv h
-      rw [afterPredicted_stash mem m after, bind_ok] at hg
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       rw [← hg]
+      exact bind_eq_of_ok (afterPredicted_stash mem m after) rfl
 
 /-- `take` after its clock step reads past the stash where its two branches do. -/
 theorem takeAfterClock_stash {fast : PredictedBranch M Bf Rn Rw Ow} {s1 : Tcp M Bf Rn Rw Ow}
@@ -190,7 +195,7 @@ theorem take_stash (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow}
     (h : Tcp.take mem s network bytes syns now = ok (r, s')) :
     Tcp.take mem (stash m s) network bytes syns now = ok (r, stash m s') := by
   rw [TcpLayerFlow.take_by_find_for laws.rows counted network one] at h
-  rw [TcpLayerFlow.take_by_find_for laws.rows counted network one]
+  rw [TcpLayerFlow.take_by_find_for (s := stash m s) laws.rows counted network one]
   rw [TcpLayerFlow.takeWith_of_clock _ (TcpLayerStepClock.step_clock_eq mem s now)] at h
   rw [TcpLayerFlow.takeWith_of_clock _ (step_clock_stash mem s m now)]
   have clock := TcpLayerStepClock.stepped_clock s now
