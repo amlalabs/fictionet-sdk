@@ -805,7 +805,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
   case device_mss_sync =>
     intro _
-    refine ⟨fun synSent => by rw [h1_st] at synSent; cases synSent, fun on => ?_⟩
+    refine ⟨fun synSent => (by rw [h1_st] at synSent; cases synSent), fun on => ?_⟩
     rw [h1_ends]
     have bound := h2_smss
     rw [on] at bound
