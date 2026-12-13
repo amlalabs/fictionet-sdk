@@ -586,5 +586,6 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inr (Or.inl hlt)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb))
   · exact hkept'.allowed.2.2.2.2.1
+  · exact hkept'.allowed.2.2.2.2.2.2
 
 end TcpLayerTopHandshakeArriveListenSyn

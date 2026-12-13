@@ -152,6 +152,16 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
+    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (fun x hx =>
+      CallsEv.sizeQuiet_of_hostless (by
+        have whole : toHostLog es = [] := by
+          have := congrArg List.length hsame_host
+          rw [toHostLog_append, List.length_append] at this
+          exact List.eq_nil_of_length_eq_zero (by omega)
+        obtain ⟨pre, post, split⟩ := List.append_of_mem hx
+        rw [split, show pre ++ x :: post = pre ++ ([x] ++ post) from rfl,
+          toHostLog_append, toHostLog_append] at whole
+        exact (List.append_eq_nil_iff.mp (List.append_eq_nil_iff.mp whole).2).1)))
 
 #print axioms onTime_of_rel_same_host
 

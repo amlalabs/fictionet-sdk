@@ -137,7 +137,9 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
       rw [mem] at eq
       rw [eq] at hbelow
       cases hbelow
-    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1
+    · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
+        pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
+          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)⟩
   · rw [List.flatMap_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = _
     rw [hbelow, List.append_nil, List.append_nil]
@@ -190,7 +192,9 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       rw [mem] at eq
       rw [eq] at hbelow
       cases hbelow
-    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1
+    · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
+        pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
+          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)⟩
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = tookBelow tcpReading [] h ++ ([] ++ [])
     rw [hbelow, List.append_nil, List.append_nil, List.append_nil]
@@ -242,7 +246,9 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
       rw [mem] at eq
       rw [eq] at hbelow
       cases f <;> simp [tcpRefusalOf, IpRefusal.below, CallsEv.below] at hbelow
-    · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1
+    · exact ⟨by simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2.1,
+        pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (fun x hx => by
+          simp only [List.mem_singleton] at hx; subst hx; exact CallsEv.sizeQuiet_of_below_nil hbelow)⟩
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =
       tookBelow tcpReading [] h ++ ([] ++ ([(tcpRefusalOf f).below] ++ []))

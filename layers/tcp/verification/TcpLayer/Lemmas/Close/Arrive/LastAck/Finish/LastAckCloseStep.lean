@@ -945,6 +945,7 @@ theorem lastAck_close_step
     rw [← hxt] at hlive_i
     have haf := lastAck_ack_and_fin (es := es) (hack_l nmId hrmi.in_names inc hinc_mem) hlive_i hrs hdone rfl
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ unmatched
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

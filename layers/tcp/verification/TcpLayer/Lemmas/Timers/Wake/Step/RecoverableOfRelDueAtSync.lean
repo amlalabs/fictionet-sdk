@@ -749,6 +749,7 @@ theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk
   refine recoverable_of_rel_at hClk hQ hR hRows ht hack_all hfin_closed ?_
     (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec_lat)
+    (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec_lat)
   intro i row inc hact idx r hi hna
   by_cases hex : ∃ k tx, idx < k ∧ inc.proto[k]? = some (.sent tx) ∧
       acksRx inc.agreed (inc.proto.take idx) r tx = true

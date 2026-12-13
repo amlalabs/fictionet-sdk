@@ -128,6 +128,19 @@ theorem unmatchedIcmpOk_of_recoverable
   rw [history] at finding
   exact finding reads
 
+theorem pathLimitOk_of_recoverable
+    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
+    {cfg : EndpointConfig} {cookies : Option TcpProtoSpec.Cookie.Tag} {l : List (CallsEv Msg)} {t : Nat}
+    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
+    PathLimitOk cfgOf secret tolPpm cfg l cookies := by
+  obtain ⟨ext, -, -, -, -, -, -, -, -, safe⟩ := h
+  intro i x atEvent cs reads
+  have before := (List.getElem?_eq_some_iff.mp atEvent).1
+  have history : (l ++ ext).take i = l.take i :=
+    List.take_append_of_le_length (Nat.le_of_lt before)
+  have finding := safe i x (by rwa [List.getElem?_append_left before]) cs (by rwa [history])
+  rwa [history] at finding
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Master Shared Finisher (`recoverable_of_rel_at`):**

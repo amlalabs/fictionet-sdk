@@ -110,6 +110,7 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     · rwa [hcs'_ne n hnn] at hc'
   refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' ht' ?_ ?_ ?_
     (unmatchedIcmpOk_append (TcpLayerTopRecoverable.unmatchedIcmpOk_of_recoverable hrec) noUnmatched)
+    (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) (by size_quiet))
   · intro n hn c hc'
     by_cases hself : n = nmId ∧ c = inc'
     · obtain ⟨rfl, rfl⟩ := hself; exact hself_ack_fin.1

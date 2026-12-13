@@ -821,7 +821,7 @@ theorem arrive_icmp_matched_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
       ackDeadlines_and_live_of_rel_recoverable hRel.clock_inv hreads hrows (by rw [ht_eq_eff]; exact hclk_le) hrec
     refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (by rw [hf_clk, ht_eq_eff])
-      ?_ ?_ ?_ hKept'.allowed.2.2.2.2.1
+      ?_ ?_ ?_ hKept'.allowed.2.2.2.2.1 hKept'.allowed.2.2.2.2.2.2
     · intro n hn c0 hc0
       rw [hnames_iff] at hn
       by_cases hnn : n = nm

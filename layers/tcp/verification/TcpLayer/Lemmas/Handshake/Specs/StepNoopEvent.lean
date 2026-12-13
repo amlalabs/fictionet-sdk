@@ -157,8 +157,9 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hpr] at hf3
         simp only [Option.bind_some, List.singleton_append, pendingReportsFrom, hrep prs] at hf3
         exact hf3
-    · obtain ⟨times, unmatched, throttle⟩ := hf4
-      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_⟩
+    · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mp unmatched |>.1, ?_,
+        (pathLimitOk_insert_hostless hthl).mp pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
@@ -166,8 +167,9 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           fun a ha b hb ta tb hta htb => times.2.2 a (List.mem_append_left _ ha) b hb ta tb hta htb⟩
       · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
   have hall' : r.Allowed (l ++ [ev]) := by
-    obtain ⟨ha1, ha2, ha3, _, _, throttle⟩ := hRel.kept.allowed
-    refine ⟨?_, ?_, ?_, hnd', icmp, ?_⟩
+    obtain ⟨ha1, ha2, ha3, _, _, throttle, pathOk⟩ := hRel.kept.allowed
+    refine ⟨?_, ?_, ?_, hnd', icmp, ?_,
+      by simpa using (pathLimitOk_insert_hostless (l := l) (m := []) hthl).mpr (by simpa using pathOk)⟩
     · rwa [htohl_eq]
     · rwa [howed_eq]
     · rwa [hrep_eq]
@@ -335,8 +337,9 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
         simp only [Option.bind_some] at hf3 ⊢
         rw [List.singleton_append, pendingReportsFrom, hrep prs]
         exact hf3
-    · obtain ⟨times, unmatched, throttle⟩ := hf4
-      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_⟩
+    · obtain ⟨times, unmatched, throttle, pathOk⟩ := hf4
+      refine ⟨?_, (unmatchedIcmpOk_insert_empty_host ev hthl).mpr ⟨unmatched, icmp⟩, ?_,
+        (pathLimitOk_insert_hostless hthl).mpr pathOk⟩
       · unfold NonDecreasing at times ⊢
         rw [List.pairwise_append] at times
         rw [List.pairwise_append]
