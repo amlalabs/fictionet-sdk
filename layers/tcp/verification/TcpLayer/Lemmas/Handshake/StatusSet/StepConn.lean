@@ -441,15 +441,20 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact updatedReads
+  have quietEv : ev.sizeQuiet = true := by
+    show CallsEv.sizeQuiet (if uc = .release then .release t nm false else .host he) = true
+    split <;> rfl
   have hAllow' : r.Allowed (l ++ [ev]) := by
     obtain ⟨_, hq, hp, _, hicmp, _⟩ := hRel.kept.allowed
-    refine ⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_⟩
+    refine ⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
     · exact unmatchedIcmpOk_append hicmp (by
         intro x hx ti error
         rw [List.mem_singleton] at hx
         subst x
         exact noIcmp ti error)
     · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
+    · exact pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
+        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; exact quietEv)
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
@@ -1207,7 +1212,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     exact hta.symm
   · exact TcpLayerTopDataRelOnTime.onTime_snoc_entry_step (now := now)
       hinc'_proto rfl hrm.in_names hcs_nm hRel.clock_inv hreads hrows hrm.not_ended
-      hclock' hRel'.host_queue hreads' hrows' hostLog eventTime noIcmp
+      hclock' hRel'.host_queue hreads' hrows' hostLog eventTime noIcmp quietEv
   · intro release
     have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'

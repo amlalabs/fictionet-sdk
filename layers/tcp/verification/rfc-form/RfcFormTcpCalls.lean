@@ -1038,8 +1038,11 @@ theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalCon
 
 /-- Each event of `d` is no size refusal, for a concrete `d`. -/
 macro "size_quiet" : tactic =>
-  `(tactic| (intro x hx; cases x <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done) |
-    (rename_i reason; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
+  `(tactic| first
+    | (simp (config := { zetaDelta := true, decide := true })
+        [CallsEv.sizeQuiet, apply_ite CallsEv.sizeQuiet]; done)
+    | (intro x hx; cases x <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done) |
+        (rename_i reason; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
 
 /-- A log with no size refusal meets `PathLimitOk`. -/
 theorem pathLimitOk_of_quiet {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}

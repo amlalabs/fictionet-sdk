@@ -866,6 +866,7 @@ theorem call_abort_no_sends
         (fun e he => by rw [List.mem_singleton] at he; subst he; rfl),
         List.cons_ne_nil _ _, hend2⟩)
         (by simp [es])
+        (by simp [es, CallsEv.sizeQuiet])
 
 end main
 
