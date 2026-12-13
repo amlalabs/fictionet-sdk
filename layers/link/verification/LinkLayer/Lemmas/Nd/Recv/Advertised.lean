@@ -15,7 +15,7 @@ import LinkLayer.Effect.Nd.NoActions
 
 /-! # Link layer Neighbor Discovery receive path
 
-This file: `advertised_spec`, `redirected_spec`, `drop_router_loop_congr`, `drop_router_congr`, `router_lifetime_congr`, and more. -/
+This file: `advertised_spec`, and `redirected_spec`, with the router parameter helpers used by the receive path. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link LinkLayerState
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
@@ -317,10 +317,10 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
         split at hrl_eq
         · exact Or.inr (Or.inr ⟨en0, by rw [← hbefore_eq, hb], (hreach_inj en.reach en0.reach (congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq))).symm⟩)
         · exact Or.inl (hreach_inj en.reach .Stale (by simpa [readEntry, readReach] using congrArg _root_.Link.Nd.Host.Entry.reach (Option.some.inj hrl_eq)))
-  obtain ⟨s1, es2, q1, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, _, _, inv1⟩ :=
+  obtain ⟨_, s1, es2, q1, _, happ_ok, hs1_eq, hs1_noact, hrun2, hkind2, _, _, inv1⟩ :=
     deps.apply6_spec inv_m (fun h => hm.mpr (Or.inr h)) target after nd.NO_ACTIONS .No
       (fun _ => htar_nz_nm) hafter_lb (by simp [LinkEffect.no_actions_eq]) (by simp [LinkEffect.no_actions_eq]) hafter_existing
-      (fun _ _ _ => rfl)
+      (fun _ _ _ => rfl) (by simp [LinkEffect.no_actions_eq])
   obtain ⟨declined, hdeclined, observationRun⟩ := apply6_observation_run (s := s) (s' := s1)
     (q := { q with nd := { q.nd with missedDeadline := m } }) (address := target) (after := after)
     (by simpa [_root_.Link.Calls.NdState.act] using hrun2)
@@ -520,136 +520,6 @@ theorem redirected_spec {c : _root_.Link.Calls.Config} (deps : NdRecvDeps c)
       rs_delay := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
       last_rs := by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]
       solicit_at := Or.inl (by dsimp only [s']; rw [hnd'_eq]; dsimp only; rw [hs1_eq]) }
-
-/-! ## Section 4: `router_advertised_spec` -/
-
-theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n2.dests)
-    {n1' : ArrayNd} (hok : nd.Nd.drop_router Mem n1 router = ok n1') :
-    nd.Nd.drop_router Mem n2 router = ok { n2 with dests := n1'.dests } ∧
-    n1' = { n1 with dests := n1'.dests } := by
-  unfold nd.Nd.drop_router at hok ⊢
-  by_cases h0 : router = 0#u128
-  · simp only [h0, ↓reduceIte, ok.injEq] at hok ⊢
-    subst hok
-    exact ⟨by cases n2; simp [hdeq], rfl⟩
-  · simp only [h0, ↓reduceIte, array_as_mut_eq, Std.bind_ok, Std.uncurry_apply_pair] at hok ⊢
-    cases hloop : nd.Nd.drop_router_loop router 0#usize n1.dests.to_slice with
-    | div => simp [hloop] at hok
-    | vis _ _ => simp [hloop] at hok
-    | ret d1 =>
-      rw [hloop, Std.bind_ok, ok.injEq] at hok
-      subst hok
-      rw [← hdeq, hloop, Std.bind_ok]
-      exact ⟨rfl, rfl⟩
-
-theorem router_lifetime_congr (s1 s2 : ArrayLink) (now : U64) (router : U128) (seconds : U16)
-    (hr : s1.nd.routers = s2.nd.routers) (hd : s1.nd.dests = s2.nd.dests)
-    (hg : s1.nd.generation = s2.nd.generation) (hdue : s1.due = s2.due)
-    {s1' : ArrayLink}
-    (hok : discovery.Link.router_lifetime Mem s1 now router seconds = ok s1')
-    (heq1 : s1' = { s1 with
-      nd := { s1.nd with routers := s1'.nd.routers, dests := s1'.nd.dests, generation := s1'.nd.generation }
-      due := s1'.due }) :
-    discovery.Link.router_lifetime Mem s2 now router seconds =
-      ok { s2 with
-        nd := { s2.nd with routers := s1'.nd.routers, dests := s1'.nd.dests, generation := s1'.nd.generation }
-        due := s1'.due } := by
-  have hplace : ∀ x, discovery.Link.router_place Mem s2 x = discovery.Link.router_place Mem s1 x := by
-    intro x
-    unfold discovery.Link.router_place
-    simp only [array_as_ref_eq, hr]
-  have hlen : nd.Nd.routers_len Mem s2.nd = nd.Nd.routers_len Mem s1.nd := by
-    unfold nd.Nd.routers_len
-    simp only [array_as_ref_eq, hr]
-  have hvic : discovery.Link.router_victim Mem s2 now = discovery.Link.router_victim Mem s1 now := by
-    unfold discovery.Link.router_victim
-    simp only [hplace, hlen, array_as_ref_eq, hr]
-  unfold discovery.Link.router_lifetime at hok ⊢
-  rw [hplace]
-  obtain ⟨at0, hp, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-  rw [hp, Std.bind_ok]
-  by_cases hsec : seconds = 0#u16
-  · simp only [hsec, ↓reduceIte] at hok ⊢
-    rw [hlen]
-    obtain ⟨rl, hl, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-    rw [hl, Std.bind_ok]
-    by_cases hlt : at0 < rl
-    · simp only [hlt, ↓reduceIte, array_as_mut_eq, bind_ok_pair] at hok ⊢
-      rw [← hr]
-      obtain ⟨sl1, hu, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-      rw [hu, Std.bind_ok]
-      obtain ⟨n1', hdr, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-      obtain ⟨hdr2, hn1'_eq⟩ := drop_router_congr
-        { s1.nd with routers := arrayMutBack s1.nd.routers sl1 }
-        { s2.nd with routers := arrayMutBack s1.nd.routers sl1 } router hd hdr
-      rw [hdr2, Std.bind_ok]
-      simp only [lift, Std.bind_ok, ok.injEq] at hok ⊢
-      rw [← hok]
-      have hgen_eq : n1'.generation = s2.nd.generation := by rw [hn1'_eq]; exact hg
-      have hrou_eq : n1'.routers = arrayMutBack s1.nd.routers sl1 := by rw [hn1'_eq]
-      simp [hgen_eq, hrou_eq, hdue]
-    · simp only [hlt, ↓reduceIte, ok.injEq] at hok ⊢
-      subst hok; cases s2; simp [hr, hd, hg, hdue]
-  · simp only [hsec, ↓reduceIte, lift, Std.bind_ok] at hok ⊢
-    obtain ⟨lms, hm, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-    rw [hm, Std.bind_ok]
-    obtain ⟨unt, ha, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-    rw [ha, Std.bind_ok, hlen]
-    obtain ⟨rl, hl, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-    rw [hl, Std.bind_ok]
-    have hstep_tail : ∀ (n1' n2' : ArrayNd) (at1 : Usize),
-        n1'.routers = n2'.routers → n1'.dests = n2'.dests → n1'.generation = n2'.generation →
-        n2' = { s2.nd with routers := n2'.routers, dests := n2'.dests, generation := n2'.generation } →
-        (do
-          let (s, as_mut_back) ← Mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut n1'.routers
-          let s1_ ← Slice.update s at1 ({ address := router, since := now, lifetime_ms := lms, «until» := unt } : nd.Router6)
-          let t := as_mut_back s1_
-          fictionet_layer_link.Link.schedule Mem { s1 with nd := { n1' with routers := t } } unt) = ok s1' →
-        (do
-          let (s, as_mut_back) ← Mem.coreconvertAsMutSelf_Routers6SliceRouter6Inst.as_mut n2'.routers
-          let s1_ ← Slice.update s at1 ({ address := router, since := now, lifetime_ms := lms, «until» := unt } : nd.Router6)
-          let t := as_mut_back s1_
-          fictionet_layer_link.Link.schedule Mem { s2 with nd := { n2' with routers := t } } unt) =
-        ok { s2 with nd := { s2.nd with routers := s1'.nd.routers, dests := s1'.nd.dests, generation := s1'.nd.generation }, due := s1'.due } := by
-      intro n1' n2' at1 hr' hd' hg' hn2' htail
-      simp only [array_as_mut_eq, bind_ok_pair] at htail ⊢
-      rw [← hr']
-      obtain ⟨sl1, hu, htail⟩ := LinkLayerReceive.bind_eq_ok_iff htail
-      rw [hu, Std.bind_ok]
-      unfold fictionet_layer_link.Link.schedule at htail ⊢
-      simp only [← hdue] at htail ⊢
-      by_cases hlt_d : unt < s1.due
-      · simp only [hlt_d, ↓reduceIte, ok.injEq] at htail ⊢
-        rw [← htail, hn2']; simp [hd', hg']
-      · simp only [hlt_d, ↓reduceIte, ok.injEq] at htail ⊢
-        rw [← htail, hn2']; simp [hd', hg', hdue]
-    by_cases heq_at : at0 = rl
-    · simp only [heq_at, ↓reduceIte, hvic] at hok ⊢
-      obtain ⟨at2, hv, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-      rw [hv, Std.bind_ok]
-      by_cases heq_vic : at2 = rl
-      · simp only [heq_vic, ↓reduceIte, ok.injEq] at hok ⊢
-        subst hok; cases s2; simp [hr, hd, hg, hdue]
-      · simp only [heq_vic, ↓reduceIte, array_as_ref_eq, Std.bind_ok] at hok ⊢
-        rw [← hr]
-        obtain ⟨r, hi, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-        rw [hi, Std.bind_ok]
-        by_cases hrz : r.address != 0#u128
-        · simp only [hrz, ↓reduceIte] at hok ⊢
-          obtain ⟨n1', hdr, hok⟩ := LinkLayerReceive.bind_eq_ok_iff hok
-          obtain ⟨hdr2, hn1'_eq⟩ := drop_router_congr s1.nd s2.nd r.address hd hdr
-          rw [hdr2, Std.bind_ok]
-          have hr1 : n1'.routers = s2.nd.routers := by rw [hn1'_eq]; exact hr
-          have hg1 : n1'.generation = s2.nd.generation := by rw [hn1'_eq]; exact hg
-          exact hstep_tail { n1' with generation := core.num.U64.wrapping_add n1'.generation 1#u64 }
-            { s2.nd with dests := n1'.dests, generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
-            at2 hr1 rfl (by simp [hg1]) rfl hok
-        · simp only [hrz, Bool.false_eq_true, ↓reduceIte, Std.bind_ok] at hok ⊢
-          exact hstep_tail { s1.nd with generation := core.num.U64.wrapping_add s1.nd.generation 1#u64 }
-            { s2.nd with generation := core.num.U64.wrapping_add s2.nd.generation 1#u64 }
-            at2 hr hd (by simp [hg]) rfl hok
-    · simp only [heq_at, ↓reduceIte] at hok ⊢
-      exact hstep_tail s1.nd s2.nd at0 hr hd hg rfl hok
 
 theorem foldl_mtu_range (ms : List Nat) (cur : Nat) (hcur : cur = 0 ∨ (1280 ≤ cur ∧ cur ≤ 1500)) :
     let res := ms.foldl (fun m x => if 1280 ≤ x ∧ x ≤ 1500 then x else m) cur

@@ -1,3 +1,4 @@
+import FictionetLayerLinkCounted.discovery_Link_parameters
 import FictionetLayerLinkCounted.nd_Nd_entry
 import LinkLayer.Inv.State.Memory
 import LinkWork.RouterSearch
@@ -115,5 +116,12 @@ theorem nd.Nd.default_router_configured_work (self : ArrayNd) :
   bound_ite
   · exact Bounded.pure_le _ _
   · exact nd.Nd.any_router_configured_work self
+
+
+theorem discovery.Link.parameters_configured_work (self : ArrayLink) :
+    Bounded (discovery.Link.parameters Mem self) 39 := by
+  unfold discovery.Link.parameters
+  have router := nd.Nd.default_router_configured_work self.nd
+  bound_done
 
 end fictionet_layer_link.Counted

@@ -6,6 +6,7 @@ import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Core.Query
+import LinkLayer.Lemmas.Nd.Core.RemoveRouter
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
@@ -771,7 +772,9 @@ private theorem toldOf_missed (cap : Option Nat) (n : _root_.Link.Calls.NdState)
       LinkLayerNdCore.toldOf cap { n with missedDeadline := m } d := by
   unfold LinkLayerNdCore.toldOf _root_.Link.Calls.NdState.tell
   dsimp only
-  split <;> split <;> rfl
+  split
+  · rfl
+  · split <;> rfl
 
 /-- What `advertised_cache_branch` gives about `s'`, `es`, `q'`. -/
 structure AdvertisedCacheBranchPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (b : _root_.Link.Bytes) (router : Bool) (solicited : Bool) (overrides : Bool) (target : U128) (tlla : Option (Std.Array U8 6#usize)) (s' : ArrayLink) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where
@@ -901,7 +904,7 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     have shape := congrArg Prod.fst hna_eq
     rw [hnone, proposal] at shape
     simp [_root_.Link.Nd.Host.naUpdate] at shape)
-  let confBool : Bool := (match conf with | .Yes => true | .No => false) &&
+  let confBool : Bool := (match (generalizing := false) conf with | .Yes => true | .No => false) &&
     after.any (fun e => match e.reach with | .Reachable => true | _ => false)
   have hconf_eq : confBool = (solicited && (after.map readEntry).any (·.reach == .reachable)) := by
     have hany : after.any (fun e => match e.reach with | .Reachable => true | _ => false) =
@@ -938,8 +941,10 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     · rw [ite_eq_right hrm, ite_eq_right hrm, hnm]
   have hacc_nd : _root_.Link.Calls.Accepts c q.nd s.now.val ip icmp
       (.na router solicited overrides (ip6Of target)) os n_nd false d :=
-    accepts_na_cache htest_none hass_false hna_eq (fun hrm =>
-      LinkLayerNdCore.defaultRouter_congr (hd_def hrm) rfl (fun _ _ => rfl))
+    accepts_na_cache htest_none hass_false hna_eq (fun hrm => by
+      have hd : nm.DefaultRouter d := hd_def hrm
+      rw [← hnm] at hd
+      exact LinkLayerNdCore.defaultRouter_congr hd rfl (fun _ _ => rfl))
   have hstep_nd : _root_.Link.Calls.Step c q
       (.nd b f s.now.val ip icmp (.accept (.na router solicited overrides (ip6Of target)) os) false false d) q_app := by
     refine LinkStep.nd_iff.mpr ⟨m, { clock_le := by rw [inv.clock_eq], ethernet := inv.bareIp_false, carries := hcarries, recognized := hrecog, receives := ?_, missed := hm, outcome := ⟨n_nd, hacc_nd, ?_, ?_⟩ }⟩
@@ -965,7 +970,8 @@ theorem advertised_cache_branch {c : _root_.Link.Calls.Config} (deps : NdRecvDep
     (.accept (.na router solicited overrides (ip6Of target)) os) false false d
   have hconf_ok : (if solicited then ok discovery.Confirmed.Yes else ok discovery.Confirmed.No) = ok conf := by
     cases solicited <;> rfl
-  have hrun2' : Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es2 q' := hrun2
+  have hrun2' : Machines.Rfc.Runs (fun x => x = q_app) (_root_.Link.Calls.Step c) es2 q' := by
+    with_unfolding_all exact hrun2
   refine ⟨s', [ev_nd] ++ es2, q', { run := ?_,
                                     runs := runs_append (runs_single hstep_nd) hrun2',
                                     below_eq := by rw [List.flatMap_append, flatMap_silent_below hsil2]; rfl,

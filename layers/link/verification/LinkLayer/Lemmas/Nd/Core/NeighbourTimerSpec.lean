@@ -179,6 +179,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
           (fun _ _ hall => absurd rfl (hall n hn_mem))
           (fun _ _ hall => absurd rfl (hall n hn_mem)) false
           (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+          (hkeep := by simp [acts, LinkEffect.no_actions_eq])
       have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
       have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
         unfold discovery.Link.neighbour_timer
@@ -261,6 +262,7 @@ theorem neighbour_timer_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q :
             (fun _ _ hall => absurd rfl (hall n hn_mem))
             (fun _ _ hall => absurd rfl (hall n hn_mem)) false
             (fun _ => cacheRow_failure_due inv hn hnz (by simp [hlive]))
+          (hkeep := by simp [acts, LinkEffect.no_actions_eq])
         have hruns := hruns.resolve_right (fun refused => refused.fresh n hn_mem rfl)
         have hnt_exec : discovery.Link.neighbour_timer Mem s s.now n = ok s' := by
           unfold discovery.Link.neighbour_timer
@@ -826,6 +828,7 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
   have hruns2 := timers_loop2_post.runs
   have hsil2 := timers_loop2_post.silent
   have hn3_eq := timers_loop2_post.frame
+  have hs3_now : n3.now = s.now := by rw [hn3_eq, hs2_now]
   have hlive3 := timers_loop2_post.routers_live
   have hinv3 := timers_loop2_post.inv
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
@@ -834,13 +837,13 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec hsp
     have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
     rwa [this] at hr
-  have hel_rs : elapsed s.now n3.enabled_at 1001#u64 = ok (decide (n3.enabled_at.val + 1001 ≤ s.now.val)) := by
-    simpa using elapsed_spec s.now n3.enabled_at 1001#u64
+  have hel_rs : elapsed s.now n3.nd.enabled_at 1001#u64 = ok (decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) := by
+    simpa using elapsed_spec s.now n3.nd.enabled_at 1001#u64
   let sol3 : U64 :=
-    if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
-    then core.num.U64.MAX else n3.solicit_at
-  let s4_pre : ArrayLink := { s2 with nd := { n3 with solicit_at := sol3 } }
-  obtain ⟨d4, hd4, hd4_bound, _⟩ := next_due_spec s4_pre (by change n3.own_len.val ≤ 4; exact hinv3.own_len_le)
+    if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)
+    then core.num.U64.MAX else n3.nd.solicit_at
+  let s4_pre : ArrayLink := { n3 with nd := { n3.nd with solicit_at := sol3 } }
+  obtain ⟨d4, hd4, hd4_bound, _⟩ := next_due_spec s4_pre (by change n3.nd.own_len.val ≤ 4; exact hinv3.own_len_le)
   let s' : ArrayLink := { s4_pre with due := d4 }
   have ht_exec : discovery.Link.timers Mem s s.now = ok s' := by
     unfold discovery.Link.timers
@@ -848,25 +851,35 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     change (do
       let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
       let afterLoop := linkOfFields p
-      let n1 ← discovery.Link.timers_loop2 Mem afterLoop.nd s.now 0#usize
+      let routerFields ← discovery.Link.timers_loop2 Mem afterLoop s.now 0#usize
+      let afterRouters := linkOfFields routerFields
       let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
-      let b ← elapsed s.now n1.enabled_at i32
-      let i33 ← if ((n1.solicit_at ≤ s.now) && (n1.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok n1.solicit_at
-      let prepared := { afterLoop with nd := { n1 with solicit_at := i33 } }
+      let b ← elapsed s.now afterRouters.nd.enabled_at i32
+      let i33 ← if ((afterRouters.nd.solicit_at ≤ s.now) && (afterRouters.nd.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok afterRouters.nd.solicit_at
+      let prepared := { afterRouters with nd := { afterRouters.nd with solicit_at := i33 } }
       let i34 ← discovery.Link.next_due Mem prepared
       ok { prepared with due := i34 }) = ok s'
     rw [← hs1_now, hl1, Std.bind_ok]; dsimp only [linkOfFields]
-    rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
-    have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
-        then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
+    rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now]
+    change (do
+      let delay ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+      let expired ← elapsed s.now n3.nd.enabled_at delay
+      let solicit ← if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && expired
+        then ok core.num.U64.MAX else ok n3.nd.solicit_at
+      let prepared := { n3 with nd := { n3.nd with solicit_at := solicit } }
+      let due ← discovery.Link.next_due Mem prepared
+      ok { prepared with due := due }) = ok s'
+    rw [h1001, Std.bind_ok, hel_rs, Std.bind_ok]
+    have hsol_bind : (if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)
+        then ok core.num.U64.MAX else ok n3.nd.solicit_at) = ok sol3 := by
       dsimp only [sol3]; split_ifs <;> rfl
-    rw [hsol_bind, Std.bind_ok, ← hs2_now]
+    rw [hsol_bind, Std.bind_ok]
     change (do let i34 ← discovery.Link.next_due Mem s4_pre; ok { s4_pre with due := i34 }) = ok s'
     rw [hd4, Std.bind_ok]
   have hs'_live : ∀ r ∈ s'.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val := by
-    intro r hr hnz; change r ∈ n3.routers.val at hr
+    intro r hr hnz; change r ∈ n3.nd.routers.val at hr
     obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hr
-    have hj2 : j < 2 := by rw [n3.routers.property] at hj; exact hj
+    have hj2 : j < 2 := by rw [n3.nd.routers.property] at hj; exact hj
     exact hs2_now ▸ hlive3 j hj2 (Nat.zero_le _) _ (List.getElem?_eq_getElem hj) hnz
   have hruns_all := runs_append hruns0 (runs_append hruns1 hruns2)
   have hsil_all : ∀ e ∈ es0 ++ (es1 ++ es2), SilentAt c s.now.val e :=
@@ -885,11 +898,11 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
           · exact hinv3.rs_solicit_at hne
         case dueBoundFld =>
           exact hd4_bound))
-  refine ⟨s', es0 ++ (es1 ++ es2), q3, ht_exec, hruns_all, hsil_all, hs2_now, hs'_live,
-    ⟨by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
-     by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
-     by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
-     by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq],
+  refine ⟨s', es0 ++ (es1 ++ es2), q3, ht_exec, hruns_all, hsil_all, hs3_now, hs'_live,
+    ⟨by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
+     by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
+     by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
+     by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
      by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
      owed_up_len_le_of_silent_runs inv hinv' hruns_all hsil_all,
      ⟨by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq],
@@ -899,6 +912,6 @@ theorem timers_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
       by dsimp only [s', s4_pre, sol3]; split_ifs
          · exact Or.inr rfl
          · exact Or.inl (by rw [hn3_eq, hs2_eq, hs1_eq])⟩⟩,
-    hinv', by dsimp only [s', s4_pre]; rw [hs2_eq, hs1_eq]⟩
+    hinv', by dsimp only [s', s4_pre]; rw [hn3_eq, hs2_eq, hs1_eq]⟩
 
 end LinkLayerNdCore
