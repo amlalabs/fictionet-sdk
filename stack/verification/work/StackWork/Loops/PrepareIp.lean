@@ -1,4 +1,4 @@
-import FictionetStackCounted.tx_Stack_prepare_ip_loop
+import FictionetStackCounted.tx_Stack_prepare_ip
 import StackProofs.Top.Driven.Call
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.CountedBound

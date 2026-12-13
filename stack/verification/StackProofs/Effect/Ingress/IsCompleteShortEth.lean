@@ -1,7 +1,9 @@
-import FictionetStack.Groups.is_complete_short_eth
+import FictionetLayerLink.Groups.complete_short
 import StackProofs.Lemmas.EffectSupport
 import Link.Facts.Core
 import Ip.Facts.ProtoSpec
+
+open fictionet_layer_link (complete_short)
 
 /-! # Short Ethernet completeness readback -/
 
@@ -104,18 +106,18 @@ private theorem u16_be_shift (hi lo : U8) :
   rw [h1, h2]
   exact lor_shift8_add hi.val lo.val hlo
 
-/-- `is_complete_short_eth` accepts only short virtual-NIC frames in
+/-- `complete_short` accepts only short virtual-NIC frames in
     `[14, Link.Eth.minFrameNoFcs)` whose inner protocol payload is complete:
     for ARP (`0x0806`), iff `Link.Arp.decode` succeeds with positive `ar$hln`
     and `ar$pln`; for IPv6 (`0x86DD`), rejecting `payload_len == 0` when
     `next_header != 59` (RFC 8200 §4.7 / RFC 2675). -/
 theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
-    (is_complete_short_eth frame = ok true →
+    (complete_short frame = ok true →
       14 ≤ frame.val.length ∧ frame.val.length < Link.Eth.minFrameNoFcs) ∧
     (14 ≤ frame.val.length →
       frame.val.length < Link.Eth.minFrameNoFcs →
       Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeArp →
-      (is_complete_short_eth frame = ok true ↔
+      (complete_short frame = ok true ↔
         ∃ pkt, Link.Arp.decode ((frame.val.drop 14).map Link.ofWire) = .ok pkt ∧
           0 < pkt.sha.length ∧ 0 < pkt.spa.length)) ∧
     (54 ≤ frame.val.length →
@@ -123,10 +125,10 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeIPv6 →
       Link.be16At (frame.val.map Link.ofWire) 18 = 0 →
       Link.byteAt (frame.val.map Link.ofWire) 20 ≠ 59 →
-      is_complete_short_eth frame = ok false) := by
+      complete_short frame = ok false) := by
   refine ⟨?_, ?_, ?_⟩
   · intro hok
-    unfold is_complete_short_eth at hok
+    unfold complete_short at hok
     simp only [fictionet_layer_link.HEADER, fictionet_layer_link.MIN_FRAME] at hok
     by_cases hbounds : ((Slice.len frame < 14#usize) || (Slice.len frame >= 60#usize)) = true
     · rw [hbounds] at hok
@@ -153,12 +155,12 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       constructor <;> scalar_tac
     have h14_8 : (14#usize + 8#usize : Result Usize) = ok 22#usize :=
       usize_add_eq 14#usize 8#usize 22#usize rfl
-    unfold is_complete_short_eth
+    unfold complete_short
     simp only [fictionet_layer_link.HEADER, fictionet_layer_link.MIN_FRAME,
       hbounds, Bool.false_eq_true, ↓reduceIte,
       slice_index_val frame 12 12#usize rfl h12, slice_index_val frame 13 13#usize rfl h13,
       lift, Std.bind_ok, hsh, houter_eq,
-      show ¬ (2054#u16 = 33024#u16) by decide, h14_8]
+      show ¬ (2054#u16 = 33024#u16) by decide, fictionet_layer_link.ARP, h14_8]
     by_cases h22 : Slice.len frame < 22#usize
     · have hlen_lt : frame.val.length < 22 := by
         have : (Slice.len frame).val = frame.val.length := rfl
@@ -270,12 +272,13 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       usize_add_eq 14#usize 6#usize 20#usize rfl
     have h54_0 : (54#usize + 0#usize : Result Usize) = ok 54#usize :=
       usize_add_eq 54#usize 0#usize 54#usize rfl
-    unfold is_complete_short_eth
+    unfold complete_short
     simp only [fictionet_layer_link.HEADER, fictionet_layer_link.MIN_FRAME,
       hbounds, Bool.false_eq_true, ↓reduceIte,
       slice_index_val frame 12 12#usize rfl h12, slice_index_val frame 13 13#usize rfl h13,
       lift, Std.bind_ok, hsh, houter_eq,
       show ¬ (34525#u16 = 33024#u16) by decide,
+      fictionet_layer_link.ARP, fictionet_layer_link.IPV4, fictionet_layer_link.IPV6,
       show ¬ (34525#u16 = 2054#u16) by decide,
       show ¬ (34525#u16 = 2048#u16) by decide,
       h14_40, hnot54, h14_4, h14_5, h14_6,
@@ -292,7 +295,7 @@ theorem short_eth_accepts_complete_arp_rfc (frame : Slice U8)
     (hge : 14 ≤ frame.val.length)
     (hlt : frame.val.length < Link.Eth.minFrameNoFcs)
     (harp : Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeArp) :
-    is_complete_short_eth frame = ok true ↔
+    complete_short frame = ok true ↔
       ∃ pkt, Link.Arp.decode ((frame.val.drop 14).map Link.ofWire) = .ok pkt ∧
         0 < pkt.sha.length ∧ 0 < pkt.spa.length :=
   (short_eth_pad_sound_and_runt_rejected_rfc frame).2.1 hge hlt harp

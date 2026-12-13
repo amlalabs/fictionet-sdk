@@ -1,4 +1,4 @@
-import FictionetStackCounted.Stack_drain_link_up_loop
+import FictionetStackCounted.Upper
 import StackProofs.Top.Driven.Call
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Top.Driven.PullsEnd
