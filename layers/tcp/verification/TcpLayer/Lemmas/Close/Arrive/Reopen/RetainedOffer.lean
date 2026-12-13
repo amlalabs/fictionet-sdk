@@ -82,13 +82,13 @@ theorem retained_offer_read
     {host : Tcp M B E R O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E} {offers : Bool}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
-    {sp dp : U16} {seg : arrive.Seg} {mss : Option U16}
+    {sp dp : U16} {seg : arrive.Seg} {mss : Option U16} {mtu : U32}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
-    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss 0#u32 = ok (offers, none)) :
+    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss mtu = ok (offers, none)) :
     offers = ((firstMatchingListener cs (toHostLog l)
         ⟨⟨tcpToAddr dst, UInt16.ofNat dp.val⟩, ⟨tcpToAddr src, UInt16.ofNat sp.val⟩⟩).map
       (tsForNewAt cs (toHostLog l))).getD previous.settings.offer_timestamps := by
