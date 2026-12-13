@@ -425,9 +425,28 @@ theorem bytes_le_path
       have hfl := C.hpathRow.path_floor hft
       rw [cfgPath_nil] at hsync
       unfold fixedHeaderLen at hsync
+      -- the SYN's 40 octets fit: the opening MMS_S is at least 48 octets, an IPv6 row running
+      -- on a device of IP MTU 0 or at least 1280 (`v6_device`, RFC 8200 section 5)
       have hv6 := C.hrm0.v6_device hft
-      trace_state
-      sorry
+      obtain ⟨_, hrelE⟩ := C.hrelE
+      have hrange := hrelE.clock_inv.device_mtu_range
+      have hmms : 48 ≤ tcpDeviceMms (rowIpVersion row) deviceMtu.val := by
+        unfold rowIpVersion
+        revert hv6
+        cases row.ends.network with
+        | V4 _ _ =>
+          intro _
+          simp only [tcpDeviceMms]
+          rcases hrange with z | ⟨lo, _⟩
+          · rw [z]; simp
+          · split <;> omega
+        | V6 _ _ =>
+          intro dev
+          simp only [tcpDeviceMms]
+          rcases dev with z | big
+          · rw [z]; simp
+          · split <;> omega
+      omega
     · have hsyn' : s'.built.plan.flags.val.testBit 1 = false := Bool.eq_false_iff.mpr hsyn
       have hnss : row.state ≠ .SynSent := fun h => by
         rw [(C.hff.synSent_only h).2.2] at hsyn'
