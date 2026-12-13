@@ -38,7 +38,7 @@ theorem current_total (xs : List (Inc Message)) {c : Inc Message}
       have last' : (e :: rest').getLast? = some c := by
         rw [List.getLast?_cons_cons] at last; exact last
       simp only [current, List.map_cons, List.sum_cons]
-      rw [if_neg (by omega), Nat.add_sub_cancel_left]
+      rw [ite_eq_right (by omega), Nat.add_sub_cancel_left]
       exact ih last'
 
 /-- The record's length is the sum of its logs' own lengths. -/
@@ -143,6 +143,7 @@ theorem lowersPath_reading_eq {Secret : Type} {cfgOf : Secret → LocalConfig} {
     rw [length_eq_own_sum reads₂]; exact current_total _ last₂
   unfold lowersPath
   rw [e₁, e₂]
+  dsimp only
   have p₁ : proj (entries (c₁.carried ++ c₁.own)) = c₁.proto := rfl
   have p₂ : proj (entries (c₂.carried ++ c₂.own)) = c₂.proto := rfl
   rw [p₁, p₂, pathLimit_protoRel _ rel]
