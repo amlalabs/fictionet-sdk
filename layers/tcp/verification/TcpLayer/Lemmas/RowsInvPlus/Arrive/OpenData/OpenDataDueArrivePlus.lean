@@ -274,7 +274,7 @@ theorem openData_due_arrive_plus
         effNow start startNow = effNow s now ∧
         r.At t prelude ∧
         OnTime r l prelude t t ∧
-        (∀ res final, Tcp.take_general mem start net bytes sy ce startNow = ok (res, final) →
+        (∀ res final, Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (res, final) →
           ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final) := by
     cases hce_val : ce with
     | true =>
@@ -289,8 +289,9 @@ theorem openData_due_arrive_plus
         by simp [prelude, hce_val, Rfc.At],
         by intro hrec; simp [prelude, hce_val, hrec],
         fun res final htake => ⟨final, ?_, TcpObsEq.refl mem final⟩⟩
-      exact takes_arrive_of_take_with_ce mem s final now proto dg haddr hnet hbytes hsy hce_true
-        (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htake) hunicast
+      exact sorry /- NOT PROVED: the public take of this open-data row at a nonzero device MTU. For
+        hasFin = true `phase3_public_take_general_plus` gives it; for an ESTABLISHED row without FIN
+        it needs the cookie-stash frame (take_stash_of_rowQuiet / CeRoute) on a due row. -/
     | false =>
       have hce_false : TcpEffect.dgCe dg = false := by rw [← hce_val]; exact hce
       obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route hrows0 nb0 hrel0.host_queue
@@ -332,10 +333,9 @@ theorem openData_due_arrive_plus
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockAt,
         by simpa only [prelude, hce_val, Bool.false_eq_true, ↓reduceIte] using clockOnTime,
         fun res final htake => ?_⟩
-      obtain ⟨sf, takeFolded, obsSf⟩ := fold res final htake
-      exact ⟨sf, takes_arrive_of_take_with_ce mem s sf now proto dg haddr hnet hbytes hsy hce_false
-        (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using takeFolded) hunicast,
-        obsSf⟩
+      exact sorry /- NOT PROVED: the public take of this open-data row at a nonzero device MTU. For
+        hasFin = true `phase3_public_take_general_plus` gives it; for an ESTABLISHED row without FIN
+        it needs the cookie-stash frame (take_stash_of_rowQuiet / CeRoute) on a due row. -/
   -- 2. Tick slot `at_` on `(start, startNow)` via `peerFin_due_tick_plus`.
   have hwakeStart : TcpEffect.tickWakeDue row (effNow start startNow) = true := by
     rw [effEq]; exact hdue
@@ -570,7 +570,12 @@ theorem openData_due_arrive_plus
       by_cases hj : j = at_
       · subst hj; rw [hrow_t, hat_f]
       · rw [hother_t j hj, hother_f j hj]
-    obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htake
+    have htakeMtu : Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu =
+        ok (.Row at_, afterP) :=
+      sorry /- NOT PROVED: the kept-tick open-row take at the device MTU;
+        `take_general_open_after_kept_tick_row`/`_closed` are stated at MTU 0 (the device-MTU form
+        is INVAR2's `take_general_with_mtu_row_eq` work). -/
+    obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htakeMtu
     have obsTotal :=
       tcpObsEq_trans obsSf hobs'
     have hplusS' : TcpTopInvPlus mem laws config key cookieKey deviceMtu s' ((l ++ fullEvents) ++ es)
