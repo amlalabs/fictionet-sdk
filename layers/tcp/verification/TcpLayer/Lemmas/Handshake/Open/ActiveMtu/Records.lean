@@ -70,8 +70,8 @@ import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
 SYN-SENT at device MTU `mtu` (positive device MSS) satisfies `RowRecords`
 against a singleton log holding the OPEN call. It reads the row through
 `open_active_mtu_full_spec`, `open_active_mtu_extra_spec` and
-`open_active_mtu_records_fields`; at `mtu = 0` it is
-`rowRecords_of_open_active`.
+`open_active_mtu_records_fields`. It is the only such lemma: the standalone
+OPEN is the instance `mtu = 0`.
 -/
 
 open Aeneas Aeneas.Std Result
