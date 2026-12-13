@@ -66,17 +66,17 @@ theorem plan_open_path_mss (c : conn.Conn B E) (p : U64) :
       output.Conn.plan_open iR iM eR eM c := by
   unfold output.Conn.plan_open
   cases resend : c.incarnation.resend
+  all_goals
+    dsimp only
+    simp only [resend, lift, bind_ok, bind_tc_ok, ↓reduceIte, Bool.false_eq_true]
   · have retry : output.Conn.plan_path_retry iR iM eR eM
         { c with incarnation.send_cold.path_mss := p, incarnation.resend := .No } =
         output.Conn.plan_path_retry iR iM eR eM { c with incarnation.resend := .No } :=
       TcpEffect.plan_path_retry_path_mss iR iM eR eM { c with incarnation.resend := .No } p
-    dsimp only at retry ⊢
-    simp only [resend, retry]
+    dsimp only at retry
+    rw [retry]
     rfl
-  all_goals
-    dsimp only
-    simp only [resend]
-    rfl
+  all_goals rfl
 
 theorem plan_path_mss (c : conn.Conn B E) (p : U64) :
     output.Conn.plan iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
