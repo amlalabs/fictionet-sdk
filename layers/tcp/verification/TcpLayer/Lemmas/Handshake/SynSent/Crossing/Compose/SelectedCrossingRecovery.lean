@@ -842,7 +842,7 @@ theorem crossingRowOk_of
     (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
-  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
+  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)
     (nm := slotRecordId at_ row) (l := l) (es := es) (a' := a') (x := x) (m := m) noProc hact
     hlisten hfin0
     (Or.inl (TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose hrcv))

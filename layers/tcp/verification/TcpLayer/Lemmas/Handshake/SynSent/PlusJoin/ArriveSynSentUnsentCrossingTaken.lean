@@ -1116,7 +1116,7 @@ theorem arrive_synSent_unsent_crossing_taken
     rw [TcpLayerTopTimersOfferRowInputs.ackedStreamOffset_eq_zero_of_ourSyns_nil a' _
         (by rw [TcpLayerTopDataRfcRx.ourSyns_snoc_received, noSyns]),
       TcpLayerTopTimersOfferRowInputs.ackedStreamOffset_eq_zero_of_ourSyns_nil inc.agreed _ noSyns]
-  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
+  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)
     (nm := slotRecordId at_ rowSeat) (l := l ++ prelude) (es := es) (a' := a') (x := x) (m := m)
     noProc rfl listensFalse hfin0
     (Or.inl (TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose hrcv)) hoff
