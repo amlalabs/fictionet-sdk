@@ -1,4 +1,4 @@
-import FictionetLayerUdp.Groups.Socket
+import FictionetLayerUdp.Groups.WaitV6
 import UdpLayer.Record.Build.ReceivePort
 
 /-! # `Socket.receive_port`, the one place proofs read it
