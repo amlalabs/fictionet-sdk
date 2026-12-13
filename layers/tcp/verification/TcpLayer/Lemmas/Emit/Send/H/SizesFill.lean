@@ -200,6 +200,21 @@ theorem peer_established
   rw [hpeer, hsa, decide_eq_true hiss]
   rfl
 
+/-- The path limit is at least the TCP header: the device carries it (`tcpDeviceMms`) and every
+learned path holds a timestamped header (`path_room`). -/
+theorem cfgPath_ge_twenty
+    (C : EmitSendCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    20 ≤ cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
+  refine TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto 20 ?_ (fun e he t n hn => by
+    have := C.hrm0.path_room e he t n hn
+    unfold fixedHeaderLen at this
+    omega)
+  have h0 := cfgPath_nil (deviceMtu := deviceMtu) config.receive_bytes key (rowIpVersion row)
+  unfold cfgPath pathLimit at h0
+  rw [List.foldl_nil] at h0
+  rw [h0]
+  exact TcpLayerDeviceMms.ge_twenty _ _
+
 /-- RFC 9293 section 3.7.1 (MUST-16): the data of the row's segment fits the effective send
 MSS. A segment with data goes only once our SYN is acknowledged, outside SYN-SENT and
 TIME-WAIT; its octets are at most the fixed header, the row's Timestamps octets and SendMSS
@@ -252,7 +267,12 @@ theorem segSize_of_ctx
   have hntw : row.state ≠ .TimeWait := C.ready.occupied_not_time_wait (Or.inl hpos)
   obtain ⟨hnss, -, hpeer, hest⟩ := peer_established C hiss
   -- SendMSS against the peer's MSS, the opening path and SMSS.
-  have hag := (C.hrm0.agreed_sync hft hnss).1
+  have hag : row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+    have h1 := (C.hrm0.agreed_sync hft hnss).1
+    have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
+    unfold rowOptions
+    cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
+  have hpl20 := cfgPath_ge_twenty C
   obtain ⟨-, hsm_cm, -⟩ := C.hrm0.cong_sync hft hest
   have hsend : sendMssNow (rowNet row.ends.network).version inc.agreed inc.proto = inc.agreed.sendMss := by
     unfold sendMssNow; simp [hpeer]
@@ -272,17 +292,17 @@ theorem segSize_of_ctx
   have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
   have hdev : row.agreed.send_mss.val + rowOptions row ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
-  generalize hPL : cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+  generalize hPL : cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hmms hge hdev <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hmms hge hdev hpl20 <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm hmms hge hdev <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm hmms hge hdev hpl20 <;> omega
 
 /-- SendMSS is at most SMSS once the row is past SYN-SENT: established, the congestion clause
 says so (`cong_sync`); before that, with our SYN unacknowledged in SYN-RECEIVED, FIN-WAIT-1 or
@@ -314,7 +334,12 @@ theorem send_fits_path
     (hb : n ≤ 20 + rowOptions row + row.agreed.send_mss.val) :
     n ≤ cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
   have hft := C.hft
-  have hag := (C.hrm0.agreed_sync hft hnss).1
+  have hag : row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+    have h1 := (C.hrm0.agreed_sync hft hnss).1
+    have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
+    unfold rowOptions
+    cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
+  have hpl20 := cfgPath_ge_twenty C
   have hsm := sendMss_le_smss C hnss
   have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
@@ -325,17 +350,17 @@ theorem send_fits_path
   have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
   have hdev : row.agreed.send_mss.val + rowOptions row ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
-  generalize cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
+  generalize cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
   by_cases hfar : row.send_cold.path_mss = seq.FAR
   · have hfv : row.send_cold.path_mss.val = 18446744073709551615 := by
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hmms hge hdev <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hmms hge hdev hpl20 <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm hmms hge hdev <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm hmms hge hdev hpl20 <;> omega
 
 /-- **The octets of the row's segment fit the path limit** (RFC 9293 section 3.7.1, MMS_S;
 RFC 7323 section 5.7). A segment with text, or without text and without SYN, of a live row past
@@ -371,8 +396,8 @@ theorem bytes_le_path
       rw [h0]
       have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
       have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
-    have hdev : row.agreed.send_mss.val + rowOptions row ≤
-        (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
+      have hdev : row.agreed.send_mss.val + rowOptions row ≤
+          (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
       omega
     have hpl := TcpLayerTopRowPath.pathLimit_ge_of _ inc.proto (20 + rowOptions row) hinit (fun e he t n hn => by
       have := C.hrm0.path_room e he t n hn
