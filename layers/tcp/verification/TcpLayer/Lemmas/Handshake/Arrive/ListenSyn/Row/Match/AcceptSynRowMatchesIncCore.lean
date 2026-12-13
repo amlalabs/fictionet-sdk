@@ -133,6 +133,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hsyn : seg.header.flags.syn = true)
     (ht_eff : t = eff.val)
     (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (positive : row'.agreed.send_mss ≠ 0#u64)
     (timestampOffer : Bool := false) :
     let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
@@ -802,6 +803,16 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
+  case device_mss_sync =>
+    intro _
+    refine ⟨fun synSent => (by rw [h1_st] at synSent; cases synSent), fun on => ?_⟩
+    rw [h1_ends]
+    have bound := h2_smss
+    rw [on] at bound
+    dsimp only at bound
+    have nonzero : row'.agreed.send_mss.val ≠ 0 := fun zero =>
+      positive (UScalar.eq_of_val_eq (by rw [zero]; rfl))
+    omega
   case receive_mss_ok =>
     intro _
     rw [h1_ends]

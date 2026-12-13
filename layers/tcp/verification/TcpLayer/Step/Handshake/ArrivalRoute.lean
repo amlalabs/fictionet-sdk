@@ -323,7 +323,7 @@ theorem arrive_phase_one_transport_decoded
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := carried.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
-    synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
+    synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (addrRead.symm.trans addresses))
   subst actualSrc actualDst
@@ -332,6 +332,11 @@ theorem arrive_phase_one_transport_decoded
   subst actualNet actualBytes
   have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
     finish host next now r (broadcast.trans unicast)
+  have finishMtu (r : Arrived) (next : Tcp M Bf Rn Rw Ow)
+      (run : Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg addresses
+      network datagram synsRead ceRead run unicast
   obtain ⟨seg, received, header, optRep⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -374,7 +379,7 @@ theorem arrive_phase_one_transport_decoded
               (fun _ incoming reads rows => (selected_listener_dispatch src dst net _ _ slot row
                 network find selected state reads rows).2 incoming)
               (listenerTimestamp slot row selected state) pure.1 pure.2.1 pure.2.2.1 pure.2.2.2
-              inputLocal pairNet below finishUnicast
+              inputLocal pairNet below finishMtu
           · have full := Nat.le_antisymm cap (Nat.le_of_not_gt room)
             exact arrive_phase_one_listener_zero_mss_full now proto dg src dst net bytes decoded sy ce
               input slot row rel prepare network decode synsRead ignored find selected state full usable

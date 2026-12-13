@@ -513,14 +513,14 @@ theorem arrive_synSent_zeroMss_bare_taken
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
     hpath hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
-  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
+  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion (netSwap (TcpSegmentRfc.netOf net)).version)
       inc.proto) (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
     rcases (actionOk_synSent_bare _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOff rstOff synOn).mp actOk with
       proc | ⟨room, -⟩
     · cases (processed proc).1
     · exact room
-  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have action : ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
     (actionOk_synSent_bare _ inc.agreed inc.proto x phaseSent ackOff rstOff synOn).mpr
       (Or.inr ⟨noRoom, rfl⟩)
   have outside : x.d.inWindow = x.seg.isSyn := rfl
@@ -545,7 +545,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
