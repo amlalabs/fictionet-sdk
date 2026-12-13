@@ -152,7 +152,8 @@ theorem too_large_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf
         rw [ok.injEq] at run; subst run
         exact step_clock_fixed clock (written _ rfl rfl)
       · try dsimp only at run
-        exact unsent_chosen_fixed laws (written _ rfl rfl) run
+        refine unsent_chosen_fixed laws ?_ run
+        exact written _ rfl rfl
 
 /-- **Every call keeps the arena counts.** -/
 theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
