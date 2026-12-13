@@ -120,6 +120,7 @@ theorem single_of_open_in_last {Secret : Type} {cfgOf : Secret → LocalConfig} 
     (openFirst : Uniq.OpenFirst tl) (passiveFirst : Uniq.PassiveFirst tl)
     {c : Inc Message} (last : xs.getLast? = some c)
     {e : Ev Message} (inOwn : e ∈ c.own) (isOpen : e.isOpen = true) : xs = [c] := by
+  have reads' := reads
   obtain ⟨⟨c₀, rest, rfl, -, carried₀⟩, linked, -⟩ := reads
   cases rest with
   | nil =>
@@ -127,7 +128,6 @@ theorem single_of_open_in_last {Secret : Type} {cfgOf : Secret → LocalConfig} 
     rw [last]
   | cons d rest' =>
     exfalso
-    have reads' := reads
     -- the first log is not the last, so it ended and owns protocol events
     have at0 : (c₀ :: d :: rest')[0]? = some c₀ := rfl
     have closed := Uniq.ended_of_lt_pred linked at0 (by simp)
@@ -171,8 +171,8 @@ theorem lowersPath_hostReads_eq_any {Secret : Type} {cfgOf : Secret → LocalCon
   by_cases busy : c.proto = []
   · obtain ⟨e, inOwn, isOpen⟩ := started.resolve_left (fun ne => ne busy)
     have one := single_of_open_in_last (reads.1 nm named) openFirst passiveFirst last inOwn isOpen
-    have readsOne : RecReads cfgOf secret tolPpm cfg (subLog nm pre) [c] _ _ := by
-      rw [← one]; exact reads.1 nm named
+    have readsOne := reads.1 nm named
+    rw [one] at readsOne
     exact lowersPath_no_protocol_eq _ (reads.1 nm named) (reads'.1 nm named)
       (noProtocol_of_single readsOne busy) pair limit
   · exact lowersPath_hostReads_eq reads reads' named clean listenClean last live busy pair limit
