@@ -56,6 +56,11 @@ theorem HeldThen.restrict {R P : S → Prop} (kp : Keeps m api R P) {s : S} {l :
   obtain ⟨k, ek, s₂, es₂, e₂, rel₂, at₂, on₂⟩ := ref why bu
   exact ⟨k, ek, s₂, es₂, e₂, ⟨rel₂, kp.release p e₂⟩, at₂, on₂⟩
 
+/-- What a call keeps does not depend on which calls the API admits. -/
+theorem Keeps.admitting {R P : S → Prop} (kp : Keeps m api R P) (a : S → Q → Prop) :
+    Keeps m { api with admits := a } R P := by
+  cases kp; constructor <;> assumption
+
 /-- A conclusion that implies another keeps the arrival evidence it asks for. -/
 theorem withArrivalEvidence_mono {ev : Option (Bl → Prop)} {b : Bl} {P Q : Prop} (f : P → Q)
     (h : withArrivalEvidence ev b P) : withArrivalEvidence ev b Q := by
