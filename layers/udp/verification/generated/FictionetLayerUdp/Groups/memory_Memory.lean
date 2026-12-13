@@ -5,7 +5,7 @@ public import FictionetCore.Groups.layer_Rows
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.memory_AddressList
 public import FictionetLayerUdp.Groups.Bootstrap
-public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.BootstrapMode
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

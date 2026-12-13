@@ -68,43 +68,48 @@ def layer.prepare_through
             upper1, layer.Pending.Upper outer.len unit.requested «end»)
       | layer.Sending.Later =>
         let (retry, lower3) ← LayerInst.want_retry lower2 now unit.requested
-        let (next, lower4, pending1) ←
-          layer.prepare_lower LayerInst lower3 pending now
+        let (o2, lower4) ← LayerInst.resolving_v6 lower3 unit.requested
+        let upper2 ←
+          match o2 with
+          | none => ok upper1
+          | some hop => LayerInst1.waiting_for_v6 upper1 hop
+        let (next, lower5, pending1) ←
+          layer.prepare_lower LayerInst lower4 pending now
         match retry with
         | none =>
-          let upper2 ← LayerInst1.deferred upper1 now
-          ok (next, lower4, upper2, pending1)
+          let upper3 ← LayerInst1.deferred upper2 now
+          ok (next, lower5, upper3, pending1)
         | some r =>
           match r with
           | layer.Retry.At _ =>
-            let upper2 ← LayerInst1.deferred_for upper1 now r
-            ok (next, lower4, upper2, pending1)
+            let upper3 ← LayerInst1.deferred_for upper2 now r
+            ok (next, lower5, upper3, pending1)
           | layer.Retry.OnLowerProgress =>
             let b := core.option.Option.is_none next
             if b
             then
-              let wake ← LayerInst.wake lower4
+              let wake ← LayerInst.wake lower5
               if wake > now
               then
                 if wake != core.num.U64.MAX
                 then
-                  let upper2 ←
-                    LayerInst1.deferred_for upper1 now (layer.Retry.At wake)
-                  ok (next, lower4, upper2, pending1)
+                  let upper3 ←
+                    LayerInst1.deferred_for upper2 now (layer.Retry.At wake)
+                  ok (next, lower5, upper3, pending1)
                 else
-                  let upper2 ←
-                    LayerInst1.deferred_for upper1 now
+                  let upper3 ←
+                    LayerInst1.deferred_for upper2 now
                       layer.Retry.OnLowerProgress
-                  ok (next, lower4, upper2, pending1)
+                  ok (next, lower5, upper3, pending1)
               else
-                let upper2 ←
-                  LayerInst1.deferred_for upper1 now
+                let upper3 ←
+                  LayerInst1.deferred_for upper2 now
                     layer.Retry.OnLowerProgress
-                ok (next, lower4, upper2, pending1)
+                ok (next, lower5, upper3, pending1)
             else
-              let upper2 ←
-                LayerInst1.deferred_for upper1 now layer.Retry.OnLowerProgress
-              ok (next, lower4, upper2, pending1)
+              let upper3 ←
+                LayerInst1.deferred_for upper2 now layer.Retry.OnLowerProgress
+              ok (next, lower5, upper3, pending1)
       | layer.Sending.Never why =>
         let upper2 ← LayerInst1.unsent upper1 now why
         let (next, lower3, pending1) ←

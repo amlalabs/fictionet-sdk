@@ -18,7 +18,7 @@ public import FictionetInterfaceDatagrams.Groups.PortUnreachable
 public import FictionetInterfaceDatagrams.Groups.TooBig
 public import FictionetInterfaceDatagramsWithPorts.Groups.FromUdp
 public import FictionetLayerUdp.Groups.PROTOCOL
-public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.bound_to
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp

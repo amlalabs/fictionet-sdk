@@ -10,6 +10,8 @@ public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wake
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_wrap
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unblocked
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_failed_v6_loop
+public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_waiting_for_v6
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_deferred
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_unsent
 public import FictionetLayerTcp.Groups.Tcp_Insts_Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal_emit
@@ -74,6 +76,9 @@ impl_def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   want_retry := fictionet_core.layer.Layer.want_retry.default
     (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
     memoryMemoryInst)
+  resolving_v6 := fictionet_core.layer.Layer.resolving_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    fictionet_interface_datagrams.SendRefusal
   prepare :=
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
     memoryMemoryInst
@@ -89,6 +94,15 @@ impl_def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   deferred_for := fictionet_core.layer.Layer.deferred_for.default
     (Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
     memoryMemoryInst)
+  waiting_for_v6 :=
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.waiting_for_v6
+    memoryMemoryInst
+  take_failed_v6 := fictionet_core.layer.Layer.take_failed_v6.default
+    fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
+    Unit) fictionet_interface_datagrams.SendRefusal
+  failed_v6 :=
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.failed_v6
+    memoryMemoryInst
   lower_progress := fictionet_core.layer.Layer.lower_progress.default
     fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
     Unit) fictionet_interface_datagrams.SendRefusal

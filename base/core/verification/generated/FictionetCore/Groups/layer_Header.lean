@@ -49,12 +49,16 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   want : Self → Std.U64 → Self_Request → Result Self
   want_retry : Self → Std.U64 → Self_Request → Result ((Option
     layer.Retry) × Self)
+  resolving_v6 : Self → Self_Request → Result ((Option Std.U128) × Self)
   prepare : Self → Std.U64 → Result ((Option (layer.Header Self_Requested))
     × Self)
   emit : Self → Std.U64 → Slice Std.U8 → Result (Self × (Slice Std.U8))
   unsent : Self → Std.U64 → Self_Unsendable → Result Self
   deferred : Self → Std.U64 → Result Self
   deferred_for : Self → Std.U64 → layer.Retry → Result Self
+  waiting_for_v6 : Self → Std.U128 → Result Self
+  take_failed_v6 : Self → Result ((Option Std.U128) × Self)
+  failed_v6 : Self → Std.U64 → Std.U128 → Result Self
   lower_progress : Self → Result Self
   unblocked : Self → Result Self
   wrap : Self → Std.U64 → Self_Request → Slice Std.U8 → Result (Self ×
@@ -99,6 +103,17 @@ def layer.Layer.want_retry.default
   let self1 ← LayerInst.want self now request
   ok (none, self1)
 
+/-- [fictionet_core::layer::Layer::resolving_v6]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.resolving_v6.default
+  {Self : Type _} {Clause0_Request : Type _} (Clause0_Requested : Type _)
+  (Clause0_Unsendable : Type _) (self : Self) (_request : Clause0_Request) :
+  Result ((Option Std.U128) × Self)
+  := do
+  ok (none, self)
+
 /-- [fictionet_core::layer::Layer::deferred]:
     Source: 'base/core/src/layer.rs'
     Visibility: public -/
@@ -122,6 +137,40 @@ def layer.Layer.deferred_for.default
   Result Self
   := do
   LayerInst.deferred self now
+
+/-- [fictionet_core::layer::Layer::waiting_for_v6]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.waiting_for_v6.default
+  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
+  (Clause0_Unsendable : Type _) (self : Self) (_hop : Std.U128) :
+  Result Self
+  := do
+  ok self
+
+/-- [fictionet_core::layer::Layer::take_failed_v6]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.take_failed_v6.default
+  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
+  (Clause0_Unsendable : Type _) (self : Self) :
+  Result ((Option Std.U128) × Self)
+  := do
+  ok (none, self)
+
+/-- [fictionet_core::layer::Layer::failed_v6]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.failed_v6.default
+  {Self : Type _} (Clause0_Request : Type _) (Clause0_Requested : Type _)
+  (Clause0_Unsendable : Type _) (self : Self) (_now : Std.U64)
+  (_hop : Std.U128) :
+  Result Self
+  := do
+  ok self
 
 /-- [fictionet_core::layer::Layer::lower_progress]:
     Source: 'base/core/src/layer.rs'

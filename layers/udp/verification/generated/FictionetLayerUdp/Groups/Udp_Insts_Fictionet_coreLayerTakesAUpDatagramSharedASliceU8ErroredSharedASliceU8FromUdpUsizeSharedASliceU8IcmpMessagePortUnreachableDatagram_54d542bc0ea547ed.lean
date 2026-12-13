@@ -18,6 +18,7 @@ public import FictionetLayerUdp.Groups.Udp_sendable
 public import FictionetLayerUdp.Groups.Udp_boots
 public import FictionetLayerUdp.Groups.Udp_refuse
 public import FictionetLayerUdp.Groups.Udp_awaits_source
+public import FictionetLayerUdp.Groups.Udp_queue_failed_v6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -85,15 +86,18 @@ def
     then
       let self1 ←
         Udp.drop_unfit memoryMemoryInst { self with send_error := none }
+      let self2 ← Udp.queue_failed_v6 memoryMemoryInst self1
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_datagrams_with_ports.FromUdp.Sent
         (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
         fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
-        self1)
+        self2)
     else
+      let self1 ←
+        Udp.queue_failed_v6 memoryMemoryInst { self with send_error := none }
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
         self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
-        why)), { self with send_error := none })
+        why)), self1)
 
 end fictionet_layer_udp

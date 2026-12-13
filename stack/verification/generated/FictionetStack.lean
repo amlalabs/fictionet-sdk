@@ -69,6 +69,7 @@ public import FictionetStack.Groups.Stack_udp_max_sizes
 public import FictionetStack.Groups.Upper
 public import FictionetStack.Groups.Stack_lower_wake
 public import FictionetStack.Groups.Upper_unblocked_default
+public import FictionetStack.Groups.Upper_failed_v6_default
 public import FictionetStack.Groups.Upper_too_big_taken_default
 public import FictionetStack.Groups.Upper_pull_default
 public import FictionetStack.Groups.is_error
@@ -105,5 +106,6 @@ public import FictionetStack.Groups.upper_Transports
 public import FictionetStack.Groups.upper_pull_udp_once
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_pull_loop0
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_too_big_taken
+public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_failed_v6
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_unblocked
 public import FictionetStack.Groups.upper_Transports_Insts_Fictionet_stackUpper_arrive

@@ -202,7 +202,7 @@ def Ip.expire_loop
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
     × Std.U64 × Std.U64 × (Option (fictionet_core.addresses.Address ×
-    fictionet_core.layer.Retry)))
+    fictionet_core.layer.Retry)) × Std.U128)
   := do
   if «at» < self.reasm.count
   then
@@ -216,7 +216,7 @@ def Ip.expire_loop
   else
     ok (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
       self.reasm.data_max, self.reasm.holding, self.reasm.earliest,
-      self.deferred_at, self.retry)
+      self.deferred_at, self.retry, self.failed_v6)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::expire]:
@@ -239,7 +239,7 @@ def Ip.expire
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let now1 ← fictionet_core.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3, i4, o) ←
+  let (h, t, t1, i, i1, i2, i3, i4, o, i5) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   ok
     {
@@ -254,7 +254,8 @@ def Ip.expire
           earliest := i3
         },
       deferred_at := i4,
-      retry := o
+      retry := o,
+      failed_v6 := i5
     }
 
 end fictionet_layer_ip

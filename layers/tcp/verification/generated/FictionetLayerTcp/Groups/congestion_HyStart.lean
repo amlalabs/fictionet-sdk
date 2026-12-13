@@ -105,6 +105,7 @@ structure conn.Incarnation where
   keep_alive_at : Std.U64
   user_timeout_at : Std.U64
   soft_error : Option fictionet_interface_datagrams.IcmpMessage
+  wait_v6 : Std.U128
   retrans : conn.RetransLimits
   karn : conn.KarnRtt
   challenge : conn.ChallengeLimit
