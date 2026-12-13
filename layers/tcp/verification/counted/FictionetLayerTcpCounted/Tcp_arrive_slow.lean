@@ -4,6 +4,7 @@ public import FictionetLayerTcp.Groups.Tcp_arrive_slow
 public import FictionetInterfaceDatagramsCounted.DatagramSharedASliceU8_datagram
 public import FictionetLayerTcpCounted.Tcp_take_general_with_mtu
 public import FictionetLayerTcpCounted.bound_to
+public import FictionetLayerTcpCounted.destination_group
 public import FictionetLayerTcpCounted.seq_clock_at
 public import FictionetLayerTcpCounted.source_syns
 public import FictionetLayerTcpCounted.transport_network
@@ -50,16 +51,22 @@ def Tcp.arrive_slow
           _root_.Counted.C.pure (fictionet_interface_datagrams.DatagramDelivery.Multicast, false)
       if b
       then
-        let network ← transport_network d.endpoints
-        let syns ← source_syns d.source_class
-        let i ← _root_.Counted.lift (lift (d.traffic_class &&& 3#u8))
-        let s ←
-          fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
-            { d with delivery := dd }
-        let (_, self1) ←
-          Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8) now
-            mtu
-        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+        let b1 ← destination_group d.endpoints
+        if b1
+        then
+          let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
+          _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+        else
+          let network ← transport_network d.endpoints
+          let syns ← source_syns d.source_class
+          let i ← _root_.Counted.lift (lift (d.traffic_class &&& 3#u8))
+          let s ←
+            fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
+              { d with delivery := dd }
+          let (_, self1) ←
+            Tcp.take_with_mtu memoryMemoryInst self network s syns (i = 3#u8)
+              now mtu
+          _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
       else
         let (_, self1) ← Tcp.step_clock memoryMemoryInst self now
         _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
@@ -107,18 +114,33 @@ def Tcp.arrive_with_mtu
               false)
         if b
         then
-          let i ← _root_.Counted.lift (lift (d.traffic_class &&& 3#u8))
-          if i != 3#u8
+          let i ← _root_.Counted.lift (destination >>> 28#i32)
+          if i != 14#u32
           then
-            let syns ← source_syns d.source_class
-            let s ←
-              fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
-                { d with delivery := dd }
-            let (_, self1) ←
-              Tcp.take_with_mtu memoryMemoryInst self
-                (fictionet_proto_tcp.segment.Network.V4 source destination) s
-                syns false now mtu
-            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+            if destination != core.num.U32.MAX
+            then
+              let i1 ← _root_.Counted.lift (lift (d.traffic_class &&& 3#u8))
+              if i1 != 3#u8
+              then
+                let syns ← source_syns d.source_class
+                let s ←
+                  fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram
+                    { d with delivery := dd }
+                let (_, self1) ←
+                  Tcp.take_with_mtu memoryMemoryInst self
+                    (fictionet_proto_tcp.segment.Network.V4 source destination)
+                    s syns false now mtu
+                _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+              else
+                Tcp.arrive_slow memoryMemoryInst self now
+                  (fictionet_interface_datagrams.Up.Upward
+                  (fictionet_interface_datagrams.Upward.Transport protocol
+                  { d with delivery := dd })) mtu
+            else
+              Tcp.arrive_slow memoryMemoryInst self now
+                (fictionet_interface_datagrams.Up.Upward
+                (fictionet_interface_datagrams.Upward.Transport protocol
+                { d with delivery := dd })) mtu
           else
             Tcp.arrive_slow memoryMemoryInst self now
               (fictionet_interface_datagrams.Up.Upward
@@ -146,11 +168,12 @@ theorem Tcp.arrive_slow.up
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32)  :
     Up (fictionet_layer_tcp.Tcp.arrive_slow memoryMemoryInst self now below mtu) (Tcp.arrive_slow memoryMemoryInst self now below mtu) := by
+  have := @fictionet_layer_tcp.Counted.destination_group.up
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.transport_network.up
   have := @fictionet_layer_tcp.Counted.source_syns.up
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.up
   have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.up
-  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.up
   have := @fictionet_layer_tcp.Counted.Tcp.report.up
   unfold fictionet_layer_tcp.Tcp.arrive_slow Tcp.arrive_slow
   count_walk
@@ -165,11 +188,12 @@ theorem Tcp.arrive_slow.down
   (fictionet_interface_datagrams.Datagram (Slice Std.U8))
   (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32)  :
     Down (fictionet_layer_tcp.Tcp.arrive_slow memoryMemoryInst self now below mtu) (Tcp.arrive_slow memoryMemoryInst self now below mtu) := by
+  have := @fictionet_layer_tcp.Counted.destination_group.down
+  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.transport_network.down
   have := @fictionet_layer_tcp.Counted.source_syns.down
   have := @fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram.down
   have := @fictionet_layer_tcp.Counted.Tcp.take_with_mtu.down
-  have := @fictionet_layer_tcp.Counted.Tcp.step_clock.down
   have := @fictionet_layer_tcp.Counted.Tcp.report.down
   unfold fictionet_layer_tcp.Tcp.arrive_slow Tcp.arrive_slow
   count_walk

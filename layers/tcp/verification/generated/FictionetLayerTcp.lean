@@ -459,6 +459,7 @@ public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.same_ends
 public import FictionetLayerTcp.Groups.ISS_PER_MS
 public import FictionetLayerTcp.Groups.ts_offset
+public import FictionetLayerTcp.Groups.destination_group
 public import FictionetLayerTcp.Groups.transport_network
 public import FictionetLayerTcp.Groups.network_of
 public import FictionetLayerTcp.Groups.PROTOCOL

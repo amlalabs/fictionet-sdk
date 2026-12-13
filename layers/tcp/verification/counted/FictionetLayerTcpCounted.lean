@@ -180,6 +180,7 @@ public import FictionetLayerTcpCounted.cookie_CookieCodec_encode
 public import FictionetLayerTcpCounted.cookie_MSS_BITS
 public import FictionetLayerTcpCounted.cookie_Tcp_cookie_of
 public import FictionetLayerTcpCounted.cookie_mss_table
+public import FictionetLayerTcpCounted.destination_group
 public import FictionetLayerTcpCounted.ends_of
 public import FictionetLayerTcpCounted.flight_Flight_cancel_retry
 public import FictionetLayerTcpCounted.flight_Flight_clear_groups
