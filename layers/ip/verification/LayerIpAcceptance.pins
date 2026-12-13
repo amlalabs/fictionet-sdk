@@ -510,7 +510,7 @@ framework LayerRfc.Form Machines.Calls.HeldBack 12993677440608277813
 framework LayerRfc.Form Machines.Calls.HeldThen 5273190593350620527
 framework LayerRfc.Form Machines.Calls.Item 13417356289431185667
 framework LayerRfc.Form Machines.Calls.Kept 16526038805844481001
-framework LayerRfc.Form Machines.Calls.MeetsRfc 3282429151934899756
+framework LayerRfc.Form Machines.Calls.MeetsRfc 7569508748192266486
 framework LayerRfc.Form Machines.Calls.OnTime 3954051736058431660
 framework LayerRfc.Form Machines.Calls.OwesPrepare 8104226431427845606
 framework LayerRfc.Form Machines.Calls.QuietEnd 9211307959310191141
@@ -518,6 +518,7 @@ framework LayerRfc.Form Machines.Calls.Told 6923345188386192789
 framework LayerRfc.Form Machines.Calls.Took 11250664576971734690
 framework LayerRfc.Form Machines.Calls.answer 5561951699837060221
 framework LayerRfc.Form Machines.Calls.downs 8378241349395806489
+framework LayerRfc.Form Machines.Calls.headerRefusal 120181805300424733
 framework LayerRfc.Form Machines.Calls.pad 1283656339984908426
 framework LayerRfc.Form Machines.Calls.pulled 4698819053963031541
 framework LayerRfc.Form Machines.Calls.tookAbove 14044887822702369538
@@ -1252,7 +1253,7 @@ framework LayerRfc.Form Machines.Calls.Item.refusal 4975609927708891514
 framework LayerRfc.Form Machines.Calls.Item.request 11817158536376487900
 framework LayerRfc.Form Machines.Calls.Item.unit 4262491621438438660
 framework LayerRfc.Form Machines.Calls.Kept.mk 9869145329844050032
-framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 4606830257044740965
+framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 3460653317138962671
 framework LayerRfc.Form Machines.Calls.Told.answer 10709739396350893237
 framework LayerRfc.Form Machines.Calls.Told.casesOn 3422697478160238333
 framework LayerRfc.Form Machines.Calls.Told.never 17985340945193175095

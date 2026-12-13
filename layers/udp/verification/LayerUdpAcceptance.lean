@@ -290,7 +290,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 14605942833973142330)
+  (pin := 1796573789440970478)
 
 end UdpLayerAcceptance
 
