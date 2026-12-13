@@ -967,7 +967,8 @@ theorem CallsEv.sizeQuiet_of_hostLog_nonConn {e : CallsEv Message} {he : HostEv 
   cases e with
   | pathLimited _ _ _ _ _ _ lost =>
     exfalso
-    cases lost <;> simp [toHostLog] at h <;> exact hnc _ _ h.symm
+    cases lost <;> simp [toHostLog] at h
+    exact hnc _ _ h.symm
   | unsentSeg _ _ _ _ _ =>
     exfalso
     simp [toHostLog] at h
