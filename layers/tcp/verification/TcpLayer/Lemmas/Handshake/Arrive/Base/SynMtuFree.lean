@@ -23,6 +23,7 @@ open TcpLayerTopInv (TcpStorageLaws)
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
 
 namespace TcpLayerArriveSynMtu
 
@@ -91,8 +92,9 @@ theorem time_wait_handoff_quiet {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     split
     · next syn =>
       simp only [rowAt, bind_ok]
-      cases hs : row.incarnation.state <;> simp only [hs, syn, ↓reduceIte] <;>
-        first | rfl | exact absurd hs ntw
+      all_goals (cases hs : row.incarnation.state <;> simp only [hs, syn, ↓reduceIte] <;>
+        first | rfl | exact absurd hs ntw)
+    · next syn => simp only [syn, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, one mtu, fun m => one m⟩
 
 /-- `syn_would_owe_reset` on a row that is not LISTEN answers alike at every MTU. -/
