@@ -390,7 +390,7 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (tickRecords : RecordsStep mem laws config key cookieKey deviceMtu s cs after (l ++ events))
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Upward (.Transport proto dg)) := by
   refine TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored_cases now clock proto dg
@@ -422,43 +422,21 @@ theorem arrive_time_wait_due_records
     (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now)) :
     ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
   have state := ((isTimeWaitDue_eq_true_iff row (TcpLayerStepClock.effNow s now)).mp deadline).1
-  obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, data,
-    decode, syns, keep, find, slot, fin⟩ := target
-  let ce := dgCeBit dg
-  have readCe : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit addresses network
-  have closing : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
-    .inl (by rw [state]; trivial)
-  obtain ⟨rows, same, raw⟩ :=
-    TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now
-      decode find slot fin closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
+  -- The arrival at the device MTU: the general path at `deviceMtu` from a host whose rows
+  -- read as `s`'s (`time_wait_public_take_general`).
+  obtain ⟨net, bytes, sy, ce, rows, startRel, same, observed, _, publicRun⟩ :=
+    TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel target state unicast
+  obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
+    keep, found, startSlot, readCe⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl, rfl⟩
-  have startRel : TcpTopRel mem laws config key cookieKey deviceMtu start l h :=
-    TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
   have startRows : RowsInv mem laws config key cookieKey deviceMtu start cs l :=
     TcpLayerTopHandshakeSynSentDue.rowsInv_of_rowsEquiv eqStart hRows
   have startNB : NotBeforeInv deviceMtu mem laws start cs l :=
     TcpLayerTopHandshakeSynSentDue.notBeforeInv_of_rowsEquiv eqStart hNB
   have startDue : DueInv deviceMtu mem laws start cs l :=
     TcpLayerTopHandshakeSynSentDue.dueInv_of_rowsEquiv eqStart hDue
-  have startSlot : SlotSome mem start i row := by
-    obtain ⟨cnt, hcnt, hlt, hr⟩ := slot
-    exact ⟨cnt, same.1.trans hcnt, hlt, (same.2 i).trans hr⟩
-  have found : Tcp.find_for mem start net decoded.fields.source_port
-      decoded.fields.destination_port = ok (some i) :=
-    TcpLayerTopCloseArriveUntaken.find_for_congr_ok mem same net _ _ find
-  have publicRun : ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
-      (tcpTakes mem).arrive s now b = ok (.Done, after) := by
-    intro r after run
-    have rerun : Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows }
-        net bytes sy ce (TcpLayerStepClock.effNow s now) =
-        Tcp.take_general mem start net bytes sy ce now := by
-      exact (TcpLayerTakeGeneral.take_general_step mem start net bytes sy ce now).symm
-    rw [input]
-    exact TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s after now proto dg
-      addresses network data syns readCe (raw.trans (rerun.trans run))
-      (unicast _ _ _ _ _ input addresses network)
   obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts decode
   obtain ⟨seg, segment, _, _, flags, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
   have keepSegment : syn_ignored seg.flags sy net = ok false := by rw [flags]; exact keep
@@ -499,16 +477,17 @@ theorem arrive_time_wait_due_records
       steppedRows frame steppedSlot state currentSlot closed listenerSlot findBefore foundNext
     let clock := TcpLayerStepClock.effNow start now
     have broadcastFree := unicast _ _ _ _ _ input addresses network
-    have publicTransport : ∀ r final, Tcp.take_general mem start net bytes sy ce now = ok (r, final) →
+    have publicTransport : ∀ r final, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, final) →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
       intro r final took
       simpa only [input] using publicRun r final took
     rw [input]
     -- The confirm hook on the listener the second lookup named: a confirming <ACK> it seats
     -- (RFC 4987 §3.6), or the host as it was.
-    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
-        (syns := sy) (eff := clock) (by obtain ⟨_, _, _, read⟩ := listenerSlot; exact read) with
-      quiet | seated
+    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (net := net) (decoded := decoded) (sg := seg)
+        (syns := sy) (eff := clock) (mtu := deviceMtu)
+        (by obtain ⟨_, _, _, read⟩ := listenerSlot; exact read) with
+      quietMtu | seated
     rotate_left
     · obtain ⟨middle, reads, rows, nb, due, recs⟩ := recStep
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, records⟩ :=
@@ -519,6 +498,11 @@ theorem arrive_time_wait_due_records
           afterClock kept reads rows nb due seated
       exact finish_time_wait_due_listener_records clockBefore recs atTime onTime
         ⟨final, suffix, publicTransport r final run, related, atSuffix, onSuffix, records⟩
+    -- NOT PROVED at a nonzero device MTU: `dispatch_listener_after_timeout` (LISTEN2) reads the
+    -- confirm hook at MTU 0. The hook can stay quiet at the device MTU and seat at MTU 0 (its
+    -- `noRoute` case: the device MSS is 0 for IPv6 at an IP MTU of 68 to 71).
+    have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy
+        clock 0#u32 = ok after := by sorry
     refine TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (laws := laws)
       now clock sy ce step decode segment keepSegment findBefore tick foundNext listenerSlot
       listening kept.clock_inv.owed_len_le ?_ ?_ ?_ ?_ ?_ quiet
@@ -581,12 +565,12 @@ theorem arrive_time_wait_due_records
         TcpLayerStepClock.step_clock_at_clock mem afterClock
       have restart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
         start (TcpLayerStepClock.stepped start now) after net bytes sy ce now
-        (TcpLayerStepClock.effNow start now) 0#u32 decoded seg i step stepAfter decode segment keepSegment
+        (TcpLayerStepClock.effNow start now) deviceMtu decoded seg i step stepAfter decode segment keepSegment
         findBefore tick noMatch (.inl resetFlag)
       have control := TcpLayerTopCloseArriveTwLeaves.due_control (h := h) (proto := proto)
         startRel state addresses network data decode segment found startSlot resetFlag
-      have resume (r next) (run : Tcp.take_general mem after net bytes sy ce
-          (TcpLayerStepClock.effNow start now) = ok (r, next)) :
+      have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce
+          (TcpLayerStepClock.effNow start now) deviceMtu = ok (r, next)) :
           (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
         rw [← input]; exact publicRun r next (restart.trans run)
       rw [input]
@@ -599,7 +583,7 @@ theorem arrive_time_wait_due_records
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws start
           (TcpLayerStepClock.stepped start now) after net bytes sy ce now (TcpLayerStepClock.effNow start now)
-          0#u32 decoded seg i step decode segment keepSegment findBefore tick noMatch resetFlag
+          deviceMtu decoded seg i step decode segment keepSegment findBefore tick noMatch resetFlag
       have arrived := publicRun .Closed { after with owed := owed' } raw
       have nativeRst := TcpLayerArrive.has_rst seg.flags
       rw [TcpLayerHas.has_eq, resetFlag] at nativeRst

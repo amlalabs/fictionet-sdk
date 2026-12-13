@@ -89,12 +89,6 @@ theorem time_wait_due_full
   have deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true := due
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel selected.target state unicast
-  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
-  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
-  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
-  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
-      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
-    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, startSlot, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -177,25 +171,25 @@ theorem time_wait_due_full
       have control := due_control (h := h) (proto := proto) startRel state addresses network data
         decode segment find startSlot (by simp [noRst])
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel
-        (fullBefore full) prepare control (publicRun _ _ take) kept atTime' onTime'
+        (fullBefore full) prepare control (publicRunMtu _ _ take) kept atTime' onTime'
     · intro noRst ackSet room
       exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-        slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRun
+        slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin usable
       exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
-        slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRun
+        slot listening noRst noAck synSet noFin usable clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst noAck synSet noFin rejected room
       exact TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss offerRead now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped tick
-        found slot listening noRst noAck synSet noFin rejected room clockAfter clockBefore kept atTime onTime publicRun
+        found slot listening noRst noAck synSet noFin rejected room clockAfter clockBefore kept atTime onTime publicRunMtu
   · -- No row matches after the timeout.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
-          ok (r, next)) :
+    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now)
+          deviceMtu = ok (r, next)) :
           (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
-        apply publicRun r next
+        apply publicRunMtu r next
         rw [restart ce (.inl resetFlag)]
         exact run
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
