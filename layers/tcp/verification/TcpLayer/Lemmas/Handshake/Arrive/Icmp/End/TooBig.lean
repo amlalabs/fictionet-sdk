@@ -248,7 +248,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst
-    mtu qtl qihl path pathCong hft livePath
+    mtu qtl qihl path pathCong hft
   have networkFamily : net.version = if v6 then .v6 else .v4 := by
     have rowVersion : net.version = TcpLayerTopRowPath.rowIpVersion row := by
       rw [← matchedPath.pair_eq hft] at networkRead
@@ -282,7 +282,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (cut : min reduced.send_cold.path_mss.val pathCap <
         min row.send_cold.path_mss.val pathCap) :=
     TcpLayerTopRowPathNative.explicit_reduction_trace_of_path_cut
-      config.receive_bytes key matchedPath pathCong hft livePath networkRead
+      config.receive_bytes key matchedPath pathCong hft networkRead
       t e msg v6 mtu qtl qihl nonzero path cut trace noPending traceTime
       hmsg controlBounds hreading rfl networkFamily hproto6 flight
       matchedPath.not_ended matchedPath.not_awaiting_rst matchedPath.not_pending_abort
@@ -391,10 +391,10 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      mtu qtl qihl path (pathCong.path_floor hft livePath)
+      mtu qtl qihl path (pathCong.path_floor hft)
     apply cappedPath inc'
     refine TcpLayerTopRowPathNative.RowPathCong.of_write pathCong written
-      (by scalar_tac) (fun _ _ => floor) ?_
+      (by scalar_tac) (fun _ => floor) ?_
     intro rb key
     unfold TcpLayerTopRowPath.cfgPath
     change pathLimit _ (proj (entries inc'.log)) =
@@ -775,7 +775,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      mtu qtl qihl path (pathCong.path_floor hft livePath)
+      mtu qtl qihl path (pathCong.path_floor hft)
     obtain ⟨pathMss, _, _, _, writtenMss, _, _, _, _, _, _, _, _, shape⟩ := written
     have readMss : reduced.send_cold.path_mss = pathMss := by rw [shape]
     rw [readMss, writtenMss] at floor
@@ -2050,7 +2050,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (pathRowAfterReduction reported written (incAfterReduction reported) []
             (by rw [incAfterReductionEntries, List.append_nil]) (by simp))
           cutWindow cutMssLe cutCwndLe
-          (cut_cmss_pos _ _ _ _ pathCong hft livePath mtu qtl qihl path
+          (cut_cmss_pos _ _ _ _ pathCong hft mtu qtl qihl path
             (congrArg (·.mss) congestionRead) (by rw [rowShape]))
           cutFloor cutOneSegment
           (fun he => by rw [he] at sent; exact Nat.lt_irrefl _ sent)

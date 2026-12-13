@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.HostReads
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Next
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Host.IncOk
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Trace.Step
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.PathCong
@@ -34,36 +34,49 @@ variable {B E : Type}
   {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
 
 /-- The written SMSS fits the SMSS cap of the log with the reduction, on a
-synchronized row of a route-free log. -/
+synchronized row of a route-free log, when the limit lowers the log's path
+limit: the old SMSS is within the send MSS less the options
+(`RowMatchesInc.cong_sync`), and the limit less the headers is within the
+path limit before it and is the path limit after it. -/
 theorem size_cut_smssCap {l : List (CallsEv Msg)} {nm : Nat} {row w : conn.Conn B E}
     {inc : Inc Msg} {cap : Nat}
-    (matched : RowMatchesInc lwB lwE l nm row inc) (pathCong : RowPathCong row inc)
+    (matched : RowMatchesInc lwB lwE l nm row inc)
     (routes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
-    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (establishedRow : established inc.agreed inc.proto = true)
     (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (networkRead : network inc.pair = some net)
     (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
+    (lowers : cap < cfgPath rb key (rowIpVersion row) inc.proto)
     (t : Nat) :
     w.congestion.mss.val ≤ smssCap (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log ++ [.wire (.pathMtuReduced t cap)]) := by
   have notSynSent := TcpLayerTopTimersTickRecordInputs.not_synSent_of_established
     matched establishedRow
-  have old := pathCong.smss_le_smssCap matched routes four live notSynSent establishedRow rb key
-    net networkRead
   have hts := TcpLayerTopRowPathNative.ts_le_options matched four notSynSent
+  obtain ⟨-, -, hcap, -⟩ := matched.cong_sync four establishedRow
   have hroute0 : routeOptionFloor net (entries inc.log) = 0 := by
     simp [routeOptionFloor, routes.1, routes.2]
+  have hpeer : (peerSyn (proj (entries inc.log))).isSome = true := by
+    unfold established at establishedRow
+    exact (Bool.and_eq_true _ _ ▸ establishedRow).1
+  have hsend : sendMssNow net.version inc.agreed (proj (entries inc.log)) = inc.agreed.sendMss := by
+    unfold sendMssNow; simp [hpeer]
+  have hver : net.version = rowIpVersion row := by
+    rw [← matched.pair_eq four] at networkRead
+    unfold endsToPair at networkRead
+    cases kind : row.ends.network <;>
+      simp only [kind, network, Option.some.injEq] at networkRead <;>
+      subst net <;> simp [rowIpVersion, kind, Network.version]
   rw [smssCap_append_size_reduction, hroute0, write.congestion_mss_val]
-  have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
-    unfold rowOptions
-    cases row.agreed.stamps <;> rfl
-  rw [options]
+  unfold smssCap effSndMss
+  rw [hsend, hroute0, hver]
+  change _ ≤ min (min (inc.agreed.sendMss + 20) (cfgPath rb key (rowIpVersion row) inc.proto) - _ - 0) _
+  unfold rowOptions at hts
   generalize (if tsOkNow inc.agreed (proj (entries inc.log)) then 12 else 0) = ts at hts ⊢
-  generalize smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) = oldCap at old ⊢
-  generalize rowOptions row = o at hts ⊢
+  generalize cfgPath rb key (rowIpVersion row) inc.proto = L at lowers ⊢
   unfold fixedHeaderLen
-  simp only [Nat.min_def]
-  split_ifs <;> omega
+  cases stamps : row.agreed.stamps <;> simp only [stamps] at hcap hts ⊢ <;>
+    simp only [Nat.min_def] at hcap ⊢ <;> split_ifs at hcap ⊢ <;> omega
 
 variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
@@ -76,10 +89,11 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     (selected : cs nm = init ++ [inc])
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (pathCong : RowPathCong row inc)
-    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (routes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
+    (timeWaitLive : timeWait inc.agreed inc.proto = true → t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (cap : Nat) (atLeast : 48 ≤ cap - 20)
     (write : SegmentLimitWrite row w cap (match row.agreed.stamps with | .Off => 0 | .On => 12))
     (lowered : w.agreed.send_mss.val < row.agreed.send_mss.val)
@@ -113,7 +127,7 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     rw [options] at smss
     rw [smss] at lowered
     omega
-  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four live rb key cap
+  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four rb key cap
     atLeast sendLowered
   refine ⟨lowers, ?_⟩
   have versionRead : net.version = rowIpVersion row := by
@@ -125,7 +139,7 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
   have valid := trace.2.2.2.2.1
   have openingLimit : cfgPath rb key (rowIpVersion row) inc.proto ≤
       cfgPath rb key (rowIpVersion row) [] := by
-    have sync := pathCong.path_sync four live rb key
+    have sync := pathCong.path_sync four rb key
     have clamped := Nat.min_le_right row.send_cold.path_mss.val
       (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)
     rw [sync] at clamped
@@ -147,15 +161,12 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     rw [last] at lastRead
     cases state : row.state <;> simp only [state] at lastRead ackRead
     all_goals first | exact ackRead | cases lastRead
-  have noTimeWait : timeWait inc.agreed inc.proto = false := by
-    rw [(matched.state_sync four).1]
-    cases state : row.state <;> first | rfl | exact (live state).elim
   have eventNext : EventOk net (tcpLocalConfigOf rb key) inc.agreed
       (proj (entries inc.log), .pathMtuReduced t cap) :=
     pathMtuReduced_eventOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto t cap
       (TcpLayerTopHandshakeReclaim.agreedOk_of_validTraceUntimed valid)
       matched.not_ended matched.not_awaiting_rst matched.not_pending_abort lastAckLive
-      (fun waiting => by rw [noTimeWait] at waiting; cases waiting)
+      timeWaitLive
       ⟨by
         have floor := lowers.1
         have floorVal : fixedHeaderLen + minSendMss = 68 := rfl
@@ -198,8 +209,8 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
           cwnd := w.congestion.cwnd.val,
           ssthresh := w.congestion.ssthresh.val,
           smss := w.congestion.mss.val }
-      have capOk := size_cut_smssCap matched pathCong routes four live connected rb key net
-        networkRead write t
+      have capOk := size_cut_smssCap matched routes four connected rb key net
+        networkRead write lowers.2 t
       have windowLe : vars.cwnd ≤ previous.cwnd := by
         rw [oldWindow]
         exact window.cwnd_le
@@ -245,7 +256,7 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
         obtain rfl := Option.some.inj (read.symm.trans networkRead)
         have v := reducedTrace.2.2.2.2.1
         rwa [proj_snoc_size] at v)
-    exact size_host_reads_any hR named selected t cap current logTime matched.not_ended
+    exact size_reduction_host_reads hR named selected t cap current logTime matched.not_ended
       complete nextOk nextReopens
   · have rebuilt := sizeNext_rebuilt inc t cap current
     rw [rebuilt, sizeNext_entries]

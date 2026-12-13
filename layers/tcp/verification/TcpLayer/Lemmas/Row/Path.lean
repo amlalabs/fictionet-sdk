@@ -36,8 +36,11 @@ and the congestion SMSS against that path.
   option overhead of a segment without SYN (12 octets, `path_floor12`) and
   room for the options of a SYN (at most 20 octets).
 
-All three are about a row with a four-tuple outside TIME-WAIT; nothing in
-TIME-WAIT reads them, and a reopening row starts with no learned path.
+These hold on every row with a four-tuple, TIME-WAIT included: no step in
+TIME-WAIT moves the learned path, the send MSS or the log's path limit apart
+(a size refusal there lowers them together), and a reopening row starts with
+no learned path. `mss_path` and `cong_send` are about rows outside
+TIME-WAIT.
 
 From these, the congestion clause of `RowMatchesInc` and the route facts of
 `TcpLayerTopRouteFree`, SMSS is at most the spec's `smssCap`
@@ -81,15 +84,15 @@ noncomputable def cfgPath (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVers
 
 /-- The path facts of the live row `row` against its incarnation `inc`. -/
 structure RowPathCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop where
-  path_sync : HasFourTuple row.state → row.state ≠ .TimeWait →
+  path_sync : HasFourTuple row.state →
     ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
         cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen
   mss_path : HasFourTuple row.state → row.state ≠ .TimeWait → row.send_cold.path_mss ≠ seq.FAR →
     row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val
-  path_floor : HasFourTuple row.state → row.state ≠ .TimeWait → 27 < row.send_cold.path_mss.val
+  path_floor : HasFourTuple row.state → 27 < row.send_cold.path_mss.val
   /-- Once a path MSS is learned, the send MSS with its options fits it. -/
-  send_path : HasFourTuple row.state → row.state ≠ .TimeWait → row.send_cold.path_mss ≠ seq.FAR →
+  send_path : HasFourTuple row.state → row.send_cold.path_mss ≠ seq.FAR →
     row.agreed.send_mss.val + rowOptions row ≤ row.send_cold.path_mss.val
   /-- In SYN-SENT the send MSS with its options fits the opening MMS_S. -/
   syn_sent_open : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row
@@ -98,9 +101,9 @@ structure RowPathCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
 
 /-- The learned path MSS is above the largest option overhead of a segment without SYN. -/
 theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait) :
+    (h : RowPathCong row inc) (four : HasFourTuple row.state) :
     12 < row.send_cold.path_mss.val :=
-  Nat.lt_trans (by decide) (h.path_floor four live)
+  Nat.lt_trans (by decide) (h.path_floor four)
 
 /-- The opening path limit: 1480 for IPv4, 1240 for IPv6. -/
 theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
@@ -194,6 +197,16 @@ theorem pathLimit_proj_append_reduced {M : Type} (cfg : LocalConfig) (tr pre pos
 
 /-! ## Keeping the record -/
 
+/-- A step that keeps the state leaves a row in TIME-WAIT only from TIME-WAIT. -/
+theorem RowPathCong.tw_same {s s' : conn.State} (h : s' = s) : s' = .TimeWait → HasFourTuple s :=
+  fun tw => by rw [← h, tw]; trivial
+
+/-- The four-tuple before a step: outside TIME-WAIT from `st`, in it from `tw`. -/
+theorem RowPathCong.four_before {s s' : conn.State}
+    (st : HasFourTuple s' → s' ≠ .TimeWait → HasFourTuple s ∧ s ≠ .TimeWait)
+    (tw : s' = .TimeWait → HasFourTuple s) (four : HasFourTuple s') : HasFourTuple s :=
+  by by_cases h : s' = .TimeWait <;> [exact tw h; exact (st four h).1]
+
 /-- A row that keeps the path state, SMSS and option use, against a log whose
 path limit is unchanged, keeps the path facts. -/
 theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -205,24 +218,30 @@ theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
     (cm : row'.congestion.mss = row.congestion.mss) (ag : row'.agreed.stamps = row.agreed.stamps)
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto)
     (sm : row'.agreed.send_mss = row.agreed.send_mss := by first | rfl | assumption)
-    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption) :
+    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption)
+    (tw : row'.state = .TimeWait → HasFourTuple row.state := by
+      first
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
+        | exact fun _ => by assumption
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (by assumption)
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (Eq.symm (by assumption))) :
     RowPathCong row' inc' where
-  path_sync := fun four live rb key => by
+  path_sync := fun four rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
     unfold cfgPath
     rw [pm, hv, pl]
-    exact h.path_sync (st four live).1 (st four live).2 rb key
+    exact h.path_sync (RowPathCong.four_before st tw four) rb key
   mss_path := fun four live learned => by
     unfold rowOptions
     rw [pm, cm, ag]
     exact h.mss_path (st four live).1 (st four live).2 (pm ▸ learned)
-  path_floor := fun four live => by
+  path_floor := fun four => by
     rw [pm]
-    exact h.path_floor (st four live).1 (st four live).2
-  send_path := fun four live learned => by
+    exact h.path_floor (RowPathCong.four_before st tw four)
+  send_path := fun four learned => by
     unfold rowOptions
     rw [pm, sm, ag]
-    exact h.send_path (st four live).1 (st four live).2 (pm ▸ learned)
+    exact h.send_path (RowPathCong.four_before st tw four) (pm ▸ learned)
   syn_sent_open := fun syn => by
     unfold rowOptions openingMss
     rw [sm, ag, en]
@@ -248,12 +267,18 @@ theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     (hent : entries inc'.log = entries inc.log ++ es)
     (hq : ∀ e ∈ es, ∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n))
     (sm : row'.agreed.send_mss = row.agreed.send_mss := by first | rfl | assumption)
-    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption) :
+    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption)
+    (tw : row'.state = .TimeWait → HasFourTuple row.state := by
+      first
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
+        | exact fun _ => by assumption
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (by assumption)
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (Eq.symm (by assumption))) :
     RowPathCong row' inc' :=
   h.of_same st en pm cm ag (fun cfg => by
     show pathLimit cfg (proj (entries inc'.log)) = pathLimit cfg (proj (entries inc.log))
     rw [hent]
-    exact pathLimit_proj_append_quiet cfg _ _ hq) sm ss
+    exact pathLimit_proj_append_quiet cfg _ _ hq) sm ss tw
 
 /-- The same row against an incarnation whose path limit for the row's IP
 version reads the same. -/
@@ -262,24 +287,22 @@ theorem RowPathCong.of_cfgPath {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' 
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath rb key (rowIpVersion row) inc'.proto = cfgPath rb key (rowIpVersion row) inc.proto) :
     RowPathCong row inc' where
-  path_sync := fun four live rb key => by rw [pl rb key]; exact h.path_sync four live rb key
+  path_sync := fun four rb key => by rw [pl rb key]; exact h.path_sync four rb key
   mss_path := h.mss_path
   path_floor := h.path_floor
   send_path := h.send_path
   syn_sent_open := h.syn_sent_open
   cong_send := h.cong_send
 
-/-- A row without a four-tuple, or in TIME-WAIT, has no path facts to keep. -/
+/-- A row without a four-tuple has no path facts to keep. -/
 theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : HasFourTuple row.state → row.state = .TimeWait) : RowPathCong row inc where
-  path_sync := fun four live => (live (h four)).elim
-  mss_path := fun four live => (live (h four)).elim
-  path_floor := fun four live => (live (h four)).elim
-  send_path := fun four live => (live (h four)).elim
-  syn_sent_open := fun syn => by
-    have := h (by rw [syn]; trivial)
-    rw [syn] at this; cases this
-  cong_send := fun four live => (live (h four)).elim
+    (h : ¬ HasFourTuple row.state) : RowPathCong row inc where
+  path_sync := fun four => (h four).elim
+  mss_path := fun four => (h four).elim
+  path_floor := fun four => (h four).elim
+  send_path := fun four => (h four).elim
+  syn_sent_open := fun syn => (h (by rw [syn]; trivial)).elim
+  cong_send := fun four => (h four).elim
 
 /-- A row that has learned no path, against a log with no path event: every
 new connection (`start_sending` sets `path_mss := FAR`). -/
@@ -289,7 +312,7 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (opening : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row)
     (csend : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss) :
     RowPathCong row inc where
-  path_sync := fun _ _ rb key => by
+  path_sync := fun _ rb key => by
     have hnil := cfgPath_nil rb key (rowIpVersion row)
     have heq : cfgPath rb key (rowIpVersion row) inc.proto = cfgPath rb key (rowIpVersion row) [] := by
       unfold cfgPath; exact pl _
@@ -297,8 +320,8 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     revert hnil
     cases rowIpVersion row <;> intro hnil <;> rw [hnil] <;> simp [fixedHeaderLen]
   mss_path := fun _ _ learned => (learned far).elim
-  path_floor := fun _ _ => by rw [far, seq.FAR_val]; decide
-  send_path := fun _ _ learned => (learned far).elim
+  path_floor := fun _ => by rw [far, seq.FAR_val]; decide
+  send_path := fun _ learned => (learned far).elim
   syn_sent_open := opening
   cong_send := csend
 
@@ -313,20 +336,26 @@ theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (fits : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.send_cold.path_mss ≠ seq.FAR →
       row'.congestion.mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto)
-    (sfits : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.send_cold.path_mss ≠ seq.FAR →
+    (sfits : HasFourTuple row'.state → row'.send_cold.path_mss ≠ seq.FAR →
       row'.agreed.send_mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
     (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row')
-    (csend : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.congestion.mss = row'.agreed.send_mss) :
+    (csend : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.congestion.mss = row'.agreed.send_mss)
+    (tw : row'.state = .TimeWait → HasFourTuple row.state := by
+      first
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
+        | exact fun _ => by assumption
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (by assumption)
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (Eq.symm (by assumption))) :
     RowPathCong row' inc' where
-  path_sync := fun four live rb key => by
+  path_sync := fun four rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
     unfold cfgPath
     rw [pm, hv, pl]
-    exact h.path_sync (st four live).1 (st four live).2 rb key
+    exact h.path_sync (RowPathCong.four_before st tw four) rb key
   mss_path := fits
-  path_floor := fun four live => by
+  path_floor := fun four => by
     rw [pm]
-    exact h.path_floor (st four live).1 (st four live).2
+    exact h.path_floor (RowPathCong.four_before st tw four)
   send_path := sfits
   syn_sent_open := opening
   cong_send := csend
@@ -352,20 +381,26 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (pm : row'.send_cold.path_mss.val = min row.send_cold.path_mss.val r)
     (cm : row'.congestion.mss.val = min row.congestion.mss.val (r - rowOptions row))
     (sm : row'.agreed.send_mss.val = min row.agreed.send_mss.val (r - rowOptions row))
-    (floor : HasFourTuple row'.state → row'.state ≠ .TimeWait → 27 < row'.send_cold.path_mss.val)
+    (floor : HasFourTuple row'.state → 27 < row'.send_cold.path_mss.val)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath rb key (rowIpVersion row) inc'.proto =
         min (cfgPath rb key (rowIpVersion row) inc.proto) (r + fixedHeaderLen))
-    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption) :
+    (ss : row'.state = .SynSent → row.state = .SynSent := by first | exact id | assumption)
+    (tw : row'.state = .TimeWait → HasFourTuple row.state := by
+      first
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
+        | exact fun _ => by assumption
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (by assumption)
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (Eq.symm (by assumption))) :
     RowPathCong row' inc' where
-  path_sync := fun four live rb key => by
+  path_sync := fun four rb key => by
     have hv : rowIpVersion row' = rowIpVersion row := by unfold rowIpVersion; rw [en]
-    have old := h.path_sync (st four live).1 (st four live).2 rb key
+    have old := h.path_sync (RowPathCong.four_before st tw four) rb key
     rw [hv, pm, pl rb key]
     unfold fixedHeaderLen at old ⊢
     omega
   mss_path := fun four live _ => by
-    have fl := floor four live
+    have fl := floor four
     have hopt : rowOptions row' = rowOptions row := by unfold rowOptions; rw [ag]
     rw [hopt, cm, pm]
     have hle : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
@@ -380,8 +415,8 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
       rw [pm] at fl
       omega
   path_floor := floor
-  send_path := fun four live _ => by
-    have fl := floor four live
+  send_path := fun four _ => by
+    have fl := floor four
     have hopt : rowOptions row' = rowOptions row := by unfold rowOptions; rw [ag]
     rw [hopt, sm, pm]
     have hle : rowOptions row ≤ 12 := by unfold rowOptions; split <;> decide
@@ -392,7 +427,7 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
       rw [pm, hr] at fl
       rw [hr]
       omega
-    · have old := h.send_path (st four live).1 (st four live).2 far
+    · have old := h.send_path (RowPathCong.four_before st tw four) far
       rw [pm] at fl
       omega
   syn_sent_open := fun syn => by
@@ -419,22 +454,28 @@ theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     (cm : row'.congestion.mss.val = row.congestion.mss.val - 12)
     (sm : row'.agreed.send_mss.val = row.agreed.send_mss.val - 12)
     (pl : ∀ cfg, pathLimit cfg inc'.proto = pathLimit cfg inc.proto)
-    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row') :
+    (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row')
+    (tw : row'.state = .TimeWait → HasFourTuple row.state := by
+      first
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
+        | exact fun _ => by assumption
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (by assumption)
+        | exact TcpLayerTopRowPath.RowPathCong.tw_same (Eq.symm (by assumption))) :
     RowPathCong row' inc' :=
   h.of_mss st en pm (fun four live learned => by
     have old := h.mss_path (st four live).1 (st four live).2 (pm ▸ learned)
-    have fl := h.path_floor (st four live).1 (st four live).2
+    have fl := h.path_floor (st four live).1
     have hopt : rowOptions row' = 12 := by unfold rowOptions; rw [on]
     rw [hopt, cm, pm]
-    omega) pl (fun four live learned => by
-    have old := h.send_path (st four live).1 (st four live).2 (pm ▸ learned)
-    have fl := h.path_floor (st four live).1 (st four live).2
+    omega) pl (fun four learned => by
+    have old := h.send_path (RowPathCong.four_before st tw four) (pm ▸ learned)
+    have fl := h.path_floor (RowPathCong.four_before st tw four)
     have hopt : rowOptions row' = 12 := by unfold rowOptions; rw [on]
     rw [hopt, sm, pm]
     omega) opening (fun four live => by
     have old := h.cong_send (st four live).1 (st four live).2
     apply UScalar.eq_of_val_eq
-    rw [cm, sm, old])
+    rw [cm, sm, old]) tw
 
 /-! ## SMSS against the spec's cap -/
 
@@ -470,8 +511,8 @@ theorem RowPathCong.smss_le_smssCap_of_cap {Bf Rn : Type}
   have hts : inc.agreed.tsOk = (match row.agreed.stamps with | .On => true | .Off => false) :=
     (rmi.agreed_sync four hss).2.2.2.1
   have hpair := rmi.pair_eq four
-  have hsync := hp.path_sync four live rb key
-  have hfloor := hp.path_floor12 four live
+  have hsync := hp.path_sync four rb key
+  have hfloor := hp.path_floor12 four
   have hmp := hp.mss_path four live
   have hsend : sendMssNow net.version inc.agreed (proj (entries inc.log)) = inc.agreed.sendMss := by
     unfold sendMssNow; simp [hpeer]

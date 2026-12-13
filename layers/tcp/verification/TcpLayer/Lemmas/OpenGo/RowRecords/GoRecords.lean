@@ -928,6 +928,7 @@ theorem go_records
         · rw [e] at e2; cases e2
         · rw [e] at e2; cases e2⟩)
       (by rw [hout.ends]) pm cm ag hlog (burst_no_path (x := x) (m := m) hes)
+      (tw := fun _ => hst.four)
       (sm := by
         obtain ⟨-, -, -, hag, -⟩ :=
           TcpLayerTopOpenGoTail.ack_go_facts (bufLaw laws) (runsLaw laws) henv hack

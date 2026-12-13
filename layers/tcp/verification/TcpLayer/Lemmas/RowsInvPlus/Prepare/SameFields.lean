@@ -287,6 +287,7 @@ theorem rowRecords_of_same_fields {r0 r1 : conn.Conn Bf Rn} {inc : Inc Msg}
     case syn_timers_quiet => exact hsynTimers hrd0.syn_timers_quiet
   · exact hpath0.of_same (fun f t => ⟨hft.mp f, by rw [hstate] at t; exact t⟩) (by rw [hends])
       (by rw [hscold]) (by rw [hcong]) (by rw [hag]) (fun _ => rfl) (sm := by rw [hag]) (ss := fun h => by rwa [hstate] at h)
+      (tw := TcpLayerTopRowPath.RowPathCong.tw_same hstate)
   · exact hsack0.of_same_hist hft.mp (by rw [hsacked]) (fun _ => rfl) (congrArg (·.una) hsend)
       (Nat.le_of_eq (by rw [hsend])) (by rw [hsacked]) (by
         rcases hresend with hr | hr

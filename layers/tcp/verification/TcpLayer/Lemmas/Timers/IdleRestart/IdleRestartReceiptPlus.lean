@@ -286,6 +286,7 @@ theorem idleRestartReceipt_plus
         TcpLayerTopRowPath.RowPathCong.of_append hOldRec.2.2.1
           (TcpLayerTopRowPath.RowPathCong.same_state hframe.state)
           (by rw [hframe.ends]) (by rw [hframe.send_cold]) hframe.mss (by rw [hframe.agreed]) (sm := by rw [hframe.agreed]) (ss := fun h => by rwa [hframe.state] at h)
+          (tw := TcpLayerTopRowPath.RowPathCong.tw_same hframe.state)
           hent' (fun _ hm _ _ => by obtain rfl := List.mem_singleton.mp hm; exact ⟨(fun h => by cases h), (fun h => by cases h)⟩),
         TcpLayerTopRowSack.RowSackCong.of_quiet hOldRec.2.2.2
           (fun hft => by rw [← hframe.state]; exact hft) rfl hent' hquiet_rec

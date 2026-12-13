@@ -247,7 +247,7 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     unfold endsToPair at hnet
     cases hn : c.ends.network <;> simp only [hn, network, Option.some.injEq] at hnet <;>
       subst hnet <;> rfl
-  have hsync := hp.path_sync four live rb key
+  have hsync := hp.path_sync four rb key
   have hnil := TcpLayerTopRowPath.cfgPath_nil rb key (TcpLayerTopRowPath.rowIpVersion c)
   unfold TcpLayerTopRowPath.cfgPath at hsync hnil
   have hown : TcpLayerTier1.ownMss c.ends.network + 20 =

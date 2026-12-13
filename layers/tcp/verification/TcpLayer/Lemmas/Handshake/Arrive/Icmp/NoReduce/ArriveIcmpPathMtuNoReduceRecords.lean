@@ -216,7 +216,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      hpath_row hft hlive_tw mtu total ihl hpmtu_run
+      hpath_row hft mtu total ihl hpmtu_run
     rw [hshape] at pos
     exact pos
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
@@ -285,7 +285,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key hrm hpath_row hft hlive_tw oldPmtu t e msg v6 mtu total ihl
+      config.receive_bytes key hrm hpath_row hft oldPmtu t e msg v6 mtu total ihl
       hpmtu_run noCut hmsg hbounds reading hv6_eq hv6_net hproto6 hinf htotal_read hihl_read
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig

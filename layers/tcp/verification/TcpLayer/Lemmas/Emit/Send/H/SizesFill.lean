@@ -256,7 +256,7 @@ theorem segSize_of_ctx
   rw [hsend]
   -- The path limit: the opening one cut by the learned path.
   rw [mmsS_eq]
-  have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
+  have hsync := C.hpathRow.path_sync hft config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
   have hdl := C.hdlen
   rw [hlen] at hL
@@ -309,9 +309,9 @@ theorem send_fits_path
   have hft := C.hft
   have hag := (C.hrm0.agreed_sync hft hnss).1
   have hsm := sendMss_le_smss C hnss
-  have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
+  have hsync := C.hpathRow.path_sync hft config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
-  have hfl := C.hpathRow.path_floor hft hntw
+  have hfl := C.hpathRow.path_floor hft
   rw [cfgPath_nil] at hsync
   unfold fixedHeaderLen at hsync
   generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢
@@ -366,8 +366,8 @@ theorem bytes_le_path
   · by_cases hsyn : s'.built.plan.flags.val.testBit 1 = true
     · have hb := TcpLayerTopEmitSendWireLen.syn_len_le _ _ _ _ (bufLaw laws) (runsLaw laws) row
         s'.built hd.len out out' C.ready hwf C.hspan C.hwr hsyn
-      have hsync := C.hpathRow.path_sync hft htw config.receive_bytes key
-      have hfl := C.hpathRow.path_floor hft htw
+      have hsync := C.hpathRow.path_sync hft config.receive_bytes key
+      have hfl := C.hpathRow.path_floor hft
       rw [cfgPath_nil] at hsync
       unfold fixedHeaderLen at hsync
       generalize cfgPath config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync ⊢

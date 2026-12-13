@@ -89,8 +89,8 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
         show c.mss.val = _
         rw [PathWindow.mss_val window, mssVal, rawMssVal, optVal])
       (by rw [pathWritten_send_mss_val, mssVal, rawMssVal, optVal])
-      (fun four live => by
-        have := h.path_floor four live
+      (fun four => by
+        have := h.path_floor four
         rw [pathWritten_path_mss_val, rawMssVal]
         simp only [Nat.min_def]; split_ifs <;> omega)
       (fun rb key => by

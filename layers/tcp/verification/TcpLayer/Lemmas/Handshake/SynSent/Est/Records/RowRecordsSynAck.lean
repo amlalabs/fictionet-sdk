@@ -561,7 +561,7 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
     have hsc' : after.incarnation.send_cold = c.incarnation.send_cold := h.send_cold
     -- `send_mss_for`: the agreed MSS less the Timestamps option fits the learned path
     have fitsSmss : smss.val + TcpLayerTopRowPath.rowOptions after ≤ after.send_cold.path_mss.val := by
-      have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor12 fourC ntwC
+      have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor12 fourC
       show smss.val + (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
         after.incarnation.send_cold.path_mss.val
       rw [hstamps, hsc']
@@ -587,9 +587,10 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
         rw [List.mem_singleton] at he
         subst he
         exact ⟨nofun, nofun⟩)
-      (fun _ _ _ => by
+      (fun _ _ => by
         show after.incarnation.agreed.send_mss.val + _ ≤ _
         rw [hsm]; exact fitsSmss)
+      (tw := fun tw => by rw [hstA] at tw; cases tw)
   -- RowSackCong
   -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet; the
   -- SYN-ACK adds no block (SACK is not agreed before the peer's SYN), and the

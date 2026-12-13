@@ -7,7 +7,7 @@ For a live row whose path facts hold (`RowPathCong`), these lemmas read a
 size refusal `TooLarge(cap)` (RFC 9293 section 3.7.1: IP's MMS_S) against
 the path limit of the row's log, `cfgPath`:
 
-* `send_mss_options_le_path`: in every live state, the send MSS and the
+* `send_mss_options_le_path`: in every state with a four-tuple, the send MSS and the
   options every segment carries fit the path limit less the TCP header.
 * `lowers_of_send_lowered`: a limit that lowers the send MSS lowers the
   path limit.
@@ -37,7 +37,7 @@ theorem options_read {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     (match row.agreed.stamps with | .On => 12 | .Off => 0) = rowOptions row := by
   unfold rowOptions; cases row.agreed.stamps <;> rfl
 
-/-- A live row has its send MSS and options inside the path limit of its
+/-- A row with a four-tuple has its send MSS and options inside the path limit of its
 log less the TCP header (RFC 9293 section 3.7.1: Eff.snd.MSS =
 min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize): in SYN-SENT the send
 MSS fits the opening MMS_S (`syn_sent_open`), past it the agreement keeps it
@@ -48,11 +48,11 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
-    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (rb : Usize) (key : Std.Array U8 32#usize) :
     row.agreed.send_mss.val + rowOptions row ≤
       cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
-  have hsync := hp.path_sync four live rb key
+  have hsync := hp.path_sync four rb key
   have hopen : row.agreed.send_mss.val + rowOptions row ≤
       cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
     by_cases synced : row.state = .SynSent
@@ -70,23 +70,23 @@ theorem send_mss_options_le_path {Bf Rn : Type}
   by_cases far : row.send_cold.path_mss = seq.FAR
   · rw [far, seq.FAR_val] at hsync
     omega
-  · have hpath := hp.send_path four live far
+  · have hpath := hp.send_path four far
     omega
 
 /-- A limit `cap` that lowers the send MSS (`cap - 20` less the options is
-below it) lowers the path limit of a live row's log. -/
+below it) lowers the path limit of the log of a row with a four-tuple. -/
 theorem lowers_of_send_lowered {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
-    (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
     (atLeast : 48 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
     fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto := by
-  have bound := send_mss_options_le_path rmi hp four live rb key
+  have bound := send_mss_options_le_path rmi hp four rb key
   unfold fixedHeaderLen minSendMss at *
   constructor <;> omega
 
@@ -102,16 +102,16 @@ theorem path_sync_arith (pm raw lim L : Nat) (hsync : min pm lim = L - 20) (hraw
 the TCP header, the path MSS read against the opening limit is the log's
 path limit cut by `cap` when `cap` lowers it, and that limit otherwise. -/
 theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hp : RowPathCong row inc) (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
+    (hp : RowPathCong row inc) (four : HasFourTuple row.state)
     (rb : Usize) (key : Std.Array U8 32#usize) {rawMss mss : U64} {c : congestion.Congestion}
     (cap : Nat) (atLeast : 48 ≤ cap - 20) (rawVal : rawMss.val = cap - 20) :
     min (TcpEffect.pathWritten row rawMss mss c).send_cold.path_mss.val
         (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) =
       (if cap < cfgPath rb key (rowIpVersion row) inc.proto then cap
         else cfgPath rb key (rowIpVersion row) inc.proto) - fixedHeaderLen := by
-  have hsync := hp.path_sync four live rb key
+  have hsync := hp.path_sync four rb key
   have hL : fixedHeaderLen ≤ cfgPath rb key (rowIpVersion row) inc.proto := by
-    have hfl := hp.path_floor four live
+    have hfl := hp.path_floor four
     have h0 : 28 ≤ cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
       rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
     have hmin : 28 ≤ min row.send_cold.path_mss.val

@@ -312,7 +312,7 @@ variable
 theorem rowRecords_of_not_four {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : ¬ HasFourTuple row.state) : RowRecords lwE row inc :=
   ⟨rowRecovery_of_not_four h, TcpLayerTopRowReads.RowReads.of_not_four h,
-      TcpLayerTopRowPath.RowPathCong.of_idle (fun f => (h f).elim),
+      TcpLayerTopRowPath.RowPathCong.of_idle h,
       TcpLayerTopRowSack.RowSackCong.of_idle h⟩
 
 theorem LastRecords.of_not_four {row : conn.Conn Bf Rn} {L : List (Inc Msg)}

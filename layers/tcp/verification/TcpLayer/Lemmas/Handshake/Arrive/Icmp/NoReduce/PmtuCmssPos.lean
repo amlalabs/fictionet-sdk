@@ -124,11 +124,11 @@ theorem pmtu_cmss_pos {Bf Rn : Type}
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
-    (path : RowPathCong row inc) (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (path : RowPathCong row inc) (four : HasFourTuple row.state)
     (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced) :
     reduced.congestion.mss.val < row.congestion.mss.val → 0 < reduced.congestion.mss.val := by
-  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with
+  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four with
       same | ⟨reported, _, big, write, _⟩
   · subst reduced
     exact fun h => absurd h (Nat.lt_irrefl _)

@@ -670,13 +670,13 @@ theorem cut_cmss_pos {Bf Rn : Type}
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {row reduced row1 : conn.Conn Bf Rn} {inc : Inc Msg} {cmss : U64}
     (path : TcpLayerTopRowPath.RowPathCong row inc) (four : HasFourTuple row.state)
-    (liveRow : row.state ≠ .TimeWait) (mtu : U32) (total ihl : U16)
+    (mtu : U32) (total ihl : U16)
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok reduced)
     (same : row1.congestion.mss = reduced.congestion.mss)
     (shape : row1.congestion.mss = cmss) :
     cmss.val < row.congestion.mss.val → 0 < cmss.val := by
   rw [← shape, same]
-  exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four liveRow mtu total ihl run
+  exact TcpLayerTopHandshakeArriveIcmpNoReduce.pmtu_cmss_pos bR bM eR eM path four mtu total ihl run
 
 variable {M Bf Rn Rw Ow : Type}
 

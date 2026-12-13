@@ -4,6 +4,9 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Match
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Record
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.RowRecords
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Retry
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.NotBefore
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Retry
+import TcpLayer.Lemmas.Timers.Row.TwLive.PrepareRowTwLive
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.PathLimit
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Calls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Lifecycle
@@ -148,13 +151,20 @@ theorem size_refusal_send_lowered_step
       loc := TcpLayerTopTimersRowEmitInputs.emitSendLocal inc.agreed inc.proto row
         s'.built.plan.seq seg
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-  -- TIME-WAIT: not proved. `PathLimitOk` needs the limit below the log's path limit
-  -- (`lowersPath`), which follows from the send MSS fitting that limit; `RowPathCong`
-  -- (`path_sync`, `send_path`) states that fit only outside TIME-WAIT, and no other clause
-  -- bounds a TIME-WAIT row's send MSS by its log's path limit.
-  by_cases tw : row.state = .TimeWait
-  · sorry
-  have live : row.state ≠ .TimeWait := tw
+  -- in TIME-WAIT the reduction comes before the 2 MSL deadline: the prepared row is live
+  -- at the prepare's clock (`prepare_row_tw_live`), its deadline the log's (`time_wait_exact`)
+  have timeWaitLive : timeWait inc.agreed inc.proto = true →
+      t < twAnchor inc.agreed inc.proto + 2 * mslMs := by
+    intro inTimeWait
+    have timeWaitRow : row.state = .TimeWait := by
+      have read := (hrm0.state_sync hft).1
+      rw [inTimeWait] at read
+      cases state : row.state <;> simp [state] at read
+      rfl
+    have active : ActiveRowInc mem laws s' cs (l ++ es) at_ row inc :=
+      ⟨hslot, (by rw [timeWaitRow]; exact fun closed => by cases closed), hlast_inc, hrm0⟩
+    exact ((TcpLayerTopTimersRowTwLive.prepare_row_tw_live rel prep selected).2 row hslot).lt_anchor
+      timeWaitRow (hNB.time_wait_exact at_ row inc active timeWaitRow)
   -- the native write
   have segRun := limit_segment_effect mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -199,8 +209,8 @@ theorem size_refusal_send_lowered_step
     hci.host_time_le
   obtain ⟨lowers, current, hR', nextPending, observedNow, establishedTail, nativeRecord,
       nextRoom⟩ :=
-    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft live routes
-      hRows.handOffs_complete t logTime limit.val atLeast write loweredVal
+    size_record_step config.receive_bytes key hR named hcs_nm hrm0 pathCong hft routes
+      hRows.handOffs_complete t logTime timeWaitLive limit.val atLeast write loweredVal
       (notAfterIcmp cs inc hRows hlast_inc)
   set next := sizeNext inc t limit.val current with hnext
   set cs' := Function.update cs nm (init ++ [next]) with hcs'
@@ -345,9 +355,12 @@ theorem size_refusal_send_lowered_step
       selectedLive (fun _ => by rw [rowShape]) ordinary
   have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
   have hNB'' : NotBeforeInv mem laws s'' cs' ((l ++ es) ++ es') :=
-    TcpLayerTopFrameHostDue.notBefore_after step hRows hNB
-      (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive live
-        rowShape)
+    TcpLayerTopFrameHostDue.notBefore_after step hRows hNB (by
+      by_cases timeWaitRow : row.state = .TimeWait
+      · exact size_not_before_checks_tw step hNB oldActive timeWaitRow
+          (sizeNext_proto inc t limit.val current) rowShape
+      · exact TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive
+          timeWaitRow rowShape)
   have keepsOwes : row.owes = true → w.owes = true := by
     obtain ⟨_, _, _, owes', _, _, _, _, _, _, _, keep, _, shape⟩ := id write
     intro old
@@ -374,7 +387,7 @@ theorem size_refusal_send_lowered_step
   have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
       fixedHeaderLen + minSendMss ≤ limit.val ∧
         limit.val < cfgPath rb key' (rowIpVersion row) inc.proto :=
-    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft live rb key' limit.val atLeast
+    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft rb key' limit.val atLeast
       sendLowered
   have pathAfter : RowPathCong w (sizeNext inc t limit.val none) :=
     RowPathCong.of_segment_limit_reduced pathCong segRun t
@@ -396,12 +409,12 @@ theorem size_refusal_send_lowered_step
       (by rw [rowShape])
   have retryStep : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) w (init ++ [next]) := fun old =>
-    RowRetry.after_size_cut old (hRows.slot_wf at_ row hslot).flight.bounds
-      (fun armed => (size_armed_facts hR hRows hslot hcs_nm hrm0 hft live armed).2)
+    RowRetry.after_size_reduction old (hRows.slot_wf at_ row hslot).flight.bounds
+      (fun armed => (size_armed_facts hR hRows hslot hcs_nm hrm0 hft armed).2)
       (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
       (fun four => by rw [rowShape] at four; exact four) loweredVal
       (fun armed => by
-        have opts := (size_armed_facts hR hRows hslot hcs_nm hrm0 hft live armed).1
+        have opts := (size_armed_facts hR hRows hslot hcs_nm hrm0 hft armed).1
         rw [smssRead, opts]
         unfold flightDataHeaderLen
         have floor := atLeast

@@ -292,7 +292,10 @@ theorem rowRecords_tw_stay
     rowReads_tw_stay old.2.1 htw stay hnow_le hmay hchal huna_max
       (old.1.resent_sync.not_timeout (four_of_timeWait htw)
         (Nat.le_of_eq (congrArg UScalar.val huna_max.symm))),
-    RowPathCong.of_idle (fun _ => stay.state),
+    old.2.2.1.of_append (fun _ live => (live stay.state).elim) (by rw [stay.ends])
+      (by rw [stay.send_cold]) (by rw [stay.congestion]) (by rw [stay.agreed]) hent
+      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
+      (by rw [stay.agreed]) (fun s => by rw [stay.state] at s; cases s) (fun _ => hfour),
     old.2.2.2.of_hist_nil (fun _ => hfour) (by rw [stay.sacked]) (fun _ => historyEmpty) ?_
       (TcpLayerTopRowSack.FirstOwed.of_none_out (by rw [stay.send_una, stay.send_max, huna_max]))⟩
   intro _

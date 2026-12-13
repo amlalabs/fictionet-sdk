@@ -11,7 +11,11 @@ reduction `.pathMtuReduced t limit` and no `.icmp` entry.
 
 `RowPathRetry.after_size_reduction`: when the MSS falls to `limit` less the
 data headers, a retry that an earlier reduction armed is backed by the new
-reduction. Every position the planner may now select was outstanding with a
+reduction. The MSS budget and the sent FIN are read only when a retry is
+armed: a size refusal may refuse the first SYN of an active OPEN, where the
+row's timestamp option need not be the agreement's, and no retry is armed
+there (a retry is armed after the SYN is acknowledged,
+`FlightWf.retry_after_syn`). Every position the planner may now select was outstanding with a
 last packet above `limit`: a group longer than the new MSS by the packet
 history, the rest of a partly repaired packet and a pending FIN by the
 earlier reduction, whose limit is above `limit` because the MSS fell.
@@ -45,20 +49,22 @@ theorem cutBacks_at_size_reduction {agreed : Agreed} {tr : List (Entry Message)}
 
 /-- The row after a size refusal that lowered its MSS to `limit` less the data
 headers, keeping its flight table, send positions and sent FIN, against the
-log with the reduction. -/
+log with the reduction. The MSS budget and the FIN bound are asked for only
+when a retry is armed. -/
 theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
     {before after : conn.Conn B E} {agreed : Agreed} {tr : List (Entry Message)}
     {t limit textBound : Nat}
     (retry : RowPathRetry law before agreed tr)
     (wf : FlightWf law before.flight before.send.iss.val before.send.una.val
       before.send.max.val textBound)
-    (finBelowMax : ∀ at_ : U64, before.incarnation.send.fin = .Sent at_ →
-      at_.val < before.send.max.val)
+    (finBelowMax : before.flight.retry_end ≠ 0#u64 → ∀ at_ : U64,
+      before.incarnation.send.fin = .Sent at_ → at_.val < before.send.max.val)
     (tracked : after.flight = before.flight)
     (una : after.send.una = before.send.una) (max : after.send.max = before.send.max)
     (fin : after.incarnation.send.fin = before.incarnation.send.fin)
     (lowered : after.agreed.send_mss.val < before.agreed.send_mss.val)
-    (budget : after.agreed.send_mss.val + flightDataHeaderLen agreed = limit) :
+    (budget : before.flight.retry_end ≠ 0#u64 →
+      after.agreed.send_mss.val + flightDataHeaderLen agreed = limit) :
     RowPathRetry law after agreed (tr ++ [Entry.wire (Event.pathMtuReduced t limit)]) := by
   have unsentNew : ∀ e ∈ [Entry.wire (Message := Message) (Event.pathMtuReduced t limit)],
       ∀ z m, e ≠ Entry.sent z m := by
@@ -101,10 +107,11 @@ theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
   intro active
   rw [tracked] at active
   obtain ⟨j0, limit0, armed0⟩ := retry.armed active
+  have newBudget := budget active
   have smaller : limit < limit0 := by
     have old := armed0.budget
     omega
-  refine ⟨tr.length, limit, ⟨t, by simp⟩, ?_, budget, ?_, ?_⟩
+  refine ⟨tr.length, limit, ⟨t, by simp⟩, ?_, newBudget, ?_, ?_⟩
   · intro k t' n after inside
     simp only [List.length_append, List.length_cons, List.length_nil] at inside
     omega
@@ -130,7 +137,7 @@ theorem RowPathRetry.after_size_reduction {law : PoolProofs.Lawful eR eM}
     have backed := armed0.fin pending at_ sent low
     obtain ⟨s, last, large⟩ := backed.last armed0.reduced
     exact cutBacks_at_size_reduction
-      ⟨history.outstanding at_.val low (finBelowMax at_ sent), s, last, by omega⟩
+      ⟨history.outstanding at_.val low (finBelowMax active at_ sent), s, last, by omega⟩
 
 /-- The record form: a row whose MSS a size refusal lowered to `limit` less
 the data headers, against a record whose last log gains the reduction and a
@@ -142,14 +149,15 @@ theorem RowRetry.after_size_reduction {Bf Rn : Type}
     {t limit textBound : Nat} {es : List (Entry Msg)}
     (retry : RowRetry lwE row (init ++ [inc]))
     (wf : FlightWf lwE row.flight row.send.iss.val row.send.una.val row.send.max.val textBound)
-    (finBelowMax : ∀ at_ : U64, row.incarnation.send.fin = .Sent at_ →
-      at_.val < row.send.max.val)
+    (finBelowMax : row.flight.retry_end ≠ 0#u64 → ∀ at_ : U64,
+      row.incarnation.send.fin = .Sent at_ → at_.val < row.send.max.val)
     (tracked : after.flight = row.flight)
     (una : after.send.una = row.send.una) (max : after.send.max = row.send.max)
     (fin : after.incarnation.send.fin = row.incarnation.send.fin)
     (state : HasFourTuple after.state → HasFourTuple row.state)
     (lowered : after.agreed.send_mss.val < row.agreed.send_mss.val)
-    (budget : after.agreed.send_mss.val + flightDataHeaderLen inc.agreed = limit)
+    (budget : row.flight.retry_end ≠ 0#u64 →
+      after.agreed.send_mss.val + flightDataHeaderLen inc.agreed = limit)
     (agreed : next.agreed = inc.agreed)
     (log : entries next.log = entries inc.log ++ [Entry.wire (Event.pathMtuReduced t limit)] ++ es)
     (silent : ∀ e ∈ es, e.event? = none) :

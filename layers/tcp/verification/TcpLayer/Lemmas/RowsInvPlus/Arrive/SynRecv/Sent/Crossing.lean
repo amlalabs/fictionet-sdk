@@ -309,8 +309,8 @@ theorem pathSack_crossing
     rw [crossingInc_proto]
     exact TcpLayerTopRowPath.pathLimit_append_quiet cfg inc.proto [.received x]
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
-  · intro four live far
-    have old := path.send_path four live far
+  · intro four far
+    have old := path.send_path four far
     change k.sm.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val
     unfold TcpLayerTopRowPath.rowOptions at old ⊢
     change k.sm.val + (match k.st with | .On => 12 | .Off => 0) ≤ row.send_cold.path_mss.val
