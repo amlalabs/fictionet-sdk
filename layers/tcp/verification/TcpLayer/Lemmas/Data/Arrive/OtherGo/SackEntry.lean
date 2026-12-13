@@ -111,7 +111,7 @@ open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
 open TcpLayerTopDataGeneralGoHost (ackView takeSeg takeSeg_spec go_slice_ack_view_with_retransmit)
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactCall lossSuffix)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut SameAckFirst same_ack_ecn_row open_fields)
 open TcpLayerTopDataGeneralGoSameAckReact
   (lossSuffix_quiet react_kept react_frame procInc_cons_split QuietEntry quietEntry_react

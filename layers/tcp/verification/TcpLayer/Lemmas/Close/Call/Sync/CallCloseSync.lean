@@ -462,14 +462,14 @@ theorem close_sync_transition
           (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
     frame_rest
     case passive_binding_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .passive_binding_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .passive_binding_sync
       have haw : awaitsAt nmId (toHostLog (l ++ es)) = awaitsAt nmId (toHostLog l) := by
         rw [hhost_eq]; exact TcpLayerTopRecoverable.awaitsAt_snoc nmId nmId x1 (toHostLog l) rfl
       dsimp only [TcpLayerTopFrame.Fld.holds]
       rw [haw, show listens inc1.log = listens inc.log from listens_extendLast_close inc t, hr1_eq']
       exact hm.passive_binding_sync
     case release_orphaned =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .release_orphaned
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .release_orphaned
       dsimp only [TcpLayerTopFrame.Fld.holds]
       rw [TcpLayerLogReleased.releasedIn_of_entries_noRelease hinc1_ent
         (by intro e he t h; subst h; simp at he), hr1_eq']
@@ -480,56 +480,56 @@ theorem close_sync_transition
       rw [TcpLayerTopFrame.appendOwn_entries]
       exact (releaseRecorded inc hlast prior).append (by rw [hr1_eq'])
     case not_ended =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .not_ended
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .not_ended
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_proto, ended_snoc_closeRequested]; exact hm.not_ended
     case not_awaiting_rst =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .not_awaiting_rst
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .not_awaiting_rst
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_proto, awaitingRstClose_snoc_closeRequested]; exact hm.not_awaiting_rst
     case not_pending_abort =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .not_pending_abort
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .not_pending_abort
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_proto]; exact pendingAbort_snoc_closeRequested inc.agreed inc.proto t
     case no_abort_call =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .no_abort_call
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .no_abort_call
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_ent, List.any_append]; simp [hm.no_abort_call, Entry.abortCall]
     case no_owed_rst =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .no_owed_rst
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .no_owed_rst
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_proto, owedReplies_snoc_closeRequested]; exact hm.no_owed_rst
     case no_pending_obl =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .no_pending_obl
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_ent]; exact (by exact_flag hno1)
     case sent_le_now =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .sent_le_now
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .sent_le_now
       exact fun t0 ht0 => by
         rw [hinc1_proto, bytesSent_snoc_closeRequested, bytesSent_snoc_closeRequested]
         rw [hr1_eq'] at ht0 ⊢
         rw [hm.sent_le_now t0 (Nat.le_trans hX.1 ht0), hm.sent_le_now X.val hX.1]
     case pair_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .pair_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .pair_eq
       exact fun _ => by rw [hr1_eq']; exact hm.pair_eq hft_r
     case phase_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .phase_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .phase_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc1_proto, phase_snoc_closeRequested, hph1]; exact hm.phase_eq
     case listening_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .listening_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc1_ent, listening_snoc_close, hm.listening_eq]
       rcases hsync_st with hst | hst | hst <;>
         simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst]
     case listen_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .listen_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .listen_sync
       exact fun h0 => by rcases hst1_cases with h1 | h1 | h1 <;> (rw [h1] at h0; cases h0)
     case syn_sent_syns =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_sent_syns
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_sent_syns
       exact fun h0 => absurd h0 hst1_ne_ss
     case syn_recv_passive =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_passive
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_passive
       exact fun hsr1 => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
@@ -537,14 +537,14 @@ theorem close_sync_transition
         rw [hinc1_proto, passiveOpen_snoc_closeRequested, hr1_eq']
         exact hm.syn_recv_passive hsr0
     case syn_recv_reopened =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_reopened
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_reopened
       exact fun hsr1 hre => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
         rw [hr1_eq']; exact hm.syn_recv_reopened hsr0 hre
     case syn_recv_reopen_log =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_reopen_log
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_reopen_log
       exact fun hsr1 => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
@@ -552,14 +552,14 @@ theorem close_sync_transition
         rw [hinc1_proto, reopenedLog_snoc_closeRequested]
         exact hm.syn_recv_reopen_log hsr0
     case syn_recv_not_resumed =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_not_resumed
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_not_resumed
       exact fun hsr1 => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst] at hsr1 ⊢
         exact hm.syn_recv_not_resumed hsr0
     case syn_recv_listen_carried =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_listen_carried
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_listen_carried
       exact fun hsr1 hop => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
@@ -589,27 +589,27 @@ theorem close_sync_transition
         rw [hawl]
         exact hm.syn_recv_listen_carried hsr0 hop
     case agreed_scaling_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .agreed_scaling_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .agreed_scaling_sync
       exact fun _ _ => by
         rw [hinc1_proto, peerSyns_snoc_closeRequested, hr1_eq']
         exact hm.agreed_scaling_sync hft_r hr_ne_ss
     case agreed_sack_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .agreed_sack_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .agreed_sack_sync
       exact fun _ _ _ => by
         rw [hinc1_proto, TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h),
           TcpLayerTopInv.ourSyns_snoc_nonSent_keep _ _ (fun _ h => by cases h), hr1_eq']
         exact hm.agreed_sack_sync hft_r hr_ne_ss
           (by rcases hsync_st with h | h | h <;> rw [h] <;> intro h' <;> cases h')
     case repair_sack_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .repair_sack_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .repair_sack_sync
       exact fun _ => by rw [hr1_eq']; exact hm.repair_sack_sync hft_r
     case live_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .live_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .live_sync
       exact fun _ => ⟨by rw [hinc1_ent, connectionLive_snoc_close]; exact (hm.live_sync hft_r).1,
         fun hss1 => by
           exfalso; rcases hsync_st with hst | hst | hst <;> simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at hss1⟩
     case state_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .state_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .state_sync
       exact fun _ => by
         rw [hinc1_proto, ourFinAcked_snoc_closeRequested]
         obtain ⟨htw, hcl0, hla, hofa⟩ := hm.state_sync hft_r
@@ -629,20 +629,20 @@ theorem close_sync_transition
           simp [hr1_eq', TcpLayerTopCloseSpec.finQueuedState, hst] at htw hcl0 hla hofa ⊢ <;>
           exact ⟨htw1, hcl1, hla1, hofa⟩
     case fin_called_iff =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .fin_called_iff
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .fin_called_iff
       exact fun _ => by
         rw [hinc1_ent, List.any_append, hr1_eq']; simp [Entry.closeCall]
     case fin_in_closing =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .fin_in_closing
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .fin_in_closing
       exact fun _ => by rw [hr1_eq']; simp
     case fin_sent_iff =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .fin_sent_iff
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .fin_sent_iff
       exact fun _ => by
         rw [hinc1_proto, ourFinSeq_snoc_closeRequested]
         refine ⟨(fun at' h0 => by rw [hr1_eq'] at h0; cases h0),
           fun _ => (hm.fin_sent_iff hft_r).2 (Or.inl hfin_none)⟩
     case snd_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .snd_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .snd_sync
       exact fun _ hlt0 => by
         rw [hinc1_proto, sndState_snoc_closeRequested,
           TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at hlt0 ⊢
@@ -651,40 +651,40 @@ theorem close_sync_transition
         exact ⟨h0.1, h0.2.1, h0.2.2.1, h0.2.2.2.1, h0.2.2.2.2.1,
           fun _ => h0.2.2.2.2.2.1 hntw, fun _ => h0.2.2.2.2.2.2 hntw⟩
     case unsent_syn_no_syns =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .unsent_syn_no_syns
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .unsent_syn_no_syns
       exact fun _ heq0 => by
         rw [hinc1_proto, ourSyns_snoc_closeRequested,
           TcpLayerTopInv.peerSyn_snoc_nonRx_keep _ _ (fun _ h => by cases h)]; rw [hr1_eq'] at heq0 ⊢
         exact hm.unsent_syn_no_syns hft_r heq0
     case rcv_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .rcv_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rcv_sync
       exact fun _ _ => by
         rw [hinc1_proto, receiveState_snoc_closeRequested, peerFinSeq_snoc_closeRequested,
           sentAcks_snoc_closeRequested, hr1_eq']
         exact hm.rcv_sync hft_r hr_ne_ss
     case rx_ack_window_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .rx_ack_window_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rx_ack_window_sync
       exact fun _ => by
         rw [hinc1_proto, rxs_snoc_closeRequested, hr1_eq']; exact hm.rx_ack_window_sync hft_r
     case rx_urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .rx_urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rx_urgent_sync
       exact fun _ _ hnf => by
         rw [hinc1_proto, hinc1_ent, receivedStream_snoc_close, rcvUpOffset_snoc_closeRequested, hr1_eq']
         rw [hr1_eq'] at hnf
         exact hm.rx_urgent_sync hft_r hr_ne_ss hnf
     case agreed_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .agreed_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .agreed_sync
       exact fun _ _ => by
         rw [hinc1_proto, established_snoc_closeRequested, crossingSyns_snoc_closeRequested,
           crossingOptionsSettled_snoc_closeRequested, hr1_eq']
         exact hm.agreed_sync hft_r hr_ne_ss
     case our_syns_ws =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .our_syns_ws
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .our_syns_ws
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc1_proto, crossingSyns_snoc_closeRequested, ourSyns_snoc_closeRequested]
       exact hm.our_syns_ws
     case ts_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ts_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ts_sync
       exact fun _ hts0 => by
         rw [hinc1_proto, tsState_snoc_closeRequested]
         have hbs : ∀ t0, bytesSent (inc.proto ++ [.closeRequested t]) t0 = bytesSent inc.proto t0 :=
@@ -707,14 +707,14 @@ theorem close_sync_transition
           have h4' := h4 hinv; have := hX.1
           dsimp only [conn.Conn.recv_cold] at h4' ⊢; omega, h5, h6⟩
     case settings_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .settings_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .settings_sync
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc1_ent, nagleOn_snoc_close, cubicOn_snoc_close, r2Now_snoc_close,
         userTimeoutNow_snoc_close, keepAliveNow_snoc_close, reportsOn_snoc_close,
         diffservNow_snoc_close, ttlNow_snoc_close, openedPassively_snoc_close, hr1_eq']
       exact hm.settings_sync
     case cong_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .cong_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .cong_sync
       exact fun _ hest => by
         rw [hinc1_proto, established_snoc_closeRequested] at hest
         have previous := hm.cong_sync hft_r hest
@@ -823,7 +823,7 @@ theorem close_sync_transition
             (fun k hk => by simp only [decide_eq_decide]; omega)
           exact ⟨fun hy => hca_eq.trans (hbase.1 hy), fun hy => hca_eq.symm ▸ hbase.2 hy⟩
     case cubic_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .cubic_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .cubic_sync
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       unfold rowCubicSync
       intro _ _ active
@@ -835,7 +835,7 @@ theorem close_sync_transition
         rcases hsync_st with state | state | state <;> simp [state]
       exact hm.cubic_sync hft_r notTimeWait active
     case ecn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ecn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ecn_sync
       exact fun _ => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hm.ecn_sync hft_r
         have hr_ne_tw : r.state ≠ .TimeWait := by rcases hsync_st with hst | hst | hst <;> simp [hst]
@@ -891,15 +891,15 @@ theorem close_sync_transition
         rw [hrto_eq, hr1_eq', htm_rto]
         exact hbase
     case owed_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .owed_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .owed_sync
       exact fun _ r0 hr0 => by
         rw [hinc1_proto, owedReplies_snoc_closeRequested] at hr0
         rw [hr1_eq']; exact hm.owed_sync hft_r r0 hr0
     case receive_mss_ok =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .receive_mss_ok
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .receive_mss_ok
       exact fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
     case syn_unacked_no_text =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_unacked_no_text
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_unacked_no_text
       exact fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
@@ -907,7 +907,7 @@ theorem close_sync_transition
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
     case syn_ack_peer_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_ack_peer_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_ack_peer_sync
       exact fun _ hst_or huna => by
         rw [hr1_eq'] at huna ⊢
         have hsr : r.state = .SynReceived := by
@@ -918,18 +918,18 @@ theorem close_sync_transition
         rw [hps_eq]
         exact hm.syn_ack_peer_sync hft_r hsr huna
     case ecn_setup_syn_ack =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ecn_setup_syn_ack
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ecn_setup_syn_ack
       exact fun _ hecn huna => by
         rw [hr1_eq'] at hecn huna
         rw [hinc1_proto, peerSyns_snoc_closeRequested]
         exact hm.ecn_setup_syn_ack hft_r hecn huna
     case urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .urgent_sync
       exact fun _ => by
         rw [hinc1_ent, urgentEndOffset_snoc_close, hinc1_proto, ackedStreamOffset_snoc_closeRequested, hr1_eq']
         exact hm.urgent_sync hft_r
     case alive_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .alive_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .alive_sync
       exact fun _ => by
         rw [hinc1_proto, keepAlivesUnanswered_snoc_closeRequested, rxs_snoc_closeRequested,
           lastKeepAliveTime_snoc_closeRequested, probesAnswered_snoc_closeRequested, hr1_eq']
@@ -937,12 +937,12 @@ theorem close_sync_transition
         have live : r.state ≠ .TimeWait := by rcases hsync_st with h | h | h <;> simp [h]
         exact ⟨count, clocks, fun _ => answered live, fun _ => lkaL live⟩
     case ack_allowance_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ack_allowance_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ack_allowance_sync
       exact fun _ _ => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested, owedReplies_snoc_closeRequested, hr1_eq']
         exact hm.ack_allowance_sync hft_r hr_ne_ss
     case ack_owed_read =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ack_owed_read
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ack_owed_read
       exact fun _ _ hao h0 hno => by
         rw [hinc1_proto, ackAllowance_snoc_closeRequested] at h0
         rw [hinc1_proto, owedReplies_snoc_closeRequested] at hno
@@ -950,38 +950,38 @@ theorem close_sync_transition
         rw [hinc1_ent]
         exact readSinceAck_append (by simp [AckSend]) (hm.ack_owed_read hft_r hr_ne_ss hao h0 hno)
     case ack_timer_unacked =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ack_timer_unacked
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ack_timer_unacked
       exact fun _ _ hack => by
         have hack1 : r1.timers.ack = r.timers.ack := by rw [hr1_eq']; exact htm_ack
         have hrecv1 : r1.recv = r.recv := by rw [hr1_eq']
         rw [hrecv1]
         exact hm.ack_timer_unacked hft_r hr_ne_ss (by rwa [hack1] at hack)
     case syn_probe_unanswered =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_probe_unanswered
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_probe_unanswered
       exact fun _ huna => by
         rw [hr1_eq'] at huna ⊢
         exact hm.syn_probe_unanswered hft_r huna
     case tw_una_max =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .tw_una_max
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .tw_una_max
       exact fun htw => by
         exfalso
         rw [hr1_eq'] at htw
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
     case tw_retransmit_clear =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .tw_retransmit_clear
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .tw_retransmit_clear
       exact fun htw => by
         exfalso
         rw [hr1_eq'] at htw
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at htw
     case settings_reads =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .settings_reads
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .settings_reads
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc1_ent]
       exact settingsReads_of_append (by simp [Entry.setting, UserCall.isSetting]) (by rw [hr1_eq']) hm.settings_reads
     case retrans_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .retrans_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .retrans_sync
       exact fun _ hlt0 => by
         rw [hr1_eq'] at hlt0
         have hiss_lt : r.send.iss.val < r.send.max.val := Nat.lt_of_le_of_lt b2_iss_le hlt0
@@ -1011,7 +1011,7 @@ theorem close_sync_transition
           by rw [hinc1_ent, List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hreach,
           by rw [hinc1_ent, List.getElem?_append_left hklt]; exact hgetk⟩
     case probe_at_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .probe_at_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .probe_at_sync
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc1_proto, hr1_eq']
       exact TcpLayerTopFrame.probeAt_same hm.probe_at_sync hft_r
@@ -1026,18 +1026,18 @@ theorem close_sync_transition
             (fun _ h0 => by cases h0) (fun _ _ h0 => by cases h0)]
           exact h)
     case rto_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .rto_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rto_sync
       exact fun _ => by
         rw [hinc1_ent, rtoAfter_snoc_close, hr1_eq']; exact hm.rto_sync hft_r
     case retrans_timer_ge_lastSend =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .retrans_timer_ge_lastSend
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .retrans_timer_ge_lastSend
       exact fun _ hrt_ne hlt0 t0 r0 hls => by
         rw [hinc1_ent, lastSend_snoc_close] at hls
         rw [hr1_eq', htm_rto] at hrt_ne ⊢
         rw [hr1_eq'] at hlt0 hls
         exact hm.retrans_timer_ge_lastSend hft_r hrt_ne hlt0 t0 r0 hls
     case last_send_rto =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .last_send_rto
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .last_send_rto
       exact fun _ he y t0 r0 hout hls => by
         rw [hinc1_ent, lastSend_snoc_close] at hls
         rw [hinc1_ent, rtoAfter_snoc_close]
@@ -1045,7 +1045,7 @@ theorem close_sync_transition
         rw [hinc1_proto, sndState_snoc_closeRequested] at hout
         exact hm.last_send_rto hft_r he y t0 r0 hout hls
     case karn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .karn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .karn_sync
       exact fun _ => by
         obtain ⟨k1, k2⟩ := hm.karn_sync hft_r
         refine ⟨fun hact => ?_, fun hst0 hact i s0 n hi hget hss honce y hy1 hy2 hocc => ?_⟩
@@ -1076,16 +1076,16 @@ theorem close_sync_transition
               rw [List.take_append_of_le_length (Nat.le_of_lt hklt)]; exact hmk
             | _ => exact hmk
     case sent_before =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .sent_before
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .sent_before
       exact fun _ => by rw [hinc1_proto, hr1_eq']; intro y hy1 hy2; rw [sentBefore_snoc_closeRequested]; exact hm.sent_before hft_r y hy1 hy2
     case written_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .written_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .written_eq
       exact fun _ => by
         rw [hinc1_ent, show written (entries inc.log ++ [.user t .close]) = written (entries inc.log) from
           by unfold written; rw [sendStream_snoc_close], sentNew_snoc_close, hr1_eq']
         exact hm.written_eq hft_r
     case send_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .send_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .send_buf_bytes
       exact fun _ => by
         have h0 := hm.send_buf_bytes hft_r
         dsimp only at h0 ⊢
@@ -1098,7 +1098,7 @@ theorem close_sync_transition
         have hfin1 : r1.send.fin = conn.Fin.Queued := by rw [hr1_eq']
         rw [hts, hbuf, huna, hiss, hfin1]; exact h0
     case recv_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .recv_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .recv_buf_bytes
       exact fun _ _ => by
         have h0 := hm.recv_buf_bytes hft_r hr_ne_ss
         dsimp only at h0 ⊢
@@ -1108,26 +1108,26 @@ theorem close_sync_transition
           recvOctets_snoc_closeRequested, acceptedBytes_snoc_closeRequested, hr1_eq']
         exact h0
     case recv_early_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .recv_early_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .recv_early_bytes
       exact fun _ _ => by
         rw [hinc1_proto, recvOctets_snoc_closeRequested, acceptedBytes_snoc_closeRequested, hr1_eq']
         exact hm.recv_early_bytes hft_r hr_ne_ss
     case early_above_next =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .early_above_next
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .early_above_next
       exact fun _ => by
         rw [hr1_eq']; exact hm.early_above_next hft_r
     case kept_fin_backed =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .kept_fin_backed
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .kept_fin_backed
       exact fun _ => by
         rw [hr1_eq']; exact hm.kept_fin_backed hft_r
     case rx_urgent_floor =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .rx_urgent_floor
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .rx_urgent_floor
       exact fun _ _ hnf => by
         rw [hinc1_proto, hinc1_ent, receivedStream_snoc_close, rcvUpOffset_snoc_closeRequested, hr1_eq']
         rw [hr1_eq'] at hnf
         exact hm.rx_urgent_floor hft_r hr_ne_ss hnf
     case crossing_offers =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .crossing_offers
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .crossing_offers
       exact fun _ he hcr hst => by
         rw [hinc1_proto, established_snoc_closeRequested] at he
         rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hcr
@@ -1135,7 +1135,7 @@ theorem close_sync_transition
         rw [hinc1_proto, ourSyns_snoc_closeRequested, peerSyns_snoc_closeRequested, hr1_eq']
         exact hm.crossing_offers hft_r he hcr hst
     case syn_recv_crossing_offer =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_recv_crossing_offer
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_recv_crossing_offer
       exact fun hsr1 hcr1 => by
         have hsr0 : r.state = .SynReceived := by
           rw [hr1_eq'] at hsr1
@@ -1146,7 +1146,7 @@ theorem close_sync_transition
         rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
         exact hm.syn_recv_crossing_offer hsr0 hcr1 hpo
     case syn_unacked_fin_sent =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_unacked_fin_sent
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_unacked_fin_sent
       exact fun _ huna hfw => by
         rw [hr1_eq'] at huna hfw
         exfalso
@@ -1154,7 +1154,7 @@ theorem close_sync_transition
         rcases hsync_st with hst | hst | hst <;>
           simp [TcpLayerTopCloseSpec.finQueuedState, hst] at h0 hfw
     case early_fin_below_edge =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .early_fin_below_edge
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .early_fin_below_edge
       exact fun _ hrf => by
         rw [hr1_eq'] at hrf ⊢
         rcases hm.early_fin_below_edge hft_r hrf with h | ⟨_, h⟩
@@ -1162,14 +1162,14 @@ theorem close_sync_transition
         · refine Or.inr ⟨?_, h⟩
           rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
     case syn_unacked_syn_acks =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_unacked_syn_acks
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_unacked_syn_acks
       exact fun _ huna _ hnc => by
         rw [hr1_eq'] at huna
         rw [hinc1_proto, crossingSyns_snoc_closeRequested] at hnc
         rw [hinc1_proto, ourSyns_snoc_closeRequested, hr1_eq']
         exact hm.syn_unacked_syn_acks hft_r huna hr_ne_ss hnc
     case syn_ack_ts_stamps =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_ack_ts_stamps
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_ack_ts_stamps
       exact fun _ s0 hf => by
         rw [hinc1_proto, ourSyns_snoc_closeRequested] at hf
         obtain ⟨h1, h2⟩ := hm.syn_ack_ts_stamps hft_r s0 hf
@@ -1177,30 +1177,30 @@ theorem close_sync_transition
         refine ⟨?_, h2⟩
         rcases hsync_st with hst | hst | hst <;> simp [TcpLayerTopCloseSpec.finQueuedState, hst]
     case syn_sent_edge =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_sent_edge
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_sent_edge
       exact fun h0 => absurd h0 hst1_ne_ss
     case syn_ack_ts_offer =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .syn_ack_ts_offer
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_ack_ts_offer
       exact syn_ack_ts_offer_of_append' hm (fun _ => hft_r) (fun _ => hr_ne_ss) (by rw [hr1_eq'])
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hinc1_proto, ourSyns_snoc_closeRequested])
         (by rw [hinc1_proto]; exact peerInitialSyn_snoc_of (fun y hy => by cases hy)) ⟨_, hinc1_ent⟩
     case unacked_rx_le =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .unacked_rx_le
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .unacked_rx_le
       exact unackedRxLe_quiet hm.unacked_rx_le (fun _ => hft_r) (fun h => absurd h hst1_ne_ss)
         (fun _ => ⟨rfl, Nat.le_of_eq (by rw [hr1_eq']), Nat.le_of_eq (by rw [hr1_eq'])⟩) _ hinc1_proto
         (fun r hr => by simp at hr)
     case stream_closed =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .stream_closed
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .stream_closed
       exact hm.stream_closed.append_eq rfl hinc1_ent
           (by intro e he; rw [List.mem_singleton] at he; subst he; trivial)
     case early_last_newest =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .early_last_newest
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .early_last_newest
       exact TcpLayerTopSackNewest.EarlyLastNewest.of_same hm.early_last_newest (fun _ => hft_r)
         (by rw [hr1_eq']) (by rw [hr1_eq']) (by rw [hr1_eq']) (fun y h => by
           rw [hinc1_proto, TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at h
           exact h)
     case ka_owed_rxs_due =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .ka_owed_rxs_due
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .ka_owed_rxs_due
       exact fun _ ho hmu hpu r hr => by
         rw [hr1_eq'] at ho hmu hpu ⊢
         have hr' : r ∈ (rxs inc.proto).filter (fun r => r.d.action == .process) := by
@@ -1209,7 +1209,7 @@ theorem close_sync_transition
           rwa [hrxs] at hr
         exact le_trans (hm.ka_owed_rxs_due hft_r ho hmu hpu r hr') hX.1
     case invalid_ack_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .invalid_ack_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .invalid_ack_sync
       exact TcpLayerTopInv.invalidAckSync_of_nonReceived hm.invalid_ack_sync (fun _ => hft_r)
         (by rw [hr1_eq']) rfl hinc1_proto (fun _ h => by cases h)
   have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 :=

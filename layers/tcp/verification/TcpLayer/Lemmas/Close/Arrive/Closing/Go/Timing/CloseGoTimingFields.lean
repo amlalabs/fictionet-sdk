@@ -1443,7 +1443,7 @@ theorem close_go_karn_sync_third (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
     refine ⟨⟨⟨⟨hack_eq.trans hbu.symm, hempty⟩, by simp [hnofin]⟩, hf⟩, ?_⟩
     rw [hbi, hbu]
     exact issued
-  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (l := l') (nm := nm')
+  have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_karn_field (deviceMtu := deviceMtu) (l := l') (nm := nm')
     (inc := inc) (x := x) (m := m) (urgent := optUrg) (reduced := reduced) lwB lwE hdup
     (hiff.mpr hguard) hout s_karn
   simp only [hbu, ← hcong] at h

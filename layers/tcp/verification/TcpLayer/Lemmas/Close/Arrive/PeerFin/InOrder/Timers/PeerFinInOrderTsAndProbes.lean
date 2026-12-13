@@ -89,7 +89,7 @@ open TcpLayerTopCloseArriveFinStep
    finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 open TcpLayerTopCloseArrivePeerFinResidual
 set_option autoImplicit false
 

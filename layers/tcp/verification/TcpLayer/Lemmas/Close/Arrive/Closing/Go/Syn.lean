@@ -140,7 +140,7 @@ section ProcRow
 
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 
-open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields deviceMtu close_go_procRowOk)
+open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 /-- The fields of `CloseGoOpenFields` other than `owed_sync`, `alive_sync`,

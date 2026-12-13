@@ -850,7 +850,7 @@ theorem tw_branch_ack_go
         (Or.inl (by dsimp only; rw [hc5_ch]; exact env.hc1_pres.challenge))
         (fun rb k => by
           rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (deviceMtu := deviceMtu) (tcpLocalConfigOf rb deviceMtu k)
+          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb deviceMtu k)
             inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) rfl
           simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
           change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
@@ -887,7 +887,7 @@ theorem tw_branch_ack_go
         (Or.inl (by dsimp only; rw [hc5_ch]; exact env.hc1_pres.challenge))
         (fun rb k => by
           rw [TcpProtoSpec.invalidAckAt_snoc _ _ 500 rfl]
-          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (deviceMtu := deviceMtu) (tcpLocalConfigOf rb deviceMtu k)
+          have hel := TcpLayerTopInv.invalidAckPaceEligible_of_process (tcpLocalConfigOf rb deviceMtu k)
             inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) rfl
           simp only [TcpProtoSpec.invalidAckAtStep, hel, Bool.false_eq_true, ↓reduceIte]
           change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto with
