@@ -304,7 +304,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
           rw [openRxWithThrottle_false, heff]; exact hw
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_drop rb' k' a p
+          have hel := invalidAckPaceEligible_rst_drop (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv .dropSilent false rs.queued none false)
             hrs (by rw [openRxWithThrottle_false, heff]; exact hw)
           rw [hel]; simp
