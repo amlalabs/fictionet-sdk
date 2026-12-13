@@ -293,6 +293,37 @@ theorem crossing_mssPos {B E : Type}
 
 #print axioms crossing_mssPos
 
+/-- **The crossing row's send MSS is nonzero**: `crossing_mssPos` read through
+`crossing_congestion_opened` (SMSS = the agreed send MSS). -/
+theorem crossing_sendMssPos {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (clock : U64)
+    (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (bytes : Slice U8) (shift : U8) (v : U64)
+    (noAck : ((seg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noRst : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    (synSet : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (room : arrive.Conn.send_mss_for bR bM eR eM { row with now := clock, owes := true } mss
+      (core.option.Option.is_some seg.stamps) = ok v)
+    (positive : v ≠ 0#u64) (hshift : shift.val ≤ 14)
+    (hst : row.incarnation.state = .SynSent) (after : conn.Conn B E)
+    (harr : arrive.Conn.arrive_syn_sent bR bM eR eM { row with now := clock } mss ws sack_perm
+      seg bytes shift = ok (.None, after)) :
+    after.incarnation.agreed.send_mss ≠ 0#u64 := by
+  have h := crossing_mssPos bR bM eR eM row clock mss ws sack_perm seg bytes shift v noAck noRst
+    synSet room positive hshift hst after harr
+  have opened := crossing_congestion_opened bR bM eR eM { row with now := clock } mss ws
+    sack_perm seg bytes shift v noAck noRst synSet room positive hshift after harr
+  rw [opened.1] at h
+  change 0 < after.incarnation.agreed.send_mss.val at h
+  intro h0
+  rw [h0] at h
+  exact absurd h (by decide)
+
+#print axioms crossing_sendMssPos
+
 /-- **`RowReads.iss_guard` of the crossing row.** From the SYN-SENT row's reads: the crossing
 keeps the hold, the marker, SND.UNA, the ISS, SND.MAX and the FIN (`crossing_hrow`,
 `arrive_syn_sent_crossing_facts`), opens the window at `initialWindow v` with `v ≠ 0`, or at
@@ -741,7 +772,7 @@ theorem crossingRowOk_of
   let es : List (CallsEv Msg) :=
     [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
   have hnowv : after.now.val = clock.val := by rw [nowAfter]
-  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (lwB := bufLaw laws)
+  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := l ++ es) (nm := slotRecordId at_ row) (a' := a') (m := m)
     noProc hact hsyn fx.bytes_zero
     (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact fx.ts_bytes_small)
@@ -786,7 +817,13 @@ theorem crossingRowOk_of
     { row with now := clock } decoded.options.mss decoded.options.window_scale
     decoded.options.sack_permitted sg bytes row.agreed.receive_shift v noAck noRst synSet room
     positive shiftBound after harr).2.2.2.2.1
-  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong) (l' := l ++ es) (a' := a')
+  have hrest := TcpLayerTopHandshakeSynSentCrossingFields.crossing_hrest (hnoCong := hnoCong)
+    (hsendPos := crossing_sendMssPos
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      row clock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
+      sg bytes row.agreed.receive_shift v noAck noRst synSet room positive shiftBound state after
+      harr) (l' := l ++ es) (a' := a')
     (m := m) matched state una maxEq hnotSent stateAfter noProc hact hackf hsyn hinit hq hrcv
     fx.no_owed hsa0 hrs hpass hreo hstart hup0 hv hnoNew issAfter unaAfter maxAfter finAfter hbuf
     (nextAfter.trans issAfter.symm) hwin hmw hwl1 hwl2 hirs hrnext urgentAfter
@@ -805,7 +842,7 @@ theorem crossingRowOk_of
     (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
-  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
+  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)
     (nm := slotRecordId at_ row) (l := l) (es := es) (a' := a') (x := x) (m := m) noProc hact
     hlisten hfin0
     (Or.inl (TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose hrcv))

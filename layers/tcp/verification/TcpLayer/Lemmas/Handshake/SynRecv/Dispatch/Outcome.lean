@@ -141,7 +141,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (reply, c'))
-    (hO : Outcome mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hO : Outcome deviceMtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
@@ -234,7 +234,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       rw [F.owed_len, F.owed] at hroom2; exact hroom2
     exact TcpLayerTopHandshakeSynRecvArmRst.arrive_replyRst_synRecv_arm hRel F hsr hslot haddr hnet_of
       hbytes hsyns hce hunicast hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI env
-      (by exact hopen) hrecv hack hcross
+      (by exact hopen) hrecv hack hcross htake_arr
   | process hverd hflags hact hstep _ hcross =>
     exact hproc F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
       wr hrw hnot env hcross hopen hce' hceOn hgen hverd hflags hact (by exact hstep) hsegrel

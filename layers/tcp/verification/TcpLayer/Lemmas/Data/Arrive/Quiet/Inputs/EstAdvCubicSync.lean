@@ -255,7 +255,7 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hrec : RowRecords deviceMtu (runsLaw laws) c inc)
     (hnet : network inc.pair = some net)
     (hsyn : arv.segment.header.flags.syn = false) :
-    OpenGoRecordsBundle deviceMtu (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu)
+    OpenGoRecordsBundle deviceMtu (config := config) (key := key) (cookieKey := cookieKey)
       s l now at_ c inc net bts arv m sg := by
   have hft : HasFourTuple c.state := by
     rcases hst with h0 | h0 | h0

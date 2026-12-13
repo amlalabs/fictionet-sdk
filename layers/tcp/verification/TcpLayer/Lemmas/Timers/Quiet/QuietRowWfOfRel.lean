@@ -72,6 +72,18 @@ private theorem timeWait_buf_zero_of_rel
   exact (TcpLayerTopCloseArriveCommon.timeWait_send_clean
     reads rows notBefore active htw).2.2.1
 
+/-- The device MSS is at most 65495 octets for a device MTU of 0 or one a link carries. -/
+theorem deviceMss_le_of_range (network : fictionet_proto_tcp.segment.Network) {mtu : U32}
+    (range : mtu = 0#u32 ∨ (68 ≤ mtu.val ∧ mtu.val ≤ 65535)) :
+    (TcpEffect.deviceMss network mtu).val ≤ 65495 := by
+  have bound : mtu.val ≤ 65535 := by
+    rcases range with zero | inside
+    · rw [zero]; decide
+    · exact inside.2
+  rw [TcpEffect.deviceMss_val]
+  unfold TcpEffect.deviceMssNat
+  cases network <;> dsimp only <;> split <;> omega
+
 theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -88,11 +100,16 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     hNb.time_wait_only i row hslot, hNb.timers_wake_eq i row hslot,
     ⟨hde.1, hde.2.2.1, fun hi => ⟨by rw [(hde.2.2.2.1 hi).1, kaDeadline_eq_keepAliveDeadline],
       by rw [(hde.2.2.2.1 hi).2, utDeadline_eq_userTimeoutDeadline row hiss_una]⟩⟩,
-    fun hft hns => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
-  · -- NOT PROVED, false as typed: `QuietRowWf.send_mss_le` bounds the send MSS by 1460,
-    -- the device MSS at MTU 0 only; at a device MTU of 9000 an ESTABLISHED row's send MSS
-    -- is 8960 (native witness: layers/tcp/tests/suite/send_mss_large_device_mtu.rs).
-    sorry
+    fun hft => ?_, fun htw => timeWait_buf_zero_of_rel hRel hslot htw, ?_⟩
+  · -- `device_mss_sync`: the send MSS and the Timestamps option fit the device MSS, at most
+    -- 65495 octets for a device MTU in the relation's range.
+    obtain ⟨_, _, matched, _⟩ := (hwf.connected hft).matched
+    have fits : row.incarnation.agreed.send_mss.val +
+        (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val :=
+      matched.device_mss_sync hft
+    have dm := deviceMss_le_of_range row.incarnation.ends.network hRel.clock_inv.device_mtu_range
+    cases hs : row.incarnation.agreed.stamps <;> simp only [hs] at fits ⊢ <;> omega
   · intro hft
     have facts := hwf.connected hft
     have span := facts.send_room

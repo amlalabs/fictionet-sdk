@@ -3186,7 +3186,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     -, r_karn, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
-  have hkarn := synRecv_go_karn_sync (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l ++ r) (nm' := nm)
+  have hkarn := synRecv_go_karn_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l ++ r) (nm' := nm)
     (inc' := procInc inc (.received x m :: es)) k hui hsynmax hkarn0 r_karn
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg
@@ -3762,7 +3762,7 @@ theorem synRecv_go_procRowOk
       unsent_progress := fun _ _ buffered _ => Or.inl (Or.inl (hbuffered buffered))
       pending_reset_tracked := r_reset_owes
       pending_report_pullable := fun h => absurd
-        (synRecv_go_no_pending_obl (lwB := bufLaw laws) (lwE := runsLaw laws)
+        (synRecv_go_no_pending_obl (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws)
           (l := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (nm := slotRecordId at_ c')
           (row := c') hnpo) h
       from_tw_clear := t_from_tw

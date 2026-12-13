@@ -1190,7 +1190,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         rw [reductionTailProto]
         exact TcpProtoSpec.Progress.crossingAckSeen_quiet pathQuiet _
       rw [ackRead]
-    have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds
+    have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by
@@ -1579,7 +1579,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           newestOctet incPath.agreed incPath.proto y = true
         intro y newest
         rwa [protocolRead, agreementRead, TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at newest
-    have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
+    have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next :=
@@ -1587,7 +1587,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
         (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead
         (fun entry member => (quietStall entry member).1.1)
-    have congestionKept : TcpLayerTopFrame.Fld.cong_sync.holds
+    have congestionKept : TcpLayerTopFrame.Fld.cong_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by
@@ -1624,7 +1624,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           matchedPath rowShape recordLog agreementRead
           (nativeRecord record selectedRecord) (window (notSynRecv establishedOld)) segment fits
       exact keeps four establishedNow
-    have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds
+    have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by
@@ -1636,7 +1636,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       exact path_reduction_ecn_sync (bufLaw laws) (runsLaw laws)
         matchedPath tailEntries agreementRead (by rw [rowShape])
         (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
-    have retransKept : TcpLayerTopFrame.Fld.retrans_sync.holds
+    have retransKept : TcpLayerTopFrame.Fld.retrans_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by
@@ -1673,7 +1673,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           same,
         by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
         by rwa [List.getElem?_append_left before]⟩
-    have cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds
+    have cubicKept : TcpLayerTopFrame.Fld.cubic_sync.holds deviceMtu
         (bufLaw laws) (runsLaw laws)
         ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
         (slotRecordId at_ row) row1 next := by

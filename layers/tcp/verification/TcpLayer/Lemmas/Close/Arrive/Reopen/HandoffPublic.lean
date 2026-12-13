@@ -68,7 +68,7 @@ theorem handoff_final_witness
     (fresh : twSynMayReopen rx.d.timestampOffer priorDonor.agreed priorDonor.proto rx.seg = true)
     (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
-    (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
+    (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu)
     (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
@@ -193,7 +193,7 @@ theorem handoff_final_witness
       donorActive.matched four issued run.listener_inherits
   have last : (after (slotRecordId listener next)).getLast? = some opened := by
     rw [listenerAfter, List.getLast?_concat]
-  have finalRowWf : RowSlotWf laws config deviceMtu (after (slotRecordId listener accepted)).getLast?
+  have finalRowWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
     simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
   have donorFlag : (TcpLayerTopTimersTickReads.extendMany priorDonor
@@ -209,7 +209,7 @@ theorem handoff_final_witness
       rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
-      (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
+      (deviceMtu := deviceMtu) (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
       run.prepared_state preparedTimers preparedOwes preparedReset openedProto
       (TcpLayerTopHandshakeListenSynTrace.needsAck_listen_syn opened.agreed rx logged.1 verdict)
       preparedFlight run.listener_refresh
@@ -236,7 +236,7 @@ theorem handoff_final_witness
 the ordinary LISTEN acceptance across the native handoff marker. -/
 theorem public_handoff_of_accepted
     (before : TcpTopRel mem laws config key cookieKey deviceMtu stepped (l ++ beforeEvents) h)
-    (publicRun : ∀ result afterHost, Tcp.take_general mem start net bytes syns ce now =
+    (publicRun : ∀ result afterHost, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
       ok (result, afterHost) → (tcpTakes mem).arrive original now input = ok (.Done, afterHost))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -269,6 +269,11 @@ theorem public_handoff_of_accepted
   dsimp only
   intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords
   have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
+  have startMtu : start.device_mtu = deviceMtu := by
+    rw [← before.clock_inv.device_mtu_eq, TcpLayerCookie.tick_row_for_take_device_mtu mem tick]
+    obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem clockRead
+    rfl
+  rw [startMtu] at taken
   have related := tcpTopRel_after_handoff before (slotRecordId donor previous)
     (slotRecordId listener next) (endsToPair accepted.ends) rx more input below
     reads afterClock queue rows notBefore due

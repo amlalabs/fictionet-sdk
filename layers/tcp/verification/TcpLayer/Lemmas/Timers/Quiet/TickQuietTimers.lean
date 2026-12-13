@@ -57,7 +57,7 @@ open Classical in
 - when `now < seq.FAR`, all four non-persist timers (`retransmit`, `ack`, `time_wait`, `idle`) are
   strictly `> now`, AND either `now < timers.persist` or `row1` is an open-state row with
   `owes = true`, `reset = None`, and `unsent > 0`,
-- plus `1000 ≤ row1.incarnation.rtt.rto.val` (when `HasFourTuple`), `send_mss ≤ 1460` (when `HasFourTuple ∧ ≠ SynSent, TimeWait`),
+- plus `1000 ≤ row1.incarnation.rtt.rto.val` (when `HasFourTuple`), `send_mss + Timestamps + 20 ≤ 65515` (when `HasFourTuple`),
   and `live_no_reset`. -/
 theorem tick_quiet_timers {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -98,7 +98,7 @@ theorem tick_quiet_timers {B E : Type}
         have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
         exact UScalar.eq_of_val_eq (by omega)
       refine ⟨fun hne => absurd hack_far hne, fun hlt => ?_,
-        fun hft' => absurd hft' hft, fun hft' _ _ => absurd hft' hft, hwf_now.live_no_reset, hweq⟩
+        fun hft' => absurd hft' hft, fun hft' => absurd hft' hft, hwf_now.live_no_reset, hweq⟩
       rw [hwake_far] at hweq
       have hwg : now.val < min row.incarnation.timers.retransmit.val (min row.incarnation.timers.ack.val
           (min row.incarnation.timers.time_wait.val (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val))) := by
@@ -124,7 +124,7 @@ theorem tick_quiet_timers {B E : Type}
     have hweq := hwf_now.wake_eq
     refine ⟨fun hne => ?_, fun hlt => ?_,
       fun _ => (hwf_now.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-      fun hft' hns' _ => hwf_now.send_mss_le hft' hns', hwf_now.live_no_reset, hweq⟩
+      fun hft' => hwf_now.send_mss_le hft', hwf_now.live_no_reset, hweq⟩
     · by_cases hwf_far : row.incarnation.timers.wake = seq.FAR
       · rw [hwf_far] at hweq
         have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
@@ -210,7 +210,8 @@ theorem tick_quiet_timers {B E : Type}
            self2.send_buffer.len = 0#usize ∧
            self2.incarnation.timers.retransmit = seq.FAR ∧ self2.incarnation.timers.ack = seq.FAR ∧
            self2.incarnation.timers.persist = seq.FAR ∧ self2.incarnation.timers.idle = seq.FAR ∧
-           (now.val < seq.FAR.val → now.val < self2.incarnation.timers.time_wait.val)) ∨
+           (now.val < seq.FAR.val → now.val < self2.incarnation.timers.time_wait.val) ∧
+           self2.incarnation.agreed = row.incarnation.agreed) ∨
           (self2.incarnation.state = row.incarnation.state ∧ self2.owes = true ∧ self2.reset = row.reset ∧
            self2.now = i_now ∧ self2.incarnation.agreed = row.incarnation.agreed ∧ self2.send_buffer = row.send_buffer ∧
            1000 ≤ self2.incarnation.rtt.rto.val ∧
@@ -557,7 +558,7 @@ theorem tick_quiet_timers {B E : Type}
                       later deadline rtt deadlineValue rttFloor⟩)
       dsimp only [TcpEffect.tickTailRow]
       refine ⟨by rw [ht_eq]; exact hack_gt, fun hnow_lt => ?_, ?_, ?_, ?_, by rw [ht_wake, ht_eq]⟩
-      · rcases hs2_struct with ⟨hnone2, _⟩ | ⟨_, _, _, _, hret_f, hack_f, hpers_f, hid_f, htw_gt⟩ |
+      · rcases hs2_struct with ⟨hnone2, _⟩ | ⟨_, _, _, _, hret_f, hack_f, hpers_f, hid_f, htw_gt, _⟩ |
             ⟨hst2, how2, hrst2, _, _, hbuf2, _, htw2_eq, hid2_eq, hret_gt⟩
         · have hi1_far : i1 = seq.FAR := by
             cases b3 with
@@ -667,12 +668,12 @@ theorem tick_quiet_timers {B E : Type}
         · rw [hli2] at hft'; simp [HasFourTuple] at hft'
         · exact hrto2
         · exact hrto2
-      · intro hft' hns' hntw'
-        rcases hs2_struct with ⟨_, hcl2 | ⟨hli2, _⟩⟩ | ⟨htw2, _, _, _, _, _, _, _, _⟩ | ⟨hst2, _, _, _, hag2, _, _, _, _, _⟩
+      · intro hft'
+        rcases hs2_struct with ⟨_, hcl2 | ⟨hli2, _⟩⟩ | ⟨_, _, _, _, _, _, _, _, _, hagtw⟩ | ⟨_, _, _, _, hag2, _, _, _, _, _⟩
         · rw [hcl2] at hft'; simp [HasFourTuple] at hft'
         · rw [hli2] at hft'; simp [HasFourTuple] at hft'
-        · exact absurd (hs_b6.1.trans htw2) hntw'
-        · rw [hag2]; exact hwf_now.send_mss_le hft (by rw [hst2] at hns'; exact hns')
+        · rw [hagtw]; exact hwf_now.send_mss_le hft
+        · rw [hag2]; exact hwf_now.send_mss_le hft
       · intro hne
         rcases hs2_struct with ⟨_, hcl2 | ⟨_, hrst2⟩⟩ | ⟨_, hrst2, _, _, _, _, _, _, _⟩ | ⟨_, _, hrst2, _, _, _, _, _, _, _⟩
         · exact absurd (hs_b6.1.trans hcl2) hne

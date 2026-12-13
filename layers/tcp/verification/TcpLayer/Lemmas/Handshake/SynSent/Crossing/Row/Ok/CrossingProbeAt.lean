@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
@@ -654,15 +655,15 @@ theorem crossing_receive_mss_ok
     Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row' inc' :=
   fun _ => h
 
-/-- The send MSS `agree` sets, with the Timestamps option, fits the device MSS. -/
-theorem crossing_device_mss_sync
-    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu) :
-    Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row' inc' := by
-  -- NOT PROVED: Eff.snd.MSS with Timestamps is min(...) - 12 truncated at 0, so it fits the
-  -- device MSS only when it is nonzero: the SYN-SENT send-room check (arrive.rs
-  -- `arrive_syn_sent`, `send_mss_for == 0` resets) that the compose lemmas hold as
-  -- `positive : v ≠ 0#u64` (SelectedCrossingRecovery) has to reach this lemma.
-  sorry
+/-- The send MSS `agree` sets, with the Timestamps option, fits the device MSS: `agree`'s
+bound and the SYN-SENT send-room check (a zero send MSS resets, RFC 9293 3.7.1). -/
+theorem crossing_device_mss_sync {sendMss : Nat}
+    (hsm : row'.agreed.send_mss.val ≤
+      min sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
+        (match row'.agreed.stamps with | .On => 12 | .Off => 0))
+    (hsendPos : row'.agreed.send_mss ≠ 0#u64) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row' inc' :=
+  TcpLayerTopFrame.device_mss_sync_of_agreed (fun _ => hsm) (fun _ => hsendPos)
 
 /-- No out-of-order runs: a SYN-SENT row holds none (`pre_sync_clean`) and the
 crossing branch keeps them. -/
