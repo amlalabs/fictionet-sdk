@@ -45,7 +45,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (fitsLe : row.agreed.send_mss.val ≤ row.congestion.mss.val → sendMss.val ≤ congestionMss.val)
     (window : PathMtuWindow row congestionMss congestionWindow)
     (notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived)
-    (sent : row.send.iss.val < row.send.max.val)
+    (sent : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val)
     (observedNow : congestionNow (entries (sizeNext inc t L current).log) = current)
     (establishedTail : established inc.agreed inc.proto = true ↔ current.isSome = true)
     (nativeRecord : ∀ record, current = some record →
@@ -184,7 +184,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
         have hseg := hcut.2
         rw [rc, rm, oldWindow, oldMss] at hseg
         have hunaIss : row.send.iss.val < row.send.una.val := by
-          have acked := (matched.snd_sync hft sent).2.2.2.1
+          have acked := (matched.snd_sync hft (sent establishedOld)).2.2.2.1
           have h := establishedOld
           unfold established at h
           rw [acked] at h

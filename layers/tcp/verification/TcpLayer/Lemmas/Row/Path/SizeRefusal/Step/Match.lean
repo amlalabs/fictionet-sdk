@@ -52,8 +52,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     (fitsLe : row.agreed.send_mss.val ≤ row.congestion.mss.val → sendMss.val ≤ congestionMss.val)
     (window : PathMtuWindow row congestionMss congestionWindow)
     (notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived)
-    (sent : row.send.iss.val < row.send.max.val)
-    (started : phase inc.agreed inc.proto ≠ .start)
+    (sent : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val)
     (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (sizeNext inc t L current).log) inc.start.isReopened
       ((sizeNext inc t L current).own.any Ev.isRebuilt))
@@ -242,20 +241,54 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
         TcpProtoSpec.invalidAckAt_snoc_nonReceived _ _ _ _
           (by intro _ h; dsimp only [pathEvent] at h; cases h)]
       exact matched.invalid_ack_sync four rb k
-  refine TcpLayerTopFrame.rowMatchesInc_step matched
-    [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
-    sizeObservers (size_observers_kept step started nextPending nextRoom) [] (by simp) false
-    (by simp) ?_
-  intro field required
-  have covered (state : conn.State) : TcpLayerTopFrame.Fld.all.all
-      (fun field => !(field.Needs [.agreed, .congestion] sizeObservers [] false state state) ||
-        decide (field ∈ sizeProvedFields)) = true := by
-    cases state <;> decide
-  rw [rowShape] at required
-  have member := List.all_eq_true.mp (covered row.state) field
-    (TcpLayerTopFrame.Fld.mem_all field)
-  rw [required] at member
-  exact proveField field (by simpa only [Bool.not_true, Bool.false_or, decide_eq_true_eq]
-    using member)
+  by_cases started : phase inc.agreed inc.proto ≠ .start
+  · refine TcpLayerTopFrame.rowMatchesInc_step matched
+      [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
+      sizeObservers (fun _ member => size_observers_kept step (fun _ => started) nextPending
+        nextRoom member) [] (by simp) false (by simp) ?_
+    intro field required
+    have covered (state : conn.State) : TcpLayerTopFrame.Fld.all.all
+        (fun field => !(field.Needs [.agreed, .congestion] sizeObservers [] false state state) ||
+          decide (field ∈ sizeProvedFields)) = true := by
+      cases state <;> decide
+    rw [rowShape] at required
+    have member := List.all_eq_true.mp (covered row.state) field
+      (TcpLayerTopFrame.Fld.mem_all field)
+    rw [required] at member
+    exact proveField field (by simpa only [Bool.not_true, Bool.false_or, decide_eq_true_eq]
+      using member)
+  · -- `Phase.start`: an active OPEN whose SYN has not gone; the row is in SYN-SENT
+    have synSent : row.state = .SynSent := by
+      have atStart : rowPhase row = .start := matched.phase_eq.symm.trans (not_not.mp started)
+      unfold rowPhase at atStart
+      cases state : row.state <;> simp only [state] at atStart hft <;>
+        first | rfl | exact hft.elim | cases atStart
+    have listenField : TcpLayerTopFrame.Fld.syn_recv_listen_carried.holds
+        (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
+      intro received
+      exfalso
+      have stateRead : w.state = row.state := by rw [rowShape]
+      rw [stateRead, synSent] at received
+      cases received
+    refine TcpLayerTopFrame.rowMatchesInc_step matched
+      [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
+      sizeObserversStart (fun _ member => size_observers_start_kept step nextPending
+        nextRoom member) [] (by simp) false (by simp) ?_
+    intro field required
+    have covered (state : conn.State) : TcpLayerTopFrame.Fld.all.all
+        (fun field =>
+          !(field.Needs [.agreed, .congestion] sizeObserversStart [] false state state) ||
+            decide (field ∈ .syn_recv_listen_carried :: sizeProvedFields)) = true := by
+      cases state <;> decide
+    rw [rowShape] at required
+    have member := List.all_eq_true.mp (covered row.state) field
+      (TcpLayerTopFrame.Fld.mem_all field)
+    rw [required] at member
+    have inList : field ∈ .syn_recv_listen_carried :: sizeProvedFields := by
+      simpa only [Bool.not_true, Bool.false_or, decide_eq_true_eq] using member
+    rcases List.mem_cons.mp inList with same | proved
+    · subst same
+      exact listenField
+    · exact proveField field proved
 
 end TcpLayerSizeRefusal

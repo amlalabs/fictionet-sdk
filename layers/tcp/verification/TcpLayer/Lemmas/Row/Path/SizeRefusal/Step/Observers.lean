@@ -39,19 +39,19 @@ def sizeObservers : List TcpLayerTopFrame.Obs :=
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
-theorem size_observers_kept {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
     (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc
       (sizeNext inc t L current))
-    (started : phase inc.agreed inc.proto ≠ .start)
+    (started : observer = .listenCarried → phase inc.agreed inc.proto ≠ .start)
     (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (sizeNext inc t L current).log) inc.start.isReopened
       ((sizeNext inc t L current).own.any Ev.isRebuilt))
     (nextRoom : ∀ event ∈ (sizeNext inc t L current).proto, ∀ time limit,
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
-    (observer : TcpLayerTopFrame.Obs) (member : observer ∈ sizeObservers) :
+    (member : observer ∈ sizeObservers) :
     observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
   let pathEvent : Event := .pathMtuReduced t L
@@ -312,7 +312,7 @@ theorem size_observers_kept {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
         change none = some ev at read
         cases read
     exact TcpLayerTopTimersTickRtoRmiLog.listenCarried_append
-      inc.agreed suffix inc.log started quietListen
+      inc.agreed suffix inc.log (started rfl) quietListen
   · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf]
     rw [protocolRead, agreementRead]
     refine ⟨?_, ?_, TcpLayerTopTimersUserTimeout.probesAnswered_snoc_nonTxRx _ _ _
@@ -349,5 +349,35 @@ theorem size_observers_kept {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
     intro y newest
     rwa [protocolRead, agreementRead,
       TcpLayerTopSackNewest.newestOctet_snoc_nonrx _ _ _ rfl] at newest
+
+/-- The observers the step keeps in `Phase.start`: all but what a return to
+LISTEN carries, which grows with the log there. -/
+def sizeObserversStart : List TcpLayerTopFrame.Obs :=
+  [.ackSince, .names, .obl, .pathRoom, .bytesSent, .phase, .owed, .syns,
+    .stateFlags, .rxProc, .pfx, .settingsRead, .rcv, .sentAcks, .ts, .snd, .ackAllowance,
+    .live, .streams, .rto, .calls, .released, .awaits, .alive, .stall, .probeLatch, .newest]
+
+theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf Rn Rw Ow}
+    {cs cs' : Nat → List (Inc Msg)}
+    {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
+    {init : List (Inc Msg)} {inc : Inc Msg} {t L : Nat} {current : Option CongestionVars}
+    (step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc
+      (sizeNext inc t L current))
+    (nextPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
+      (entries (sizeNext inc t L current).log) inc.start.isReopened
+      ((sizeNext inc t L current).own.any Ev.isRebuilt))
+    (nextRoom : ∀ event ∈ (sizeNext inc t L current).proto, ∀ time limit,
+      (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
+        fixedHeaderLen + 12 ≤ limit)
+    (member : observer ∈ sizeObserversStart) :
+    observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
+  have inFull : observer ∈ sizeObservers := by
+    simp only [sizeObserversStart, List.mem_cons, List.not_mem_nil, or_false] at member
+    simp only [sizeObservers, List.mem_cons, List.not_mem_nil, or_false]
+    rcases member with h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h | h |
+      h | h | h | h | h | h | h | h <;> simp [h]
+  refine size_observers_kept step (fun same => ?_) nextPending nextRoom inFull
+  subst same
+  simp [sizeObserversStart] at member
 
 end TcpLayerSizeRefusal
