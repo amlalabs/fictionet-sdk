@@ -1302,17 +1302,30 @@ impl<M: Memory> Host<M> {
             & (self.redirect4_dst == destination)
             & (self.redirect4_tos == tos)
         {
-            return Some(self.redirect4_gw);
+            return self.gateway4_hop(self.redirect4_gw);
         }
         if self.routes4_len > 0
             && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
         {
-            return Some(gw);
+            return self.gateway4_hop(gw);
         }
         if self.config.gateway4 == 0 {
             return None;
         }
-        Some(self.config.gateway4)
+        self.gateway4_hop(self.config.gateway4)
+    }
+
+    /// `gateway` as the next hop of a datagram off the link, unless it is a
+    /// broadcast address of this host: the link would send the datagram to
+    /// its broadcast address, and RFC 1122 section 3.3.6 says "When a host
+    /// sends a datagram to a link-layer broadcast address, the IP
+    /// destination address MUST be a legal IP broadcast or IP multicast
+    /// address".
+    fn gateway4_hop(&self, gateway: u32) -> Option<u32> {
+        if v4::broadcast_hop4(self, gateway) {
+            return None;
+        }
+        Some(gateway)
     }
 
     /// The IPv4 next hop for a datagram from `source` to `destination` with
@@ -1356,12 +1369,12 @@ impl<M: Memory> Host<M> {
         if self.routes4_len > 0
             && let Some(gw) = lookup4(self.routes4.as_ref(), self.routes4_len, destination, now)
         {
-            return Some(gw);
+            return self.gateway4_hop(gw);
         }
         if self.config.gateway4 == 0 {
             return None;
         }
-        Some(self.config.gateway4)
+        self.gateway4_hop(self.config.gateway4)
     }
 
     /// Updates the cached IPv4 next hop and its expiry bound for `destination`

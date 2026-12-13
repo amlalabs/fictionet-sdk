@@ -635,6 +635,27 @@ fn headers_are_written_for_the_transports() {
     );
 }
 
+/// RFC 1122 3.3.6: "When a host sends a datagram to a link-layer broadcast
+/// address, the IP destination address MUST be a legal IP broadcast or IP
+/// multicast address." A gateway that is a broadcast address (the limited
+/// broadcast, or the directed broadcast of the host's network) goes to the
+/// link-layer broadcast address, so a datagram to a unicast destination off
+/// the link has no next hop through it.
+#[test]
+fn rfc1122_no_broadcast_gateway_for_a_unicast_destination() {
+    let far = send(ME, 0x0808_0808);
+    for gateway in [0x0a00_00ff, u32::MAX] {
+        let routed = layer_with(Config {
+            gateway4: gateway,
+            ..Config::new(1500)
+        });
+        assert!(
+            matches!(routed.header(&far), Sending::Never(SendRefusal::NoRoute)),
+            "a datagram to 8.8.8.8 through the broadcast gateway {gateway:#x}"
+        );
+    }
+}
+
 fn now(answer: Sending<Frame<u32>, SendRefusal>) -> Header<Frame<u32>> {
     match answer {
         Sending::Now(h) => h,
