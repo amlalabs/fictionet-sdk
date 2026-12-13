@@ -437,7 +437,7 @@ def Tcp.host_call
     Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  Tcp.host_call_with_mtu memoryMemoryInst self now call 0#u32
+  Tcp.host_call_with_mtu memoryMemoryInst self now call self.device_mtu
 
 theorem user.invalid_remote.up
   (network : fictionet_proto_tcp.segment.Network)  :
