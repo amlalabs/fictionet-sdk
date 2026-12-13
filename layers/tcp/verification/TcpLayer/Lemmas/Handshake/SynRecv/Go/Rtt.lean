@@ -325,9 +325,9 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
         maximum := some 60000#u64 })
     (contained : RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate)
-    (hsnd' : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    (hsnd' : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2)))) :
-    Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: (optEntry optRtt (Entry.rtt t) ++ es2))) ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto

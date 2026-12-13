@@ -273,7 +273,7 @@ theorem smss_le_smssCap_of_rowsInvPlus
   have noSs : r.state ≠ .SynSent := not_synSent_of_established rmi hest
   have hp : RowPathCong deviceMtu r inc := rowsPlus.path slot last
   have memInc : inc ∈ cs (slotRecordId i r) := List.mem_of_getLast? last
-  have hroute := TcpLayerTopRouteFree.routeFree_of_kept (deviceMtu := deviceMtu) rel.kept.below rel.kept.above
+  have hroute := TcpLayerTopRouteFree.routeFree_of_kept rel.kept.below rel.kept.above
     reads rmi.in_names inc memInc
   exact hp.smss_le_smssCap rmi hroute four noTw noSs hest config.receive_bytes key net hnet
 

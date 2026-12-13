@@ -94,7 +94,7 @@ private theorem cong_sync_snoc_lowerDeferred
     (unaMax : marked.send.una = marked.send.max)
     (l' : List (CallsEv Msg)) :
     let entry : Entry Msg := .lowerDeferred t y syn
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm marked
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm marked
       (Inc.appendOwn inc [.entry entry]) := by
   intro entry
   dsimp only [TcpLayerTopFrame.Fld.holds]
@@ -181,7 +181,7 @@ private theorem ecn_sync_snoc_lowerDeferred
     (hm : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (l' : List (CallsEv Msg)) :
     let entry : Entry Msg := .lowerDeferred t y syn
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm marked
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm marked
       (Inc.appendOwn inc [.entry entry]) := by
   intro entry
   dsimp only [TcpLayerTopFrame.Fld.holds]
