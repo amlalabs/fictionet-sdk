@@ -349,12 +349,12 @@ theorem ready_owed_prepares :
 
 #rfc_acceptance StackDifftest.drain_link_up_quiescent_rfc
   (witness := ⟨_, _, Unit, quietUpper, (), fun u => ⟨u, rfl⟩, stackWithOwedUp,
-    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, by decide, trivial⟩)
+    by decide, by decide, by decide, by decide, rfl, rfl, rfl, rfl, by decide, by decide, trivial⟩)
   (mutant Stack.drain_link_up := fun _ s upper => ok (s, upper))
   (refutes := fun claim => by
     obtain ⟨s', upper', hok, hup0, -, -, -⟩ :=
       claim quietUpper () (fun u => ⟨u, rfl⟩) stackWithOwedUp (by decide) (by decide) (by decide)
-        (by decide) rfl rfl rfl rfl (by decide)
+        (by decide) rfl rfl rfl rfl (by decide) (by decide)
     simp only [Result.ok.injEq, Prod.mk.injEq] at hok
     obtain ⟨hs, -⟩ := hok
     subst hs

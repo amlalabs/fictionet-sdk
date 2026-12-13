@@ -11,9 +11,10 @@ relation `IpLayerTop.IpRelHosts` follows that configuration as it changes,
 and IP proves each link notice keeps it (`IpLayerTop.IpArrives`).
 
 `drain_link_up_rel`: before both link deadlines, the drain returns, owes
-nothing up, keeps the link's owed frames, timers and ND state and IP's clock,
-and leaves IP related to the RFC run grown by the events of the queued
-notices, in queue order (`NoticeLog`). -/
+nothing up, keeps the link's owed frames, timers and ND state but the router
+told, and IP's clock, and leaves IP related to the RFC run grown by the
+events of the queued notices, in queue order, then of the router report the
+drain may retry (`NoticeLog`, `drainRetry`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip
@@ -217,11 +218,19 @@ theorem queued_notice_rel {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g
 /-- **The drain over IP's relation.** Before both link deadlines, for an IP
 related by `IpRelHosts` to the RFC run `log` and the history `calls`, the
 drain returns, owes nothing up, keeps the link's owed frames, its due times
-and its ND state, keeps IP's clock, and leaves IP related to the run grown
-by the events `es` of the queued notices, in queue order, with the calls
-`hs` they add (`NoticeLog`). The configuration the relation tracks evolves
-with the notices: an address report or a new router reconfigures IP's IPv6
-addresses and gateway and revalidates the ICMP messages it owes. -/
+and its ND state but the router told, keeps IP's clock, and leaves IP
+related to the run grown by the events `es` of the queued notices, in queue
+order, then the router report the drain retries when the ring reaches the
+ordinary limit with the router untold (`drainRetry`), with the calls `hs`
+they add (`NoticeLog`). The configuration the relation tracks evolves with
+the notices: an address report or a new router reconfigures IP's IPv6
+addresses and gateway and revalidates the ICMP messages it owes.
+Restated from `l'.nd = l.nd` and the notices `(ringElems l.owed_up.val l.owed_up_start.val n
+32).map queuedNotice`, with the new premise `upward_notices ≤ 32`: a pop from a ring at the
+ordinary limit with an untold router queues the router report, which IP then takes after the
+queued notices, and changes `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`); without the premise that retry writes past
+the 32-place ring and the drain fails (`pull_owed_up_before_due_with_order`). -/
 theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
@@ -231,40 +240,68 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
       IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip log calls →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
+      l.upward_notices.val ≤ 32 →
       ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
         l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
-        l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+        l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
         ip'.host.now = ip.host.now ∧
         NoticeLog H now log calls
-          ((LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32).map LinkLayerState.queuedNotice)
+          ((LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n).map
+            LinkLayerState.queuedNotice)
           es hs ∧
         IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ es) (calls ++ hs) := by
-  intro n
-  induction n with
+  suffices key : ∀ (m n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
+      (log : List Whole.Ev) (calls : List IpLayerTop.IpEv), n + untoldRouter l = m →
+      IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip log calls →
+      l.owed_up_len.val = n → l.owed_up_start.val < 32 →
+      l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
+      l.upward_notices.val ≤ 32 →
+      ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
+        l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
+        l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
+        l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
+        ip'.host.now = ip.host.now ∧
+        NoticeLog H now log calls
+          ((LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n).map
+            LinkLayerState.queuedNotice)
+          es hs ∧
+        IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ es) (calls ++ hs) by
+    intro n l ip upper now log calls
+    exact key _ n l ip upper now log calls rfl
+  intro m
+  induction m using Nat.strong_induction_on with
+  | h m ih =>
+  intro n l ip upper now log calls measure hrel hlen hstart hlnow hnow harp hnotices
+  cases n with
   | zero =>
-    intro l ip upper now log calls hrel hlen _ hlnow hnow harp
     have hzero : l.owed_up_len = 0#usize := by scalar_tac
     refine ⟨l, ip, upper, [], [], drain_link_up_empty_before_due UpperInst l ip upper now hzero hnow
       (by omega), hzero, hlnow, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_, ?_⟩
-    · show NoticeLog H now log calls [] [] []
+    · rw [drainRetry_zero, LinkLayerState.ringElems_zero]
+      show NoticeLog H now log calls [] [] []
       exact ⟨rfl, rfl⟩
     · simpa using hrel
-  | succ n ih =>
-    intro l ip upper now log calls hrel hlen hstart hlnow hnow harp
-    obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring⟩ :=
-      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp
+  | succ n =>
+    obtain ⟨item, l2, -, hpull, -, hst, hlen2, hclock, harp2, holen, ho, host, hdue, harpEq, hnd, hring, -,
+      hcap, huntold⟩ :=
+      pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices
     obtain ⟨ip1, e1, h1, del, clock1, hcalls, at_, onTime, hrel1⟩ := queued_notice_rel hH hrel now item
     obtain ⟨upper1, told⟩ := hupper upper
     have step := drain_link_up_loop_step_up_to UpperInst l l2 ip ip1 upper upper1 now _ hpull del told
     obtain ⟨l', ip', upper', es', hs', run, hup, hnow', holen', ho', host', hdue', harp', hnd', clock',
       hlog, hrel'⟩ :=
-      ih l2 ip1 upper1 now (log ++ e1) (calls ++ h1) hrel1 hlen2 hst hclock (by rw [hdue]; exact hnow)
-        (by have later := harp2; rw [harpEq] at later ⊢; omega)
+      ih (n + (retried l).length + untoldRouter l2) (by omega) (n + (retried l).length) l2 ip1 upper1 now
+        (log ++ e1) (calls ++ h1) rfl hrel1 hlen2 hst hclock (by rw [hdue]; exact hnow)
+        (by have later := harp2; rw [harpEq] at later ⊢; omega) (by rw [hcap]; exact hnotices)
+    have nd : l'.nd = { l.nd with router_told := l'.nd.router_told } := by
+      rw [hnd', hnd]
     refine ⟨l', ip', upper', e1 ++ es', h1 ++ hs', step.trans run, hup, hnow', holen'.trans holen,
-      ho'.trans ho, host'.trans host, hdue'.trans hdue, harp'.trans harpEq, hnd'.trans hnd,
+      ho'.trans ho, host'.trans host, hdue'.trans hdue, harp'.trans harpEq, nd,
       clock'.trans clock1, ?_, ?_⟩
-    · rw [hring, List.map_cons]
+    · rw [hlen2] at hring
+      rw [← drainRetry_step hlen hcap hnd huntold, ← List.append_assoc, hring, List.cons_append,
+        List.map_cons]
       exact ⟨e1, h1, es', hs', rfl, rfl, hcalls, at_, onTime, hlog⟩
     · simpa only [List.append_assoc] using hrel'
 

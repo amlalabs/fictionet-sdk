@@ -17,6 +17,7 @@ import StackProofs.Effect.Stack.LowerWake
 import StackProofs.Effect.Stack.NextPollMs
 import StackProofs.Effect.Stack.ClampedNow
 import StackProofs.Effect.Stack.DrainNotice
+import StackProofs.Effect.Stack.DrainRetry
 import IpLayer.Top.Rfc.IpRelCore
 
 open Aeneas Aeneas.Std Result
@@ -79,22 +80,34 @@ theorem drain_link_up_loop_step_up_to {U : Type} (UpperInst : Upper U)
   conv_lhs => rw [StackEffect.drain_link_up_loop_eq]
   simp [hpull, receipt, told, massert]
 
-/-- A pull before both deadlines advances the physical FIFO by one entry,
-retaining the outbound queue, timers, and ND state. -/
+/-- A pull before both deadlines hands up the head of the physical FIFO and
+pops it; when the ring held the ordinary limit and the router is untold, it
+queues the router report again (`retried l`). It keeps the outbound queue
+and timers, and the ND state but the router told.
+Restated from `l2.owed_up = l.owed_up ∧ l2.owed_up_len.val = n ∧ l2.nd = l.nd ∧
+ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 = item :: ringElems l2.owed_up.val
+l2.owed_up_start.val n 32`: on the current code a pop from a full ring retries the router report,
+which changes the ring and `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`, layers/link/tests/suite/nd.rs). The premise
+`upward_notices ≤ 32` is new: without it the retry writes past the 32-place ring and the pull
+fails (Lean check: owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now : U64) (n : Nat)
     (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
-    (harp : max now.val l.now.val < l.arp_due.val) :
+    (harp : max now.val l.now.val < l.arp_due.val) (hnotices : l.upward_notices.val ≤ 32) :
     ∃ (item : fictionet_layer_link.OwedUp) (l2 : LinkLayerState.ArrayLink),
       Std.Array.index_usize l.owed_up l.owed_up_start = ok item ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         LinkLayerState.Mem l now = ok (.Up (LinkLayerState.queuedNotice item), l2) ∧
-      l2.owed_up = l.owed_up ∧ l2.owed_up_start.val < 32 ∧ l2.owed_up_len.val = n ∧
+      (retried l = [] → l2.owed_up = l.owed_up) ∧ l2.owed_up_start.val < 32 ∧
+      l2.owed_up_len.val = n + (retried l).length ∧
       l2.now.val < l2.due.val ∧ l2.now.val < l2.arp_due.val ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
-      l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
-      LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 =
-        item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val n 32 := by
+      l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
+      LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ retried l =
+        item :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 ∧
+      l2.medium = l.medium ∧ l2.upward_notices = l.upward_notices ∧
+      untoldRouter l2 + (retried l).length = untoldRouter l := by
   have hlength : l.owed_up.val.length = 32 := l.owed_up.property
   have hindex : l.owed_up_start.val < l.owed_up.val.length := by simpa only [hlength] using hstart
   obtain ⟨item, head, value⟩ := ok_of_spec
@@ -103,32 +116,40 @@ theorem pull_owed_up_before_due_with_order (l : LinkLayerState.ArrayLink) (now :
   obtain ⟨nextStart, nextLength, run, next, shorter⟩ :=
     LinkLayerState.pull_queued_notice_before_due l now item head (by omega) hstart
       (callTime_max_lt ndQuiet) (callTime_max_lt harp)
-  let t : U64 := if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now
-  let l2 := { l with now := t, owed_up_start := nextStart, owed_up_len := nextLength }
-  have clock : t.val = max (min now.val (U64.max - 1)) l.now.val := by
-    dsimp only [t]; rw [LinkLayerState.advance_now_val]; omega
-  refine ⟨item, l2, head, run, rfl, ?_, ?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
-  · change nextStart.val < 32
-    rw [next]
-    omega
-  · change nextLength.val = n
-    omega
-  · change t.val < l.due.val
-    rw [clock]
+  have nextLt : nextStart.val < 32 := by rw [next]; omega
+  obtain ⟨l2, retry, frame, kept, len2, untold, ring2⟩ :=
+    retry_spec l (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now)
+      nextStart nextLength shorter nextLt (fun _ => hnotices)
+  have pull : fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      LinkLayerState.Mem l now = ok (.Up (LinkLayerState.queuedNotice item), l2) := by
+    rw [run]
+    dsimp only
+    rw [retry, Std.bind_ok]
+  have clock : (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now).val =
+      max (min now.val (U64.max - 1)) l.now.val := by
+    rw [LinkLayerState.advance_now_val]; omega
+  have nowEq : l2.now = (if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now) := by
+    rw [frame]
+  have startEq : l2.owed_up_start = nextStart := by rw [frame]
+  refine ⟨item, l2, head, pull, kept, by rw [startEq]; exact nextLt, by rw [len2]; omega,
+    ?_, ?_, by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame], by rw [frame],
+    ?_, by rw [frame], by rw [frame], untold⟩
+  · rw [nowEq, clock, frame]
     exact callTime_max_lt ndQuiet
-  · change t.val < l.arp_due.val
-    rw [clock]
+  · rw [nowEq, clock, frame]
     exact callTime_max_lt harp
-  · rw [LinkLayerState.ringElems_pop _ _ n 32 (by decide)]
+  · rw [startEq, ring2, LinkLayerState.ringElems_pop _ _ n 32 (by decide), List.cons_append]
     congr 1
     · rw [Nat.mod_eq_of_lt hstart]
       simpa only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hindex,
         Option.getD_some] using value.symm
-    · change _ = LinkLayerState.ringElems l.owed_up.val nextStart.val n 32
-      rw [next]
+    · rw [next, (by omega : nextLength.val = n)]
 
+/-- What the drain has left to hand up: the notices owed up, the ARP
+resolutions that will fail into notices, and the router report a pop may
+retry (`untoldRouter`). Each pull that hands a notice up lowers it by one. -/
 def pendingLinkDrain (s : LinkLayerState.ArrayLink) : Nat :=
-  s.owed_up_len.val + LinkLayerState.pendingArpCount s
+  s.owed_up_len.val + LinkLayerState.pendingArpCount s + untoldRouter s
 
 open fictionet_layer_link LinkLayerState in
 theorem fail_due_arp_at_capacity (s : ArrayLink) (now : U64)
@@ -197,6 +218,8 @@ theorem arp_scan_drain_frame {now : U64} {start : Nat} {s final : ArrayLink} {fa
       change after.neighbours.val = before.neighbours.val.set _ cooled at rows
       rw [← rows] at count
       simp [isPendingArp, rowPending, cooled] at count
+      have untold : untoldRouter after = untoldRouter before :=
+        untoldRouter_congr (by rw [step.fields]) (by rw [step.fields])
       unfold pendingLinkDrain pendingArpCount
       have added := step.length
       omega
@@ -217,68 +240,6 @@ theorem read_arp_before_drain (s : ArrayLink) (start : s.owed_up_start.val < 32)
       exact ⟨next, run, arp_scan_drain_frame scan⟩
   · rw [ite_eq_right due]
     exact ⟨s, rfl, rfl, Nat.le_refl _, rfl⟩
-
-open fictionet_layer_link LinkLayerState in
-theorem pull_for_drain_before_nd (l : ArrayLink) (now : U64)
-    (nonempty : 0 < l.owed_up_len.val) (hstart : l.owed_up_start.val < 32)
-    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val) :
-    ∃ item next,
-      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        Mem l now = ok (.Up (queuedNotice item), next) ∧
-      pendingLinkDrain next < pendingLinkDrain l ∧ next.owed_up_start.val < 32 ∧
-      next.now.val < next.due.val ∧ next.due = l.due ∧ next.arp_due = l.arp_due ∧
-      next.owed_len = l.owed_len ∧ next.owed = l.owed ∧ next.owed_start = l.owed_start ∧ next.nd = l.nd := by
-  let advanced := { l with now := if LinkLayerState.callNow now > l.now then LinkLayerState.callNow now else l.now }
-  have ndQuiet : advanced.now.val < advanced.due.val := by
-    dsimp only [advanced]; rw [LinkLayerState.advance_now_val]; omega
-  have notNdDue : ¬ advanced.now ≥ advanced.due := by scalar_tac
-  obtain ⟨after, arpRun, frame, length, balance⟩ := read_arp_before_drain advanced hstart
-  have afterStart : after.owed_up_start.val < 32 := by rw [frame]; exact hstart
-  have afterNonempty : 0 < after.owed_up_len.val := by
-    change l.owed_up_len.val ≤ after.owed_up_len.val at length
-    omega
-  have firstNotZero : l.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at nonempty; scalar_tac
-  have laterNotZero : after.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at afterNonempty; scalar_tac
-  have entries : after.owed_up.val.length = 32 := after.owed_up.property
-  obtain ⟨item, head, _⟩ := ok_of_spec (Slice.index_usize_spec after.owed_up.to_slice after.owed_up_start
-    (by simpa only [Slice.length, Array.val_to_slice, entries] using afterStart))
-  have capacityPositive : 0 < (32#usize : Usize).val := by decide
-  have capacityBound : (32#usize : Usize).val ≤ Usize.max := by
-    have bound := (32#usize : Usize).hBounds
-    rw [Usize.max_def, Usize.numBits_def]
-    omega
-  obtain ⟨nextStart, advance, advanceVal⟩ := after_spec after.owed_up_start 32#usize afterStart capacityBound
-  obtain ⟨nextLength, shorten, shortenVal⟩ := ok_of_spec
-    (Usize.sub_spec (x := after.owed_up_len) (y := 1#usize) afterNonempty)
-  let next := { after with owed_up_start := nextStart, owed_up_len := nextLength }
-  have run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-      Mem l now = ok (.Up (queuedNotice item), next) := by
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-    simp only [firstNotZero, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-    unfold Link.pull_owed
-    rw [advance_spec, Std.bind_ok]
-    dsimp only
-    rw [ite_eq_right notNdDue, Std.bind_ok]
-    dsimp only
-    rw [arpRun, Std.bind_ok]
-    have empty : core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-    cases item <;> simp [laterNotZero, head, LinkLayerState.up_capacity_spec, advance, shorten, empty,
-      queuedNotice, next, lift, Std.bind_ok]
-  have smaller : pendingLinkDrain next < pendingLinkDrain l := by
-    change after.owed_up_len.val + pendingArpCount after = l.owed_up_len.val + pendingArpCount l at balance
-    change nextLength.val + pendingArpCount after < l.owed_up_len.val + pendingArpCount l
-    have nextLengthVal : nextLength.val = after.owed_up_len.val - 1 := shortenVal.1
-    omega
-  have start : next.owed_up_start.val < 32 := by
-    change nextStart.val < 32
-    rw [advanceVal]
-    exact Nat.mod_lt _ capacityPositive
-  refine ⟨item, next, run, smaller, start, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · change after.now.val < after.due.val
-    rw [frame]
-    exact ndQuiet
-  all_goals dsimp only [next]; rw [frame]
 
 open fictionet_layer_link LinkLayerState in
 /-- An accepted native notice leaves the IP clock's wake inputs intact when
@@ -313,7 +274,14 @@ theorem clockAfter_val (l : ArrayLink) (now : U64) :
 /-- A pull that does not answer at once: the link advances its clock, the
 discovery timer is not due, and the ARP scan (when the ARP timer is due at
 the advanced clock) gives `scanned`. With nothing owed up then, the pull
-answers nothing; else it hands up the first notice owed. -/
+answers nothing; else it hands up the first notice owed, pops it, and
+retries the router report when the ring held the ordinary limit and the
+router is untold (`retried scanned`).
+Restated from `next = { scanned with owed_up_start := next.owed_up_start, owed_up_len :=
+next.owed_up_len } ∧ … ∧ next.owed_up_len.val = k`: the retry changes the ring and `router_told`
+(native test `a_full_notice_queue_does_not_hide_router_expiry`). The ring's order and the
+measure's fall are added; the premise that a full ring's limit fits the 32 places is new, as
+for `pull_owed_up_before_due_with_order`. -/
 theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
     (ndQuiet : (clockAfter l now).val < l.due.val)
@@ -324,11 +292,19 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem l now = ok (.Nothing, scanned)) ∧
     (∀ k, scanned.owed_up_len.val = k + 1 → scanned.owed_up_start.val < 32 →
+      (scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) →
       ∃ next,
         Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
           Mem l now = ok (.Up (queuedNotice (scanned.owed_up.val.getD scanned.owed_up_start.val default)), next) ∧
-        next = { scanned with owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
-        next.owed_up_start.val = (scanned.owed_up_start.val + 1) % 32 ∧ next.owed_up_len.val = k) := by
+        next = { scanned with
+          nd := { scanned.nd with router_told := next.nd.router_told }, owed_up := next.owed_up,
+          owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
+        next.owed_up_start.val = (scanned.owed_up_start.val + 1) % 32 ∧
+        next.owed_up_len.val = k + (retried scanned).length ∧
+        untoldRouter next + (retried scanned).length = untoldRouter scanned ∧
+        ringElems scanned.owed_up.val scanned.owed_up_start.val (k + 1) 32 ++ retried scanned =
+          scanned.owed_up.val.getD scanned.owed_up_start.val default ::
+            ringElems next.owed_up.val next.owed_up_start.val next.owed_up_len.val 32) := by
   unfold clockAfter at ndQuiet scan
   have notNdDue : ¬ (if callNow now > l.now then callNow now else l.now) ≥ l.due := by
     intro h
@@ -349,7 +325,7 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     dsimp only
     rw [scan, Std.bind_ok]
     simp [zero]
-  · intro k count start
+  · intro k count start fits
     have entries : scanned.owed_up.val.length = 32 := scanned.owed_up.property
     have notZero : scanned.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at count; simp at count
     obtain ⟨item, head, value⟩ := ok_of_spec (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
@@ -359,6 +335,8 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
       rw [Usize.max_def, Usize.numBits_def]
       omega
     obtain ⟨nextStart, advance, advanceVal⟩ := after_spec scanned.owed_up_start 32#usize start capacityBound
+    have v32 : (32#usize : Usize).val = 32 := rfl
+    rw [v32] at advanceVal
     obtain ⟨nextLength, shorten, shortenVal⟩ := ok_of_spec
       (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
     have isHead : item = scanned.owed_up.val.getD scanned.owed_up_start.val default := by
@@ -366,34 +344,105 @@ theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
       simp [Array.val_to_slice, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [entries]; exact start)]
     rw [← isHead]
     have one : (1#usize : Usize).val = 1 := rfl
-    refine ⟨{ scanned with owed_up_start := nextStart, owed_up_len := nextLength }, ?_, rfl, advanceVal,
-      by have := shortenVal.1; change nextLength.val = k; omega⟩
-    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-    rw [ite_eq_right notFast]
-    unfold Link.pull_owed
-    rw [advance_spec, Std.bind_ok]
-    dsimp only
-    rw [ite_eq_right notNdDue, Std.bind_ok]
-    dsimp only
-    rw [scan, Std.bind_ok]
-    have empty : core.array.Array.index (core.ops.index.IndexSlice
-        (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
-    cases item <;> simp [notZero, head, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+    have shorter : nextLength.val + 1 = scanned.owed_up_len.val := by have := shortenVal.1; omega
+    have nextLt : nextStart.val < 32 := by rw [advanceVal]; exact Nat.mod_lt _ (by decide)
+    obtain ⟨next, retry, frame, -, len2, untold, ring2⟩ :=
+      retry_spec scanned scanned.now nextStart nextLength shorter nextLt fits
+    have form : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem l now = (do
+          let out ← LinkEffect.retryAfterPop Mem scanned
+            { scanned with now := scanned.now, owed_up_start := nextStart, owed_up_len := nextLength }
+          ok (.Up (queuedNotice item), out)) := by
+      unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+      rw [ite_eq_right notFast]
+      unfold Link.pull_owed
+      rw [advance_spec, Std.bind_ok]
+      dsimp only
+      rw [ite_eq_right notNdDue, Std.bind_ok]
+      dsimp only
+      rw [scan, Std.bind_ok]
+      have empty : core.array.Array.index (core.ops.index.IndexSlice
+          (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+      cases medium : scanned.medium <;> cases item <;>
+        simp [notZero, head, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok,
+          LinkEffect.retryAfterPop, medium]
+    have startEq : next.owed_up_start = nextStart := by rw [frame]
+    refine ⟨next, by rw [form, retry, Std.bind_ok], by rw [startEq]; exact frame, by rw [startEq, advanceVal],
+      by rw [len2]; omega, untold, ?_⟩
+    rw [startEq, ring2, advanceVal, (by omega : nextLength.val = k),
+      ringElems_pop _ _ k 32 (by decide), Nat.mod_eq_of_lt start, List.cons_append, ← isHead]
+
+open fictionet_layer_link LinkLayerState in
+/-- A pull before the discovery timer hands up a notice when one is owed,
+and lowers what the drain has left. It keeps the outbound queue and the
+timers, and the ND state but the router told.
+Restated from `next.nd = l.nd`, with the new premise `upward_notices ≤ 32`: a pop from a full
+ring retries the router report, which changes `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`); without the premise the retry writes past
+the ring and the pull fails (as for `pull_owed_up_before_due_with_order`). -/
+theorem pull_for_drain_before_nd (l : ArrayLink) (now : U64)
+    (nonempty : 0 < l.owed_up_len.val) (hstart : l.owed_up_start.val < 32)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val) (hnotices : l.upward_notices.val ≤ 32) :
+    ∃ item next,
+      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem l now = ok (.Up (queuedNotice item), next) ∧
+      pendingLinkDrain next < pendingLinkDrain l ∧ next.owed_up_start.val < 32 ∧
+      next.now.val < next.due.val ∧ next.due = l.due ∧ next.arp_due = l.arp_due ∧
+      next.owed_len = l.owed_len ∧ next.owed = l.owed ∧ next.owed_start = l.owed_start ∧
+      next.nd = { l.nd with router_told := next.nd.router_told } := by
+  have dueBound : l.due.val ≤ U64.max := by scalar_tac
+  have clock := clockAfter_val l now
+  have ndQuiet : (clockAfter l now).val < l.due.val := by omega
+  obtain ⟨scanned, scan, frame, length, balance⟩ :=
+    read_arp_before_drain ({ l with now := clockAfter l now } : ArrayLink) hstart
+  have slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due) := by
+    intro h
+    rw [h.1] at nonempty
+    exact absurd nonempty (by decide)
+  obtain ⟨k, hk⟩ : ∃ k, scanned.owed_up_len.val = k + 1 :=
+    ⟨scanned.owed_up_len.val - 1, by change l.owed_up_len.val ≤ scanned.owed_up_len.val at length; omega⟩
+  have scannedStart : scanned.owed_up_start.val < 32 := by rw [frame]; exact hstart
+  obtain ⟨next, pull, keep, nextStart, nextLength, untold, -⟩ :=
+    (pull_slow l now scanned slow ndQuiet scan).2 k hk scannedStart
+      (fun _ => by rw [frame]; exact hnotices)
+  have fields : next.now = clockAfter l now ∧ next.due = l.due ∧ next.arp_due = l.arp_due ∧
+      next.owed_len = l.owed_len ∧ next.owed = l.owed ∧ next.owed_start = l.owed_start ∧
+      next.nd = { l.nd with router_told := next.nd.router_told } ∧ next.neighbours = scanned.neighbours := by
+    rw [keep, frame]
+    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8⟩ := fields
+  have smaller : pendingLinkDrain next < pendingLinkDrain l := by
+    change scanned.owed_up_len.val + pendingArpCount scanned + untoldRouter scanned =
+      l.owed_up_len.val + pendingArpCount l + untoldRouter l at balance
+    have arps : pendingArpCount next = pendingArpCount scanned := by
+      unfold pendingArpCount; rw [n8]
+    unfold pendingLinkDrain
+    rw [arps, nextLength]
+    omega
+  exact ⟨_, next, pull, smaller, by rw [nextStart]; exact Nat.mod_lt _ (by decide),
+    by rw [n1, n2]; exact ndQuiet, n2, n3, n4, n5, n6, n7⟩
 
 /-- **The drain's loop before the discovery timer, ARP timer due or not.**
 With IP owing no ICMP message, the loop ends with nothing owed up and keeps
-the link's owed frames, `due`, `arp_due` and ND state, and IP's reassembly
-and wake times. The link's clock stays or moves to `clockAfter l now`; it
-moves whenever the first pull does not answer at once (something owed up,
-or the ARP timer due at `now`). -/
+the link's owed frames, `due`, `arp_due` and ND state but the router told,
+and IP's reassembly and wake times. The link's clock stays or moves to
+`clockAfter l now`; it moves whenever the first pull does not answer at
+once (something owed up, or the ARP timer due at `now`).
+Restated from `l'.nd = l.nd`, with the new premise `upward_notices ≤ 32`: a pop from a full
+ring retries the router report and changes `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`); IP takes that report like any other notice.
+Without the premise the retry writes past the 32-place ring and the drain fails (Lean check:
+owed_up_len = upward_notices = 49, head 15, Ethernet, untold router). -/
 theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
     ∀ (n : Nat) (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
+      l.upward_notices.val ≤ 32 →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
-        l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+        l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
+        l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val ∧
         (l'.now = l.now ∨ l'.now = clockAfter l now) ∧
@@ -401,7 +450,7 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
   intro n
   induction n using Nat.strong_induction_on with
   | h n ih =>
-    intro l ip upper now empty count hstart hlnow hnow six
+    intro l ip upper now empty count hstart hlnow hnow six hnotices
     by_cases fast : l.owed_up_len = 0#usize ∧ now < l.arp_due
     · exact ⟨l, ip, upper, drain_link_up_empty_before_due UpperInst l ip upper now fast.1 hnow fast.2,
         fast.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, rfl, hlnow, .inl rfl, fun slow => absurd fast slow⟩
@@ -415,10 +464,12 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
         read_arp_before_drain ({ l with now := clockAfter l now } : ArrayLink) hstart
       have pulls := pull_slow l now scanned slow ndQuiet scan
       have fields : ∀ x : ArrayLink,
-          x = { scanned with owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →
+          x = { scanned with
+            nd := { scanned.nd with router_told := x.nd.router_told }, owed_up := x.owed_up,
+            owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →
           x.now = clockAfter l now ∧ x.owed_len = l.owed_len ∧ x.owed = l.owed ∧ x.owed_start = l.owed_start ∧
-          x.due = l.due ∧ x.arp_due = l.arp_due ∧ x.nd = l.nd ∧ x.neighbours = scanned.neighbours ∧
-          x.owed_up = scanned.owed_up := by
+          x.due = l.due ∧ x.arp_due = l.arp_due ∧ x.nd = { l.nd with router_told := x.nd.router_told } ∧
+          x.neighbours = scanned.neighbours ∧ x.upward_notices = l.upward_notices := by
         intro x hx
         rw [hx, frame]
         exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
@@ -432,13 +483,15 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
             have : scanned.owed_up_len.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
             omega⟩
         have scannedStart : scanned.owed_up_start.val < 32 := by rw [frame]; exact hstart
-        obtain ⟨next, pull, keep, nextStart, nextLength⟩ := pulls.2 k hk scannedStart
-        obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, -⟩ := fields next keep
+        obtain ⟨next, pull, keep, nextStart, nextLength, untold, -⟩ :=
+          pulls.2 k hk scannedStart (fun _ => by rw [frame]; exact hnotices)
+        obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9⟩ := fields next keep
         obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
           deliver_notice_quiet ip now (scanned.owed_up.val.getD scanned.owed_up_start.val default) empty six
         obtain ⟨upper1, told⟩ := hupper upper
         have fewer : pendingLinkDrain next < n := by
-          change scanned.owed_up_len.val + pendingArpCount scanned = l.owed_up_len.val + pendingArpCount l at balance
+          change scanned.owed_up_len.val + pendingArpCount scanned + untoldRouter scanned =
+            l.owed_up_len.val + pendingArpCount l + untoldRouter l at balance
           have arps : pendingArpCount next = pendingArpCount scanned := by
             unfold pendingArpCount; rw [n8]
           unfold pendingLinkDrain
@@ -449,15 +502,17 @@ theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
           nextEmpty, nextWake, nextIdent, nextNow, moved, _⟩ :=
           ih (pendingLinkDrain next) fewer next mid upper1 now midEmpty rfl
             (by rw [nextStart]; exact Nat.mod_lt _ (by decide)) (by rw [n1, n5]; exact ndQuiet)
-            (by rw [n5]; exact hnow) (by rw [midSix]; exact six)
+            (by rw [n5]; exact hnow) (by rw [midSix]; exact six) (by rw [n9]; exact hnotices)
         have nextClock : clockAfter next now = next.now := by
           unfold clockAfter; rw [n1, ite_eq_right still]
         have final : l'.now = clockAfter l now := by
           rcases moved with h | h
           · rw [h, n1]
           · rw [h, nextClock, n1]
+        have nd : l'.nd = { l.nd with router_told := l'.nd.router_told } := by
+          rw [nextNd, n7]
         refine ⟨l', ip', upper', ?_, noUp, lo.trans n2, frames.trans n3, start.trans n4,
-          nextDue.trans n5, nextArp.trans n6, nextNd.trans n7, nextReasm.trans reasm, nextEmpty,
+          nextDue.trans n5, nextArp.trans n6, nd, nextReasm.trans reasm, nextEmpty,
           nextWake.trans wake, nextIdent.trans ident, nextNow, .inr final, fun _ => final⟩
         rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
 

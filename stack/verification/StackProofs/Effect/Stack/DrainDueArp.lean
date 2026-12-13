@@ -24,17 +24,19 @@ open fictionet_layer_link LinkLayerState
 def NoArpDue (s : ArrayLink) (now : U64) : Prop :=
   ∀ (j : Nat) row, s.neighbours.val[j]? = some row → ¬ ArpFailureDue row now
 
-/-- IP took each notice `drain_link_up` handed it, an unreachable IPv4 next
-hop for each address of `hops` in order, and the upper layer was told
-after each. -/
-inductive HandsUnreachable4 {U : Type} (UpperInst : Upper U) (now : U64) :
-    StackIp R MB → U → List U32 → StackIp R MB → U → Prop
-  | none (ip : StackIp R MB) (u : U) : HandsUnreachable4 UpperInst now ip u [] ip u
-  | one {ip ip1 ip' : StackIp R MB} {u u1 u' : U} {hop : U32} {hops : List U32}
-      (taken : deliver_link_up_notice ip now (queuedNotice (.Unreachable4 hop)) = ok (true, ip1))
+/-- IP took each notice `drain_link_up` handed it, the queued notices
+`items` in order, and the upper layer was told after each.
+Replaces `HandsUnreachable4` (unreachable IPv4 next hops only): a pull from
+a ring at the ordinary limit with an untold router queues the router report
+(`Link::pull_owed`), which the drain hands IP as well. -/
+inductive HandsQueued {U : Type} (UpperInst : Upper U) (now : U64) :
+    StackIp R MB → U → List OwedUp → StackIp R MB → U → Prop
+  | none (ip : StackIp R MB) (u : U) : HandsQueued UpperInst now ip u [] ip u
+  | one {ip ip1 ip' : StackIp R MB} {u u1 u' : U} {item : OwedUp} {items : List OwedUp}
+      (taken : deliver_link_up_notice ip now (queuedNotice item) = ok (true, ip1))
       (told : UpperInst.unblocked u = ok u1)
-      (rest : HandsUnreachable4 UpperInst now ip1 u1 hops ip' u') :
-      HandsUnreachable4 UpperInst now ip u (hop :: hops) ip' u'
+      (rest : HandsQueued UpperInst now ip1 u1 items ip' u') :
+      HandsQueued UpperInst now ip u (item :: items) ip' u'
 
 theorem ringElems_length {α : Type} [Inhabited α] (buf : List α) (start len cap : Nat) :
     (ringElems buf start len cap).length = len := by
@@ -131,8 +133,45 @@ theorem fail_due_arp_quiet (s : ArrayLink) (now : U64) (start : s.owed_up_start.
   obtain ⟨final, failed, run, scan⟩ := fail_due_arp_read s now start length
   rw [run, arp_scan_quiet scan quiet]
 
+/-- `pull_slow` on an upward queue whose first notice is `item`: the pull
+hands it up, and the rest stay queued in order, followed by the router
+report the pop retries (`retried scanned`). -/
+theorem pull_slow_head (l : ArrayLink) (now : U64) (scanned : ArrayLink)
+    (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
+    (ndQuiet : (clockAfter l now).val < l.due.val)
+    (scan : (if clockAfter l now ≥ l.arp_due
+        then Link.fail_due_arp Mem { l with now := clockAfter l now } (clockAfter l now)
+        else ok { l with now := clockAfter l now }) = ok scanned)
+    (item : OwedUp) (items : List OwedUp) (start : scanned.owed_up_start.val < 32)
+    (ring : ringElems scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32 = item :: items)
+    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) :
+    ∃ next,
+      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem l now = ok (.Up (queuedNotice item), next) ∧
+      next = { scanned with
+        nd := { scanned.nd with router_told := next.nd.router_told }, owed_up := next.owed_up,
+        owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
+      next.owed_up_start.val < 32 ∧
+      next.owed_up_len.val = items.length + (retried scanned).length ∧
+      untoldRouter next + (retried scanned).length = untoldRouter scanned ∧
+      ringElems next.owed_up.val next.owed_up_start.val next.owed_up_len.val 32 = items ++ retried scanned := by
+  have count := ringElems_length scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32
+  rw [ring, List.length_cons] at count
+  obtain ⟨next, pull, frame, nextStart, nextLength, untold, order⟩ :=
+    (pull_slow l now scanned slow ndQuiet scan).2 items.length count.symm start fits
+  rw [count, ring, List.cons_append] at order
+  obtain ⟨first, rest⟩ := List.cons.inj order
+  rw [← first] at pull
+  exact ⟨next, pull, frame, by rw [nextStart]; exact Nat.mod_lt _ (by decide), nextLength, untold, rest.symm⟩
+
 /-- `pull_slow` on an upward queue of unreachable IPv4 notices: the pull
-hands up the first, and the rest stay queued in order. -/
+hands up the first, and the rest stay queued in order, followed by the
+router report the pop retries (`retried scanned`).
+Restated from `next = { scanned with owed_up_start := next.owed_up_start, owed_up_len :=
+next.owed_up_len } ∧ … ∧ ringElems … next … = hops.map OwedUp.Unreachable4`, with the new
+premise that a full ring's limit fits the 32 places: the pop from a ring at the ordinary limit
+with an untold router queues the router report and changes `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`). -/
 theorem pull_slow_unreachable4 (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
     (ndQuiet : (clockAfter l now).val < l.due.val)
@@ -141,30 +180,123 @@ theorem pull_slow_unreachable4 (l : ArrayLink) (now : U64) (scanned : ArrayLink)
         else ok { l with now := clockAfter l now }) = ok scanned)
     (hop : U32) (hops : List U32) (start : scanned.owed_up_start.val < 32)
     (ring : ringElems scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32 =
-      (hop :: hops).map OwedUp.Unreachable4) :
+      (hop :: hops).map OwedUp.Unreachable4)
+    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) :
     ∃ next,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem l now = ok (.Up (queuedNotice (.Unreachable4 hop)), next) ∧
-      next = { scanned with owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
+      next = { scanned with
+        nd := { scanned.nd with router_told := next.nd.router_told }, owed_up := next.owed_up,
+        owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
       next.owed_up_start.val < 32 ∧
       ringElems next.owed_up.val next.owed_up_start.val next.owed_up_len.val 32 =
-        hops.map OwedUp.Unreachable4 := by
-  have count := ringElems_length scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32
-  rw [ring, List.length_map, List.length_cons] at count
-  obtain ⟨next, pull, frame, nextStart, nextLength⟩ :=
-    (pull_slow l now scanned slow ndQuiet scan).2 hops.length count.symm start
-  rw [← count, ringElems_pop _ _ (hops.length) 32 (by decide), List.map_cons] at ring
-  obtain ⟨first, rest⟩ := List.cons.inj ring
-  rw [Nat.mod_eq_of_lt start] at first
-  rw [first] at pull
-  refine ⟨next, pull, frame, by rw [nextStart]; exact Nat.mod_lt _ (by decide), ?_⟩
-  rw [nextStart, nextLength, frame]
-  exact rest
+        hops.map OwedUp.Unreachable4 ++ retried scanned := by
+  obtain ⟨next, pull, frame, start, -, -, order⟩ :=
+    pull_slow_head l now scanned slow ndQuiet scan (.Unreachable4 hop) (hops.map OwedUp.Unreachable4) start
+      ring fits
+  exact ⟨next, pull, frame, start, order⟩
 
 /-- From a link whose clock the pull does not move, whose discovery timer
 is not due, whose ARP timer is due at `now`, and whose ARP scan has nothing
-left to fail, the drain hands IP the unreachable notices the link owes up,
-in order, and ends with nothing owed up and the rest of the link as it was. -/
+left to fail, the drain hands IP the notices the link owes up, in order,
+then the router report it retries when the ring reaches the ordinary limit
+with the router untold (`drainRetry`), and ends with nothing owed up and the
+rest of the link as it was but the router told. -/
+theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (now : U64) :
+    ∀ (items : List OwedUp) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
+      ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
+      m.arp_due ≤ now → now.val < m.due.val → m.now.val < m.due.val → ¬ (callNow now > m.now) →
+      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
+      ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = items →
+      ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
+        l' = { m with
+          nd := { m.nd with router_told := l'.nd.router_told }, owed_up := l'.owed_up,
+          owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
+        l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
+        HandsQueued UpperInst now ip upper (items ++ drainRetry m items.length) ip' upper' ∧
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.ident4_wake = ip.host.ident4_wake := by
+  suffices key : ∀ (k : Nat) (items : List OwedUp) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
+      m.owed_up_len.val + untoldRouter m = k →
+      ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
+      m.arp_due ≤ now → now.val < m.due.val → m.now.val < m.due.val → ¬ (callNow now > m.now) →
+      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
+      ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = items →
+      ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
+        l' = { m with
+          nd := { m.nd with router_told := l'.nd.router_told }, owed_up := l'.owed_up,
+          owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
+        l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
+        HandsQueued UpperInst now ip upper (items ++ drainRetry m items.length) ip' upper' ∧
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.ident4_wake = ip.host.ident4_wake by
+    intro items m ip upper
+    exact key _ items m ip upper rfl
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+  intro items m ip upper measure empty six arpDue hnow hlnow still quiet start bounded ring
+  have same : clockAfter m now = m.now := by unfold clockAfter; rw [ite_eq_right still]
+  have count := ringElems_length m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32
+  rw [ring] at count
+  have scan : (if clockAfter m now ≥ m.arp_due
+      then Link.fail_due_arp Mem { m with now := clockAfter m now } (clockAfter m now)
+      else ok { m with now := clockAfter m now }) = ok m := by
+    rw [same]
+    split
+    · exact fail_due_arp_quiet m m.now start (by omega) quiet
+    · rfl
+  have slow : ¬ (m.owed_up_len = 0#usize ∧ now < m.due ∧ now < m.arp_due) := by
+    intro h
+    have : now.val < m.arp_due.val := h.2.2
+    have : m.arp_due.val ≤ now.val := arpDue
+    omega
+  cases items with
+  | nil =>
+    rw [List.length_nil] at count
+    have zero : m.owed_up_len = 0#usize := UScalar.eq_of_val_eq (by rw [← count]; rfl)
+    have pull := (pull_slow m now m slow (by rw [same]; exact hlnow) scan).1 zero
+    refine ⟨m, ip, upper, drain_link_up_loop_step_nothing UpperInst m m ip upper now pull, rfl, zero, start,
+      ?_, rfl, empty, rfl, rfl⟩
+    rw [List.length_nil, drainRetry_zero]
+    exact .none ip upper
+  | cons item items =>
+    rw [List.length_cons] at count
+    obtain ⟨next, pull, frame, nextStart, nextLength, untold, nextRing⟩ :=
+      pull_slow_head m now m slow (by rw [same]; exact hlnow) scan item items start ring (fun _ => by omega)
+    obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
+      deliver_notice_quiet ip now item empty six
+    obtain ⟨upper1, told⟩ := hupper upper
+    have fields : next.now = m.now ∧ next.arp_due = m.arp_due ∧ next.due = m.due ∧
+        next.neighbours = m.neighbours ∧ next.upward_notices = m.upward_notices ∧
+        next.nd = { m.nd with router_told := next.nd.router_told } := by
+      rw [frame]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    obtain ⟨n1, n2, n3, n4, n5, n6⟩ := fields
+    have nextQuiet : NoArpDue next next.now := by
+      intro j row read; rw [n4] at read; rw [n1]; exact quiet j row read
+    have retriedLe : (retried m).length ≤ 1 := by unfold retried; split <;> simp
+    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
+      ih (next.owed_up_len.val + untoldRouter next) (by omega) (items ++ retried m) next mid upper1 rfl midEmpty
+        (by rw [midSix]; exact six) (by rw [n2]; exact arpDue) (by rw [n3]; exact hnow)
+        (by rw [n1, n3]; exact hlnow) (by rw [n1]; exact still) nextQuiet nextStart (by omega) nextRing
+    have order : item :: (items ++ retried m ++ drainRetry next (items ++ retried m).length) =
+        item :: items ++ drainRetry m (items.length + 1) := by
+      rw [List.length_append, ← drainRetry_step (by omega) n5 n6 untold, List.append_assoc]
+      rfl
+    refine ⟨l', ip', upper', ?_, ring_frame_trans frame tailFrame, noUp, tailStart, ?_, nextReasm.trans reasm,
+      nextEmpty, nextWake.trans wake, nextIdent.trans ident⟩
+    · rw [drain_link_up_loop_step_up_to UpperInst m next ip mid upper upper1 now _ pull accept told, tail]
+    · rw [List.length_cons, ← order]
+      exact .one accept told hands
+
+/-- `drain_link_up_owed` on a queue of unreachable IPv4 notices.
+Restated from `l' = { m with owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len }`
+and `HandsUnreachable4 UpperInst now ip upper hops ip' upper'`: a pop from a ring at the
+ordinary limit with an untold router queues the router report, which the drain hands IP after
+the unreachable notices, and changes `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`). -/
 theorem drain_link_up_owed_unreachable4 {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (now : U64) :
     ∀ (hops : List U32) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
@@ -173,77 +305,33 @@ theorem drain_link_up_owed_unreachable4 {U : Type} (UpperInst : Upper U)
       NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
       ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = hops.map OwedUp.Unreachable4 →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
-        l' = { m with owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
+        l' = { m with
+          nd := { m.nd with router_told := l'.nd.router_told }, owed_up := l'.owed_up,
+          owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
-        HandsUnreachable4 UpperInst now ip upper hops ip' upper' ∧
+        HandsQueued UpperInst now ip upper (hops.map OwedUp.Unreachable4 ++ drainRetry m hops.length) ip' upper' ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake := by
-  intro hops
-  induction hops with
-  | nil =>
-    intro m ip upper empty six arpDue hnow hlnow still quiet start bounded ring
-    have count := ringElems_length m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32
-    rw [ring, List.map_nil, List.length_nil] at count
-    have zero : m.owed_up_len = 0#usize := UScalar.eq_of_val_eq (by rw [← count]; rfl)
-    have same : clockAfter m now = m.now := by unfold clockAfter; rw [ite_eq_right still]
-    have scan : (if clockAfter m now ≥ m.arp_due
-        then Link.fail_due_arp Mem { m with now := clockAfter m now } (clockAfter m now)
-        else ok { m with now := clockAfter m now }) = ok m := by
-      rw [same]
-      split
-      · exact fail_due_arp_quiet m m.now start (by omega) quiet
-      · rfl
-    have slow : ¬ (m.owed_up_len = 0#usize ∧ now < m.due ∧ now < m.arp_due) := by
-      intro h
-      have : now.val < m.arp_due.val := h.2.2
-      have : m.arp_due.val ≤ now.val := arpDue
-      omega
-    have pull := (pull_slow m now m slow (by rw [same]; exact hlnow) scan).1 zero
-    exact ⟨m, ip, upper, drain_link_up_loop_step_nothing UpperInst m m ip upper now pull, rfl, zero, start,
-      .none ip upper, rfl, empty, rfl, rfl⟩
-  | cons hop hops ih =>
-    intro m ip upper empty six arpDue hnow hlnow still quiet start bounded ring
-    have same : clockAfter m now = m.now := by unfold clockAfter; rw [ite_eq_right still]
-    have count := ringElems_length m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32
-    rw [ring, List.length_map, List.length_cons] at count
-    have scan : (if clockAfter m now ≥ m.arp_due
-        then Link.fail_due_arp Mem { m with now := clockAfter m now } (clockAfter m now)
-        else ok { m with now := clockAfter m now }) = ok m := by
-      rw [same]
-      split
-      · exact fail_due_arp_quiet m m.now start (by omega) quiet
-      · rfl
-    have slow : ¬ (m.owed_up_len = 0#usize ∧ now < m.due ∧ now < m.arp_due) := by
-      intro h
-      have : now.val < m.arp_due.val := h.2.2
-      have : m.arp_due.val ≤ now.val := arpDue
-      omega
-    obtain ⟨next, pull, frame, nextStart, nextRing⟩ :=
-      pull_slow_unreachable4 m now m slow (by rw [same]; exact hlnow) scan hop hops start ring
-    obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
-      deliver_notice_quiet ip now (.Unreachable4 hop) empty six
-    obtain ⟨upper1, told⟩ := hupper upper
-    have keep : next = { m with owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } := frame
-    have nextQuiet : NoArpDue next next.now := by rw [keep]; exact quiet
-    have nextCount := ringElems_length next.owed_up.val next.owed_up_start.val next.owed_up_len.val 32
-    rw [nextRing, List.length_map] at nextCount
-    obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
-      ih next mid upper1 midEmpty (by rw [midSix]; exact six)
-        (by rw [keep]; exact arpDue) (by rw [keep]; exact hnow) (by rw [keep]; exact hlnow)
-        (by rw [keep]; exact still) nextQuiet nextStart (by omega) nextRing
-    refine ⟨l', ip', upper', ?_, ?_, noUp, tailStart, .one accept told hands, nextReasm.trans reasm,
-      nextEmpty, nextWake.trans wake, nextIdent.trans ident⟩
-    · rw [drain_link_up_loop_step_up_to UpperInst m next ip mid upper upper1 now _ pull accept told, tail]
-    · conv_lhs => rw [tailFrame, keep]
+  intro hops m ip upper empty six arpDue hnow hlnow still quiet start bounded ring
+  have owed := drain_link_up_owed UpperInst hupper now (hops.map OwedUp.Unreachable4) m ip upper empty six arpDue
+    hnow hlnow still quiet start bounded ring
+  rwa [List.length_map] at owed
 
 /-- **The drain's loop with the ARP timer due.** With nothing owed up, the
 discovery timer not due and the ARP timer due at `now`, the loop advances
 the link's clock to `t = max l.now now`, runs the ARP failure scan at `t`
 once, hands IP one unreachable IPv4 notice per neighbour the scan fails, in
-scan order (the upper layer told after each), and ends with nothing owed
-up. Only the clock, the neighbours the scan failed and the upward queue
-change: the owed frames, `due`, `arp_due` and ND state are kept. IP's wake
-inputs are kept as with the ARP timer not due. -/
+scan order, then the router report it retries when the ring reaches the
+ordinary limit with the router untold (`drainRetry`), the upper layer told
+after each, and ends with nothing owed up. Only the clock, the neighbours
+the scan failed, the upward queue and the router told change: the owed
+frames, `due`, `arp_due` and the rest of the ND state are kept. IP's wake
+inputs are kept as with the ARP timer not due.
+Restated from `HandsUnreachable4 UpperInst now ip upper failed ip' upper'`, `l' = { scanned with
+owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len }` and `l'.nd = l.nd`: with
+`upward_notices` at most the number of failed neighbours, Ethernet and an untold router, a pop
+from the full ring queues the router report, which IP then takes, and changes `router_told`
+(native test `a_full_notice_queue_does_not_hide_router_expiry`). -/
 theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
     (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
@@ -254,12 +342,14 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
       Link.fail_due_arp Mem { l with now := clockAfter l now } (clockAfter l now) = ok scanned ∧
       ArpFailureScan (clockAfter l now) 0 { l with now := clockAfter l now } scanned failed ∧
       Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
-      HandsUnreachable4 UpperInst now ip upper failed ip' upper' ∧
-      l' = { scanned with owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
+      HandsQueued UpperInst now ip upper (failed.map OwedUp.Unreachable4 ++ drainRetry l failed.length) ip' upper' ∧
+      l' = { scanned with
+        nd := { scanned.nd with router_told := l'.nd.router_told }, owed_up := l'.owed_up,
+        owed_up_start := l'.owed_up_start, owed_up_len := l'.owed_up_len } ∧
       l'.owed_up_len = 0#usize ∧ l'.owed_up_start.val < 32 ∧
       l'.now = clockAfter l now ∧ (clockAfter l now).val = max l.now.val now.val ∧
       l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
-      l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+      l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
       ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
       ip'.host.ident4_wake = ip.host.ident4_wake := by
   have dueBound : l.due.val ≤ U64.max := by scalar_tac
@@ -290,42 +380,68 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     rw [ite_eq_left arpDue]; exact run
   have ndQuiet : (clockAfter l now).val < l.due.val := by omega
   have pulls := pull_slow l now scanned slow ndQuiet scan
-  have scannedFields : ∀ x : ArrayLink, x = { scanned with owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →
+  have scannedFields : ∀ x : ArrayLink, x = { scanned with
+        nd := { scanned.nd with router_told := x.nd.router_told }, owed_up := x.owed_up,
+        owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →
       x.now = clockAfter l now ∧ x.owed_len = l.owed_len ∧ x.owed = l.owed ∧ x.owed_start = l.owed_start ∧
-      x.due = l.due ∧ x.arp_due = l.arp_due ∧ x.nd = l.nd ∧ x.neighbours = scanned.neighbours := by
+      x.due = l.due ∧ x.arp_due = l.arp_due ∧ x.nd = { l.nd with router_told := x.nd.router_told } ∧
+      x.neighbours = scanned.neighbours := by
     intro x hx
     rw [hx, frame]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  have again : drainRetry scanned failed.length = drainRetry l failed.length :=
+    drainRetry_congr failed.length (by rw [frame]) (by rw [frame]) (by rw [frame])
   cases failed with
   | nil =>
     have zero : scanned.owed_up_len = 0#usize := UScalar.eq_of_val_eq (by rw [length]; rfl)
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, -⟩ := scannedFields scanned rfl
-    exact ⟨scanned, [], scanned, ip, upper, run, trace,
-      drain_link_up_loop_step_nothing UpperInst l scanned ip upper now (pulls.1 zero), .none ip upper, rfl, zero,
+    refine ⟨scanned, [], scanned, ip, upper, run, trace,
+      drain_link_up_loop_step_nothing UpperInst l scanned ip upper now (pulls.1 zero), ?_, rfl, zero,
       by rw [frame]; exact hstart, n1, clock, n2, n3, n4, n5, n6, n7, rfl, empty, rfl, rfl⟩
+    rw [List.length_nil, drainRetry_zero]
+    exact .none ip upper
   | cons hop hops =>
     have scannedStart : scanned.owed_up_start.val < 32 := by rw [frame]; exact hstart
-    obtain ⟨next, pull, keep, nextStart, nextRing⟩ :=
-      pull_slow_unreachable4 l now scanned slow ndQuiet scan hop hops scannedStart ring
+    have hopsBound := arp_scan_failed_le trace
+    have z : (0#usize : Usize).val = 0 := rfl
+    simp only [List.length_cons, z] at hopsBound length
+    have fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32 := by
+      intro full; omega
+    obtain ⟨next, pull, keep, nextStart, nextLength, untold, nextRing⟩ :=
+      pull_slow_head l now scanned slow ndQuiet scan (.Unreachable4 hop) (hops.map OwedUp.Unreachable4)
+        scannedStart (by rw [ring]; rfl) fits
     obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
       deliver_notice_quiet ip now (.Unreachable4 hop) empty six
     obtain ⟨upper1, told⟩ := hupper upper
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8⟩ := scannedFields next keep
-    have nextCount := ringElems_length next.owed_up.val next.owed_up_start.val next.owed_up_len.val 32
-    rw [nextRing, List.length_map] at nextCount
-    have hopsBound := arp_scan_failed_le trace
-    simp only [List.length_cons] at hopsBound
+    have nextFields : next.upward_notices = scanned.upward_notices ∧
+        next.nd = { scanned.nd with router_told := next.nd.router_told } := by
+      rw [keep]
+      exact ⟨rfl, rfl⟩
+    have retriedLe : (retried scanned).length ≤ 1 := by unfold retried; split <;> simp
     have nextQuiet : NoArpDue next next.now := by
       intro j row read; rw [n1]; rw [n8] at read; exact cleared j row read
     obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
-      drain_link_up_owed_unreachable4 UpperInst hupper now hops next mid upper1 midEmpty (by rw [midSix]; exact six)
+      drain_link_up_owed UpperInst hupper now (hops.map OwedUp.Unreachable4 ++ retried scanned) next mid upper1
+        midEmpty (by rw [midSix]; exact six)
         (by rw [n6]; exact harp) (by rw [n5]; exact hnow) (by rw [n1, n5]; exact ndQuiet)
-        (by rw [n1]; exact not_callNow_gt (by rw [clockAfter_val]; omega)) nextQuiet nextStart (by omega) nextRing
-    obtain ⟨m1, m2, m3, m4, m5, m6, m7, -⟩ := scannedFields l' (by conv_lhs => rw [tailFrame, keep])
-    refine ⟨scanned, hop :: hops, l', ip', upper', run, trace, ?_, .one accept told hands,
-      by conv_lhs => rw [tailFrame, keep], noUp, tailStart, m1, clock, m2, m3, m4, m5, m6, m7,
+        (by rw [n1]; exact not_callNow_gt (by rw [clockAfter_val]; omega)) nextQuiet nextStart
+        (by rw [nextLength, List.length_map]; omega) nextRing
+    have whole := ring_frame_trans keep tailFrame
+    obtain ⟨m1, m2, m3, m4, m5, m6, m7, -⟩ := scannedFields l' whole
+    rw [List.length_cons] at again
+    have order : OwedUp.Unreachable4 hop :: (hops.map OwedUp.Unreachable4 ++ retried scanned ++
+          drainRetry next (hops.map OwedUp.Unreachable4 ++ retried scanned).length) =
+        (hop :: hops).map OwedUp.Unreachable4 ++ drainRetry l (hops.length + 1) := by
+      rw [← again, List.length_append, List.length_map,
+        ← drainRetry_step (by omega) nextFields.1 nextFields.2 untold, List.append_assoc]
+      rfl
+    refine ⟨scanned, hop :: hops, l', ip', upper', run, trace, ?_, ?_,
+      whole, noUp, tailStart, m1, clock, m2, m3, m4, m5, m6, m7,
       nextReasm.trans reasm, nextEmpty, nextWake.trans wake, nextIdent.trans ident⟩
-    rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
+    · rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
+    · rw [List.length_cons, ← order]
+      exact .one accept told hands
 
 /-- **`drain_link_up` with the ARP timer due.** The setting of
 `drain_link_up_quiescent_rfc` with the ARP timer due at the stack's clock
@@ -336,7 +452,11 @@ it), and advances the link's clock to `max(link.now, last_now)`. The ARP
 work left due is not slept on: unless the layer below deferred a frame at
 the link's clock, the next poll is at once (`last_now`); after such a
 deferral the link waits for its next time, so the next poll is the later
-of `last_now` and the earlier of that time and IP's identification wake. -/
+of `last_now` and the earlier of that time and IP's identification wake.
+The premise `upward_notices ≤ 32` is new, as for `drain_link_up_quiescent_rfc`: a pull from a
+ring at the ordinary limit with an untold router retries the router report, and past the
+32-place ring that write fails, so without it the drain fails (Lean check: link owed_up_len =
+upward_notices = 49, owed_up_start = 15, Ethernet, untold router). -/
 theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
@@ -347,7 +467,8 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
     (hicmp : s.ip.host.icmp.len = 0#usize)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
-    (hsix : s.ip.host.six.len.val ≤ 8) :
+    (hsix : s.ip.host.six.len.val ≤ 8)
+    (hnotices : s.link.upward_notices.val ≤ 32) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -370,7 +491,7 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident,
       lnow, _, moved⟩ :=
     drain_link_up_loop_quiet UpperInst hupper (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix
+      hicmp rfl (by omega) hlnow hnow hsix hnotices
   have dueBound : s.link.due.val ≤ U64.max := by scalar_tac
   have clk : l'.now = clockAfter s.link s.last_now := moved (fun h => by
     have : s.last_now.val < s.link.arp_due.val := h.2

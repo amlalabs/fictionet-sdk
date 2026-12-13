@@ -37,7 +37,13 @@ private def keepQueuedNotice (item : fictionet_layer_link.OwedUp) : StackBoundar
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- The actual next queued unreachable notice advances the native drain
-and filters that next hop from the ordered IP FIFO. -/
+and filters that next hop from the ordered IP FIFO. The pull pops the
+notice and, from a ring at the ordinary limit with the router untold,
+queues the router report again (`retried l`).
+Restated from `l2.owed_up_len.val = n ∧ l2.owed_up = l.owed_up ∧ l2.nd = l.nd`, with the new
+premise `upward_notices ≤ 32`: the retry changes the ring and `router_told` (native test
+`a_full_notice_queue_does_not_hide_router_expiry`); without the premise the retry writes past
+the 32-place ring and the pull fails (`pull_owed_up_before_due_with_order`). -/
 theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper upper1 : U) (now : U64) (n : Nat) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
@@ -47,20 +53,26 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
     (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
-    (told : UpperInst.unblocked upper = ok upper1) :
+    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
     ∃ l2 ip2, Stack.drain_link_up_loop UpperInst l ip upper now false =
         Stack.drain_link_up_loop UpperInst l2 ip2 upper1 now false ∧
-      l2.owed_up_len.val = n ∧ l2.owed_up_start.val < 32 ∧ l2.owed_up = l.owed_up ∧
-      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
+      l2.owed_up_len.val = n + (retried l).length ∧ l2.owed_up_start.val < 32 ∧
+      (retried l = [] → l2.owed_up = l.owed_up) ∧
+      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧
+      l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
       IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
-        q.owed.filter keep = entry :: rest.filter keep) := by
+        q.owed.filter keep = entry :: rest.filter keep) ∧
+      LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (n + 1) 32 ++ retried l =
+        .Unreachable hop :: LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 ∧
+      untoldRouter l2 + (retried l).length = untoldRouter l := by
   intro keep
-  obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, _, holen, ho, host, hdue, harp, hnd, _⟩ :=
-    pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp
+  obtain ⟨item, l2, hitem, hpull, hup, hst, hlen2, hclock, _, holen, ho, host, hdue, harp, hnd, hring, -, -,
+      huntold⟩ :=
+    pull_owed_up_before_due_with_order l now n hlen hstart hlnow hnow harp hnotices
   rw [hhead] at hitem
   have he : item = .Unreachable hop := (Result.ok_injective hitem).symm
   subst item
@@ -70,10 +82,19 @@ theorem drain_link_up_unreachable_before_due {U : Type} (UpperInst : Upper U)
         packet := fictionet_layer_link.EMPTY_PACKET.to_slice } hinv
   have step := drain_link_up_loop_step_up_to UpperInst l l2 ip ip2 upper upper1 now _ hpull hdelivery told
   exact ⟨l2, ip2, step, hlen2, hst, hup, hclock, hdue, harp, hnd, holen, ho, host,
-    hipclock, hinv2, hsurvives⟩
+    hipclock, hinv2, hsurvives, hring, huntold⟩
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
-/-- A one-notice drain completes with the actual ordered next-hop filter. -/
+/-- A one-notice drain completes with the actual ordered next-hop filter;
+or, when the pop retries the router report (`retried l`, the ring at an
+ordinary limit of one with the router untold), it goes on with a link that
+owes exactly that report.
+Restated from `Stack.drain_link_up_loop … = ok (l2, ip2, upper1) ∧ l2.owed_up_len = 0#usize ∧
+l2.owed_up = l.owed_up ∧ l2.nd = l.nd`, with the new premise `upward_notices ≤ 32`: with
+`upward_notices = 1`, Ethernet and an untold router, the pull that hands the notice up queues
+the router report (native test `a_full_notice_queue_does_not_hide_router_expiry`, the same
+setting: one upward notice), so the drain has a second notice to hand up and `router_told`
+changes. -/
 theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
     (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper upper1 : U) (now : U64) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
@@ -83,26 +104,48 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
     (hhead : Std.Array.index_usize l.owed_up l.owed_up_start = ok (.Unreachable hop))
-    (told : UpperInst.unblocked upper = ok upper1) :
+    (told : UpperInst.unblocked upper = ok upper1) (hnotices : l.upward_notices.val ≤ 32) :
     let keep := IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
-    ∃ l2 ip2, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l2, ip2, upper1) ∧
-      l2.owed_up_len = 0#usize ∧ l2.owed_up_start.val < 32 ∧ l2.owed_up = l.owed_up ∧
-      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
+    ∃ l2 ip2,
+      (retried l = [] → Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l2, ip2, upper1)) ∧
+      (retried l ≠ [] → Stack.drain_link_up_loop UpperInst l ip upper now false =
+        Stack.drain_link_up_loop UpperInst l2 ip2 upper1 now false) ∧
+      l2.owed_up_len.val = (retried l).length ∧
+      LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 = retried l ∧
+      l2.owed_up_start.val < 32 ∧ (retried l = [] → l2.owed_up = l.owed_up) ∧
+      l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧
+      l2.nd = { l.nd with router_told := l2.nd.router_told } ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
       IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
-  obtain ⟨l2, ip2, hstep, hlen2, hst, hup, hclock, hdue, harp, hnd,
-    holen, ho, host, hipclock, hinv2, hsurvives⟩ :=
+  obtain ⟨l2, ip2, hstep, hlen2, hst, hup, hclock, hdue, harp2, hnd,
+    holen, ho, host, hipclock, hinv2, hsurvives, hring, -⟩ :=
       drain_link_up_unreachable_before_due UpperInst l ip upper upper1 now 0 hop hinv hlen hstart hlnow hnow harp
-        hhead told
-  have hzero : l2.owed_up_len = 0#usize := by scalar_tac
-  refine ⟨l2, ip2, ?_, hzero, hst, hup, hclock, hdue, harp, hnd,
+        hhead told hnotices
+  have ring : LinkLayerState.ringElems l2.owed_up.val l2.owed_up_start.val l2.owed_up_len.val 32 = retried l := by
+    have one : LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val (0 + 1) 32 = [.Unreachable hop] := by
+      rw [LinkLayerState.ringElems_pop _ _ 0 32 (by decide), LinkLayerState.ringElems_zero, Nat.mod_eq_of_lt hstart]
+      have entries : l.owed_up.val.length = 32 := l.owed_up.property
+      obtain ⟨item, read, value⟩ := ok_of_spec
+        (Std.Array.index_usize_spec l.owed_up l.owed_up_start (by simpa [entries] using hstart))
+      rw [hhead, ok.injEq] at read
+      subst read
+      rw [value]
+      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [entries]; exact hstart)]
+    rw [one, List.singleton_append, List.cons.injEq] at hring
+    exact hring.2.symm
+  refine ⟨l2, ip2, ?_, fun _ => hstep, by rw [hlen2]; simp, ring, hst, hup, hclock, hdue, harp2, hnd,
     holen, ho, host, hipclock, hinv2, hsurvives⟩
+  intro none
+  have hzero : l2.owed_up_len = 0#usize := by
+    apply UScalar.eq_of_val_eq
+    rw [hlen2, none]
+    rfl
   rw [hstep, drain_link_up_empty_before_due UpperInst l2 ip2 upper1 now hzero (by rw [hdue]; exact hnow)
-    (by rw [harp]; omega)]
+    (by rw [harp2]; omega)]
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 private def queuedLinkMtu (mtu : Nat) (current : Option Nat) (item : fictionet_layer_link.OwedUp) : Option Nat :=
@@ -218,15 +261,16 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
       ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val →
-      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val →
+      ip.host.six.len.val ≤ 8 → now.val < l.arp_due.val → l.upward_notices.val ≤ 32 →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
         l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
-        l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+        l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧
+        l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val := by
-  intro n l ip upper now empty count hstart hlnow hnow six _
+  intro n l ip upper now empty count hstart hlnow hnow six _ notices
   obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock, -, -⟩ :=
-    drain_link_up_loop_quiet UpperInst hupper n l ip upper now empty count hstart hlnow hnow six
+    drain_link_up_loop_quiet UpperInst hupper n l ip upper now empty count hstart hlnow hnow six notices
   exact ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock⟩
 
 /-- Draining `Link`'s `owed_up` queue empties `owed_up_len`, refreshes
@@ -244,7 +288,13 @@ The ARP premise is needed: with the ARP timer due and nothing else owed,
 the drain leaves the timer due and the stack polls at once (native run
 2026-12-13 on the current code: all other premises held, IP's
 identification wake idle, `arp_due = 0`, `last_now = 5`; `next_poll_ms`
-answered 5); due ARP work is covered by `drain_link_up_due_arp`. -/
+answered 5); due ARP work is covered by `drain_link_up_due_arp`.
+The premise `upward_notices ≤ 32` (the ordinary notice limit fits the link's
+32-place ring, as `Link::new` requires) is new: a pull from a ring at the
+ordinary limit with an untold router retries the router report
+(`Link::pull_owed`), and past the ring that write fails, so without it the
+drain fails (Lean check: link owed_up_len = upward_notices = 49,
+owed_up_start = 15, Ethernet, untold router, neither timer due). -/
 theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') (s : Stack R MB)
     (hstart : s.link.owed_up_start.val < 16)
@@ -255,7 +305,8 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hicmp : s.ip.host.icmp.len = 0#usize)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
-    (hsix : s.ip.host.six.len.val ≤ 8) :
+    (hsix : s.ip.host.six.len.val ≤ 8)
+    (hnotices : s.link.upward_notices.val ≤ 32) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -273,7 +324,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix harp
+      hicmp rfl (by omega) hlnow hnow hsix harp hnotices
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : Stack R MB := { s with link := l', ip := ip', link_due := ld }
   have hsync : Stack.sync_link_due { s with link := l', ip := ip' } = ok s' := by
@@ -411,7 +462,8 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
     {e4 : List fictionet_layer_ip.Cidr4} {g4 : List U32} {g6 : List U128}
     {ct : FictionetSpec.Ip.Host.Whole.State → Prop} {l : List FictionetSpec.Ip.Host.Whole.Ev}
     {h : List IpLayerTop.IpEv}
-    (hip : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct s.ip l h) :
+    (hip : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct s.ip l h)
+    (hnotices : s.link.upward_notices.val ≤ 32) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -428,7 +480,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
           s'.last_now.val < (if s.ip.host.ident4_wake.val = 0 then U64.max
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
   drain_link_up_quiescent_rfc UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
-    (IpLayerTop.IpRelHosts.six_len hip)
+    (IpLayerTop.IpRelHosts.six_len hip) hnotices
 end StackDifftest
 
 open Aeneas Aeneas.Std Result ControlFlow Error
