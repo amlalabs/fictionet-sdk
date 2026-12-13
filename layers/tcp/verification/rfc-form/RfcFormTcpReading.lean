@@ -56,6 +56,21 @@ def tcpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
+/-- The source address of a typed datagram's endpoints. -/
+def tcpDgSource : fictionet_interface_datagrams.DatagramEndpoints → AddressesRoutes.Address
+  | .V4 source _ => .v4 source.bv
+  | .V6 source _ => .v6 source.bv
+
+/-- The destination address of a typed datagram's endpoints. -/
+def tcpDgDestination : fictionet_interface_datagrams.DatagramEndpoints → AddressesRoutes.Address
+  | .V4 _ destination => .v4 destination.bv
+  | .V6 _ destination => .v6 destination.bv
+
+/-- The connection's network, this host's address first, of a typed datagram's endpoints. -/
+def tcpDgNetwork : fictionet_interface_datagrams.DatagramEndpoints → Network
+  | .V4 source destination => .ipv4 destination.bv source.bv
+  | .V6 source destination => .ipv6 destination.bv source.bv
+
 /-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`. -/
 def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     IcmpError fictionet_interface_datagrams.IcmpMessage :=
@@ -228,9 +243,9 @@ def tcpReading :
     match b with
     | .never f => .sendError (tcpIpRefusalOf f)
     | .record (.Upward (.Transport _ dg)) =>
-        let (src, dst, net) := match dg.endpoints with
-          | .V4 src dst => (.v4 src.bv, .v4 dst.bv, Network.ipv4 dst.bv src.bv)
-          | .V6 src dst => (.v6 src.bv, .v6 dst.bv, Network.ipv6 dst.bv src.bv)
+        let src := tcpDgSource dg.endpoints
+        let dst := tcpDgDestination dg.endpoints
+        let net := tcpDgNetwork dg.endpoints
         let p : List U8 := dg.packet.val
         let bs : Bytes :=
           if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ p.length then
@@ -239,7 +254,7 @@ def tcpReading :
         let bcast : Bool :=
           (match dg.delivery with
            | .Unicast => false
-           | .Broadcast | .Multicast => true) || Network.localGroup net
+           | _ => true) || Network.localGroup net
         let srcValid : Bool :=
           (match dg.source_class with
            | .Broadcast | .Anycast => false
