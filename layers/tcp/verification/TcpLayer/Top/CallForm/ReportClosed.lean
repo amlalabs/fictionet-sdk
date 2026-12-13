@@ -199,8 +199,7 @@ theorem report_closed {mem : memory.Memory M Bf Rn Rw Ow}
           (U32.ShiftLeft_IScalar_spec (core.convert.num.FromU32U8.from b6) 8#i32 (by decide) (by decide))
         cases hc : e.control_endpoints <;> cases hqe : e.quoted_endpoints <;>
           simp [TcpEffect.endpointsNetwork, DatagramsEffect.errored_ipv6_eq, DatagramsEffect.erroredIsIpv6,
-            hc, hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok, hconn] <;>
-          split_ifs <;> simp
+            hc, hb0, hb1, hb2, hb3, hb4, hb5, hb6, hb7, hs1, hs2, hs3, hs4, hs5, lift, bind_ok, hconn]
 
 private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
