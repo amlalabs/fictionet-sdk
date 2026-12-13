@@ -922,10 +922,13 @@ theorem sizeRefusalOk_of_quiet {lcfg : LocalConfig} {cs : Nat → List (Inc Mess
   | unsentSeg _ _ _ _ reason => cases reason <;> simp_all [CallsEv.sizeQuiet, sizeRefusalOk]
   | _ => trivial
 
-theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+/-- `PathLimitOk` extends by events each of which is a lawful size refusal
+under every reading of every log before it. -/
+theorem pathLimitOk_append_sized {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
     (h : PathLimitOk cfgOf secret tolPpm cfg l cookies)
-    (hd : ∀ x ∈ d, x.sizeQuiet = true) :
+    (hd : ∀ x ∈ d, ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
+      sizeRefusalOk (cfgOf secret) cs pre x) :
     PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
   intro i x hi cs hr
   by_cases hlt : i < l.length
@@ -933,7 +936,14 @@ theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
     exact h i x hi cs hr
   · rw [List.getElem?_append_right (by omega)] at hi
-    exact sizeRefusalOk_of_quiet (hd x (List.mem_of_getElem? hi))
+    exact hd x (List.mem_of_getElem? hi) cs _
+
+theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    (h : PathLimitOk cfgOf secret tolPpm cfg l cookies)
+    (hd : ∀ x ∈ d, x.sizeQuiet = true) :
+    PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies :=
+  pathLimitOk_append_sized h fun x hx _ _ => sizeRefusalOk_of_quiet (hd x hx)
 
 /-- `PathLimitOk` of a log holds of each prefix. -/
 theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
@@ -1057,6 +1067,15 @@ macro "size_quiet" : tactic =>
         [CallsEv.sizeQuiet, apply_ite CallsEv.sizeQuiet]; done)
     | (intro x hx; cases x <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done) |
         (rename_i reason; cases reason <;> first | rfl | (simp_all [CallsEv.sizeQuiet]; done))))
+
+/-- Events none of which is a size refusal are lawful under every reading. -/
+theorem sized_of_quiet {lcfg : LocalConfig} {es : List (CallsEv Message)}
+    (h : ∀ e ∈ es, e.sizeQuiet = true) :
+    ∀ e ∈ es, ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
+      sizeRefusalOk lcfg cs pre e :=
+  fun e he _ _ => sizeRefusalOk_of_quiet (h e he)
+
+macro "size_ok" : tactic => `(tactic| (apply sized_of_quiet; size_quiet))
 
 /-- A log with no size refusal meets `PathLimitOk`. -/
 theorem pathLimitOk_of_quiet {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
