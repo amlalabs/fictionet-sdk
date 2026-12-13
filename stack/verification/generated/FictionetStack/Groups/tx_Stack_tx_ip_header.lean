@@ -6,8 +6,8 @@ public import FictionetCore.Groups.layer_Turn
 public import FictionetInterfaceDatagrams.Groups.DfMode
 public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
-public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.memory_Arrays
 public import FictionetLayerTcp.Groups.Owed
@@ -48,9 +48,9 @@ def tx.Stack.tx_ip_header
       fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
       self.link request.destination
   let answer ←
-    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    fictionet_layer_ip.Host.header_for
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
-      R MB) self.ip { request with options := () }
+      R MB) self.ip.host { request with options := () }
   if carried
   then ok answer
   else

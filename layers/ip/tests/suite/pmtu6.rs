@@ -95,7 +95,7 @@ fn send(destination: u128, payload: u32) -> IpSend<u32, ()> {
 }
 
 fn fits(ip: &Ip<Heap>, destination: u128, payload: u32) -> bool {
-    match ip.header(&send(destination, payload)) {
+    match ip.host.header_for(&send(destination, payload)) {
         Sending::Now(_) => true,
         Sending::Never(_) => false,
         Sending::Later => panic!("no route lookup is pending"),

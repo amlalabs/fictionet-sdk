@@ -2029,7 +2029,7 @@ fn device_mtu_floor_applies_to_ethernet_and_bare_ip() {
 
 #[test]
 fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
-    let max_link = Link::new(
+    let mut max_link = Link::new(
         &Config::DEFAULT,
         Arenas::arrays(),
         Medium::Ethernet,
@@ -2086,7 +2086,7 @@ fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
         l.header(&hop(0)),
         Sending::Never(SendRefusal::LocalNetwork)
     ));
-    let bare = made(Medium::Ethernet, OURS, 7);
+    let mut bare = made(Medium::Ethernet, OURS, 7);
     assert!(matches!(
         bare.header(&hop(YOU)),
         Sending::Never(SendRefusal::LocalNetwork)

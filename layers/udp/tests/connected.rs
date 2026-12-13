@@ -71,7 +71,7 @@ fn a_forwarded_datagram_arrives_with_its_logical_endpoints() {
     let (mut left, mut right) = pair(1_000);
     let inner = *b"inner transport octets";
     let sent = request(inner.len() as u32);
-    let Sending::Now(header) = Layer::header(&left, &sent) else {
+    let Sending::Now(header) = Layer::header(&mut left, &sent) else {
         panic!("the binding must admit the datagram");
     };
     assert_eq!(header.len, 8);
@@ -127,9 +127,9 @@ fn a_datagram_from_another_port_is_dropped() {
 
 #[test]
 fn refusals_carry_the_inner_capacity() {
-    let (left, _) = pair(100);
+    let (mut left, _) = pair(100);
     assert!(matches!(
-        Layer::header(&left, &request(93)),
+        Layer::header(&mut left, &request(93)),
         Sending::Never(SendRefusal::TooLarge(92))
     ));
     assert_eq!(
@@ -139,7 +139,7 @@ fn refusals_carry_the_inner_capacity() {
     let mut wrong = request(10);
     wrong.protocol = 17;
     assert!(matches!(
-        Layer::header(&left, &wrong),
+        Layer::header(&mut left, &wrong),
         Sending::Never(SendRefusal::Arguments)
     ));
 }

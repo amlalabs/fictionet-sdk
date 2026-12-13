@@ -356,7 +356,7 @@ fn transport_receives_ip_and_link_destination_class() {
 
 #[test]
 fn a_send_with_mixed_versions_gets_no_header() {
-    let l = ip();
+    let mut l = ip();
     let mut d = send(ME, YOU);
     d.source = Address::v6(ME6);
     assert!(matches!(
@@ -625,7 +625,7 @@ fn headers_are_written_for_the_transports() {
         matches!(l.header(&far), Sending::Never(SendRefusal::NoRoute)),
         "no route without a gateway"
     );
-    let routed = layer_with(Config {
+    let mut routed = layer_with(Config {
         gateway4: 0x0a00_00fe,
         ..Config::new(1500)
     });
@@ -1180,7 +1180,7 @@ fn path_mtu_does_not_expire_early_near_u64_max() {
 
 #[test]
 fn a_send_ip_can_never_make_is_refused_with_sends_error() {
-    let l = ip();
+    let mut l = ip();
     let mut big = send(ME, YOU);
     big.payload = u32::try_from(l.host.config.mtu).unwrap();
     assert!(
@@ -1797,7 +1797,7 @@ fn any_ip_answers_from_the_address_it_took() {
         }));
         l
     };
-    let l = routed(Config::new(1500));
+    let mut l = routed(Config::new(1500));
     assert!(matches!(
         l.header(&reply),
         Sending::Never(SendRefusal::Arguments)
@@ -2029,7 +2029,7 @@ fn unaddressed() -> Ip<Heap> {
 /// broadcast address; it never looks at a port.
 #[test]
 fn only_an_initializing_udp_broadcast_goes_from_this_network() {
-    let l = unaddressed();
+    let mut l = unaddressed();
     let initializing = |from: u32, to: u32, protocol: u8| {
         let mut s = send(from, to);
         s.protocol = protocol;
@@ -2055,7 +2055,7 @@ fn only_an_initializing_udp_broadcast_goes_from_this_network() {
         );
     }
     // A held source sends as before, initializing or not.
-    let held = ip();
+    let mut held = ip();
     let mut renew = send(ME, YOU);
     renew.protocol = 17;
     assert!(matches!(held.header(&renew), Sending::Now(_)));
@@ -2139,7 +2139,7 @@ fn an_acquiring_host_takes_a_unicast_for_the_acquisition_alone() {
 /// initialization flag alone is not enough.
 #[test]
 fn only_dad_and_router_solicitations_go_from_unspecified6() {
-    let l = ip();
+    let mut l = ip();
     let from_unspec = |to: u128, protocol: u8, hop: Option<u8>, init: bool| {
         let mut s = send(ME, YOU);
         s.source = Address::v6(0);

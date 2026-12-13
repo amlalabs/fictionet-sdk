@@ -16,6 +16,7 @@ public import FictionetLayerLink.Groups.MIN_FRAME
 public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.Link_fits_mtu
+public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.Link_resolution_failed_closure
 public import FictionetLayerLink.Groups.Link_destination_slot
 public import FictionetLayerLink.Groups.Link_stale_would_fill_active
@@ -204,5 +205,41 @@ def Link.decide
   else
     ok (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.LocalNetwork)
+
+/-- [fictionet_layer_link::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::prepare_header]:
+    Source: 'layers/link/src/lib.rs' -/
+def Link.prepare_header
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
+  Result ((fictionet_core.layer.Sending (Array Std.U8 6#usize)
+    fictionet_interface_datagrams.SendRefusal) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
+  := do
+  let s ← Link.decide memoryMemoryInst self request
+  match s with
+  | fictionet_core.layer.Sending.Now header =>
+    let («to», slot) := header.requested
+    if slot != core.num.Usize.MAX
+    then
+      let self1 ← Link.remember_neighbour memoryMemoryInst self slot
+      ok (fictionet_core.layer.Sending.Now
+        { len := header.len, requested := «to», least := header.least },
+        self1)
+    else
+      ok (fictionet_core.layer.Sending.Now
+        { len := header.len, requested := «to», least := header.least },
+        self)
+  | fictionet_core.layer.Sending.Later =>
+    ok (fictionet_core.layer.Sending.Later, self)
+  | fictionet_core.layer.Sending.Never why =>
+    ok (fictionet_core.layer.Sending.Never why, self)
 
 end fictionet_layer_link

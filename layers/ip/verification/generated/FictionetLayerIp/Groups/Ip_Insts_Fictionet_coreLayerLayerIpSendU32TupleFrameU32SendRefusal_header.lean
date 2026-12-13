@@ -52,10 +52,14 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
-  Result (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
-    Std.U32) fictionet_interface_datagrams.SendRefusal)
+  Result ((fictionet_core.layer.Sending (fictionet_interface_packets.Frame
+    Std.U32) fictionet_interface_datagrams.SendRefusal) × (Ip M
+    Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_PathMtu4 Clause0_PathMtu6))
   := do
-  Host.header_for memoryMemoryInst self.host request
+  let s ← Host.header_for memoryMemoryInst self.host request
+  ok (s, self)
 
 /-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/

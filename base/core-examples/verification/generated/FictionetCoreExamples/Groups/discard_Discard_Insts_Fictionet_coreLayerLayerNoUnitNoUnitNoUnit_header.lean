@@ -32,10 +32,10 @@ namespace fictionet_core_examples
     Visibility: public -/
 def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   (self : discard.Discard) (_request : fictionet_core.layer.NoUnit) :
-  Result (fictionet_core.layer.Sending fictionet_core.layer.NoUnit
-    fictionet_core.layer.NoUnit)
+  Result ((fictionet_core.layer.Sending fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit) × discard.Discard)
   := do
-  ok fictionet_core.layer.Sending.Later
+  ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_core_examples::discard::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::discard::Discard}]
     Source: 'base/core-examples/src/discard.rs' -/

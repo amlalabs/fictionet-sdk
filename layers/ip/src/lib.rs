@@ -2393,7 +2393,7 @@ impl<M: Memory> Layer for Ip<M> {
     type Unsendable = SendRefusal;
 
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn header(&self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
+    fn header(&mut self, request: &Send) -> Sending<Frame<u32>, SendRefusal> {
         self.host.header_for(request)
     }
 

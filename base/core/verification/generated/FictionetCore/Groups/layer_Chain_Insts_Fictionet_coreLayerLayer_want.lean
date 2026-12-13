@@ -48,14 +48,14 @@ def layer.Chain.Insts.Fictionet_coreLayerLayer.want
   Result (layer.Chain L U Clause1_Request Clause2_Clause0_Request
     Clause2_Clause0_Unsendable)
   := do
-  let s ← LayerInst.header self.upper request
+  let (s, t) ← LayerInst.header self.upper request
   match s with
   | layer.Sending.Now inner =>
-    let t ← TakesInst1.LayerInst.want self.lower now inner.requested
-    ok { self with lower := t }
+    let t1 ← TakesInst1.LayerInst.want self.lower now inner.requested
+    ok { self with lower := t1, upper := t }
   | layer.Sending.Later =>
-    let t ← LayerInst.want self.upper now request
-    ok { self with upper := t }
-  | layer.Sending.Never _ => ok self
+    let t1 ← LayerInst.want t now request
+    ok { self with upper := t1 }
+  | layer.Sending.Never _ => ok { self with upper := t }
 
 end fictionet_core

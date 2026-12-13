@@ -389,7 +389,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
         let carried = self.link.supports_family(&request.destination);
-        let answer = self.ip.header(request);
+        let answer = self.ip.host.header_for(request);
         if !carried && matches!(answer, Sending::Now(_)) {
             Sending::Never(SendRefusal::LocalNetwork)
         } else {

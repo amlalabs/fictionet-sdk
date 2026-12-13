@@ -41,8 +41,8 @@ inductive layer.Sending (R : Type _) (F : Type _) where
     Visibility: public -/
 structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   Type _) (Self_Unsendable : Type _) where
-  header : Self → Self_Request → Result (layer.Sending Self_Requested
-    Self_Unsendable)
+  header : Self → Self_Request → Result ((layer.Sending Self_Requested
+    Self_Unsendable) × Self)
   forward_refusal : Self → Self_Unsendable → Result Self_Unsendable
   want : Self → Std.U64 → Self_Request → Result Self
   want_retry : Self → Std.U64 → Self_Request → Result ((Option

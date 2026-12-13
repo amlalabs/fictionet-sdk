@@ -6,7 +6,6 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_remember_neighbour
 public import FictionetLayerLink.Groups.nd_Nd_has_tentative_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -51,16 +50,11 @@ def Link.send_to
     Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
     Clause0_OwedUp))
   := do
-  let s ← Link.decide memoryMemoryInst self request
+  let (s, self1) ← Link.prepare_header memoryMemoryInst self request
   match s with
   | fictionet_core.layer.Sending.Now header =>
-    let («to», slot) := header.requested
-    if slot != core.num.Usize.MAX
-    then
-      let self1 ← Link.remember_neighbour memoryMemoryInst self slot
-      ok (SendTo.Now «to», self1)
-    else ok (SendTo.Now «to», self)
-  | fictionet_core.layer.Sending.Later => ok (SendTo.Later, self)
-  | fictionet_core.layer.Sending.Never why => ok (SendTo.Never why, self)
+    ok (SendTo.Now header.requested, self1)
+  | fictionet_core.layer.Sending.Later => ok (SendTo.Later, self1)
+  | fictionet_core.layer.Sending.Never why => ok (SendTo.Never why, self1)
 
 end fictionet_layer_link

@@ -32,10 +32,10 @@ namespace fictionet_core_examples
     Visibility: public -/
 def quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   (self : quiet_stack.Top) (_request : fictionet_core.layer.NoUnit) :
-  Result (fictionet_core.layer.Sending fictionet_core.layer.NoUnit
-    fictionet_core.layer.NoUnit)
+  Result ((fictionet_core.layer.Sending fictionet_core.layer.NoUnit
+    fictionet_core.layer.NoUnit) × quiet_stack.Top)
   := do
-  ok fictionet_core.layer.Sending.Later
+  ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_core_examples::quiet_stack::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit, fictionet_core::layer::NoUnit> for fictionet_core_examples::quiet_stack::Top}]
     Source: 'base/core-examples/src/quiet_stack.rs' -/

@@ -40,10 +40,12 @@ def
   connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.header
   (self : connected.ConnectedUdp)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
-  Result (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
-    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
+  Result ((fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
+    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal) ×
+    connected.ConnectedUdp)
   := do
-  connected.ConnectedUdp.header_for self request
+  let s ← connected.ConnectedUdp.header_for self request
+  ok (s, self)
 
 /-- Trait implementation: [fictionet_layer_udp::connected::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::connected::ConnectedUdp}]
     Source: 'layers/udp/src/connected.rs' -/
