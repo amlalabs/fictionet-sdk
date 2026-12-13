@@ -68,7 +68,8 @@ theorem tcp_new_inv_keyed_with_planning_flight
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) :
+    (start : Tcp.new mem config arenas key = ok (some s₀)) (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu
         { s₀ with cookies := tcpCodecs cookieKey, device_mtu := deviceMtu } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
@@ -151,6 +152,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
                 case cookie_key_sync => rfl
                 case cookie_ack_mtu_zero => rfl
                 case device_mtu_eq => rfl
+                case device_mtu_range => exact range
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
@@ -316,7 +318,7 @@ theorem tcp_new_inv_with_planning_flight
     TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none 0#u32 s₀ [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   obtain ⟨host, flight, noCodec, -, zeroMtu⟩ :=
-    tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start none 0#u32
+    tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start none 0#u32 (Or.inl rfl)
   have same : { s₀ with cookies := tcpCodecs none, device_mtu := 0#u32 } = s₀ := by
     rw [tcpCodecs_none, ← noCodec, ← zeroMtu]
   rw [same] at host

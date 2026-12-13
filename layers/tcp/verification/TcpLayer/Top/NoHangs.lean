@@ -85,7 +85,8 @@ theorem tcp_no_hangs
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
     (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
-    (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂) :
+    (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     ∃ Rel,
       Rel s₂ [] [] ∧
       MeetsRfc
@@ -129,7 +130,7 @@ theorem tcp_no_hangs
   have hm := hm0.restrict (keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂)
   refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s,
     ⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-      start cookieKey deviceMtu installed s₂ onDevice, rfl, rfl, rfl⟩, hm, ?_⟩
+      start cookieKey deviceMtu installed s₂ onDevice range, rfl, rfl, rfl⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
       (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →

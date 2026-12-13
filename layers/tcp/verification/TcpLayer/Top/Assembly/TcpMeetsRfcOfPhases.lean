@@ -165,6 +165,7 @@ theorem tcp_meets_rfc_of_phases
     (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
     (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
     (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu)
@@ -205,7 +206,7 @@ theorem tcp_meets_rfc_of_phases
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   refine ⟨TcpTopRel mem laws config key cookieKey deviceMtu, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-    start cookieKey deviceMtu installed s₂ onDevice).toRel, ?_⟩
+    start cookieKey deviceMtu installed s₂ onDevice range).toRel, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
       arrive := fun {s l h} now b hRel => by
