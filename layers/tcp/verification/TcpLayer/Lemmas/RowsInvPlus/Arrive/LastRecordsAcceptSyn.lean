@@ -402,10 +402,10 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
   case isn_due_passive =>
     exact isnDuePassive_of_passive (by
       change row'.opened = conn.Opened.Passive
-      rw [TcpLayerTopHandshakeConnOps.accept_syn_opened mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      rw [TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_opened mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row row' mss ws sack_perm sg ends eff
-        hacc]
+        deviceMtu hacc]
       exact hopened)
   case syn_recv_fresh =>
     exact synRecvFresh_of_cong
