@@ -103,13 +103,17 @@ fn a_forwarded_datagram_arrives_with_its_logical_endpoints() {
 
 #[test]
 fn a_datagram_from_another_port_is_dropped() {
-    let (mut left, mut right) = pair(1_000);
+    let (_, mut right) = pair(1_000);
+    let other_port = Peer {
+        address: OUTER_LEFT.address,
+        port: OUTER_LEFT.port + 2,
+    };
+    let mut other = ConnectedUdp::new(other_port, OUTER_RIGHT, LEFT, RIGHT, INNER, 1_000).unwrap();
     let inner = [7u8; 12];
     let sent = request(inner.len() as u32);
     let mut frame = vec![0u8; 8 + inner.len()];
     frame[8..].copy_from_slice(&inner);
-    Layer::wrap(&mut left, 1, &sent, &mut frame);
-    frame[0] ^= 1;
+    Layer::wrap(&mut other, 1, &sent, &mut frame);
     let arrival = Takes::arrive(
         &mut right,
         1,
