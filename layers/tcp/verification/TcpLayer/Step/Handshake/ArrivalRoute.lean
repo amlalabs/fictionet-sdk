@@ -1,3 +1,6 @@
+import TcpLayer.Effect.Tcp.SynIgnored
+import TcpLayer.Lemmas.Handshake.Listen.SynByte
+import TcpLayer.Lemmas.Handshake.Listen.IgnoredRoute
 import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 import FictionetLayerTcp
@@ -414,9 +417,23 @@ theorem arrive_phase_one_transport_decoded
             exact fun flagsReset => False.elim (reset flagsReset)
     | synSent slot row find selected state => exact synSent sy slot row synsRead ignored find selected state
     | synReceived slot row find selected state => exact synReceived sy slot row synsRead ignored find selected state
-  · exact arrive_transport_ignored now proto dg src dst net bytes sy ce input decoded seg rel
+  · -- An ignored SYN reads no device MTU: its `take_with_ce` run is the run at `device_mtu`.
+    have synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true := by
+      cases bit : ((decoded.fields.flags &&& arrive.SYN) != 0#u8)
+      · rw [TcpEffect.syn_ignored_eq, TcpLayerHas.has_eq, bit] at ignored
+        simp at ignored
+      · rfl
+    have synWire : seg.header.flags.syn = true := by
+      have test := TcpLayerArrive.has_syn decoded.fields.flags
+      rw [TcpLayerHas.has_eq] at test
+      rw [flags, ← Result.ok_injective test]
+      exact synSet
+    obtain ⟨_, b, octet, synOctet⟩ := TcpLayerListenMtu.syn_byte_of_received receivedWire synWire
+    exact arrive_transport_ignored now proto dg src dst net bytes sy ce input decoded seg rel
       hostTime decode synsRead ignored receivedWire header inputBytes inputLocal broadcast sourceValid
-      pairNet below finishUnicast
+      pairNet below (fun r s' ht => finishUnicast r s'
+        (TcpLayerListenMtu.take_with_mtu_of_take_with_ce_ignored mem host.device_mtu octet synOctet decode
+          ignored (by cases ce <;> simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht)))
 
 #print axioms arrive_phase_one_transport_decoded
 
@@ -469,7 +486,11 @@ theorem arrive_transport_of_decoded
     | false =>
       exact TcpLayerTopHandshakeArriveDiscarded.arrive_transport_discarded now proto dg src dst
         net bytes sy ce input e rel hostTime decode inputBytes inputLocal pairNet below wire
-        (fun r s' => finish host s' now r group)
+        (fun r s' ht => finish host s' now r
+          -- Not proved: a segment that does not decode is dropped alike by `take_with_mtu` at
+          -- the device MTU and by `take_with_ce`; the cookie-ACK stash route (`take_cookie_ack`
+          -- at a nonzero MTU without CE) needs `cookie_ack_mtu = 0` on the host.
+          sorry group ht)
     | true =>
       exact arrive_transport_discarded_same now eff proto dg src dst net bytes input e rel effVal
         hostTime (clockOnly host now eff group clock) inputBytes inputLocal pairNet below wire

@@ -229,12 +229,14 @@ theorem finish_open_after_closing_tick
       quiet
   · -- Second lookup found no matching row after the closing tick.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now) deviceMtu =
+    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
           ok (r, next)) :
           (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
-        apply publicRun r next
-        rw [restart ce (.inl resetFlag)]
-        exact run
+        -- Not proved: the closed-port run after the closing tick (`restart`, from
+        -- `open_after_closing_tick_lookup`, and `finish_after_tick_no_row`) is stated at MTU 0;
+        -- at the device MTU `cookie_overflow` reads the MTU, so both must move to
+        -- `take_general_with_mtu … deviceMtu`.
+        sorry
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
         addresses network data decode syns ceRead keep broadcastFree unmatched
         clockAfter clockBefore kept atTime onTime resume fun full => ?_
@@ -242,7 +244,9 @@ theorem finish_open_after_closing_tick
       refine ⟨prepare ?_, controlOf proto dg src dst decoded seg inputEq addresses network data decode segment fs resetFlag⟩
       rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
     · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
-      have arrived := publicRun .Closed { after with owed := owed } raw
+      -- Not proved: `receiveReset` (`open_after_closing_tick_lookup`) gives the reset run at MTU 0,
+      -- not at the device MTU.
+      have arrived := publicRun .Closed { after with owed := owed } sorry
       obtain ⟨src'', dst'', net'', bytes'', _, _, _, addresses'', network'', data'',
         _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
         TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
