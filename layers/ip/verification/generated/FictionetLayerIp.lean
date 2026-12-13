@@ -132,9 +132,12 @@ public import FictionetLayerIp.Groups.Host_add_route4
 public import FictionetLayerIp.Groups.Host_clear_routes4
 public import FictionetLayerIp.Groups.Host_add_route6
 public import FictionetLayerIp.Groups.Host_clear_routes6
+public import FictionetLayerIp.Groups.Host_hold6_loop
 public import FictionetLayerIp.Groups.routes_is_unicast4
+public import FictionetLayerIp.Groups.routes_listed6_loop
 public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
 public import FictionetLayerIp.Groups.routes_scope6
+public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.routes_lookup4_loop
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_at
@@ -164,8 +167,9 @@ public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
 public import FictionetLayerIp.Groups.Ip_max_sizes6
-public import FictionetLayerIp.Groups.Ip_apply6_loop
+public import FictionetLayerIp.Groups.Ip_apply6
 public import FictionetLayerIp.Groups.Ip_configure6_loop
+public import FictionetLayerIp.Groups.Ip_deprecate6_loop
 public import FictionetLayerIp.Groups.Ip_address6_loop0
 public import FictionetLayerIp.Groups.Ip_router6
 public import FictionetLayerIp.Groups.v4_lower_path_loop
@@ -303,6 +307,8 @@ public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreMarkerStructuralPa
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpPartialEqRoute6_eq
 public import FictionetLayerIp.Groups.routes_Route6_Insts_CoreCmpEq_assert_fields_are_eq
 public import FictionetLayerIp.Groups.routes_earliest_expiry4_loop
+public import FictionetLayerIp.Groups.routes_prefer6
+public import FictionetLayerIp.Groups.routes_select_source6
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.v4_Cast4_Insts_CoreCmpPartialEqCast4_eq
