@@ -22,6 +22,7 @@ open TcpLayerTopInv (TcpStorageLaws)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
 
 namespace TcpLayerArriveSynMtu
 
@@ -92,7 +93,6 @@ theorem time_wait_handoff_quiet {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
       simp only [rowAt, bind_ok]
       cases hs : row.incarnation.state <;> simp only [hs, syn, ↓reduceIte] <;>
         first | rfl | exact absurd hs ntw
-    · next syn => simp only [syn, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, one mtu, fun m => one m⟩
 
 /-- `syn_would_owe_reset` on a row that is not LISTEN answers alike at every MTU. -/
@@ -219,13 +219,16 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
         have quietRun : row1 = { row' with now := if eff > row'.now then eff else row'.now } := by
           unfold TcpLayerTickRowForTake.TickRun at runT
           simp only at runT
-          rw [if_neg (by
+          have off : ¬ ((row'.incarnation.timers.wake.val ≤ eff.val ∧
+              row'.incarnation.timers.wake.val < seq.FAR.val) ∨
+              (eff = seq.FAR ∧ row'.incarnation.tw_at_far = true)) := by
             rintro (due | far)
             · exact notDue due
-            · exact notFar far)] at runT
+            · exact notFar far
+          simp only [off, ↓reduceIte] at runT
           exact runT
         subst quietRun
-        refine ⟨?_, _, ?_, rfl, rfl⟩
+        refine ⟨?_, { row' with now := if eff > row'.now then eff else row'.now }, ?_, rfl, rfl⟩
         · show TcpLayerTickRowForTake.stateClosed row'.incarnation.state = false
           cases hs : row'.incarnation.state <;> first | rfl | exact absurd hs ncl
         · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) at0 = _
