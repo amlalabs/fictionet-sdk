@@ -178,6 +178,8 @@ theorem received_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
   | drop e => exact hasError_swap net bs e
   | reset e => rintro ⟨hk, he⟩; exact ⟨hk, hasError_swap net bs e he⟩
 
+variable {M Bf Rn Rw Ow : Type}
+
 theorem find_for_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)

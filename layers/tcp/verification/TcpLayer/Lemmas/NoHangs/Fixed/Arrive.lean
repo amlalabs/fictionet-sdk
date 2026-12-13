@@ -89,7 +89,6 @@ theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq] at h
   simp only [zero] at h
-  rw [TcpEffect.Tcp.arrive_slow_eq] at h
   simp only [TcpEffect.Tcp.take_with_mtu_zero] at h
   fixed_walk_with with_reducible
     (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb; split_pairs
