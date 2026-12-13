@@ -1004,7 +1004,7 @@ pub struct Incarnation {
     /// (RFC 1122 section 4.2.3.9).
     pub(crate) soft_error: Option<IcmpMessage>,
     /// IPv6 next hop of the segment waiting for neighbour resolution.
-    pub(crate) wait_v6: [u8; 16],
+    pub(crate) wait_v6: u128,
     /// R1/R2 retransmission thresholds and negative advice (RFC 9293 §3.8.3).
     pub(crate) retrans: RetransLimits,
     /// Non-Timestamp Karn RTT state (RFC 6298 §3).
@@ -1109,9 +1109,6 @@ pub const COLD_IW: u8 = 0x08;
 
 /// Limited Transmit has credit or octets to exclude from the loss flight.
 pub const COLD_LIMITED: u8 = 0x10;
-
-/// The next transmission will retire an IPv6 resolution wait.
-pub(crate) const COLD_WAIT_V6: u8 = 0x20;
 
 /// Per-connection congestion control state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1299,7 +1296,7 @@ impl Incarnation {
         keep_alive_at: FAR,
         user_timeout_at: FAR,
         soft_error: None,
-        wait_v6: [0; 16],
+        wait_v6: 0,
         retrans: RetransLimits::DEFAULT,
         karn: KarnRtt::OFF,
         challenge: ChallengeLimit::DEFAULT,
@@ -1507,8 +1504,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             | self.incarnation.recv_cold.urgent_signaled;
         self.incarnation.cold_mask = (tx as u8)
             | ((rx as u8) << 1)
-            | (self.incarnation.cold_mask
-                & (COLD_DEFERRED | COLD_IW | COLD_LIMITED | COLD_WAIT_V6));
+            | (self.incarnation.cold_mask & (COLD_DEFERRED | COLD_IW | COLD_LIMITED));
     }
 
     /// Enables or disables offering RFC 7323 Timestamps in the next
