@@ -130,8 +130,8 @@ events keeps a group when each of its events does.
 /-- Keeping a group composes over consecutive steps, each to a log of its own. -/
 theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
     {inc1 inc2 inc3 : Inc Msg}
-    (h1 : o.KeptTo nm l1 inc1 l2 inc2) (h2 : o.KeptTo nm l2 inc2 l3 inc3) :
-    o.KeptTo nm l1 inc1 l3 inc3 := by
+    (h1 : o.KeptTo deviceMtu nm l1 inc1 l2 inc2) (h2 : o.KeptTo deviceMtu nm l2 inc2 l3 inc3) :
+    o.KeptTo deviceMtu nm l1 inc1 l3 inc3 := by
   cases o <;> simp only [Obs.KeptTo, keptOf] at h1 h2 ⊢
   case names => exact fun n hn => h2 n (h1 n hn)
   case live =>
@@ -180,8 +180,8 @@ theorem Obs.KeptTo.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)}
 /-- Keeping a group composes over consecutive events. -/
 theorem Obs.Kept.trans (o : Obs) {nm : Nat} {l1 l2 l3 : List (CallsEv Msg)} {inc : Inc Msg}
     {s1 s2 : List (Ev Msg)}
-    (h1 : o.Kept nm l1 inc l2 s1) (h2 : o.Kept nm l2 (Inc.appendOwn inc s1) l3 s2) :
-    o.Kept nm l1 inc l3 (s1 ++ s2) := by
+    (h1 : o.Kept deviceMtu nm l1 inc l2 s1) (h2 : o.Kept deviceMtu nm l2 (Inc.appendOwn inc s1) l3 s2) :
+    o.Kept deviceMtu nm l1 inc l3 (s1 ++ s2) := by
   have h := Obs.KeptTo.trans o (nm := nm) (l1 := l1) (l2 := l2) (l3 := l3) (inc1 := inc)
     (inc2 := Inc.appendOwn inc s1)
     (inc3 := Inc.appendOwn (Inc.appendOwn inc s1) s2) h1 h2

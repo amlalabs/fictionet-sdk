@@ -783,7 +783,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         | simp only [TcpLayerTopFrame.Part.Same, t_ends, k_now, t_agr, k_iss, k_max,
             k_sfin, k_idle, k_kam, k_utm, storageFrame.repair, storageFrame.invalid_ack_at, hNagle, hCubic, hR2,
             hReports, hTos, hHop, hOpened, hProbeAt, owner, hLport, Nat.le_refl]
-    have hlog : ∀ o ∈ advRowKept, o.Kept (slotRecordId at_ c) l inc l'
+    have hlog : ∀ o ∈ advRowKept, o.Kept deviceMtu (slotRecordId at_ c) l inc l'
         ((Entry.received x m :: es).map Ev.entry) := by
       intro o ho
       simp only [advRowKept, List.mem_cons, List.mem_nil_iff, or_false] at ho

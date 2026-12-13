@@ -95,7 +95,7 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       (entries inc.log ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep)
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let es := TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep
-    ∀ o ∈ backoffKept, o.Kept nm l inc (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) := by
+    ∀ o ∈ backoffKept, o.Kept deviceMtu nm l inc (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) := by
   dsimp only
   set es : List (Entry Msg) := TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep
   have hentries : entries (Inc.appendOwn inc (es.map Ev.entry)).log = entries inc.log ++ es := by

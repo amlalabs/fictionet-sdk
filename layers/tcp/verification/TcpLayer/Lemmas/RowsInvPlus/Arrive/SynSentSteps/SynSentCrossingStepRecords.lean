@@ -349,7 +349,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
     (path : RowPathCong deviceMtu row inc) (sack : RowSackCong (runsLaw laws) row inc)
     (noProc : TcpLayerTopHandshakeSynSentAgreedBase.NoProc inc.proto)
     (unaIss : row.send.una = row.send.iss)
-    (readsAfter : RowReads after (crossingInc inc a' x m)) :
+    (readsAfter : RowReads deviceMtu after (crossingInc inc a' x m)) :
     RowPathCong deviceMtu after (crossingInc inc a' x m) ∧
       RowSackCong (runsLaw laws) after (crossingInc inc a' x m) := by
   have fourTuple : HasFourTuple row.state := by rw [state]; trivial

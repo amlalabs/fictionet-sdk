@@ -121,7 +121,7 @@ private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let release : Entry Msg := .ecnHoldReleased t
     let events := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair release]
-    ∀ o ∈ holdReleaseKept, o.Kept nm l inc (l ++ events) [Ev.entry release] := by
+    ∀ o ∈ holdReleaseKept, o.Kept deviceMtu nm l inc (l ++ events) [Ev.entry release] := by
   dsimp only
   set release : Entry Msg := .ecnHoldReleased t
   set es : List (Entry Msg) := [release]

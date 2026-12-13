@@ -229,7 +229,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
       (entries inc.log ++ [.idleRestart t cv]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let eIdle : Entry Msg := .idleRestart t cv
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
-    ∀ o ∈ idleRestartKept, o.Kept nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
+    ∀ o ∈ idleRestartKept, o.Kept deviceMtu nm l inc (l ++ esIdle) [Ev.entry eIdle] := by
   dsimp only
   set eIdle : Entry Msg := .idleRestart t cv
   set es : List (Entry Msg) := [eIdle]

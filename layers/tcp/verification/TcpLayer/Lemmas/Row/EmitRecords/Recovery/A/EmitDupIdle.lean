@@ -632,7 +632,7 @@ theorem emit_send_wf (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' 
 
 /-- The old row's reads. -/
 theorem emit_old_reads (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
-    RowReads row inc :=
+    RowReads deviceMtu row inc :=
   C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
 
 /-- A row whose SYN is unacknowledged is in SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 or CLOSING. -/

@@ -446,7 +446,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       | exact (hp (by decide)).elim
       | simp only [TcpLayerTopFrame.Part.Same, hProbeAt, hInvAck, hnow', hfin', hiss', hmax', hagr', hends', hnag',
           hop', htos', hhop', hkam', hutm', hset', owner, hLport, Nat.le_refl, and_self]
-  have hlog : ∀ o ∈ peerFinKept, o.Kept (slotRecordId at_ c) l inc (l ++ r)
+  have hlog : ∀ o ∈ peerFinKept, o.Kept deviceMtu (slotRecordId at_ c) l inc (l ++ r)
       ((Entry.received x m :: es).map Ev.entry) := by
     intro o ho
     simp only [peerFinKept, List.mem_cons, List.mem_nil_iff, or_false] at ho

@@ -107,8 +107,8 @@ structure RowEmitPlusStepResidual
         loc := loc
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
     let more := TcpLayerTopTimersRowEmit.rowSendMore row inc.pair
-    RowReads row inc →
-      RowReads row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])
+    RowReads deviceMtu row inc →
+      RowReads deviceMtu row' (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)])
 
 /-- Host-wide `RowEmitPlusResidual` bundle over `RowsInvPlus` / `TcpTopInvPlus`. -/
 structure RowEmitPlusResidual (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

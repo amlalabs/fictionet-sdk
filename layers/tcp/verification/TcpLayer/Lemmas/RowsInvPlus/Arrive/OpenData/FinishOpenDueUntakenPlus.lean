@@ -486,7 +486,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
     {ak ow ece : Bool} {ch : conn.ChallengeLimit} {cm : U8}
     {invAt : U64}
     {inc inc' : Inc Msg} {x : Rx} {m : RecvMore}
-    (old : RowReads row inc)
+    (old : RowReads deviceMtu row inc)
     (hopen : IsCloseOrOpenState row.state)
     (hpeer : (peerSyn inc.proto).isSome = true)
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
@@ -506,7 +506,7 @@ theorem rowReads_nonProcess_open {row : conn.Conn Bf Rn}
             challengeAnswered (tcpLocalConfigOf rb' deviceMtu k') inc.agreed inc.proto x = true))
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
-    RowReads (owing row ak ow ch ece cm invAt) inc' := by
+    RowReads deviceMtu (owing row ak ow ch ece cm invAt) inc' := by
   have hne_st := hopen.ne_all
   have hft := hopen.four
   have hproto : inc'.proto = inc.proto ++ [.received x] := by

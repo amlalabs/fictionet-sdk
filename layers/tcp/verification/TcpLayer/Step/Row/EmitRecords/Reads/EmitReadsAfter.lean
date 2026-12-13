@@ -110,8 +110,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 theorem emit_reads_after (C : EmitRecCtx mem laws config key cookieKey deviceMtu s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowReads row inc) :
-    RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+    (h : RowReads deviceMtu row inc) :
+    RowReads deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hcore := C.hcore
   have hpost := C.hpost
   have hcur := C.hcur

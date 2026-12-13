@@ -575,7 +575,7 @@ theorem rowRecords_close_open_ecn_release {Bf Rn : Type}
         ((old.1.deferred_origin hco.four).idle_probe_far.of_send (fun _ => hco.four) hsend
           (by rw [hretrans]) (by rw [hretrans]))
     · exact TcpLayerTopRowRecovery.UnaSinceFar.of_disarmed (by rw [hrow1, hr2])
-  have hReads1 : RowReads row1 afterInc := by
+  have hReads1 : RowReads deviceMtu row1 afterInc := by
     -- The row stays in its synchronized state: only the clauses those states leave to prove.
     refine TcpLayerTopRowReads.RowReads.of_states TcpLayerTopRowReads.syncedStates (by
       rw [hstate]

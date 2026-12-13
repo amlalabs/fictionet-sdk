@@ -68,7 +68,7 @@ group of log observers it reads. -/
 theorem Fld.log_frame_to (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hf : f.swapFrames = true) (hstart : inc'.start = inc.start) (hpair : inc'.pair = inc.pair)
-    (hk : ∀ o ∈ f.logReads, o.KeptTo nm l inc l' inc')
+    (hk : ∀ o ∈ f.logReads, o.KeptTo deviceMtu nm l inc l' inc')
     (h : f.holds deviceMtu lwB lwE l nm row inc) :
     f.holds deviceMtu lwB lwE l' nm row inc' := by
   cases f
@@ -200,7 +200,7 @@ theorem Fld.log_frame (f : Fld) {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     {l l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {sfx : List (Ev Msg)}
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
-    (hk : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx)
+    (hk : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx)
     (h : f.holds deviceMtu lwB lwE l nm row inc) :
     f.holds deviceMtu lwB lwE l' nm row (Inc.appendOwn inc sfx) := by
   cases hs : f.swapFrames
@@ -307,7 +307,7 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
     {sfx : List (Ev Msg)}
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (hrest : ∀ f : Fld, f.Touched changed kept = true →
       f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
     RowMatchesInc deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
@@ -315,7 +315,7 @@ theorem rowMatchesInc_frame {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.La
   cases ht : f.Touched changed kept with
   | true => exact hrest f ht
   | false =>
-    have hlog' : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx :=
+    have hlog' : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx :=
       fun o ho => hlog o (Fld.untouched_log ht o ho)
     have hrow' : RowAgree f.rowReads row row' :=
       fun p hp => hrow p (Fld.untouched_row ht p hp)
@@ -330,7 +330,7 @@ theorem rowMatchesInc_frame_extendLast {lwB : PoolProofs.Lawful bR bM}
     {e : Ev Msg}
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' [e])
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' [e])
     (hrest : ∀ f : Fld, f.Touched changed kept = true →
       f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc [e])) :
     RowMatchesInc deviceMtu lwB lwE l' nm row' { inc with own := inc.own ++ [e] } :=
@@ -419,7 +419,7 @@ theorem rowMatchesInc_frame_fin {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) (hb : HasFourTuple row.state → RowBounds row)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p ≠ .state → p.Same row row')
     (hmove : FinAckMove row.state row'.state = true)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept nm l inc l' sfx)
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.Kept deviceMtu nm l inc l' sfx)
     (hrest : ∀ f : Fld, f.TouchedFin changed kept = true →
       f.holds deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx)) :
     RowMatchesInc deviceMtu lwB lwE l' nm row' (Inc.appendOwn inc sfx) := by
@@ -429,7 +429,7 @@ theorem rowMatchesInc_frame_fin {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProof
   | false =>
     simp only [Fld.TouchedFin, Bool.or_eq_false_iff] at ht
     obtain ⟨hu, hs⟩ := ht
-    have hlog' : ∀ o ∈ f.logReads, o.Kept nm l inc l' sfx :=
+    have hlog' : ∀ o ∈ f.logReads, o.Kept deviceMtu nm l inc l' sfx :=
       fun o ho => hlog o (Fld.untouched_log hu o ho)
     have h1 := f.log_frame hm hb hlog' (rowMatchesInc_field hm f)
     cases hst : f.rowReads.contains .state
@@ -450,7 +450,7 @@ theorem Fld.step_holds {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful 
     (f : Fld)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
     (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →
@@ -496,7 +496,7 @@ theorem rowMatchesInc_step {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
     (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
     (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →
@@ -519,7 +519,7 @@ theorem rowMatchesInc_step_butKarn {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPr
     (hkarn : Fld.karn_sync.holds deviceMtu lwB lwE l' nm row' inc')
     (changed : List Part) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (hsame : inc'.start = inc.start ∧ inc'.pair = inc.pair)
-    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo nm l inc l' inc')
+    (kept : List Obs) (hlog : ∀ o ∈ kept, o.KeptTo deviceMtu nm l inc l' inc')
     (keptF : List Fld) (hkept : ∀ f ∈ keptF, FieldKept deviceMtu f nm l l' inc inc')
     (acked : Bool)
     (hack : acked = true →

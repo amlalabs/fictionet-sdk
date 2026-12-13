@@ -374,7 +374,7 @@ theorem go_rowReads
     (hred : c'.ecn.reduced_until = c2.ecn.reduced_until)
     (hres : c'.incarnation.resend = c2.incarnation.resend) (hfsa : FirstSynAckOwed c' inc')
     (hcte : ClosingTwEarly c') :
-    RowReads c' inc' := by
+    RowReads deviceMtu c' inc' := by
   have hsts : c'.state ∈
       [.Established, .FinWait1, .FinWait2, .CloseWait, .Closing, .LastAck, .TimeWait] := by
     obtain ⟨four, nss, nsr⟩ := st'

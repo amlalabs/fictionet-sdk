@@ -233,7 +233,7 @@ def RFld.reads : RFld → List RPart
 
 /-- Field `f` holds against `inc'` for every row it holds for against `inc`. -/
 def RFld.LogKept (f : RFld) (inc inc' : Inc Msg) : Prop :=
-  ∀ row : conn.Conn Bf Rn, f.holds row inc → f.holds row inc'
+  ∀ row : conn.Conn Bf Rn, f.holds deviceMtu row inc → f.holds deviceMtu row inc'
 
 /-- Field `f` reads a part in `changed` or is not in `logKept`. -/
 def RFld.Touched (f : RFld) (changed : List RPart) (logKept : List RFld) : Bool :=
@@ -241,7 +241,7 @@ def RFld.Touched (f : RFld) (changed : List RPart) (logKept : List RFld) : Bool 
 
 /-- Each field of a record. -/
 theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row inc) :
-    ∀ f : RFld, f.holds row inc
+    ∀ f : RFld, f.holds deviceMtu row inc
   | .newreno_sync => h.newreno_sync
   | .limited_sync => h.limited_sync
   | .retrans_origin_sync => h.retrans_origin_sync
@@ -269,7 +269,7 @@ theorem RFld.of_rec {row : conn.Conn Bf Rn} {inc : Inc Msg} (h : RowRecovery row
 
 /-- A record from its fields. -/
 theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ∀ f : RFld, f.holds row inc) : RowRecovery row inc :=
+    (h : ∀ f : RFld, f.holds deviceMtu row inc) : RowRecovery row inc :=
   ⟨h .newreno_sync, h .limited_sync, h .retrans_origin_sync, h .rto_sync, h .handoff_sync,
     h .syn_resent_timeout, h .karn_unsampled, h .rto_est_sync, h .last_send_sync,
     h .deferred_origin, h .una_since_far, h .flight_cover, h .resent_sync, h .dup_idle,
@@ -279,7 +279,7 @@ theorem RowRecovery.ofFields {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- Every field holds for a row without a four-tuple (CLOSED, LISTEN), against any log: each
 is about a connected row. -/
 theorem RFld.of_not_four (f : RFld) {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : ¬ HasFourTuple row.state) : f.holds row inc := by
+    (h : ¬ HasFourTuple row.state) : f.holds deviceMtu row inc := by
   cases f
   case syn_resent_timeout => exact fun st => absurd (by rw [st]; trivial) h
   case r1 => exact R1Row.of_not_four h
@@ -288,7 +288,7 @@ theorem RFld.of_not_four (f : RFld) {row : conn.Conn Bf Rn} {inc : Inc Msg}
 /-- **Each field across a row change.** A field holds for a row that keeps
 every part it reads, against the same log. -/
 theorem RFld.row_frame (f : RFld) {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (same : ∀ p ∈ f.reads, p.Same row row') (h : f.holds row inc) : f.holds row' inc := by
+    (same : ∀ p ∈ f.reads, p.Same row row') (h : f.holds deviceMtu row inc) : f.holds deviceMtu row' inc := by
   have e : ∀ p, p ∈ f.reads → p.Same row row' := same
   cases f with
   | newreno_sync =>
@@ -525,7 +525,7 @@ theorem rowRecovery_frame {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (h : RowRecovery row inc)
     (changed : List RPart) (hrow : ∀ p, p ∉ changed → p.Same row row')
     (logKept : List RFld) (hlog : ∀ f ∈ logKept, RFld.LogKept (Bf := Bf) (Rn := Rn) f inc inc')
-    (hrest : ∀ f : RFld, f.Touched changed logKept = true → f.holds row' inc') :
+    (hrest : ∀ f : RFld, f.Touched changed logKept = true → f.holds deviceMtu row' inc') :
     RowRecovery row' inc' := by
   refine RowRecovery.ofFields fun f => ?_
   cases ht : f.Touched changed logKept with

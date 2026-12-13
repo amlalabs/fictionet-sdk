@@ -372,7 +372,7 @@ theorem emit_obs_kept_base (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat) (tx : Tx) (more : SendMore) :
     let evs := emitCallsEvs nm inc.pair t tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
-    ∀ o ∈ emitBaseKeptObs, o.Kept nm l inc (l ++ evs) sfx := by
+    ∀ o ∈ emitBaseKeptObs, o.Kept deviceMtu nm l inc (l ++ evs) sfx := by
   intro evs sfx o ho
   have hquiet := hostQuiet_kept (inc := inc) (sfx := sfx) (l := l)
     (emitCallsEvs_nonOpenOf nm inc.pair t tx more)
@@ -423,8 +423,8 @@ theorem recordsInv_after_emit
     (hcm : row'.congestion.mss = row.congestion.mss)
     (hrec_new : RowRecovery row inc →
       RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]))
-    (hrd_new : RowReads row inc →
-      RowReads row' (Inc.appendOwn inc [.entry (.sent tx more)]))
+    (hrd_new : RowReads deviceMtu row inc →
+      RowReads deviceMtu row' (Inc.appendOwn inc [.entry (.sent tx more)]))
     (hfirst : row'.resend = .First →
       row.resend = .First ∧ row'.send_cold.rxt = row.send_cold.rxt ∧
       row'.congestion.recovery = row.congestion.recovery ∧

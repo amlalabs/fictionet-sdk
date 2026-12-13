@@ -535,7 +535,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 `x.d.action = .replyRst`, `QuietRst tx`). -/
 theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore} (eff : U64) (ow : Bool)
-    (old : RowReads row inc)
+    (old : RowReads deviceMtu row inc)
     (hss : row.state = .SynSent)
     (hle : row.now.val ≤ eff.val)
     (hq : QuietRst tx)
@@ -543,7 +543,7 @@ theorem rowReads_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
-    RowReads { row with now := eff, owes := ow } inc' := by
+    RowReads deviceMtu { row with now := eff, owes := ow } inc' := by
   have hlog' : entries inc'.log = entries inc.log ++ [.received x m, .sent tx more] := by
     rw [hlog, List.append_assoc]; rfl
   have hproto : inc'.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by

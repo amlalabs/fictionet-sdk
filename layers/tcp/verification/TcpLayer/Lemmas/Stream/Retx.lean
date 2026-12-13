@@ -115,7 +115,7 @@ theorem row_retxTim_new {nm : Nat} {x : Tx}
     (rows : RowsInv mem laws config key cookieKey deviceMtu s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
-    (h : RowRecovery row inc) (reads : RowReads row inc)
+    (h : RowRecovery row inc) (reads : RowReads deviceMtu row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
