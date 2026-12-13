@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Record
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.RowRecords
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Retry
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.PathLimit
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.Calls
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.Due.Lifecycle
 import TcpLayer.Lemmas.Row.Path.SizeRefusal.LimitSegment
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Checks
@@ -13,6 +14,7 @@ import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Burst.Host.BuildHeaderLen
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
+import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 
@@ -204,6 +206,300 @@ theorem size_refusal_send_lowered_step
       (toHostLog ((l ++ es) ++ es')) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, hes', sizeCalls_hostLog]
     exact hR'
-  sorry
+  -- facts of the row the step reads
+  have selectedLive : row.state ≠ .Closed := by
+    intro closed; rw [closed] at hft; exact hft
+  have sentOf : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val := by
+    intro est
+    by_contra unsent
+    have issMax : row.send.max.val = row.send.iss.val := by
+      have := hf_i.iss_le_una
+      omega
+    have nil := (hrm0.unsent_syn_no_syns hft issMax).1
+    have none := TcpProtoSpec.SendStream.iss_none_of_ourSyns_nil (a := inc.agreed) _ nil
+    have absent : TcpProtoSpec.SendStream.NoIss inc.agreed inc.proto :=
+      TcpProtoSpec.SendStream.noIss_inv _ trace.events_ok none
+    unfold established at est
+    rw [absent.synAcked] at est
+    simp at est
+  have notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived := by
+    intro est synRecv
+    have unacked := (hRows.syn_una_iss_sync at_ row hslot hft).1 (Or.inr synRecv)
+    have acked := (hrm0.snd_sync hft (sentOf est)).2.2.2.1
+    unfold established at est
+    rw [acked, unacked] at est
+    simp at est
+  have rowBounds := TcpLayerTopFrame.rowBounds_of_rowsInv hRows hslot hft
+  have nativeRecord' : ∀ record, current = some record →
+      record.cwnd = congestionWindow.val ∧ record.ssthresh = row.congestion.ssthresh.val ∧
+        record.smss = congestionMss.val := by
+    intro record sel
+    obtain ⟨a, b, c⟩ := nativeRecord record sel
+    rw [rowShape] at a b c
+    exact ⟨a, b, c⟩
+  -- the slot step
+  have step : TcpLayerTopFrameHost.SlotStep mem laws s' s'' cs cs' (l ++ es) es' t at_ row w
+      init inc next :=
+    { slot := hslot
+      at_row := hr''_at
+      count := hcnt''.trans hcnt.symm
+      other := fun j hj => by
+        change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some w)) j = _
+        rw [hread_back j]; simp [hj]
+      generation_eq := by rw [rowShape]
+      cs_nm := hcs_nm
+      cs'_nm := by rw [hcs']; exact Function.update_self _ _ _
+      cs'_other := fun n hn => by rw [hcs']; exact Function.update_of_ne hn _ _
+      start_eq := rfl
+      pair_eq := rfl
+      carried_eq := rfl
+      agreed_eq := rfl
+      match0 := hrm0
+      quiet := by
+        intro h0 member
+        rw [hes', sizeCalls_hostLog] at member
+        obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
+        rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩
+        · exact ⟨_, rfl, rfl, rfl⟩
+        · exact ⟨_, rfl, rfl, rfl⟩
+      clk_le := le_refl _
+      reports_owed := id }
+  have postMatch := size_row_matches step hft rowBounds rowShape exactMss cutMssLe fitsLe window
+    notSynRecv sentOf nextPending nextRoom observedNow establishedTail nativeRecord'
+  have congestionWellFormed : CongestionWf w.congestion w.cc.cubic := by
+    have oldCongestion := hf_i.congestion_wf
+    have recoverRead : w.congestion.recover = row.congestion.recover := by rw [rowShape]
+    have mssRead : w.congestion.mss = congestionMss := by rw [rowShape]
+    change w.congestion.mss.val ≤ 65535 ∧
+      seq.CYCLE.val ≤ w.congestion.recover.val ∧
+      w.congestion.recover.val < seq.LIMIT.val
+    rw [recoverRead, mssRead]
+    exact ⟨Nat.le_trans cutMssLe oldCongestion.1, oldCongestion.2⟩
+  have rowChecks := TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_row_checks step hRows rowShape
+    hft selectedLive (sizeNext_syns inc t limit.val current) congestionWellFormed
+    (hRows.slot_wf at_ row hslot).flight postMatch
+  have changedPairs := TcpLayerTopFrameHost.changedPairs_of_same step hRows
+    (by rw [rowShape]) (by rw [rowShape])
+  -- the clock
+  have hev_time : ∀ e ∈ es', e.time = some t := sizeCalls_time nm inc.pair t limit.val tx more current
+  have hnd' : NonDecreasing ((l ++ es) ++ es') :=
+    TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
+      (TcpLayerTopTimersReset.calls_time_le_clock hci) hev_time
+  have hlat' : r.latest ((l ++ es) ++ es') = t :=
+    TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hev_time
+  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey s'' ((l ++ es) ++ es') := by
+    refine hci.frame [.log, .clock, .turn, .count, .rows] ?_ ?_
+    · clock_same
+    · clock_rest
+      case clock_lt_far => exact hci.clock_lt_far
+      case non_decreasing => exact hnd'
+      case clock_eq => exact hlat'.symm
+      case host_time_le =>
+        intro e he ta hta
+        rw [toHostLog_append, List.mem_append] at he
+        rcases he with he | he
+        · exact hci.host_time_le e he ta hta
+        · rw [hes', sizeCalls_hostLog] at he
+          obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp he
+          rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩ <;>
+            simp only [HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hta <;>
+            exact Nat.le_of_eq hta.symm
+      case turn_bound =>
+        intro n hn hpos
+        exact hci.turn_bound n (by rw [← step.count]; exact hn) hpos
+      case row_now_le =>
+        intro j r0 hs0
+        rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
+        · have sameNow : w.now = row.now := by rw [rowShape]
+          rw [hr0, sameNow]; exact hci.row_now_le at_ row hslot
+        · exact hci.row_now_le j r0 hs_old
+      case row_ecn_hold_clock =>
+        intro j r0 hs0
+        rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
+        · rw [hr0]
+          exact (hci.row_ecn_hold_clock at_ row hslot).of_frame
+            (by rw [rowShape]) (fun h => by rw [rowShape] at h; exact h)
+            (by rw [rowShape]) step.clk_le
+        · exact hci.row_ecn_hold_clock j r0 hs_old
+      case row_fresh_isn =>
+        intro j r0 hs0
+        rcases TcpLayerTopFrameHost.slot_after step j r0 hs0 with ⟨_, hr0⟩ | ⟨_, hs_old⟩
+        · rw [hr0]
+          exact (hci.row_fresh_isn at_ row hslot).of_frame
+            (by rw [rowShape]; exact id) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+            (by rw [rowShape]) (by rw [rowShape]) step.clk_le
+        · exact hci.row_fresh_isn j r0 hs_old
+  -- the rows, deadlines and records
+  have ordinary : ∀ n x u, HostEv.conn n x ∈ toHostLog es' →
+      x.ev ≠ .entry (.wire (.closed u .handOff)) := by
+    intro n x u member
+    rw [hes', sizeCalls_hostLog] at member
+    obtain ⟨tag, tagged, same⟩ := List.mem_map.mp member
+    obtain ⟨_, rfl⟩ := HostEv.conn.inj same
+    rcases sizeReductionHostTags_mem tagged with rfl | ⟨_, rfl⟩ <;> intro h <;> cases h
+  have hRows'' : RowsInv mem laws config key cookieKey s'' cs' ((l ++ es) ++ es') :=
+    TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR'' hClk'' rowChecks changedPairs
+      selectedLive (fun _ => by rw [rowShape]) ordinary
+  have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
+  have hNB'' : NotBeforeInv mem laws s'' cs' ((l ++ es) ++ es') :=
+    TcpLayerTopFrameHostDue.notBefore_after step hRows hNB
+      (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_not_before_checks step hNB oldActive live
+        rowShape)
+  have keepsOwes : row.owes = true → w.owes = true := by
+    obtain ⟨_, _, _, owes', _, _, _, _, _, _, _, keep, _, shape⟩ := id write
+    intro old
+    have read : w.owes = owes' := by rw [shape]
+    rw [read]
+    exact keep old
+  have hDue'' : DueInv mem laws s'' cs' ((l ++ es) ++ es') :=
+    TcpLayerTopFrameHostDue.due_after step hRows hDue
+      (TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_due_checks step hDue oldActive hslot
+        rowShape keepsOwes (sizeNext_replies inc t limit.val current)
+        (sizeNext_snd inc t limit.val current)
+        (TcpLayerTopHandshakeArriveIcmpEnd.no_new_ack_after_path_reduction
+          (sizeNext_proto inc t limit.val current) rfl))
+  have options : (match row.agreed.stamps with | .Off => 0 | .On => 12) = rowOptions row := by
+    unfold rowOptions
+    cases row.agreed.stamps <;> rfl
+  have smssRead : w.agreed.send_mss.val = limit.val - 20 - rowOptions row := by
+    have smss := write.send_mss_val
+    rw [options] at smss
+    rw [smss] at loweredVal ⊢
+    omega
+  have sendLowered : limit.val - 20 - rowOptions row < row.agreed.send_mss.val := by
+    rw [← smssRead]; exact loweredVal
+  have lowersAll : ∀ (rb : Usize) (key' : Std.Array U8 32#usize),
+      fixedHeaderLen + minSendMss ≤ limit.val ∧
+        limit.val < cfgPath rb key' (rowIpVersion row) inc.proto :=
+    fun rb key' => lowers_of_send_lowered hrm0 pathCong hft live rb key' limit.val atLeast
+      sendLowered
+  have pathAfter : RowPathCong w (sizeNext inc t limit.val none) :=
+    RowPathCong.of_segment_limit_reduced pathCong segRun t
+      (by rw [sizeNext_proto]; exact (proj_snoc_size _ t limit.val).symm) rfl lowersAll
+  have hpre : row.send.max = row.send.iss → row.send.una = row.send.iss := by
+    intro same
+    have v := congrArg UScalar.val same
+    have := hf_i.iss_le_una
+    exact UScalar.eq_of_val_eq (by omega)
+  have synced : current.isSome = true → row.state ≠ .SynSent ∧ row.state ≠ .SynReceived := by
+    intro present
+    have est := establishedTail.mpr present
+    exact ⟨TcpLayerTopTimersTickRecordInputs.not_synSent_of_established hrm0 est, notSynRecv est⟩
+  have newRecords : RowRecords (runsLaw laws) w next :=
+    size_row_records ((hRowsP.2 at_ row hslot).last inc hlast_inc) rowShape mssEq pathAfter
+      cutWindow cutMssLe cutCwndLe cutPos cutFloor cutOneSegment hpre synced
+  have orphanStep : OrphanDeadlineStep row w inc next :=
+    size_orphan_step hrm0 (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+      (by rw [rowShape])
+  have retryStep : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) w (init ++ [next]) := fun old =>
+    RowRetry.after_size_cut old (hRows.slot_wf at_ row hslot).flight.bounds
+      (fun armed => (size_armed_facts hR hRows hslot hcs_nm hrm0 hft live armed).2)
+      (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
+      (fun four => by rw [rowShape] at four; exact four) loweredVal
+      (fun armed => by
+        have opts := (size_armed_facts hR hRows hslot hcs_nm hrm0 hft live armed).1
+        rw [smssRead, opts]
+        unfold flightDataHeaderLen
+        have floor := atLeast
+        split <;> omega)
+      rfl (sizeNext_entries_snoc inc t limit.val current)
+      (fun e member => by
+        cases current <;> simp [sizeCongestionTail] at member
+        subst member; rfl)
+  have hRec'' : RecordsInv laws s'' cs' :=
+    recordsInv_after step hRowsP.2 newRecords orphanStep retryStep
+  -- the host queue
+  have owedLog := sizeCalls_owed nm inc.pair t limit.val tx more current (l ++ es)
+  have reportLog := sizeCalls_reports nm inc.pair t limit.val tx more current (l ++ es)
+  have hQ'' : HostQueueInv mem laws s'' ((l ++ es) ++ es') :=
+    TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_queue rel'.host_queue step hslot hslot''
+      (fun _ _ => Iff.rfl) rowShape rfl rfl rfl rfl rfl rfl id owedLog reportLog
+  -- the size refusal is a path reduction under every reading
+  have versionRead : pairVersion inc.pair = rowIpVersion row := by
+    rw [← hpair_eq]
+    unfold endsToPair pairVersion rowIpVersion
+    cases row.ends.network <;> rfl
+  have lowered₀ : ∀ cs₀, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
+      (toHostLog (l ++ es)) cs₀ (tcpCookieTags cookieKey) →
+      lowersPath (tcpLocalConfigOf config.receive_bytes key) cs₀ (toHostLog (l ++ es)) nm
+        inc.pair limit.val = true := by
+    intro cs₀ hr₀
+    exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
+      (hRows.reopen_no_syn_data nm named) (hRows.listen_start_clean nm named)
+      (H'.open_first nm) hrm0.not_ended (opened cs inc hRows hlast_inc)
+      (by rw [versionRead]; exact lowers)
+  -- the calls kept
+  have hKept'' : Kept r tcpReading ((l ++ es) ++ es')
+      (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) := by
+    have allowed : r.Allowed ((l ++ es) ++ es') :=
+      ⟨⟨cs', hR''⟩, by rw [owedLog]; exact rel'.kept.allowed.2.1,
+        by rw [reportLog]; exact rel'.kept.allowed.2.2.1, hnd',
+        unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
+          (sizeCalls_not_unmatched nm inc.pair t limit.val tx more current),
+        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+        pathLimitOk_append_sizeCalls rel'.kept.allowed.2.2.2.2.2.2 lowered₀⟩
+    refine TcpLayerTopDataKept.kept_step rel'.kept allowed ?_ ?_ ?_ ?_
+    · change es'.flatMap CallsEv.below = _
+      rw [hes', sizeCalls_below]
+      simp [tookBelow, tcpReading, tcpRefusalOf, IpRefusal.below]
+    · change es'.flatMap CallsEv.above = _
+      rw [hes', sizeCalls_above]
+      simp [tookAbove]
+    · change List.Forall₂ _ _ (es'.flatMap CallsEv.up)
+      rw [hes', sizeCalls_up]
+      simp [ups, Machines.Calls.Ev.asUp]
+    · change List.Forall₂ _ _ (es'.flatMap CallsEv.down)
+      rw [hes', sizeCalls_down]
+      simp only [downs, List.filterMap_cons, List.filterMap_nil, Machines.Calls.Ev.asDown]
+      refine List.Forall₂.cons ?_ List.Forall₂.nil
+      have hbh := TcpLayerTopTimersBurstHost.build_header_and_len _ _ _ _ row s'.built.plan s'.built
+        ready0.cold_tx_sound ready0.tx_ok ready0.built_ok
+      have hcast_le : (UScalar.cast UScalarTy.Usize s'.built.plan.text).val ≤
+          s'.built.plan.text.val := by
+        rw [UScalar.cast_val_eq]; exact Nat.mod_le _ _
+      have hlen_le4 : hd.len.val ≤ 4294967295 := by
+        have := ready0.len_eq; have := hbh.1; have := hbh.2.2.1; omega
+      obtain ⟨hrq_src, hrq_dst, hrq_proto, hrq_tos, hrq_hop, hrq_df, hrq_pay⟩ :=
+        TcpLayerTopTimersReset.send_of_owed_fields
+          ⟨row.ends, 0#u32, 0#u32, 0#u8, 0#u16, tos, row.settings.hop_limit, false, 0#u32, 0#u32⟩
+          hd.len hlen_le4 hd.requested hsend
+      simp only [tcpReading]
+      refine ⟨?_, ?_, hrq_proto, ?_, ?_, ?_, rfl, ?_⟩
+      · rw [hrq_src, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
+      · rw [hrq_dst, ← hpair_eq]; dsimp only [endsToPair]; cases row.ends.network <;> rfl
+      · exact hrq_df
+      · rw [hrq_tos, htos_div]; rfl
+      · intro v hv
+        have hv' : row.settings.hop_limit = some v := hrq_hop.symm.trans hv
+        simp only [more, TcpLayerTopTimersRowEmit.rowSendMore, hv']
+      · rw [hrq_pay, ← hout'_len]; simp [tx, tcpOcts]
+  have lifecycle := size_reduction_keeps_lifecycle nm t limit.val inc.pair false tx more current
+  rw [sizeReductionTags_kept] at lifecycle
+  have rtt := size_reduction_no_rtt_cleared nm t limit.val inc.pair false tx more current
+  rw [sizeReductionTags_kept] at rtt
+  have hostLogRead : toHostLog ((l ++ es) ++ es') = toHostLog (l ++ es) ++
+      (sizeReductionHostTags inc.pair t limit.val current).map (HostEv.conn nm) := by
+    rw [toHostLog_append, hes', sizeCalls_hostLog]
+  have hPlus'' : TcpTopInvPlus mem laws config key cookieKey s'' ((l ++ es) ++ es')
+      (h ++ [.down (.request hd.requested), .unsent (.TooLarge limit)]) :=
+    ⟨hKept'', hClk'', hQ'', ⟨cs', hR'', ⟨hRows'', hRec''⟩, hNB'', hDue''⟩,
+      by rw [hostLogRead]; exact rel'.no_wire_close.append lifecycle.1,
+      by rw [hostLogRead]; exact rel'.no_rtt_cleared.append rtt,
+      by rw [hostLogRead]; exact rel'.open_first.append lifecycle.2⟩
+  -- the step's time
+  have hclk_form : r.clock (l ++ es) now = t := by
+    rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
+  have hAt : r.At (r.clock (l ++ es) now) es' := by
+    rw [hclk_form]
+    exact TcpLayerTopTimersTickShared.at_of_time_list _ hev_time
+  have hOnTime : OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+    rw [hclk_form]
+    exact TcpLayerTopHandshakeArriveIcmpEnd.onTime_path_reduction (after := s'') rel' hR hRows
+      oldActive hcs_nm
+      (sizeNext_proto inc t limit.val current) rfl (le_refl _) (le_refl _)
+      (fun n present => (TcpLayerTopFrameHost.names_after step n).mp present)
+      hPlus''.toRel hR'' hRows''
+  exact ⟨s'', es', hunsent, by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
 
 end TcpLayerSizeRefusal
