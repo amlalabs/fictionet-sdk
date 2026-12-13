@@ -103,7 +103,12 @@ theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc in
     path_sync := fun four live => (core four live).path_sync four live
     mss_path := fun four live => (core four live).mss_path four live
     path_floor := floor
-    send_path := fun four live => (core four live).send_path four live }
+    send_path := fun four live => (core four live).send_path four live
+    syn_sent_open := fun syn => (h.of_cut (max (room - rowIpHeader row - 20) 512) (by omega)
+      (RowPathCong.same_state hst) hen hag (by rw [hpm, hp]) (by rw [hcm, hc]) (by rw [hsm, hs])
+      floor (fun rb key => by
+        rw [pl rb key]; unfold fixedHeaderLen flooredLimit minPathMtu4; congr 1; omega)
+      (fun s => hst ▸ s)).syn_sent_open syn }
 
 /-- The native path MTU run on a live row, for the ICMP dispatcher: either
 the row is unchanged, or it is the write for a report `reported` (the MTU

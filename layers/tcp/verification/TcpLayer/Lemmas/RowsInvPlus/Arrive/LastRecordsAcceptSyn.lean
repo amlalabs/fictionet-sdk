@@ -473,7 +473,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
     change row'.send_cold.path_mss = seq.FAR
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]
-  exact TcpLayerTopRowPath.RowPathCong.fresh hfar (fun cfg => by
+  exact TcpLayerTopRowPath.RowPathCong.fresh (opening := fun syn => sorry) hfar (fun cfg => by
     rw [hproto']
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
       (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
