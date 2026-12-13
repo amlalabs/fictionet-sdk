@@ -563,7 +563,7 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Close `DueOfferReceiptPlus` from `TickDeferredReceiptPlus`. -/
 theorem dueOfferPlus_of_plus_inputs
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
-    DueOfferReceiptPlus mem laws config key cookieKey := by
+    DueOfferReceiptPlus mem laws config key cookieKey deviceMtu := by
   intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
   obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef

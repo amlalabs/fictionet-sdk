@@ -262,11 +262,11 @@ theorem synRecvCrossingStepOk : (SynRecvCrossingStepOk cookieKey deviceMtu) := b
 
 /-- The dispatch's `SynRecvCrossingArm`. -/
 theorem synRecvCrossingArm :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey :=
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey deviceMtu :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm synRecvCrossingStepOk
 
 theorem synRecvCrossingTaken :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey :=
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey deviceMtu :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken synRecvCrossingStepOk
 
 #print axioms synRecvCrossingArm
