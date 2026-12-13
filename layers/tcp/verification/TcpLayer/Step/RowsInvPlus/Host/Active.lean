@@ -245,11 +245,10 @@ theorem call_open_active_plus
                         ok ((.Refused .InsufficientResources, []), s1) :=
                       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                        rw [H.clock_inv.device_mtu_eq]
                         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
                         have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                         have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-                        rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq]
+                        rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
                         rw [hnet, bind_ok]; dsimp only
                         rw [hends, hrow1, bind_ok]; dsimp only
                         simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
@@ -305,11 +304,10 @@ theorem call_open_active_plus
                       ok ((.Named { row := row, generation := g }, []), s'') :=
                     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
                       simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-                      rw [H.clock_inv.device_mtu_eq]
                       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
                       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
                       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-                      rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq]
+                      rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
                       rw [hnet, bind_ok]; dsimp only
                       rw [hends, hrow1, bind_ok]; dsimp only
                       simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]

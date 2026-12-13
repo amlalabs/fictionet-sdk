@@ -288,7 +288,7 @@ theorem step_fresh_open_active_plus
           · rw [hpair_eq]; exact hno_tcb_ends nm0 hne)
         hRows.handOffs_complete (by intro t h; cases h)
     exact ⟨inc', hcs_eq, hR_comb,
-      rowRecords_of_open_active_mtu (lwB := bufLaw laws) (lwE := runsLaw laws) hpos hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown⟩
+      rowRecords_of_open_active_mtu (lwB := bufLaw laws) (lwE := runsLaw laws) (ends := ends) (mtu := deviceMtu) hpos hcl (hRows.next_rtt_default at_ row ⟨n_cnt, hcnt_s, hat_lt0, hrow_s⟩) href hoa hcar hown⟩
   exact ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hev_eq ▸ hPlus', hOT⟩
 
 /-- Fresh active OPEN (`reset = None`) over `TcpTopInvPlus`. -/
@@ -327,11 +327,10 @@ theorem call_open_active_fresh_plus
         ok ((.Refused .InsufficientResources, []), s1) :=
       TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
         simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-        rw [H.clock_inv.device_mtu_eq]
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
         have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-        rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq]
+        rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
         rw [hnet, bind_ok]; dsimp only
         rw [hends, hrow1, bind_ok]; dsimp only
         simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
@@ -360,11 +359,10 @@ theorem call_open_active_fresh_plus
       ok ((.Named { row := row, generation := g }, []), s'') :=
     TcpLayerTopHandshakeRowSpecs.tcpHostApi_call_eq (by
       simp only [TcpEffect.Tcp.host_call_eq]; rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
-      rw [H.clock_inv.device_mtu_eq]
       have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
       have hends : ({ network := net, local_port := lp, remote_port := rp } : conn.Ends) = ends := rfl
       have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows row = ok (some c) := ho
-      rw [hs1]; simp only [TcpEffect.Tcp.host_open_active_eq]
+      rw [hs1, H.clock_inv.device_mtu_eq]; simp only [TcpEffect.Tcp.host_open_active_eq]
       rw [hnet, bind_ok]; dsimp only
       rw [hends, hrow1, bind_ok]; dsimp only
       simp only [core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
