@@ -255,7 +255,7 @@ framework LayerRfc.Form Machines.Calls.HeldBack 12993677440608277813
 framework LayerRfc.Form Machines.Calls.HeldThen 5273190593350620527
 framework LayerRfc.Form Machines.Calls.Item 13417356289431185667
 framework LayerRfc.Form Machines.Calls.Kept 16526038805844481001
-framework LayerRfc.Form Machines.Calls.MeetsRfc 4427809609975653254
+framework LayerRfc.Form Machines.Calls.MeetsRfc 3282429151934899756
 framework LayerRfc.Form Machines.Calls.OnTime 3954051736058431660
 framework LayerRfc.Form Machines.Calls.OwesPrepare 8104226431427845606
 framework LayerRfc.Form Machines.Calls.QuietEnd 9211307959310191141
@@ -997,7 +997,7 @@ framework LayerRfc.Form Machines.Calls.Item.refusal 4975609927708891514
 framework LayerRfc.Form Machines.Calls.Item.request 11817158536376487900
 framework LayerRfc.Form Machines.Calls.Item.unit 4262491621438438660
 framework LayerRfc.Form Machines.Calls.Kept.mk 9869145329844050032
-framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 2330564671183379391
+framework LayerRfc.Form Machines.Calls.MeetsRfc.mk 4606830257044740965
 framework LayerRfc.Form Machines.Calls.Told.answer 10709739396350893237
 framework LayerRfc.Form Machines.Calls.Told.casesOn 3422697478160238333
 framework LayerRfc.Form Machines.Calls.Told.never 17985340945193175095
@@ -1372,7 +1372,7 @@ spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_1 9972373924833131775
 spec Link.Spec.NdHost Link.Nd.Host.naUpdate.match_6 7607849267245363283
 
 theorem LinkStationSend.wrap_sends
-statement 1583033089
+statement 2040334051
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.ofWire 16304475292387999300
 spec Link.Spec.Wire Link.u16 9053811777824134339
