@@ -1,4 +1,4 @@
-import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
+import FictionetLayerLinkCounted.nd_Nd_entry
 import LinkLayer.Inv.State.Memory
 import LinkWork.RouterSearch
 import LinkLayer.Lemmas.Nd.Core.Lengths

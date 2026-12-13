@@ -15,6 +15,33 @@ open scoped Classical
 
 /-! ## `v6.transport` and `v6.deliver` -/
 
+/-- A successful IPv6 transport delivery publishes the classifier result for
+its recorded endpoints and never marks a directed broadcast. -/
+theorem transport_delivery_class (h : fictionet_proto_ip.ipv6.Packet) (protocol : U8)
+    (offset : Usize) (link : fictionet_interface_packets.LinkCast) (packet : Slice U8)
+    (p : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (returned : v6.transport h protocol offset link packet = ok (.Upward (.Transport p dg))) :
+    dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery ∧
+      dg.directed_broadcast = false := by
+  unfold v6.transport at returned
+  obtain ⟨group, _, rest⟩ := Library.bind_ok_inv returned
+  obtain ⟨unicast, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨header, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨first, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨version, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨high, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨second, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨low, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨traffic, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨delivery, classified, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨source, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨start, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨end_, _, rest⟩ := Library.bind_ok_inv rest
+  simp only [Result.ok.injEq, fictionet_interface_datagrams.Up.Upward.injEq, fictionet_interface_datagrams.Upward.Transport.injEq] at rest
+  rcases rest with ⟨_, rfl⟩
+  exact ⟨classified, rfl⟩
+
+
 /-- The datagram `d` that `v6.transport` passes up for protocol `pr'`: the packet `p` up to its
 limit, as accepted. -/
 structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
@@ -26,6 +53,10 @@ structure TransportDelivered (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g
   version_6 : byteAt (wire d.packet.val) 0 / 16 = 6
   accepted : Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr'.val at_.val
   limit_le : limit6 (wire d.packet.val) ≤ U32.max
+  /-- The carrier classified the same endpoints and link that it publishes. -/
+  classified : d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
+  /-- IPv6 transport delivery has no directed broadcast flag. -/
+  no_directed_broadcast : d.directed_broadcast = false
 
 /-- What `v6.transport` gives for a datagram to an upper layer: what goes up `u`,
 and the transport reception `rec6` it stands for. -/
@@ -91,11 +122,16 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
   obtain ⟨pkt, hpkt_ok, hpkt_v, _⟩ :=
     ok_of_spec (core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec { «end» := h.end } p hend_le)
   dsimp only at hpkt_v
-  let u : fictionet_interface_datagrams.Up
+  let up (traffic : U8) (delivery : fictionet_interface_datagrams.DatagramDelivery)
+      (source : fictionet_interface_datagrams.DatagramSource) : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)) :=
     .Upward (.Transport pr
       { packet := pkt
+        endpoints := .V6 h.source h.destination
+        traffic_class := traffic
+        delivery := delivery
+        source_class := source
         start := UScalar.cast .U32 at_
         «end» := UScalar.cast .U32 h.end
         specific := .Destination
@@ -105,13 +141,49 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
         source_directed_broadcast := false
         from_outside := true
         source_anycast := false })
-  have htr_ok : v6.transport h pr at_ link p = ok u := by
+  have hpkt_len : 40 ≤ pkt.length := by
+    unfold Slice.length
+    rw [hpkt_v]
+    simp only [List.slice, List.drop_zero, Nat.sub_zero, List.length_take, Nat.min_eq_left hend_le]
+    omega
+  have hdelivery : (fictionet_interface_datagrams.DatagramEndpoints.V6 h.source h.destination).delivery link false
+      ⦃ _ => True ⦄ := by
+    unfold fictionet_interface_datagrams.DatagramEndpoints.delivery
+    cases link
+    · step
+      split <;> simp [WP.spec_ok]
+    · simp [WP.spec_ok]
+    · simp [WP.spec_ok]
+  have hsource : (fictionet_interface_datagrams.DatagramEndpoints.V6 h.source h.destination).source_class false false
+      ⦃ _ => True ⦄ := by
+    unfold fictionet_interface_datagrams.DatagramEndpoints.source_class
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    step
+    split
+    · simp [WP.spec_ok]
+    · split <;> simp [WP.spec_ok]
+  have htr : v6.transport h pr at_ link p ⦃ u => ∃ traffic delivery source, u = up traffic delivery source ⦄ := by
     unfold v6.transport
-    refine v6_step_bind hmc_ok ?_
-    rw [hmc_v]
-    cases link <;>
-      (refine v6_step_bind rfl (v6_step_bind hpkt_ok (v6_step_bind (show lift _ = ok _ from rfl)
-        (v6_step_bind (show lift _ = ok _ from rfl) ?_))); simp [u])
+    rw [hmc_ok, bind_ok, hmc_v]
+    cases link <;> simp only [bind_ok]
+    all_goals
+      apply WP.spec_bind (show core.slice.index.Slice.index
+          (core.slice.index.SliceIndexRangeToUsizeSlice U8) p { «end» := h.end } ⦃ bytes => bytes = pkt ⦄ from by
+        change core.slice.index.SliceIndexRangeToUsizeSlice.index { «end» := h.end } p ⦃ bytes => bytes = pkt ⦄
+        rw [hpkt_ok, WP.spec_ok])
+      intro bytes onlyPacket
+      subst bytes
+      step with Slice.index_usize_spec pkt 0#usize (by scalar_tac)
+      simp only [lift, bind_ok]
+      step as ⟨high, _, _⟩
+      step with Slice.index_usize_spec pkt 1#usize (by scalar_tac)
+      step as ⟨low, _, _⟩
+      step with hdelivery as ⟨delivery⟩
+      step with hsource as ⟨source⟩
+      exact ⟨high ||| low, delivery, source, by simp [up]⟩
+  obtain ⟨u, htr_ok, traffic, delivery, source, hu⟩ := ok_of_spec htr
+  subst u
+  let u := up traffic delivery source
   let ifaces : List (List UInt8) := e6.map (fun e => natBytes 16 e.address.val)
   have hifaces : InterfaceAddresses (hostOf c e4 e6 g4 g6) true ifaces := by
     intro a; simp only [ifaces, ↓reduceIte, hostOf_own6, List.mem_map, List.any_eq_true, beq_iff_eq]
@@ -146,7 +218,9 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     refine ⟨rfl, ReadDatagram6Fields.spec
       { source_eq := ?_, destination_eq := ?_, specific_eq := ?_, bytes_eq := ?_, options_eq := ?_,
         tos_eq := ?_, reply_allowed_eq := ?_, directed_broadcast_eq := rfl, link_eq := ?_,
-        source_directed_broadcast_eq := rfl, from_outside_eq := rfl, source_anycast_eq := rfl }⟩
+        source_directed_broadcast_eq := rfl, from_outside_eq := rfl, source_anycast_eq := rfl
+        no_directed_broadcast := rfl
+        classified := (transport_delivery_class h pr at_ link p pr _ htr_ok).1 }⟩
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold source6 slice; rw [List.drop_take, List.take_take]
       simp [show min 16 (limit6 (wire p.val) - 8) = 16 by omega]
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold destination6 slice; rw [List.drop_take, List.take_take]
@@ -210,7 +284,8 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
       read_up := hread
       delivered := ?_ }⟩
   intro pr' d heq
-  simp only [u, fictionet_interface_datagrams.Up.Upward.injEq,
+  change up traffic delivery source = .Upward (.Transport pr' d) at heq
+  simp only [up, fictionet_interface_datagrams.Up.Upward.injEq,
     fictionet_interface_datagrams.Upward.Transport.injEq] at heq
   obtain ⟨rfl, rfl⟩ := heq
   set w := wire p.val
@@ -293,6 +368,8 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
     { packet_eq := hpkt_w, link_eq := rfl,
       len_ge_40 := by show 40 ≤ pkt.val.length; rw [← wire_length, hpkt_w, hw'_len]; exact h40_lim,
       version_6 := by rw [hpkt_w]; exact hw'_v6, accepted := by rw [hpkt_w]; exact hacc_w',
-      limit_le := by rw [hpkt_w, hlim_w', ← hlim]; exact hend32 }
+      limit_le := by rw [hpkt_w, hlim_w', ← hlim]; exact hend32
+      classified := (transport_delivery_class h pr at_ link p pr _ htr_ok).1
+      no_directed_broadcast := rfl }
 
 end IpLayerV6

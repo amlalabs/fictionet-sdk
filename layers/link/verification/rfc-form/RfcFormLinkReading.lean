@@ -67,7 +67,7 @@ def linkBytes16 (a : Std.U128) : Link.Bytes :=
 def linkSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- Translated `Address` read as `rfc/link` octets. -/

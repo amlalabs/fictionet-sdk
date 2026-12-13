@@ -696,14 +696,15 @@ theorem header_v6_spec
   have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := fun ⟨_, hlt⟩ => hnot_lt hlt
   have ofRun := fun o => (LinkEffect.header_effect Mem s rq o).mpr
   by_cases hbig : rq.bytes > s.nd.link_mtu
-  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig)),
-                                now := (fun _ h => by cases h),
-                                later := (fun h => by cases h),
-                                never := fun f hf => ?_ }⟩
-    · cases hf
-      have hgt : q.nd.vars.linkMtu < rq.bytes.val := by
-        rw [inv.vars_eq]; scalar_tac
-      exact ⟨Or.inl ⟨rfl, Or.inr ⟨by simp [ha16], hgt⟩⟩, rfl⟩
+  · refine ⟨.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop)), ?_⟩
+    refine { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig))
+             now := fun _ h => by cases h
+             later := fun h => by cases h
+             never := fun f hf => ?_ }
+    cases hf
+    have hgt : q.nd.vars.linkMtu < rq.bytes.val := by
+      rw [inv.vars_eq]; scalar_tac
+    exact ⟨Or.inl ⟨rfl, Or.inr ⟨by simp [ha16], hgt⟩⟩, rfl⟩
   · have within : ¬ rq.bytes > LinkEffect.sendMtu s rq.next_hop := by rw [hhop]; exact hbig
     have hle_mtu : rq.bytes.val ≤ s.nd.link_mtu.val := by
       have : ¬ (rq.bytes.val > s.nd.link_mtu.val) := fun hc => hbig (by scalar_tac)

@@ -73,7 +73,7 @@ theorem nd.Nd.victim_configured_work (self : ArrayNd) (claim : nd.Claim) :
     have work := nd.Nd.victim_loop_rounds_le Mem self.own self.own_len self.cache
       self.routers self.base_reachable_ms self.reachable_ms self.retrans_ms
       self.cur_hop_limit self.link_mtu self.dad_transmits self.solicitations
-      self.solicit_at self.random self.nonces self.generation self.dests
+      self.solicit_at self.random self.nonces self.generation self.router_told self.dests
       self.enabled self.enabled_at self.rs_delay self.last_rs self.ns_unheld
       self.dest_next 8#usize most cache 8#usize nd.PLACE_RANKS core.num.U64.MAX
       0#usize (R := 2) (routerCapacity self)
@@ -82,9 +82,9 @@ theorem nd.Nd.victim_configured_work (self : ArrayNd) (claim : nd.Claim) :
     exact work
 
 theorem discovery.Link.remove_router_configured_work (self : ArrayLink) (address : U128) :
-    Bounded (discovery.Link.remove_router Mem self address) 14 := by
+    Bounded (discovery.Link.remove_router Mem self address) 98 := by
   unfold discovery.Link.remove_router
-  change Bounded _ (1 + (1 + (2 + 10)))
+  change Bounded _ (1 + (1 + (2 + (10 + 84))))
   apply Bounded.bind_tick
   bound_ite
   · exact Bounded.pure_le _ _
@@ -102,8 +102,8 @@ theorem discovery.Link.remove_router_configured_work (self : ArrayLink) (address
     rw [h] at work
     apply Bounded.bind work
     rintro ⟨rows, count⟩
-    apply Bounded.bind (K₂ := 0) (nd.Nd.drop_router_configured_work _ address)
+    apply Bounded.bind (K₂ := 84) (nd.Nd.drop_router_configured_work _ address)
     intro next
-    bound_done
+    exact discovery.Link.routers_changed_configured_work _ count
 
 end fictionet_layer_link.Counted

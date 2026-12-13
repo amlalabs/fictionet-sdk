@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Arp.Held
 import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue
+import LinkLayer.Lemmas.Nd.Bridge.Base.TimersLoop2
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Lemmas.Nd.Wire.Write
 import LinkLayer.Lemmas.Progress.Encode
@@ -412,7 +413,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
          s.unreachable_ms, s.nd.own, s.nd.own_len, s.nd.cache, s.nd.routers, s.nd.base_reachable_ms,
          s.nd.reachable_ms, s.nd.retrans_ms, s.nd.cur_hop_limit, s.nd.link_mtu,
          s.nd.dad_transmits, s.nd.solicitations, s.nd.solicit_at,
-         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
+         s.nd.random, s.nd.nonces, s.nd.generation, s.nd.router_told, s.nd.dests, s.nd.enabled, s.nd.enabled_at,
          s.nd.rs_delay, s.nd.last_rs, s.nd.ns_unheld, s.nd.dest_next,
          s.owed, s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
          s.upward_notices,
@@ -462,29 +463,9 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
         bare_cache_ref, Std.bind_ok, hn, Std.bind_ok]
       simp only [hnz, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hi1]
       exact ih i1 (by omega) (by omega)
-  have hl2 : ∀ (k : Nat) (i : Usize), i.val ≤ 2 → 2 - i.val = k →
-      discovery.Link.timers_loop2 Mem s.nd s.now i = ok s.nd := by
-    intro k; induction k with
-    | zero =>
-      intro i hi hm
-      rw [discovery.Link.timers_loop2, LinkLayerNdCore.routers_len_eq, Std.bind_ok,
-        ite_eq_right (fun h => by have : i.val < 2 := h; omega)]
-    | succ k ih =>
-      intro i hi hm
-      have hlt : i < 2#usize := show i.val < 2 by omega
-      obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-        (Slice.index_usize_spec s.nd.routers.to_slice i (by simp [Slice.length, Array.val_to_slice, s.nd.routers.property]; omega))
-      have hr_mem : r ∈ s.nd.routers.val := by
-        have h : s.nd.routers.val[i.val]? = some r := by
-          rw [List.getElem?_eq_getElem (by rw [s.nd.routers.property]; omega)]; simp only [Array.val_to_slice] at hrv; rw [hrv]
-        exact List.mem_of_getElem? h
-      have hrz : r.address = 0#u128 := inv.routers_empty r hr_mem
-      obtain ⟨i1, hi1, hi1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := i) (y := 1#usize) (bare_usize_add1_bound (by omega)))
-      have hi1e : i1.val = i.val + 1 := by simpa using hi1v
-      rw [discovery.Link.timers_loop2, LinkLayerNdCore.routers_len_eq, Std.bind_ok, ite_eq_left hlt,
-        bare_routers_ref, Std.bind_ok, hr, Std.bind_ok, LinkLayerState.elapsed_spec, Std.bind_ok]
-      simp only [hrz, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, Std.bind_ok, hi1]
-      exact ih i1 (by omega) (by omega)
+  have hl2 := LinkLayerNdBridge.timers_loop2_noop 2 s s.now 0#usize (by decide) rfl (by
+    intro j _ _ row found nonzero
+    exact absurd (inv.routers_empty row (List.mem_of_getElem? found)) nonzero)
   have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
     obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
       (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
@@ -501,7 +482,7 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
       link_mtu := s.nd.link_mtu, dad_transmits := s.nd.dad_transmits,
       solicitations := s.nd.solicitations,
       solicit_at := s.nd.solicit_at, random := s.nd.random, nonces := s.nd.nonces, generation := s.nd.generation,
-      dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
+      router_told := s.nd.router_told, dests := s.nd.dests, enabled := s.nd.enabled, enabled_at := s.nd.enabled_at,
       rs_delay := s.nd.rs_delay, last_rs := s.nd.last_rs, ns_unheld := s.nd.ns_unheld,
       dest_next := s.nd.dest_next },
     owed := s.owed, owed_start := s.owed_start, owed_len := s.owed_len,
@@ -520,7 +501,9 @@ theorem bare_timers_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
   simp only [uncurry_apply_pair]
   rw [hs_re, hl1 8 0#usize (by decide) rfl, Std.bind_ok]
   simp only [uncurry_apply_pair]
-  rw [hl2 2 0#usize (by decide) rfl, Std.bind_ok, h1001, Std.bind_ok,
+  rw [hl2, Std.bind_ok]
+  simp only [LinkLayerNdBridge.timerLinkFields, uncurry_apply_pair]
+  rw [h1001, Std.bind_ok,
     LinkLayerState.elapsed_spec, Std.bind_ok]
   have hsol_ite : (if ((s.nd.solicit_at ≤ s.now) && (s.nd.solicitations = 0#u8)) &&
       decide (s.nd.enabled_at.val + (1001#u64).val ≤ s.now.val)

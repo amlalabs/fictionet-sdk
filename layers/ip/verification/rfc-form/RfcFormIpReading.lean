@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.ErroredCoherence
 import RfcFormIpHost
 import LayerRfc
 import FictionetInterfacePackets
@@ -39,7 +40,7 @@ def ipCastOf : fictionet_interface_packets.LinkCast → StackBoundary.LinkCast
 def ipSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- A translated `LinkParameters` read as `StackBoundary.LinkParameters`
@@ -192,7 +193,9 @@ def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   r.link = ipCastOf d.link ∧
   r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
   r.fromOutside = d.from_outside ∧
-  r.sourceAnycast = d.source_anycast
+  r.sourceAnycast = d.source_anycast ∧
+  (∃ source destination, d.endpoints = .V4 source destination) ∧
+  (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery)
 
 /-- How an IPv4 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ipReadErr4 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -215,7 +218,8 @@ def ipReadErr4 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.protocol = e.protocol.val ∧
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
-  r.message = FictionetSpec.Ip.Host.IcmpMessage.v4 (icmp4Message bytes)
+  r.message = FictionetSpec.Ip.Host.IcmpMessage.v4 (icmp4Message bytes) ∧
+  DatagramsEffect.CoherentError e
 
 /-- How an IPv6 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
@@ -231,7 +235,9 @@ def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   r.link = (match d.link with | .Unicast => StackBoundary.LinkCast.unicast | _ => StackBoundary.LinkCast.multicast) ∧
   r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
   r.fromOutside = d.from_outside ∧
-  r.sourceAnycast = d.source_anycast
+  r.sourceAnycast = d.source_anycast ∧
+  d.directed_broadcast = false ∧
+  d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery
 
 /-- How an IPv6 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -254,7 +260,9 @@ def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.protocol = e.protocol.val ∧
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
-  r.message = FictionetSpec.Ip.Host.IcmpMessage.v6 (icmp6Message bytes)
+  r.message = FictionetSpec.Ip.Host.IcmpMessage.v6 (icmp6Message bytes) ∧
+  DatagramsEffect.CoherentError e
+
 
 /-- Shared `Machines.Reading` relating `layers/ip`'s translated boundary items
 (including RFC 1122 3.4 `GET_MAXSIZES` calls) to `Whole.whole`. -/
@@ -329,6 +337,50 @@ def ipReading :
 def ipBack (_ : fictionet_interface_packets.Taken)
     (_ : fictionet_interface_packets.ToIp (Slice U8)) : Prop :=
   True
+
+/-- A transport datagram offered through the IP reading is classified for the
+same endpoints and link. IPv6 never carries an IPv4 directed broadcast. -/
+theorem ipReading_transport_delivery
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (protocol : U8)
+    (observed : Whole.Up)
+    (read : ipReading.up (.record (.Upward (.Transport protocol dg))) observed)
+    (ordinary : dg.specific ≠ .Acquiring) :
+    dg.endpoints.delivery dg.link dg.directed_broadcast = Aeneas.Std.Result.ok dg.delivery ∧
+      (∀ source destination, dg.endpoints = .V6 source destination → dg.directed_broadcast = false) := by
+  cases observed with
+  | upward observed =>
+    cases observed with
+    | transport protocol' received =>
+      change protocol.val = protocol' ∧ (ipReadDg4 dg received ∨ ipReadDg6 dg received) at read
+      rcases read.2 with v4 | v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨s, d, endpoints⟩, classified⟩ := v4
+        refine ⟨classified ordinary, fun _ _ ipv6 => ?_⟩
+        rw [endpoints] at ipv6
+        cases ipv6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, directed, classified⟩ := v6
+        exact ⟨classified, fun _ _ _ => directed⟩
+    | _ => exact False.elim read
+  | _ => exact False.elim read
+
+/-- Every transport error IP offers has the typed quote and ICMP kind its wire
+slices establish. -/
+theorem ipReading_transport_error
+    (e : fictionet_interface_datagrams.Errored (Slice U8)) (protocol : U8)
+    (observed : Whole.Up)
+    (read : ipReading.up (.record (.Upward (.Error protocol e))) observed) :
+    DatagramsEffect.CoherentError e := by
+  cases observed with
+  | upward observed =>
+    cases observed with
+    | error protocol' received =>
+      change protocol.val = protocol' ∧ (ipReadErr4 e received ∨ ipReadErr6 e received) at read
+      rcases read.2 with v4 | v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v4
+        exact coherent
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v6
+        exact coherent
+    | _ => exact False.elim read
+  | _ => exact False.elim read
 
 /-- Upper refusal `why` holds the upward record `x` IP handed up. -/
 def ipBackUp

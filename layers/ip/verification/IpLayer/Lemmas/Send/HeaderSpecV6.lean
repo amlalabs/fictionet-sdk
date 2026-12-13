@@ -410,7 +410,7 @@ private theorem header_spec_v6
                 refusedBy _ (checked _ (.lookup hsne0 hcache (.later (by rw [hb, hb_false])
                   (IpLayerAnyIpOff.any_ip_ours6_off mem s.host src128 (by rw [hcfg]; exact hinv.anyIpOff)))))
               refine ⟨.Later, { header_eq := hhf, now := (fun _ h => by cases h), later := ?_, never := fun _ h => by cases h }⟩
-              exact fun _ => header_spec_later mem s rq hhf
+              exact fun _ => header_spec_later mem s rq hhf hinv.owed
             · -- Source is valid (`0` with `initializing = true`, or held in `e6`):
               have hs_ok : (src128.val = 0 ∧ boot6 = true) ∨
                   (src128.val ≠ 0 ∧ e6.any (fun e => e.address == src128) = true) := by
@@ -462,9 +462,11 @@ private theorem header_spec_v6
                 rw [hhop_case] at hhop_eq hfh6
                 simp only [Option.map_none] at hhop_eq
                 subst hhop_eq
+                obtain ⟨_, cap, _⟩ :=
+                  payload_max6_spec mem c e4 e6 g4 g6 s q hinv aged dst128 (wire sa.val) rq.tos.val
                 have hhf : Host.header_for mem s.host rq = ok (.Never .NoRoute) :=
                   (IpEffect.header_for_effect mem _ _ _).mpr (.v6 hdst_eq
-                    ((IpEffect.hop6_for_effect mem _ _ _ _).mpr (.noHop hhop6_ok))
+                    ((IpEffect.hop6_for_effect mem _ _ _ _).mpr (.noHop hhop6_ok cap))
                     ((IpEffect.header_to_effect _ _ _ _ _).mpr .noRoute))
                 refine ⟨.Never .NoRoute, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                 intro f hf t; injection hf with hf; subst hf
@@ -494,10 +496,10 @@ private theorem header_spec_v6
                     RfcFormIpReading.ipAddrOf, ipWire_eq_wire, dst128, ← u128_from_be_bytes_wire]
                 by_cases hbig : rq.payload > r6
                 · have hgt : r6.val < rq.payload.val := hbig
-                  have hhf : Host.header_for mem s.host rq = ok (.Never .TooLarge) :=
+                  have hhf : Host.header_for mem s.host rq = ok (.Never (.TooLarge r6)) :=
                     (IpEffect.header_for_effect mem _ _ _).mpr (.v6Refused hdst_eq
                       ((IpEffect.hop6_for_effect mem _ _ _ _).mpr (.tooLarge hhop6_ok hr6 hbig)))
-                  refine ⟨.Never .TooLarge, { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
+                  refine ⟨.Never (.TooLarge r6), { header_eq := hhf, now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
                   intro f hf t; injection hf with hf; subst hf
                   have hfh_key : FirstHop (q.cfg6 (hostOf c e4 e6 g4 g6)) q.paths
                       (sendKey (sendOf rq (List.replicate rq.payload.val 0))) (natBytes 16 nh.val) := by

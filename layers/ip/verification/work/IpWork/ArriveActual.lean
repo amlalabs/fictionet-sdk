@@ -4,7 +4,11 @@ import IpWork.V6ArriveActual
 import IpWork.ClockCapacityFrame
 import FictionetLayerIpCounted.cast6
 
-/-! # Interface work from abstract input and state dimensions -/
+/-! # Interface work from abstract input and state dimensions
+
+The Address and Parameters branches delegate address and router work to
+separate calls. Their uniform bounds are charged alongside packet and queue work.
+-/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -30,7 +34,9 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N : Nat)
+  (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N : Nat) (addressWork routerWork : Nat)
+    (hAddress : ∀ st t report, Bounded (Ip.address6 memoryMemoryInst st t report) addressWork)
+    (hRouter : ∀ st t report, Bounded (Ip.router6 memoryMemoryInst st t report) routerWork)
     (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N)
     (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
@@ -38,7 +44,7 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
     (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
       ok (bytes, back) → bytes.length ≤ N) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)
-      (100 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) +
+      (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) +
         v4.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
           self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val
           self.host.routes6_len.val self.host.groups6_len.val + v6.arriveBound N (toIpInputLength below) self.reasm.count.val self.host.icmp.size.val self.host.icmp.len.val
@@ -81,3 +87,5 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   all_goals scalar_tac
 
 end fictionet_layer_ip.Counted
+
+#print axioms fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive_actual_work

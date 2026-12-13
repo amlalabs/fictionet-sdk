@@ -171,7 +171,7 @@ inductive HeaderRun (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_
   | disabledV6 (dis : v6DisabledHop s rq.next_hop) : HeaderRun s rq (.Never .LocalNetwork)
   /-- Over the MTU: refused for good. -/
   | tooLarge (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
-      HeaderRun s rq (.Never .TooLarge)
+      HeaderRun s rq (.Never (.TooLarge (sendMtu s rq.next_hop)))
   /-- Bare IP packets: no header. -/
   | bare (enabled : ¬ v6DisabledHop s rq.next_hop) (fits : ¬ rq.bytes > sendMtu s rq.next_hop)
       (ip : s.medium = .Ip) :
@@ -230,10 +230,15 @@ private theorem decide_disabledV6 (s : Link M A N O N6 R6 D6 Ow OU)
 /-- The body over the MTU (with IPv6 enabled if the hop is IPv6). -/
 private theorem decide_big (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)
     (enabled : ¬ v6DisabledHop s rq.next_hop) (big : rq.bytes > sendMtu s rq.next_hop) :
-    Link.decide mem s rq = ok (.Never .TooLarge) := by
+    Link.decide mem s rq = ok (.Never (.TooLarge (sendMtu s rq.next_hop))) := by
   unfold Link.decide
   rw [supported_family mem s rq.next_hop enabled, Std.bind_ok]
-  simp [fits_mtu_eq, not_le_of_gt big]
+  have outside : decide (rq.bytes ≤ sendMtu s rq.next_hop) = false :=
+    decide_eq_false (not_le_of_gt big)
+  have unfitted : Link.fits_mtu mem s rq = ok false := by
+    rw [fits_mtu_eq, outside]
+  simp only [ite_true, unfitted, Std.bind_ok]
+  cases rq.next_hop <;> simp [Link.mtu_for, sendMtu]
 
 /-- The body within the MTU on a link of bare IP packets. -/
 private theorem decide_bare (s : Link M A N O N6 R6 D6 Ow OU) (rq : fictionet_interface_packets.Frame U32)

@@ -61,7 +61,8 @@ private theorem range_ok (s : Slice U8) (a b : Usize)
   exact ok_of_spec (core.slice.index.SliceIndexRangeUsizeSlice.index.step_spec
     { start := a, «end» := b } s (by scalar_tac) hb)
 
-private theorem four_bytes (oct : List U8) (o : Nat) (ho : o + 4 ≤ oct.length) :
+/-- Read four consecutive octets after a checked offset. -/
+theorem four_bytes (oct : List U8) (o : Nat) (ho : o + 4 ≤ oct.length) :
     (oct.drop o).take 4 = [oct[o]'(by omega), oct[o + 1]'(by omega), oct[o + 2]'(by omega),
       oct[o + 3]'(by omega)] := by
   apply List.ext_getElem

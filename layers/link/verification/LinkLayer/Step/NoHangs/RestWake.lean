@@ -61,7 +61,7 @@ theorem rest_wake_later {s s' : ArrayLink} {now w : U64} (g : NhGround s)
         · obtain ⟨ba, bd⟩ := b (by rw [up₁]; rfl)
           exact ⟨owed, by omega, by omega⟩
     obtain ⟨owed, ha, hd⟩ := bounds
-    have fast := LinkEffect.pull_fast Mem s₁ now up₁ hd
+    have fast := LinkEffect.pull_fast Mem s₁ now up₁ hd ha
     have hpull' : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem s₁ now = ok (.Nothing, s') := hpull
     rw [fast, ok.injEq, Prod.mk.injEq] at hpull'

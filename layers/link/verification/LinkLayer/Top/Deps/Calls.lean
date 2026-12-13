@@ -68,7 +68,7 @@ local macro "readSendRefusal!" f:term:max : term =>
   `(match ($f : fictionet_interface_datagrams.SendRefusal) with
     | .Arguments => StackBoundary.SendRefusal.arguments
     | .NoRoute => StackBoundary.SendRefusal.noRoute
-    | .TooLarge => StackBoundary.SendRefusal.tooLarge
+    | .TooLarge _ => StackBoundary.SendRefusal.tooLarge
     | .LocalNetwork => StackBoundary.SendRefusal.localNetwork)
 
 local macro "readAddress!" a:term:max : term =>

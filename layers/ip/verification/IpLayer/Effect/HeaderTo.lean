@@ -28,7 +28,7 @@ inductive HeaderToRun (send : fictionet_interface_datagrams.IpSend U32 Unit) (le
   | noRoute : HeaderToRun send len most none (.Never .NoRoute)
   /-- A payload over `most`: refused. -/
   | tooLarge {nextHop : fictionet_core.addresses.Address} (over : send.payload > most) :
-      HeaderToRun send len most (some nextHop) (.Never .TooLarge)
+      HeaderToRun send len most (some nextHop) (.Never (.TooLarge most))
   /-- The header toward the hop, for the header's length plus the payload. -/
   | now {nextHop : fictionet_core.addresses.Address} {headerBytes bytes : U32}
       (within : ¬ send.payload > most)

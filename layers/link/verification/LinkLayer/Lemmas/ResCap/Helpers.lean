@@ -2,8 +2,6 @@ import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
-import LinkLayer.Lemmas.Nd.Core.NextDue
-import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Discovery.GiveUpPlace
@@ -225,7 +223,8 @@ theorem slice_index_ok_bounds {α : Type} {n : Usize} (arr : Std.Array α n)
 
 theorem owe_up_preserves_resCapInv {s s' : ArrayLink} {item : OwedUp} {b : Bool}
     (h : Link.owe_up Mem s item = ok (b, s')) (hr : ResCapInv s) :
-    ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_len = s.owed_len := by
+    ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd = s.nd ∧ s'.owed_len = s.owed_len ∧
+    (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
   unfold Link.owe_up Link.queue_up at h
   by_cases hlt : s.owed_up_len < s.upward_notices
   · rw [ite_eq_left hlt] at h
@@ -244,9 +243,9 @@ theorem owe_up_preserves_resCapInv {s s' : ArrayLink} {item : OwedUp} {b : Bool}
       (Usize.add_spec (x := s.owed_up_len) (y := 1#usize) (by scalar_tac))
     rw [hr_ok, ok.injEq] at hlen1; subst hlen1
     have h1v : (1#usize).val = 1 := rfl
-    refine ⟨⟨resolution_capacity_of_ordinary_length _ (by change r.val ≤ 16; omega), hr.2⟩, rfl, rfl, rfl⟩
+    refine ⟨⟨resolution_capacity_of_ordinary_length _ (by change r.val ≤ 16; omega), hr.2⟩, rfl, rfl, rfl, Or.inr (by change r.val ≤ 16; omega)⟩
   · rw [ite_eq_right hlt, ok.injEq, Prod.mk.injEq] at h; rw [← h.2]
-    exact ⟨hr, rfl, rfl, rfl⟩
+    exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
 
 theorem pop_owed_fields {s s' : ArrayLink} {item : Owed} {k : Usize}
     (h : Link.pop_owed Mem s k = ok (item, s')) :
@@ -338,59 +337,103 @@ theorem set_dest_cache {n n' : ArrayNd} {dst hop : U128}
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     rw [ok.injEq] at h; rw [← h]
 
-theorem remove_router_fields {s s' : ArrayLink} {addr : U128}
-    (h : discovery.Link.remove_router Mem s addr = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧
-    s'.owed_len = s.owed_len ∧ s'.upward_notices = s.upward_notices := by
-  obtain ⟨sr, remove_router_post⟩ := remove_router_spec s addr
-  have hsr := remove_router_post.run
-  have hsr_eq := remove_router_post.frame
-  rw [hsr, ok.injEq] at h; subst h; rw [hsr_eq]; exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+private theorem owe_parameters_resCapInv_frame {s s' : ArrayLink}
+    (h : discovery.Link.owe_parameters Mem s = ok s') (hr : ResCapInv s) :
+    ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
+    (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
+  unfold discovery.Link.owe_parameters at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  obtain ⟨⟨_, _⟩, howe, h⟩ := result_bind_eq_ok h
+  simp only [uncurry_apply_pair] at h
+  obtain ⟨cap, neighbours, ndEq, owedLen, capacity⟩ := owe_up_preserves_resCapInv howe hr
+  split at h <;> (rw [ok.injEq] at h; rw [← h])
+  · exact ⟨resCapInv_frame cap rfl rfl (le_refl _), neighbours, congrArg (·.cache) ndEq, owedLen, capacity⟩
+  · exact ⟨cap, neighbours, congrArg (·.cache) ndEq, owedLen, capacity⟩
 
-theorem router_lifetime_fields {s s' : ArrayLink} {now : U64} {r : U128} {lt : U16}
-    (h : discovery.Link.router_lifetime Mem s now r lt = ok s') :
-    s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_up_len = s.owed_up_len ∧
-    s'.upward_notices = s.upward_notices := by
+theorem owe_parameters_preserves_resCapInv {s s' : ArrayLink}
+    (h : discovery.Link.owe_parameters Mem s = ok s') (hr : ResCapInv s) : ResCapInv s' :=
+  (owe_parameters_resCapInv_frame h hr).1
+
+private theorem routers_changed_resCapInv_frame {s s' : ArrayLink} {count : U64}
+    (h : discovery.Link.routers_changed Mem s count = ok s') (hr : ResCapInv s) :
+    ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
+    (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
+  unfold discovery.Link.routers_changed at h
+  simp only [lift, Std.bind_ok] at h
+  obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+  split at h
+  · have frame := owe_parameters_resCapInv_frame h (resCapInv_frame hr rfl rfl (le_refl _))
+    exact frame
+  · rw [ok.injEq] at h; rw [← h]
+    exact ⟨resCapInv_frame hr rfl rfl (le_refl _), rfl, rfl, rfl, Or.inl rfl⟩
+
+theorem remove_router_preserves_resCapInv {s s' : ArrayLink} {addr : U128}
+    (h : discovery.Link.remove_router Mem s addr = ok s') (hr : ResCapInv s) :
+    ResCapInv s' ∧ s'.neighbours = s.neighbours ∧ s'.nd.cache = s.nd.cache ∧ s'.owed_len = s.owed_len ∧
+    (s'.owed_up_len = s.owed_up_len ∨ s'.owed_up_len.val ≤ 16) := by
+  unfold discovery.Link.remove_router at h
+  split at h
+  · rw [ok.injEq] at h; rw [← h]
+    exact ⟨hr, rfl, rfl, rfl, Or.inl rfl⟩
+  · obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+    obtain ⟨_, hdrop, h⟩ := result_bind_eq_ok h
+    have cache := drop_router_cache hdrop
+    obtain ⟨cap, neighbours, kept, owedLen, length⟩ :=
+      routers_changed_resCapInv_frame h (resCapInv_frame hr rfl cache (le_refl _))
+    exact ⟨cap, neighbours, kept.trans cache, owedLen, length⟩
+
+theorem routers_changed_preserves_resCapInv {s s' : ArrayLink} {count : U64}
+    (h : discovery.Link.routers_changed Mem s count = ok s') (hr : ResCapInv s) : ResCapInv s' :=
+  (routers_changed_resCapInv_frame h hr).1
+
+theorem router_lifetime_preserves_resCapInv {s s' : ArrayLink} {now : U64} {r : U128} {lt : U16}
+    (h : discovery.Link.router_lifetime Mem s now r lt = ok s') (hr : ResCapInv s) :
+    ResCapInv s' := by
   unfold discovery.Link.router_lifetime at h
   obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-  split_ifs at h
+  split at h
   · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    split_ifs at h
+    split at h
     · obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      simp only [uncurry_apply_pair] at h
       obtain ⟨_, -, h⟩ := result_bind_eq_ok h
       obtain ⟨n1, hn1, h⟩ := result_bind_eq_ok h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      rw [ok.injEq] at h; rw [← h]
-      exact ⟨rfl, by simpa using drop_router_cache hn1, rfl, rfl⟩
-    · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
+      have cache := drop_router_cache hn1
+      exact routers_changed_preserves_resCapInv h (resCapInv_frame hr rfl cache (le_refl _))
+    · rw [ok.injEq] at h; rw [← h]; exact hr
   · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
     obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-    split_ifs at h
+    split at h
     · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
-      split_ifs at h
-      · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl, rfl⟩
+      split at h
+      · rw [ok.injEq] at h; rw [← h]; exact hr
       · obtain ⟨_, -, h⟩ := result_bind_eq_ok h
         obtain ⟨_, -, h⟩ := result_bind_eq_ok h
         obtain ⟨n2, hn2, h⟩ := result_bind_eq_ok h
         have hn2_c : n2.cache = s.nd.cache := by
-          split_ifs at hn2
+          split at hn2
           · exact drop_router_cache hn2
           · rw [ok.injEq] at hn2; rw [← hn2]
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
         obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-        simp only [uncurry_apply_pair] at h
-        obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+        obtain ⟨next, hrouter, h⟩ := result_bind_eq_ok h
+        have hcap : ResCapInv next :=
+          routers_changed_preserves_resCapInv hrouter (resCapInv_frame hr rfl hn2_c (le_refl _))
         have hs := schedule_fields h
-        exact ⟨hs.1, by rw [hs.2.1]; exact hn2_c, hs.2.2.1, hs.2.2.2.2⟩
+        exact resCapInv_frame hcap hs.1 (congrArg (·.cache) hs.2.1)
+          (by rw [hs.2.2.1]) hs.2.2.2.2
     · obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
-      simp only [uncurry_apply_pair] at h
-      obtain ⟨_, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨⟨_, _⟩, -, h⟩ := result_bind_eq_ok h
+      obtain ⟨next, hrouter, h⟩ := result_bind_eq_ok h
+      have hcap : ResCapInv next := by
+        rw [ok.injEq] at hrouter; rw [← hrouter]
+        exact resCapInv_frame hr rfl rfl (le_refl _)
       have hs := schedule_fields h
-      exact ⟨hs.1, by rw [hs.2.1], hs.2.2.1, hs.2.2.2.2⟩
+      exact resCapInv_frame hcap hs.1 (congrArg (·.cache) hs.2.1)
+        (by rw [hs.2.2.1]) hs.2.2.2.2
 
 private theorem drop_owed_na_to_fields {s s' : ArrayLink} {dst : U128}
     (h : discovery.Link.drop_owed_na_to Mem s dst = ok s') :

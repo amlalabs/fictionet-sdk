@@ -433,7 +433,9 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
             refine v6_step_bind (show lift (UScalar.cast .Usize core.num.U32.MAX) = ok _ from rfl) ?_
             rw [v6_if_f hgt32, v6_if_t (by simp [h58] : (pr != v6.ICMP6) = true)]
             exact v6_step_bind htr.transport_ok rfl
-          · obtain ⟨hpw, hlk, _, _, _, _⟩ := htr.delivered pr' dg' heq
+          · have delivered := htr.delivered pr' dg' heq
+            have hpw := delivered.packet_eq
+            have hlk := delivered.link_eq
             exact ⟨hpw, hlk, by rw [← hlim]; exact hend32⟩
 
 /-! ## `v6.timed_out` (100% unconditional IPv6 reassembly timeout) -/

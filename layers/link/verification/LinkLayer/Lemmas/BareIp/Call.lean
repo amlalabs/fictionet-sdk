@@ -6,6 +6,7 @@ import LinkLayer.Lemmas.Arp.Ring
 import LinkLayer.Lemmas.BareIp.Inv
 import LinkLayer.Lemmas.BareIp.Obligations
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.Query
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.Nd.Wire.Write
@@ -382,6 +383,7 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                   link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
                   solicitations := s1.nd.solicitations,
                   solicit_at := s1.nd.solicit_at, random := s1.nd.random, nonces := s1.nd.nonces, generation := s1.nd.generation,
+                  router_told := s1.nd.router_told,
                   dests := s1.nd.dests, enabled := .No, enabled_at := s1.nd.enabled_at,
                   rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
                   dest_next := s1.nd.dest_next },
@@ -734,8 +736,9 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   | Parameters =>
     dsimp only
     unfold discovery.Link.parameters
-    rw [Std.bind_ok]
-    let p : fictionet_interface_packets.LinkParameters := { link_mtu := s1.nd.link_mtu, cur_hop_limit := s1.nd.cur_hop_limit }
+    rw [default_router_eq, Std.bind_ok]
+    let p : fictionet_interface_packets.LinkParameters :=
+      ⟨s1.nd.link_mtu, s1.nd.cur_hop_limit, selectedRouter s1.nd⟩
     have hp_eq : _root_.Link.Calls.linkParametersOf p = q1.nd.vars.parameters := by
       simp [p, _root_.Link.Calls.linkParametersOf, _root_.Link.Nd.Host.Variables.parameters, inv1.s_mtu, inv1.s_hop, inv1.vars_mtu, inv1.vars_hop]
     have hst : _root_.Link.Calls.Step c q1 (.queryParameters q1.nd.vars.parameters) q1 := ⟨rfl, rfl⟩
@@ -747,7 +750,7 @@ theorem bare_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading])
       (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, _root_.Link.Calls.linkReading, hp_eq])
       (by simp [Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-    exact ⟨.Parameters p, s1, es, rfl, ⟨q1, hrun', hkept', inv1⟩,
+    exact ⟨.Parameters p, s1, es, by simp only [Std.bind_ok]; rfl, ⟨q1, hrun', hkept', inv1⟩,
       fun e he => by rw [hclk_eq]; simp [es] at he; rcases he with rfl | rfl <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1],
       bare_onTime hrun' inv1 _ _⟩
 
@@ -761,10 +764,10 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     Mem s now = _ at run
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due)
+  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
   · rw [ite_eq_left_of_eq_true _ _ (eq_true fast), ok.injEq, Prod.mk.injEq] at run
     obtain ⟨rfl, rfl⟩ := run
-    exact ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp fast).1, rfl⟩
+    exact ⟨of_decide_eq_true (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp fast).1).1, rfl⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at run
     unfold Link.pull_owed at run
     obtain ⟨advance, _, _, ticked⟩ := bare_tick inv now

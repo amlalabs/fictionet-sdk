@@ -975,15 +975,18 @@ theorem header_spec_later
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (later : Host.header_for mem s.host rq = ok .Later)
+    {frames : List StackBoundary.Frame} (owed : Owes mem s.host.icmp frames)
     (now : U64) (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ran : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s') :
     IpEffect.RetryArmed s'.host (max (min now.val (U64.max - 1)) s.host.now.val) ∧
       ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w ∧
         w.val ≠ U64.max := by
-  have armed := IpEffect.want_later_armed mem s s' now rq later ran
+  obtain ⟨armed, sameQueue⟩ := IpEffect.want_later_armed_with_queue mem s s' now rq later ran
+  obtain ⟨front, read, _⟩ := front_spec mem s.host.icmp frames owed
+  obtain ⟨w, run, finite⟩ := IpEffect.ip_wake_finite_when_armed mem s'
+    ⟨front, by rw [sameQueue]; exact read⟩ armed
   rw [Machines.callNow_val] at armed
-  obtain ⟨w, run, effect⟩ := IpEffect.ip_wake_effect mem s'
-  exact ⟨armed, w, run, effect.finite_of_armed armed⟩
+  exact ⟨armed, w, run, finite⟩
 
 /-- Shared specification predicate for `Ip.header`, `Ip.want`, and `Ip.wrap`. -/
 def HeaderSpecProp

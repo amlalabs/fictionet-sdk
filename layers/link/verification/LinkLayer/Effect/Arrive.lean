@@ -6,13 +6,14 @@ import LinkLayer.Effect.LongestFrame
 
 `arrive` drops any frame longer than `receive_limit` (IEEE 802.3 clause
 4.2.4.2.1), passes bare-IP frames straight to `arrive_ip`, advances timers and
-caches on Ethernet frames, and dispatches decoded, recognized Ethernet frames
-to `Link::client`.
+caches on Ethernet frames, and dispatches direct IPv4, complete short
+frames, or general Ethernet decode.
 
-`arrive_effect` characterizes its run as `ArriveRun`, keeping callees
-(`call_time`, `arrive_ip`, `Link::advance`, `Link::longest_frame` past the
-envelope and `ethernet::decode_up_to` (together `decodeAt`), `Link::client`)
-as abstract premises. This is the only file that unfolds
+`arrive_effect` characterizes its run as `ArriveRun` through the actual
+callee results. Ethernet first tests `unicast4_here`, then routes short
+frames through `arrive_short`. The general decoder uses `longest_frame`
+past the envelope and `ethernet::decode_up_to` (together `decodeAt`),
+then dispatches recognized frames through `Link::client`. This is the only file that unfolds
 `Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive`. -/
 
 open Aeneas Aeneas.Std Result
@@ -114,12 +115,33 @@ inductive ArriveRun
       (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
       (over : Slice.len below.bytes > self.receive_limit) :
       ArriveRun mem self now below (.Done, s1)
+  | fast4 {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU} {packet : Slice U8}
+      (time : fictionet_core.layer.call_time now = ok now1)
+      (med : self.medium = .Ethernet)
+      (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
+      (fits : ¬ Slice.len below.bytes > self.receive_limit)
+      (fast : Link.unicast4_here mem s1 below.bytes = ok true)
+      (data : core.slice.index.Slice.index
+        (core.slice.index.SliceIndexRangeFromUsizeSlice U8) below.bytes { start := HEADER } = ok packet) :
+      ArriveRun mem self now below (.Up (.Packet (.Ipv4 packet .Unicast)), s1)
+  | short {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU}
+      {res : ArriveOut M A N O N6 R6 D6 Ow OU}
+      (time : fictionet_core.layer.call_time now = ok now1)
+      (med : self.medium = .Ethernet)
+      (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
+      (fits : ¬ Slice.len below.bytes > self.receive_limit)
+      (fast : Link.unicast4_here mem s1 below.bytes = ok false)
+      (short : Slice.len below.bytes < MIN_FRAME)
+      (run : Link.arrive_short mem s1 below.bytes = ok res) :
+      ArriveRun mem self now below res
   | eth {now1 : U64} {s1 : Link M A N O N6 R6 D6 Ow OU} {res : ArriveOut M A N O N6 R6 D6 Ow OU}
       (time : fictionet_core.layer.call_time now = ok now1)
       (med : self.medium = .Ethernet)
       (adv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
       (fits : ¬ Slice.len below.bytes > self.receive_limit)
-      (ethRun : ArriveEth mem s1 below res) :
+      (ethRun : ArriveEth mem s1 below res)
+      (fast : Link.unicast4_here mem s1 below.bytes = ok false)
+      (long : ¬ Slice.len below.bytes < MIN_FRAME) :
       ArriveRun mem self now below res
 
 /-- Simplifies `Link::arrive` on bare IP (`Medium::Ip`) when the frame fits
@@ -145,8 +167,7 @@ theorem arrive_ip_eq
   simp only [Std.bind_ok]
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
-fits within `receive_limit` and `advance` produces `s1`: the frame is
-decoded by `decodeAt`. -/
+fits within `receive_limit` and reaches the general Ethernet decoder. -/
 theorem arrive_eth_eq_at
     {M A N O N6 R6 D6 Ow OU : Type}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -156,7 +177,9 @@ theorem arrive_eth_eq_at
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : self.medium = .Ethernet)
     (hadv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
-    (hfits : ¬ Slice.len below.bytes > self.receive_limit) :
+    (hfits : ¬ Slice.len below.bytes > self.receive_limit)
+    (hfast : Link.unicast4_here mem s1 below.bytes = ok false)
+    (hlength : ¬ Slice.len below.bytes < MIN_FRAME) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below =
       (do
@@ -188,13 +211,14 @@ theorem arrive_eth_eq_at
   rw [htime, Std.bind_ok, hmed]
   dsimp only
   simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rw [hadv, Std.bind_ok, ite_eq_right hfits]
+  rw [hadv, Std.bind_ok, ite_eq_right hfits, hfast, Std.bind_ok,
+    ite_eq_right Bool.false_ne_true, ite_eq_right hlength]
   unfold decodeAt longestAt
   conv_rhs => simp only [Std.bind_assoc_eq, Std.bind_assoc]
   congr 1
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
-fits within `receive_limit` and `advance` produces `s1`. -/
+fits within `receive_limit`, reaches general decode, and `longest_frame` succeeds. -/
 theorem arrive_eth_eq
     {M A N O N6 R6 D6 Ow OU : Type}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -204,7 +228,9 @@ theorem arrive_eth_eq
     (htime : fictionet_core.layer.call_time now = ok now1)
     (hmed : self.medium = .Ethernet)
     (hadv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
-    (hfits : ¬ Slice.len below.bytes > self.receive_limit) {l : Usize}
+    (hfits : ¬ Slice.len below.bytes > self.receive_limit)
+    (hfast : Link.unicast4_here mem s1 below.bytes = ok false)
+    (hlength : ¬ Slice.len below.bytes < MIN_FRAME) {l : Usize}
     (hlong : Link.longest_frame mem s1 = ok l) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       mem self now below =
@@ -233,7 +259,32 @@ theorem arrive_eth_eq
                 Link.client mem s1 frame.source kind cast sub
               | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
-  rw [arrive_eth_eq_at mem self now now1 below s1 htime hmed hadv hfits, decodeAt_eq hlong]
+  rw [arrive_eth_eq_at mem self now now1 below s1 htime hmed hadv hfits hfast hlength, decodeAt_eq hlong]
+
+/-- A short frame either goes to the same client as a decoded frame, or
+is dropped without changing the link. -/
+theorem arrive_short_client_or_drop
+    {M A N O N6 R6 D6 Ow OU : Type}
+    {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
+    {s : Link M A N O N6 R6 D6 Ow OU} {octets : Slice U8}
+    {res : ArriveOut M A N O N6 R6 D6 Ow OU}
+    (h : Link.arrive_short mem s octets = ok res) :
+    res = (.Done, s) ∨ ∃ source kind cast bytes,
+      Link.client mem s source kind cast bytes = ok res := by
+  unfold Link.arrive_short at h
+  obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+  split at h
+  · iterate 6
+      obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+    split at h
+    · exact Or.inl (Result.ok_injective h).symm
+    · iterate 15
+        obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+      split at h
+      · exact Or.inl (Result.ok_injective h).symm
+      · obtain ⟨_, -, h⟩ := Library.bind_ok_inv h
+        exact Or.inr ⟨_, _, _, _, h⟩
+  · exact Or.inl (Result.ok_injective h).symm
 
 theorem arrive_to_run
     {M A N O N6 R6 D6 Ow OU : Type}
@@ -271,52 +322,65 @@ theorem arrive_to_run
       obtain rfl := Result.ok_injective h
       exact .overLimitEth htime hmed hadv hover
     · rw [ite_eq_right hover] at h
-      obtain ⟨l, hlong, h⟩ := Library.bind_ok_inv h
-      obtain ⟨r, hdec, h⟩ := Library.bind_ok_inv h
-      replace hdec := decodeAt_of_at (mem := mem) (s := s1) (bytes := below.bytes) hlong hdec
-      cases r with
-      | Err err =>
+      obtain ⟨fast, hfast, h⟩ := Library.bind_ok_inv h
+      cases fast with
+      | true =>
+        rw [ite_eq_left rfl] at h
+        obtain ⟨packet, hs, h⟩ := Library.bind_ok_inv h
         obtain rfl := Result.ok_injective h
-        exact .eth htime hmed hadv hover (.decodeErr hdec)
-      | Ok frame =>
-        dsimp only at h
-        cases htag : core.option.Option.is_some frame.tag with
-        | true =>
-          rw [htag, ite_eq_left rfl] at h
-          obtain rfl := Result.ok_injective h
-          exact .eth htime hmed hadv hover (.tagged hdec htag)
-        | false =>
-          rw [htag, ite_eq_right Bool.false_ne_true] at h
-          obtain ⟨cast, hcast, h⟩ := Library.bind_ok_inv h
-          obtain ⟨b1, hb1, h⟩ := Library.bind_ok_inv h
-          have hb1_eq : b1 = isUnicastBool cast := by
-            cases cast <;> simp only [isUnicastBool, ok.injEq] at hb1 ⊢ <;> exact hb1.symm
-          subst hb1_eq
-          obtain ⟨neq, hneq, h⟩ := Library.bind_ok_inv h
-          cases hrec : (isUnicastBool cast && neq) with
-          | true =>
-            rw [hrec, ite_eq_left rfl] at h
+        exact .fast4 htime hmed hadv hover hfast hs
+      | false =>
+        rw [ite_eq_right Bool.false_ne_true] at h
+        by_cases hshort : Slice.len below.bytes < MIN_FRAME
+        · rw [ite_eq_left hshort] at h
+          exact .short htime hmed hadv hover hfast hshort h
+        · rw [ite_eq_right hshort] at h
+          obtain ⟨l, hlong, h⟩ := Library.bind_ok_inv h
+          obtain ⟨r, hdec, h⟩ := Library.bind_ok_inv h
+          replace hdec := decodeAt_of_at (mem := mem) (s := s1) (bytes := below.bytes) hlong hdec
+          cases r with
+          | Err err =>
             obtain rfl := Result.ok_injective h
-            cases cast with
-            | Unicast =>
-              simp only [isUnicastBool, Bool.true_and] at hrec
-              subst hrec
-              exact .eth htime hmed hadv hover (.otherUnicast hdec htag hcast hneq)
-            | Multicast => simp [isUnicastBool] at hrec
-            | Broadcast => simp [isUnicastBool] at hrec
-          | false =>
-            rw [hrec, ite_eq_right Bool.false_ne_true] at h
-            cases hpl : frame.payload with
-            | Llc llcPayload =>
-              rw [hpl] at h
-              dsimp only at h
+            exact .eth htime hmed hadv hover (.decodeErr hdec) hfast hshort
+          | Ok frame =>
+            dsimp only at h
+            cases htag : core.option.Option.is_some frame.tag with
+            | true =>
+              rw [htag, ite_eq_left rfl] at h
               obtain rfl := Result.ok_injective h
-              exact .eth htime hmed hadv hover (.llc hdec htag hcast hneq hrec hpl)
-            | Typed kind span =>
-              rw [hpl] at h
-              dsimp only at h
-              obtain ⟨sub, hsub, h⟩ := Library.bind_ok_inv h
-              exact .eth htime hmed hadv hover (.client hdec htag hcast hneq hrec hpl hsub h)
+              exact .eth htime hmed hadv hover (.tagged hdec htag) hfast hshort
+            | false =>
+              rw [htag, ite_eq_right Bool.false_ne_true] at h
+              obtain ⟨cast, hcast, h⟩ := Library.bind_ok_inv h
+              obtain ⟨b1, hb1, h⟩ := Library.bind_ok_inv h
+              have hb1_eq : b1 = isUnicastBool cast := by
+                cases cast <;> simp only [isUnicastBool, ok.injEq] at hb1 ⊢ <;> exact hb1.symm
+              subst hb1_eq
+              obtain ⟨neq, hneq, h⟩ := Library.bind_ok_inv h
+              cases hrec : (isUnicastBool cast && neq) with
+              | true =>
+                rw [hrec, ite_eq_left rfl] at h
+                obtain rfl := Result.ok_injective h
+                cases cast with
+                | Unicast =>
+                  simp only [isUnicastBool, Bool.true_and] at hrec
+                  subst hrec
+                  exact .eth htime hmed hadv hover (.otherUnicast hdec htag hcast hneq) hfast hshort
+                | Multicast => simp [isUnicastBool] at hrec
+                | Broadcast => simp [isUnicastBool] at hrec
+              | false =>
+                rw [hrec, ite_eq_right Bool.false_ne_true] at h
+                cases hpl : frame.payload with
+                | Llc llcPayload =>
+                  rw [hpl] at h
+                  dsimp only at h
+                  obtain rfl := Result.ok_injective h
+                  exact .eth htime hmed hadv hover (.llc hdec htag hcast hneq hrec hpl) hfast hshort
+                | Typed kind span =>
+                  rw [hpl] at h
+                  dsimp only at h
+                  obtain ⟨sub, hsub, h⟩ := Library.bind_ok_inv h
+                  exact .eth htime hmed hadv hover (.client hdec htag hcast hneq hrec hpl hsub h) hfast hshort
 
 theorem arrive_of_run
     {M A N O N6 R6 D6 Ow OU : Type}
@@ -342,8 +406,21 @@ theorem arrive_of_run
     dsimp only
     simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [hadv, Std.bind_ok, ite_eq_left hover]
-  | eth htime hmed hadv hover heth =>
-    rw [arrive_eth_eq_at mem self now _ below _ htime hmed hadv hover]
+  | fast4 htime hmed hadv hover hfast hdata =>
+    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+    rw [htime, Std.bind_ok, hmed]
+    dsimp only
+    simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    rw [hadv, Std.bind_ok, ite_eq_right hover, hfast, Std.bind_ok, ite_eq_left rfl, hdata, Std.bind_ok]
+  | short htime hmed hadv hover hfast hshort hrun =>
+    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+    rw [htime, Std.bind_ok, hmed]
+    dsimp only
+    simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+    rw [hadv, Std.bind_ok, ite_eq_right hover, hfast, Std.bind_ok,
+      ite_eq_right Bool.false_ne_true, ite_eq_left hshort, hrun]
+  | eth htime hmed hadv hover heth hfast hlength =>
+    rw [arrive_eth_eq_at mem self now _ below _ htime hmed hadv hover hfast hlength]
     cases heth with
     | decodeErr hdec =>
       rw [hdec, Std.bind_ok]

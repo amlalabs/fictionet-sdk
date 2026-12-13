@@ -1,3 +1,4 @@
+import DatagramsInterface.Effect.ErroredCoherence
 import Ipv6Walk
 import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.Redirect
@@ -61,7 +62,9 @@ def ReadDatagram6 (d : fictionet_interface_datagrams.Datagram (Slice U8))
   r.link = (if d.link != .Unicast then .multicast else .unicast) ∧
   r.sourceDirectedBroadcast = d.source_directed_broadcast ∧
   r.fromOutside = d.from_outside ∧
-  r.sourceAnycast = d.source_anycast
+  r.sourceAnycast = d.source_anycast ∧
+  d.directed_broadcast = false ∧
+  d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
 
 /-- How an IPv6 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -84,7 +87,8 @@ def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.protocol = e.protocol.val ∧
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
-  r.message = .v6 (icmp6Message bytes)
+  r.message = .v6 (icmp6Message bytes) ∧
+  DatagramsEffect.CoherentError e
 
 /-- `ReadDatagram6 d r`, by name. -/
 structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -101,13 +105,15 @@ structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice
   source_directed_broadcast_eq : r.sourceDirectedBroadcast = d.source_directed_broadcast
   from_outside_eq : r.fromOutside = d.from_outside
   source_anycast_eq : r.sourceAnycast = d.source_anycast
+  no_directed_broadcast : d.directed_broadcast = false
+  classified : d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
 
 theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {r : FictionetSpec.Ip.Host.Received}
     (h : ReadDatagram6 d r) : ReadDatagram6Fields d r := by
   obtain ⟨x_source_eq, x_destination_eq, x_specific_eq, x_bytes_eq, x_options_eq, x_tos_eq,
       x_reply_allowed_eq, x_directed_broadcast_eq, x_link_eq, x_source_directed_broadcast_eq,
-      x_from_outside_eq, x_source_anycast_eq⟩ := h
+      x_from_outside_eq, x_source_anycast_eq, x_no_directed_broadcast, x_classified⟩ := h
   exact { source_eq := x_source_eq,
           destination_eq := x_destination_eq,
           specific_eq := x_specific_eq,
@@ -119,14 +125,16 @@ theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice 
           link_eq := x_link_eq,
           source_directed_broadcast_eq := x_source_directed_broadcast_eq,
           from_outside_eq := x_from_outside_eq,
-          source_anycast_eq := x_source_anycast_eq }
+          source_anycast_eq := x_source_anycast_eq
+          no_directed_broadcast := x_no_directed_broadcast
+          classified := x_classified }
 
 theorem ReadDatagram6Fields.spec {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {r : FictionetSpec.Ip.Host.Received}
     (h : ReadDatagram6Fields d r) : ReadDatagram6 d r :=
   ⟨h.source_eq, h.destination_eq, h.specific_eq, h.bytes_eq, h.options_eq, h.tos_eq,
       h.reply_allowed_eq, h.directed_broadcast_eq, h.link_eq, h.source_directed_broadcast_eq,
-      h.from_outside_eq, h.source_anycast_eq⟩
+      h.from_outside_eq, h.source_anycast_eq, h.no_directed_broadcast, h.classified⟩
 
 /-- `ReadError6 e r`, by name. -/
 structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -148,13 +156,14 @@ structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8)
   original_header_eq : r.originalHeader = slice (wire e.packet.val) (e.start.val + 8) (e.upper.val - (e.start.val + 8))
   quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
   message_eq : r.message = .v6 (icmp6Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
+  coherent : DatagramsEffect.CoherentError e
 
 theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
     {r : FictionetSpec.Ip.Host.Error}
     (h : ReadError6 e r) : ReadError6Fields e r := by
   obtain ⟨x_start_ge_40, x_upper_ge, x_upper_le_end, x_end_eq, x_version_6, x_ipv6_eq, x_source_eq,
       x_destination_eq, x_hop_limit_eq, x_fragment_header_eq, x_header_eq, x_spec_dest_eq,
-      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq⟩ := h
+      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq, x_coherent⟩ := h
   exact { start_ge_40 := x_start_ge_40,
           upper_ge := x_upper_ge,
           upper_le_end := x_upper_le_end,
@@ -171,14 +180,15 @@ theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
           protocol_eq := x_protocol_eq,
           original_header_eq := x_original_header_eq,
           quoted_eq := x_quoted_eq,
-          message_eq := x_message_eq }
+          message_eq := x_message_eq
+          coherent := x_coherent }
 
 theorem ReadError6Fields.spec {e : fictionet_interface_datagrams.Errored (Slice U8)}
     {r : FictionetSpec.Ip.Host.Error}
     (h : ReadError6Fields e r) : ReadError6 e r :=
   ⟨h.start_ge_40, h.upper_ge, h.upper_le_end, h.end_eq, h.version_6, h.ipv6_eq, h.source_eq,
       h.destination_eq, h.hop_limit_eq, h.fragment_header_eq, h.header_eq, h.spec_dest_eq,
-      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq⟩
+      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq, h.coherent⟩
 
 /-- How an IPv6 `Up` record stands for `Whole.Up`. -/
 def ReadUp6 :
@@ -336,7 +346,7 @@ private theorem for_us6_loop_spec
         host.routes4_len host.routes6_len host.now host.last4_until host.last6_until
         host.routes4 host.routes6 host.want_wake host.redirect4_src host.redirect4_dst
         host.redirect4_tos host.redirect4_set host.redirect4_gw host.groups4_len host.groups6_len
-        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.acquiring4 host.pmtu4 host.address_limits host.route_limits d s k ⦃ b =>
+        host.groups4 host.groups6 host.pmtu6 host.path_mtu_entries host.has_pmtu4 host.has_pmtu6 host.ident4 host.ident4_wake host.link_mtu6 host.six host.acquiring4 host.pmtu4 host.address_limits host.route_limits d s k ⦃ b =>
         b = (((s.val.take host.v6_len.val).drop k.val).any
               (fun c => (natBytes 16 d.val == natBytes 16 c.address.val) ||
                 (natBytes 16 d.val == solicitedOf c.address)) ||

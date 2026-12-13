@@ -75,7 +75,7 @@ theorem ip_build_spec
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
   | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid new add4 add6 group4 group6
-      configured =>
+      six _ configured =>
   -- The configuration checks
   have h2u64 : (2#u64 : U64).val = 2 := rfl
   have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -351,7 +351,7 @@ theorem ip_build_spec
   have hreasm_eq : ip4.reasm = ip0.reasm :=
     post3.reasm_eq.trans (post2.reasm_eq.trans (post1.reasm_eq.trans post0.reasm_eq))
   -- `Ip.configured` sets the payload limits
-  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect mem ip4 _).mp configured
+  obtain ⟨wC, rC⟩ := (IpEffect.configured_effect mem { ip4 with host := { ip4.host with six } } _).mp configured
   obtain ⟨prior4, configuredBack4, configured4⟩ := hlaws.lawP4.fields_at ip4.host.pmtu4
   have configuredArena := rC.cacheMut.symm.trans configured4.mut_eq
   simp only [Result.ok.injEq, Prod.mk.injEq] at configuredArena

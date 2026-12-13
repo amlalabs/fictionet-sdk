@@ -165,6 +165,9 @@ theorem Keeps.nd_nonces (h : Keeps cs s s') (hp : Part.ndNonces ∉ cs := by dec
 theorem Keeps.nd_generation (h : Keeps cs s s') (hp : Part.ndGeneration ∉ cs := by decide) :
     s'.nd.generation = s.nd.generation := h _ hp
 
+theorem Keeps.nd_router_told (h : Keeps cs s s') (hp : Part.ndRouterTold ∉ cs := by decide) :
+    s'.nd.router_told = s.nd.router_told := h _ hp
+
 theorem Keeps.nd_dests (h : Keeps cs s s') (hp : Part.ndDests ∉ cs := by decide) :
     s'.nd.dests = s.nd.dests := h _ hp
 
@@ -189,7 +192,7 @@ theorem Keeps.nd_dest_next (h : Keeps cs s s') (hp : Part.ndDestNext ∉ cs := b
 /-- The parts of the `nd` record. -/
 def ndParts : List Part :=
   [.ndOwn, .ndOwnLen, .ndCache, .ndRouters, .ndBaseReachableMs, .ndReachableMs, .ndRetransMs, .ndCurHopLimit, .ndLinkMtu,
-    .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndNonces, .ndGeneration, .ndDests, .ndEnabled,
+    .ndDadTransmits, .ndSolicitations, .ndSolicitAt, .ndRandom, .ndNonces, .ndGeneration, .ndRouterTold, .ndDests, .ndEnabled,
     .ndEnabledAt, .ndRsDelay, .ndLastRs, .ndNsUnheld, .ndDestNext]
 
 /-- A step that keeps every `nd` part keeps `nd` whole. -/
@@ -209,6 +212,7 @@ theorem Keeps.nd (h : Keeps cs s s') (hp : ∀ p ∈ ndParts, p ∉ cs := by dec
   have random := h.nd_random (hp _ (by decide))
   have nonces := h.nd_nonces (hp _ (by decide))
   have generation := h.nd_generation (hp _ (by decide))
+  have router_told := h.nd_router_told (hp _ (by decide))
   have dests := h.nd_dests (hp _ (by decide))
   have enabled := h.nd_enabled (hp _ (by decide))
   have enabled_at := h.nd_enabled_at (hp _ (by decide))

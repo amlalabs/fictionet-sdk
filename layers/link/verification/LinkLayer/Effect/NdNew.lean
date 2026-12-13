@@ -78,6 +78,7 @@ structure NdNewRun
   randomEq : out.random = w.nextStream
   noncesEq : out.nonces = w.nonceStream
   generationEq : out.generation = 0#u64
+  routerToldEq : out.router_told = 0#u128
   destsEq : out.dests = w.destsBack w.destsFilled
   enabledEq : out.enabled = nd.Enabled.No
   enabledAtEq : out.enabled_at = 0#u64
@@ -152,6 +153,7 @@ theorem nd_new_to_run
     randomEq := rfl
     noncesEq := rfl
     generationEq := rfl
+    routerToldEq := rfl
     destsEq := rfl
     enabledEq := rfl
     enabledAtEq := rfl
@@ -182,8 +184,9 @@ theorem nd_new_of_run
   have h13 := r.randomEq; have h14 := r.noncesEq; have h15 := r.generationEq; have h16 := r.destsEq
   have h17 := r.enabledEq; have h18 := r.enabledAtEq; have h19 := r.rsDelayEq
   have h20 := r.lastRsEq; have h21 := r.nsUnheldEq; have h22 := r.destNextEq
-  dsimp only at h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
-  subst h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+  have told := r.routerToldEq
+  dsimp only at told h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
+  subst told h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22
   rfl
 
 /-- Characterization of `nd::Nd::new` in terms of `NdNewRun`. -/

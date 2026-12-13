@@ -3,6 +3,7 @@ import IpWork.Loops.Build0
 import IpWork.Loops.Build1
 import IpWork.Loops.Build2
 import IpWork.Loops.Build3
+import CoreProofs.Lemmas.Loop.For
 
 /-! # Composing the initialization work
 
@@ -13,6 +14,21 @@ call bounds. The resulting certificate is conditional on these leaf bounds. -/
 open Aeneas Aeneas.Std Result Counted
 
 namespace fictionet_layer_ip.Counted
+
+private theorem held6_loop_work (addresses : Slice Cidr6) (six : Configured6) (index : Usize) :
+    Bounded (held6_loop addresses six index) (1 + 2 * (addresses.length - index.val)) := by
+  generalize fuelEq : addresses.length - index.val = fuel
+  induction fuel using Nat.strong_induction_on generalizing six index with
+  | h fuel ih =>
+    subst fuelEq
+    rw [held6_loop]
+    bound_done_split
+
+private theorem held6_work (addresses : Slice Cidr6) (gateway : U128) :
+    Bounded (held6 addresses gateway) (2 + 2 * addresses.length) := by
+  have steps := held6_loop_work addresses
+  unfold held6
+  bound_done
 
 theorem Ip.build_work_from_calls
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -38,7 +54,8 @@ theorem Ip.build_work_from_calls
     Bounded (Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6)
       (2 + memory.limits_valid.cost + addrs4.length * (2 + addrs4.length * 2) + addrs6.length +
         newCost + addrs4.length * (1 + R0) + addrs6.length * (1 + R1) +
-        groups4.length * (1 + R2) + groups6.length * (1 + R3) + refreshCost) := by
+        groups4.length * (1 + R2) + groups6.length * (1 + R3) + refreshCost + 2 + 2 * addrs6.length) := by
+  have held := held6_work addrs6
   apply Bounded.mono
   · unfold Ip.build
     bound_walk

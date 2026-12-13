@@ -445,9 +445,9 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (now : U64) (f : fictionet_interface_datagrams.SendRefusal),
+        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal s f = ok g ∧ ∀ now : U64,
           ∃ es, DisabledV6EthRel c s (l ++ es)
-              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
+              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
@@ -497,12 +497,12 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
     have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := by
       rintro ⟨⟨_, h'⟩, -⟩; rw [hhop] at h'; cases h'
     by_cases hbig : rq.bytes > s.device_mtu
-    · have ho : linkLayer.header s rq = ok (.Never .TooLarge) :=
+    · have ho : linkLayer.header s rq = ok (.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop))) :=
         (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge hnot_dis (by rw [hhop]; exact hbig))
-      refine ⟨.Never .TooLarge, ho, (fun _ hc => by cases hc), (fun hc => by cases hc), fun f hf now => ?_⟩
+      refine ⟨.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop)), ho, (fun _ hc => by cases hc), (fun hc => by cases hc), fun f hf now => ?_⟩
       cases hf
       have hgt : c.deviceMtu < rq.bytes.val := by rw [inv.device_mtu_eq]; exact hbig
-      exact hnever_emit .TooLarge (Or.inl ⟨rfl, Or.inl ⟨by simp [readAddress, hhop, a.property], hgt⟩⟩) now
+      exact hnever_emit (.TooLarge (LinkEffect.sendMtu s rq.next_hop)) (Or.inl ⟨rfl, Or.inl ⟨by simp [readAddress, hhop, a.property], hgt⟩⟩) now
     · -- `rq.bytes ≤ s.device_mtu < 1280 ≤ 1500`: `header` matches `shadowLink s` identically!
       have hle_mtu : rq.bytes.val ≤ s.device_mtu.val := Nat.not_lt.mp hbig
       have hnot_big_sh : ¬ rq.bytes > LinkEffect.sendMtu (shadowLink s) rq.next_hop := by
@@ -638,7 +638,8 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
             ⟨q, hrun', hkept', inv'⟩,
             (fun e he t' ht' => by simp at he; subst he; cases ht'),
             disabled_onTime hrun' inv' _ _⟩
-        · intro now f
+        · intro f
+          refine ⟨f, rfl, fun now => ?_⟩
           let ev := _root_.Link.Calls.Ev.deviceRefusedSend (readAddress rq.next_hop) rq.bytes.val (readSendRefusal f)
           have hst : _root_.Link.Calls.Step c q ev q := rfl
           have hrun' := runs_append hrun (runs_single hst)

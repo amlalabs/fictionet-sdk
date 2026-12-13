@@ -27,7 +27,7 @@ theorem ip_new_with_loopback (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   apply IpEffect.ip_new_of_run
   refine match IpEffect.ip_new_to_run mem config limits arenas (some ip) run with
   | .created (owed := owed) (hostState := host) valid layout fit newOwed newHost newReasm hostEq reasmEq
-      deferredEq => ?_
+      deferredEq retryEq => ?_
   obtain ⟨witness, hostRun⟩ := IpEffect.host_new_to_run mem config arenas.addresses4
     arenas.addresses6 arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) host newHost
   have updated : IpEffect.HostNewRun mem { config with loopback } arenas.addresses4
@@ -38,7 +38,7 @@ theorem ip_new_with_loopback (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   exact .created valid layout fit newOwed
     (IpEffect.host_new_of_run _ _ _ _ _ _ _ _ _ updated) newReasm
     (congrArg (fun value : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 =>
-      { value with config := { value.config with loopback } }) hostEq) reasmEq deferredEq
+      { value with config := { value.config with loopback } }) hostEq) reasmEq deferredEq retryEq
 
 theorem ip_configured_with_loopback (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (ip out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (loopback : Bool)

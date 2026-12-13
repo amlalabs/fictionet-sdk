@@ -10,12 +10,13 @@ advertisement (`nd::ra_learn`) and applies that with `apply6`. It then sets
 the host's variables: Cur Hop Limit when the advertisement names one; a new
 BaseReachableTime, with a fresh ReachableTime from `sample_reachable`, when
 it names one that differs; RetransTimer when it names one; LinkMTU when the
-MTU option is within the link's range. When Cur Hop Limit or LinkMTU
-changed, the new parameters are owed to IP (`parameters`, `owe_up`). The
-source's place on the Default Router List follows its lifetime
-(`router_lifetime`), a nonzero lifetime ends the router solicitations, and
-when a timer changed the deadlines are computed again (`refresh_deadlines`,
-`next_due`). Any other message leaves the link as it was.
+MTU option is within the link's range. The source's place on the Default
+Router List follows its lifetime (`router_lifetime`). That operation may
+already owe the new parameters to IP. Otherwise, a changed Cur Hop Limit
+or LinkMTU owes the current parameters (`owe_parameters`). A nonzero
+lifetime ends the router solicitations. When a timer changed, the deadlines
+are computed again (`refresh_deadlines`, `next_due`). Any other message
+leaves the link as it was.
 
 `router_advertised_effect` states a run as `RouterAdvertisedRun`. It is the
 only proof that unfolds `discovery.Link.router_advertised`. A proof that
@@ -27,7 +28,7 @@ needs a run builds `(router_advertised_effect mem ..).mpr (.advertised { header 
 Reachable Time and Retrans Timer are taken through `clamp_ms` (at least
 100 ms, Reachable Time at most 3,600,000 ms). Values the body computes
 inline are the definitions `raHop`, `raMtu`, `raReachableChanged`, `raTimingChanged`, `raSolicited` and `raTimes`
-(the 22 fields the translation carries through the Reachable Time step).
+(the 23 fields the translation carries through the Reachable Time step).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -62,12 +63,12 @@ is `u64::MAX`). -/
 def raSolicited (lifetime : U16) (s : Link M A N O N6 R6 D6 Ow OU) : Link M A N O N6 R6 D6 Ow OU :=
   if lifetime != 0#u16 then { s with nd := { s.nd with solicit_at := core.num.U64.MAX } } else s
 
-/-- The 22 fields of `n`, as the translation carries them through the
+/-- The 23 fields of `n`, as the translation carries them through the
 Reachable Time step. -/
 def raTimes (n : nd.Nd M A N O N6 R6 D6 Ow OU) :=
   (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms, n.retrans_ms,
     n.cur_hop_limit, n.link_mtu, n.dad_transmits, n.solicitations, n.solicit_at,
-    n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
+    n.random, n.nonces, n.generation, n.router_told, n.dests, n.enabled, n.enabled_at, n.rs_delay, n.last_rs,
     n.ns_unheld, n.dest_next)
 
 /-! ## The relation -/
@@ -97,20 +98,18 @@ inductive RaRetrans (retrans : U32) (cur : U64) : U64 → Prop
   /-- Unspecified: the link's. -/
   | kept (unspecified : retrans = 0#u32) : RaRetrans retrans cur cur
 
-/-- The parameters report: when Cur Hop Limit or LinkMTU of `n` differ from
-`s1`'s, the parameters of `{ s1 with nd := n }` are owed to IP. -/
-inductive RaReport (s1 : Link M A N O N6 R6 D6 Ow OU) (n : nd.Nd M A N O N6 R6 D6 Ow OU) :
+/-- Report changed link parameters unless the router update already sent them. -/
+inductive RaReport (before : Link M A N O N6 R6 D6 Ow OU)
+    (routerTold : U128) (after : Link M A N O N6 R6 D6 Ow OU) :
     Link M A N O N6 R6 D6 Ow OU → Prop
-  /-- A parameter changed: `parameters`, then `owe_up`. -/
-  | report {lp : fictionet_interface_packets.LinkParameters} {owed : Bool}
-      {s2 : Link M A N O N6 R6 D6 Ow OU}
-      (changed : ((n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu)) = true)
-      (parameters : discovery.Link.parameters mem { s1 with nd := n } = ok lp)
-      (owe : Link.owe_up mem { s1 with nd := n } (OwedUp.Parameters lp) = ok (owed, s2)) :
-      RaReport s1 n s2
-  /-- No parameter changed. -/
-  | quiet (same : ((n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu)) = false) :
-      RaReport s1 n { s1 with nd := n }
+  | report {out : Link M A N O N6 R6 D6 Ow OU}
+      (changed : (((after.nd.cur_hop_limit != before.nd.cur_hop_limit) ||
+        (after.nd.link_mtu != before.nd.link_mtu)) && (after.nd.router_told = routerTold)) = true)
+      (owe : discovery.Link.owe_parameters mem after = ok out) :
+      RaReport before routerTold after out
+  | quiet (same : (((after.nd.cur_hop_limit != before.nd.cur_hop_limit) ||
+        (after.nd.link_mtu != before.nd.link_mtu)) && (after.nd.router_told = routerTold)) = false) :
+      RaReport before routerTold after after
 
 /-- The deadlines: computed again when a timer changed (`timing`). -/
 inductive RaDeadlines (s : Link M A N O N6 R6 D6 Ow OU) (timing : Bool) : Link M A N O N6 R6 D6 Ow OU → Prop
@@ -125,8 +124,9 @@ inductive RaDeadlines (s : Link M A N O N6 R6 D6 Ow OU) (timing : Bool) : Link M
 /-- The calls a run on a Router Advertisement makes: the header's fields,
 the source's entry `before` and what the advertisement makes of it
 (`after`), `apply6` (`s1`), the advertised BaseReachableTime `base`,
-the Reachable Time step (`n1`), RetransTimer `retransMs`, the parameters
-report (`s2`), `router_lifetime` (`s3`) and the deadlines (`s'`). -/
+the Reachable Time step (`n1`), RetransTimer `retransMs`,
+`router_lifetime` (`s2`), the optional parameters report (`s3`), and the
+deadlines (`s'`). -/
 structure RouterAdvertisedSteps (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (env : ndwire.Envelope)
     (rd : ndwire.Read) (hop : U8) (managed other : Bool) (seconds : U16)
     (reachableTime retransTimer : U32) (before after : Option nd.Entry)
@@ -147,10 +147,12 @@ structure RouterAdvertisedSteps (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (e
   draw : RaReachable mem s1.nd (raHop hop s1.nd.cur_hop_limit) base n1
   /-- The new RetransTimer. -/
   retrans : RaRetrans retransTimer n1.retrans_ms retransMs
-  /-- The parameters report, on the new variables. -/
-  report : RaReport mem s1 { n1 with retrans_ms := retransMs, link_mtu := raMtu rd.mtu n1.link_mtu } s2
-  /-- The Default Router List. -/
-  lifetime : discovery.Link.router_lifetime mem s2 now env.source seconds = ok s3
+  /-- The Default Router List, after installing the advertised timer and link parameters. -/
+  lifetime : discovery.Link.router_lifetime mem
+    { s1 with nd := { n1 with retrans_ms := retransMs, link_mtu := raMtu rd.mtu n1.link_mtu } }
+    now env.source seconds = ok s2
+  /-- The parameters report, unless the router update already sent it. -/
+  report : RaReport mem s1 n1.router_told s2 s3
   /-- The deadlines, after the router solicitations end on a nonzero lifetime. -/
   deadlines : RaDeadlines mem (raSolicited seconds s3)
     (raTimingChanged base s1.nd.base_reachable_ms retransTimer) s'
@@ -223,13 +225,13 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 D6 Ow OU) (hop : U8) (rea
           { n with base_reachable_ms := reachable, cur_hop_limit := hop } reachable
         ok (n1.own, n1.own_len, n1.cache, n1.routers, n1.base_reachable_ms, i,
           n1.retrans_ms, n1.cur_hop_limit, n1.link_mtu, n1.dad_transmits,
-          n1.solicitations, n1.solicit_at, n1.random, n1.nonces, n1.generation,
+          n1.solicitations, n1.solicit_at, n1.random, n1.nonces, n1.generation, n1.router_told,
           n1.dests, n1.enabled, n1.enabled_at, n1.rs_delay, n1.last_rs, n1.ns_unheld,
           n1.dest_next)
       else
         ok (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, n.reachable_ms,
           n.retrans_ms, hop, n.link_mtu, n.dad_transmits, n.solicitations,
-          n.solicit_at, n.random, n.nonces, n.generation, n.dests, n.enabled, n.enabled_at, n.rs_delay,
+          n.solicit_at, n.random, n.nonces, n.generation, n.router_told, n.dests, n.enabled, n.enabled_at, n.rs_delay,
           n.last_rs, n.ns_unheld, n.dest_next)) = ok t ↔
       ∃ n1, RaReachable mem n hop reachable n1 ∧ t = raTimes n1 := by
   constructor
@@ -254,31 +256,23 @@ private theorem reachable_iff (n : nd.Nd M A N O N6 R6 D6 Ow OU) (hop : U8) (rea
       rfl
 
 /-- The translation's parameters report is a `RaReport`. -/
-private theorem report_iff (s1 : Link M A N O N6 R6 D6 Ow OU) (n : nd.Nd M A N O N6 R6 D6 Ow OU)
-    (s2 : Link M A N O N6 R6 D6 Ow OU) :
-    (if (n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu) then do
-        let lp ← discovery.Link.parameters mem { s1 with nd := n }
-        let (_, s3) ← Link.owe_up mem { s1 with nd := n } (OwedUp.Parameters lp)
-        ok s3
-      else ok { s1 with nd := n }) = ok s2 ↔ RaReport mem s1 n s2 := by
+private theorem report_iff (before : Link M A N O N6 R6 D6 Ow OU) (routerTold : U128)
+    (after out : Link M A N O N6 R6 D6 Ow OU) :
+    (if ((after.nd.cur_hop_limit != before.nd.cur_hop_limit) ||
+        (after.nd.link_mtu != before.nd.link_mtu)) && (after.nd.router_told = routerTold) then
+        discovery.Link.owe_parameters mem after
+      else ok after) = ok out ↔ RaReport mem before routerTold after out := by
   constructor
   · intro h
-    by_cases changed : ((n.cur_hop_limit != s1.nd.cur_hop_limit) || (n.link_mtu != s1.nd.link_mtu)) = true
-    · rw [ite_eq_left changed] at h
-      obtain ⟨lp, parameters, h⟩ := Library.bind_ok_inv h
-      obtain ⟨⟨owed, s3⟩, owe, h⟩ := Library.bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      simp only [ok.injEq] at h
-      subst h
-      exact .report changed parameters owe
-    · rw [ite_eq_right changed, ok.injEq] at h
-      subst h
-      exact .quiet (Bool.eq_false_iff.mpr changed)
+    split at h
+    · rename_i changed
+      exact .report changed h
+    · rename_i unchanged
+      cases Result.ok_injective h
+      exact .quiet (Bool.eq_false_iff.mpr unchanged)
   · intro h
     cases h with
-    | report changed parameters owe =>
-      rw [ite_eq_left changed, parameters, Std.bind_ok, owe, Std.bind_ok]
-      rfl
+    | report changed owe => rw [ite_eq_left changed]; exact owe
     | quiet same => rw [ite_eq_right (by rw [same]; decide)]
 
 /-- The translation's deadlines step is a `RaDeadlines`. -/
@@ -331,10 +325,9 @@ theorem router_advertised_to_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
     obtain ⟨mtu, hmtu, h⟩ := Library.bind_ok_inv h
     rw [mtu_ite, ok.injEq] at hmtu
     subst hmtu
-    obtain ⟨s2, hs2, h⟩ := Library.bind_ok_inv h
-    have report := (report_iff mem s1
-      { n1 with retrans_ms := retrans, link_mtu := raMtu rd.mtu n1.link_mtu } s2).mp hs2
-    obtain ⟨s3, lifetime_run, h⟩ := Library.bind_ok_inv h
+    obtain ⟨s2, lifetime_run, h⟩ := Library.bind_ok_inv h
+    obtain ⟨s3, report, h⟩ := Library.bind_ok_inv h
+    replace report := (report_iff mem s1 n1.router_told s2 s3).mp report
     obtain ⟨s4, hs4, h⟩ := Library.bind_ok_inv h
     rw [solicited_ite, ok.injEq] at hs4
     subst hs4
@@ -375,15 +368,13 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
         else ok n1.retrans_ms
       let i15 ← if rd.mtu != 0#u32 then ok rd.mtu
         else ok n1.link_mtu
-      let self2 ←
-        if (n1.cur_hop_limit != s1.nd.cur_hop_limit) || (i15 != s1.nd.link_mtu) then do
-          let lp ← discovery.Link.parameters mem
-            { s1 with nd := { n1 with retrans_ms := i14, link_mtu := i15 } }
-          let (_, self3) ← Link.owe_up mem
-            { s1 with nd := { n1 with retrans_ms := i14, link_mtu := i15 } } (OwedUp.Parameters lp)
-          ok self3
-        else ok { s1 with nd := { n1 with retrans_ms := i14, link_mtu := i15 } }
-      let self3 ← discovery.Link.router_lifetime mem self2 now env.source seconds
+      let self2 ← discovery.Link.router_lifetime mem
+        { s1 with nd := { n1 with retrans_ms := i14, link_mtu := i15 } } now env.source seconds
+      let self3 ←
+        if ((self2.nd.cur_hop_limit != s1.nd.cur_hop_limit) || (self2.nd.link_mtu != s1.nd.link_mtu)) &&
+            (self2.nd.router_told = n1.router_told) then
+          discovery.Link.owe_parameters mem self2
+        else ok self2
       let self4 ← if seconds != 0#u16 then
           ok { self3 with nd := { self3.nd with solicit_at := core.num.U64.MAX } }
         else ok self3
@@ -393,7 +384,7 @@ theorem router_advertised_of_run (s : Link M A N O N6 R6 D6 Ow OU) (now : U64) (
         ok { self5 with due := i16 }
       else ok self4) = ok s'
     rw [(retrans_iff _ _ _).mpr steps.retrans, Std.bind_ok, mtu_ite, Std.bind_ok]
-    rw [(report_iff mem _ _ _).mpr steps.report, Std.bind_ok, steps.lifetime, Std.bind_ok,
+    rw [steps.lifetime, Std.bind_ok, (report_iff mem _ _ _ _).mpr steps.report, Std.bind_ok,
       solicited_ite, Std.bind_ok]
     exact (deadlines_iff mem _ _ _).mpr steps.deadlines
 

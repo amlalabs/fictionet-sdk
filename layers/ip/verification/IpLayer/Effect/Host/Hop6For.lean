@@ -32,13 +32,14 @@ inductive Hop6ForRun (host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       (route : Host.route6_for mem host send destination = ok (.Err answer)) :
       Hop6ForRun host send destination (.Err answer)
   /-- `route6_for` finds no next hop. -/
-  | noHop (route : Host.route6_for mem host send destination = ok (.Ok none)) :
+  | noHop {most : U32} (route : Host.route6_for mem host send destination = ok (.Ok none))
+      (limit : Host.payload_max6 mem host destination = ok most) :
       Hop6ForRun host send destination (.Ok none)
   /-- A next hop, and a payload over the path limit: refused. -/
   | tooLarge {nextHop : fictionet_core.addresses.Address} {most : U32}
       (route : Host.route6_for mem host send destination = ok (.Ok (some nextHop)))
       (limit : Host.payload_max6 mem host destination = ok most) (over : send.payload > most) :
-      Hop6ForRun host send destination (.Err (.Never .TooLarge))
+      Hop6ForRun host send destination (.Err (.Never (.TooLarge most)))
   /-- A next hop, and a payload within the path limit. -/
   | fits {nextHop : fictionet_core.addresses.Address} {most : U32}
       (route : Host.route6_for mem host send destination = ok (.Ok (some nextHop)))
@@ -59,15 +60,16 @@ theorem hop6_for_to_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
     subst run
     exact .refused route
   | Ok hop =>
+    dsimp only at run
+    obtain ⟨most, limit, run⟩ := CodecMeaning.bind_eq_ok run
     cases hop with
     | none =>
       simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
         ok.injEq] at run
       subst run
-      exact .noHop route
+      exact .noHop route limit
     | some nextHop =>
       simp only [core.option.Option.is_some, Option.isSome_some, ↓reduceIte] at run
-      obtain ⟨most, limit, run⟩ := CodecMeaning.bind_eq_ok run
       by_cases over : send.payload > most
       · simp only [over, ↓reduceIte, ok.injEq] at run
         subst run
@@ -85,12 +87,11 @@ theorem hop6_for_of_run {host : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
   unfold Host.hop6_for
   cases run with
   | refused route => simp only [route, bind_ok]
-  | noHop route =>
-    simp only [route, bind_ok, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
+  | noHop route limit =>
+    simp only [route, bind_ok, limit, core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte]
   | tooLarge route limit over =>
-    simp only [route, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, limit,
-      over]
+    simp only [route, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, limit, over]
   | fits route limit within =>
     simp only [route, bind_ok, core.option.Option.is_some, Option.isSome_some, ↓reduceIte, limit,
       within]

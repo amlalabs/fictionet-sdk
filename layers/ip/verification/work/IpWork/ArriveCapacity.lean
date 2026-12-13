@@ -1,7 +1,11 @@
 import IpWork.QueueDropCalls
 import FictionetLayerIpCounted.cast6
 
-/-! # Interface work from queue capacity and version-specific costs -/
+/-! # Interface work from queue capacity and version-specific costs
+
+The caller supplies uniform bounds for address and router updates in addition
+to the packet handlers.
+-/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -21,13 +25,15 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64)
-  (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N A4 A6 : Nat)
+  (below : fictionet_interface_packets.ToIp (Slice Std.U8)) (N A4 A6 : Nat) (addressWork routerWork : Nat)
+    (hAddress : ∀ st t report, Bounded (Ip.address6 memoryMemoryInst st t report) addressWork)
+    (hRouter : ∀ st t report, Bounded (Ip.router6 memoryMemoryInst st t report) routerWork)
     (hCap : ∀ q bytes, memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref q =
       ok bytes → ∀ j m, bytes.index_usize j = ok m → m.len.val ≤ N)
     (h4 : ∀ st t l p, Bounded (v4.arrive memoryMemoryInst st t l p) A4)
     (h6 : ∀ st t l p, Bounded (v6.arrive memoryMemoryInst st t l p) A6) :
     Bounded (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive memoryMemoryInst self now below)
-      (100 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) + A4 + A6) := by
+      (100 + addressWork + routerWork + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N)) + A4 + A6) := by
   have hU := Ip.unreachable_capacity_work memoryMemoryInst self
   have hU' : ∀ hop, Bounded (Ip.unreachable memoryMemoryInst self hop)
       (20 + self.host.icmp.len.val * (2 + 2 * icmp.Icmp.place.cost + icmp.same_hop.cost + (3 + 3 * N))) :=
@@ -36,3 +42,5 @@ theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASli
   bound_done_split
 
 end fictionet_layer_ip.Counted
+
+#print axioms fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive_capacity_work

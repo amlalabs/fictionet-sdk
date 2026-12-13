@@ -71,7 +71,7 @@ local macro "readSendRefusal!" f:term:max : term =>
   `(match ($f : fictionet_interface_datagrams.SendRefusal) with
     | .Arguments => StackBoundary.SendRefusal.arguments
     | .NoRoute => StackBoundary.SendRefusal.noRoute
-    | .TooLarge => StackBoundary.SendRefusal.tooLarge
+    | .TooLarge _ => StackBoundary.SendRefusal.tooLarge
     | .LocalNetwork => StackBoundary.SendRefusal.localNetwork)
 
 local macro "readAddress!" a:term:max : term =>
@@ -548,29 +548,6 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
       down := by
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
-
-/-- Exact `solicit_at` invariant matching `discovery.rs`: whenever Router Solicitation is
-scheduled (`solicit_at ≠ U64.MAX`), `solicit_at` equals `activeAt (enabled_at + rs_delay)`
-before the first RS, or `activeAt (last_rs + 4000)` after the 1st/2nd RS. -/
-def SolicitAtInv (s : ArrayLink) : Prop :=
-  s.nd.solicit_at ≠ core.num.U64.MAX →
-    (s.nd.solicitations = 0#u8 ∧
-      s.nd.solicit_at.val = activeAt (s.nd.enabled_at.val + s.nd.rs_delay.val)) ∨
-    (0 < s.nd.solicitations.val ∧ s.nd.solicitations.val < 3 ∧
-      ∃ l : U64, s.nd.last_rs = .At l ∧
-        s.nd.solicit_at.val = activeAt (l.val + 4000))
-
-theorem solicitAtInv_of_rsFields {s s' : ArrayLink} (h : rsFields s'.nd = rsFields s.nd)
-    (hsol : SolicitAtInv s) : SolicitAtInv s' := by
-  unfold rsFields at h
-  simp only [Prod.mk.injEq] at h
-  obtain ⟨h1, h2, h3, h4, h5⟩ := h
-  intro hne
-  rw [h1, h2, h3, h4, h5]
-  exact hsol (h2 ▸ hne)
-
-theorem solicitAtInv_tick {s : ArrayLink} (hsol : SolicitAtInv s) (now' : U64) :
-    SolicitAtInv { s with now := now' } := hsol
 
 /-- Clean non-overdue state at time `t` (no missed deadline, not overdue, no dropped NAs). -/
 def CleanAt (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State)

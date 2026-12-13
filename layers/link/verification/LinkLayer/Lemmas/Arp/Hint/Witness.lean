@@ -85,6 +85,7 @@ def fabricatedHintLink : ArrayLink :=
         retrans_ms := 1000#u64
         cur_hop_limit := 0#u8
         link_mtu := 1500#u32
+        router_told := 0#u128
         dad_transmits := 1#u8
         solicitations := 0#u8
         solicit_at := core.num.U64.MAX

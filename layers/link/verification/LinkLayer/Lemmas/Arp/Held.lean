@@ -703,9 +703,11 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
     (LinkStationSend.destination_v4_spec Mem s s.neighbours.to_slice (by simp [array_as_ref_eq])
       s.ipv4_broadcasts.to_slice rfl hused_le hhint_ok a)
   by_cases hbig : rq.bytes > s.device_mtu
-  · refine ⟨.Never .TooLarge, { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig)),
-                                now_case := (fun _ h => by cases h),
-                                later_case := (fun h => by cases h), never_case := fun f hf => ?_ }⟩
+  · refine ⟨.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop)), ?_⟩
+    refine { run := ofRun _ (.tooLarge hnot_dis (by rw [hhop]; exact hbig))
+             now_case := fun _ h => by cases h
+             later_case := fun h => by cases h
+             never_case := fun f hf => ?_ }
     cases hf
     have hgt : c.deviceMtu < rq.bytes.val := by
       rw [inv.device_mtu_eq]; scalar_tac

@@ -154,13 +154,14 @@ theorem wake_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q)
+    (noRetry : s.retry = none) :
     ∃ w : U64, WakePost mem s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s noRetry
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
@@ -495,7 +496,7 @@ theorem ipv4_send_current_path_rfc
       mem s { rq with payload := probe } = ok (.Now hprobe)) :
     (rq.payload.val > sizes.2.val →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
-        ok (.Never .TooLarge)) ∧
+        ok (.Never (.TooLarge sizes.2))) ∧
     (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
         mem s rq = ok (.Now hd) →
       ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out sent : Slice U8),

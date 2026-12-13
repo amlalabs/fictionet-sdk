@@ -45,6 +45,7 @@ def hostNewState {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type _} (config : Config)
     Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 :=
   {
     config
+    six := { NO_CONFIGURED6 with gateway := config.gateway6 }
     v4 := w.v4Back w.v4Filled
     v4_len := 0#usize
     v6 := w.v6Back w.v6Filled
@@ -114,7 +115,7 @@ theorem host_new_eq
         pmtu4Read, pmtu6Read, pmtu4Slice, pmtu4Filled, pmtu4Back,
         pmtu6Slice, pmtu6Filled, pmtu6Back })) := by
   cases pathMtus
-  unfold Host.new hostNewState id4.Identifications.new
+  unfold Host.new hostNewState id4.Identifications.new configured6_of
   simp only [bind_ok]
   rfl
 
@@ -211,3 +212,4 @@ theorem host_new_effect
    fun ⟨_, r⟩ => host_new_of_run mem config v4 v6 rt4 rt6 owed pathMtus out r⟩
 
 end IpEffect
+#print axioms IpEffect.host_new_effect

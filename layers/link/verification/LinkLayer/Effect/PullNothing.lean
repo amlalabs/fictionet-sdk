@@ -68,15 +68,15 @@ theorem pull_nothing_read (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
   split at h
   · rename_i fast
     simp only [Bool.and_eq_true, decide_eq_true_eq] at fast
-    exact .inl ⟨fast.1, fast.2, (Library.ok_pair_inj h).2.symm⟩
+    exact .inl ⟨fast.1.1, fast.1.2, (Library.ok_pair_inj h).2.symm⟩
   · exact .inr h
 
 /-- With nothing owed up and no timer due, `pull` keeps the link. -/
 theorem pull_fast (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
-    (up : s.owed_up_len = 0#usize) (early : now < s.due) :
+    (up : s.owed_up_len = 0#usize) (early : now < s.due) (arpEarly : now < s.arp_due) :
     Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       mem s now = ok (.Nothing, s) := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-  simp [up, early]
+  simp [up, early, arpEarly]
 
 end LinkEffect

@@ -328,6 +328,33 @@ theorem acquired4_accepted
       simpa only [v4IsLoopback, UScalar.bv_toNat, true_and] using loop
     exact ⟨⟨enabled, unit, pr, mf, frag, network, loop, high, srcHi, srcLo⟩, noSrc, noDst⟩
 
+/-- The delivery classification of an IPv4 datagram for its link and IP casts. -/
+def datagramDelivery4 (cast : v4.Cast4) (link : fictionet_interface_packets.LinkCast) :
+    fictionet_interface_datagrams.DatagramDelivery :=
+  match link, cast with
+  | .Broadcast, _ | .Unicast, .Broadcast => .Broadcast
+  | .Multicast, _ | .Unicast, .Multicast => .Multicast
+  | .Unicast, _ => .Unicast
+
+/-- The source classification used by the IPv4 delivery path. -/
+def datagramSource4 (source : U32) : fictionet_interface_datagrams.DatagramSource :=
+  if source.val / 2 ^ 24 = 0 then .Unspecified else .Unicast
+
+theorem datagram_source4_shift (source : U32) :
+    ∃ top, source >>> 24#i32 = ok top ∧
+      (if top = 0#u32 then ok .Unspecified else ok .Unicast) = ok (datagramSource4 source) := by
+  obtain ⟨top, shifted, value, _⟩ := ok_of_spec
+    (UScalar.ShiftRight_IScalar_spec (x := source) (y := 24#i32) (by decide) (by decide))
+  have division : top.val = source.val / 2 ^ 24 := by
+    rw [value, Nat.shiftRight_eq_div_pow]
+    rfl
+  have zero : top = 0#u32 ↔ source.val / 2 ^ 24 = 0 := by
+    rw [← division]
+    exact ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq h⟩
+  refine ⟨top, shifted, ?_⟩
+  simp only [datagramSource4, zero]
+  split <;> rfl
+
 /-- Acquisition preserves the wire destination without supplying a local
 specific address or permitting a reply. -/
 theorem datagram_acquiring_native
@@ -337,6 +364,10 @@ theorem datagram_acquiring_native
     (link : fictionet_interface_packets.LinkCast) (pkt : Slice U8) :
     v4.datagram mem host h .Acquiring link pkt = ok
       { packet := pkt
+        endpoints := .V4 h.source h.destination
+        traffic_class := h.tos
+        delivery := datagramDelivery4 .Acquiring link
+        source_class := datagramSource4 h.source
         start := UScalar.cast .U32 h.header_len
         «end» := UScalar.cast .U32 h.total_len
         specific := .Acquiring
@@ -346,10 +377,9 @@ theorem datagram_acquiring_native
         source_directed_broadcast := false
         from_outside := true
         source_anycast := false } := by
-  obtain ⟨_, hshift, _, _⟩ := ok_of_spec
-    (UScalar.ShiftRight_IScalar_spec (x := h.source) (y := 24#i32) (by decide) (by decide))
+  obtain ⟨_, hshift, hclass⟩ := datagram_source4_shift h.source
   unfold v4.datagram v4.may_report4
-  cases link <;> simp [hshift, lift]
+  cases link <;> simp [hshift, hclass, lift, datagramDelivery4]
 
 /-- What the datagram `datagram4 w` and the header `h` read of `w`, as the datagram handed
 up records them. -/
@@ -434,6 +464,8 @@ theorem datagram_acquiring_readback
     link_eq := rfl
     source_directed_broadcast_eq := source
     from_outside_eq := rfl
-    source_anycast_eq := rfl }
+    source_anycast_eq := rfl
+    endpoints := ⟨_, _, rfl⟩
+    classified := fun nonacquiring => False.elim (nonacquiring rfl) }
 
 end IpLayerV4

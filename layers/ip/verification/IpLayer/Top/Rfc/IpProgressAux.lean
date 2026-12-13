@@ -1,3 +1,9 @@
+import IpLayer.Top.Rfc.IpRelClose
+import IpLayer.Top.Rfc.IpReadingBridge
+import IpLayer.Top.Rfc.IpRelDeferred
+import IpLayer.Effect.Ip.Deferred
+import IpLayer.Lemmas.FitAfterAge
+import IpLayer.Effect.Ip.Wake
 import IpLayer.Step.DropTo
 import IpLayer.Lemmas.SpecFields.HostState
 import IpLayer.Step.Expire
@@ -24,6 +30,186 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 open scoped Classical
 
 /-! ## Universal `IpRelCore` refinement proof -/
+
+private def earlier (a b : U64) : U64 := if a.val < b.val then a else b
+
+private theorem earlier_val (a b : U64) : (earlier a b).val = min a.val b.val := by
+  unfold earlier
+  split <;> omega
+
+private theorem waiting_wake_value (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (deadline w : U64)
+    (run : IpEffect.WakeAt mem s deadline = ok w) :
+    w.val = min (IpEffect.identificationWake s.host.ident4_wake)
+      (min s.host.want_wake.val (min s.reasm.earliest.val deadline.val)) := by
+  obtain ⟨ident, gotIdent, value⟩ := IpEffect.identification_wake_effect mem s.host
+  change (do
+    let ident ← Host.identification_wake mem s.host
+    ok (earlier ident (earlier s.host.want_wake (earlier s.reasm.earliest deadline)))) = ok w at run
+  rw [gotIdent, Std.bind_ok] at run
+  rw [← Library.ok_inj run, earlier_val, earlier_val, earlier_val, value]
+
+theorem wake_after_deferral_val (clock : U64) (live : clock.val < U64.max - 1) :
+    (IpEffect.wakeRetryAt clock none).val = clock.val + 1 := by
+  rw [IpEffect.wakeRetryAt, Machines.callNow_val, core.num.U64.saturating_add_val_eq]
+  have one : (1#u64 : U64).val = 1 := rfl
+  have maxSame : UScalar.max .U64 = U64.max := by simp [U64.max, U64.numBits]
+  rw [one, maxSame]
+  omega
+
+/-- The wake deadline for the waiting front message, with the clock maximum
+used when the queue is empty or waits for lower progress. -/
+def frontDeadline (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : U64 :=
+  if s.host.icmp.len = 0#usize then core.num.U64.MAX else IpEffect.wakeRetryAt s.deferred_at (s.retry.map Prod.snd)
+
+theorem wake_after_prepare
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (now w : U64)
+    (owed : Owes mem s.host.icmp q.owed)
+    (deferred : q.owed ≠ [] → DeferredNow s now)
+    (clock : max (Machines.callNow now).val s.host.now.val < U64.max - 1)
+    (retryWait : ∀ hd hop retry,
+      icmp.Icmp.front mem s.host.icmp = ok (some hd) → s.retry = some (hop, retry) →
+        addrOf hop = addrOf hd.requested.next_hop ∧ RetryPending s now retry)
+    (run : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w) :
+    w.val = min (IpEffect.identificationWake s.host.ident4_wake)
+      (min s.host.want_wake.val (min s.reasm.earliest.val (frontDeadline s).val)) ∧
+    max (Machines.callNow now).val s.host.now.val < (frontDeadline s).val := by
+  have maxVal : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.max, U64.numBits]
+    rfl
+  rw [IpEffect.ip_wake_exact] at run
+  unfold IpEffect.ipWake at run
+  by_cases empty : s.host.icmp.len = 0#usize
+  · obtain ⟨ident, gotIdent, value⟩ := IpEffect.identification_wake_effect mem s.host
+    simp only [empty, ↓reduceIte] at run
+    change (do
+      let ident ← Host.identification_wake mem s.host
+      ok (earlier ident (earlier s.host.want_wake s.reasm.earliest))) = ok w at run
+    rw [gotIdent, Std.bind_ok] at run
+    have limit : s.reasm.earliest.val ≤ U64.max := by scalar_tac
+    constructor
+    · rw [← Library.ok_inj run, earlier_val, earlier_val, value]
+      simp only [frontDeadline, empty, ↓reduceIte, maxVal, Nat.min_eq_left limit]
+    · simp only [frontDeadline, empty, ↓reduceIte, maxVal]
+      omega
+  · simp only [empty, ↓reduceIte, frontDeadline] at run ⊢
+    have nonempty : q.owed ≠ [] := by
+      intro nil
+      have size := owed.frames_len
+      rw [nil] at size
+      exact empty (UScalar.eq_of_val_eq size.symm)
+    cases retryNow : s.retry with
+    | none =>
+      have blocked : s.deferred_at.val = max (Machines.callNow now).val s.host.now.val := by
+        simpa [DeferredNow, retryNow] using deferred nonempty
+      have valid : ¬ (s.deferred_at = core.num.U64.MAX ∨ s.deferred_at < s.host.now) := by
+        rw [not_or]
+        refine ⟨?_, by scalar_tac⟩
+        intro eq
+        rw [eq, maxVal] at blocked
+        omega
+      simp only [retryNow, valid, ↓reduceIte, Option.map_none] at run ⊢
+      refine ⟨waiting_wake_value mem s _ w run, ?_⟩
+      rw [wake_after_deferral_val _ (by omega), blocked]
+      omega
+    | some current =>
+      obtain ⟨hop, retry⟩ := current
+      obtain ⟨front, frontRun, _, frontSome⟩ := front_spec mem s.host.icmp q.owed owed
+      cases eqOwed : q.owed with
+      | nil => exact False.elim (nonempty eqOwed)
+      | cons f rest =>
+        obtain ⟨hd, hdEq, _⟩ := frontSome f rest eqOwed
+        subst front
+        obtain ⟨same, pending⟩ := retryWait hd hop retry frontRun retryNow
+        have hopRead : icmp.same_hop hop hd.requested.next_hop = ok true := by
+          simp [IpLayerDropTo.same_hop_spec, same]
+        simp only [retryNow, frontRun, Std.bind_ok, hopRead, ↓reduceIte, Option.map_some] at run ⊢
+        refine ⟨waiting_wake_value mem s _ w run, ?_⟩
+        cases retry with
+        | At target => exact pending
+        | OnLowerProgress =>
+          simp only [IpEffect.wakeRetryAt, maxVal]
+          omega
+
+
+/-- A finite wake at the front's own retry deadline cannot leave the old
+retry waiting through a preparation that returned no header. -/
+theorem front_deadline_leaves_empty
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s next : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q after : Whole.State)
+    (now w : U64)
+    (before : Owes mem s.host.icmp q.owed)
+    (later : Owes mem next.host.icmp after.owed)
+    (deferred : q.owed ≠ [] → DeferredNow s now)
+    (clock : max (Machines.callNow now).val s.host.now.val < U64.max - 1)
+    (chosen : (frontDeadline s).val = w.val)
+    (finite : w.val < U64.max)
+    (keptDeferral : next.deferred_at = s.deferred_at)
+    (keptRetry : next.retry = s.retry)
+    (retryWait : ∀ hd hop retry,
+      icmp.Icmp.front mem next.host.icmp = ok (some hd) → next.retry = some (hop, retry) →
+        addrOf hop = addrOf hd.requested.next_hop ∧ RetryPending next w retry)
+    (emptyWhenReady : ¬ DeferredNow next w → after.owed = []) :
+    after.owed = [] := by
+  have maxVal : core.num.U64.MAX.val = U64.max := by
+    simp [core.num.U64.MAX, U64.max, U64.numBits]
+    rfl
+  by_cases empty : s.host.icmp.len = 0#usize
+  · simp only [frontDeadline, empty, ↓reduceIte, maxVal] at chosen
+    omega
+  · have nonempty : q.owed ≠ [] := by
+      intro nil
+      have size := before.frames_len
+      rw [nil] at size
+      exact empty (UScalar.eq_of_val_eq size.symm)
+    have wakeTime : (Machines.callNow w).val = w.val := by
+      rw [Machines.callNow_val, Nat.min_eq_left]
+      omega
+    simp only [frontDeadline, empty, ↓reduceIte] at chosen
+    cases retryNow : s.retry with
+    | none =>
+      have blocked : s.deferred_at.val = max (Machines.callNow now).val s.host.now.val := by
+        simpa [DeferredNow, retryNow] using deferred nonempty
+      simp only [retryNow, Option.map_none] at chosen
+      rw [wake_after_deferral_val _ (by omega)] at chosen
+      apply emptyWhenReady
+      simp only [DeferredNow, keptRetry, retryNow, ne_eq, not_true_eq_false, false_or, keptDeferral, wakeTime]
+      omega
+    | some pair =>
+      obtain ⟨hop, retry⟩ := pair
+      cases retry with
+      | OnLowerProgress =>
+        simp only [retryNow, Option.map_some, IpEffect.wakeRetryAt, maxVal] at chosen
+        omega
+      | At deadline =>
+        simp only [retryNow, Option.map_some, IpEffect.wakeRetryAt] at chosen
+        obtain ⟨front, frontRun, _, frontSome⟩ := front_spec mem next.host.icmp after.owed later
+        cases hAfter : after.owed with
+        | nil => rfl
+        | cons f rest =>
+          obtain ⟨hd, hdEq, _⟩ := frontSome f rest hAfter
+          subst front
+          have wait := (retryWait hd hop (.At deadline) frontRun (keptRetry.trans retryNow)).2
+          simp only [RetryPending, wakeTime] at wait
+          omega
+
+private theorem pull_nothing_state
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).pull s now = ok (.Nothing, out)) :
+    out = s := by
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull mem s now = _ at run
+  rw [pull_spec] at run
+  exact (Prod.mk.inj (Library.ok_inj run)).2.symm
+
+private theorem pull_cannot_take
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s out : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64)
+    (run : (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem).pull s now = ok (.Taken, out)) : False := by
+  change Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull mem s now = _ at run
+  rw [pull_spec] at run
+  cases (Prod.mk.inj (Library.ok_inj run)).1
 
 theorem ip_progress_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -58,14 +244,10 @@ theorem ip_progress_aux
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   refine ⟨ipRank mem, ipBurst mem, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · -- (1) `pull = .Taken`: impossible
-    intro s l h now s' _ hpull; dsimp only [m] at hpull
-    rw [pull_spec, Result.ok.injEq, Prod.mk.injEq] at hpull; cases hpull.1
-  · -- (2a) `pull = .Nothing`
-    intro s l h now s' _ hpull
-    dsimp only [m] at hpull
-    rw [pull_spec, Result.ok.injEq, Prod.mk.injEq] at hpull
-    rw [← hpull.2]
+  · intro s l h now s' _ hpull
+    exact False.elim (pull_cannot_take mem s s' now hpull)
+  · intro s l h now s' _ hpull
+    rw [pull_nothing_state mem s s' now hpull]
   · -- (2b) `prepare = none` never increases `ipRank`
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
@@ -78,7 +260,7 @@ theorem ip_progress_aux
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
     exact hp.rank_le
   · -- (3) finite wake `w ≠ U64.max` with `r.clock l now < U64.max / 2`
-    intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
+    intro s l h now s' s'' w hrel hprep heldPull hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
     obtain ⟨q, hrq⟩ := hrel
     have hrunC := hrq.runs
@@ -127,31 +309,19 @@ theorem ip_progress_aux
       rw [hclk]; exact hearl1 hclk_lt_m1
     have hlen1_iff : q1.owed = [] ↔ s'.host.icmp.len.val = 0 := by
       have := hinv1.owed.frames_len; rw [← this]; exact List.length_eq_zero_iff.symm
-    -- Owed after a `none`: the front message was deferred at this call's clock.
-    have hdef_clock : q1.owed ≠ [] → s'.deferred_at.val = r.clock l now := by
-      intro hne
-      have hdn : DeferredNow s' now := by
-        by_contra hd; exact hne (hp.none_owed_nil rfl hd)
-      unfold DeferredNow at hdn
-      rw [hdn, callNow_val, hclk]
+    have nudgeClock : max (Machines.callNow now).val s'.host.now.val = r.clock l now := by
+      rw [hclk, Machines.callNow_val]
       omega
-    obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s' q1 hinv1
-    have hw0_ok := hwk.wake_eq
-    have hw0_min := hwk.min_eq
-    rw [hwake, Result.ok.injEq] at hw0_ok; subst hw0_ok
+    have hdef_clock : q1.owed ≠ [] → DeferredNow s' now := by
+      intro hne
+      by_contra ready
+      exact hne (hp.none_owed_nil rfl ready)
+    obtain ⟨wakeMin, deadlineFuture⟩ := wake_after_prepare mem s' q1 now w hinv1.owed
+      hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1) hp.retry_wait hwake
+    rw [nudgeClock] at deadlineFuture
     have hid_gt := hp.id_wake_gt hclk_lt_m1 le_rfl
     rw [← hclk] at hid_gt
-    have hw_gt : r.clock l now < w.val := by
-      by_cases hq1_nil : q1.owed = []
-      · rw [hw0_min hq1_nil]; omega
-      · have hd := hdef_clock hq1_nil
-        have hlive : IpEffect.DeferredLive s' := by
-          refine ⟨by omega, by omega⟩
-        have hlen0 : s'.host.icmp.len.val ≠ 0 := fun h => hq1_nil (hlen1_iff.mpr h)
-        rw [hwk.effect.deferred hlen0 hlive]
-        have hnext : r.clock l now < IpEffect.deferredNext s' := by
-          unfold IpEffect.deferredNext; split_ifs <;> omega
-        omega
+    have hw_gt : r.clock l now < w.val := by rw [wakeMin]; omega
     have hmax_w : max (min w.val (U64.max - 1)) s'.host.now.val = w.val := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
@@ -196,51 +366,58 @@ theorem ip_progress_aux
       exact ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inl (by rw [ho]; rfl)⟩
     | none =>
     refine ⟨hw_gt, P.o, P.s', P.post.prepare_eq, Or.inr (Or.inr (Or.inr ?_))⟩
-    by_cases hq1_nil : q1.owed = []
-    · have hs'_len0 : s'.host.icmp.len.val = 0 := hlen1_iff.mp hq1_nil
-      by_cases due : IpEffect.identificationWake s'.host.ident4_wake ≤ w.val
-      · have bound := hinv1.ident4Deadline
-        have mdlBound : (hostOf c e4 e6 g4 g6).mdl ≤ U64.max / 2 := by
-          change max 120000 (max 1 c.reassembly_timeout_ms.val) ≤ U64.max / 2
-          have : 120000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
-          omega
-        have raw : s'.host.ident4_wake.val < U64.max := by omega
-        have real : identificationDue s'.host (callNow w) := by
-          unfold identificationDue
-          rw [callNow_val, hmax_w]
-          unfold IpEffect.identificationWake at due
-          split_ifs at due <;> omega
-        have := P.post.id_weight_lt real
-        unfold ipRank
+    by_cases due : IpEffect.identificationWake s'.host.ident4_wake ≤ w.val
+    · have bound := hinv1.ident4Deadline
+      have mdlBound : (hostOf c e4 e6 g4 g6).mdl ≤ U64.max / 2 := by
+        change max 120000 (max 1 c.reassembly_timeout_ms.val) ≤ U64.max / 2
+        have : 120000 ≤ U64.max / 2 := by simp [U64.max, U64.numBits]
         omega
-      by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
-      · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
-          hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
-            (Or.inr hdl_lt)
-        unfold ipRank; omega
-      · have hww_eq_w : s'.host.want_wake.val = w.val := by
-          have := hw0_min hq1_nil; omega
-        have hww_ne_max : s'.host.want_wake ≠ core.num.U64.MAX := by
-          intro h; have := congrArg UScalar.val h; rw [hmax64] at this; omega
-        have hs3_max : P.s'.host.want_wake = core.num.U64.MAX :=
-          hww3_clr hww1_ne0 hww_ne_max (by rw [hmax_w, hww_eq_w])
-        have hwt_lt : wantWeight P.s'.host.want_wake < wantWeight s'.host.want_wake := by
-          unfold wantWeight
-          have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
-          simp [hs3_max, hmax_ne0, hww1_ne0, hww_ne_max]
-        unfold ipRank; omega
-    · -- Deferred at `now`'s clock; at the later `w` nothing is deferred, so a
-      -- `none` there left nothing owed.
-      have hd := hdef_clock hq1_nil
-      have hnd : ¬ DeferredNow P.s' w := by
-        unfold DeferredNow
-        rw [P.post.deferred_eq, hd, callNow_val]
+      have raw : s'.host.ident4_wake.val < U64.max := by omega
+      have real : identificationDue s'.host (callNow w) := by
+        unfold identificationDue
+        rw [callNow_val, hmax_w]
+        unfold IpEffect.identificationWake at due
+        split_ifs at due <;> omega
+      have := P.post.id_weight_lt real
+      unfold ipRank
+      omega
+    by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
+    · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
+        hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
+          (Or.inr hdl_lt)
+      unfold ipRank
+      omega
+    by_cases hWant : s'.host.want_wake.val ≤ w.val
+    · have hww_eq_w : s'.host.want_wake.val = w.val := by omega
+      have hww_ne_max : s'.host.want_wake ≠ core.num.U64.MAX := by
+        intro h
+        have := congrArg UScalar.val h
+        rw [hmax64] at this
         omega
-      have hq3 : P.q'.owed = [] := P.post.none_owed_nil ho hnd
+      have hs3_max : P.s'.host.want_wake = core.num.U64.MAX :=
+        hww3_clr hww1_ne0 hww_ne_max (by rw [hmax_w, hww_eq_w])
+      have hwt_lt : wantWeight P.s'.host.want_wake < wantWeight s'.host.want_wake := by
+        unfold wantWeight
+        have hmax_ne0 : core.num.U64.MAX ≠ 0#u64 := by decide
+        simp [hs3_max, hmax_ne0, hww1_ne0, hww_ne_max]
+      unfold ipRank
+      omega
+    · have frontDue : (frontDeadline s').val = w.val := by omega
+      have unchanged := P.post.deferral.resolve_right (fun cleared => cleared.2.2.2 ho)
+      have hq3 : P.q'.owed = [] := front_deadline_leaves_empty mem s' P.s' q1 P.q' now w
+        hinv1.owed P.post.inv.owed hdef_clock (by rw [nudgeClock, hclk]; exact hclk_lt_m1)
+        frontDue hw_lt_max unchanged.1 unchanged.2 P.post.retry_wait (P.post.none_owed_nil ho)
       have hlen3z : P.s'.host.icmp.len.val = 0 := by
-        have := P.post.inv.owed.frames_len; rw [hq3] at this; simpa using this.symm
-      have hlen0 : s'.host.icmp.len.val ≠ 0 := fun h => hq1_nil (hlen1_iff.mpr h)
-      unfold ipRank; omega
+        have size := P.post.inv.owed.frames_len
+        rw [hq3] at size
+        simpa using size.symm
+      have hlen0 : s'.host.icmp.len.val ≠ 0 := by
+        intro zero
+        have empty : s'.host.icmp.len = 0#usize := UScalar.eq_of_val_eq zero
+        simp only [frontDeadline, empty, ↓reduceIte, hmax64] at frontDue
+        omega
+      unfold ipRank
+      omega
   · -- (4a) `emit` strictly decreases `ipBurst` (`IpLayerNoHangs.emit_burst_lt`)
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
@@ -253,3 +430,7 @@ theorem ip_progress_aux
     exact IpLayerNoHangs.unsent_burst_lt mem hrq hprep hunsent
 
 end IpLayerTop
+
+#print axioms IpLayerTop.ip_progress_aux
+
+#print axioms IpLayerTop.front_deadline_leaves_empty

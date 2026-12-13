@@ -671,7 +671,7 @@ theorem ResolutionCapacity.admitted {s after : ArrayLink} {ipv6 : Bool}
 def readSendRefusal : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- `Address` to its wire octets. -/

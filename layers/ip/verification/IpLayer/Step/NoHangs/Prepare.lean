@@ -8,12 +8,11 @@ From `prepare`'s post (`PreparePost`) at a call before `U64.max / 2`, with
 `eff` the later of the call's clock and IP's:
 
 * `burst_le`, `rank_le`: `ipBurst` and `ipRank` do not rise;
-* `deferredNow_iff`: the deferral is at the call's clock after `prepare` iff
-  before (the deferral is kept, and IP's clock moves at most to `eff`);
+* `deferredNow_iff`: after an empty answer, a deferral at the call's clock
+  or a retained retry is unchanged;
 * `len_zero`: answering nothing while not deferred, nothing is owed;
-* `wake_gt`: answering nothing, the wake is after the call (the wake-up
-  asked for, the reassemblies' and the deferral's are after `eff`, or at
-  the clock's end, `U64.max - 1`);
+* `wake_gt`: after an empty answer, the egress wake is after the call once
+  any upward configuration notice has been drained;
 * `rank_lt_of_due`: a due IP whose `prepare` answers nothing lowers
   `ipRank`: the message owed is dropped, a reassembly ends, or the wake-up
   asked for is cleared. -/
@@ -84,12 +83,18 @@ theorem _root_.IpLayerExpire.PreparePost.now_between (P : PreparePost mem c e4 e
       · exact Or.inl h0
     rw [P.now_moved hm]; omega
 
-theorem _root_.IpLayerExpire.PreparePost.deferredNow_iff (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
-    IpLayerExpire.DeferredNow s' now ↔ IpLayerExpire.DeferredNow s now := by
+theorem _root_.IpLayerExpire.PreparePost.deferredNow_iff
+    (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) (hnone : o = none) :
+    DeferredNow s' now ↔ DeferredNow s now := by
   obtain ⟨h1, h2⟩ := P.now_between
-  unfold IpLayerExpire.DeferredNow
-  rw [P.deferred_eq, Machines.callNow_val]
-  omega
+  have clock : max (Machines.callNow now).val s'.host.now.val =
+      max (Machines.callNow now).val s.host.now.val := by
+    rw [Machines.callNow_val]
+    omega
+  unfold DeferredNow
+  rcases P.deferral with ⟨mark, retry⟩ | ⟨_, _, _, offered⟩
+  · rw [mark, retry, clock]
+  · exact (offered hnone).elim
 
 theorem _root_.IpLayerExpire.PreparePost.len_zero (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) (hnd : ¬ IpLayerExpire.DeferredNow s' now) : s'.host.icmp.len.val = 0 := by
@@ -97,14 +102,24 @@ theorem _root_.IpLayerExpire.PreparePost.len_zero (P : PreparePost mem c e4 e6 g
   rw [P.none_owed_nil hnone hnd] at this
   simpa using this.symm
 
-/-- **Answering nothing, `prepare` leaves a wake after the call.** -/
+private theorem retryAt_after
+    (st : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (mark : U64) (retry : fictionet_core.layer.Retry)
+    (pending : RetryPending st now retry) (early : now.val < U64.max - 1) :
+    now.val < (wakeRetryAt mark (some retry)).val := by
+  cases retry with
+  | At at_ =>
+    change now.val < at_.val
+    simp only [RetryPending, Machines.callNow_val] at pending
+    omega
+  | OnLowerProgress =>
+    change now.val < core.num.U64.MAX.val
+    rw [show core.num.U64.MAX.val = U64.max by simp [core.num.U64.MAX, U64.max_eq, U64.rMax]]
+    omega
+
 theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) {w : U64}
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w)
     (early : now.val < U64.max / 2) : now.val < w.val := by
-  obtain ⟨w', hw', run⟩ := ip_wake_effect mem s'
-  rw [hw, ok.injEq] at hw'
-  subst hw'
   have hbelow := P.inv.nowBelowMax
   obtain ⟨hb1, hb2⟩ := P.now_between
   have hwant : now.val < s'.host.want_wake.val := by
@@ -117,15 +132,46 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
     · have := P.earliest_late (by omega); omega
   have hid := P.id_wake_gt (t := now.val) (by omega) (by omega)
   by_cases hlen : s'.host.icmp.len.val = 0
-  · rw [run.quiet hlen]; omega
-  · have hdn : IpLayerExpire.DeferredNow s' now := by
-      by_contra hnd; exact hlen (P.len_zero hnone hnd)
-    have hdnv : s'.deferred_at.val = max (min now.val (U64.max - 1)) s'.host.now.val := by
-      have := hdn; unfold IpLayerExpire.DeferredNow at this; rwa [Machines.callNow_val] at this
-    have hlive : DeferredLive s' := ⟨by omega, by omega⟩
-    rw [run.deferred hlen hlive]
-    unfold deferredNext
-    split_ifs <;> omega
+  · obtain ⟨w', run, value⟩ := ip_wake_quiet mem s' hlen
+    rw [hw, Result.ok.injEq] at run
+    subst w'
+    omega
+  · have blocked : DeferredNow s' now := by
+      by_contra hnd
+      exact hlen (P.len_zero hnone hnd)
+    cases held : s'.retry with
+    | none =>
+      have mark : s'.deferred_at.val = max (min now.val (U64.max - 1)) s'.host.now.val := by
+        rcases blocked with retained | mark
+        · exact (retained held).elim
+        · simpa only [Machines.callNow_val] using mark
+      obtain ⟨w', run, effect⟩ := ip_wake_effect mem s' held
+      rw [hw, Result.ok.injEq] at run
+      subst w'
+      have live : DeferredLive s' := ⟨by omega, by omega⟩
+      rw [effect.deferred hlen live]
+      unfold deferredNext
+      split_ifs <;> omega
+    | some entry =>
+      obtain ⟨hop, retry⟩ := entry
+      have notEmpty : q'.owed ≠ [] := by
+        intro empty
+        have size := P.inv.owed.frames_len
+        rw [empty] at size
+        exact hlen size.symm
+      obtain ⟨front, readable, _, describes⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed
+      obtain ⟨f, rest, owed⟩ := List.exists_cons_of_ne_nil notEmpty
+      obtain ⟨unit, answer, _⟩ := describes f rest owed
+      rw [answer] at readable
+      obtain ⟨same, pending⟩ := P.retry_wait unit hop retry readable held
+      have beforeRetry := retryAt_after s' s'.deferred_at retry pending (by omega)
+      rw [ip_wake_exact] at hw
+      unfold ipWake at hw
+      have queue : s'.host.icmp.len ≠ 0#usize := fun eq => hlen (congrArg UScalar.val eq)
+      simp only [queue, ↓reduceIte, held, readable, bind_ok,
+        IpLayerDropTo.same_hop_spec, same, decide_true] at hw
+      rw [wake_at_value mem s' _ _ hw]
+      omega
 
 /-- **A due IP whose `prepare` answers nothing lowers `ipRank`.** -/
 theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
@@ -133,9 +179,6 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
     (hdue : w.val ≤ now.val) (early : now.val < U64.max / 2) :
     ipRank mem s' < ipRank mem s := by
-  obtain ⟨w', hw', run⟩ := ip_wake_effect mem s
-  rw [hw, ok.injEq] at hw'
-  subst hw'
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   have h2max : 4 ≤ U64.max := by simp [U64.max, U64.numBits]
@@ -154,12 +197,6 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
     have := P.id_weight_lt real
     unfold ipRank
     omega
-  -- what lowers the rank: nothing owed left, a reassembly ended, or the wake-up cleared
-  have owed_drop : s.host.icmp.len.val ≠ 0 → ¬ IpLayerExpire.DeferredNow s' now →
-      ipRank mem s' < ipRank mem s := by
-    intro hl hnd
-    have := P.len_zero hnone hnd
-    unfold ipRank; omega
   have reasm_drop : s.reasm.earliest.val ≤ now.val → ipRank mem s' < ipRank mem s := by
     intro he
     have := P.progress (by omega) (by omega) (Or.inl (by omega))
@@ -179,30 +216,74 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
         simp only [hz, hnm, hclr, ↓reduceIte]
         decide
     unfold ipRank; omega
-  by_cases hl : s.host.icmp.len.val = 0
-  · have := run.quiet hl
-    by_cases he : s.reasm.earliest.val ≤ now.val
-    · exact reasm_drop he
-    · exact want_drop (by omega)
-  · by_cases hlive : DeferredLive s
-    · have := run.deferred hl hlive
-      by_cases he : s.reasm.earliest.val ≤ now.val
-      · exact reasm_drop he
-      · by_cases hwle : s.host.want_wake.val ≤ now.val
-        · exact want_drop hwle
-        · -- the deferral is before the call: not at its clock any more
-          apply owed_drop hl
-          intro hdn
-          rw [P.deferredNow_iff] at hdn
-          unfold IpLayerExpire.DeferredNow at hdn
-          rw [Machines.callNow_val] at hdn
-          unfold deferredNext at this
-          split_ifs at this <;> omega
-    · apply owed_drop hl
-      intro hdn
-      rw [P.deferredNow_iff] at hdn
-      unfold IpLayerExpire.DeferredNow at hdn
-      rw [Machines.callNow_val] at hdn
-      exact hlive ⟨by omega, by omega⟩
+  by_cases reasmDue : s.reasm.earliest.val ≤ now.val
+  · exact reasm_drop reasmDue
+  by_cases wantDue : s.host.want_wake.val ≤ now.val
+  · exact want_drop wantDue
+  by_contra! noProgress
+  unfold ipRank at noProgress
+  have drops : ds = [] := List.eq_nil_of_length_eq_zero (by omega)
+  have expiries : es = [] := List.eq_nil_of_length_eq_zero (by omega)
+  have kept := P.owed_kept drops expiries
+  by_cases quiet : s.host.icmp.len.val = 0
+  · obtain ⟨w', run, value⟩ := ip_wake_quiet mem s quiet
+    rw [hw, Result.ok.injEq] at run
+    subst w'
+    omega
+  have qnotEmpty : q.owed ≠ [] := by
+    intro empty
+    have size := P.owed_before.frames_len
+    rw [empty] at size
+    exact quiet size.symm
+  have ⟨f, past, head⟩ := List.exists_cons_of_ne_nil qnotEmpty
+  have head' : q'.owed = f :: past := kept.trans head
+  have produced : s'.host.icmp.len.val ≠ 0 := by
+    have size := P.inv.owed.frames_len
+    rw [head'] at size
+    simp only [List.length_cons] at size
+    omega
+  have deferred : DeferredNow s' now := by
+    by_contra unblocked
+    exact produced (P.len_zero hnone unblocked)
+  cases held : s.retry with
+  | none =>
+    have atClock := (P.deferredNow_iff hnone).mp deferred
+    have mark : s.deferred_at.val = max (min now.val (U64.max - 1)) s.host.now.val := by
+      rcases atClock with retained | time
+      · exact (retained held).elim
+      · simpa only [Machines.callNow_val] using time
+    obtain ⟨w', run, effect⟩ := ip_wake_effect mem s held
+    rw [hw, Result.ok.injEq] at run
+    subst w'
+    have live : DeferredLive s := ⟨by omega, by omega⟩
+    rw [effect.deferred quiet live] at hdue
+    unfold deferredNext at hdue
+    split_ifs at hdue <;> omega
+  | some entry =>
+    obtain ⟨hop, retry⟩ := entry
+    have retained : s'.retry = some (hop, retry) := by
+      rcases P.deferral with ⟨_, stored⟩ | ⟨_, _, _, offered⟩
+      · exact stored.trans held
+      · exact (offered hnone).elim
+    obtain ⟨front, read, _, describes⟩ := front_spec mem s.host.icmp q.owed P.owed_before
+    obtain ⟨unit, answer, _, _, hopBefore, _⟩ := describes f past head
+    rw [answer] at read
+    obtain ⟨front', read', _, describes'⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed
+    obtain ⟨unit', answer', _, _, hopAfter, _⟩ := describes' f past head'
+    rw [answer'] at read'
+    obtain ⟨matched, pending⟩ := P.retry_wait unit' hop retry read' retained
+    have same : addrOf hop = addrOf unit.requested.next_hop :=
+      matched.trans (hopAfter.trans hopBefore.symm)
+    have retryAfter := retryAt_after s' s.deferred_at retry pending (by omega)
+    have queue : s.host.icmp.len ≠ 0#usize := fun eq => quiet (congrArg UScalar.val eq)
+    rw [ip_wake_exact] at hw
+    unfold ipWake at hw
+    simp only [queue, ↓reduceIte, held, read, bind_ok,
+      IpLayerDropTo.same_hop_spec, same, decide_true] at hw
+    rw [wake_at_value mem s _ _ hw] at hdue
+    omega
+
+#print axioms IpLayerExpire.PreparePost.wake_gt
+#print axioms IpLayerExpire.PreparePost.rank_lt_of_due
 
 end IpLayerNoHangs

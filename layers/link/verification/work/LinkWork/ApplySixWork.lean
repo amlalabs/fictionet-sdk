@@ -15,7 +15,7 @@ private noncomputable def victimWork : Nat :=
 /-- Sum of the charged calls in the counted update body. The two remaining
     nonconstant subcalls are supplied separately. -/
 noncomputable def apply6_bound (F G : Nat) : Nat :=
-  5 + 14 + F + 10 + 4 + 5 + victimWork +
+  5 + 98 + F + 10 + 4 + 5 + victimWork +
     2 * discovery.Link.give_up_place.cost + 3 * discovery.Link.note_ns_evicted.cost +
     8 * discovery.active_at.cost + 4 * discovery.same_reach.cost + 4 * G
 

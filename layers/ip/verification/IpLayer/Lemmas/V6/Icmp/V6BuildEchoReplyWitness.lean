@@ -1,3 +1,5 @@
+import IpLayer.Lemmas.SpecFields.QuotedCarrier
+import DatagramsInterface.Effect.ErroredMessage
 import IcmpWrite
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
@@ -321,18 +323,46 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
             have hi3_v : (UScalar.cast .U32 at_ : U32).val = at_.val := hcast_u32 at_ (by omega)
             have hi5_v : (UScalar.cast .U32 i4 : U32).val = i4.val := hcast_u32 i4 (by omega)
             have hi6_v : (UScalar.cast .U32 h.end : U32).val = h.end.val := hcast_u32 h.end hend32
+            obtain ⟨im, readIm⟩ := DatagramsEffect.icmp_message_fields_readable d at_
+            let errored : fictionet_interface_datagrams.Errored (Slice U8) :=
+              { packet := pkt
+                control_endpoints := .V6 h.source h.destination
+                quoted_endpoints := .V6 orig.source orig.destination
+                quoted_ip_len := 0#u16
+                quoted_header_len := UScalar.cast .U16 up_u
+                icmp := im
+                start := UScalar.cast .U32 at_
+                upper := UScalar.cast .U32 i4
+                «end» := UScalar.cast .U32 h.end
+                protocol := pr_u
+                hop_limit := dfix.hop_limit
+                fragment_header := hadFrag
+                specific := .Destination }
             let u : fictionet_interface_datagrams.Up
                 (fictionet_interface_datagrams.Datagram (Slice U8))
                 (fictionet_interface_datagrams.Errored (Slice U8)) :=
-              .Upward (.Error pr_u
-                { packet := pkt
-                  start := UScalar.cast .U32 at_
-                  upper := UScalar.cast .U32 i4
-                  «end» := UScalar.cast .U32 h.end
-                  protocol := pr_u
-                  hop_limit := dfix.hop_limit
-                  fragment_header := hadFrag
-                  specific := .Destination })
+              .Upward (.Error pr_u errored)
+            have carrier : DatagramsEffect.CoherentError errored := by
+              have hstart : errored.start.val = at_.val := hi3_v
+              have hupper : errored.upper.val = i4.val := hi5_v
+              have hend' : errored.end.val = h.end.val := hi6_v
+              have hpacket : errored.packet = pkt := rfl
+              apply DatagramsEffect.coherent_error_from_frame errored d qsl
+              · rw [hpacket, hend']; exact hpkt_v
+              · rw [hstart, hend', ← hat8_val]; exact hqsl_v
+              · exact IpLayerQuotedCarrier.quote_v6_addresses qsl orig.source orig.destination
+                  (by rw [hqlen_eq]; exact hq40)
+                  (by rw [hqsl_w]; exact hfx.source_eq)
+                  (by rw [hqsl_w]; exact hfx.destination_eq)
+              · change 40 ≤ errored.upper.val - (errored.start.val + 8)
+                rw [hstart, hupper, hi4_v, hat8_val]
+                omega
+              · rw [hstart, hupper]; omega
+              · rw [hupper, hend', hi4_v]; exact hi4_le
+              · rw [hpacket, hend', hpkt_l]
+              · change im.kind = d.val.getD errored.start.val 0#u8
+                rw [hstart]
+                exact DatagramsEffect.icmp_message_fields_read_kind d at_ im readIm
             have hquote :
                 v6.quoted h at_ fragments d =
                   (if pr_u = fictionet_proto_ip.ip.protocol.TCP then do
@@ -352,7 +382,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
                   let s ← core.slice.index.SliceIndexRangeUsizeSlice.index { start := v6.HEADER, «end» := h.end } d
                   let frag_hdr1 ← v6.has_fragment_header dfix.next_header s
                   ok (dfix, frag_hdr1)) = ok (dfix, hadFrag) from hfrag_step, bind_ok]
-              simp only [hpkt_ok, lift, bind_ok, hi4_ok]; rfl
+              simp only [hpkt_ok, lift, bind_ok, hi4_ok, readIm]; rfl
             let eligible := quotedTransportEligible q pr_u.val (40 + (up_u.val - 40))
             have hq_eq : v6.quoted h at_ fragments d = ok (if eligible then some u else none) := by
               rw [hquote]
@@ -421,7 +451,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
               dsimp only [u]
               rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
               exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
-                rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl, carrier⟩
             · exact ⟨none, by rw [hq_eq, v6_if_f qualified], Or.inr
                 ⟨pr_u.val, up_u.val - 40,
                   { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,

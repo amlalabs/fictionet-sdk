@@ -31,14 +31,6 @@ attribute [local instance] LinkLayerNdCore.instDecidableEqQueued_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqEnabled_linkLayer
 attribute [local instance] LinkLayerNdCore.instDecidableEqConfirmed_linkLayer
 
-theorem parameters_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
-    (inv : StateInv c s q) :
-    ∃ p, discovery.Link.parameters Mem s = ok p ∧
-      readParameters p = q.nd.vars.parameters := by
-  unfold discovery.Link.parameters
-  exact ⟨{ link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit }, rfl,
-    by rw [inv.vars_eq]; rfl⟩
-
 theorem resolve_owed_na_loop_repair {c : _root_.Link.Calls.Config}
     (dst : U128) (en : nd.Entry)
     (hknown : c.answerOnlyKnownNs = true)

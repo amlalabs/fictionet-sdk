@@ -56,12 +56,12 @@ private theorem raReachable_cache {n n1 : ArrayNd} {hop : U8} {reachable : U64}
   | keep _ => rfl
 
 /-- The parameters report of a Router Advertisement keeps the invariant. -/
-private theorem raReport_resCapInv {s1 s2 : ArrayLink} {n : ArrayNd}
-    (h : LinkEffect.RaReport Mem s1 n s2) (hr : ResCapInv s1) (hcache : n.cache = s1.nd.cache) :
-    ResCapInv s2 := by
+private theorem raReport_resCapInv {before after out : ArrayLink} {told : U128}
+    (h : LinkEffect.RaReport Mem before told after out) (hr : ResCapInv after) :
+    ResCapInv out := by
   cases h with
-  | report _ _ owe => exact (owe_up_preserves_resCapInv owe (resCapInv_frame hr rfl hcache (le_refl _))).1
-  | quiet _ => exact resCapInv_frame hr rfl hcache (le_refl _)
+  | report _ owe => exact owe_parameters_preserves_resCapInv owe hr
+  | quiet _ => exact hr
 
 /-- Ending the router solicitations keeps the invariant. -/
 private theorem raSolicited_resCapInv {s : ArrayLink} (lifetime : U16) (hr : ResCapInv s) :
@@ -90,9 +90,9 @@ private theorem router_advertised_preserves_resCapInv {s s' : ArrayLink} {now : 
       obtain ⟨b, hb, hbinc⟩ := hra en heq hinc
       exact entry_some_pending (hb ▸ steps.entry) hbinc) steps.apply6).1
     have hcache := raReachable_cache steps.draw
-    have hr2 := raReport_resCapInv steps.report hr1 hcache
-    obtain ⟨hrl_neighbours, hrl_cache, hrl_up_len, hrl_up_not⟩ := router_lifetime_fields steps.lifetime
-    have hr3 := resCapInv_frame hr2 hrl_neighbours hrl_cache (by rw [hrl_up_len]) hrl_up_not
+    have hr2 := router_lifetime_preserves_resCapInv steps.lifetime
+      (resCapInv_frame hr1 rfl hcache (le_refl _))
+    have hr3 := raReport_resCapInv steps.report hr2
     exact raDeadlines_resCapInv (raSolicited_resCapInv _ hr3) steps.deadlines
 
 private theorem redirected_preserves_resCapInv {s s' : ArrayLink} {now : U64}
@@ -629,6 +629,39 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
       Mem s now below = ok (a, s')) :
     ResolutionCapacity s' := by
   have hr : ResCapInv s := ⟨cap, inv.cache_nodup, inv.upward_notices_le⟩
+  have clientPreserves {s1 : ArrayLink} {source : Std.Array U8 6#usize} {kind : U16}
+      {cast : fictionet_interface_packets.LinkCast} {bytes : Slice U8}
+      (hr1 : ResCapInv s1) (hcli : Link.client Mem s1 source kind cast bytes = ok (a, s')) :
+      ResolutionCapacity s' := by
+    unfold Link.client at hcli
+    obtain ⟨b_own, -, hcli⟩ := result_bind_eq_ok hcli
+    cases b_own with
+    | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at hcli
+      obtain ⟨o, -, hcli⟩ := result_bind_eq_ok hcli
+      cases o with
+      | none =>
+        dsimp only at hcli
+        by_cases harp : kind = ARP
+        · rw [ite_eq_left harp] at hcli
+          obtain ⟨s2, ha, hcli⟩ := result_bind_eq_ok hcli
+          rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]
+          exact (arp_frame_preserves_resCapInv hr1 ha).1
+        · rw [ite_eq_right harp, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+      | some _ =>
+        dsimp only at hcli
+        by_cases hv6 : kind = IPV6
+        · rw [ite_eq_left hv6] at hcli
+          obtain ⟨bdis, -, hcli⟩ := result_bind_eq_ok hcli
+          cases bdis with
+          | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+          | false =>
+            simp only [Bool.false_eq_true, ↓reduceIte] at hcli
+            obtain ⟨⟨_, s2⟩, hd, hcli⟩ := result_bind_eq_ok hcli
+            simp only [uncurry_apply_pair] at hcli
+            split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
+        · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
   cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
   | overLimitIp => exact cap.frame rfl rfl (le_refl _)
   | ip => exact cap.frame rfl rfl (le_refl _)
@@ -638,7 +671,23 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     rw [advance_spec, callNow_callNow, ok.injEq] at hadv
     rw [← hadv]
     exact (resCapInv_frame hr rfl rfl (le_refl _)).1
-  | @eth now1 s1 _ htime _ hadv _ heth =>
+  | @fast4 now1 _ _ htime _ hadv _ _ _ =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [advance_spec, callNow_callNow, ok.injEq] at hadv
+    rw [← hadv]
+    exact (resCapInv_frame hr rfl rfl (le_refl _)).1
+  | @short now1 s1 _ htime _ hadv _ _ _ hshort =>
+    simp only [call_time_eq, ok.injEq] at htime
+    subst htime
+    rw [advance_spec, callNow_callNow, ok.injEq] at hadv
+    have hr1 : ResCapInv s1 := by rw [← hadv]; exact resCapInv_frame hr rfl rfl (le_refl _)
+    rcases LinkEffect.arrive_short_client_or_drop hshort with same | ⟨_, _, _, _, hclient⟩
+    · have sameState : s' = s1 := congrArg Prod.snd same
+      rw [sameState]
+      exact hr1.1
+    · exact clientPreserves hr1 hclient
+  | @eth now1 s1 _ htime _ hadv _ heth _ _ =>
     simp only [call_time_eq, ok.injEq] at htime
     subst htime
     rw [advance_spec, callNow_callNow, ok.injEq] at hadv
@@ -648,35 +697,6 @@ theorem arrive_preserves_resolution_capacity {c : _root_.Link.Calls.Config}
     | tagged => exact hr1.1
     | otherUnicast => exact hr1.1
     | llc => exact hr1.1
-    | @client _ _ _ kind _ _ _ _ _ _ _ _ _ _ _ hcli =>
-      unfold Link.client at hcli
-      obtain ⟨b_own, -, hcli⟩ := result_bind_eq_ok hcli
-      cases b_own with
-      | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
-      | false =>
-        simp only [Bool.false_eq_true, ↓reduceIte] at hcli
-        obtain ⟨o, -, hcli⟩ := result_bind_eq_ok hcli
-        cases o with
-        | none =>
-          dsimp only at hcli
-          by_cases harp : kind = ARP
-          · rw [ite_eq_left harp] at hcli
-            obtain ⟨s2, ha, hcli⟩ := result_bind_eq_ok hcli
-            rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]
-            exact (arp_frame_preserves_resCapInv hr1 ha).1
-          · rw [ite_eq_right harp, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
-        | some _ =>
-          dsimp only at hcli
-          by_cases hv6 : kind = IPV6
-          · rw [ite_eq_left hv6] at hcli
-            obtain ⟨bdis, -, hcli⟩ := result_bind_eq_ok hcli
-            cases bdis with
-            | true => simp only [↓reduceIte, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
-            | false =>
-              simp only [Bool.false_eq_true, ↓reduceIte] at hcli
-              obtain ⟨⟨_, s2⟩, hd, hcli⟩ := result_bind_eq_ok hcli
-              simp only [uncurry_apply_pair] at hcli
-              split_ifs at hcli <;> (rw [ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact (discovery_preserves_resCapInv hr1 hd).1)
-          · rw [ite_eq_right hv6, ok.injEq, Prod.mk.injEq] at hcli; rw [← hcli.2]; exact hr1.1
+    | client _ _ _ _ _ _ _ hclient => exact clientPreserves hr1 hclient
 
 end LinkLayerResCap

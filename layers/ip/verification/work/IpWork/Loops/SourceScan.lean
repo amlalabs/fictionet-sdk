@@ -32,10 +32,10 @@ theorem v4.source_for_error4_loop_rounds_le
   (i12 : Std.U32) (i13 : Std.Usize) (i14 : Std.Usize)
   (a : Array Std.U32 8#usize) (a1 : Array Std.U128 8#usize)
   (t5 : Clause0_PathMtu6) (p2 : (Std.Usize × Std.Usize)) (b1 : Bool)
-  (b2 : Bool) (ids4 : id4.Identifications) (idWake : Std.U64) (i15 : Std.U32) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
+  (b2 : Bool) (ids4 : id4.Identifications) (idWake : Std.U64) (i15 : Std.U32) (configured : Configured6) (a2 : Acquiring) (t6 : Clause0_PathMtu4)
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (j : Std.Usize) :
-    Bounded (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 a2 t6 p3 p4 dst src addresses j)
+    Bounded (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 dst src addresses j)
       ((i.val - j.val) * (20 + 4 * i.val + 4 * i3.val)) := by
   generalize hk : i.val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
@@ -46,7 +46,7 @@ theorem v4.source_for_error4_loop_rounds_le
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
       have hstep := Counted.mul_step (20 + 4 * i.val + 4 * i3.val) hnxtv (by scalar_tac : j.val < i.val)
-      have IH : Bounded (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 a2 t6 p3 p4 dst src addresses nxt)
+      have IH : Bounded (v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 ids4 idWake i15 configured a2 t6 p3 p4 dst src addresses nxt)
           ((i.val - nxt.val) * (20 + 4 * i.val + 4 * i3.val)) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih

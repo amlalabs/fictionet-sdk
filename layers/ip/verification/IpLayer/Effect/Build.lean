@@ -1,3 +1,5 @@
+import IpLayer.Effect.New
+import IpLayer.Effect.HostNew
 import FictionetLayerIp
 import CodecMeaning
 import Table
@@ -271,7 +273,8 @@ inductive IpBuildRun
       (add6 : BuildAdd6Run mem addrs6 ip1 ok1 0#usize ip2 ok2)
       (group4 : BuildGroup4Run mem groups4 ip2 ok2 0#usize ip3 ok3)
       (group6 : BuildGroup6Run mem groups6 ip3 ok3 0#usize ip4 true)
-      (configured : Ip.configured mem ip4 = ok ip5) :
+      {six : Configured6} (held : held6 addrs6 ip4.host.config.gateway6 = ok six)
+      (configured : Ip.configured mem {ip4 with host := {ip4.host with six}} = ok ip5) :
       IpBuildRun mem config limits arenas addrs4 addrs6 groups4 groups6 (some ip5)
 
 private theorem loop0_of_run
@@ -682,9 +685,10 @@ theorem ip_build_to_run
                 exact .installFailed hchecks hvalid hnew hr0 hr1 hr2 hr3
               | true =>
                 simp only [Std.uncurry_apply_pair, ↓reduceIte] at h
+                obtain ⟨six, held, h⟩ := CodecMeaning.bind_eq_ok h
                 obtain ⟨ip5, hcfg, h⟩ := CodecMeaning.bind_eq_ok h
                 obtain rfl := Result.ok_injective h
-                exact .built hchecks hvalid hnew hr0 hr1 hr2 hr3 hcfg
+                exact .built hchecks hvalid hnew hr0 hr1 hr2 hr3 held hcfg
 
 /-- The limit facts `Ip.build` and `Ip.new` read make `limits_valid` answer `true`. -/
 theorem limits_valid_of_fields {limits : memory.Limits} {mtu : Usize}
@@ -775,7 +779,8 @@ private theorem build_after_checks
             let (ip3, ok3) ← Ip.build_loop2 mem groups4 ip2 ok2 0#usize
             let (ip4, ok4) ← Ip.build_loop3 mem groups6 ip3 ok3 0#usize
             if ok4 then do
-              let ip5 ← Ip.configured mem ip4
+              let six ← held6 addrs6 ip4.host.config.gateway6
+              let ip5 ← Ip.configured mem {ip4 with host := {ip4.host with six}}
               ok (some ip5)
             else ok none
         else ok none) := by
@@ -889,11 +894,11 @@ theorem ip_build_of_run
     simp only [↓reduceIte, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
       Std.uncurry_apply_pair, Bool.false_eq_true]
-  | built hc hvalid hnew hr0 hr1 hr2 hr3 hcfg =>
+  | built hc hvalid hnew hr0 hr1 hr2 hr3 held hcfg =>
     rw [build_after_checks mem config limits arenas addrs4 addrs6 groups4 groups6 hc, hvalid, Std.bind_ok]
     simp only [↓reduceIte, hnew, Std.bind_ok,
       loop0_of_run mem hr0, loop1_of_run mem hr1, loop2_of_run mem hr2, loop3_of_run mem hr3,
-      Std.uncurry_apply_pair, hcfg]
+      Std.uncurry_apply_pair, held, hcfg]
 
 /-- Characterization of `Ip::build` in terms of `IpBuildRun`. -/
 theorem ip_build_effect
@@ -929,13 +934,27 @@ theorem ip_build_empty_of_new_and_configured
     (hvalid : Ip.addrs_valid mem addrs4 addrs6 = ok true)
     (hnew : Ip.new mem config limits arenas = ok (some ip0))
     (hcfg : Ip.configured mem ip0 = ok ipCfg) :
-    Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some ipCfg) :=
-  ip_build_of_run mem config limits arenas addrs4 addrs6 groups4 groups6 (some ipCfg)
+    Ip.build mem config limits arenas addrs4 addrs6 groups4 groups6 = ok (some ipCfg) := by
+  have six : held6 addrs6 ip0.host.config.gateway6 = ok ip0.host.six := by
+    cases (ip_new_effect mem config limits arenas _).mp hnew with
+    | created _ _ _ _ host _ eq _ _ =>
+      obtain ⟨w,r⟩ := (host_new_effect mem _ _ _ _ _ _ _ _).mp host
+      rw [eq,r.outEq]
+      unfold held6
+      rw [held6_loop]
+      obtain ⟨_,bound,_⟩ := Library.ok_of_spec (UScalar.mul_spec (x := 2#usize) (y := 4#usize) (by scalar_tac))
+      unfold CONFIGURED6 ADDRESSES
+      simp only [bound, bind_ok, h6, lt_self_iff_false, decide_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
+      unfold hostNewState NO_CONFIGURED6
+      rfl
+  exact ip_build_of_run mem config limits arenas addrs4 addrs6 groups4 groups6 (some ipCfg)
     (.built hchecks hvalid hnew
       (.done (by simp [h4]))
       (.done (by simp [h6]))
       (.done (by simp [hg4]))
       (.done (by simp [hg6]))
-      hcfg)
+      six hcfg)
 
 end IpEffect
+#print axioms IpEffect.ip_build_effect
+#print axioms IpEffect.ip_build_empty_of_new_and_configured

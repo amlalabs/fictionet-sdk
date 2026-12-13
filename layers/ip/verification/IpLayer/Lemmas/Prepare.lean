@@ -312,6 +312,7 @@ structure PrepareExpirePost
   want_wake_eq : s2.host.want_wake = s1.host.want_wake
   ident4_wake_eq : s2.host.ident4_wake = s1.host.ident4_wake
   deferred_eq : s2.deferred_at = s1.deferred_at
+  retry_eq : s2.retry = s1.retry
   icmp_count_eq : s2.host.icmp.count = s1.host.icmp.count
   /-- With nothing expired, the clock is kept. -/
   now_kept : es = [] → s2.host.now = s1.host.now
@@ -376,7 +377,7 @@ theorem prepare_expire_part
               simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]
               simp only [hdue, ↓reduceIte]; exact hexp, inv := hinv2, inv6 := hinv6_2, want_wake_eq := hww2,
             ident4_wake_eq := hexpPost.ident4_wake_eq, deferred_eq := hexpPost.deferred_eq,
-            icmp_count_eq := hcnt2, now_kept := fun h => by rw [hnil2 h],
+            retry_eq := hexpPost.retry_eq, icmp_count_eq := hcnt2, now_kept := fun h => by rw [hnil2 h],
             now_eq := fun h => by rw [hcons2 h, heff_val], active_slots := hact2,
             icmp_len_le := hlen2, reasm_sub := hsub2,
             earliest_after := fun hlt => by rw [← heff_val] at hlt ⊢; exact hearl2 hlt,
@@ -392,8 +393,7 @@ theorem prepare_expire_part
         omega
       exact ⟨s1, q1, [],
           { run := by
-              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl,
-            icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+              simp only [hne, ↓reduceIte]; rw [heff_ok, bind_ok, hrw, bind_ok]; simp [hdue], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
             active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
             earliest_after := fun _ => by rw [← heff_val]; exact hlt_e,
             earliest_late := fun hle => by rw [← heff_val] at hle; have := hlt_e; omega,
@@ -409,8 +409,7 @@ theorem prepare_expire_part
     have hemax_v : s1.reasm.earliest.val = U64.max := by
       rw [hemax]; simp [U64.max, U64.numBits]; rfl
     exact ⟨s1, q1, [],
-        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl,
-          icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
+        { run := by simp [hne], inv := hinv1, inv6 := hinv6_1, want_wake_eq := rfl, ident4_wake_eq := rfl, deferred_eq := rfl, retry_eq := rfl, icmp_count_eq := rfl, now_kept := fun _ => rfl, now_eq := fun h => absurd rfl h,
           active_slots := by simp, icmp_len_le := by omega, reasm_sub := fun _ hm => hm,
           earliest_after := fun hlt => by rw [hemax_v]; omega,
           earliest_late := fun _ => by rw [hemax_v]; omega,

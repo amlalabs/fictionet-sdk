@@ -284,7 +284,7 @@ def linkOf : fictionet_interface_packets.LinkCast → StackBoundary.LinkCast
 def sendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 theorem cast6_spec (m : Bool) :
@@ -400,3 +400,4 @@ theorem MemLaws.mutB
   rw [href, ok.injEq] at hs; subst hs; exact ⟨back, law.mut_eq, law.back_ref⟩
 
 end IpLayerWire
+#print axioms IpLayerWire.sendRefusalOf

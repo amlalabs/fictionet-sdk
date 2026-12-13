@@ -4,6 +4,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Results
+import LinkLayer.Lemmas.Nd.Core.Router
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
 import LinkLayer.Lemmas.Progress.OwnTest
@@ -87,23 +88,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
       StateInv c s q → ∀ (router : U128) (seconds : U16),
       router ≠ 0#u128 →
       (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val) →
-      ∃ (s' : ArrayLink) (fullOmit : Bool),
-        discovery.Link.router_lifetime Mem s s.now router seconds = ok s' ∧
-        s' = { s with
-          nd := { s.nd with routers := s'.nd.routers, dests := s'.nd.dests, generation := s'.nd.generation }
-          due := s'.due } ∧
-        (fullOmit = true ↔
-          q.nd.routers (ip6Of router) = none ∧ 0 < seconds.val ∧
-          _root_.Link.Calls.routersFull c q.nd s.now.val) ∧
-        StateInv c s'
-          (if fullOmit then q
-           else if seconds = 0#u16 then
-             { q with nd := { q.nd with
-                 routers := fun x => if x = ip6Of router then none else q.nd.routers x
-                 dest := if (q.nd.routers (ip6Of router)).isSome then q.nd.dest.dropRouter (ip6Of router) else q.nd.dest } }
-           else
-             { q with nd := { q.nd with
-                 routers := fun x => if x = ip6Of router then some (s.now.val + 1000 * seconds.val) else q.nd.routers x } })
+      ∃ s' fullOmit, LinkLayerNdCore.RouterLifetimePost c s q router seconds s' fullOmit
   group_link_spec :
     ∀ (g : U128), ∃ m, nd.group_link g = ok m ∧ macOf m = _root_.Link.Nd.multicastMac (ip6Of g)
   owe_nd_na_writable :

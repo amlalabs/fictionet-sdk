@@ -25,7 +25,7 @@ inductive Part where
   | now | due | arpDue | deferred | lastDeferral | priorDeferral
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits
-  | ndSolicitations | ndSolicitAt | ndRandom | ndNonces | ndGeneration | ndDests | ndEnabled
+  | ndSolicitations | ndSolicitAt | ndRandom | ndNonces | ndGeneration | ndRouterTold | ndDests | ndEnabled
   | ndEnabledAt | ndRsDelay | ndLastRs | ndNsUnheld | ndDestNext
   deriving DecidableEq, Repr
 
@@ -77,6 +77,7 @@ def Part.Same : Part → Link M A N O N6 R6 D6 W OU → Link M A N O N6 R6 D6 W 
   | .ndRandom, s, s' => s'.nd.random = s.nd.random
   | .ndNonces, s, s' => s'.nd.nonces = s.nd.nonces
   | .ndGeneration, s, s' => s'.nd.generation = s.nd.generation
+  | .ndRouterTold, s, s' => s'.nd.router_told = s.nd.router_told
   | .ndDests, s, s' => s'.nd.dests = s.nd.dests
   | .ndEnabled, s, s' => s'.nd.enabled = s.nd.enabled
   | .ndEnabledAt, s, s' => s'.nd.enabled_at = s.nd.enabled_at

@@ -63,16 +63,18 @@ theorem ip_meets_rfc_aux
     intro s q now hinv hinv6 hunfq hfits
     refine ⟨_, IpEffect.ip_unblocked_effect mem s, ?_⟩
     obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 _ q now
-      (ipInv_with_deferred hinv core.num.U64.MAX) hinv6 hunfq
+      (ipInv_with_retry hinv core.num.U64.MAX none) hinv6 hunfq
     cases ho : P.o with
     | none =>
       have hnd : ¬ DeferredNow P.s' now := by
         intro hd
         unfold DeferredNow at hd
-        rw [P.post.deferred_eq, callNow_val] at hd
-        have hlt := P.post.inv.nowBelowMax
-        simp only [hmax64] at hd
-        omega
+        rcases P.post.deferral with ⟨hdef, hret⟩ | ⟨_, _, hret, _⟩
+        · rw [hdef, hret, callNow_val] at hd
+          have hlt := P.post.inv.nowBelowMax
+          simp only [hmax64, ne_eq, not_true_eq_false, false_or] at hd
+          omega
+        · exact hret rfl
       exact absurd hfits (P.post.none_left ho hnd)
     | some hd => exact ⟨hd, P.s', by rw [← ho]; exact P.post.prepare_eq⟩
   have howes_of_fits : ∀ {s q} (now : U64), IpInv mem c e4 e6 g4 g6 s q →
@@ -558,8 +560,10 @@ theorem ip_meets_rfc_aux
           (fun h => by cases h), (fun _ h => by cases h)⟩⟩
         rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     | Unreachable u_ =>
-      obtain ⟨s', hunr, hnow', hinv'⟩ :=
+      obtain ⟨s1, hunr, hnow1, hinv1⟩ :=
         IpLayerDropTo.unreachable_spec mem c e4 e6 g4 g6 s q hinv u_.next_hop
+      obtain ⟨s', hlower, hhost, hinv'⟩ := ipInv_lower_progress hinv1
+      have hnow' : s'.host.now = s.host.now := by rw [hhost]; exact hnow1
       have hfil : q.owed.filter (IpLayerDropTo.Keep u_.next_hop) =
           q.owed.filter (fun f => decide (f.nextHop ≠ RfcFormIpReading.ipAddrOf u_.next_hop)) := by
         rw [ipAddrOf_eq]; rfl
@@ -576,8 +580,9 @@ theorem ip_meets_rfc_aux
         rw [call_time_eq, bind_ok]
         change (do
           let s1 ← Ip.unreachable mem s u_.next_hop
-          ok (fictionet_core.layer.Arrival.Done, s1)) = _
-        rw [hunr, bind_tc_ok]
+          let s2 ← Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress mem s1
+          ok (fictionet_core.layer.Arrival.Done, s2)) = _
+        rw [hunr, bind_tc_ok, hlower, bind_tc_ok]
       refine ⟨.Done, s', harr, trivial, Or.inl ⟨[.linkUnreachable (RfcFormIpReading.ipAddrOf u_.next_hop)],
         fun _ => ⟨_, { aged := by show q.aged = s'.host.now.val; rw [hnow']; exact hrq.aged, runs := hrun'C, inv := hinv', v6_entries := hinv6, kept := ?_, now_eq := ?_ }⟩,
         (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
@@ -591,70 +596,11 @@ theorem ip_meets_rfc_aux
           (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
       · rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
     | Parameters p_ =>
-      obtain ⟨host, q', hlp⟩ :=
-        link_parameters_inv mem c e4 e6 g4 g6 s q hinv p_
-      have native := hlp.run
-      have hnow' := hlp.now_eq
-      have hstep := hlp.step
-      have hinv' := hlp.inv
-      let s' := { s with host := host }
-      let ev : Whole.Ev := .linkMtu (RfcFormIpReading.ipLinkParametersOf p_)
-      have hrun'C := Machines.Rfc.Runs.snoc hrunC hstep
-      have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      have hqr := (IpLayerRuns.step_frame hstep (fun h => h)).1
-      have hinv6' : ReasmV6Inv (hostOf c e4 e6 g4 g6) q'.reasm := by
-        rw [hqr]
-        exact hinv6
-      have arrival : m.arrive s now (.Parameters p_) = ok (.Done, s') := by
-        show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Parameters p_) = ok (.Done, s')
-        unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-        rw [call_time_eq, bind_ok]
-        change (do
-          let updated ← Host.link_parameters mem s.host p_
-          ok (fictionet_core.layer.Arrival.Done, { s with host := updated })) = _
-        rw [native, bind_tc_ok]
-      have hagedP' : q'.aged = s'.host.now.val := by
-        rcases IpLayerRuns.step_aged hstep with hq | hq
-        · show q'.aged = host.now.val
-          rw [hq, hnow']
-          exact hrq.aged
-        · cases hq
-      refine ⟨.Done, s', arrival, trivial, Or.inl ⟨[ev],
-        fun _ => ⟨q', { aged := hagedP', runs := hrun'C, inv := hinv', v6_entries := hinv6', kept := ?_, now_eq := ?_ }⟩,
-        (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun' hinv' _
-          (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
-        (fun h => by cases h), (fun _ h => by cases h)⟩⟩
-      · exact kept_step hrun' hkept
-          (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ev])
-          (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps, ev])
-          (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps, ev])
-          (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps, ev])
-      · change host.now.val = _
-        rw [hnow', latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]
-        simp
+      -- NOT PROVED: `Ip.router6` now sets IP's IPv6 gateway from the link's router (`apply6`); the IP spec holds it fixed.
+      sorry
     | Address r_ =>
-      let f' : StackBoundary.LinkFailure :=
-        { ipv6 := false, source := [], destination := [], tos := 0, nextHop := [] }
-      have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q (.linkFailure f') q :=
-        ⟨q.paths, Or.inl rfl, rfl⟩
-      have hrun'C := Machines.Rfc.Runs.snoc hrunC hstep
-      have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-      refine ⟨.Done, s, (by
-        show Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive mem s now (.Address r_) = ok (.Done, s)
-        unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-        rw [call_time_eq, bind_ok]), trivial, Or.inl ⟨[.linkFailure f'],
-        fun _ => ⟨q, { runs := hrun'C, inv := hinv, v6_entries := hinv6, kept := ?_, now_eq := ?_, aged := hrq.aged }⟩,
-        (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
-        (onTime_of_runs mem c e4 e6 g4 g6 s s l _ q q hrun hinv hrun' hinv _
-            (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')),
-        (fun h => by cases h), (fun _ h => by cases h)⟩⟩
-      · exact kept_step hrun' hkept
-          (by simp [Machines.Calls.tookBelow, Machines.Calls.answer, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, f'])
-          (by simp [Machines.Calls.tookAbove, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.ups, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-          (by simp [Machines.Calls.downs, Machines.Calls.answer, Whole.whole, Machines.Rfc.ofSteps])
-      · rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq]; simp
+      -- NOT PROVED: `Ip.address6` now sets IP's IPv6 addresses from the link's report (`apply6`); the IP spec holds them fixed.
+      sorry
   · -- `call`: `Ip.max_sizes4`, or `Ip.path_too_big`
     intro s l h now qy' _ hrel
     obtain ⟨q, hrq⟩ := hrel
@@ -823,7 +769,8 @@ theorem ip_meets_rfc_aux
           by show (Machines.Calls.pad hd.least.val out'.val).length = hd.requested.bytes.val
              rw [hpad_eq]; show out'.length = hd.requested.bytes.val; rw [hout'_len, hout_eq, hbytes_eq],
           ⟨q_c, hrel_c⟩, hat_c, hon_c⟩
-      · intro now f
+      · intro f
+        refine ⟨f, rfl, fun now => ?_⟩
         obtain ⟨e, hstep, hbel, habv, hup, hdwn, htm⟩ := hunsent_spec (r.clock l now) f
         have hrun'C := Machines.Rfc.Runs.snoc hrunC hstep
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
@@ -854,8 +801,8 @@ theorem ip_meets_rfc_aux
       obtain ⟨q1_p, _, _, _, hp⟩ :=
         ip_prepare_spec_at mem c e4 e6 g4 g6 s' q now hinv_s' hinv6 (hinv_s'.unfinished hrun) hprep_none
       have hinv1_p := hp.inv
-      obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s'' q1_p hinv1_p
-      refine ⟨w, hwk.wake_eq, hwk.effect.finite_of_armed (eff := 0) ?_⟩
+      obtain ⟨front, readable, _, _⟩ := front_spec mem s''.host.icmp q1_p.owed hinv1_p.owed
+      refine IpEffect.ip_wake_finite_when_armed mem s'' ⟨front, readable⟩ (eff := 0) ?_
       rcases hww_arm with timer | id
       · have finite := hp.want_arm (by rw [hs'_now]; exact timer)
         have positive : 0 < s''.host.want_wake.val := by
@@ -1086,7 +1033,7 @@ theorem ip_meets_rfc_aux
         · -- `deferred`
           obtain ⟨d, hd_ok, _⟩ := IpEffect.ip_deferred_effect mem P.s' now
           refine ⟨_, [], hd_ok,
-            (by rw [List.append_nil]; exact IpRelCore.with_deferred ⟨q1, hrelA⟩ d),
+            (by rw [List.append_nil]; exact IpRelCore.with_retry ⟨q1, hrelA⟩ d none),
             (fun _ h => by cases h),
             fun hrec => by simpa using hrec⟩
     · -- `o = none`
@@ -1105,7 +1052,10 @@ theorem ip_meets_rfc_aux
         dsimp only at this hlt
         omega
       dsimp only [m] at hw_ok
-      obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 P.s' q1 hinv1
+      -- NOT PROVED for a retained retry: with `Retry::OnLowerProgress` on the front
+      -- message, `wake` can be `u64::MAX` while the message is owed, and this core
+      -- has no lower-wait allowance in `prepare`'s quiet clause.
+      obtain ⟨w0, hwk⟩ := wake_spec mem c e4 e6 g4 g6 P.s' q1 hinv1 (by sorry)
       have hw0_ok := hwk.wake_eq
       have hw0_max := hwk.max_idle
       rw [hw_ok, Result.ok.injEq] at hw0_ok; subst hw0_ok
@@ -1121,14 +1071,16 @@ theorem ip_meets_rfc_aux
         · have := hwk.owed_zero hq1_nil hl; omega
   · -- `unblocked`
     intro s l h hrel
-    exact ⟨_, IpEffect.ip_unblocked_effect mem s, IpRelCore.with_deferred hrel core.num.U64.MAX⟩
+    exact ⟨_, IpEffect.ip_unblocked_effect mem s, IpRelCore.with_retry hrel core.num.U64.MAX none⟩
   · -- `wake`
     intro s l h hrel
     obtain ⟨q, hrq⟩ := hrel
     have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
-    obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
+    -- NOT PROVED for a retained retry (`Retry::OnLowerProgress` lets `wake` be
+    -- `u64::MAX` while a message is owed).
+    obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv (by sorry)
     have hw_ok := hwk.wake_eq
     refine ⟨w, hw_ok, fun hrec t hnot => ?_⟩
     obtain ⟨hlog, _⟩ := not_overdue_of_recoverable mem c e4 e6 g4 g6 s l q hrun hinv _ hrec

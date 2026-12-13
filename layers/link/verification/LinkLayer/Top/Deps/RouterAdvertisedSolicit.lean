@@ -1,9 +1,6 @@
 import LinkLayer.Effect.Discovery.RouterAdvertised
 import LinkLayer.Effect.Nd.SampleFrom
-import LinkLayer.Top.Deps.Macros
-import LinkLayer.Top.Deps.Now
-import LinkLayer.Top.Deps.SolicitAtInv
-import LinkLayer.Top.Deps.Takes
+import LinkLayer.Lemmas.Nd.NowRs
 
 /-! # A Router Advertisement keeps `SolicitAtInv`
 
@@ -27,52 +24,11 @@ private theorem raReachable_rs {n n1 : ArrayNd} {hop : U8} {reachable : U64}
   | keep _ => rfl
 
 /-- The parameters report keeps the Router Solicitation fields. -/
-private theorem raReport_rs {s1 s2 : ArrayLink} {n : ArrayNd} (h : LinkEffect.RaReport Mem s1 n s2)
-    (hn : rsFields n = rsFields s1.nd) : rsFields s2.nd = rsFields s1.nd := by
+private theorem raReport_rs {before after out : ArrayLink} {told : U128}
+    (h : LinkEffect.RaReport Mem before told after out) : rsFields out.nd = rsFields after.nd := by
   cases h with
-  | report _ _ owe => exact (owe_up_now_rs owe).2.trans hn
-  | quiet _ => exact hn
-
-/-- `router_lifetime` keeps the Router Solicitation fields. -/
-private theorem router_lifetime_rs {s2 s3 : ArrayLink} {t : U64} {r : U128} {lifetime : U16}
-    (hrl : discovery.Link.router_lifetime Mem s2 t r lifetime = ok s3) :
-    rsFields s3.nd = rsFields s2.nd := by
-  unfold discovery.Link.router_lifetime at hrl
-  obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-  split at hrl
-  · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    split at hrl
-    · obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-      obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-      obtain ⟨n1, hd1, hrl⟩ := bind_ok_elim hrl
-      obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-      rw [ok.injEq] at hrl; rw [← hrl]
-      exact by simpa [rsFields] using drop_router_rs hd1
-    · rw [ok.injEq] at hrl; rw [← hrl]
-  · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-    split at hrl
-    · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-      split at hrl
-      · rw [ok.injEq] at hrl; rw [← hrl]
-      · obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-        obtain ⟨n1, hn1, hrl⟩ := bind_ok_elim hrl
-        have h1 : rsFields n1 = rsFields s2.nd := by
-          split at hn1
-          · exact drop_router_rs hn1
-          · rw [ok.injEq] at hn1; rw [← hn1]
-        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-        obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-        obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-        have hsc : rsFields s3.nd = rsFields n1 := by simpa [rsFields] using (schedule_now_rs hrl).2
-        exact hsc.trans h1
-    · obtain ⟨⟨_, _⟩, -, hrl⟩ := bind_ok_elim hrl
-      obtain ⟨_, -, hrl⟩ := bind_ok_elim hrl
-      simpa [rsFields] using (schedule_now_rs hrl).2
+  | report _ owe => exact (owe_parameters_now_rs owe).2
+  | quiet _ => rfl
 
 /-- Ending the router solicitations keeps `SolicitAtInv`. -/
 private theorem raSolicited_solicitAtInv {s : ArrayLink} (lifetime : U16) (hso : SolicitAtInv s) :
@@ -89,9 +45,9 @@ private theorem raDeadlines_solicitAtInv {s s' : ArrayLink} {timing : Bool} (hso
   | refresh _ refresh _ =>
     refine solicitAtInv_of_rsFields ?_ hso
     unfold discovery.Link.refresh_deadlines at refresh
-    obtain ⟨_, -, refresh⟩ := bind_ok_elim refresh
-    obtain ⟨_, -, refresh⟩ := bind_ok_elim refresh
-    obtain ⟨_, -, refresh⟩ := bind_ok_elim refresh
+    obtain ⟨_, -, refresh⟩ := Library.bind_ok_inv refresh
+    obtain ⟨_, -, refresh⟩ := Library.bind_ok_inv refresh
+    obtain ⟨_, -, refresh⟩ := Library.bind_ok_inv refresh
     rw [ok.injEq] at refresh; rw [← refresh]; rfl
   | keep _ => exact hso
 
@@ -104,8 +60,8 @@ theorem router_advertised_solicitAtInv {st st' : ArrayLink} {t : U64} {env : ndw
   | advertised steps =>
     have hso1 := solicitAtInv_of_rsFields (apply6_now_rs steps.apply6).2 hso
     have hdraw := raReachable_rs steps.draw
-    have hso2 := solicitAtInv_of_rsFields (raReport_rs steps.report hdraw) hso1
-    have hso3 := solicitAtInv_of_rsFields (router_lifetime_rs steps.lifetime) hso2
+    have hso2 := solicitAtInv_of_rsFields ((router_lifetime_rs steps.lifetime).trans hdraw) hso1
+    have hso3 := solicitAtInv_of_rsFields (raReport_rs steps.report) hso2
     exact raDeadlines_solicitAtInv (raSolicited_solicitAtInv _ hso3) steps.deadlines
 
 end LinkLayerTop

@@ -75,7 +75,7 @@ local macro "readSendRefusal!" f:term:max : term =>
   `(match ($f : fictionet_interface_datagrams.SendRefusal) with
     | .Arguments => StackBoundary.SendRefusal.arguments
     | .NoRoute => StackBoundary.SendRefusal.noRoute
-    | .TooLarge => StackBoundary.SendRefusal.tooLarge
+    | .TooLarge _ => StackBoundary.SendRefusal.tooLarge
     | .LocalNetwork => StackBoundary.SendRefusal.localNetwork)
 
 local macro "readAddress!" a:term:max : term =>
@@ -210,9 +210,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (now : U64) (f : fictionet_interface_datagrams.SendRefusal),
+        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal s f = ok g ∧ ∀ now : U64,
           ∃ es, TopRel c s (l ++ es)
-              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never f)]) ∧
+              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
@@ -266,7 +266,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       subst heq
       obtain ⟨rfl, hwrap⟩ := hnow _ rfl
       have hle_mtu := header_v4_now_le_mtu inv rq a hhop ho
-      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
+      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f => ⟨f, rfl, fun now => hnow_devref _ now f⟩⟩
       intro now out hout_ge hout_eq
       obtain ⟨s', out', q_step, hwr, hs'_f, inv', hlen', hdrop, hstep, hq_eq⟩ := hwrap now out hout_ge hout_eq
       rw [hq_eq] at hstep inv'
@@ -636,7 +636,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       obtain ⟨rfl, hle_mtu, -, -, -, -⟩ := hnow _ rfl
       have hmtu_le : s.nd.link_mtu.val ≤ c.station.deviceMtu := by
         rw [inv.station_device_mtu_eq]; exact inv.mtu_bounds.2
-      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, hnow_devref _⟩
+      refine ⟨by dsimp only; rw [h14]; omega, by dsimp only; rw [h60]; omega, ?_, fun f => ⟨f, rfl, fun now => hnow_devref _ now f⟩⟩
       intro now out hout_ge hout_eq
       obtain ⟨s1, out', es, q1, wrap_v6_full_post⟩ :=
         wrap_v6_full inv rq a hhop _ ho now out hout_ge hout_eq

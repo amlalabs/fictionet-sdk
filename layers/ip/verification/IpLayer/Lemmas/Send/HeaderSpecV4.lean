@@ -33,7 +33,7 @@ private theorem header4_oversize
     (route : Host.header4 mem h { rq with payload := probe } src dst hop = ok (.Now hd))
     (most : U32) (cap : Host.payload_max4 mem h dst = ok most)
     (oversize : rq.payload > most) :
-    Host.header4 mem h rq src dst hop = ok (.Never .TooLarge) := by
+    Host.header4 mem h rq src dst hop = ok (.Never (.TooLarge most)) := by
   cases hop with
   | none =>
     have refused := IpEffect.header4_refused mem (send := { rq with payload := probe })
@@ -54,7 +54,7 @@ theorem header_any_ip4_oversize
     (route : Host.header_any_ip4 mem h { rq with payload := probe } src dst = ok (.Now hd))
     (most4 : U32) (cap : Host.payload_max4 mem h dst = ok most4)
     (oversize : rq.payload > most4) :
-    Host.header_any_ip4 mem h rq src dst = ok (.Never .TooLarge) := by
+    Host.header_any_ip4 mem h rq src dst = ok (.Never (.TooLarge most4)) := by
   cases (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mp route with
   | routed destinationTop notZero notLoopback found address header =>
     exact (IpEffect.header_any_ip4_effect mem _ _ _ _ _).mpr
@@ -71,7 +71,7 @@ private theorem route4_oversize
     (route : IpEffect.Route4 mem h { rq with payload := probe } top src dst (.Now hd))
     (most4 : U32) (cap : Host.payload_max4 mem h dst = ok most4)
     (oversize : rq.payload > most4) :
-    IpEffect.Route4 mem h rq top src dst (.Never .TooLarge) := by
+    IpEffect.Route4 mem h rq top src dst (.Never (.TooLarge most4)) := by
   cases route with
   | routed destinationTop notZero notLoopback found address header =>
     exact .routed destinationTop notZero notLoopback found address
@@ -96,7 +96,7 @@ theorem header_ipv4_path_oversize
     (most4 : U32) (cap : Host.payload_max4 mem s.host (core.num.U32.from_be_bytes da) = ok most4)
     (oversize : rq.payload > most4) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s rq = ok (.Never .TooLarge) := by
+      mem s rq = ok (.Never (.TooLarge most4)) := by
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route ⊢
   refine (IpEffect.header_for_effect mem _ _ _).mpr ?_
   cases (IpEffect.header_for_effect mem _ _ _).mp route with
@@ -415,7 +415,7 @@ theorem header_spec_v4
             obtain ⟨hfh_nh, paths', hcache', hpaths'⟩ := hfh4
             by_cases hbig : rq.payload > most4
             · have hgt : most4.val < rq.payload.val := by scalar_tac
-              refine ⟨.Never .TooLarge, {
+              refine ⟨.Never (.TooLarge most4), {
                 header_eq := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                   (IpEffect.header4_refused mem cap ((IpEffect.header_to_effect _ _ _ _ _).mpr (.tooLarge hbig)))),
                 now := (fun _ h => by cases h), later := (fun h => by cases h), never := ?_ }⟩
@@ -530,7 +530,7 @@ theorem header_spec_v4
                   hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1) postponed)
                 exact ⟨.Later, {
                   header_eq := hhf, now := (fun _ h => by cases h),
-                  later := fun _ => header_spec_later mem s rq hhf, never := fun _ h => by cases h }⟩
+                  later := fun _ => header_spec_later mem s rq hhf hinv.owed, never := fun _ h => by cases h }⟩
               refine ⟨.Now hd, {
                 header_eq := hrun _ (.routed hd24 hne0 hne127 hhop (.some (addrOf_v4 nh).1)
                   (IpEffect.header4_now mem cap hheader ready)),

@@ -8,6 +8,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Lemmas.Reassembles
+import IpLayer.Effect.DatagramTraffic
 
 /-! # RFC acceptance: the IP layer
 
