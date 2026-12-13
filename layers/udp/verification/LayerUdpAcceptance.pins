@@ -398,7 +398,7 @@ spec StackBoundary StackBoundary.Control 9844535428959501123
 spec StackBoundary StackBoundary.Datagram 15444022993841244797
 spec StackBoundary StackBoundary.DfMode 14251006508061057766
 spec StackBoundary StackBoundary.HostView 15109751157418517988
-spec StackBoundary StackBoundary.IpSend 149632987741552553
+spec StackBoundary StackBoundary.IpSend 17468944268600490938
 spec StackBoundary StackBoundary.LinkCast 11351226671165401011
 spec StackBoundary StackBoundary.Query 17498546429808197139
 spec StackBoundary StackBoundary.Received 6131416606510105453
@@ -551,7 +551,7 @@ spec StackBoundary StackBoundary.IpSend.dfMode 4908199919969459862
 spec StackBoundary StackBoundary.IpSend.hopLimit 2173058823565617835
 spec StackBoundary StackBoundary.IpSend.initializing 2439647403521068779
 spec StackBoundary StackBoundary.IpSend.ipv6 4874726461753623675
-spec StackBoundary StackBoundary.IpSend.mk 15805920001754596791
+spec StackBoundary StackBoundary.IpSend.mk 3535042625533113980
 spec StackBoundary StackBoundary.IpSend.options 7793844041597177214
 spec StackBoundary StackBoundary.IpSend.payload 1076655817306937031
 spec StackBoundary StackBoundary.IpSend.protocol 4694121338399853637
