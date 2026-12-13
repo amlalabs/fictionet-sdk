@@ -16,7 +16,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 /-!
 # The seated cookie step, composed
 
-RFC 4987 §3.6: one `take_general` on a LISTEN row the lookup named seats the
+RFC 4987 §3.6: one general-path call at the device MTU on a LISTEN row the lookup named seats the
 connection a valid cookie <ACK> confirms (`open_cookie_listener`: the rebuilt
 <SYN> accepted, ISS at SEG.ACK-1, the <SYN,ACK> marked sent) and gives the
 seated SYN-RECEIVED row the <ACK> in the same call, which leaves it
@@ -60,22 +60,25 @@ comment. -/
 theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
     (records : SeatRecordsHyp) (retry : SeatRetryHyp) (npo : SeatPendingHyp)
     (valid : SeatValidHyp) :
-    TcpLayerCookieListenSplit.CookieSeatStep cookieKey := by
+    TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := by
   intro M Bf Rn Rw Ow mem laws config key after l events h start clocked startNow clock proto dg
     srcA dstA net0 bytes syns ce segIn decoded seg sg at_ row cs F hR hRows hNB hDue S
   obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, back, free, sent, keyc, bits,
     slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
     synAckEnd⟩ := S
   -- The hook's run.
-  have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net0 decoded sg syns clock 0#u32 =
+  have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net0 decoded sg syns clock deviceMtu =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :=
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
         synAckEnd)
-  -- Between calls the stash is 0, so the hook seated at device MTU 0.
-  have mtu0 : TcpEffect.confirmMtu after 0#u32 = 0#u32 := by
-    unfold TcpEffect.confirmMtu; rw [ite_eq_left rfl]; exact F.rel.clock_inv.cookie_ack_mtu_zero
-  rw [mtu0] at route acceptSyn
+  -- Between calls the stash is 0, so the hook seated at the device MTU.
+  have mtuEq : TcpEffect.confirmMtu after deviceMtu = deviceMtu := by
+    unfold TcpEffect.confirmMtu
+    split
+    · next zero => rw [zero]; exact F.rel.clock_inv.cookie_ack_mtu_zero
+    · rfl
+  rw [mtuEq] at route acceptSyn
   -- The listener the hook seated on is the LISTEN row.
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
       ok (some row) := by
@@ -92,7 +95,8 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   -- The seat.
   have run : Run mem laws config key cookieKey deviceMtu after cs L at_ row clock sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent :=
-    ⟨hRows, hNB, F.slot, F.lis, by rw [accept_now]; exact acceptSyn, seatIss, synAckEnd⟩
+    ⟨hRows, hNB, F.slot, F.lis, by rw [accept_now]; exact acceptSyn, seatIss, synAckEnd,
+      F.rel.clock_inv.device_mtu_range⟩
   -- The segment, the ends, the pair and the network.
   obtain ⟨x, hrecv, hxhdr, hrel, hfit, hdata⟩ := ack_segment F.dec F.seg_eq
   obtain ⟨hpair, hnetE, hlp, hrp⟩ := seat_ends F.net_of readEnds
@@ -161,7 +165,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   set es := TcpLayerCookieHost2.cookieEs y.t optUrg cv with hes
   set rest := cookieRest nm y.t optUrg cv with hrest
   set evs := openEvs nm p r rm s sm y ym ++ rest with hevs
-  have op : Opening laws config key L nm row inc clock sg ends peerMss net
+  have op : Opening deviceMtu laws config key L nm row inc clock sg ends peerMss net
       (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s sm y :=
     { matched := hrm_old
       clean := hclean

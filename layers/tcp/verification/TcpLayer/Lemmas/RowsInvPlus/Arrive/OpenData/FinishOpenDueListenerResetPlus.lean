@@ -430,7 +430,7 @@ theorem finish_open_due_listener_zero_mss_plus
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)

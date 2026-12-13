@@ -34,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 `ends`, with the cookie's MSS `peerMss`. -/
 structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     (config : memory.Config) (row a : conn.Conn Bf Rn) (eff : U64) (sg : arrive.Seg)
-    (ends : conn.Ends) (peerMss : U16) : Prop where
+    (ends : conn.Ends) (peerMss : U16) (deviceMtu : Aeneas.Std.U32) : Prop where
   facts : TcpLayerTopHandshakeArriveListenSyn.AcceptedSynRowFacts laws config row a ends eff
   bound : a.bound = row.bound
   listenerPort : a.listener_port = row.listener_port
@@ -127,7 +127,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem Run.acceptedFacts
     (run : Run mem laws config key cookieKey deviceMtu s cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
-    Accepted laws config row accepted eff sg ends peerMss := by
+    Accepted laws config row accepted eff sg ends peerMss deviceMtu := by
   have acc := run.accept
   have u32Size : UScalar.size UScalarTy.U32 = 4294967296 := by
     rw [UScalar.size_def, UScalarTy.U32_numBits_eq]; rfl

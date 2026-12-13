@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Frame.Outer.ArriveConnListenAgain
 import TcpLayer.Lemmas.Frame.Outer.UserConnAcceptSyn
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,23 +87,6 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: a listener's reply to a SYN with a zero MSS, and the listener kept -/
 
-/-- A listener resetting a SYN for its MSS option: no SYN is rejected so, since
-the option counts at least `minSendMss` (`listenSynMssUsable_always`). -/
-theorem listen_zero_mss_reply_ok {mmsS : Nat} {B E : Type}
-    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (incoming : Arrival) (reply : Segment) (offer : Bool)
-    (rejected : ¬ ListenSynMssUsable row decoded)
-    (_options : TcpSegmentRfc.Rep decoded.options incoming.segment.options)
-    (_offerRead : row.settings.offer_timestamps = offer)
-    (_admitted : discardsSyn incoming = false)
-    (_unicast : discardsBroadcast incoming = false)
-    (_syn : incoming.segment.header.flags.syn = true)
-    (_rst : incoming.segment.header.flags.rst = false)
-    (_noFin : incoming.segment.header.flags.fin = false)
-    (_reset : RstFormOk incoming.segment reply) :
-    ListenOk mmsS offer incoming (.reply reply) true := by
-  exact absurd (listenSynMssUsable_always row decoded) rejected
-
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A selected passive listener with queue space rejects a zero-MSS SYN
@@ -122,7 +106,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
     (rowTime : row.now.val ≤ eff.val) (wake : row.timers.wake = seq.FAR)
     (listening : row.incarnation.state = .Listen) (passive : row.incarnation.opened = .Passive)
     (_ordinary : row.reopen.from_tw = false)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (_stamps : sg.stamps = decoded.options.timestamps.map (fun timestamp => (timestamp.value, timestamp.echo)))
     (flags : wire.header.flags = Flags.ofNat sg.flags.val)
     (sequence : wire.header.seq = UInt32.ofNat sg.seq.val)

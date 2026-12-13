@@ -458,7 +458,7 @@ theorem listen_tick_records
         have stampsMap : seg.stamps =
             Option.map (fun timestamp => (timestamp.value, timestamp.echo)) decoded.options.timestamps := by
           rw [stampsField]; cases decoded.options.timestamps <;> rfl
-        by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable current decoded
+        by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net current decoded
         · -- An accepted SYN.
           let row1 : conn.Conn Bf Rn := { current with now := eff }
           obtain ⟨offsetTs, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec after.key ends

@@ -18,6 +18,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -32,7 +34,7 @@ private theorem pow32 : (2 : Nat) ^ 32 = 4294967296 := by decide
 
 /-- The <SYN,ACK> acknowledges SEG.SEQ+1 of the rebuilt <SYN>. -/
 theorem Opening.synAckAck
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     s.seg.header.ack = r.seg.header.seq + 1 := by
   rw [op.synAckSeg, op.synSeg]
   show y.seg.header.seq = y.seg.header.seq - 1 + 1
@@ -40,8 +42,8 @@ theorem Opening.synAckAck
 
 /-- The rebuilt <SYN>'s SEG.SEQ is IRS. -/
 theorem Opening.seq_irs
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
-    (acc : Accepted laws config row accepted eff sg ends peerMss) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu) :
     r.seg.header.seq = UInt32.ofNat accepted.recv.irs.val := by
   rw [op.synSeg]
   show y.seg.header.seq - 1 = _
@@ -54,14 +56,14 @@ theorem Opening.seq_irs
 
 /-- RCV.NXT is SEG.SEQ+1 of the rebuilt <SYN>. -/
 theorem Opening.seq_next
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
-    (acc : Accepted laws config row accepted eff sg ends peerMss) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (acc : Accepted laws config row accepted eff sg ends peerMss deviceMtu) :
     r.seg.header.seq + 1 = UInt32.ofNat accepted.recv.next.val := by
   rw [op.seq_irs acc, acc.rnext, UInt32.ofNat_add, UInt32.ofNat_one]
 
 /-- The <SYN,ACK>'s SEG.SEQ is ISS, SEG.ACK-1 of the confirmation. -/
 theorem Opening.synAck_seq
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     {start : U64} (hstart : start.val = seq.CYCLE.val + (sg.ack.val + 4294967296 - 1) % 4294967296) :
     s.seg.header.seq = UInt32.ofNat start.val := by
   rw [op.synAckSeg]

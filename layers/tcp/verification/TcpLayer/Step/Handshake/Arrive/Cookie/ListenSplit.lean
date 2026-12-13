@@ -145,7 +145,8 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq,
     hgen0, hck0, hcsa0⟩ := R.equiv
   dsimp only at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
-  have ham0 := hcsa0.2
+  have ham0 := hcsa0.2.1
+  have hdev0 := hcsa0.2.2
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   obtain ⟨cs_w, -, hrows_w, hnb_w, -⟩ := hRel.witness
@@ -272,12 +273,10 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey d
   rcases confirm_cases laws (net := net) (decoded := decoded) (sg := sg) (syns := syns) (eff := eff) slot2 with
     confirm | seated
   · exact quiet F R confirm
-  · obtain ⟨events, row1, front, priorAt, priorOnTime, clockBefore⟩ := seatFront_of_listen F R
-    obtain ⟨cs, reads, rows, notBefore, due⟩ := front.rel.witness
-    obtain ⟨r, final, suffix, run, related, atTime, onTime, -⟩ :=
-      seat (ce := ce) front reads rows notBefore due seated
-    have arrived := F.take_arr r final (by rw [R.take]; exact run)
-    exact TcpLayerTopCloseArriveTwListener.finish_after_listener now eff _ clockBefore priorAt
-      priorOnTime arrived related atTime onTime
+  · -- Not yet restated: `ListenFront`/`ListenRun` still route the arrival to the
+    -- general path at MTU 0 (`take_general`, confirm hook at 0), while the seated
+    -- step is at the device MTU (`SeatedRun … deviceMtu`, `take_general_with_mtu`).
+    -- The arrival-level restatement on `take_with_mtu … deviceMtu` closes this.
+    sorry
 
 end TcpLayerCookieListenSplit

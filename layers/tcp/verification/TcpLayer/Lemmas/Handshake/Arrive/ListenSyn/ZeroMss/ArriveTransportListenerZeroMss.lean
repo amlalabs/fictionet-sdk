@@ -83,7 +83,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (selected : SlotSome mem host slot row) (listen : row.state = .Listen)
     (localPort : decoded.fields.destination_port = row.ends.local_port)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    (rejected : ¬ ListenSynMssUsable row decoded)
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
     (synsRead : syns_of dg = ok sy)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)

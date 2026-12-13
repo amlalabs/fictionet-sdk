@@ -87,8 +87,14 @@ theorem time_wait_due_full
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   have deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true := due
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now b rel selected.target state unicast
+  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
+  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
+  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
+  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
+    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, startSlot, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }

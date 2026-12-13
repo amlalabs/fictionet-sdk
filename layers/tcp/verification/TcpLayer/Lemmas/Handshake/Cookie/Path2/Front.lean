@@ -101,7 +101,7 @@ theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} {deviceMtu : Aenea
     (rows : RowsInv mem laws config key cookieKey deviceMtu after cs (l ++ events))
     (notBefore : NotBeforeInv deviceMtu mem laws after cs (l ++ events))
     (due : DueInv deviceMtu mem laws after cs (l ++ events))
-    (seated : SeatedRun mem after at_ net decoded sg sy clock) :
+    (seated : SeatedRun mem after at_ net decoded sg sy clock deviceMtu) :
     SeatOut mem laws config key cookieKey deviceMtu after cs l events h start startNow clock proto dg
       net bytes sy ce := by
   obtain ⟨segIn, seg, front⟩ := seatFront_of_datagram addresses network data syns decode segment

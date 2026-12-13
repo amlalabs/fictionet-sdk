@@ -22,6 +22,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -31,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 /-- A listener log defers no first segment. -/
 theorem deferredRtoOrigin_listen {bound : conn.Bound} (a : Agreed) {tr : List (Entry Msg)}
@@ -57,7 +59,7 @@ theorem Seat.occupiesIss (h : SEAT) : occupies s.seg (UInt32.ofNat start.val) = 
   rw [hlen1]; decide
 
 theorem seat_retrans_sync (h : SEAT) (r1 : accepted.retrans.r1_advised = false) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .retrans_sync := by
   intro _ _
   have hsplit : entries (seatInc inc p a r rm s sm).log =
       (entries inc.log ++ [Entry.received r rm]) ++ [Entry.sent s sm] := by

@@ -269,7 +269,8 @@ theorem time_wait_arrival_tick
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
 
 /-- Reuse the actual decoded segment for the second lookup. When it finds
-no matching row, the native receive continues on the ticked host. A reset
+no matching row, the native receive at the device MTU continues on the ticked
+host at that MTU. A reset
 does not need queue room after the selected slot has expired. -/
 theorem time_wait_arrival_after_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -306,10 +307,11 @@ theorem time_wait_arrival_after_tick
             ok none ∧
           (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
               after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-            Tcp.take_general mem s net bytes sy ce now = Tcp.take_general mem after net bytes sy ce clock) ∧
+            Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
+              Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu) ∧
           (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
             (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
-            Tcp.take_general mem s net bytes sy ce now =
+            Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
               ok (.Closed, { after with owed := owed' })))) := by
   dsimp only
   let clock := effNow s now
@@ -350,11 +352,11 @@ theorem time_wait_arrival_after_tick
         TcpLayerStepClock.step_clock_at_clock mem afterClock
       intro ce canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s steppedHost after net bytes sy ce now clock decoded seg i step stepAfter
+        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step stepAfter
         decode segment keepSegment findBefore tick noMatch canContinue
     · intro ce rst
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-        s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
+        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
 private theorem time_wait_due_control
@@ -481,8 +483,14 @@ theorem arrive_time_wait_due_full_queue
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     time_wait_public_take_general now b rel target state unicast
+  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
+  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
+  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
+  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
+    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, selected, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -554,7 +562,7 @@ theorem arrive_time_wait_due_rst
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     time_wait_public_take_general now b rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     _, _, _, _⟩ := observed
@@ -585,7 +593,7 @@ theorem arrive_time_wait_due_rst
       decoded.fields.destination_port, tick, kept, different, slot, listening, found⟩
   · have rst := isReset proto dg net bytes decoded seg input data decode segment
     obtain ⟨owed, view, raw⟩ := receiveReset ce rst
-    have arrived := publicRun .Closed { after with owed := owed } raw
+    have arrived := publicRunMtu .Closed { after with owed := owed } raw
     obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
       _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h

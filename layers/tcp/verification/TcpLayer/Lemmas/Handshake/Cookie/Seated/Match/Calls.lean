@@ -19,6 +19,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -28,13 +30,13 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem seat_proto (h : SEAT) : (seatInc inc p a r rm s sm).proto = [.received r, .sent s] :=
   h.op.proto
 
 theorem seat_state_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .state_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .state_sync := by
   intro _
   show timeWait a (seatInc inc p a r rm s sm).proto = _ ∧ closing a (seatInc inc p a r rm s sm).proto = _ ∧
     lastAck a (seatInc inc p a r rm s sm).proto = _ ∧ ourFinAcked a (seatInc inc p a r rm s sm).proto = _
@@ -48,7 +50,7 @@ theorem seat_state_sync (h : SEAT) :
   · simp [ourFinAcked, fin]
 
 theorem seat_fin_called_iff (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .fin_called_iff := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .fin_called_iff := by
   intro _
   show accepted.send.fin ≠ conn.Fin.None ↔
     List.any (entries (seatInc inc p a r rm s sm).log) Entry.closeCall = true
@@ -57,7 +59,7 @@ theorem seat_fin_called_iff (h : SEAT) :
   simp [Entry.closeCall]
 
 theorem seat_fin_sent_iff (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .fin_sent_iff := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .fin_sent_iff := by
   intro _
   refine ⟨fun at' hf => ?_, fun _ => ?_⟩
   · change accepted.send.fin = _ at hf
@@ -66,7 +68,7 @@ theorem seat_fin_sent_iff (h : SEAT) :
     rw [seat_proto h]; exact TcpLayerCookieTrace.ourFinSeq_rs h.op.shape
 
 theorem seat_settings_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .settings_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .settings_sync := by
   obtain ⟨oldNagle, oldCubic, oldR2, oldTimeout, oldKeepOn, oldKeepMs, oldReports, oldClass,
     oldHop, oldOpened⟩ := h.op.matched.settings_sync
   obtain ⟨newNagle, newCubic, newR2, newTimeout, newKeep, newReports, newClass, newHop, newOpened⟩ :=
@@ -87,13 +89,13 @@ theorem seat_settings_sync (h : SEAT) :
     by rw [newOpened]; exact oldOpened.trans (by rw [← h.acc.facts.opened_eq]; rfl)⟩
 
 theorem seat_settings_reads (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .settings_reads := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .settings_reads := by
   show RowSettingsRead (seatRow accepted ackOwed start sent) (entries (seatInc inc p a r rm s sm).log)
   rw [seatInc_entries]
   exact settingsReads_of_append (by simp [Entry.setting]) h.acc.settings h.op.matched.settings_reads
 
 theorem seat_passive_binding_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .passive_binding_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .passive_binding_sync := by
   show (listens (seatInc inc p a r rm s sm).log = true → ∃ q, accepted.listener_port = some q ∧
       awaitsAt nm (toHostLog (seatCalls l nm p r rm s sm)) =
         some ⟨boundToAddr accepted.bound, UInt16.ofNat q.val, none⟩) ∧
@@ -106,7 +108,7 @@ theorem seat_passive_binding_sync (h : SEAT) :
   exact h.op.matched.passive_binding_sync
 
 theorem seat_release_orphaned (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .release_orphaned := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .release_orphaned := by
   intro hrel
   have hlog : (seatInc inc p a r rm s sm).log =
       inc.log ++ [.rebuilt (.received r rm), .rebuilt (.sent s sm)] := by
@@ -128,32 +130,32 @@ theorem Seat.rowPassive (h : SEAT) : row.opened = conn.Opened.Passive := by
   | Active => rw [ho] at h0; cases h0
 
 theorem seat_syn_recv_passive (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_passive := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_passive := by
   intro _
   show passiveOpen (seatInc inc p a r rm s sm).proto = true ↔ accepted.opened = conn.Opened.Passive
   rw [seat_proto h, passiveOpen_rs h.op.shape h.op.synPassive, h.acc.facts.opened_eq, h.rowPassive]
   simp
 
 theorem seat_syn_recv_reopened (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_reopened := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_reopened := by
   intro _ hre
   change inc.start = .reopened at hre
   rcases h.op.start with e | e <;> rw [e] at hre <;> cases hre
 
 theorem seat_syn_recv_reopen_log (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_reopen_log := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_reopen_log := by
   intro _
   show reopenedLog (seatInc inc p a r rm s sm).proto = false
   rw [seat_proto h]; exact reopenedLog_rs h.op.shape h.op.synFresh
 
 theorem seat_syn_recv_not_resumed (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_not_resumed := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_recv_not_resumed := by
   intro _
   show inc.start.isResumed = false
   rcases h.op.start with e | e <;> rw [e] <;> rfl
 
 theorem seat_path_room (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .path_room := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .path_room := by
   intro e he t n kind
   change e ∈ (seatInc inc p a r rm s sm).proto at he
   rw [seat_proto h] at he

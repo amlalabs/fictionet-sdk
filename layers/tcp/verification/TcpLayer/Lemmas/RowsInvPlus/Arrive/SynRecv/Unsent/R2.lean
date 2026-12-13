@@ -182,7 +182,7 @@ theorem listen_room_or_rst_taken_plus
       (Flags.ofNat decoded.fields.flags.val).ack = false ∧
       (Flags.ofNat decoded.fields.flags.val).syn = true ∧
       (Flags.ofNat decoded.fields.flags.val).fin = false
-  · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded
+  · by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net row decoded
     · obtain ⟨after, evs, arrived, plus, atTime, onTime⟩ :=
         listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
           datagram decode unicast syns ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable

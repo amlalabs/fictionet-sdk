@@ -581,7 +581,7 @@ theorem arrive_time_wait_due_records
         TcpLayerStepClock.step_clock_at_clock mem afterClock
       have restart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
         start (TcpLayerStepClock.stepped start now) after net bytes sy ce now
-        (TcpLayerStepClock.effNow start now) decoded seg i step stepAfter decode segment keepSegment
+        (TcpLayerStepClock.effNow start now) 0#u32 decoded seg i step stepAfter decode segment keepSegment
         findBefore tick noMatch (.inl resetFlag)
       have control := TcpLayerTopCloseArriveTwLeaves.due_control (h := h) (proto := proto)
         startRel state addresses network data decode segment found startSlot resetFlag
@@ -599,7 +599,7 @@ theorem arrive_time_wait_due_records
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws start
           (TcpLayerStepClock.stepped start now) after net bytes sy ce now (TcpLayerStepClock.effNow start now)
-          decoded seg i step decode segment keepSegment findBefore tick noMatch resetFlag
+          0#u32 decoded seg i step decode segment keepSegment findBefore tick noMatch resetFlag
       have arrived := publicRun .Closed { after with owed := owed' } raw
       have nativeRst := TcpLayerArrive.has_rst seg.flags
       rw [TcpLayerHas.has_eq, resetFlag] at nativeRst

@@ -56,6 +56,41 @@ theorem listen_with_mtu_initial_syn_of_accept {B E : Type}
     simp only [keep, ↓reduceIte, TcpLayerTopHandshakeConnSpecs.listenOffset, h]
     rfl
 
+/-- `listen_with_mtu` on a SYN without RST, ACK or FIN: `accept_syn_with_mtu`,
+the timestamp offset seated when the row offers Timestamps, then the reset when
+the agreed send MSS is zero (RFC 9293 section 3.7.1), else SYN-RECEIVED. -/
+theorem listen_with_mtu_syn_spec {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (row : conn.Conn B E) (key : Array U8 32#usize)
+    (mss : Option U16) (ws : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) (offset : U32)
+    (off : ts_offset key ends = ok offset)
+    (noRst : (seg.flags &&& arrive.RST) = 0#u8)
+    (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
+    (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
+    (noFin : (seg.flags &&& arrive.FIN) = 0#u8) :
+    listen_with_mtu iR iM eR eM row key mss ws sack seg ends now mtu =
+      (do let accepted ← user.Conn.accept_syn_with_mtu iR iM eR eM row mss ws sack seg ends now mtu
+          let stamped := { accepted with incarnation.send_cold :=
+            { accepted.send_cold with
+              ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } }
+          if accepted.agreed.send_mss = 0#u64 then
+            let closed ← arrive.Conn.reset iR iM eR eM stamped
+            let reply ← arrive.reset_for seg
+            ok (reply, closed)
+          else ok (.None, stamped)) := by
+  have hhas : ∀ f : U8, arrive.has seg.flags f = ok ((seg.flags &&& f) != 0#u8) := fun f =>
+    TcpLayerHas.has_eq _ _
+  rw [TcpEffect.listen_with_mtu_eq]
+  simp only [hhas, bind_ok, noRst, noAck, noFin, bne_self_eq_false, Bool.false_eq_true,
+    ↓reduceIte, syn]
+  rw [ite_eq_left (by decide)]
+  congr 1
+  funext accepted
+  cases h : accepted.settings.offer_timestamps <;>
+    simp [TcpLayerTopHandshakeConnSpecs.listenOffset, h, off]
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- On a LISTEN row, with a device MSS above the SYN,ACK's option overhead,

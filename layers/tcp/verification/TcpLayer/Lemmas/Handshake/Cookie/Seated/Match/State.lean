@@ -22,6 +22,8 @@ open TcpLayerTopInv TcpLayerTopFrame
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerCookieSeatedPremises
 
 variable {M Bf Rn Rw Ow : Type}
@@ -31,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type}
   {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
   {s : Tx} {sm : SendMore} {y : Rx} {start sent : U64} {ackOwed : Bool}
 
-local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss net tag localMss p a r rm s sm y start sent
+local notation "SEAT" => Seat laws config key l nm row accepted inc eff sg ends peerMss deviceMtu net tag localMss p a r rm s sm y start sent
 
 theorem wnd_rs (a : Agreed) (sh : TcpLayerCookieTrace.Shape r s y) :
     (sndState a [.received r, .sent s]).wnd = none := by
@@ -41,7 +43,7 @@ theorem wnd_rs (a : Agreed) (sh : TcpLayerCookieTrace.Shape r s y) :
   simp [SndState.init, keepAliveForm, sh.s_flags, Cookie.synAckOnly, Segment.isSyn]
 
 theorem seat_snd_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .snd_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .snd_sync := by
   intro _ _
   dsimp only
   rw [h.op.proto]
@@ -71,7 +73,7 @@ theorem seat_snd_sync (h : SEAT) :
     simp [initialWl2, h.op.synPassive]
 
 theorem seat_alive_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .alive_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .alive_sync := by
   intro _
   have hsr : sndState (seatInc inc p a r rm s sm).agreed [Event.received r] = SndState.init :=
     TcpLayerCookieTrace.sndState_r _ r
@@ -105,7 +107,7 @@ theorem seat_alive_sync (h : SEAT) :
   · rw [hka] at ht0; cases ht0
 
 theorem seat_rto_sync (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .rto_sync := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .rto_sync := by
   intro _
   dsimp only
   have hest : established (seatInc inc p a r rm s sm).agreed
@@ -132,7 +134,7 @@ theorem seat_rto_sync (h : SEAT) :
   exact ⟨by simp [tcpEndpointConfig], rfl⟩
 
 theorem seat_unacked_rx_le (h : SEAT) :
-    SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .unacked_rx_le := by
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .unacked_rx_le := by
   intro _
   refine ⟨fun hs => absurd (h.state.symm.trans hs) (by nofun), fun idx rx q hlt hidx _ _ hnack => ?_⟩
   exfalso
