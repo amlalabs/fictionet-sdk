@@ -127,7 +127,7 @@ theorem limit_segment_effect (self : conn.Conn B E) (cap : U32) (total header : 
     core.convert.num.FromU64U32.from_val_eq cap
   have rawVal : (core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64).val =
       cap.val - 20 := by
-    rw [U64.saturating_sub_val_eq, capVal]; rfl
+    rw [Library.u64_saturating_sub_val, capVal]; rfl
   generalize core.num.U64.saturating_sub (core.convert.num.FromU64U32.from cap) 20#u64 = raw at run rawVal
   by_cases small : raw < conn.MIN_SEND_MSS
   · rw [ite_eq_left small] at run
@@ -142,7 +142,7 @@ theorem limit_segment_effect (self : conn.Conn B E) (cap : U32) (total header : 
     cases hst : self.incarnation.agreed.stamps <;>
       simp only [hst, bind_ok, uncurry_apply_pair] at run
     · obtain ⟨mss, c, mv, w, e⟩ := lower_send_mss_effect iR iM eR eM _ raw _ after
-        (by show (0#u64 : U64).val ≤ raw.val; simp; omega) run
+        (by show (0#u64 : U64).val ≤ raw.val; simp) run
       simp only [← hst] at w e mv
       rw [eta] at w e
       have optVal : (segmentOptions self).val = 0 := by rw [segmentOptions_val, hst]
