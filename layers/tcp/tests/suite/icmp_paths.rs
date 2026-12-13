@@ -1606,3 +1606,36 @@ fn a_size_refusal_above_the_send_mss_on_a_small_device_lowers_only_the_path_mss(
     assert_eq!(row.congestion.mss, 260);
     assert_eq!(row.send_cold.path_mss, 1480);
 }
+
+/// A size refusal of the ACK a row in TIME-WAIT owes lowers the send MSS
+/// and the learned path together (RFC 1191 section 6.4, RFC 9293 section
+/// 3.7.1): in TIME-WAIT, as before it, the send MSS with its options fits
+/// the learned path.
+#[test]
+fn a_size_refusal_in_time_wait_keeps_the_send_mss_within_the_path() {
+    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+    crate::common::row_send(&mut a, 0, &[5; 1000]).unwrap();
+    assert!(crate::common::prepare(&mut a, 2).is_some());
+    a.too_large_chosen(2, crate::icmp::Limit::PathMtu(1000));
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 960);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 948);
+    settle(&mut a, &mut b, false, 2);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, false, 3);
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+    b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut b, &mut out, 4).unwrap();
+    let fin = out[..n].to_vec();
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 4);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(crate::common::prepare(&mut a, 4).is_some());
+    a.too_large_chosen(4, crate::icmp::Limit::Segment(600));
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 580);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 568);
+    assert!(crate::common::pull(&mut a, &mut out, 5).is_some());
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 6);
+    assert!(crate::common::pull(&mut a, &mut out, 6).is_some());
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+}

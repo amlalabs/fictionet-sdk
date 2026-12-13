@@ -3039,54 +3039,7 @@ impl<M: Memory> Tcp<M> {
                     send.max <= low || row.incarnation.rto_max <= low,
                     "a position above recover was sent before the last timeout"
                 );
-                // Lean `RowPathCong.send_path`: once a path MSS is learned, the
-                // send MSS with its options fits it.
-                let inc = &row.incarnation;
-                let live = !matches!(
-                    inc.state,
-                    State::Closed | State::Listen | State::TimeWait
-                );
-                let options = match inc.agreed.stamps {
-                    Stamps::On => arrive::TIMESTAMPS_LEN,
-                    Stamps::Off => 0,
-                };
-                // Lean `RowPathCong.syn_sent_open`: in SYN-SENT the send MSS
-                // with its options fits the opening MMS_S (RFC 9293 section
-                // 3.7.1), the default path less the IP and TCP headers.
-                if matches!(inc.state, State::SynSent) {
-                    let opening = match inc.ends.network {
-                        Network::V4 { .. } => conn::MSS_V4,
-                        Network::V6 { .. } => conn::MSS_V6,
-                    };
-                    assert!(
-                        inc.agreed.send_mss + options <= opening,
-                        "syn_sent_open: send_mss {} + options {} > opening {}",
-                        inc.agreed.send_mss,
-                        options,
-                        opening
-                    );
-                }
-                // Lean `RowPathCong.cong_send`: on a live row the congestion
-                // SMSS is the send MSS (RFC 5681 section 2: SMSS).
-                if live {
-                    assert!(
-                        inc.congestion.mss == inc.agreed.send_mss,
-                        "cong_send: congestion mss {} != send_mss {} in {:?}",
-                        inc.congestion.mss,
-                        inc.agreed.send_mss,
-                        inc.state
-                    );
-                }
-                if live && inc.send_cold.path_mss != FAR {
-                    assert!(
-                        inc.agreed.send_mss + options <= inc.send_cold.path_mss,
-                        "send_path: send_mss {} + options {} > path_mss {} in {:?}",
-                        inc.agreed.send_mss,
-                        options,
-                        inc.send_cold.path_mss,
-                        inc.state
-                    );
-                }
+                assert_row_path(&row.incarnation);
             }
             at += 1;
         }
@@ -3961,4 +3914,64 @@ impl<M: Memory> Holds for Tcp<M> {
     type Answer = ();
 
     fn release(&mut self, _now: u64, _refused: Option<()>) {}
+}
+
+/// The path facts of `RowPathCong` on one row's incarnation.
+#[cfg(test)]
+fn assert_row_path(inc: &Incarnation) {
+    // Lean `RowPathCong.send_path`: once a path MSS is learned, the
+    // send MSS with its options fits it, TIME-WAIT included.
+    let four = !matches!(inc.state, State::Closed | State::Listen);
+    let live = !matches!(inc.state, State::Closed | State::Listen | State::TimeWait);
+    let options = match inc.agreed.stamps {
+        Stamps::On => arrive::TIMESTAMPS_LEN,
+        Stamps::Off => 0,
+    };
+    // Lean `RowPathCong.syn_sent_open`: in SYN-SENT the send MSS
+    // with its options fits the opening MMS_S (RFC 9293 section
+    // 3.7.1), the default path less the IP and TCP headers.
+    if matches!(inc.state, State::SynSent) {
+        let opening = match inc.ends.network {
+            Network::V4 { .. } => conn::MSS_V4,
+            Network::V6 { .. } => conn::MSS_V6,
+        };
+        assert!(
+            inc.agreed.send_mss + options <= opening,
+            "syn_sent_open: send_mss {} + options {} > opening {}",
+            inc.agreed.send_mss,
+            options,
+            opening
+        );
+    }
+    // Lean `RowPathCong.cong_send`: on a live row the congestion
+    // SMSS is the send MSS (RFC 5681 section 2: SMSS).
+    if live {
+        assert!(
+            inc.congestion.mss == inc.agreed.send_mss,
+            "cong_send: congestion mss {} != send_mss {} in {:?}",
+            inc.congestion.mss,
+            inc.agreed.send_mss,
+            inc.state
+        );
+    }
+    if four && inc.send_cold.path_mss != FAR {
+        assert!(
+            inc.agreed.send_mss + options <= inc.send_cold.path_mss,
+            "send_path: send_mss {} + options {} > path_mss {} in {:?}",
+            inc.agreed.send_mss,
+            options,
+            inc.send_cold.path_mss,
+            inc.state
+        );
+    }
+    // Lean `RowPathCong.path_floor`: the learned path MSS is at
+    // least 28 (TIME-WAIT included).
+    if four {
+        assert!(
+            inc.send_cold.path_mss > 27,
+            "path_floor: path_mss {} in {:?}",
+            inc.send_cold.path_mss,
+            inc.state
+        );
+    }
 }
