@@ -143,34 +143,39 @@ theorem open_active_mtu_no_early_fin {c c' : conn.Conn B E} {ends : conn.Ends}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.incarnation.recv_cold.early_fin = seq.FAR := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  exact TcpLayerTopCloseArriveSpec.open_active_no_early_fin iR iM eR eM c c0 ends now h0
+  have h1 := TcpLayerTopCloseArriveSpec.open_active_no_early_fin iR iM eR eM c c0 ends now h0
+  exact h1
 
 theorem open_active_mtu_listener_none {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.listener_port = none := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  exact TcpLayerOuter.user_Conn_open_active_listener_none iR iM eR eM c ends now generation h0
+  have h1 := TcpLayerOuter.user_Conn_open_active_listener_none iR iM eR eM c ends now generation h0
+  exact h1
 
 theorem open_active_mtu_invalid_ack_at {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.incarnation.recv_cold.invalid_ack_at = seq.FAR := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  exact TcpLayerTopHandshakeOpen.open_active_invalid_ack_at iR iM eR eM c c0 ends now h0
+  have h1 := TcpLayerTopHandshakeOpen.open_active_invalid_ack_at iR iM eR eM c c0 ends now h0
+  exact h1
 
 theorem open_active_mtu_next_rtt_config {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.next_rtt_config = c.next_rtt_config := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  exact TcpLayerTopHandshakeOpen.open_active_next_rtt_config iR iM eR eM h0
+  have h1 := TcpLayerTopHandshakeOpen.open_active_next_rtt_config iR iM eR eM h0
+  exact h1
 
 theorem open_active_mtu_flight {c c' : conn.Conn B E} {ends : conn.Ends}
     {now generation : U64} {mtu : U32}
     (h : user.Conn.open_active_with_mtu iR iM eR eM c ends now generation mtu = ok (.Ok (), c')) :
     c'.flight = TcpEffect.flightCleared c.flight := by
   obtain ⟨c0, cg, h0, -, rfl⟩ := open_active_with_mtu_frame iR iM eR eM h
-  exact TcpLayerTopHandshakeConnOps.open_active_flight (bR := iR) (bM := iM) (eR := eR) (eM := eM) h0
+  have h1 := TcpLayerTopHandshakeConnOps.open_active_flight (bR := iR) (bM := iM) (eR := eR) (eM := eM) h0
+  exact h1
 
 end TcpLayerTopHandshakeOpenMtu
