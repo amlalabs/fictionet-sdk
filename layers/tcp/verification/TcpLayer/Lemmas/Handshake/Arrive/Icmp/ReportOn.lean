@@ -408,34 +408,34 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         · exact TcpLayerTopFrame.protoKept_kept rfl o ho) ?_
     frame_rest
     case in_names =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .in_names
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .in_names
       exact (hnames_iff nm).mpr hrm.in_names
     case not_ended =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .not_ended
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .not_ended
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_proto]; exact hrm.not_ended
     case not_awaiting_rst =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .not_awaiting_rst
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .not_awaiting_rst
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_proto]; exact hrm.not_awaiting_rst
     case not_pending_abort =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .not_pending_abort
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .not_pending_abort
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_proto]; exact hrm.not_pending_abort
     case no_abort_call =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .no_abort_call
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .no_abort_call
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_ent, any_abortCall_append2_icmp_report]; exact hrm.no_abort_call
     case no_pending_obl =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .no_pending_obl
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_ent]; exact (by exact_flag hno')
     case listening_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       exact by rw [hinc'_ent, listening_append2_icmp_report]; exact hrm.listening_eq
     case passive_binding_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .passive_binding_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .passive_binding_sync
       have hl : HostForm.listens inc'.log = HostForm.listens inc.log := by
         show HostForm.listens (inc.carried ++ (inc.own ++ [x1.ev, x2.ev])) = _
         rw [← List.append_assoc]; exact listens_append2_icmp_report _ t ie rep
@@ -443,16 +443,16 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       rw [haw_eq, hl]
       exact hrm.passive_binding_sync
     case release_orphaned =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .release_orphaned
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .release_orphaned
       dsimp only [TcpLayerTopFrame.Fld.holds]
       rw [TcpLayerLogReleased.releasedIn_of_entries_noUser hinc'_ent
         (by intro e he t c h; subst h; simp at he)]
       exact hrm.release_orphaned
     case listen_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listen_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .listen_sync
       exact fun hlis => by rw [hlis] at hft; exact False.elim hft
     case syn_recv_listen_carried =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .syn_recv_listen_carried
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .syn_recv_listen_carried
       exact fun hsr hop => by
         have hph_ne : phase inc.agreed (proj (entries inc.log)) ≠ .start := by
           show phase inc.agreed inc.proto ≠ .start
@@ -465,7 +465,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         dsimp only; rw [hlc_eq, haw_eq]
         exact hrm.syn_recv_listen_carried hsr hop
     case live_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .live_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .live_sync
       exact fun hft0 => by
         obtain ⟨a1, a2⟩ := hrm.live_sync hft0
         exact ⟨by rw [hinc'_ent, connectionLive_append2_icmp_report]; exact a1,
@@ -473,14 +473,14 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
                  show HostForm.listens (inc.carried ++ (inc.own ++ [x1.ev, x2.ev])) = false
                  rw [← List.append_assoc]; exact (listens_append2_icmp_report _ t ie rep).trans (a2 hss)⟩
     case fin_called_iff =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .fin_called_iff
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .fin_called_iff
       exact fun hft0 => by rw [hinc'_ent, any_closeCall_append2_icmp_report]; exact hrm.fin_called_iff hft0
     case rx_urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .rx_urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .rx_urgent_sync
       exact fun hft0 hns hnf => by
         rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_report]; exact hrm.rx_urgent_sync hft0 hns hnf
     case settings_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .settings_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .settings_sync
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc'_ent]
       have hlc : ∀ {α : Type} (p : UserCall → Option α),
@@ -490,7 +490,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         reportsOn, diffservNow, ttlNow, openedPassively, hlc]
         using (TcpLayerTopFrame.rowMatchesInc_field hrm .settings_sync)
     case cong_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cong_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .cong_sync
       exact fun hft0 hest => by
         rw [hinc'_proto] at hest
         have previous := hrm.cong_sync hft0 hest
@@ -545,7 +545,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
           · simp [getElem?_append2_eq2]
           · intro k hk; rw [getElem?_append2_lt hk, take_append2_le _ _ _ (by omega)]
     case cubic_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .cubic_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .cubic_sync
       exact fun four notTimeWait active => by
         rw [show inc'.agreed = inc.agreed from rfl, hinc'_proto, hinc'_ent]
         rw [show entries inc.log ++ [Entry.icmp t ie, Entry.report t rep] =
@@ -557,7 +557,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
           (fun _ _ eq => by cases eq) (fun _ _ eq => by cases eq) (fun _ eq => by cases eq)]
         exact hrm.cubic_sync four notTimeWait active
     case ecn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ecn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .ecn_sync
       exact fun hft0 => by
         obtain ⟨e1, e2, e3, e4, e5, e6, e7, e9, e10⟩ := hrm.ecn_sync hft0
         refine ⟨by rw [hinc'_proto]; exact e1, by rw [hinc'_proto]; exact e2,
@@ -578,22 +578,22 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         exact e9 hntw i0 x0 m0 hi0 hact hece hmay hnr c0 hc0 hcle
           (fun j hij hj e' he' => hnt j hij (by simp; omega) e' (by rwa [getElem?_append2_lt hj]))
     case urgent_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .urgent_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .urgent_sync
       exact fun hft0 => by
         rw [hinc'_proto, hinc'_ent, urgentEndOffset_append2_icmp_report]; exact hrm.urgent_sync hft0
     case ack_owed_read =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .ack_owed_read
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .ack_owed_read
       exact fun hft0 hns hao h0 hno => by
         rw [hinc'_proto] at h0 hno
         rw [hinc'_ent]
         exact readSinceAck_append (by simp [AckSend]) (hrm.ack_owed_read hft0 hns hao h0 hno)
     case settings_reads =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .settings_reads
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .settings_reads
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       rw [hinc'_ent]
       exact settingsReads_of_append (by simp [Entry.setting]) rfl hrm.settings_reads
     case retrans_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .retrans_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .retrans_sync
       exact fun hft0 hlt => by
         have hout := outstanding_una_of_snd_sync hiss_eq huna_eq hnxt_eq hlt (span_of_room hf_i.send_room)
         obtain ⟨r1, r2, r3, r4⟩ := hrm.retrans_sync hft0 hlt
@@ -619,22 +619,22 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
               by rw [take_append2_le _ _ _ (by omega)]; exact hreach,
               by rwa [getElem?_append2_lt hklt]⟩⟩
     case rto_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .rto_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .rto_sync
       exact fun hft0 => by
         rw [hinc'_ent, rtoAfter_append2_icmp_report]; exact hrm.rto_sync hft0
     case retrans_timer_ge_lastSend =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .retrans_timer_ge_lastSend
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .retrans_timer_ge_lastSend
       exact fun hft0 hne hlt => by
         rw [hinc'_ent, lastSend_append2_icmp_report]; exact hrm.retrans_timer_ge_lastSend hft0 hne hlt
     case last_send_rto =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .last_send_rto
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .last_send_rto
       exact fun hft0 he y t0 r0 hout hls => by
         rw [hinc'_ent, lastSend_append2_icmp_report] at hls
         rw [hinc'_ent, rtoAfter_append2_icmp_report]
         rw [hinc'_proto] at he hout
         exact hrm.last_send_rto hft0 he y t0 r0 hout hls
     case karn_sync =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .karn_sync
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .karn_sync
       exact fun hft0 => by
         obtain ⟨k1, k2⟩ := hrm.karn_sync hft0
         rw [hinc'_ent]
@@ -658,20 +658,20 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
               rw [take_append2_le _ _ _ (by omega)]; exact hm
             | _ => exact hm
     case written_eq =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .written_eq
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .written_eq
       exact fun hft0 => by rw [hinc'_ent, written_append2_icmp_report, sentNew_append2_icmp_report]; exact hrm.written_eq hft0
     case send_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .send_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .send_buf_bytes
       exact fun hft0 => by rw [hinc'_ent, sendStream_append2_icmp_report]; exact hrm.send_buf_bytes hft0
     case recv_buf_bytes =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .recv_buf_bytes
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .recv_buf_bytes
       exact fun hft0 hns => by rw [hinc'_ent, hinc'_proto, receivedStream_append2_icmp_report]; exact hrm.recv_buf_bytes hft0 hns
     case rx_urgent_floor =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .rx_urgent_floor
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .rx_urgent_floor
       exact fun hft0 hns hnf => by
         rw [hinc'_proto, hinc'_ent, receivedStream_append2_icmp_report]; exact hrm.rx_urgent_floor hft0 hns hnf
     case stream_closed =>
-      change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .stream_closed
+      change TcpLayerTopFrame.Fld.holds _ _ _ _ _ row' inc' .stream_closed
       exact hrm.stream_closed.append_eq rfl hinc'_ent
         (by intro e he; simp only [List.mem_cons, List.not_mem_nil, or_false] at he
             rcases he with rfl | rfl <;> trivial)
