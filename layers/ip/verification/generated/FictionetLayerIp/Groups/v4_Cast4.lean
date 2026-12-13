@@ -2,7 +2,9 @@
 module
 public import Aeneas
 public import FictionetInterfacePackets.Groups.LinkCast
+public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.v4_broadcast_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -55,5 +57,32 @@ def v4.may_report4
     | fictionet_interface_packets.LinkCast.Broadcast => ok true
   let i ← source >>> 24#i32
   ok ((b && (¬ b1)) && (i != 0#u32))
+
+/-- [fictionet_layer_ip::v4::classify4]:
+    Source: 'layers/ip/src/v4.rs' -/
+def v4.classify4
+  (cast : v4.Cast4) (cidr : Cidr4) (destination : Std.U32) :
+  Result v4.Cast4
+  := do
+  let b ←
+    match cast with
+    | v4.Cast4.Ours => ok false
+    | v4.Cast4.Broadcast => ok false
+    | v4.Cast4.Multicast => ok false
+    | v4.Cast4.Not => ok true
+    | v4.Cast4.Acquiring => ok false
+  if b
+  then
+    if cidr.address = destination
+    then ok v4.Cast4.Ours
+    else
+      let o ← v4.broadcast_of cidr
+      match o with
+      | none => ok v4.Cast4.Not
+      | some b1 =>
+        if b1 = destination
+        then ok v4.Cast4.Broadcast
+        else ok v4.Cast4.Not
+  else ok cast
 
 end fictionet_layer_ip

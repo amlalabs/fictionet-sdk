@@ -6,7 +6,7 @@ public import FictionetInterfaceDatagramsCounted.length
 public import FictionetLayerIpCounted.Host_payload_max4
 public import FictionetLayerIpCounted.Host_send_df4
 public import FictionetLayerIpCounted.id4_Tuple
-public import FictionetLayerIpCounted.routes_lookup4_loop
+public import FictionetLayerIpCounted.v4_broadcast_of
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

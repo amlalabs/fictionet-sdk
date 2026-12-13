@@ -139,6 +139,7 @@ public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
 public import FictionetLayerIp.Groups.routes_scope6
 public import FictionetLayerIp.Groups.Host_source_for6_loop
 public import FictionetLayerIp.Groups.routes_lookup4_loop
+public import FictionetLayerIp.Groups.v4_broadcast_of
 public import FictionetLayerIp.Groups.Host_is_direct4_loop
 public import FictionetLayerIp.Groups.Host_next_hop4_at
 public import FictionetLayerIp.Groups.Host_next_hop4
@@ -185,7 +186,7 @@ public import FictionetLayerIp.Groups.v4_is_icmp_error
 public import FictionetLayerIp.Groups.v4_source_for_error4_loop
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public import FictionetLayerIp.Groups.reasm_Reassembly_recount_loop
 public import FictionetLayerIp.Groups.Ip_unreachable
 public import FictionetLayerIp.Groups.reasm_same_key

@@ -123,6 +123,7 @@ public import FictionetLayerIpCounted.v4_lower_path_loop
 public import FictionetLayerIpCounted.v4_on_arrival_net_loop
 public import FictionetLayerIpCounted.v4_reply_target_forbidden_loop
 public import FictionetLayerIpCounted.v4_report
+public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
 public import FictionetLayerIpCounted.v4_source_for_error4_loop
 public import FictionetLayerIpCounted.v4_source_routed_loop
 public import FictionetLayerIpCounted.v4_specific
