@@ -10,6 +10,7 @@ import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Initialization4
 import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Host.HeaderFor
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -254,12 +255,12 @@ theorem header_spec_v4
   have mkNever4Arg : ∀ (hbad : ¬ ∃ dg, Ipv4Built (hostOf c e4 e6 g4 g6) 0
       (sendOf rq (List.replicate rq.payload.val 0)) dg (floorHeld := refusalFloor)) (t : Nat),
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused .arguments] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none := by
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused .arguments] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none := by
     intro hbad t
     refine ⟨.send4 t 0 (sendOf rq (List.replicate rq.payload.val 0)) .refused [] (.refused .arguments),
       Whole.StepSend4Facts.step (paths := q.paths)
@@ -639,7 +640,7 @@ theorem header_spec_v4
                             hw4.routes4_len, hw4.routes6_len, hw4.groups4_len, hw4.groups6_len,
                             hw4.groups4, hw4.groups6, hw4.pmtu6, hw4.path_mtu_entries,
                             hw4.has_pmtu4, hw4.has_pmtu6, hw4.link_mtu6, hw4.acquiring4,
-                            hw4.pmtu4, hw4.ident4_wake])
+                            hw4.pmtu4, hw4.ident4_wake, hw4.six])
                       (by ip_frame_same)
                       (by
                         ip_frame_rest

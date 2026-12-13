@@ -2,6 +2,7 @@ import IpLayer.Step.Build
 import IpLayer.Step.V6.Reasm
 import IpLayer.Top.Rfc.IpMeetsRfcAux
 import IpLayer.Top.Rfc.BuildRel
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP layer top theorem against `rfc/ip` (`Whole.whole`)
 
@@ -22,9 +23,9 @@ open scoped Classical
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
-theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
-    (Whole.whole cfg ch).Recoverable [] 0 :=
-  IpLayerBuild.ip_recoverable_empty cfg ch
+theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
+    (Whole.whole H ch).Recoverable [] 0 :=
+  IpLayerBuild.ip_recoverable_empty H ch
 
 /-- **IP layer top theorem**: for every lawful storage instance and every
 configuration accepted by `Ip.build`, the translated IP layer (`fictionet_layer_ip.Ip`)
@@ -73,7 +74,7 @@ theorem ip_meets_rfc
         Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
           RfcFormIpReading.IpAnswer)
         (FictionetSpec.Ip.Host.Whole.whole
-          (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+          (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -91,12 +92,15 @@ theorem ip_meets_rfc
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hcfg_eq := hb.host_eq
   have hto_half := hb.timeout_half
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6' (fun _ => True),
-    ip_built_rel hb (fun _ _ _ => trivial), ?_⟩
-  rw [← hcfg_eq]
-  exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
+  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩, ?_⟩
+  exact ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half
 
 
 /-! ## Direct RFC 791 / RFC 8200 / RFC 3168 reassembly delivery theorems

@@ -1,5 +1,6 @@
 import IpLayer.Step.Build
 import IpLayer.Top.Rfc.IpRelCore
+import IpLayer.Top.Rfc.Hosts
 
 /-! # `Ip.build`'s state is related ct to the empty logs
 
@@ -19,22 +20,34 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- **`Ip.build`'s state is related to the empty logs.** -/
 theorem ip_built_rel
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {config : Config}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts} {config : Config}
     {addrs4 : Slice Cidr4} {addrs6 : Slice Cidr6} {groups4 : Slice U32} {groups6 : Slice U128}
     {s₀ : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {g4' : List U32} {g6' : List U128}
     {ct : Whole.State → Prop}
     (hb : IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6')
-    (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀) :
-    IpRelCore mem config addrs4.val addrs6.val g4' g6' ct s₀ [] [] := by
+    (hct : ∀ q₀, q₀.slots = s₀.reasm.count.val → q₀.ring = s₀.host.icmp.count.val → ct q₀)
+    (hH : HostsOf H config addrs4.val g4' g6')
+    (hsix : H.six₀ = RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))) :
+    IpRelCore mem H config addrs4.val addrs6.val g4' g6' ct s₀ [] [] := by
   have hinv0 := hb.inv
   have hinv6_0 := hb.v6_inv
   have hnow0 := hb.now_zero
   have hicmp_pos := hb.icmp_pos
   have hslots_pos := hb.slots_pos
-  refine ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val), { runs := .nil ⟨initialWholeState_initial hslots_pos hicmp_pos, hct _ rfl rfl⟩, inv := hinv0, v6_entries := hinv6_0, kept := ?_, now_eq := ?_, aged := by rw [hnow0]; rfl }⟩
+  let q₀ := initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val
+    s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
+    (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+  have hstart : IpLayerRuns.Start H q₀ := ⟨initialWholeState_initial hslots_pos hicmp_pos, hsix.symm⟩
+  refine ⟨q₀,
+    { runs := .nil ⟨hstart, hct _ rfl rfl⟩
+      host := hostsOf_now hH (by unfold GatewayOf; rfl) hinv0.six
+      inv := hinv0
+      v6_entries := hinv6_0
+      kept := ?_
+      now_eq := ?_
+      aged := by rw [hnow0]; rfl }⟩
   · exact
-      { allowed := ⟨initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val),
-          .nil (initialWholeState_initial hslots_pos hicmp_pos)⟩
+      { allowed := ⟨q₀, .nil hstart⟩
         below := rfl
         above := rfl
         up := .nil

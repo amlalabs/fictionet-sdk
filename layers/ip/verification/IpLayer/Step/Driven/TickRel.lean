@@ -1,5 +1,6 @@
 import IpLayer.Step.Driven.Tick
 import IpLayer.Top.Rfc.IpRelClose
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # The path-MTU clock keeps the host relation
 
@@ -20,18 +21,18 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- **`Host::path_mtu_clock` keeps the host relation**, its log grown by
 events at the call's clock that take nothing, and on time. -/
 theorem ip_tick_keeps
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
     {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (hrel : IpRelCore mem c e4 e6 g4 g6 ct s l h)
+    (hrel : IpRelCore mem H c e4 e6 g4 g6 ct s l h)
     (run : Host.path_mtu_clock mem s.host now = ok host') :
-    ∃ es, IpRelCore mem c e4 e6 g4 g6 ct { s with host := host' } (l ++ es) h ∧
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At
-        ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) es ∧
-      Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es
-        ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now)
-        ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) := by
+    ∃ es, IpRelCore mem H c e4 e6 g4 g6 ct { s with host := host' } (l ++ es) h ∧
+      (Whole.whole H ipChoices).At
+        ((Whole.whole H ipChoices).clock l now) es ∧
+      Machines.Calls.OnTime (Whole.whole H ipChoices) l es
+        ((Whole.whole H ipChoices).clock l now)
+        ((Whole.whole H ipChoices).clock l now) := by
   obtain ⟨q, hrq⟩ := hrel
   obtain ⟨host'', run', moved⟩ := ip_tick_keeps_inv mem c e4 e6 g4 g6 now hrq.inv
   obtain rfl : host' = host'' := by
@@ -41,37 +42,37 @@ theorem ip_tick_keeps
   · have hs : { s with host := host' } = s := by rw [same]
     rw [hs]
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
-    exact onTime_of_runs mem c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv (by simpa using hrq.runsInit)
-      hrq.inv _ (fun _ hx => by simp at hx)
-  · let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
+    exact onTime_of_runs mem H timed c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv hrq.host
+      (by simpa using hrq.runsInit) hrq.inv _ (fun _ hx => by simp at hx)
+  · let r := Whole.whole H ipChoices
     have hclk : r.clock l now = host'.now.val := by
       change max (Machines.callTime now) (r.latest l) = _
       rw [← hrq.now_eq, hval]
       unfold Machines.callTime
       omega
-    have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-        (l ++ [ev]) qa := .snoc hrq.runs A.step
+    obtain ⟨hrun1C, hH1⟩ := hrq.snoc A.step
+      (Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) A.below_nil)
     have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx
       subst hx
-      rw [A.time_eq, Option.some.injEq] at ht'
+      rw [Whole.io_time A.time_eq, Option.some.injEq] at ht'
       rw [hclk, ht']
     have hkept1 := kept_step (xs := []) hrun1 hrq.kept
-      (by simp [Machines.Calls.tookBelow, A.below_nil])
-      (by simp [Machines.Calls.tookAbove, A.above_nil])
-      (by simp [Machines.Calls.ups, A.up_nil])
-      (by simp [Machines.Calls.downs, A.down_nil])
+      (by simp [Machines.Calls.tookBelow, Whole.io_below A.below_nil])
+      (by simp [Machines.Calls.tookAbove, Whole.io_above A.above_nil])
+      (by simp [Machines.Calls.ups, Whole.io_up A.up_nil])
+      (by simp [Machines.Calls.downs, Whole.io_down A.down_nil])
     refine ⟨[ev], ⟨qa,
-      { runs := hrun1C, inv := A.inv, v6_entries := ?_, kept := by simpa using hkept1, now_eq := ?_,
+      { runs := hrun1C, host := hH1, inv := A.inv, v6_entries := ?_, kept := by simpa using hkept1, now_eq := ?_,
         aged := A.aged_eq }⟩, hat, ?_⟩
     · rw [A.state_eq]
       exact hrq.v6_entries
     · change host'.now.val = r.latest (l ++ [ev])
-      rw [latest_append, latest_singleton_some _ _ _ A.time_eq, ← hrq.now_eq, hval]
+      rw [latest_append, latest_singleton_some _ _ _ (Whole.io_time A.time_eq), ← hrq.now_eq, hval]
       omega
-    · exact onTime_of_runs_sound mem c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
-        (fun k r hm _ => hrq.inv.sound k r hm) hrun1 A.inv.toIpInv0 _ hat
+    · exact onTime_of_runs_sound mem H timed c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
+        (fun k r hm _ => hrq.inv.sound k r hm) hH1 hrun1 A.inv.toIpInv0 _ hat
 
 end IpLayerDriven

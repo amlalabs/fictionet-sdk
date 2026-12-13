@@ -13,6 +13,7 @@ import IpLayer.Step.V6.Arrive
 import IpLayer.Top.Rfc.HeldThenV6Entries
 import IpLayer.Step.NoHangs.Burst
 import IpLayer.Step.NoHangs.Prepare
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # Progress of the IP layer against `rfc/ip` (`Whole.whole`)
 
@@ -211,12 +212,12 @@ private theorem pull_cannot_take
   cases (Prod.mk.inj (Library.ok_inj run)).1
 
 theorem ip_progress_aux
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    {ct : Whole.State → Prop} (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
+    (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
+    {ct : Whole.State → Prop} (hto_half0 : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
-    let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
-    let Rel := IpRelCore mem c e4 e6 g4 g6 ct
+    let r := Whole.whole H ipChoices
+    let Rel := IpRelHosts mem H c₀ e4 g4 g6 ct
     ∃ (rank burst : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
@@ -250,7 +251,7 @@ theorem ip_progress_aux
   · -- (2b) `prepare = none` never increases `ipRank`
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
-    obtain ⟨q, hrq⟩ := hrel
+    obtain ⟨c, e6, -, q, hrq⟩ := hrel
     have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
@@ -261,7 +262,10 @@ theorem ip_progress_aux
   · -- (3) finite wake `w ≠ U64.max` with `r.clock l now < U64.max / 2`
     intro s l h now s' s'' w hrel hprep heldPull hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
-    obtain ⟨q, hrq⟩ := hrel
+    obtain ⟨c, e6, hc, q, hrq⟩ := hrel
+    have hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2 := by
+      unfold GatewayOf at hc; rw [hc]; exact hto_half0
+    clear hc
     have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
@@ -327,7 +331,8 @@ theorem ip_progress_aux
     have hw_lt_max : w.val < U64.max := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
-    have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := runs_append_list hrunC hruns1
+    obtain ⟨hrun1C, -⟩ := runs_append_steps hrunC hrq.host hruns1
+      (fun e he => Whole.not_reconfig_of_below_nil (H := H) (ch := ipChoices) (hio1 e he).1)
     have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
@@ -341,7 +346,7 @@ theorem ip_progress_aux
     have hdl_lt : ∀ kr ∈ q1.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max := by
       intro kr hkr
       have hfirst_le : kr.2.first ≤ r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) :=
-        runs_reasm_first_le_latest (hostOf c e4 e6 g4 g6) ipChoices hrun1 kr hkr
+        runs_reasm_first_le_latest H ipChoices hrun1 kr hkr
       have hto_le : timeout (hostOf c e4 e6 g4 g6) kr.1 ≤ U64.max / 2 := by
         cases kr.1 with
         | v4 _ _ _ _ =>
@@ -420,12 +425,12 @@ theorem ip_progress_aux
   · -- (4a) `emit` strictly decreases `ipBurst` (`IpLayerNoHangs.emit_burst_lt`)
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
-    obtain ⟨q, hrq⟩ := hrel
+    obtain ⟨c, e6, -, q, hrq⟩ := hrel
     exact IpLayerNoHangs.emit_burst_lt mem hrq hprep hout_len hemit
   · -- (4b) `unsent` strictly decreases `ipBurst` (`IpLayerNoHangs.unsent_burst_lt`)
     intro s l h now hd s' why s'' hrel hprep hunsent
     dsimp only [m] at hprep hunsent
-    obtain ⟨q, hrq⟩ := hrel
+    obtain ⟨c, e6, -, q, hrq⟩ := hrel
     exact IpLayerNoHangs.unsent_burst_lt mem hrq hprep hunsent
 
 end IpLayerTop

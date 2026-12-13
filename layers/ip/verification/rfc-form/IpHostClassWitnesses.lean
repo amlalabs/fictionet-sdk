@@ -724,8 +724,8 @@ theorem key4_ne_v6 {k : Key} {s d : List UInt8} {i : Nat} (hk : k = Key.v6 s d i
 
 /-- No event the host owns and that has no time takes the slot away. -/
 theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
-    (hown : (whole testCfg testCh).Own e) (hu : ∀ t, (whole testCfg testCh).time e ≠ some t)
-    (hs : Step testCfg testCh q' e q) : SlotKept q := by
+    (hown : (whole testHosts testCh).Own e) (hu : ∀ t, (whole testHosts testCh).time e ≠ some t)
+    (hs : HostStep testHosts testCh q' e q) : SlotKept q := by
   cases e with
   | completeReasm4 k full link out =>
     obtain ⟨r, n, z, body, code, hmem, _, hfin, _, _, _, _, _, _, _, hq⟩ := hs
@@ -767,16 +767,16 @@ theorem kept_step {q' q : State} {e : Ev} (hk : SlotKept q')
     exfalso
     simp [whole, Machines.Rfc.ofSteps, Machines.Rfc.Own] at hown hu
 
-theorem runs_nil_inv {q : State} (h : Machines.Rfc.Runs State.Initial (Step testCfg testCh) [] q) :
+theorem runs_nil_inv {q : State} (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) [] q) :
     q.Initial := by
   generalize hl : ([] : List Ev) = l at h
   cases h with
-  | nil hi => exact hi
+  | nil hi => exact hi.1
   | snoc _ _ => exact absurd hl (by simp)
 
 theorem runs_snoc_inv {log : List Ev} {e : Ev} {q' : State}
-    (h : Machines.Rfc.Runs State.Initial (Step testCfg testCh) (log ++ [e]) q') :
-    ∃ q, Machines.Rfc.Runs State.Initial (Step testCfg testCh) log q ∧ Step testCfg testCh q e q' := by
+    (h : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (log ++ [e]) q') :
+    ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) log q ∧ HostStep testHosts testCh q e q' := by
   generalize hl : log ++ [e] = l at h
   cases h with
   | nil _ => exact absurd hl (by simp)
@@ -786,7 +786,7 @@ theorem runs_snoc_inv {log : List Ev} {e : Ev} {q' : State}
     obtain rfl := List.singleton_inj.1 h2
     exact ⟨_, hr, hs⟩
 
-theorem onTime_prefix {c : HostConfig} {ch : Choices} {time : Ev → Option Nat} {log : List Ev}
+theorem onTime_prefix {c : Hosts} {ch : Choices} {time : Ev → Option Nat} {log : List Ev}
     {e : Ev} (h : OnTimeLog c ch time (log ++ [e])) : OnTimeLog c ch time log := by
   intro pre e' post q t hl hr ht
   exact h pre e' (post ++ [e]) q t (by rw [hl]; simp) hr ht
@@ -794,25 +794,25 @@ theorem onTime_prefix {c : HostConfig} {ch : Choices} {time : Ev → Option Nat}
 /-- The log: the last fragment arrives at 0 and opens a slot. -/
 def dl : List Ev := [Ev.frag4 0 frag4b .unicast]
 
-theorem dl_runs : ∃ q, Machines.Rfc.Runs State.Initial (Step testCfg testCh) dl q :=
+theorem dl_runs : ∃ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) dl q :=
   ⟨{ initState with reasm := [(Host.key4 frag4b, rB 0)] },
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil initState_initial) (frag4b_opens 0 initState rfl rfl)⟩
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl⟩) (frag4b_opens 0 initState rfl rfl)⟩
 
 /-- Along any run that goes on from `dl` by events the host owns, at 60001 ms or
 later, and keeps every deadline, the slot is still there. -/
 theorem kept_run (ext : List Ev) :
-    (∀ e ∈ ext, (whole testCfg testCh).Own e) → (whole testCfg testCh).From 60001 ext →
-    OnTimeLog testCfg testCh (whole testCfg testCh).time (dl ++ ext) →
-    ∀ q, Machines.Rfc.Runs State.Initial (Step testCfg testCh) (dl ++ ext) q → SlotKept q := by
+    (∀ e ∈ ext, (whole testHosts testCh).Own e) → (whole testHosts testCh).From 60001 ext →
+    OnTimeLog testHosts testCh (whole testHosts testCh).time (dl ++ ext) →
+    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q := by
   refine List.reverseRecOn (motive := fun ext =>
-    (∀ e ∈ ext, (whole testCfg testCh).Own e) → (whole testCfg testCh).From 60001 ext →
-    OnTimeLog testCfg testCh (whole testCfg testCh).time (dl ++ ext) →
-    ∀ q, Machines.Rfc.Runs State.Initial (Step testCfg testCh) (dl ++ ext) q → SlotKept q)
+    (∀ e ∈ ext, (whole testHosts testCh).Own e) → (whole testHosts testCh).From 60001 ext →
+    OnTimeLog testHosts testCh (whole testHosts testCh).time (dl ++ ext) →
+    ∀ q, Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) (dl ++ ext) q → SlotKept q)
     ext ?_ ?_
   · intro _ _ _ q hrun
     rw [List.append_nil] at hrun
-    have h1 : Machines.Rfc.Runs State.Initial (Step testCfg testCh) ([] ++ [Ev.frag4 0 frag4b .unicast]) q :=
+    have h1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) ([] ++ [Ev.frag4 0 frag4b .unicast]) q :=
       hrun
     obtain ⟨q0, hr0, hs⟩ := runs_snoc_inv h1
     exact kept_of_reasm (frag4b_first_inv (runs_nil_inv hr0) hs).1
@@ -822,13 +822,14 @@ theorem kept_run (ext : List Ev) :
     have hk := ih (fun e' he' => hown e' (List.mem_append_left _ he'))
       (fun e' he' => hfrom e' (List.mem_append_left _ he')) (onTime_prefix hon) q'
       hrun'
-    by_cases ht : ∃ t, (whole testCfg testCh).time e = some t
+    by_cases ht : ∃ t, (whole testHosts testCh).time e = some t
     · exfalso
       obtain ⟨t, htm⟩ := ht
       have h1 : 60001 ≤ t := hfrom e (List.mem_append_right _ (List.mem_singleton_self _)) t htm
       have h2 := hon (dl ++ ext') e [] q' t rfl hrun' htm
       refine h2 ⟨Host.key4 frag4b, rB 0, (hk (rB 0)).2 rfl, rB_open 0, ?_⟩
       have h3 := timeout_rB 0
+      simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
       omega
     · exact kept_step hk (hown e (List.mem_append_right _ (List.mem_singleton_self _)))
         (fun t h => ht ⟨t, h⟩) hs
@@ -838,7 +839,7 @@ after the slot's deadline (60000 ms after its first fragment at 0): the slot
 cannot be ended before the deadline by anything the host does without being
 asked, and ending it at or after 60001 ms misses the deadline. -/
 theorem deadline_negative_open_slot_unrecoverable_after_deadline :
-    ∃ l t, (whole testCfg testCh).Allowed l ∧ ¬ (whole testCfg testCh).Recoverable l t := by
+    ∃ l t, (whole testHosts testCh).Allowed l ∧ ¬ (whole testHosts testCh).Recoverable l t := by
   refine ⟨dl, 60001, dl_runs, ?_⟩
   rintro ⟨ext, hown, hfrom, ⟨q, hrun, hdone⟩, hon⟩
   have hk := kept_run ext hown hfrom hon q hrun
@@ -866,11 +867,11 @@ def extB : List Ev := [Ev.expireReasm4 60000 (Host.key4 frag4b) []]
 deadline (at 1000 ms): the host ends the slot by expiring it at 60000 ms, and no
 deadline of the finished log is missed. -/
 theorem deadline_positive_open_slot_recoverable_before_deadline :
-    (whole testCfg testCh).Recoverable dl 1000 := by
-  have hq1 : Machines.Rfc.Runs State.Initial (Step testCfg testCh) dl
+    (whole testHosts testCh).Recoverable dl 1000 := by
+  have hq1 : Machines.Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = testHosts.six₀) (HostStep testHosts testCh) dl
       { initState with reasm := [(Host.key4 frag4b, rB 0)] } :=
     Machines.Rfc.Runs.snoc (log := []) (e := Ev.frag4 0 frag4b .unicast)
-      (Machines.Rfc.Runs.nil initState_initial) (frag4b_opens 0 initState rfl rfl)
+      (Machines.Rfc.Runs.nil ⟨initState_initial, rfl⟩) (frag4b_opens 0 initState rfl rfl)
   refine ⟨extB, ?_, ?_, ?_⟩
   · intro e he
     simp only [extB, List.mem_singleton] at he
@@ -887,6 +888,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
       refine ⟨rB 0, by simp, ⟨source4 frag4b, destination4 frag4b, v4Protocol frag4b,
         v4Identification frag4b, rfl⟩, ?_, rB_open 0, Or.inl ⟨rfl, Or.inl rfl⟩, ?_⟩
       · have := timeout_rB 0
+        simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
         omega
       · simp [initState]
     · intro pre e post q t hl hr ht
@@ -907,6 +909,7 @@ theorem deadline_positive_open_slot_recoverable_before_deadline :
         simp only [List.mem_singleton, Prod.mk.injEq] at hmem
         obtain ⟨rfl, rfl⟩ := hmem
         have := timeout_rB 0
+        simp only [show ∀ v, testHosts.now v = testCfg from fun _ => rfl] at *
         omega
 
 /-! ## Redirect moves the messages owed on its path (`Rerouted`) -/

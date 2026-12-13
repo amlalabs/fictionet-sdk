@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V6.Arrive.V6GatherCarried
 import IpLayer.Lemmas.V6.Icmp.V6Icmp
 import IpLayer.Lemmas.Age
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -96,14 +97,14 @@ structure V6DeliverPost
          (pre ≠ [] → h'.now.val = t) ∧
          ∃ ev q',
          Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-         (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ h'.now = s.host.now) ∨
-          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ h'.now.val = t)) ∧
+         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
+         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+         (((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ h'.now = s.host.now) ∨
+          ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t)) ∧
          (match (generalizing := false) a with
-          | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-          | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧ ReadUp6 u u' ∧
+          | .Done => (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+          | .Up u => ∃ u', (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧ ReadUp6 u u' ∧
               (∀ pr d, u = .Upward (.Transport pr d) →
                 40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
                 (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
@@ -226,22 +227,22 @@ theorem v6_deliver_spec
               ∃ (eff : U64) (ev0 : Whole.Ev) (qa : Whole.State),
                 eff.val = t ∧
                 Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev0 qa ∧
-                ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some t) ∧
+                ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev0 = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev0 = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev0 = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev0 = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev0 = some t) ∧
                 qa = { qx with pmtu4 := qa.pmtu4, paths := { qx.paths with paths := qa.paths.paths }, aged := t } ∧
                 IpInv mem c e4 e6 g4 g6 { s with host := { hx with now := eff } } qa ∧
               ∃ ev q',
                 Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev q' ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-                (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ h'.now.val = t ∧
+                (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
+                (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+                (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+                (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t ∧
                 (match a with
-                 | .Done => (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-                 | .Up u => ∃ u', (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧ ReadUp6 u u' ∧
+                 | .Done => (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+                 | .Up u => ∃ u', (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧ ReadUp6 u u' ∧
                      (∀ pr d, u = .Upward (.Transport pr d) →
                        40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
                        (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
@@ -591,32 +592,32 @@ abbrev ArriveBody6
      IpInv mem c e4 e6 g4 g6 s1 q0 ∧ tableOk q0.reasm ∧ q0.sent4 = q.sent4 ∧
      ∃ ev q',
      Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-     (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-     (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
-      ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
-     ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
+     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+     (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+     (((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
+      ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
+     ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
        ((IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
         (∃ ag qa ev2 q2,
           s'.host.now.val = t ∧
           AgedRun6 c e4 e6 g4 g6 t q' ag qa ∧
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qa ev2 q2 ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-          ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-           (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
+          ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
+           (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
           IpInv mem c e4 e6 g4 g6 s' q2 ∧ tableOk q2.reasm ∧ q2.sent4 = q.sent4))) ∨
-      (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
+      (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
         ReadUp6 u u' ∧
         (∀ pr d, u = .Upward (.Transport pr d) →
           40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
           (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧
           limit6 (wire d.packet.val) ≤ U32.max) ∧
         IpInv mem c e4 e6 g4 g6 s' q' ∧ tableOk q'.reasm ∧ q'.sent4 = q.sent4) ∨
-      (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+      (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
         heldOk s' q' ∧ q'.sent4 = q.sent4))))
 
 end IpLayerV6

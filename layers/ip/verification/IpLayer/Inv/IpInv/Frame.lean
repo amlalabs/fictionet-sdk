@@ -72,7 +72,9 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
         v4Live := h .v4Live,
         pmtu := h .pmtu,
         pmtu4 := h .pmtu4,
-        acquiring4 := h .acquiring4 }
+        acquiring4 := h .acquiring4,
+        sixLen := h .sixLen,
+        six := h .six }
 
 theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
     (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -127,6 +129,8 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
         pmtu := h (.base .pmtu),
         pmtu4 := h (.base .pmtu4),
         acquiring4 := h (.base .acquiring4),
+        sixLen := h (.base .sixLen),
+        six := h (.base .six),
         holdNone := h .holdNone }
 
 

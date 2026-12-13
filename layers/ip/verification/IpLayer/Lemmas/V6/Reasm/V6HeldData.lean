@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V6.Reasm.V6Held
 import IpLayer.Lemmas.V6.Send.V6Parameter
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # What a held IPv6 reassembly carries
 
@@ -111,12 +112,12 @@ structure SilentStep6
     (tableOk : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly) → Prop)
     (q1 : Whole.State) (ev : Whole.Ev) (q2 : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev q2
-  below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []
-  above : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = []
-  up : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-  down : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = []
-  time : ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∨
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t)
+  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time : ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∨
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
   inv : IpInv mem c e4 e6 g4 g6 s' q2
   table : tableOk q2.reasm
   sent4_eq : q2.sent4 = q.sent4
@@ -127,11 +128,11 @@ structure AgedRun6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U
     (t : Nat) (q1 : Whole.State) (ag : List Whole.Ev) (qa : Whole.State) : Prop where
   runs : Machines.Rfc.Runs (· = q1) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa
   silent : ∀ e ∈ ag,
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
   state_eq : qa = { q1 with pmtu4 := qa.pmtu4, paths := { q1.paths with paths := qa.paths.paths }, aged := qa.aged }
 
 /-- No `age` event. -/

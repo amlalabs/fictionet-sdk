@@ -823,7 +823,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
     obtain ⟨d0, ds, hf, _, hflat_eq⟩ := hdwn
     -- `d0` is `.frame f` with `f.bytes = ipWire zeroBuf.val` (28 zero bytes)
     have hmem_d : d0 ∈ es.flatMap (FictionetSpec.Ip.Host.Whole.whole
-        (RfcFormIpReading.ipHostOf hostCfg.gateway4 hostCfg.gateway6 hostCfg.hop_limit hostCfg.mtu
+        (RfcFormIpReading.ipHostsOf hostCfg.gateway4 hostCfg.gateway6 hostCfg.hop_limit hostCfg.mtu
           hostCfg.reassembly_timeout_ms hostCfg.loopback
           (hostAddrs4.val.map fun e => (e.address, e.«prefix»))
           (hostAddrs6.val.map fun e => (e.address, e.«prefix»))

@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Pmtu
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Inv.Six
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
 
@@ -190,6 +191,11 @@ structure IpInv0
   pmtu4 : Pmtu4Related mem s.host q.aged q.pmtu4
   /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
+  /-- At most `CONFIGURED6` (eight) IPv6 addresses are configured: `Ip::address6` and
+  `Ip::apply6` walk the eight places up to `six.len`. -/
+  sixLen : s.host.six.len.val ≤ 8
+  /-- The RFC state's IPv6 addresses and router are those of the native table. -/
+  six : SixRel s.host.six e6 c.gateway6 q.six
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
@@ -200,5 +206,14 @@ structure IpInv
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop
     extends IpInv0 mem c e4 e6 g4 g6 s q where
   holdNone : s.reasm.holding = s.reasm.count
+
+/-- **At most eight IPv6 addresses are configured** (`CONFIGURED6`) in every state IP's
+invariant holds of: `Ip::address6` and `Ip::apply6` index the eight places up to `six.len`. -/
+theorem IpInv.six_len
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv mem c e4 e6 g4 g6 s q) : s.host.six.len.val ≤ 8 :=
+  h.sixLen
 
 end IpLayerSend

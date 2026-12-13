@@ -24,7 +24,7 @@ inductive Part where
   | last4Until | last6Until | routes4 | routes6 | wantWake | redirect4Src | redirect4Dst
   | redirect4Tos | redirect4Set | redirect4Gw | groups4Len | groups6Len | groups4 | groups6
   | pmtu6 | pathMtuEntries | hasPmtu4 | hasPmtu6 | linkMtu6 | acquiring4 | pmtu4 | reasmMemory | reasmSlots | reasmCount
-  | reasmDataMax | reasmHolding | reasmEarliest | deferredAt | ident4 | ident4Wake
+  | reasmDataMax | reasmHolding | reasmEarliest | deferredAt | ident4 | ident4Wake | six
   deriving DecidableEq, Repr
 
 section Same
@@ -82,6 +82,7 @@ def Part.Same : Part → Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Ip M A4 A6 R4 R6
   | .ident4Wake, s, s' => s'.host.ident4_wake = s.host.ident4_wake
   | .ident4, s, s' => s'.host.ident4 = s.host.ident4
   | .deferredAt, s, s' => s'.deferred_at = s.deferred_at
+  | .six, s, s' => s'.host.six = s.host.six
 
 /-- Every part in `ps` is kept from `s` to `s'`. -/
 def IpAgree (ps : List Part) (s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop :=

@@ -29,7 +29,7 @@ inductive Fld where
   | groups6Take | last4 | last4Redir | last6 | reasm | reasmV4Ok | owed | icmpCountHalf
   | icmpSizeMtu | icmpSizeMax | owedOk | limit | limit4 | limitLeNow | nowBelowMax | paths
   | ident4Valid | ident4Clock | ident4Deadline | sent4Ids | heldNone | anyIpOff | routes4Empty | routes6Empty | expiry6Min | expiry4Min | agedLe | slotsFrozen | ringFrozen
-  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4
+  | dataRoom | reassemblyData4 | sound | v4Live | pmtu | pmtu4 | acquiring4 | sixLen | six
   deriving DecidableEq, Repr
 
 /-- The `Part`s of the native record that each field reads. -/
@@ -79,6 +79,8 @@ def Fld.reads : Fld → List Part
   | .pmtu => [.pmtu6, .pathMtuEntries, .hasPmtu6, .config]
   | .pmtu4 => [.pmtu4, .pathMtuEntries, .hasPmtu4, .config]
   | .acquiring4 => [.acquiring4]
+  | .sixLen => [.six]
+  | .six => [.six]
 
 /-- The `SpecPart`s of the RFC state that each field reads. -/
 def Fld.specReads : Fld → List SpecPart
@@ -125,6 +127,8 @@ def Fld.specReads : Fld → List SpecPart
   | .pmtu => [.paths, .pmtu6Slots, .aged]
   | .pmtu4 => [.pmtu4, .aged]
   | .acquiring4 => [.acquiring4]
+  | .sixLen => []
+  | .six => [.six]
 
 /-- Whether `f` reads a part in `changed` or `specChanged`. -/
 def Fld.Touched (f : Fld) (changed : List Part) (specChanged : List SpecPart) : Bool :=
@@ -191,6 +195,8 @@ def Fld.holds (f : Fld)
   | .pmtu => Pmtu6Related mem s.host q.pmtu6Slots c.mtu.val q.aged q.paths.paths
   | .pmtu4 => Pmtu4Related mem s.host q.aged q.pmtu4
   | .acquiring4 => q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
+  | .sixLen => s.host.six.len.val ≤ 8
+  | .six => SixRel s.host.six e6 c.gateway6 q.six
 
 /-- Every field holds of a state satisfying `IpInv0`. -/
 theorem Fld.ofInv
@@ -245,6 +251,8 @@ theorem Fld.ofInv
   | pmtu => exact h.pmtu
   | pmtu4 => exact h.pmtu4
   | acquiring4 => exact h.acquiring4
+  | sixLen => exact h.sixLen
+  | six => exact h.six
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem Fld.frame (f : Fld)
@@ -511,6 +519,17 @@ theorem Fld.frame (f : Fld)
   | acquiring4 =>
     have e0 : s'.host.acquiring4 = s.host.acquiring4 := ha .acquiring4 (by decide)
     have g0 : q'.acquiring4 = q.acquiring4 := hq .acquiring4 (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0, g0]
+    exact h
+  | sixLen =>
+    have e0 : s'.host.six = s.host.six := ha .six (by decide)
+    simp only [Fld.holds] at h ⊢
+    simp only [e0]
+    exact h
+  | six =>
+    have e0 : s'.host.six = s.host.six := ha .six (by decide)
+    have g0 : q'.six = q.six := hq .six (by decide)
     simp only [Fld.holds] at h ⊢
     simp only [e0, g0]
     exact h

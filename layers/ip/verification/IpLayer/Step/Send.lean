@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.Ip.Wake
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -424,37 +425,41 @@ theorem max_sizes4_spec
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
 the table is past its deadline at `t`. -/
 theorem not_overdue_of_recoverable
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
-    (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
-    LogOnTime c e4 e6 g4 g6 l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t :=
-  not_overdue_of_recoverable_sound c e4 e6 g4 g6 l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
+    (hrec : (Whole.whole H ipChoices).Recoverable l t) :
+    LogOnTime H l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t := by
+  rw [← hH]
+  exact not_overdue_of_recoverable_sound H timed l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
-    (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
-    (hinv0 : IpInv mem c e4 e6 g4 g6 s0 q0)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
+    {c0 : Config} {e60 : List Cidr6}
+    (hrun0 : IpLayerRuns.Runs H ipChoices l q0)
+    (hinv0 : IpInv mem c0 e4 e60 g4 g6 s0 q0)
+    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices (l ++ es) q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
-    (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
-    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es t t :=
-  onTime_of_runs_sound mem c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hrun
+    (hat : (Whole.whole H ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.whole H ipChoices) l es t t :=
+  onTime_of_runs_sound mem H timed c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hH hrun
     hinv.toIpInv0 t hat
 
 /-- The reassemblies of a held state that are not finished are those of the state without the held one. -/
-theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem held_sound
     {l : List Whole.Ev} {q : Whole.State} {k : FictionetSpec.Ip.Host.Key}
     {r : FictionetSpec.Ip.Host.Reassembly} {n : Nat} {z : FictionetSpec.Ip.Host.Zero}
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    {H : Whole.Hosts} (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hmem : (k, r) ∈ q.reasm) (hfin : Finished r n z)
     (hsound : ∀ k' r', (k', r') ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)) → IpLayerRuns.Sound r') :
     ∀ k' r', (k', r') ∈ q.reasm → (¬ ∃ n z, Finished r' n z) → IpLayerRuns.Sound r' := by
@@ -467,14 +472,11 @@ theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U
   · exact hsound k' r' (List.mem_filter.mpr ⟨hm, by simp [hk]⟩)
 
 theorem finished_of_nil
-    (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128)
-    (_s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hlog : LogOnTime c e4 e6 g4 g6 l)
+    (l : List Whole.Ev) (q : Whole.State)
+    {H : Whole.Hosts} (hrun : IpLayerRuns.Runs H ipChoices l q)
+    (hlog : LogOnTime H l)
     (hnil : q.owed = []) (hreasm : q.reasm = []) (hheld : q.held = none) :
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Finished l :=
+    (Whole.whole H ipChoices).Finished l :=
   Whole.WholeFinished.finished
     { runs := hrun, owed_nil := hnil, reasm_nil := hreasm, held_none := hheld, on_time := hlog }
 

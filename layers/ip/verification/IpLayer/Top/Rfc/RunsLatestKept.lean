@@ -9,6 +9,7 @@ import IpLayer.Lemmas.SpecFields.StepPaths
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.SpecFields.StepSend
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # Lemmas on `Runs`, `latest`, `Kept` and `ReasmV6Inv`
 
@@ -75,24 +76,29 @@ theorem latest_all_some {E B U W D : Type} (r : Machines.Rfc E B U W D) (es : Li
       rw [ih (fun x hx => hall x (List.mem_cons_of_mem _ hx)) (List.cons_ne_nil _ _)]
       exact Nat.max_self t
 
-theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
+theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
     ∀ {l : List Whole.Ev} {q : Whole.State},
-      Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q →
-      ∀ kr ∈ q.reasm, kr.2.first ≤ (Whole.whole cfg ch).latest l := by
+      IpLayerRuns.Runs H ch l q →
+      ∀ kr ∈ q.reasm, kr.2.first ≤ (Whole.whole H ch).latest l := by
   intro l q hrun
   induction hrun with
   | nil hinit =>
     intro kr hmem
-    rw [hinit.fields.reasm_nil] at hmem; cases hmem
+    rw [hinit.1.fields.reasm_nil] at hmem; cases hmem
   | snoc hprev hstep ih =>
     rename_i l0 q0 q1 e
-    have hle_prev : (Whole.whole cfg ch).latest l0 ≤ (Whole.whole cfg ch).latest (l0 ++ [e]) := by
+    have hle_prev : (Whole.whole H ch).latest l0 ≤ (Whole.whole H ch).latest (l0 ++ [e]) := by
       rw [latest_append]; exact Nat.le_max_left _ _
+    by_cases hre : e.Reconfig
+    · intro kr hm
+      rw [(hstep.reconfig_frame hre).1] at hm
+      exact le_trans (ih kr hm) hle_prev
+    replace hstep := (Whole.hostStep_iff hre).1 hstep
     cases e with
     | frag4 now p link =>
       obtain ⟨r', hf⟩ := step_frag4_facts hstep
       intro kr hmem
-      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.frag4 now p link]) := by
+      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.frag4 now p link]) := by
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
@@ -105,7 +111,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
     | frag6 now p g pos fld =>
       obtain ⟨r', hf⟩ := step_frag6_facts hstep
       intro kr hmem
-      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.frag6 now p g pos fld]) := by
+      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.frag6 now p g pos fld]) := by
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hf.next_state with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
@@ -119,7 +125,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
     | evictReasm4 now p link old =>
       obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
       intro kr hmem
-      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.evictReasm4 now p link old]) := by
+      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.evictReasm4 now p link old]) := by
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
@@ -130,7 +136,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
     | evictReasm6 now p g pos fld old =>
       obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
       intro kr hmem
-      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.evictReasm6 now p g pos fld old]) := by
+      have hnow_le : now ≤ (Whole.whole H ch).latest (l0 ++ [.evictReasm6 now p g pos fld old]) := by
         rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
       rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
         rw [hq1] at hmem
@@ -221,7 +227,7 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
     | outTooBig _ _ =>
       obtain ⟨_, hf⟩ := step_out_too_big_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
-    | linkUnreachable _ | setAcquiring4 _ | linkMtu _ =>
+    | linkUnreachable _ | setAcquiring4 _ | linkMtu _ | linkAddress _ =>
       intro kr hm; rw [hstep] at hm; exact le_trans (ih kr hm) hle_prev
     | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
       obtain ⟨_, _, hq1⟩ := hstep
@@ -272,19 +278,19 @@ abbrev IpEv :=
     RfcFormIpReading.IpAnswer
     fictionet_interface_datagrams.SendRefusal
 
-theorem kept_step {cfg : HostConfig} {l es : List Whole.Ev} {q' : Whole.State}
+theorem kept_step {H : Whole.Hosts} {l es : List Whole.Ev} {q' : Whole.State}
     {h xs : List IpEv}
-    (hrun' : Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ipChoices) (l ++ es) q')
-    (k : Machines.Calls.Kept (Whole.whole cfg ipChoices) RfcFormIpReading.ipReading l h)
-    (hb : es.flatMap (Whole.whole cfg ipChoices).below =
+    (hrun' : IpLayerRuns.Runs H ipChoices (l ++ es) q')
+    (k : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h)
+    (hb : es.flatMap (Whole.whole H ipChoices).below =
       Machines.Calls.tookBelow RfcFormIpReading.ipReading h xs)
-    (ha : es.flatMap (Whole.whole cfg ipChoices).above =
+    (ha : es.flatMap (Whole.whole H ipChoices).above =
       Machines.Calls.tookAbove RfcFormIpReading.ipReading h xs)
     (hu : List.Forall₂ RfcFormIpReading.ipReading.up (Machines.Calls.ups xs)
-      (es.flatMap (Whole.whole cfg ipChoices).up))
+      (es.flatMap (Whole.whole H ipChoices).up))
     (hd : List.Forall₂ RfcFormIpReading.ipReading.down (Machines.Calls.downs xs)
-      (es.flatMap (Whole.whole cfg ipChoices).down)) :
-    Machines.Calls.Kept (Whole.whole cfg ipChoices) RfcFormIpReading.ipReading (l ++ es) (h ++ xs) where
+      (es.flatMap (Whole.whole H ipChoices).down)) :
+    Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading (l ++ es) (h ++ xs) where
   allowed := ⟨q', hrun'⟩
   below := by
     rw [List.flatMap_append, k.below, Machines.Calls.tookBelow_append, List.nil_append, hb]
@@ -292,19 +298,19 @@ theorem kept_step {cfg : HostConfig} {l es : List Whole.Ev} {q' : Whole.State}
     rw [List.flatMap_append, k.above, Machines.Calls.tookAbove_append, List.nil_append, ha]
   up := by
     show List.Forall₂ RfcFormIpReading.ipReading.up
-      (Machines.Calls.ups (h ++ xs)) ((l ++ es).flatMap (Whole.whole cfg ipChoices).up)
+      (Machines.Calls.ups (h ++ xs)) ((l ++ es).flatMap (Whole.whole H ipChoices).up)
     rw [Machines.Calls.ups_append, List.flatMap_append]
     exact forall₂_append k.up hu
   down := by
     show List.Forall₂ RfcFormIpReading.ipReading.down
-      (Machines.Calls.downs (h ++ xs)) ((l ++ es).flatMap (Whole.whole cfg ipChoices).down)
+      (Machines.Calls.downs (h ++ xs)) ((l ++ es).flatMap (Whole.whole H ipChoices).down)
     rw [Machines.Calls.downs_append, List.flatMap_append]
     exact forall₂_append k.down hd
 
-theorem kept_offered {cfg : HostConfig} {l : List Whole.Ev} {h : List IpEv}
+theorem kept_offered {H : Whole.Hosts} {l : List Whole.Ev} {h : List IpEv}
     (b : fictionet_interface_packets.ToIp (Slice U8))
-    (k : Machines.Calls.Kept (Whole.whole cfg ipChoices) RfcFormIpReading.ipReading l h) :
-    Machines.Calls.Kept (Whole.whole cfg ipChoices) RfcFormIpReading.ipReading l (h ++ [.offered b]) where
+    (k : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h) :
+    Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l (h ++ [.offered b]) where
   allowed := k.allowed
   below := by
     rw [Machines.Calls.tookBelow_append, List.nil_append]

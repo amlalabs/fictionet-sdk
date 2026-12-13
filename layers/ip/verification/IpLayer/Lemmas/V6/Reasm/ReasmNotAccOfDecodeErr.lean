@@ -281,7 +281,7 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     rw [hqr]; exact hinv6
   | outUnsent _ _ => obtain ⟨_, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | outTooBig _ _ => obtain ⟨_, _, _, _, hq'⟩ := hstep; rw [hq']; exact hinv6
-  | linkUnreachable _ | linkMtu _ | setAcquiring4 _ => rw [hstep]; exact hinv6
+  | linkUnreachable _ | linkMtu _ | linkAddress _ | setAcquiring4 _ => rw [hstep]; exact hinv6
   | advice _ _ | linkFailure _ | raise _ _ _ | forget _ _ =>
     obtain ⟨_, _, hq'⟩ := hstep; rw [hq']; exact hinv6
   | pathTooBig _ _ =>

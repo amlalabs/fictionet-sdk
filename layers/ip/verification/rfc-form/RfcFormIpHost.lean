@@ -516,6 +516,7 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
+  | .linkAddress _, q' => q' = q
   | .pathTooBig now r, q' =>
       ∃ paths cache, PathReported cfg ch q now r paths cache ∧
         q' = { q with paths := paths, pmtu4 := cache }

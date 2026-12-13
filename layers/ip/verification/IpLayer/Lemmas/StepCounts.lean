@@ -1,4 +1,5 @@
 import RfcFormIpHost
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # The spec's steps keep its arena counts
 
@@ -28,5 +29,19 @@ theorem runs_counts {cfg : HostConfig} {ch : Whole.Choices} {P : Whole.State →
     obtain ⟨q₀, h₀, hs, hr⟩ := ih
     obtain ⟨s', r'⟩ := step_counts st
     exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
+
+/-- **A run of the host rules keeps `slots` and `ring`** from its start. -/
+theorem runs_counts_host {H : Whole.Hosts} {ch : Whole.Choices} {P : Whole.State → Prop}
+    {l : List Whole.Ev} {q : Whole.State} (r : Machines.Rfc.Runs P (Whole.HostStep H ch) l q) :
+    ∃ q₀, P q₀ ∧ q.slots = q₀.slots ∧ q.ring = q₀.ring := by
+  induction r with
+  | nil h => exact ⟨_, h, rfl, rfl⟩
+  | @snoc _ _ _ e _ st ih =>
+    obtain ⟨q₀, h₀, hs, hr⟩ := ih
+    by_cases he : e.Reconfig
+    · obtain ⟨-, -, -, s', r', -⟩ := st.reconfig_frame he
+      exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
+    · obtain ⟨s', r'⟩ := step_counts ((Whole.hostStep_iff he).1 st)
+      exact ⟨q₀, h₀, s'.trans hs, r'.trans hr⟩
 
 end IpLayerRuns

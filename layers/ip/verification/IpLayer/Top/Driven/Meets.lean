@@ -1,6 +1,7 @@
 import IpLayer.Top.Rfc.Reasm6Delivers
 import IpLayer.Step.Driven.TickRel
 import IpLayer.Step.Driven.ExpireRel
+import IpLayer.Top.Rfc.Hosts
 
 /-! # IP as the fused stack drives it
 
@@ -77,7 +78,7 @@ theorem ip_driven_meets_rfc
         Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
           RfcFormIpReading.IpAnswer)
         (FictionetSpec.Ip.Host.Whole.whole
-                  (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                  (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                     config.reassembly_timeout_ms config.loopback
                     (addrs4.val.map fun e => (e.address, e.«prefix»))
                     (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -93,14 +94,14 @@ theorem ip_driven_meets_rfc
       (∀ {s l h} (now : U64) {host'}, Rel s l h → Host.path_mtu_clock mem s.host now = ok host' →
         ∃ es, Rel { s with host := host' } (l ++ es) h ∧
           (FictionetSpec.Ip.Host.Whole.whole
-                    (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                    (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
                       groups4.val groups6.val)
                     RfcFormIpReading.ipHostChoices).At
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -108,21 +109,21 @@ theorem ip_driven_meets_rfc
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
             (FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices) l es
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -131,14 +132,14 @@ theorem ip_driven_meets_rfc
       (∀ {s l h} (now : U64), Rel s l h → s.host.now.val ≤ now.val →
         ∃ s' es, Ip.expire mem s now = ok s' ∧ Rel s' (l ++ es) h ∧
           (FictionetSpec.Ip.Host.Whole.whole
-                    (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                    (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
                       groups4.val groups6.val)
                     RfcFormIpReading.ipHostChoices).At
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -146,21 +147,21 @@ theorem ip_driven_meets_rfc
                       RfcFormIpReading.ipHostChoices).clock l now) es ∧
           Machines.Calls.OnTime
             (FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices) l es
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
                         groups4.val groups6.val)
                       RfcFormIpReading.ipHostChoices).clock l now)
             ((FictionetSpec.Ip.Host.Whole.whole
-                      (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                      (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                         config.reassembly_timeout_ms config.loopback
                         (addrs4.val.map fun e => (e.address, e.«prefix»))
                         (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -169,30 +170,37 @@ theorem ip_driven_meets_rfc
       (∀ {s l h}, Rel s l h →
         s.host.now.val =
           (FictionetSpec.Ip.Host.Whole.whole
-                    (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+                    (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
                       config.reassembly_timeout_ms config.loopback
                       (addrs4.val.map fun e => (e.address, e.«prefix»))
                       (addrs6.val.map fun e => (e.address, e.«prefix»))
                       groups4.val groups6.val)
                     RfcFormIpReading.ipHostChoices).latest l ∧
-        s.host.config = config) := by
+        GatewayOf config s.host.config) := by
   have hlaws : MemLaws mem :=
     { law4 := hA4, law6 := hA6, lawR4 := hR4, lawR6 := hR6, lawSl := hSl, lawRe := hRe, lawM := hMs,
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hcfg_eq := hb.host_eq
   have hto_half := hb.timeout_half
-  rw [← hcfg_eq]
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6' (fun _ => True),
-    ip_built_rel hb (fun _ _ _ => trivial),
-    ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half,
-    fun now _ rel run => ip_tick_keeps mem config addrs4.val addrs6.val g4' g6' now rel run,
-    fun now rel hle => ?_, fun rel => ?_⟩
-  · obtain ⟨s', es, run, rel', -, at', on, -⟩ :=
-      ip_expire_keeps mem config addrs4.val addrs6.val g4' g6' now rel hle
-    exact ⟨s', es, run, rel', at', on⟩
-  · obtain ⟨q, hrq⟩ := rel
-    exact ⟨hrq.now_eq, hrq.inv.cfgEq⟩
+  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  have timed := hostsOf_timed hH
+  refine ⟨IpRelHosts mem H config addrs4.val g4' g6' (fun _ => True),
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun _ _ _ => trivial) hH rfl⟩,
+    ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half,
+    fun now _ rel run => ?_, fun now rel hle => ?_, fun rel => ?_⟩
+  · obtain ⟨c, e6, hc, rel⟩ := rel
+    obtain ⟨es, rel', at', on⟩ := ip_tick_keeps mem H timed c addrs4.val e6 g4' g6' now rel run
+    exact ⟨es, ⟨c, e6, hc, rel'⟩, at', on⟩
+  · obtain ⟨c, e6, hc, rel⟩ := rel
+    obtain ⟨s', es, run, rel', -, at', on, -⟩ :=
+      ip_expire_keeps mem H timed c addrs4.val e6 g4' g6' now rel hle
+    exact ⟨s', es, run, ⟨c, e6, hc, rel'⟩, at', on⟩
+  · obtain ⟨c, e6, hc, q, hrq⟩ := rel
+    exact ⟨hrq.now_eq, by rw [hrq.inv.cfgEq]; exact hc⟩
 
 end IpLayerDriven

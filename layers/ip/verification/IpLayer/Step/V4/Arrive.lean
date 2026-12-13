@@ -1,5 +1,6 @@
 import IpLayer.Lemmas.V4.Arrive.V4Fragment
 import IpLayer.Lemmas.V4.Deliver.V4Deliver
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP layer proofs: V4 Arrive
 
@@ -42,28 +43,28 @@ structure V4ArriveAfterPre
      IpLayerFrontFitting.LeftOwed mem s.host now) ∨
    ∃ ev q',
    Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q0 ev q' ∧
-   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
-   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-   (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-   (((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
-    ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
-   ((a = .Done ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv4 (wire p.val) (castOf link))] ∧
+   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+   (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+   (((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = none ∧ s'.host.now = s1.host.now) ∨
+    ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ s'.host.now.val = t)) ∧
+   ((a = .Done ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
      ((IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
       (∃ ev2 q2,
         s'.host.now.val = t ∧
         Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q' ev2 q2 ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev2 = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev2 = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev2 = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev2 = [] ∧
-        ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = none ∨
-         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev2 = some t) ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev2 = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev2 = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev2 = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev2 = [] ∧
+        ((Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = none ∨
+         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev2 = some t) ∧
         IpInv mem c e4 e6 g4 g6 s' q2 ∧ q2.sent4 = q.sent4 ∧ q2.errors6 = q.errors6))) ∨
-    (∃ u u', a = .Up u ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [u'] ∧
+    (∃ u u', a = .Up u ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [u'] ∧
       ReadUp4 u u' ∧
       (∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4) ∧
       IpInv mem c e4 e6 g4 g6 s' q' ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6) ∨
-    (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
+    (a = .Held ∧ s'.host.now.val = t ∧ (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
       Nonempty (V4HeldData mem c e4 e6 g4 g6 s' q') ∧ q'.sent4 = q.sent4 ∧ q'.errors6 = q.errors6))
 
 /-- What `v4.arrive` does with the IPv4 packet `p`: its run to the arrival `a` and state `s'`,
@@ -190,7 +191,7 @@ theorem v4_arrive_spec
                 rfl, rfl, rfl, Or.inl ⟨rfl, rfl⟩, Or.inl ⟨rfl, rfl, Or.inl ⟨hinv1, hs4x, he6x⟩⟩⟩ }⟩ }⟩
         · obtain ⟨ev1, hev1, hst1⟩ := htaken.step
           obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-            Whole.Frag4Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+            Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
           refine ⟨.Done, s', {
             run := harr_op,
             not_refused := trivial,
@@ -208,7 +209,7 @@ theorem v4_arrive_spec
               hq.time_ok, hq.inv, hq.sent4_eq.trans hs4x, hq.errors6_eq.trans he6x⟩
         · obtain ⟨ev1, hev1, hst1⟩ := hheld.step
           obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-            Whole.Frag4Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+            Whole.Frag4Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
           exact ⟨.Held, s', {
             run := harr_op,
             not_refused := trivial,

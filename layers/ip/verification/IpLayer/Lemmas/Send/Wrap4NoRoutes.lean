@@ -4,6 +4,7 @@ import IpLayer.Effect.Host.HeaderAnyIp4
 import IpLayer.Effect.Ip.Wake
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.SpecFields.MaySend
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -423,6 +424,7 @@ structure Wrapped4
   link_mtu6 : host_new.link_mtu6 = s.host.link_mtu6
   pmtu4 : host_new.pmtu4 = s.host.pmtu4
   ident4_wake : host_new.ident4_wake = s.host.ident4_wake
+  six : host_new.six = s.host.six := by rfl
   identification :
     ((sendOf rq []).df4 floorHeld = true ∧ host_new.ident4 = s.host.ident4) ∨
       ∃ (lifetime : U64) (issued : Nat),
@@ -933,26 +935,26 @@ structure HeaderSpecFor
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q' ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
             [.send (sendOf rq (wire (out.val.drop hd.len.val)))] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
             [.frame ⟨addrOf hd.requested.next_hop, wire out'.val, hd.requested.tos.val⟩] ∧
-          (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t ∧
+          (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t ∧
           s'.host.now.val = max (min now.val (U64.max - 1)) s.host.now.val ∧
           s'.host.icmp.count = s.host.icmp.count ∧
           s'.reasm = s.reasm ∧ q'.reasm = q.reasm ∧
           IpInv mem c e4 e6 g4 g6 s' q') ∧
       (∀ (_t : Nat) (why : fictionet_interface_datagrams.SendRefusal),
         ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e =
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none)
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none)
   /-- `Sending.Later`: `want` asks for a wake-up the host will give. -/
   later : o = .Later → ∀ (now : U64) s',
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want mem s now rq = ok s' →
@@ -962,12 +964,12 @@ structure HeaderSpecFor
   /-- `Sending.Never f`: the spec refuses the request with `f`. -/
   never : ∀ f, o = .Never f → ∀ _t : Nat,
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e =
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
           [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = none
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
 
 /-- Both families arm a finite wake when the header admission asks to retry. -/
 theorem header_spec_later

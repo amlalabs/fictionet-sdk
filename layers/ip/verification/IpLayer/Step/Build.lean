@@ -7,6 +7,9 @@ import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.Configured
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.ArenasFit
+import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Effect.Held6
+import IpLayer.Inv.SixBuild
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
@@ -26,11 +29,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
-theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
-    (Whole.whole cfg ch).Recoverable [] 0 :=
+theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
+    (Whole.whole H ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    Whole.WholeFinished.finished (q := initialWholeState 1 1)
-      { runs := Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), owed_nil := rfl,
+    Whole.WholeFinished.finished (q := initialWholeState 1 1 (six := H.six₀))
+      { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial le_rfl le_rfl, rfl⟩, owed_nil := rfl,
         reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
 /-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
@@ -50,7 +53,8 @@ structure IpBuilt
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
     (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
-      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val))
+      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
+      (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))))
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -59,6 +63,8 @@ structure IpBuilt
   hold_none : s₀.reasm.holding = s₀.reasm.count
   timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
   ident4_empty : s₀.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
+  groups4_any : ∀ x, g4'.any (fun g => decide (g = x)) = groups4.val.any (fun g => decide (g = x))
+  groups6_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x))
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
@@ -75,7 +81,7 @@ theorem ip_build_spec
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
   | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid new add4 add6 group4 group6
-      six _ configured =>
+      six heldSix configured =>
   -- The configuration checks
   have h2u64 : (2#u64 : U64).val = 2 := rfl
   have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -425,7 +431,7 @@ theorem ip_build_spec
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      timeout_half := hto_half, ident4_empty := ids }⟩
+      timeout_half := hto_half, ident4_empty := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
   exact
     { memLaws := hlaws
       cfgEq := hcfg4
@@ -550,7 +556,17 @@ theorem ip_build_spec
           simp [present.2, NO_PMTU4]
       acquiring4 := by
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)
-        simp only [hacquiring_eq, initialWholeState] }
+        simp only [hacquiring_eq, initialWholeState]
+      sixLen := by
+        show six.len.val ≤ 8
+        have := (IpLayerSix.held6_spec heldSix).1
+        omega
+      six := by
+        obtain ⟨hlen, haddr, hasg, hgw, hrt⟩ := IpLayerSix.held6_spec heldSix
+        have hgw' : six.gateway = config.gateway6 := by rw [hgw, hcfg4]
+        show SixRel six addrs6.val config.gateway6
+          (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+        exact IpLayerSix.sixRel_held6 hlen haddr hasg hgw' hrt }
 
 /-- Any configuration accepted by `Ip.build` enforces the per-family path MTU
 expiry minima (`600_000` ms for IPv4, `300_000` ms for IPv6). -/
