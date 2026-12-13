@@ -88,17 +88,17 @@ theorem seated_no_owed_reset_with_mtu {mem : memory.Memory M Bf Rn Rw Ow}
     omega
   simp [past]
 
-/-- `seated_no_owed_reset_with_mtu` at device MTU 0. -/
+/-- `seated_no_owed_reset_with_mtu`, under the name the cookie path uses. -/
 theorem seated_no_owed_reset_with {mem : memory.Memory M Bf Rn Rw Ow}
     (buf : PoolProofs.Lawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16}
+    {now free sent : U64} {peerMss : U16} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now 0#u32 = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -115,12 +115,12 @@ theorem seated_no_owed_reset_with {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `seated_no_owed_reset_with` at the buffer law of `laws`. -/
 theorem seated_no_owed_reset {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
-    {now free sent : U64} {peerMss : U16}
+    {now free sent : U64} {peerMss : U16} {mtu : U32}
     (listening : listener.incarnation.state = .Listen)
     (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now 0#u32 = ok accepted)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu = ok accepted)
     (seatIss : user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
