@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.NoRoomReply
 import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -270,10 +271,13 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
   have guard : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true :=
     TcpLayerListenMtu.syn_would_owe_reset_listen_rejected_flags mem host rowRead state decode readSegment
       syn rst fin rejected
-  -- Not proved: the RFC form's `listenSynNeedsReset` allows a full ring only for
-  -- a SYN whose MSS option leaves no room; a SYN the device MTU leaves no room
-  -- for (MMS_S, RFC 9293 section 3.7.1) is not among its cases.
-  exact ⟨guard, sorry⟩
+  -- RFC 9293 section 3.7.1: MMS_S at OPEN (device MSS + 20) leaves the SYN no send room, so
+  -- the form lets the listener hold the SYN while its reset ring is full.
+  refine ⟨guard, TcpProtoSpec.HostCalls.controlOnly_of_listenSynNeedsReset reads
+    ⟨segment, slotRecordId slot row, listener, inputLocal, accepted, initial, by rw [flags]; exact rst,
+      dispatch, named, ?_⟩⟩
+  exact TcpLayerTopHandshakeArriveListenSyn.noSendRoom_of_rejected row decoded segment rejected options
+    (timestampOffer cs reads rows) (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network)
 
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
