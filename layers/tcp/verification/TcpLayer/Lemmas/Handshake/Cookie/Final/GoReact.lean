@@ -348,8 +348,10 @@ theorem seated_record
     unfold smssCap effSndMss
     rw [hproj, hsend, hpath, hts, hfloor, hnil, hver, hc]
     unfold fixedHeaderLen flooredMss minSendMss
-    revert capNative
-    cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> intro h <;> omega
+    have add := TcpLayerDeviceMms.deviceMss_add_twenty ends.network deviceMtu
+    revert capNative add
+    cases ends.network <;> simp only [Bool.false_eq_true, ↓reduceIte, TcpLayerDeviceMms.nativeVersion] <;>
+      intro h add <;> omega
 
 #print axioms seated_rtt_none
 #print axioms seated_no_cut

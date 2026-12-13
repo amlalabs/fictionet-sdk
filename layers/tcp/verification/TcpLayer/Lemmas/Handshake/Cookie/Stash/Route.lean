@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
+import TcpLayer.Effect.Tcp.TakeWithCe
+import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Unstash
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Keep
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Inv
@@ -110,10 +111,14 @@ theorem take_with_mtu_route {mem : memory.Memory M Bf Rn Rw Ow}
           Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, final) :=
     ⟨eff, { s with clock := eff }, hclk, tcpRowsEquiv_refl mem _, fun r final taken => by
       rw [route]
-      refine TcpLayerTakeGeneral.of_run_with_mtu mem (TcpLayerArriveSynMtu.run_restep ?_
-        (TcpLayerTakeGeneral.to_run_with_mtu mem taken))
-      rw [hclk]
-      exact TcpLayerStepClock.step_clock_at_clock mem rfl⟩
+      have same : Tcp.step_clock mem { s with clock := eff } eff = Tcp.step_clock mem s now := by
+        rw [hclk]
+        exact TcpLayerStepClock.step_clock_at_clock mem rfl
+      apply TcpLayerTakeGeneral.of_run_with_mtu mem
+      cases TcpLayerTakeGeneral.to_run_with_mtu mem taken with
+      | dropped c decode => exact .dropped (same ▸ c) decode
+      | ignored c decode seg ignore => exact .ignored (same ▸ c) decode seg ignore
+      | kept c decode seg keep found => exact .kept (same ▸ c) decode seg keep found⟩
   have octet := TcpLayerTimeWaitRoute.flags_octet hdec
   obtain ⟨h20, _, _, headerSize, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdec
   obtain ⟨sg, segRead, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes headerSize
