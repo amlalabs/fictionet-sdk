@@ -9894,10 +9894,10 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
   (SHLD-20).
 -/
 
-/-- Whether the quoted IPv4 segment went out with the Don't Fragment (DF)
-bit set (RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.2): read from this
-connection's own last transmission of the quoted sequence number, since the
-carrier hands up no DF fact. -/
+/-- Whether the quoted IPv4 segment was sent asking for path MTU discovery,
+no fragmentation (`Tx.dontFragment`; RFC 1191 §3, RFC 5927 §5.2): read from
+this connection's own last transmission of the quoted sequence number, since
+the carrier hands up no Don't Fragment fact of the quote. -/
 def IcmpError.quotedDf {Message : Type} (a : Agreed) (pre : List (Entry Message))
     (e : IcmpError Message) : Bool :=
   !e.ipv6 && match e.quotedSeq with
