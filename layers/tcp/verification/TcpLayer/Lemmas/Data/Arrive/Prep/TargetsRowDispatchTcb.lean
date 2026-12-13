@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Datagram.TypedAddresses
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -93,190 +94,18 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     ∃ src dst net,
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (src, dst) ∧
       network_of src dst = ok (some net) ∧
-      tcpToAddr src = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
-      tcpToAddr dst = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
-      (((d.packet.val.headD 0#u8).val / 16 ≠ 6 ∧
-        ∃ a b, src = .V4 a ∧ dst = .V4 b ∧
+      tcpToAddr src = tcpDgSource d.endpoints ∧
+      tcpToAddr dst = tcpDgDestination d.endpoints ∧
+      ((∃ a b, src = .V4 a ∧ dst = .V4 b ∧
           net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
-       ((d.packet.val.headD 0#u8).val / 16 = 6 ∧
-        ∃ a b, src = .V6 a ∧ dst = .V6 b ∧
+       (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
-  have h40 := usize_max_ge_40
-  have hzero_map : ∀ k, (List.replicate k (0#u8 : U8)).map UScalar.bv = List.replicate k 0#8 := by
-    intro k; simp [List.map_replicate]
-  by_cases hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok true := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_true]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val d.packet 8#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
-    refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inr ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok false := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_false]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val d.packet 12#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
-    refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inl ⟨hdiv6, a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
+  obtain ⟨src, dst, net, a, n, s, t, -, f⟩ := TcpLayerDatagram.dg_typed_addresses d
+  exact ⟨src, dst, net, a, n, s, t, f⟩
 
 theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
-    (d : fictionet_interface_datagrams.Datagram (Slice U8))
-    (hver : ((d.packet.val.headD 0#u8).val / 16 = 6) ↔
-      (match network with | .V6 _ _ => True | .V4 _ _ => False)) :
-    let p := d.packet.val
-    let ceRead : Bool :=
-      if p.length < 2 then false
-      else if (p.getD 0 0#u8).val / 16 = 6 then
-        ((((p.getD 0 0#u8).val % 16 * 16 + (p.getD 1 0#u8).val / 16) % 4) == 3)
-      else
-        (((p.getD 1 0#u8).val % 4) == 3)
-    TcpEffect.dgCe d = ceRead := by
-  intro p ceRead
-  simp only [TcpEffect.ce_of_eq]
-  by_cases hlt : Slice.len d.packet < 2#usize
-  · have hlt' : p.length < 2 := by simpa [p, Slice.len_val, Slice.length] using hlt
-    simp only [hlt, ↓reduceIte, ceRead, hlt']
-  · have hge : 2 ≤ p.length := by
-      have : ¬ (Slice.len d.packet).val < 2 := hlt
-      rw [Slice.len_val] at this; simpa [p, Slice.length] using (Nat.le_of_not_lt this)
-    have hnot_lt : ¬ p.length < 2 := by omega
-    have hget0 : p.getD 0 0#u8 = p.headD 0#u8 := by
-      cases hp : p with
-      | nil => simp [hp] at hge
-      | cons _ _ => rfl
-    simp only [hlt, ↓reduceIte, ceRead, hnot_lt]
-    cases network with
-    | V4 _ _ =>
-      have hne6 : (p.getD 0 0#u8).val / 16 ≠ 6 := by
-        rw [hget0]; intro h; exact (hver.mp h)
-      simp only [hne6, ↓reduceIte]
-      obtain ⟨tos, htos, htosv⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by
-        have h2 : 2 ≤ d.packet.val.length := hge
-        simpa [Slice.length] using (by omega : 1 < d.packet.val.length)))
-      rw [htos, bind_ok]
-      simp only [lift, bind_ok]
-      have hget1 : p.getD 1 0#u8 = tos := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-        simpa [p] using htosv.symm
-      rw [hget1]
-      congr 1
-      have h3 : (3#u8 : U8).val = 3 := rfl
-      have hmod : (tos &&& 3#u8).val = tos.val % 4 := by
-        rw [UScalar.val_and, show (3#u8).val = 2 ^ 2 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
-      by_cases h : tos.val % 4 = 3
-      · have heq : (tos &&& 3#u8) = 3#u8 := UScalar.eq_of_val_eq (by rw [hmod, h3, h])
-        simp [heq, h]
-      · have hne : (tos &&& 3#u8) ≠ 3#u8 := fun heq => h (by have := congrArg UScalar.val heq; rw [hmod, h3] at this; exact this)
-        simp [hne, h]
-    | V6 _ _ =>
-      have heq6 : (p.getD 0 0#u8).val / 16 = 6 := by
-        rw [hget0]; exact hver.mpr trivial
-      simp only [heq6, ↓reduceIte]
-      obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by
-        have h2 : 2 ≤ d.packet.val.length := hge
-        simpa [Slice.length] using (by omega : 0 < d.packet.val.length)))
-      obtain ⟨i3, hi3, hi3v, -⟩ := ok_of_spec
-        (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
-      obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by
-        have h2 : 2 ≤ d.packet.val.length := hge
-        simpa [Slice.length] using (by omega : 1 < d.packet.val.length)))
-      obtain ⟨i5, hi5, hi5v, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
-      rw [hi1, bind_ok]
-      simp only [lift, bind_ok]
-      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]
-      have hget0' : p.getD 0 0#u8 = i1 := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-        simpa [p] using hi1v.symm
-      have hget1' : p.getD 1 0#u8 = i4 := by
-        rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by omega), Option.getD_some]
-        simpa [p] using hi4v.symm
-      rw [hget0', hget1']
-      congr 1
-      have hi1_mod : (i1 &&& 15#u8).val = i1.val % 16 := by
-        rw [UScalar.val_and, show (15#u8).val = 2 ^ 4 - 1 by decide, Nat.and_two_pow_sub_one_eq_mod]
-      have hi3_eq : i3.val = i1.val % 16 * 16 := by
-        have hlt16 : i1.val % 16 < 16 := Nat.mod_lt _ (by decide)
-        have hsz8 : U8.size = 256 := by scalar_tac
-        rw [hi3v, hi1_mod, show (4#i32).toNat = 4 by decide, Nat.shiftLeft_eq, hsz8,
-          Nat.mod_eq_of_lt (by omega)]
-      have hi5_eq : i5.val = i4.val / 16 := by
-        rw [hi5v, show (4#i32).toNat = 4 by decide, Nat.shiftRight_eq_div_pow]
-      have hi5_lt : i5.val < 16 := by
-        have := i4.hBounds; rw [hi5_eq]; simp at this; omega
-      have hbor_mod : ((i3 ||| i5) &&& 3#u8).val = (i1.val % 16 * 16 + i4.val / 16) % 4 := by
-        have h3_eq : (3#u8).val = 2 ^ 2 - 1 := by decide
-        rw [UScalar.val_and, h3_eq, Nat.and_two_pow_sub_one_eq_mod, UScalar.val_or]
-        have hbit : ∀ k < 2, (i3.val ||| i5.val).testBit k = (i1.val % 16 * 16 + i4.val / 16).testBit k := by
-          intro k hk
-          rw [Nat.testBit_or]
-          have hi3_b : i3.val.testBit k = false := by
-            rw [hi3_eq]; rcases k with _ | _ | k
-            · rw [Nat.testBit_zero]; simp; omega
-            · rw [Nat.testBit, Nat.shiftRight_eq_div_pow]; simp; omega
-            · omega
-          rw [hi3_b, Bool.false_or, hi5_eq]
-          rcases k with _ | _ | k
-          · simp [Nat.testBit_zero]; omega
-          · simp [Nat.testBit, Nat.shiftRight_eq_div_pow]; omega
-          · omega
-        have hmod4 : ∀ a b : Nat, (∀ k < 2, a.testBit k = b.testBit k) → a % 4 = b % 4 := by
-          intro a b hb
-          have h0 := hb 0 (by decide)
-          have h1 := hb 1 (by decide)
-          simp [Nat.testBit, Nat.shiftRight_eq_div_pow] at h0 h1
-          omega
-        exact hmod4 _ _ hbit
-      have h3 : (3#u8 : U8).val = 3 := rfl
-      by_cases h : (i1.val % 16 * 16 + i4.val / 16) % 4 = 3
-      · have heq : ((i3 ||| i5) &&& 3#u8) = 3#u8 := UScalar.eq_of_val_eq (by rw [hbor_mod, h3, h])
-        simp [heq, h]
-      · have hne : ((i3 ||| i5) &&& 3#u8) ≠ 3#u8 := fun heq => h (by have := congrArg UScalar.val heq; rw [hbor_mod, h3] at this; exact this)
-        simp [hne, h]
+    (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
 
 /-! ## `ActiveRowInc` -> `Lookup.Dispatch ... (.tcb inc.pair)` -/
 

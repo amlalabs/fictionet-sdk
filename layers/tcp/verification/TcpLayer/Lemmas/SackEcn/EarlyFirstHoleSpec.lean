@@ -420,88 +420,13 @@ private theorem u8_disjoint_or_val (a b : U8) (ha : a.val % 16 = 0) (hb : b.val 
     rw [hbt, Bool.or_false]
     simp [Nat.testBit, Nat.shiftRight_eq_div_pow, hsum]
 
-/-- RFC 3168 §5: `ce_of network d` returns `true` iff the IP header in `d.packet` has
-at least 2 octets and carries the ECN Congestion Experienced codepoint `0b11`
-(`3`) in IPv6's Traffic Class field (for `Network.V6`) or IPv4's TOS octet
-(byte 1, for `Network.V4`). -/
+/-- RFC 3168 §5: TCP's CE bit is `true` iff the traffic class the carrier
+hands up with `d` carries the ECN Congestion Experienced codepoint `0b11`. -/
 theorem ce_of_spec
-    (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (b : Bool)
     (h : TcpEffect.dgCe d = b) :
-    b = true ↔
-      (2 ≤ d.packet.val.length ∧
-       match (generalizing := false) network with
-       | .V6 _ _ =>
-         (((d.packet.val[0]!).val % 16) * 16 + (d.packet.val[1]!).val / 16) % 4 = 3
-       | .V4 _ _ =>
-         (d.packet.val[1]!).val % 4 = 3) := by
-  cases network with
-  | V4 _ _ =>
-    simp only [TcpEffect.ce_of_eq] at h
-    split at h
-    · rename_i hlt
-      have hltv : d.packet.val.length < 2 := hlt
-      have hb := ok_inj h
-      rw [← hb]
-      simp only [Bool.false_eq_true, false_iff]
-      omega
-    · rename_i hge
-      have hgev : 2 ≤ d.packet.val.length := by
-        have : ¬ (d.packet.val.length < 2) := hge; omega
-      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      have ⟨_, hb1eq⟩ := slice_index_ok d.packet 1#usize b1 hb1
-      change b1 = d.packet.val[1]! at hb1eq
-      simp only [lift, bind_ok] at h
-      have hb := ok_inj h
-      rw [← hb]
-      simp only [hgev, true_and, decide_eq_true_eq]
-      constructor
-      · intro heq
-        have hv : (b1 &&& 3#u8).val = 3 := by rw [heq]; rfl
-        rw [u8_and3_val, hb1eq] at hv
-        exact hv
-      · intro hmod
-        apply UScalar.eq_of_val_eq
-        rw [u8_and3_val, hb1eq]
-        exact hmod
-  | V6 _ _ =>
-    simp only [TcpEffect.ce_of_eq] at h
-    split at h
-    · rename_i hlt
-      have hltv : d.packet.val.length < 2 := hlt
-      have hb := ok_inj h
-      rw [← hb]
-      simp only [Bool.false_eq_true, false_iff]
-      omega
-    · rename_i hge
-      have hgev : 2 ≤ d.packet.val.length := by
-        have : ¬ (d.packet.val.length < 2) := hge; omega
-      obtain ⟨b0, hb0, h⟩ := bind_ok_inv h
-      have ⟨_, hb0eq⟩ := slice_index_ok d.packet 0#usize b0 hb0
-      change b0 = d.packet.val[0]! at hb0eq
-      simp only [lift, bind_ok] at h
-      obtain ⟨hi, hhi, h⟩ := bind_ok_inv h
-      have hhiv := u8_and15_shl4_val b0 hi hhi
-      obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
-      have ⟨_, hb1eq⟩ := slice_index_ok d.packet 1#usize b1 hb1
-      change b1 = d.packet.val[1]! at hb1eq
-      obtain ⟨lo, hlo, h⟩ := bind_ok_inv h
-      have hlov := u8_shr4_val b1 lo hlo
-      have hb := ok_inj h
-      have htos_val : (hi ||| lo).val = (b0.val % 16) * 16 + b1.val / 16 := by
-        have hlt16 : lo.val < 16 := by have : b1.val < 2 ^ 8 := b1.hBounds; rw [hlov]; omega
-        rw [u8_disjoint_or_val hi lo (by rw [hhiv]; omega) hlt16, hhiv, hlov]
-      rw [← hb]
-      simp only [hgev, true_and, decide_eq_true_eq]
-      constructor
-      · intro heq
-        have hv : ((hi ||| lo) &&& 3#u8).val = 3 := by rw [heq]; rfl
-        rw [u8_and3_val, htos_val, hb0eq, hb1eq] at hv
-        exact hv
-      · intro hmod
-        apply UScalar.eq_of_val_eq
-        rw [u8_and3_val, htos_val, hb0eq, hb1eq]
-        exact hmod
+    b = true ↔ d.traffic_class.val % 4 = 3 := by
+  subst h; simp [TcpEffect.dgCe]
 
 /-! ## 9. `ecn_syn_flags_rfc` (RFC 3168 §§6.1.1–6.1.2) -/
 

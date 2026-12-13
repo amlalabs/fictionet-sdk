@@ -96,7 +96,6 @@ theorem arrive_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw Ow} {now
      first
      | have hq := step_clock_fixed hb hq
      | have hq := report_fixed laws hb hq
-     | have hq := take_with_ce_fixed laws hb hq
-     | have hq := take_fixed laws hb hq)
+     | have hq := take_with_ce_fixed laws hb hq)
 
 end TcpLayerNoHangs
