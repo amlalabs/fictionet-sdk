@@ -1555,3 +1555,32 @@ fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
         assert_eq!(a.rows[0].incarnation.agreed.send_mss, mss, "header length {header}");
     }
 }
+
+/// An ICMP error that gives no path feedback (here a soft error quoting a
+/// sequence number outside SND.UNA..SND.MAX, RFC 5927 section 4.1) changes
+/// nothing; the segment chosen next, at the same time, can still be refused
+/// by IP as larger than the path takes, and that refusal lowers the send MSS
+/// at once (RFC 9293 section 3.7.1 MMS_S, RFC 1191 section 6.4). The
+/// reduction follows the ICMP error with no other input between them.
+#[test]
+fn a_size_refusal_right_after_an_ignored_icmp_error_lowers_the_send_mss() {
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_datagrams::SendRefusal;
+    let (mut a, _b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let una = a.rows[0].incarnation.send.una;
+    let before = a.rows[0].incarnation.agreed.send_mss;
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, PORT_UNREACHABLE_V4, una.wrapping_sub(1000) as u32),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, before);
+    assert_eq!(a.rows[0].incarnation.soft_error, None);
+    let max = a.rows[0].incarnation.send.max;
+    let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
+    assert_eq!(len, 20 + 1460);
+    a.unsent(2, SendRefusal::TooLarge(1000));
+    assert_eq!(a.rows[0].incarnation.send.max, max);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 980);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 980);
+}
