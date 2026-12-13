@@ -1302,7 +1302,7 @@ private theorem fixturePath
     subst limit
     change (1280 : Nat) = 1280 - 40 at policy
     omega)
-  (pin := 0)
+  (pin := 16311478944654698039)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 

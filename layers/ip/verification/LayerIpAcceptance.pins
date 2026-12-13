@@ -1804,6 +1804,10 @@ framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Pmtu4Cache.limit.match
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Six.defaultRouter.match_1 3298793048923285202
 framework RfcFormIpHost.State FictionetSpec.Ip.Host.Whole.Six.report.match_1 15114485077043655015
 
+theorem IpLayerTop.prepared_size_refusal_rfc
+statement 3160478675
+spec Ip.Spec.HostPaths FictionetSpec.Ip.Host.RefusedPayloadLimit 13812383658379349233
+
 theorem IpLayerTop.reasm4_delivers_rfc
 statement 226663982
 framework RfcFormIpReading RfcFormIpReading.ipCastOf 3256499114910918952
