@@ -1,0 +1,32 @@
+import LinkLayer.Inv.State.Invariant
+import LinkLayer.Lemmas.BareIp.Def
+
+/-! # The link's notice limit in every reachable state
+
+The link's state invariant (`LinkLayerState.StateInv`, Ethernet) and its
+bare-IP invariant (`LinkLayerBareIp.BareIpInv`) both hold the ordinary
+notice limit to at most sixteen (`upward_notices_le`): `Link::new` sets it
+from the configuration and no step changes it. The drain's router retry
+writes one place past a full ring of `upward_notices` notices, which fits
+the 32-place ring under that limit. -/
+
+open Aeneas Aeneas.Std
+open fictionet_layer_link
+
+set_option autoImplicit false
+
+namespace StackDifftest
+
+/-- The link's invariant, on Ethernet or on a bare IP link. -/
+def LinkInvOf (s : LinkLayerState.ArrayLink) : Prop :=
+  (∃ c q, LinkLayerState.StateInv c s q) ∨ (∃ c q, LinkLayerBareIp.BareIpInv c s q)
+
+/-- Every state the link's invariant holds of keeps the notice limit the
+drain's router retry needs. -/
+theorem upward_notices_le_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s) :
+    s.upward_notices.val ≤ 32 := by
+  rcases h with ⟨_, _, inv⟩ | ⟨_, _, inv⟩
+  · have := inv.upward_notices_le; omega
+  · have := inv.upward_notices_le; omega
+
+end StackDifftest
