@@ -780,7 +780,7 @@ theorem TickRecordInputs.toCs {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (present : SlotSome mem s i r)
     (inputs : TickRecordInputs deviceMtu laws config key cs i r clk) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs i r clk := by
+    TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
   refine ⟨inputs.1, ?_, inputs.2.2.1, inputs.2.2.2⟩
   intro four _ hit
   refine ⟨(inputs.2.1 hit).1, fun inc last => ?_⟩

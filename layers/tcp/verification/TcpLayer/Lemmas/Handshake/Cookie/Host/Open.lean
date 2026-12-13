@@ -216,7 +216,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
         TcpLayerCookieTrace.rebuiltSynAck_dstPort, synAckAddr, localNet]
       exact ⟨fits.1, fits.2, rfl⟩
     · exact TagOk.received fits.1 fits.2 (ackAddr.trans localNet)
-    · exact (reactTag_ok (hes e he).1).1
+    · exact (reactTag_ok (mmsS := fun _ => 0) (hes e he).1).1
   · -- no OPEN
     intro x hx
     simp only [xs, openTags, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -225,7 +225,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     · rfl
     · rfl
     · rfl
-    · exact (reactTag_ok (p := p) (hes e he).1).2.2.1
+    · exact (reactTag_ok (mmsS := fun _ => 0) (p := p) (hes e he).1).2.2.1
   · -- no hand-off close
     intro x hx u
     simp only [xs, openTags, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,

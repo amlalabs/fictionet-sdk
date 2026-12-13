@@ -188,7 +188,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
   have hv1 : rxVerd (offRow c) arv.segment ≠ .rejectSendAck := rxVerd_off_ne_reject c arv.segment
   have hv2 : rxVerd (offRow c) arv.segment ≠ .dropMissingTs := rxVerd_off_ne_missing c arv.segment
   have hunproc := fun act throttled (hne : act ≠ .process) hact =>
-    recvOk_unsent net rb key a p c t bts arv act false throttled rs hrecv env.phase env.syns env.paws
+    recvOk_unsent (deviceMtu := deviceMtu) net rb key a p c t bts arv act false throttled rs hrecv env.phase env.syns env.paws
       env.lr_le ht env.rcv env.rcv_next env.windows env.wnd_bound hdisc hne (fun hh => by cases hh) hact
   have hrun := unsent_run iR iM eR eM c sg bytes sack sack_len ce reply c' hst env.max_iss env.una_iss
     env.iss_lt hB2 h
@@ -269,7 +269,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], c1', by rw [← e1]; exact howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
             (Or.inr env.phase) hact_or hrs hq (by rw [heff]; exact hw)
           rw [hel, Bool.true_and]

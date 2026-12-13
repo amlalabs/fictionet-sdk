@@ -87,7 +87,7 @@ theorem synSentRemainder_plus
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs slot row (effNow s now))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key cookieKey deviceMtu)
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey deviceMtu))
     (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey deviceMtu)) :
@@ -138,7 +138,7 @@ theorem connected_synSent_plus
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
-      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row (effNow s now))
+      TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs slot row (effNow s now))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key cookieKey deviceMtu)
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey deviceMtu))
     (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey deviceMtu)) :
