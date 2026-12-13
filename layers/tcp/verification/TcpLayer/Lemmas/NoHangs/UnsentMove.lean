@@ -42,9 +42,8 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ ∨
-      ((∃ limit, f = .TooLarge limit) ∧ ∃ at_ old row, s₁.prepared = .Row at_ ∧
-        SlotSome mem s₁ at_ old ∧ SlotSome mem s' at_ row ∧
-        row.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss) := by
+      ∃ limit at_, f = .TooLarge limit ∧ s₁.prepared = .Row at_ ∧
+        SizeLowered mem s₁ now limit at_ s' := by
   have _ := early
   obtain ⟨len, hcl⟩ := prepare_choose_len hprep
   obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
@@ -55,9 +54,9 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
   · exact Or.inl (unsent_reset_silent_lt now nextRel hreset
       ((TcpEffect.Tcp.layer_unsent_not_row mem s₁ now f
         (fun r hr => by rw [hreset] at hr; cases hr)).symm.trans hmove))
-  · rcases unsent_row_silent_lt now rel hprep nextRel hp hmove with lt | ⟨large, old, row, a, b, c⟩
+  · rcases unsent_row_silent_lt now rel hprep nextRel hp hmove with lt | ⟨limit, large, lowered⟩
     · exact Or.inl lt
-    · exact Or.inr ⟨large, ridx, old, row, hp, a, b, c⟩
+    · exact Or.inr ⟨limit, ridx, large, hp, lowered⟩
 
 #print axioms unsent_move_silent_lt
 

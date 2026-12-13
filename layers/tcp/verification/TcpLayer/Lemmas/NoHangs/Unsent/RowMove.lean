@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
+import TcpLayer.Lemmas.NoHangs.Mss.SizeLowered
 import TcpLayer.Lemmas.NoHangs.Unsent.RowUnsent
 import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
@@ -48,9 +49,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     (selected : s₁.prepared = .Row at_)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ ∨
-      ((∃ limit, f = .TooLarge limit) ∧ ∃ old row, SlotSome mem s₁ at_ old ∧
-        SlotSome mem s' at_ row ∧
-        row.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss) := by
+      ∃ limit, f = .TooLarge limit ∧ SizeLowered mem s₁ now limit at_ s' := by
   classical
   obtain ⟨c, slot, ready, _, _, _, heff, hcnow, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel.toRel hprep selected nextRel.toRel
@@ -66,8 +65,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
       exact hmove
     obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s₁.rows at_
     obtain rfl : found = some c := ok_inj (rowRead.symm.trans hrow)
-    obtain ⟨checked, _, _, taken⟩ := too_large_chosen_row_readback selected mutRead refused
-    obtain ⟨newCount, newRead⟩ := laws.rows.2.1 s₁.rows at_ c back mutRead checked
+    obtain ⟨checked, limited, _, taken⟩ := too_large_chosen_row_readback selected mutRead refused
     by_cases lower : checked.incarnation.agreed.send_mss < c.incarnation.agreed.send_mss
     · -- The send MSS fell: the prepared segment is dropped and the clock stepped. Native run
       -- (`no_hangs_below_too_large`): `nhSilent` is kept there, and `nhWork` falls.
@@ -76,13 +74,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
           { s₁ with rows := back (some checked), prepared := .Nothing } now = s' :=
         ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
           Aeneas.Std.uncurry_apply_pair] using taken)
-      subst run
-      refine Or.inr ⟨⟨limit, rfl⟩, c, checked, ⟨n, hcnt, hlt, hrow⟩,
-        ⟨n, ?_, hlt, ?_⟩, lower⟩
-      · rw [TcpLayerStepClock.stepped_eq]; exact newCount.trans hcnt
-      · rw [TcpLayerStepClock.stepped_eq]
-        show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some checked)) at_ = _
-        rw [newRead at_]; simp
+      exact Or.inr ⟨limit, rfl, c, checked, back, mutRead, limited, lower, run.symm⟩
     · -- NOT PROVED: the send MSS is kept, and the refusal is `unsent_chosen` on the row
       -- `limit_segment` left (`TcpEffect.limit_segment_kept`: only its path MSS written). The
       -- proof below reads the relation after the move from `timer_row_unsent_plus_of_minimal`,

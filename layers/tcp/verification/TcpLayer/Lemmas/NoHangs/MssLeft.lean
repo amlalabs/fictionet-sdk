@@ -58,6 +58,31 @@ theorem sumRows_add (t : Rw) (f g : conn.Conn Bf Rn → Nat) :
   unfold rowVal
   split <;> rfl
 
+/-- `rowMssLeft` is the burst measure's `rowMssBudget`: both count the send MSS of a
+row whose state has its four-tuple. -/
+theorem rowMssLeft_eq_budget {Bf Rn : Type} (r : conn.Conn Bf Rn) :
+    rowMssLeft r = rowMssBudget r := by
+  classical
+  unfold rowMssLeft rowMssBudget
+  cases hs : r.incarnation.state <;> simp [HasFourTuple]
+
+theorem mssLeft_eq (s : Tcp M Bf Rn Rw Ow) : mssLeft mem s = mssBudget mem s := by
+  unfold mssLeft mssBudget
+  rw [show (rowMssLeft : conn.Conn Bf Rn → Nat) = rowMssBudget from funext rowMssLeft_eq_budget]
+
+/-- A move that keeps a row's send MSS and moves its state as `output.Conn.sent` may
+(`SentCorePreserved.state_step`) keeps its `rowMssBudget`, or lowers it. -/
+theorem rowMssBudget_le_of_step {B E : Type} {before after : conn.Conn B E}
+    (mss : after.incarnation.agreed.send_mss = before.incarnation.agreed.send_mss)
+    (step : after.incarnation.state = before.incarnation.state ∨
+      (before.incarnation.state = .SynReceived ∧ after.incarnation.state = .FinWait1) ∨
+      (before.incarnation.state = .Established ∧ after.incarnation.state = .FinWait1) ∨
+      (before.incarnation.state = .CloseWait ∧ after.incarnation.state = .LastAck)) :
+    rowMssBudget after ≤ rowMssBudget before := by
+  rcases step with same | ⟨b, a⟩ | ⟨b, a⟩ | ⟨b, a⟩
+  · exact (rowMssBudget_eq same mss).le
+  all_goals simp only [rowMssBudget, b, a, mss, Nat.le_refl]
+
 variable {mem}
 
 /-- A row the host holds can lose at most `sendMssBudget` of send MSS. -/
