@@ -116,7 +116,7 @@ theorem atRow_listen_mtu (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw
     rcases sw with sw | owes
     · exact .refusedSyn (hx' mtu') view full noRow (sw would)
     · have e := noRow.symm.trans owes
-      cases e
+      simp at e
   | taken handoff view room hand arrive =>
     rw [hx] at handoff
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj handoff)
@@ -124,7 +124,7 @@ theorem atRow_listen_mtu (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw
     · rcases sw with sw | owes
       · exact ⟨(room full).1, sw (room full).2⟩
       · have e := (room full).1.symm.trans owes
-        cases e
+        simp at e
     · cases arrive with
       | vacant slot => exact .vacant slot
       | live slot arrived finish fields owe =>
@@ -167,9 +167,9 @@ theorem take_general_listen_mtu (mem : memory.Memory M Bf Rn Rw Ow) {s0 s2 : Tcp
     refine .kept hclk hdec hseg keep ?_
     rw [hfind] at found ⊢
     cases found with
-    | untaken find => cases find
-    | closed find => cases find
-    | cookie find => cases find
+    | untaken find => simp at find
+    | closed find => simp at find
+    | cookie find => simp at find
     | row find tick confirm atRow =>
       obtain rfl := Option.some.inj (Library.ok_inj find)
       rw [htick] at tick
