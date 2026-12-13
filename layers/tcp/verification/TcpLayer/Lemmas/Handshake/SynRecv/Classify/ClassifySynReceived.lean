@@ -100,7 +100,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt c + 1))))
     (hpost : PostSyn iR iM eR eM c sg c)
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hrs : arv.segment.header.flags.rst = false := by rw [hseg.flags]; exact hr'
   obtain ⟨_, hB2, _⟩ := recv_bounds env
   have hsynX : ∀ act ceHon q samp,
@@ -273,7 +273,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnow : c.now.val < seq.FAR.val) :
-    (Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply ∧
+    (Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply ∧
       ¬ CrossingTimestampOutcome c c' sg arv reply) ∨ CrossingTimestampOutcome c c' sg arv reply := by
   classical
   by_cases crossing : CrossingTimestampOutcome c c' sg arv reply

@@ -188,7 +188,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
   have hv1 : rxVerd (offRow c) arv.segment ≠ .rejectSendAck := rxVerd_off_ne_reject c arv.segment
   have hv2 : rxVerd (offRow c) arv.segment ≠ .dropMissingTs := rxVerd_off_ne_missing c arv.segment
   have hunproc := fun act throttled (hne : act ≠ .process) hact =>
-    recvOk_unsent net rb key a p c t bts arv act false throttled rs hrecv env.phase env.syns env.paws
+    recvOk_unsent (deviceMtu := deviceMtu) net rb key a p c t bts arv act false throttled rs hrecv env.phase env.syns env.paws
       env.lr_le ht env.rcv env.rcv_next env.windows env.wnd_bound hdisc hne (fun hh => by cases hh) hact
   have hrun := unsent_run iR iM eR eM c sg bytes sack sack_len ce reply c' hst env.max_iss env.una_iss
     env.iss_lt hB2 h

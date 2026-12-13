@@ -430,19 +430,15 @@ theorem call_abort_tw_expired
       · exact Or.inr h
     exact ⟨fun htx => by rw [hr1_eq]; exact hcd.2.1 (h0.1 (htx_imp htx)),
       fun hrx => by rw [hr1_eq]; exact hcd.2.2 (h0.2 (hrx_imp hrx))⟩
-  have hwf_r1 : SlotWf laws config cs' (l ++ es) nm.row r1 := by
-    refine ⟨by rw [hr1_eq]; exact hwfI.recv_ring, by rw [hr1_eq]; exact hwfI.send_ring,
-      by rw [hr1_eq]; exact hwfI.recv_storage, by rw [hr1_eq]; exact hwfI.send_storage,
-      by rw [hr1_eq]; exact hwfI.early_rows, by rw [hr1_eq]; exact hwfI.sacked_rows,
-      by rw [hr1_eq]; exact hwfI.sack_board, by rw [hr1_eq]; exact hwfI.early_runs,
-      by rw [hr1_eq]; exact hwfI.ack_delay_le, by rw [hr1_eq]; exact hwfI.challenge_le,
-      by rw [hr1_eq]; exact hwfI.keep_alive_ms_ok, by rw [hr1_eq]; exact hwfI.user_timeout_ms_ok,
-      by rw [hr1_eq]; exact hwfI.keep_alive_intvl_ms_ok, by rw [hr1_eq]; exact hwfI.keep_alive_probes_ok,
-      by rw [hr1_eq]; exact hwfI.idle_off_iff,
-      (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
-        by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩),
-      (fun h0 => by rw [hst1] at h0; cases h0), (fun h0 => by rw [hst1] at h0; cases h0),
-      by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _⟩
+  have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 :=
+    { hwfI.frame (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+        (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq]) (by rw [hr1_eq])
+        (fun _ => ⟨by rw [hr1_eq, hlive_nr]; rfl, by rw [htim1]; simp [conn.Timers.NONE_eq],
+          by rw [hr1_eq]; exact (coldMask_clear_deferred_iw r.cold_mask).1⟩)
+        (fun h0 => by rw [hst1] at h0; cases h0) (fun h0 => by rw [hst1] at h0; cases h0)
+        (by rw [hr1_eq]) with
+      flight := by rw [hr1_eq]; exact FlightSlotWf.of_cleared _ _ _ _ _ _ }
   have hall_syns' : ∀ n ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs' n,
       TcpProtoSpec.crossingSyns c.proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns c.proto, ∀ s2 ∈ TcpProtoSpec.ourSyns c.proto,
