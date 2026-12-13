@@ -1,5 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Run
-import TcpLayer.Lemmas.Handshake.Cookie.Stash.Keep
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.AtRowMtu
 import TcpLayer.Effect.Cookie.CookieOf
 
 /-! # The general path reads no device MTU for a segment that confirms no cookie
@@ -61,19 +61,6 @@ theorem confirmsNone_of_tick {s t : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64}
     (free : ConfirmsNone s sg) : ConfirmsNone t sg := by
   unfold ConfirmsNone; rw [tick_row_for_take_sent mem h]; exact free
 
-/-- `AtRow` for a segment without SYN reads no MTU. -/
-theorem atRow_mtu_free {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
-    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
-    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ce : Bool} {eff : U64}
-    {mtu mtu' : U32} {r : Arrived} {t : Tcp M Bf Rn Rw Ow}
-    (noSyn : sg.flags &&& arrive.SYN = 0#u8)
-    (run : AtRow mem h at_ network bytes decoded sg ce eff mtu r t) :
-    AtRow mem h at_ network bytes decoded sg ce eff mtu' r t := by
-  obtain ⟨t0, run0, e0⟩ := atRow_stash mem (h := h) (m := h.cookie_ack_mtu) (mtu' := mtu') noSyn run
-  have keep : t0.cookie_ack_mtu = h.cookie_ack_mtu := atRow_keep mem run0
-  have same : t = t0 := by rw [e0, ← keep]
-  rw [same]; exact run0
-
 theorem found_mtu_free {s1 : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {ce : Bool}
@@ -92,7 +79,7 @@ theorem found_mtu_free {s1 : Tcp M Bf Rn Rw Ow}
   | cookie find overflow => exact .cookie find (ov overflow)
   | row find tick confirm atRow =>
     exact .row find tick (confirm_cookie_mtu_free mem (confirmsNone_of_tick mem tick free) confirm)
-      (atRow_mtu_free mem noSyn atRow)
+      (atRow_mtu mem noSyn atRow)
   | gone find tick findAgain overflow view readRst full noRst =>
     exact .gone find tick findAgain (ov overflow) view readRst full noRst
   | goneClosed find tick findAgain overflow view readRst room readEnds resetFor owe =>
@@ -101,7 +88,7 @@ theorem found_mtu_free {s1 : Tcp M Bf Rn Rw Ow}
   | moved find tick findAgain confirm atRow =>
     exact .moved find tick findAgain
       (confirm_cookie_mtu_free mem (confirmsNone_of_tick mem tick free) confirm)
-      (atRow_mtu_free mem noSyn atRow)
+      (atRow_mtu mem noSyn atRow)
 
 /-- **A segment without SYN that confirms no cookie takes the same general
 path at every device MTU.** -/

@@ -8,7 +8,7 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Handshake.Cookie.TakeCookieAck
-import TcpLayer.Lemmas.Close.Arrive.Common.RunUnstash
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Unstash
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
 
@@ -193,7 +193,7 @@ theorem time_wait_public_take_general
           have run0 := TcpLayerTakeGeneral.to_run_with_mtu mem taken
           have keepZero : after.cookie_ack_mtu = 0#u32 :=
             (TcpLayerCookieStash.run_keep mem run0).trans ackZero
-          have stashRun := TcpLayerTimeWaitRoute.run_unstash mem zero noSyn run0
+          have stashRun := TcpLayerCookieStash.run_unstash mem zero noSyn run0
           have rerun : Tcp.take_general mem { stashed with clock := effNow s now, rows := rows } net bytes sy
               false (effNow s now) = Tcp.take_general mem (TcpLayerCookieStash.stash deviceMtu
                 { s with rows := rows }) net bytes sy false now :=

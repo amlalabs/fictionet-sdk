@@ -82,7 +82,7 @@ theorem time_wait_due_full
     (selected : SelectedCloseArrival mem laws config key cookieKey deviceMtu s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -149,8 +149,9 @@ theorem time_wait_due_full
       ⟨unmatched, restart, receiveReset⟩
   · -- The listener found by the second lookup. The confirm hook runs on it
     -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
-        (eff := effNow start now) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
+    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (net := net) (decoded := decoded) (sg := seg)
+        (syns := sy) (eff := effNow start now) (mtu := deviceMtu)
+        (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quietMtu | seated
     rotate_left
     · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
@@ -159,7 +160,12 @@ theorem time_wait_due_full
           (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
           clockAfter kept reads rows notBefore dueInv seated
       exact TcpLayerTopCloseArriveTwListener.finish_after_listener now (effNow start now) _
-        clockBefore atTime onTime (publicRun r final run) related atSuffix onSuffix
+        clockBefore atTime onTime (publicRunMtu r final run) related atSuffix onSuffix
+    -- NOT PROVED at a nonzero device MTU: `dispatch_listener_after_timeout` (LISTEN2) reads the
+    -- confirm hook at MTU 0. The hook can stay quiet at the device MTU and seat at MTU 0 (its
+    -- `noRoute` case: the device MSS is 0 for IPv6 at an IP MTU of 68 to 71).
+    have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy
+        (effNow start now) 0#u32 = ok after := by sorry
     refine dispatch_listener_after_timeout (laws := laws) now (effNow start now) sy ce
       step decode segment keepSeg findStepped tick found slot listening kept.clock_inv.owed_len_le
       ?_ ?_ ?_ ?_ ?_ quiet
@@ -199,7 +205,7 @@ theorem time_wait_due_full
       refine ⟨prepare ?_, due_control (h := h) (proto := proto) startRel state addresses network data decode segment find startSlot resetFlag⟩
       rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
     · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
-      have arrived := publicRun .Closed { after with owed := owed } raw
+      have arrived := publicRunMtu .Closed { after with owed := owed } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
         _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, _, _⟩ :=
         TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
