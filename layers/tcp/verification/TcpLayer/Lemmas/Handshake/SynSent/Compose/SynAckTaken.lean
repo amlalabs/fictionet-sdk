@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynWake
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -284,8 +286,12 @@ private theorem synAck_native_after_est
       reports_owed := afterRow.reports.pending || (row.reports.pending || start.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || start.advice_owed }
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, afterHost) := by
-    refine takes_arrive_of_take_with_ce mem s afterHost now proto dg (r := .Row slot)
-      addresses network datagram syns ceRead ?_ unicast
+    refine TcpLayerArriveSynMtu.takes_arrive_of_take_with_ce_syn_slot laws s afterHost now proto dg (r := .Row slot)
+      addresses network datagram syns ceRead decode synSet find selected'
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) (TcpLayerArriveSynMtu.wake_of_quiet rel quiet)
+      (notBefore.time_wait_only slot row selected' (by unfold ClosingTimerInactive; rw [state]; simp)).2 ?_
+      unicast
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using (takeEq.trans htg)
   have afterSlot : SlotSome mem afterHost slot afterRow :=
     ⟨count, hcnt.trans (startCount.trans countRun), indexBound, hatRow⟩

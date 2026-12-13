@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynWake
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -141,8 +143,12 @@ theorem arrive_synSent_zeroMss_full_with
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
-      syns ceRead ?_ unicast
+    refine TcpLayerArriveSynMtu.takes_arrive_of_take_with_ce_syn_slot laws s after now proto dg (r := r)
+      addresses network datagram syns ceRead decode synSet find selected
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) (TcpLayerArriveSynMtu.wake_of_quiet rel quiet)
+      (hnb.time_wait_only slot row selected (by unfold ClosingTimerInactive; rw [state]; simp)).2 ?_
+      unicast
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
