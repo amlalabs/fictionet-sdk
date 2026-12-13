@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.NoSyn
 import TcpLayer.Effect.Tcp.TimeWaitHandoff
+import TcpLayer.Effect.Tcp.TakeGeneral
 
 /-! # A segment a listener ignores reads no device MTU on the listener
 
