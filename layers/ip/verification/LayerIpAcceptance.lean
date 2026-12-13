@@ -3,6 +3,7 @@ import IpLayer.Top.Rfc.Reasm6Delivers
 import IpLayer.Effect.HostNew
 import IpLayer.Effect.New
 import IpLayer.Top.Routes.SelectSource4Loop
+import IpLayer.Top.Routes.SelectSource6Loop
 import IpLayer.Effect.ArenasFit
 import IpLayer.Effect.HeaderTo
 import IpLayer.Effect.Host.HeaderFor
@@ -359,6 +360,11 @@ theorem ip_starts_net_default :
       hfits
   rw [hlv, bind_ok]
   simp only [↓reduceIte, hany_f, Bool.false_eq_true, host_addrs_valid, bind_ok]
+  have hfew6 : ¬ (Slice.len hostAddrs6 > 8#usize) := by
+    have h1 : Slice.len hostAddrs6 = 1#usize :=
+      UScalar.eq_of_val_eq (by simp [hostAddrs6, slOf, Slice.from_val])
+    rw [h1]; decide
+  simp only [IpLayerSix.configured6_eq, bind_ok, hfew6, ↓reduceIte]
   -- Evaluate `Ip.new`
   have hnew : ∃ ip0, Ip.new testMem hostCfg hostLimits hostArenas = ok (some ip0) ∧
       ip0.host.config = hostCfg ∧
@@ -1172,7 +1178,7 @@ private def firstValid6 (dst : U128) (cs : List Cidr6) : Option U128 :=
     obtain ⟨c, hc_mem, _, hca, hmax⟩ := hsel
     simp [c6Ex, slOf, Slice.from_val] at hc_mem
     rcases hc_mem with rfl | rfl
-    · have hnp := hmax ⟨(42540766411282592856903984951653826561#u128).bv, 64⟩
+    · have hnp := hmax ⟨(42540766411282592856903984951653826561#u128).bv, 64, false⟩
         (by simp [c6Ex, slOf, Slice.from_val])
         ⟨by decide, by decide⟩
       apply hnp
