@@ -224,27 +224,10 @@ private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
         l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val := by
-  intro n
-  induction n using Nat.strong_induction_on with
-  | h n ih =>
-    intro l ip upper now empty count hstart hlnow hnow six arpQuiet
-    by_cases noNotice : l.owed_up_len = 0#usize
-    · exact ⟨l, ip, upper, drain_link_up_empty_before_due UpperInst l ip upper now noNotice hnow arpQuiet,
-        noNotice, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, rfl, hlnow⟩
-    · have hasNotice : 0 < l.owed_up_len.val := by scalar_tac
-      obtain ⟨item, next, pull, smaller, pastStart, beforeDue, due, arp, downLength, down, downStart, nd⟩ :=
-        pull_for_drain_before_nd l now hasNotice hstart hlnow hnow
-      obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ := deliver_notice_quiet ip now item empty six
-      have fewer : pendingLinkDrain next < n := by omega
-      obtain ⟨upper1, told⟩ := hupper upper
-      obtain ⟨l', ip', upper', tail, noUp, lo, frames, start, nextDue, nextArp, nextNd, nextReasm,
-        nextEmpty, nextWake, nextIdent, nextNow⟩ := ih (pendingLinkDrain next) fewer next mid upper1
-          now midEmpty rfl pastStart beforeDue (by rw [due]; exact hnow) (by rw [midSix]; exact six)
-          (by rw [arp]; exact arpQuiet)
-      refine ⟨l', ip', upper', ?_, noUp, lo.trans downLength, frames.trans down, start.trans downStart,
-        nextDue.trans due, nextArp.trans arp, nextNd.trans nd, nextReasm.trans reasm, nextEmpty, nextWake.trans wake,
-        nextIdent.trans ident, nextNow⟩
-      rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
+  intro n l ip upper now empty count hstart hlnow hnow six _
+  obtain ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock, -, -⟩ :=
+    drain_link_up_loop_quiet UpperInst hupper n l ip upper now empty count hstart hlnow hnow six
+  exact ⟨l', ip', upper', run, noUp, lo, frames, start, due, arp, nd, reasm, icmp, wake, ident, clock⟩
 
 /-- Draining `Link`'s `owed_up` queue empties `owed_up_len`, refreshes
     `link_due = min(link.due, link.arp_due)`, preserves the host's RFC 4861

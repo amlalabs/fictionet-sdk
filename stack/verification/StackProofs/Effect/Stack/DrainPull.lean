@@ -298,4 +298,169 @@ theorem u64_le_max (x : U64) : x.val ≤ core.num.U64.MAX.val := by
   rw [hmax]
   scalar_tac
 
+section Slow
+
+open fictionet_layer_link LinkLayerState
+
+/-- The link's clock after `advance now`. -/
+def clockAfter (l : ArrayLink) (now : U64) : U64 :=
+  if callNow now > l.now then callNow now else l.now
+
+theorem clockAfter_val (l : ArrayLink) (now : U64) :
+    (clockAfter l now).val = max l.now.val (min now.val (U64.max - 1)) :=
+  advance_now_val l now
+
+/-- A pull that does not answer at once: the link advances its clock, the
+discovery timer is not due, and the ARP scan (when the ARP timer is due at
+the advanced clock) gives `scanned`. With nothing owed up then, the pull
+answers nothing; else it hands up the first notice owed. -/
+theorem pull_slow (l : ArrayLink) (now : U64) (scanned : ArrayLink)
+    (slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due))
+    (ndQuiet : (clockAfter l now).val < l.due.val)
+    (scan : (if clockAfter l now ≥ l.arp_due
+        then Link.fail_due_arp Mem { l with now := clockAfter l now } (clockAfter l now)
+        else ok { l with now := clockAfter l now }) = ok scanned) :
+    (scanned.owed_up_len = 0#usize →
+      Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+        Mem l now = ok (.Nothing, scanned)) ∧
+    (∀ k, scanned.owed_up_len.val = k + 1 → scanned.owed_up_start.val < 32 →
+      ∃ next,
+        Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+          Mem l now = ok (.Up (queuedNotice (scanned.owed_up.val.getD scanned.owed_up_start.val default)), next) ∧
+        next = { scanned with owed_up_start := next.owed_up_start, owed_up_len := next.owed_up_len } ∧
+        next.owed_up_start.val = (scanned.owed_up_start.val + 1) % 32 ∧ next.owed_up_len.val = k) := by
+  unfold clockAfter at ndQuiet scan
+  have notNdDue : ¬ (if callNow now > l.now then callNow now else l.now) ≥ l.due := by
+    intro h
+    have hv : l.due.val ≤ (if callNow now > l.now then callNow now else l.now).val := h
+    omega
+  have notFast : ¬ ((decide (l.owed_up_len = 0#usize) && decide (now < l.due)) &&
+      decide (now < l.arp_due)) = true := by
+    simp only [Bool.and_eq_true, decide_eq_true_eq]
+    tauto
+  constructor
+  · intro zero
+    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+    rw [ite_eq_right notFast]
+    unfold Link.pull_owed
+    rw [advance_spec, Std.bind_ok]
+    dsimp only
+    rw [ite_eq_right notNdDue, Std.bind_ok]
+    dsimp only
+    rw [scan, Std.bind_ok]
+    simp [zero]
+  · intro k count start
+    have entries : scanned.owed_up.val.length = 32 := scanned.owed_up.property
+    have notZero : scanned.owed_up_len ≠ 0#usize := by intro eq; rw [eq] at count; simp at count
+    obtain ⟨item, head, value⟩ := ok_of_spec (Slice.index_usize_spec scanned.owed_up.to_slice scanned.owed_up_start
+      (by simpa only [Slice.length, Array.val_to_slice, entries] using start))
+    have capacityBound : (32#usize : Usize).val ≤ Usize.max := by
+      have bound := (32#usize : Usize).hBounds
+      rw [Usize.max_def, Usize.numBits_def]
+      omega
+    obtain ⟨nextStart, advance, advanceVal⟩ := after_spec scanned.owed_up_start 32#usize start capacityBound
+    obtain ⟨nextLength, shorten, shortenVal⟩ := ok_of_spec
+      (Usize.sub_spec (x := scanned.owed_up_len) (y := 1#usize) (by scalar_tac))
+    have isHead : item = scanned.owed_up.val.getD scanned.owed_up_start.val default := by
+      rw [value]
+      simp [Array.val_to_slice, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem (by rw [entries]; exact start)]
+    rw [← isHead]
+    have one : (1#usize : Usize).val = 1 := rfl
+    refine ⟨{ scanned with owed_up_start := nextStart, owed_up_len := nextLength }, ?_, rfl, advanceVal,
+      by have := shortenVal.1; change nextLength.val = k; omega⟩
+    unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+    rw [ite_eq_right notFast]
+    unfold Link.pull_owed
+    rw [advance_spec, Std.bind_ok]
+    dsimp only
+    rw [ite_eq_right notNdDue, Std.bind_ok]
+    dsimp only
+    rw [scan, Std.bind_ok]
+    have empty : core.array.Array.index (core.ops.index.IndexSlice
+        (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl
+    cases item <;> simp [notZero, head, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+
+/-- **The drain's loop before the discovery timer, ARP timer due or not.**
+With IP owing no ICMP message, the loop ends with nothing owed up and keeps
+the link's owed frames, `due`, `arp_due` and ND state, and IP's reassembly
+and wake times. The link's clock stays or moves to `clockAfter l now`; it
+moves whenever the first pull does not answer at once (something owed up,
+or the ARP timer due at `now`). -/
+theorem drain_link_up_loop_quiet {U : Type} (UpperInst : Upper U)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
+    ∀ (n : Nat) (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64),
+      ip.host.icmp.len = 0#usize → pendingLinkDrain l = n → l.owed_up_start.val < 32 →
+      l.now.val < l.due.val → now.val < l.due.val → ip.host.six.len.val ≤ 8 →
+      ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
+        l'.owed_up_len = 0#usize ∧ l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧
+        l'.owed_start = l.owed_start ∧ l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
+        ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
+        ip'.host.ident4_wake = ip.host.ident4_wake ∧ l'.now.val < l'.due.val ∧
+        (l'.now = l.now ∨ l'.now = clockAfter l now) ∧
+        (¬ (l.owed_up_len = 0#usize ∧ now < l.arp_due) → l'.now = clockAfter l now) := by
+  intro n
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    intro l ip upper now empty count hstart hlnow hnow six
+    by_cases fast : l.owed_up_len = 0#usize ∧ now < l.arp_due
+    · exact ⟨l, ip, upper, drain_link_up_empty_before_due UpperInst l ip upper now fast.1 hnow fast.2,
+        fast.1, rfl, rfl, rfl, rfl, rfl, rfl, rfl, empty, rfl, rfl, hlnow, .inl rfl, fun slow => absurd fast slow⟩
+    · have slow : ¬ (l.owed_up_len = 0#usize ∧ now < l.due ∧ now < l.arp_due) :=
+        fun h => fast ⟨h.1, h.2.2⟩
+      have dueBound : l.due.val ≤ U64.max := by scalar_tac
+      have clock := clockAfter_val l now
+      have ndQuiet : (clockAfter l now).val < l.due.val := by omega
+      have still : ¬ (callNow now > clockAfter l now) := not_callNow_gt (by omega)
+      obtain ⟨scanned, scan, frame, _, balance⟩ :=
+        read_arp_before_drain ({ l with now := clockAfter l now } : ArrayLink) hstart
+      have pulls := pull_slow l now scanned slow ndQuiet scan
+      have fields : ∀ x : ArrayLink,
+          x = { scanned with owed_up_start := x.owed_up_start, owed_up_len := x.owed_up_len } →
+          x.now = clockAfter l now ∧ x.owed_len = l.owed_len ∧ x.owed = l.owed ∧ x.owed_start = l.owed_start ∧
+          x.due = l.due ∧ x.arp_due = l.arp_due ∧ x.nd = l.nd ∧ x.neighbours = scanned.neighbours ∧
+          x.owed_up = scanned.owed_up := by
+        intro x hx
+        rw [hx, frame]
+        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      by_cases zero : scanned.owed_up_len = 0#usize
+      · obtain ⟨n1, n2, n3, n4, n5, n6, n7, -, -⟩ := fields scanned rfl
+        exact ⟨scanned, ip, upper,
+          drain_link_up_loop_step_nothing UpperInst l scanned ip upper now (pulls.1 zero), zero,
+          n2, n3, n4, n5, n6, n7, rfl, empty, rfl, rfl, by rw [n1, n5]; exact ndQuiet, .inr n1, fun _ => n1⟩
+      · obtain ⟨k, hk⟩ : ∃ k, scanned.owed_up_len.val = k + 1 :=
+          ⟨scanned.owed_up_len.val - 1, by
+            have : scanned.owed_up_len.val ≠ 0 := fun h => zero (UScalar.eq_of_val_eq h)
+            omega⟩
+        have scannedStart : scanned.owed_up_start.val < 32 := by rw [frame]; exact hstart
+        obtain ⟨next, pull, keep, nextStart, nextLength⟩ := pulls.2 k hk scannedStart
+        obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, -⟩ := fields next keep
+        obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
+          deliver_notice_quiet ip now (scanned.owed_up.val.getD scanned.owed_up_start.val default) empty six
+        obtain ⟨upper1, told⟩ := hupper upper
+        have fewer : pendingLinkDrain next < n := by
+          change scanned.owed_up_len.val + pendingArpCount scanned = l.owed_up_len.val + pendingArpCount l at balance
+          have arps : pendingArpCount next = pendingArpCount scanned := by
+            unfold pendingArpCount; rw [n8]
+          unfold pendingLinkDrain
+          rw [arps, nextLength]
+          unfold pendingLinkDrain at count
+          omega
+        obtain ⟨l', ip', upper', tail, noUp, lo, frames, start, nextDue, nextArp, nextNd, nextReasm,
+          nextEmpty, nextWake, nextIdent, nextNow, moved, _⟩ :=
+          ih (pendingLinkDrain next) fewer next mid upper1 now midEmpty rfl
+            (by rw [nextStart]; exact Nat.mod_lt _ (by decide)) (by rw [n1, n5]; exact ndQuiet)
+            (by rw [n5]; exact hnow) (by rw [midSix]; exact six)
+        have nextClock : clockAfter next now = next.now := by
+          unfold clockAfter; rw [n1, ite_eq_right still]
+        have final : l'.now = clockAfter l now := by
+          rcases moved with h | h
+          · rw [h, n1]
+          · rw [h, nextClock, n1]
+        refine ⟨l', ip', upper', ?_, noUp, lo.trans n2, frames.trans n3, start.trans n4,
+          nextDue.trans n5, nextArp.trans n6, nextNd.trans n7, nextReasm.trans reasm, nextEmpty,
+          nextWake.trans wake, nextIdent.trans ident, nextNow, .inr final, fun _ => final⟩
+        rw [drain_link_up_loop_step_up_to UpperInst l next ip mid upper upper1 now _ pull accept told, tail]
+
+end Slow
+
 end StackDifftest
