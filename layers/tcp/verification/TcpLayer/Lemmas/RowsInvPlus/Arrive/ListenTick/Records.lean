@@ -364,7 +364,7 @@ theorem listen_tick_records
             decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff
             deviceMtu = ok (.Reset seg.ack, ready) := by
           rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
-            (.inr (.inl (bne_iff_ne.mpr ackSet)))]
+            (.inr (.inl (bne_iff_ne.mpr ackSet))), TcpLayerTakeGeneral.arrive_row_with_mtu_zero]
           rw [TcpLayerTopCloseArriveTwListener.listener_row_reads bR bM eR eM current after.key
             decoded seg bytes net ce eff ends readEnds hlistens wakeFar localTime]
           exact (TcpLayerTopHandshakeConnSpecs.listen_spec bR bM eR eM ready after.key
@@ -489,7 +489,7 @@ theorem listen_tick_records
             rw [stampsPresent]; exact usable
           have roomEnds : (if row1.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) <
               (TcpEffect.deviceMss ends.network deviceMtu).val := by
-            have sameNet : ends.network = swapNet net := by cases net <;> exact endsNet
+            have sameNet : ends.network = TcpLayerTopHandshakeArriveListenSyn.swapNet net := by cases net <;> exact endsNet
             show (if current.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) < _
             rw [sameNet]; revert roomNet; generalize net = n; cases n <;> exact id
           have nonzeroMss : acceptedRow.agreed.send_mss ≠ 0#u64 :=

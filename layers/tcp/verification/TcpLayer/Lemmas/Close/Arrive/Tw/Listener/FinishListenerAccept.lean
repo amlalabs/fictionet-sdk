@@ -895,7 +895,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact usable
   have roomEnds : (if row1.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) <
       (TcpEffect.deviceMss ends.network deviceMtu).val := by
-    have sameNet : ends.network = swapNet net := by cases net <;> exact endsNet
+    have sameNet : ends.network = TcpLayerTopHandshakeArriveListenSyn.swapNet net := by cases net <;> exact endsNet
     show (if row.settings.offer_timestamps && seg.stamps.isSome then 12 else 0) < _
     rw [sameNet]; revert roomNet; generalize net = n; cases n <;> exact id
   have nonzeroMss : accepted.agreed.send_mss ≠ 0#u64 :=
