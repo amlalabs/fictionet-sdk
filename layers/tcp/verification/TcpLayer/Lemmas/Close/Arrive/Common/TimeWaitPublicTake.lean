@@ -197,7 +197,8 @@ theorem time_wait_public_take_general
           have rerun : Tcp.take_general mem { stashed with clock := effNow s now, rows := rows } net bytes sy
               false (effNow s now) = Tcp.take_general mem (TcpLayerCookieStash.stash deviceMtu
                 { s with rows := rows }) net bytes sy false now :=
-            (TcpLayerTakeGeneral.take_general_step mem _ net bytes sy false now).symm
+            (TcpLayerTakeGeneral.take_general_step mem
+              (TcpLayerCookieStash.stash deviceMtu { s with rows := rows }) net bytes sy false now).symm
           have taken0 : Tcp.take mem stashed net bytes sy now =
               ok (r, TcpLayerCookieStash.stash deviceMtu after) := by
             have e := raw.trans (rerun.trans (TcpLayerTakeGeneral.of_run mem stashRun))
