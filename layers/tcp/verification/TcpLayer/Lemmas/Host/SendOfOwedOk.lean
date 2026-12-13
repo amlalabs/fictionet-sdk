@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.SynIgnoredAt
 import TcpLayer.Effect.Tcp.SynSourceUnspecified
 import TcpLayer.Effect.Tcp.SynsOf
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open TcpLayerArrive (bind_ok_inv)
@@ -90,8 +91,7 @@ local notation "arrivalOf " dg:max nn:max sg:max =>
        (match fictionet_interface_datagrams.Datagram.link dg with
          | fictionet_interface_packets.LinkCast.Unicast => false
          | _ => true) || TcpProtoSpec.Network.localGroup (connNet nn)
-     sourceValid := !fictionet_interface_datagrams.Datagram.source_directed_broadcast dg &&
-       !fictionet_interface_datagrams.Datagram.source_anycast dg &&
+     sourceValid := (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with | .Broadcast | .Anycast => false | _ => true) &&
        !TcpProtoSpec.Network.remoteGroup (connNet nn)
      sourceUnspecified := TcpProtoSpec.unspecifiedSource (sourceAddress nn) } : TcpProtoSpec.Arrival)
 
@@ -258,17 +258,14 @@ theorem transport_destination_admitted
       let isGroup ← fictionet_core.endpoints.Address.is_group destination
       ok ((!isGroup && !d.directed_broadcast) &&
         (match d.link with | .Unicast => true | _ => false))) =
-      ok (!(d.directed_broadcast ||
-        (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n)) := by
+      ok (!((match d.delivery with | .Unicast => false | _ => true) || transportLocalGroup n)) := by
   rw [destination_group_eq network, bind_ok]
   cases d.link <;> cases d.directed_broadcast <;> cases transportLocalGroup n <;> rfl
 
 /-! ## SYNs the address rules ignore -/
 
 theorem syns_of_eq (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    syns_of d = ok (if (d.directed_broadcast || (match d.link with
-        | .Unicast => false
-        | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+    syns_of d = ok (if ((match d.delivery with | .Unicast => false | _ => true)) || (match d.source_class with | .Broadcast | .Anycast => true | _ => false)
       then Syns.Ignored else Syns.Taken) := by
   simp only [TcpEffect.syns_of_eq]
   cases d.link <;> by_cases h1 : d.directed_broadcast <;> by_cases h2 : d.source_directed_broadcast <;>
@@ -295,9 +292,7 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
   · simp
   · simp only [↓reduceIte, Bool.true_and]
     have hg := groups_eq n
-    cases hb : (d.directed_broadcast || (match d.link with
-        | .Unicast => false
-        | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+    cases hb : ((match d.delivery with | .Unicast => false | _ => true)) || (match d.source_class with | .Broadcast | .Anycast => true | _ => false)
     · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hg]
       simp only [Bool.or_eq_false_iff] at hb
       obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
@@ -319,9 +314,7 @@ theorem syn_ignored_at_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8
   refine ⟨_, syns_of_eq d, ?_⟩
   simp only [TcpEffect.syn_ignored_at_eq, TcpProtoSpec.discardsSyn, hsyn, Bool.true_and]
   have hg := groups_eq n
-  cases hb : (d.directed_broadcast || (match d.link with
-      | .Unicast => false
-      | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+  cases hb : ((match d.delivery with | .Unicast => false | _ => true)) || (match d.source_class with | .Broadcast | .Anycast => true | _ => false)
   · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hg]
     simp only [Bool.or_eq_false_iff] at hb
     obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
@@ -433,8 +426,7 @@ theorem arrive_discard_group (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
       ok (source, destination))
     (network : network_of source destination = ok (some n))
-    (group : (d.directed_broadcast ||
-      (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = true) :
+    (group : ((match d.delivery with | .Unicast => false | _ => true) || transportLocalGroup n) = true) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
       ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
   show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
@@ -465,8 +457,7 @@ theorem arrive_discard_group_rfc {Message : Type}
       ok (source, destination))
     (network : network_of source destination = ok (some n))
     (broadcast : a.s.facts.broadcastDestination =
-      (d.directed_broadcast ||
-        (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n))
+      ((match d.delivery with | .Unicast => false | _ => true) || transportLocalGroup n))
     (group : a.s.facts.broadcastDestination = true)
     (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
@@ -486,10 +477,9 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d =
       ok (source, destination))
     (network : network_of source destination = ok (some n))
-    (group : (d.directed_broadcast ||
-      (match d.link with | .Unicast => false | _ => true) || transportLocalGroup n) = false)
+    (group : ((match d.delivery with | .Unicast => false | _ => true) || transportLocalGroup n) = false)
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
-    (readSyns : syns_of d = ok syns) (readCe : ce_of n d = ok ce)
+    (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
     (taken : (if ce then Tcp.take_with_ce mem s n bytes syns true now
       else Tcp.take mem s n bytes syns now) = ok (r, next)) :
     (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) = ok (.Done, next) := by
@@ -500,7 +490,7 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   have readSource : (if d.source_directed_broadcast || d.source_anycast
       then ok Syns.Ignored else ok Syns.Taken) = ok syns := by
     rw [syns_of_eq d, link, directed] at readSyns
-    by_cases invalid : (d.source_directed_broadcast || d.source_anycast) = true <;>
+    by_cases invalid : (match d.source_class with | .Broadcast | .Anycast => true | _ => false) = true <;>
       simpa [invalid] using readSyns
   have same : { d with link := .Unicast } = d := by
     rw [← link]

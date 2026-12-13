@@ -32,6 +32,7 @@ import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetChallengeAckInterval
 import TcpLayer.Effect.Conn.SetChallengeAckLimit
 import TcpLayer.Effect.Cookie.SentAt
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -201,7 +202,7 @@ theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8))
 
 theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, ce_of network d = ok b := by
+    ∃ b, TcpEffect.dgCe d = b := by
   simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize
   · exact ⟨false, by simp [hlt]⟩

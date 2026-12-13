@@ -19,6 +19,7 @@ import TcpLayer.Effect.Assemble.PruneBelow
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.FirstHole
 import TcpLayer.Effect.User.SynAckUnsent
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -426,7 +427,7 @@ at least 2 octets and carries the ECN Congestion Experienced codepoint `0b11`
 theorem ce_of_spec
     (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) (b : Bool)
-    (h : ce_of network d = ok b) :
+    (h : TcpEffect.dgCe d = b) :
     b = true ↔
       (2 ≤ d.packet.val.length ∧
        match (generalizing := false) network with

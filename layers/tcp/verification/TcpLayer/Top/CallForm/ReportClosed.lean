@@ -93,8 +93,7 @@ scoped notation:max "tcpReadingN" =>
               | _ => true) ||
              TcpProtoSpec.Network.localGroup net
            let srcValid : Bool :=
-             !fictionet_interface_datagrams.Datagram.source_directed_broadcast dg &&
-             !fictionet_interface_datagrams.Datagram.source_anycast dg &&
+             (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with | .Broadcast | .Anycast => false | _ => true) &&
              !TcpProtoSpec.Network.remoteGroup net
            let ce : Bool :=
              if p.length < 2 then false

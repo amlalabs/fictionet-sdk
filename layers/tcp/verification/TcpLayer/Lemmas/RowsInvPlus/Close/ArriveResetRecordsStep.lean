@@ -72,6 +72,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -369,7 +370,7 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
@@ -422,7 +423,7 @@ theorem arrive_time_wait_due_records
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, data,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg
-  have readCe : ce_of net dg = ok ce := ce_of_eq_dgCeBit addresses network
+  have readCe : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit addresses network
   have closing : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     .inl (by rw [state]; trivial)
   obtain ⟨rows, same, raw⟩ :=

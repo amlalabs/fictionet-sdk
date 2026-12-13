@@ -296,10 +296,7 @@ theorem arrive_synRecv_due_selected_plus
           item.facts.returnRoute = none ∧
           item.facts.sourceUnspecified = unspecifiedSource source ∧
           item.facts.ce =
-            (if dg.packet.val.length < 2 then false
-             else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-               ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 + (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-             else (((dg.packet.val.getD 1 0#u8).val % 4) == 3))
+            (decide (dg.traffic_class.val % 4 = 3))
       | _ => True
     have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
       rw [← below]; exact ⟨rfl, rfl, rfl⟩

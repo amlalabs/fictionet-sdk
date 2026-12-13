@@ -25,6 +25,7 @@ import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -174,7 +175,7 @@ theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
         ((((p.getD 0 0#u8).val % 16 * 16 + (p.getD 1 0#u8).val / 16) % 4) == 3)
       else
         (((p.getD 1 0#u8).val % 4) == 3)
-    ce_of network d = ok ceRead := by
+    TcpEffect.dgCe d = ceRead := by
   intro p ceRead
   simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize

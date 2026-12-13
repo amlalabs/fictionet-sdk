@@ -78,8 +78,7 @@ theorem listen_tick_plus
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))

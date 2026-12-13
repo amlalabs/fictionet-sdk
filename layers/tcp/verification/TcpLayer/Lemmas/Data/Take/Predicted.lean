@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Flow.TakeByFindFor
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # `Tcp::take` answers what `take_general` answers (`TcpLayerTopDataTakePredicted`)
 
@@ -675,7 +676,7 @@ theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hdg : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
+    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
     GeneralTake mem s (.Upward (.Transport proto dg)) now := by
   refine ⟨proto, dg, src, dst, net, bytes, sy, rfl, haddr, hnet, hdg, hsy, ?_⟩

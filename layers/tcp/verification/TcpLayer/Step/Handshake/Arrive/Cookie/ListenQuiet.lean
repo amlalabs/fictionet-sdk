@@ -254,12 +254,10 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
     have h1 : TcpProtoSpec.discardsSyn
         ({ segment := seg
            broadcastDestination :=
-             dg.directed_broadcast ||
-               (match dg.link with | .Unicast => false | _ => true) ||
+             (match dg.delivery with | .Unicast => false | _ => true) ||
                (netSwap (netOf net)).localGroup
            sourceValid :=
-             !dg.source_directed_broadcast &&
-               !dg.source_anycast &&
+             (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm

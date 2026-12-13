@@ -108,8 +108,7 @@ private theorem arrive_synSent_unsent_quiet_plus
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
     (syns : syns_of dg = ok sy)
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
@@ -211,8 +210,7 @@ private theorem arrive_synSent_unsent_due_plus
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (TcpLayerTopHandshakeArriveBase.netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
@@ -738,8 +736,7 @@ theorem arrive_synSent_unsent_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false →
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →

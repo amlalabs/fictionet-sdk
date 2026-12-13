@@ -53,6 +53,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # A due `SYN-SENT` tick that closes the row
 
@@ -240,11 +241,10 @@ theorem finish_synSent_due_closed_case
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
-    (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
+    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (TcpLayerTopHandshakeArriveBase.netSwap (netOf net)).localGroup) = false)
     (hfind_s : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (hslot_s : SlotSome mem s slot row)

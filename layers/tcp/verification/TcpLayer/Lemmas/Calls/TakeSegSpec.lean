@@ -119,18 +119,14 @@ local notation "rowsRecords " rs:max =>
 local notation "inArrival(" d ", " n ", " seg ")" =>
   ({ segment := seg,
      broadcastDestination :=
-       (fictionet_interface_datagrams.Datagram.directed_broadcast d ||
-       (match (generalizing := false) fictionet_interface_datagrams.Datagram.link d with
-        | .Unicast => false
-        | _ => true)) ||
+       ((match (generalizing := false) fictionet_interface_datagrams.Datagram.delivery d with | .Unicast => false | _ => true)) ||
        TcpProtoSpec.Network.localGroup (match (generalizing := false) n with
          | fictionet_proto_tcp.segment.Network.V4 src dst =>
            TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
          | fictionet_proto_tcp.segment.Network.V6 src dst =>
            TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src)),
      sourceValid :=
-       !fictionet_interface_datagrams.Datagram.source_directed_broadcast d &&
-       !fictionet_interface_datagrams.Datagram.source_anycast d &&
+       (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class d with | .Broadcast | .Anycast => false | _ => true) &&
        !(TcpProtoSpec.Network.remoteGroup (match (generalizing := false) n with
          | fictionet_proto_tcp.segment.Network.V4 src dst =>
            TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
@@ -160,8 +156,7 @@ Composes the per-function TCP proofs (`TcpLayerUser`, `TcpLayerHost`,
 /-- The destination admission shared by the ordinary and predicted receive paths. -/
 def UnicastDestination (d : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) : Prop :=
-  (d.directed_broadcast ||
-    (match d.link with | .Unicast => false | _ => true) ||
+  ((match d.delivery with | .Unicast => false | _ => true) ||
     (match network with
       | .V4 src dst => TcpProtoSpec.Network.ipv4 dst.bv src.bv
       | .V6 src dst => TcpProtoSpec.Network.ipv6 dst.bv src.bv).localGroup) = false
@@ -1223,8 +1218,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.incarnation.ends.network = ok pc ∧
         r.incarnation.tx_base_sum.val = pc.val + r.incarnation.ends.local_port.val + r.incarnation.ends.remote_port.val) ∧
       fictionet_proto_tcp.segment.max_segment_len r.incarnation.ends.network = ok r.incarnation.tx_max_len)
-    (admitted : (dgram.directed_broadcast ||
-      (match dgram.link with | .Unicast => false | _ => true) ||
+    (admitted : ((match dgram.delivery with | .Unicast => false | _ => true) ||
       (match network with
         | .V4 src dst => TcpProtoSpec.Network.ipv4 dst.bv src.bv
         | .V6 src dst => TcpProtoSpec.Network.ipv6 dst.bv src.bv).localGroup) = false)

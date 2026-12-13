@@ -31,6 +31,24 @@ theorem u128_from_to_be (x : U128) :
   rw [CodecMeaning.u128_from_be_bytes, CodecMeaning.u128_to_be_bytes, Wire.beNat_beBytes]
   exact Nat.mod_eq_of_lt (by have := x.hBounds; scalar_tac)
 
+/-- The ECN Congestion Experienced codepoint (`0b11`, RFC 3168 section 5) in
+the traffic class the carrier hands up with the datagram. -/
+def dgCe (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Bool :=
+  decide (d.traffic_class.val % 4 = 3)
+
+/-- TCP's test of the traffic class's low two bits is `dgCe`. -/
+theorem traffic_ce (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    decide (d.traffic_class &&& 3#u8 = 3#u8) = dgCe d := by
+  unfold dgCe
+  have h : (d.traffic_class &&& 3#u8).val = d.traffic_class.val % 4 := by
+    rw [UScalar.val_and]; simp [Nat.and_two_pow_sub_one_eq_mod _ 2]
+  by_cases c : d.traffic_class.val % 4 = 3
+  · simp only [c, decide_true, decide_eq_true_eq]
+    exact UScalar.eq_of_val_eq (by rw [h, c]; rfl)
+  · simp only [c, decide_false, decide_eq_false_iff_not]
+    intro e
+    exact c (by rw [← h, e]; rfl)
+
 /-- The segment network of a typed datagram. -/
 def endpointsNetwork : fictionet_interface_datagrams.DatagramEndpoints →
     fictionet_proto_tcp.segment.Network

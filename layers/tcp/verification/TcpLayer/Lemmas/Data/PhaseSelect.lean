@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,9 +71,9 @@ abbrev SelectedGeneralTake
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
-      syns_of dg = ok sy → ce_of net dg = ok ce →
+      syns_of dg = ok sy → TcpEffect.dgCe dg = ce →
       (if ce then base = s ∧ effective = now
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
@@ -124,7 +125,7 @@ theorem arrive_selected_of_general_step_unicast_taken
       bytes input seg rel effVal hostTime (clockOnly s now eff group clock) group
       inputBytes inputLocal pairNet below received reads rows notBefore due).2
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
-  have done : ∀ {i ce after es}, ce_of net dg = ok ce →
+  have done : ∀ {i ce after es}, TcpEffect.dgCe dg = ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
       TcpTopRel mem laws config key cookieKey after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es →

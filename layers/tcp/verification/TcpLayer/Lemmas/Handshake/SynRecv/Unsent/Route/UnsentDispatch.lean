@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -127,8 +128,8 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hce : TcpEffect.dgCe dg = ce)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -290,8 +291,8 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hce : TcpEffect.dgCe dg = ce)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -359,19 +360,17 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
         some (netSwap (netOf net)))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))

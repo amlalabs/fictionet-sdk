@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # A phase-3 arrival's public take, up to flows (`phase3_public_take_flows`)
 
@@ -63,7 +64,7 @@ theorem phase3_public_take_flows
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
         syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
         Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some i) ∧ SlotSome mem start i row ∧ ce_of net dg = ok ce) ∧
+          ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧
@@ -71,7 +72,7 @@ theorem phase3_public_take_flows
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg
-  have readCe : ce_of net dg = ok ce := ce_of_eq_dgCeBit addresses network
+  have readCe : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit addresses network
   obtain ⟨rows, same, fold⟩ :=
     TcpLayerTopCloseArriveUntaken.take_with_ce_route rowsPlus.1 notBefore rel.host_queue net bytes sy ce
       now decoded decode

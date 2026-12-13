@@ -76,12 +76,10 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -186,12 +184,10 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     have h1 : TcpProtoSpec.discardsSyn
         ({ segment := seg
            broadcastDestination :=
-             dg.directed_broadcast ||
-               (match dg.link with | .Unicast => false | _ => true) ||
+             (match dg.delivery with | .Unicast => false | _ => true) ||
                (netSwap (netOf net)).localGroup
            sourceValid :=
-             !dg.source_directed_broadcast &&
-               !dg.source_anycast &&
+             (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm
@@ -365,12 +361,10 @@ theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -424,12 +418,10 @@ theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =

@@ -73,8 +73,7 @@ theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M 
       ok (some at_))
     (selected : SlotSome mem s at_ row)
     (listen : row.state = .Listen)
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (rst : (Flags.ofNat decoded.fields.flags.val).rst = false)
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)

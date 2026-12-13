@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.PathRetry.RtoBackoff
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -580,14 +581,14 @@ theorem phase3_public_take_general_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
         syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
         Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some i) ∧ SlotSome mem start i row ∧ ce_of net dg = ok ce) ∧
+          ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg
-  have readCe : ce_of net dg = ok ce := ce_of_eq_dgCeBit addresses network
+  have readCe : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit addresses network
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin phase3
       (fun h _ => hack_due h)

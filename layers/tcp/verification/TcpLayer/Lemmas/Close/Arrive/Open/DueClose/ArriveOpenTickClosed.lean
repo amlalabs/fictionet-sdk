@@ -54,6 +54,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -103,7 +104,7 @@ theorem finish_open_after_closing_tick
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ ce_of net dg = ok ce)
+      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
         ok (r, final) →
@@ -351,7 +352,7 @@ theorem arrive_open_tick_closed
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ ce_of net dg = ok ce)
+      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
         ok (r, final) →

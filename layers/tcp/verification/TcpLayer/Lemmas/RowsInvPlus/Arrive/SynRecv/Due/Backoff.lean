@@ -87,6 +87,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The carried SYN-RECEIVED due RTO backoff route (`TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff`)
 
@@ -181,9 +182,9 @@ def OutcomeTakenPlus (cookieKey : Option TcpCookieKey) : Prop :=
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
     (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -257,9 +258,9 @@ def CrossingTakenPlus (cookieKey : Option TcpCookieKey) : Prop :=
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
     syns_of dg = ok syns →
-    ce_of net dg = ok ce →
+    TcpEffect.dgCe dg = ce →
     segIn.facts.ce = ce →
-    (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false →
     seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val →
     segIn.ip.localAddress = tcpToAddr dstA →
@@ -378,8 +379,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -546,10 +546,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           item.facts.returnRoute = none ∧
           item.facts.sourceUnspecified = unspecifiedSource source ∧
           item.facts.ce =
-            (if dg.packet.val.length < 2 then false
-             else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-               ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 + (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-             else (((dg.packet.val.getD 1 0#u8).val % 4) == 3))
+            (decide (dg.traffic_class.val % 4 = 3))
       | _ => True
     have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
       rw [← below]; exact ⟨rfl, rfl, rfl⟩

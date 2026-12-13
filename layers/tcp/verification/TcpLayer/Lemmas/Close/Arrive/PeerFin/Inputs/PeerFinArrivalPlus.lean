@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -175,7 +176,7 @@ theorem peerFin_arrival_quiet_plus
     exact fin_bit_u8_of_nat decoded.fields.flags hfin_eq.symm
   have hfin_flag_sg : (TcpProtoSpec.Flags.ofNat sg.flags.val).fin = true :=
     flags_fin_of_u8 sg.flags hfin_u8
-  have hce : ce_of net dg = ok (dgCeBit dg) := ce_of_eq_dgCeBit haddr hnet
+  have hce : TcpEffect.dgCe dg = (dgCeBit dg) := ce_of_eq_dgCeBit haddr hnet
   have h4t : HasFourTuple row.state := open_data_has_four_tuple openRow
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ true = true) :=
     Or.inr ⟨openRow, rfl⟩

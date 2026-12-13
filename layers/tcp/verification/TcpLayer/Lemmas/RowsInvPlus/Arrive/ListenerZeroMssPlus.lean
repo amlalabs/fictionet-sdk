@@ -91,9 +91,9 @@ theorem arrive_transport_listener_zero_mss_records
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey host cs log →
@@ -148,9 +148,8 @@ theorem arrive_transport_listener_zero_mss_records
   have admitted : discardsSyn incoming.arrival = false := by
     have native : discardsSyn
         ({ segment := seg
-           broadcastDestination := dg.directed_broadcast ||
-             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
-           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           broadcastDestination := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
       cases net <;> exact (ok_inj guard).symm
     rw [netOf_source_of_network network] at native
@@ -357,9 +356,9 @@ theorem arrive_transport_listener_zero_mss_plus
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey host cs log →
@@ -420,9 +419,9 @@ theorem arrive_listener_zero_mss_full_records
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
@@ -459,9 +458,8 @@ theorem arrive_listener_zero_mss_full_records
   have admitted : discardsSyn incoming.arrival = false := by
     have actual : discardsSyn
         ({ segment := segment
-           broadcastDestination := dg.directed_broadcast ||
-             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
-           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           broadcastDestination := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
       cases net <;> exact (ok_inj guardWire).symm
     rw [netOf_source_of_network network] at actual
@@ -520,9 +518,9 @@ theorem arrive_listener_zero_mss_full_plus
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =

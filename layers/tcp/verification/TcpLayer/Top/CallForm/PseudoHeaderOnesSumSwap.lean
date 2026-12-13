@@ -22,6 +22,7 @@ import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -317,7 +318,7 @@ theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
 
 theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, ce_of network d = ok b := by
+    ∃ b, TcpEffect.dgCe d = b := by
   simp only [TcpEffect.ce_of_eq]
   by_cases hlt : Slice.len d.packet < 2#usize
   · simp only [hlt, ↓reduceIte]; exact ⟨false, rfl⟩

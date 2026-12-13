@@ -65,6 +65,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -200,7 +201,7 @@ theorem dataQuiet_open_step
     (hd : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (unicast : DestinationUnicast b)
     (hsy : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (rel : TcpTopRel mem laws config key cookieKey base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)])) h)
     (hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock
@@ -254,7 +255,7 @@ theorem dataQuiet_open_step
   rw [hnet_eq, hbytes_eq] at hdec
   rw [hsy_eq, hnet_eq] at hign
   rw [hnet_eq] at hfind
-  have hce_dg : ce_of net dg = ok (dgCeBit dg) := ce_of_eq_dgCeBit ha hn
+  have hce_dg : TcpEffect.dgCe dg = (dgCeBit dg) := ce_of_eq_dgCeBit ha hn
   have hce_eq : ce = dgCeBit dg := Result.ok_injective (hce.symm.trans hce_dg)
   subst hce_eq
   obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
@@ -778,7 +779,7 @@ theorem dataQuietEst_live
         network_of src dst = ok (some net) →
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
-        syns_of dg = ok sy → ce_of net dg = ok ce →
+        syns_of dg = ok sy → TcpEffect.dgCe dg = ce →
         (if ce then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →

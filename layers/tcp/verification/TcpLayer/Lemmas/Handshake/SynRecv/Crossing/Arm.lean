@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The SYN-RECEIVED crossing SYN,ACK (`SynRecvCrossingArm`)
 
@@ -283,9 +284,9 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) : Prop :=
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
     syns_of dg = ok syns →
-    ce_of net dg = ok ce →
+    TcpEffect.dgCe dg = ce →
     segIn.facts.ce = ce →
-    (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false →
     seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val →
     segIn.ip.localAddress = tcpToAddr dstA →

@@ -111,12 +111,10 @@ structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
   loc_eq : segIn.ip.localAddress = tcpToAddr dstA
   not_broadcast : segIn.facts.broadcastDestination = false
   bcast_eq : segIn.facts.broadcastDestination =
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup)
   srcv_eq : segIn.facts.sourceValid =
-    (!dg.source_directed_broadcast &&
-      !dg.source_anycast &&
+    ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
       !(netSwap (netOf net)).remoteGroup)
   net_pair : ∀ sp dp : UInt16,
     HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =

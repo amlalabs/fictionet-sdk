@@ -281,7 +281,7 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (admitted : syn_ignored sg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
     (equiv : TcpRowsEquiv mem s0 { s with clock := eff })

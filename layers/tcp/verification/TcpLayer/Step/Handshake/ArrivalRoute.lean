@@ -212,9 +212,9 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     (inputLocal : input.ip.localAddress = tcpToAddr dst)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (pairNet : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ = some (netSwap (netOf net)))
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
@@ -247,9 +247,8 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
   have admitted : discardsSyn incoming.arrival = false := by
     have actual : discardsSyn
         ({ segment := segment
-           broadcastDestination := dg.directed_broadcast ||
-             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
-           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           broadcastDestination := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
       cases net <;> exact (TcpLayerArrive.ok_inj guardWire).symm
     rw [netOf_source_of_network network] at actual
@@ -300,8 +299,7 @@ theorem arrive_phase_one_transport_decoded
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
@@ -432,8 +430,7 @@ theorem arrive_transport_of_decoded
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
@@ -489,8 +486,7 @@ def ConnectedHandshakeArrival
     network_of src dst = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
     fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
     syns_of dg = ok sy →
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →

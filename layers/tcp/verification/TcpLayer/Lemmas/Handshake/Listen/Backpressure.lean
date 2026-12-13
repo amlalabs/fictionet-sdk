@@ -147,7 +147,7 @@ theorem arrive_listen_reset_full_of_guard_with
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
         syns_of dg = ok sy ∧
-        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+        ((match dg.delivery with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true ∧
@@ -254,7 +254,7 @@ theorem arrive_listen_reset_full_of_guard_with
           fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
           syns_of dg = ok sy ∧
-          (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+          ((match dg.delivery with | .Unicast => false | _ => true) ||
             (netSwap (netOf net)).localGroup) = false) := by
     rcases reason with ⟨-, -, addresses, data, synsRead, unicast⟩ | cold
     · exact (TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := sg)
@@ -377,7 +377,7 @@ theorem arrive_listen_reset_full_of_guard
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
         syns_of dg = ok sy ∧
-        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+        ((match dg.delivery with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true ∧
@@ -419,7 +419,7 @@ theorem arrive_listen_reset_full
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (synsRead : syns_of dg = ok sy)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =

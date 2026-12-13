@@ -31,6 +31,7 @@ import TcpLayer.Effect.Tcp.Be32
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -65,16 +66,14 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
       network_of srcA dstA = ok (some net) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
       syns_of dg = ok syns ∧
-      ce_of net dg = ok ce ∧
+      TcpEffect.dgCe dg = ce ∧
       segIn.bytes = tcpOcts bytes.val ∧
       segIn.ip.localAddress = tcpToAddr dstA ∧
       segIn.facts.broadcastDestination =
-        (dg.directed_broadcast ||
-          (match dg.link with | .Unicast => false | _ => true) ||
+        ((match dg.delivery with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) ∧
       segIn.facts.sourceValid =
-        (!dg.source_directed_broadcast &&
-          !dg.source_anycast &&
+        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
           !(netSwap (netOf net)).remoteGroup) ∧
       (∀ sp dp : UInt16,
         HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -93,8 +92,7 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) := by
   obtain ⟨srcA, dstA, net, haddr, hnet_of, hsrc_eq, hdst_eq, hfam⟩ := dg_addresses_spec dg
   obtain ⟨bytes, hbytes, hbytes_val⟩ := dg_datagram_spec dg
-  let syns : Syns := if (dg.directed_broadcast || (match dg.link with
-      | .Unicast => false | _ => true)) || (dg.source_directed_broadcast || dg.source_anycast)
+  let syns : Syns := if ((match dg.delivery with | .Unicast => false | _ => true)) || (match dg.source_class with | .Broadcast | .Anycast => true | _ => false)
     then Syns.Ignored else Syns.Taken
   have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
   obtain ⟨ce, hce⟩ := ce_of_spec net dg
@@ -115,12 +113,10 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
       facts :=
         { segment := ()
           broadcastDestination :=
-            dg.directed_broadcast ||
-            (match dg.link with | .Unicast => false | _ => true) ||
+            (match dg.delivery with | .Unicast => false | _ => true) ||
             (netSwap (netOf net)).localGroup
           sourceValid :=
-            !dg.source_directed_broadcast &&
-            !dg.source_anycast &&
+            (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
             !(netSwap (netOf net)).remoteGroup
           more := false
           ce :=
@@ -156,12 +152,12 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
           (netSwap (netOf net)).localGroup) := by
       rw [hsrc_dst_net]
     have hsv :
-        (!dg.source_directed_broadcast && !dg.source_anycast &&
+        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
           !(match tcpToAddr srcA, tcpToAddr dstA with
             | .v4 s, .v4 d => Network.ipv4 d s
             | .v6 s, .v6 d => Network.ipv6 d s
             | _, _ => Network.ipv4 0#32 0#32).remoteGroup) =
-        (!dg.source_directed_broadcast && !dg.source_anycast &&
+        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
           !(netSwap (netOf net)).remoteGroup) := by
       rw [hsrc_dst_net]
     exact congrArg CallsBelow.host (congrArg (Below.segment (tcpToAddr srcA) (tcpToAddr dstA))
@@ -201,18 +197,17 @@ theorem arrive_transport_read (mem : memory.Memory M Bf Rn Rw Ow)
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (readSyns : syns_of dg = ok syns) :
     ∃ (ce : Bool) (packet : TcpProtoSpec.SegmentIn),
-      ce_of net dg = ok ce ∧
+      TcpEffect.dgCe dg = ce ∧
       packet.bytes = tcpOcts bytes.val ∧
       packet.ip.localAddress = tcpToAddr dst ∧
       packet.ip.ipOptions = [] ∧
       packet.facts.returnRoute = none ∧
       packet.facts.sourceUnspecified = unspecifiedSource (tcpToAddr src) ∧
       packet.facts.broadcastDestination =
-        (dg.directed_broadcast ||
-          (match dg.link with | .Unicast => false | _ => true) ||
+        ((match dg.delivery with | .Unicast => false | _ => true) ||
           (netSwap (netOf net)).localGroup) ∧
       packet.facts.sourceValid =
-        (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup) ∧
+        ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup) ∧
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment (tcpToAddr src) (tcpToAddr dst) packet) ∧
       (∀ (s s' : Tcp M Bf Rn Rw Ow) (now : U64) (r : Arrived),
@@ -254,10 +249,10 @@ theorem arrive_transport_syn_admitted
     (native : syn_ignored flags syns net = ok false)
     (wireFlags : wire.header.flags = Flags.ofNat flags.val)
     (broadcast : packet.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (sourceValid : packet.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup)) :
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup)) :
     discardsSyn (HostForm.Arriving.mk (tcpToAddr src) (tcpToAddr dst) packet wire).arrival = false := by
   obtain ⟨observed, reads, matched⟩ := TcpLayerHost.syn_ignored_rfc dg net flags wire wireFlags
   have same := Result.ok_injective (reads.symm.trans readSyns)
@@ -266,9 +261,9 @@ theorem arrive_transport_syn_admitted
   have admitted : discardsSyn
       ({ segment := wire
          broadcastDestination :=
-           dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+           (match dg.delivery with | .Unicast => false | _ => true) ||
              (netSwap (netOf net)).localGroup
-         sourceValid := !dg.source_directed_broadcast && !dg.source_anycast &&
+         sourceValid := (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
            !(netSwap (netOf net)).remoteGroup
          sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
     cases net <;> exact (Result.ok_injective matched).symm
@@ -446,12 +441,10 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -556,12 +549,10 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     have h1 : TcpProtoSpec.discardsSyn
         ({ segment := seg
            broadcastDestination :=
-             dg.directed_broadcast ||
-               (match dg.link with | .Unicast => false | _ => true) ||
+             (match dg.delivery with | .Unicast => false | _ => true) ||
                (netSwap (netOf net)).localGroup
            sourceValid :=
-             !dg.source_directed_broadcast &&
-               !dg.source_anycast &&
+             (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = true := by
       cases net <;> exact (TcpLayerScoreboard.ok_inj hign_rfc).symm
@@ -599,10 +590,9 @@ theorem takes_arrive_of_take_with_ce
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsy : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
   apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'

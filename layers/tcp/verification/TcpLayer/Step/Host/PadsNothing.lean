@@ -58,8 +58,7 @@ local notation "arrivalOf " dg:max nn:max sg:max =>
        (match fictionet_interface_datagrams.Datagram.link dg with
          | fictionet_interface_packets.LinkCast.Unicast => false
          | _ => true) || TcpProtoSpec.Network.localGroup (connNet nn)
-     sourceValid := !fictionet_interface_datagrams.Datagram.source_directed_broadcast dg &&
-       !fictionet_interface_datagrams.Datagram.source_anycast dg &&
+     sourceValid := (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with | .Broadcast | .Anycast => false | _ => true) &&
        !TcpProtoSpec.Network.remoteGroup (connNet nn)
      sourceUnspecified := TcpProtoSpec.unspecifiedSource (sourceAddress nn) } : TcpProtoSpec.Arrival)
 

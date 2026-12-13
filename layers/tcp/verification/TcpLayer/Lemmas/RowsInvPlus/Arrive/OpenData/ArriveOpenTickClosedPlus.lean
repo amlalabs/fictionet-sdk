@@ -141,6 +141,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.WrapPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRowObs
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -216,11 +217,11 @@ theorem finish_after_closing_tick_listener_plus
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (syns : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting startNow = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
@@ -374,7 +375,7 @@ theorem finish_open_after_closing_tick_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem start i row ∧ ce_of net dg = ok ce)
+      SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
@@ -489,7 +490,7 @@ theorem arrive_open_tick_closed_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem start i row ∧ ce_of net dg = ok ce)
+      SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem start b i row hasFin)
     (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)

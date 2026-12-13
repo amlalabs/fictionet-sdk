@@ -105,18 +105,14 @@ local notation "rowsRecords " rs:max =>
 local notation "inArrival(" d ", " n ", " seg ")" =>
   ({ segment := seg,
      broadcastDestination :=
-       (fictionet_interface_datagrams.Datagram.directed_broadcast d ||
-       (match (generalizing := false) fictionet_interface_datagrams.Datagram.link d with
-        | .Unicast => false
-        | _ => true)) ||
+       ((match (generalizing := false) fictionet_interface_datagrams.Datagram.delivery d with | .Unicast => false | _ => true)) ||
        TcpProtoSpec.Network.localGroup (match (generalizing := false) n with
          | fictionet_proto_tcp.segment.Network.V4 src dst =>
            TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
          | fictionet_proto_tcp.segment.Network.V6 src dst =>
            TcpProtoSpec.Network.ipv6 (UScalar.bv dst) (UScalar.bv src)),
      sourceValid :=
-       !fictionet_interface_datagrams.Datagram.source_directed_broadcast d &&
-       !fictionet_interface_datagrams.Datagram.source_anycast d &&
+       (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class d with | .Broadcast | .Anycast => false | _ => true) &&
        !(TcpProtoSpec.Network.remoteGroup (match (generalizing := false) n with
          | fictionet_proto_tcp.segment.Network.V4 src dst =>
            TcpProtoSpec.Network.ipv4 (UScalar.bv dst) (UScalar.bv src)
