@@ -271,7 +271,7 @@ theorem tcp_meets_rfc_plus
       (by
         intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
         exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey :=
+  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu :=
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }

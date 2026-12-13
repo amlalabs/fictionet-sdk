@@ -119,7 +119,7 @@ def CloseInputs (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
 
 /-- Phase 3 from its receive continuations. -/
 theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieKey deviceMtu) :
-    Phase3Close mem laws config key cookieKey := by
+    Phase3Close mem laws config key cookieKey deviceMtu := by
   exact (TcpLayerTopCloseArrivalRoute.phase_three_close closeInputs)
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
