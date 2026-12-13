@@ -57,6 +57,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvAwaited
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -132,7 +134,7 @@ theorem outcome_unmarked {rb : Usize} {key : Std.Array U8 32#usize} {net : Netwo
     (pending : c.incarnation.send_cold.crossing = .Awaited)
     (keeps : GeneralKeepsAwaited)
     (hgen : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce = ok (reply, c1))
-    (hO : Outcome iR iM eR eM rb key net c c1 a p rs t bts arv sg sack sack_len reply) :
+    (hO : Outcome deviceMtu iR iM eR eM rb key net c c1 a p rs t bts arv sg sack sack_len reply) :
     c1.incarnation.send_cold.crossing ≠ .Arrived := by
   have awaitedNot : c.incarnation.send_cold.crossing ≠ .Arrived := by rw [pending]; nofun
   cases hO with

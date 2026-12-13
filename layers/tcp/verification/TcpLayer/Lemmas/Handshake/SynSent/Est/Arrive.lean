@@ -321,7 +321,7 @@ theorem synAck_rttmOk {B E : Type}
           have head : x.seg.tsValues.head? = some (UInt32.ofNat v.val, UInt32.ofNat echo.val) := by
             rw [htsHead, hst]
             rfl
-          have clock := TcpLayerTopDataGeneralGoHost.tx_tsval_config_clock rb key net
+          have clock := TcpLayerTopDataGeneralGoHost.tx_tsval_config_clock (deviceMtu := deviceMtu) rb key net
             x.seg.header.dstPort x.seg.header.srcPort (offset (by
               simp only [TcpLayerTopHandshakeSynSentEstFacts.stampedBy, Bool.and_eq_true] at hon
               exact hon.1)) htv
@@ -514,7 +514,7 @@ memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
 def SynAckReactOk (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize},
-    SynAckBareReact deviceMtu mem laws config key cookieKey deviceMtu
+    SynAckBareReact deviceMtu mem laws config key cookieKey
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords deviceMtu (runsLaw laws) r inc)
 
 /-! ## The arrival -/

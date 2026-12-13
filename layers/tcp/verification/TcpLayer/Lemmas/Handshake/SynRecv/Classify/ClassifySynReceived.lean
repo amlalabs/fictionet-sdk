@@ -100,7 +100,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           (arv.segment.header.flags.ack = true ∧ arv.segment.header.seq = rxRcvNxt c + 1))))
     (hpost : PostSyn iR iM eR eM c sg c)
     (hnow : c.now.val < seq.FAR.val) :
-    Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
+    Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply := by
   have hrs : arv.segment.header.flags.rst = false := by rw [hseg.flags]; exact hr'
   obtain ⟨_, hB2, _⟩ := recv_bounds env
   have hsynX : ∀ act ceHon q samp,
@@ -215,7 +215,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         have hwp := hpaced rb key
         simp [act, paceable, openRxWithThrottle, openRx, hwp, Bool.and_assoc]
       · intro rb' k'
-        have hel := invalidAckPaceEligible_bad_ack rb' k' a p
+        have hel := invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle c t bts arv act false rs.queued none false)
           (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss has env.our_syns
           (by rw [env.phase]; exact hbad)
@@ -251,7 +251,7 @@ theorem classify_ack_stage (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
           obtain ⟨hw0, hsy0, hsq0⟩ := (zeroWindowAllow_iff c hseg hB hB2' W ls hWv hls).mp hzw0
           unfold zeroWindowAllowed
           rcases hsq0 with ⟨h1, h2 | h2⟩ | ⟨h1, h2⟩ <;> simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, h2]
-      have hel := invalidAckPaceEligible_no_ack rb' k' a p
+      have hel := invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv .dropSilent false rs.queued none false)
         env.time_wait hrs hv1 hv2 hpass_zw hss has
       rw [hel]; simp
@@ -273,7 +273,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (h : arrive.Conn.arrive_open_general_with iR iM eR eM c sg bytes sack sack_len ce =
       ok (reply, c'))
     (hnow : c.now.val < seq.FAR.val) :
-    (Outcome iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply ∧
+    (Outcome deviceMtu iR iM eR eM rb key net c c' a p rs t bts arv sg sack sack_len reply ∧
       ¬ CrossingTimestampOutcome c c' sg arv reply) ∨ CrossingTimestampOutcome c c' sg arv reply := by
   classical
   by_cases crossing : CrossingTimestampOutcome c c' sg arv reply
@@ -382,7 +382,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e1]; exact howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inr env.phase) hact_or hrs hq (by
               change rstInCurrentWindow 0 (effectiveRcvWnd a p (openRx c t bts arv act false rs.queued none))
@@ -405,7 +405,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
           rw [openRxWithThrottle_false, heff]; exact hw
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_drop rb' k' a p
+          have hel := invalidAckPaceEligible_rst_drop (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv .dropSilent false rs.queued none false)
             hrs (by rw [openRxWithThrottle_false, heff]; exact hw)
           rw [hel]; simp
@@ -519,7 +519,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
             openRxWithThrottle, openRx, env.phase, env.time_wait, hwp,
             show (PawsVerdict.rejectSendAck == PawsVerdict.outsideWindow) = false from rfl]
         · intro rb' k'
-          have hel := invalidAckPaceEligible_paws rb' k' a p
+          have hel := invalidAckPaceEligible_paws (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none false)
             (Or.inr env.phase) env.time_wait hact_or hrs hv
           have hoow_eq : oowPaceableOf a p (openRxWithThrottle c t bts arv act false rs.queued none false) =
@@ -659,7 +659,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                   have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
                   exact ⟨by simp [act, bit, noAck], rfl, c1', by rw [← e3]; exact hcc1, noAck⟩
                 · intro rb' k'
-                  have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+                  have hel := invalidAckPaceEligible_syn_challenge (deviceMtu := deviceMtu) rb' k' a p
                     (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
                     (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
                     hrel
@@ -800,7 +800,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
                     · exact Or.inl ⟨h1, h2⟩
                     · exact Or.inr ⟨h1, h2⟩
                   rw [hgo'.2] at this; cases this
-              have hel := invalidAckPaceEligible_oow rb' k' a p
+              have hel := invalidAckPaceEligible_oow (deviceMtu := deviceMtu) rb' k' a p
                 (openRxWithThrottle c t bts arv act false rs.queued none false)
                 (Or.inr env.phase) env.time_wait hact_or hrs
                 (by show rxVerd c arv.segment ≠ _; rw [hv]; decide) hinw hzw_f noRetry

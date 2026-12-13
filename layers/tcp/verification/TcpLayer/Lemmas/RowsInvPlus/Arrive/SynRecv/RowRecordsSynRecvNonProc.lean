@@ -631,7 +631,7 @@ theorem nonProcExtra_of_challenge_owe {M : Type}
     split <;> rfl
   refine ⟨hece_eq, Or.inr ⟨?_, fun rb0 k0 => ?_⟩⟩
   · have hw := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after
-      (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf 0#usize (Array.repeat 32#usize 0#u8))
+      (iR := iR) (iM := iM) (eR := eR) (eM := eM) (lcfg := tcpLocalConfigOf 0#usize deviceMtu (Array.repeat 32#usize 0#u8))
       (m := m) howe ht hwin0 (hcnt0 _ _) (fun hy => hrec hy _ _)).1
     rwa [hch_eq, hnow_eq]
   · have hc := (TcpLayerTopCloseArriveSyncSpec.native_challenge_window_count_after

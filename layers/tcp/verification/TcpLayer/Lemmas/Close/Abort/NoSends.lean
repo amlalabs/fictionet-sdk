@@ -108,7 +108,7 @@ theorem call_abort_no_sends
     (hr1_idle : r1.keep_alive_owed = conn.KeepAlive.No)
     (hr1_rtt : r1.rtt_config = r.rtt_config)
     (hcm_r1 : ColdMaskSound r1)
-    (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
+    (hwf_r1 : ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey deviceMtu s cs l h now (.Abort nm, data) := by
   have hc := hrel.clock_inv
