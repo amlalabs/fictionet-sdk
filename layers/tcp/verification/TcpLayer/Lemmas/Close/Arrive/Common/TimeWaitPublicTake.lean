@@ -133,20 +133,27 @@ theorem time_wait_public_take_general
         Tcp.take_with_ce mem s net bytes sy ce now)
       (toZero : ∀ (x : Tcp M Bf Rn Rw Ow) r after, x.cookie_sent_at = s.cookie_sent_at →
         TcpLayerTakeGeneral.Run mem x net bytes sy ce now deviceMtu r after →
-        TcpLayerTakeGeneral.Run mem x net bytes sy ce now 0#u32 r after) := by
+        TcpLayerTakeGeneral.Run mem x net bytes sy ce now 0#u32 r after) :
+      ∃ rows, SameRows mem rows s.rows ∧
+        ∀ r after, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now
+            deviceMtu = ok (r, after) →
+          Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, after) := by
     obtain ⟨rows, same, raw⟩ :=
       take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin
         closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
-    refine pack rows same fun r after taken => ?_
+    refine ⟨rows, same, fun r after taken => ?_⟩
     have zeroRun := toZero _ r after rfl (TcpLayerTakeGeneral.to_run_with_mtu mem taken)
     have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
         (effNow s now) = Tcp.take_general mem { s with rows := rows } net bytes sy ce now :=
       (TcpLayerTakeGeneral.take_general_step mem { s with rows := rows } net bytes sy ce now).symm
     rw [route]
     exact raw.trans (rerun.trans (TcpLayerTakeGeneral.of_run mem zeroRun))
+  have viaCe' := fun route toZero =>
+    let ⟨rows, same, run⟩ := viaCe route toZero
+    pack rows same run
   by_cases zero : deviceMtu = 0#u32
   · subst zero
-    exact viaCe
+    exact viaCe'
       (by rw [devEq]; exact TcpEffect.Tcp.take_with_mtu_zero mem s net bytes sy ce now)
       (fun _ _ _ _ run => run)
   by_cases synClear : decoded.fields.flags &&& arrive.SYN = 0#u8
@@ -165,7 +172,7 @@ theorem time_wait_public_take_general
       unfold TcpLayerTimeWaitRoute.ConfirmsNone; rw [sentEq]; exact sent
     cases cookie : s.cookie_sent_at with
     | none =>
-      exact viaCe
+      exact viaCe'
         (TcpEffect.Tcp.take_with_mtu_no_cookie mem s net bytes sy ce now _ long octet synClear cookie)
         (mtuFree (.inl cookie))
     | some sentAt =>
@@ -200,7 +207,7 @@ theorem time_wait_public_take_general
             long octet synClear ack sent, taken0, bind_ok]
           simp only [uncurry_apply_pair]
           rw [← keepZero]
-      · exact viaCe
+      · exact viaCe'
           (TcpEffect.Tcp.take_with_mtu_cookie_not_ack mem s net bytes sy ce now _ long octet synClear ack)
           (mtuFree (.inr fun bits => ack (by
             rw [← segFlags]; exact TcpLayerTimeWaitRoute.ack_only_of_confirmBits bits)))
