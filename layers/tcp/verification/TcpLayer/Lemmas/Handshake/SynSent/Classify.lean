@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SynSent.ArriveSynSentRfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Handshake.SynSent.MmsSAtOpen
 
 /-! # Phase 1 (`Handshake`), SYN-SENT arrival: which RFC 9293 §3.10.7.3 branch the row takes
 
@@ -36,7 +37,9 @@ The row facts come from the invariant: the phase and the send variables from
 `RowMatchesInc` (`phase_eq`, `snd_sync`), `SND.UNA = ISS` from
 `syn_una_iss_sync`, the bounds from `slot_wf`, and `SND.NXT = ISS + 1` and the
 empty out-of-order queue (`hearly`) from `pre_sync_clean`
-(`TcpLayerTopInv.synSent_early_empty_of_rowsInv`).
+(`TcpLayerTopInv.synSent_early_empty_of_rowsInv`). The spec's network `net`
+is the connection's IP version (`hver`), so MMS_S is at most the receive MSS,
+the device MSS, plus the TCP header (`pathLimit_le_deviceMss`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -77,6 +80,7 @@ theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     (hoptions : TcpSegmentRfc.Rep d.options x.seg.options)
     (hseg : arrive.seg_of d len = ok sg)
     (hpath : 12 < row.incarnation.send_cold.path_mss.val)
+    (hver : net.version = TcpLayerDeviceMms.nativeVersion row.ends.network)
     (htimestamps : TcpLayerUser.connSynTimestampOffer row = true → ourTsOffered inc.proto = true)
     (hechoUnsent : x.seg.header.flags.ack = true →
       TcpEffect.echoesUnsent row sg.stamps =
@@ -118,13 +122,8 @@ theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     hseg
     (by
       rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu from
-        hm.receive_mss_ok hft]
-      -- NOT PROVED at a device MTU: the receive MSS is the device MSS, 8 to 12
-      -- on IPv6 at MTU 68 to 72, where the native SYN-SENT resets a SYN,ACK that
-      -- uses Timestamps (no send room) while `noSendRoom` reads the peer's MSS
-      -- alone. The `noSendRoom` restatement to MMS_S (branch claude-tcp-mtu-spec)
-      -- is what removes this premise.
-      sorry)
+        hm.receive_mss_ok hft, hver]
+      exact TcpLayerTopHandshakeSynSentMms.pathLimit_le_deviceMss rb deviceMtu key _ _)
     hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered
