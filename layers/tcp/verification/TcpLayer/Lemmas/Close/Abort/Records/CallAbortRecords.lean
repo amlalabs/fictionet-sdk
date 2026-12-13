@@ -237,7 +237,7 @@ theorem call_abort_records
         · exact Or.inr h
       exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (htx_imp htx))),
         (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
-    have hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1 := by
+    have hwf_r1 : ∀ cs' l', SlotWf laws config deviceMtu cs' l' nm.row r1 := by
       intro cs' l'
       refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
       · rw [hr1_eq]; exact ringWf_clear hwfI.recv_ring
