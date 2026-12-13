@@ -55,6 +55,23 @@ abbrev topRel (mem : memory.Memory M Bf Rn Rw Ow)
       (s.clock.val ≤ max (rfc.latest l) s₀.clock.val ∧ rfc.latest l < seq.FAR.val) ∧
       Kept rfc rd l h
 
+/-- The relation reads no stashed cookie MTU. -/
+theorem topRel_cookie_ack_mtu (mem : memory.Memory M Bf Rn Rw Ow)
+    {lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst}
+    {cap : Nat} {n : Usize} {s₀ : Tcp M Bf Rn Rw Ow}
+    {rfc : Rfc (TcpProtoSpec.HostCalls.CallsEv Msg) (TcpProtoSpec.HostCalls.CallsBelow Msg)
+      TcpProtoSpec.HostForm.Up TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down}
+    {rd : Reading (TcpProtoSpec.HostCalls.CallsBelow Msg) TcpProtoSpec.HostForm.Up
+      TcpProtoSpec.HostForm.Above TcpProtoSpec.HostForm.Down
+      (Took Bl Nr) (Told Ab Empty Nr) (Asked fictionet_core.layer.NoUnit Ur Empty) (Item Rd Rf)}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+    {h : List (Calls.Ev Bl Ab fictionet_core.layer.NoUnit Ur Rd Rf Empty Empty Nr)} (c : U32)
+    (H : topRel mem lw cap n s₀ rfc rd s l h) :
+    topRel mem lw cap n s₀ rfc rd { s with cookie_ack_mtu := c } l h := by
+  obtain ⟨q, h1, h2, h3, h4, rest⟩ := H
+  exact ⟨q, h1, h2, h3, (by cases h4; constructor <;> assumption), rest⟩
+
 /-- A log whose host events name no connection, with only replies owed, no report pending
 and non-decreasing times, is recoverable at every time. -/
 theorem topRel_recoverable {Secret : Type}
