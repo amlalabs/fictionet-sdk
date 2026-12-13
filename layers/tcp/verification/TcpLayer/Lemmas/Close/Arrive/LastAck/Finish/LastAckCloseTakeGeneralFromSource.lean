@@ -109,7 +109,7 @@ theorem lastAck_arrive_row_closed
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
-            ok (.None, final) ∧ LastAckCloseRel laws config i row final row.now := by
+            ok (.None, final) ∧ LastAckCloseRel laws config deviceMtu i row final row.now := by
   intro useWith sack sack_len ce' reply final run
   have inactive : row.state ≠ .SynReceived := by
     rw [hla]
