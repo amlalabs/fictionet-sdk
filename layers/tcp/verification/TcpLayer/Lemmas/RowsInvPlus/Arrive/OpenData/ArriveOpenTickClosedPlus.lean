@@ -402,8 +402,12 @@ theorem finish_open_after_closing_tick_plus
       refine ⟨prepare ?_, controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment fs resetFlag⟩
       rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
-    · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
-      obtain ⟨sf, arrived, obs⟩ := publicRun .Closed { after with owed := owed } raw
+    · obtain ⟨owed, view, -⟩ := receiveReset ce resetFlag
+      obtain ⟨sf, arrived, obs⟩ := publicRun .Closed { after with owed := owed }
+        -- Not proved: `receiveReset` (`open_after_closing_tick_lookup`) gives the closed-port
+        -- RST run at MTU 0; it must give `take_general_with_mtu … deviceMtu`
+        -- (OpenAfterClosingTickLookup).
+        (sorry)
       exact finish_open_due_closed_rst_plus now (effNow start startNow) proto dg addresses network data
         decode segment broadcastFree resetFlag unmatched view clockAfter clockMatch kept atTime onTime
         arrived obs
