@@ -1,5 +1,8 @@
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFirstHandoffNone
 import TcpLayer.Effect.User.StartSending
+import TcpLayer.Effect.User.AcceptSyn
+import TcpLayer.Effect.Conn.RefreshColdMask
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 
 /-!
 # An accepted SYN starts with no R1 advice owed
@@ -52,30 +55,31 @@ theorem agree_keeps_r1_advised {row row' : conn.Conn B E} {mss : Option U16} {ws
     cases TcpLayerArrive.ok_inj href
     rfl
 
-/-- **An accepted SYN starts with no R1 advice owed.** -/
+/-- **An accepted SYN starts with no R1 advice owed**, at any device MTU. -/
+theorem accept_syn_with_mtu_r1_advised {row row' : conn.Conn B E} {mss : Option U16}
+    {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg}
+    {ends : conn.Ends} {now : U64} {mtu : U32}
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM row mss ws sack seg ends now mtu = ok row') :
+    row'.retrans.r1_advised = false := by
+  cases (TcpEffect.accept_syn_with_mtu_effect bR bM eR eM row mss ws sack seg ends now mtu row').mp run with
+  | @accepted pseudo withLocal baseSum irs next maxLen cap shift started agreedRow refreshed offered
+      eceBit cwrBit _ _ _ _ startSending _ _ _ _ agree _ _ refreshColdMask offerSynWindow =>
+    obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerSynWindow
+    obtain ⟨mask, maskRun⟩ := TcpLayerTier1.refresh_cold_mask_eq bR bM eR eM
+      (TcpEffect.synReceivedRow agreedRow (TcpEffect.synAgreed agreedRow eceBit cwrBit)
+        (core.convert.num.FromU64U16.from seg.window))
+    obtain rfl := Result.ok_injective (refreshColdMask.symm.trans maskRun)
+    exact (agree_keeps_r1_advised agree).trans (start_sending_r1_advised startSending)
+
+/-- At MTU 0 (`accept_syn`). -/
 theorem accept_syn_r1_advised {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends} {now : U64}
     (run : user.Conn.accept_syn bR bM eR eM row mss ws sack seg ends now = ok row') :
-    row'.retrans.r1_advised = false := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
-  simp only [lift, bind_ok] at run
-  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
-  obtain ⟨_, started, run⟩ := TcpLayerArrive.bind_ok_inv run
-  have startedClear := start_sending_r1_advised started
-  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
-  obtain ⟨_, negotiated, run⟩ := TcpLayerArrive.bind_ok_inv run
-  have agreedKept := agree_keeps_r1_advised negotiated
-  iterate 4 (obtain ⟨_, -, run⟩ := TcpLayerArrive.bind_ok_inv run)
-  obtain ⟨_, mask, _⟩ := TcpLayerTopHandshakeConnSpecs.refresh_cold_mask_spec bR bM eR eM _
-  rw [mask, bind_ok] at run
-  obtain ⟨_, window, run⟩ := TcpLayerArrive.bind_ok_inv run
-  cases (TcpEffect.offer_syn_window_effect bR bM eR eM _ _).mp window with
-  | offer _ _ _ =>
-    cases TcpLayerArrive.ok_inj run
-    exact agreedKept.trans startedClear
+    row'.retrans.r1_advised = false :=
+  accept_syn_with_mtu_r1_advised (mtu := 0#u32) run
 
 #print axioms start_sending_r1_advised
 #print axioms agree_keeps_r1_advised
-#print axioms accept_syn_r1_advised
+#print axioms accept_syn_with_mtu_r1_advised
 
 end TcpLayerCookieFinal

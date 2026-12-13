@@ -120,7 +120,7 @@ theorem fast_una_le : FastUnaLe c :=
   fastUnaLe_of_not_fast (by rw [f.recovery]; intro h; cases h)
 
 theorem cwnd_le_largest : CwndLeLargest c :=
-  cwndLeLargest_of_iw (Nat.le_of_eq f.cwnd) (Nat.le_trans f.mssLe (by decide))
+  cwndLeLargest_of_iw (Nat.le_of_eq f.cwnd) (by have := f.mssLe; have := f.receiveMssLt; omega)
     (by rw [f.ssthresh]; decide)
 
 theorem iss_guard : IssGuard c := issGuard_of_iw f.timerHold f.mssPos f.cwnd
@@ -143,7 +143,7 @@ theorem timer_resend_cursor : TimeoutResendCursor c :=
   timeoutResendCursor_of_not_timeout (by rw [f.recovery]; intro h; cases h)
 
 theorem cwnd_floor : CwndFloor c := fun _ =>
-  ⟨by rw [f.ssthresh]; exact Nat.le_trans f.mssLe (by decide),
+  ⟨by rw [f.ssthresh]; have := f.mssLe; have := f.receiveMssLt; omega,
     fun _ => by rw [f.cwnd]; exact le_initialWindow _, Or.inl f.probeAt⟩
 
 theorem closing_tw_early : ClosingTwEarly c := fun h =>

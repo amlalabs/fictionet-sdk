@@ -67,7 +67,7 @@ theorem _root_.TcpLayerCookieSeatedPremises.Run.r1
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.retrans.r1_advised = false :=
-  accept_syn_r1_advised run.acceptSyn
+  accept_syn_with_mtu_r1_advised run.accept
 
 /-- The seated row's Karn timer is off. -/
 theorem _root_.TcpLayerCookieSeatedPremises.Run.karnOff
