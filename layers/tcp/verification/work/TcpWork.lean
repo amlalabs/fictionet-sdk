@@ -33,7 +33,6 @@ import TcpWork.Loops.OutputConnFillSackLoop1
 import TcpWork.Loops.OutputFindRunCoveringLoop
 import TcpWork.Loops.OutputNextPathRetryHoleLoop
 import TcpWork.Loops.OutputShiftForLoop
-import TcpWork.Loops.QuotedEndsLoop
 import TcpWork.Loops.TcpChooseLenLoop0
 import TcpWork.Loops.TcpChooseLenLoop1
 import TcpWork.Loops.TcpChooseRowsColdLoop
@@ -64,7 +63,6 @@ import TcpWork.Calls.CookieTcpCookieOverflow
 import TcpWork.Calls.FlightFlightBeginRetry
 import TcpWork.Calls.FlightFlightDiscardAckedGroups
 import TcpWork.Calls.IcmpConnIcmpErrorWithQuote
-import TcpWork.Calls.QuotedEnds
 import TcpWork.Calls.RingRingCopyIntoFree
 import TcpWork.Calls.TcpConnection
 import TcpWork.Calls.TcpFile

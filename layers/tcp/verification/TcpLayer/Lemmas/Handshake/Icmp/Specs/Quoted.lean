@@ -29,8 +29,6 @@ import TcpLayer.Lemmas.Flight.Repair
 import TcpLayer.Lemmas.Flight.Retransmit
 import TcpLayer.Lemmas.Flight.RetryFields
 import TcpLayer.Effect.Tcp.NetworkOf
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
-import TcpLayer.Effect.Tcp.QuotedEnds
 
 /-! # TcpLayerTopHandshakeIcmpSpecs: quoted_ends_spec, the icmpQuotedPair and quotedSeq bridge and the quote's disposition -/
 

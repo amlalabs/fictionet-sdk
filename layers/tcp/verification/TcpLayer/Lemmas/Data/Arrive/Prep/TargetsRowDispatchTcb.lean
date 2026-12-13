@@ -23,7 +23,6 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Lemmas.Read
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.Tag
 

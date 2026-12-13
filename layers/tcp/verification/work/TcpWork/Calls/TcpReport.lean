@@ -1,6 +1,5 @@
 import FictionetLayerTcpCounted.bound_to
 import TcpWork.Calls.TcpConnection
-import TcpWork.Calls.QuotedEnds
 import TcpWork.Calls.IcmpConnIcmpErrorWithQuote
 import DatagramsWork.Endpoints
 

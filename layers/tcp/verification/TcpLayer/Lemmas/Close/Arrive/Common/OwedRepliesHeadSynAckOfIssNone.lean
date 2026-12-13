@@ -31,7 +31,6 @@ import TcpLayer.Effect.Output.Tick
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Lemmas.Cookie.Tag
 

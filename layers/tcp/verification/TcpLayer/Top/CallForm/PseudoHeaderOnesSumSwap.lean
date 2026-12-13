@@ -19,8 +19,6 @@ import TcpLayer.Step.Host.PadsNothing
 import TcpLayer.Effect.Alive.IdleOn
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
-import TcpLayer.Effect.Tcp.CeOf
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.OwedWireLen

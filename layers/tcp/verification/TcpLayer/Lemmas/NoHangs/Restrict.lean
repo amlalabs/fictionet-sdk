@@ -88,10 +88,12 @@ theorem MeetsRfc.restrict {P : S → Prop}
     obtain ⟨o, e, now', later, never⟩ := hm.header rq rel
     refine ⟨o, e, fun hd ho => ?_, later, fun f hf now => ?_⟩
     · obtain ⟨b1, b2, wraps, unsends⟩ := now' hd ho
-      refine ⟨b1, b2, fun now out le sz => ?_, fun now f => ?_⟩
+      refine ⟨b1, b2, fun now out le sz => ?_, fun f => ?_⟩
       · obtain ⟨s', out', es, ew, len, drop, szd, rel', at_, on⟩ := wraps now out le sz
         exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap ⟨l, h, rel⟩ p ew⟩, at_, on⟩
-      · obtain ⟨es, rel', at_, on⟩ := unsends now f
+      · obtain ⟨g, fwd, unsend⟩ := unsends f
+        refine ⟨g, fwd, fun now => ?_⟩
+        obtain ⟨es, rel', at_, on⟩ := unsend now
         exact ⟨es, ⟨rel', p⟩, at_, on⟩
     · obtain ⟨es, rel', at_, on⟩ := never f hf now
       exact ⟨es, ⟨rel', p⟩, at_, on⟩

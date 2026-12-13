@@ -26,7 +26,6 @@ import TcpLayer.Effect.Arrive.SegOf
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Conn.ApplySetting

@@ -24,7 +24,6 @@ import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.MatchesPeerEarly
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.NetworkOf
-import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.ConnectionLoop

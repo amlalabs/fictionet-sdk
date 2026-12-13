@@ -53,29 +53,17 @@ def tcpCoreAddrOf : AddressesRoutes.Address → fictionet_core.addresses.Address
 def tcpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`. -/
 def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     IcmpError fictionet_interface_datagrams.IcmpMessage :=
-  let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-  let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
-  let src : Bytes :=
-    if v6 then
-      if hdrAt + 24 ≤ e.packet.length then tcpOcts ((e.packet.val.drop (hdrAt + 8)).take 16)
-      else List.replicate 16 0
-    else
-      if hdrAt + 16 ≤ e.packet.length then tcpOcts ((e.packet.val.drop (hdrAt + 12)).take 4)
-      else List.replicate 4 0
-  let dst : Bytes :=
-    if e.start = 0#u32 then src
-    else if v6 then
-      if 40 ≤ e.packet.length then tcpOcts ((e.packet.val.drop 24).take 16)
-      else List.replicate 16 0
-    else
-      if 20 ≤ e.packet.length then tcpOcts ((e.packet.val.drop 16).take 4)
-      else List.replicate 4 0
+  let (v6, src, dst) := match e.control_endpoints with
+    | .V4 src dst =>
+      (false, tcpOcts (core.num.U32.to_be_bytes src).val, tcpOcts (core.num.U32.to_be_bytes dst).val)
+    | .V6 src dst =>
+      (true, tcpOcts (core.num.U128.to_be_bytes src).val, tcpOcts (core.num.U128.to_be_bytes dst).val)
   let sd : Option Bytes :=
     match e.specific with
     | .Destination => some dst
@@ -96,14 +84,6 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
       tcpOcts (e.packet.val.slice e.upper.val e.«end».val)
     else []
-  let msg : fictionet_interface_datagrams.IcmpMessage :=
-    { kind := e.packet.val.getD e.start.val 0#u8
-      code := e.packet.val.getD (e.start.val + 1) 0#u8
-      rest := Std.Array.make 4#usize [
-        e.packet.val.getD (e.start.val + 4) 0#u8,
-        e.packet.val.getD (e.start.val + 5) 0#u8,
-        e.packet.val.getD (e.start.val + 6) 0#u8,
-        e.packet.val.getD (e.start.val + 7) 0#u8 ] }
   { control :=
       { ipv6 := v6
         source := src
@@ -116,7 +96,7 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     protocol := e.protocol.val
     originalHeader := orig
     quoted := quoted
-    message := msg }
+    message := e.icmp }
 
 /-- Row-ordered injective encoding of a `(row, generation)` local connection
 name as a `HostForm` record identifier `nm : Nat`. Since `n.generation.val < 2 ^ 64`,
@@ -248,52 +228,22 @@ def tcpReading :
     match b with
     | .never f => .sendError (tcpIpRefusalOf f)
     | .record (.Upward (.Transport _ dg)) =>
+        let (src, dst, net) := match dg.endpoints with
+          | .V4 src dst => (.v4 src.bv, .v4 dst.bv, Network.ipv4 dst.bv src.bv)
+          | .V6 src dst => (.v6 src.bv, .v6 dst.bv, Network.ipv6 dst.bv src.bv)
         let p : List U8 := dg.packet.val
-        let v6 : Bool := decide ((p.headD 0#u8).val / 16 = 6)
-        let src : AddressesRoutes.Address :=
-          if v6 then
-            .v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-              (if 24 ≤ p.length then ((p.drop 8).take 16).map UScalar.bv
-               else List.replicate 16 0#8)).toNat)
-          else
-            .v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-              (if 16 ≤ p.length then ((p.drop 12).take 4).map UScalar.bv
-               else List.replicate 4 0#8)).toNat)
-        let dst : AddressesRoutes.Address :=
-          if v6 then
-            .v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-              (if 40 ≤ p.length then ((p.drop 24).take 16).map UScalar.bv
-               else List.replicate 16 0#8)).toNat)
-          else
-            .v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-              (if 20 ≤ p.length then ((p.drop 16).take 4).map UScalar.bv
-               else List.replicate 4 0#8)).toNat)
         let bs : Bytes :=
           if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ p.length then
             tcpOcts (p.slice dg.start.val dg.«end».val)
           else []
-        let net : Network :=
-          match src, dst with
-          | .v4 s, .v4 d => .ipv4 d s
-          | .v6 s, .v6 d => .ipv6 d s
-          | _, _ => .ipv4 0#32 0#32
         let bcast : Bool :=
-          dg.directed_broadcast ||
-          (match dg.link with
+          (match dg.delivery with
            | .Unicast => false
-           | _ => true) ||
-          Network.localGroup net
+           | .Broadcast | .Multicast => true) || Network.localGroup net
         let srcValid : Bool :=
-          !dg.source_directed_broadcast &&
-          !dg.source_anycast &&
-          !Network.remoteGroup net
-        let ce : Bool :=
-          if p.length < 2 then false
-          else if (p.getD 0 0#u8).val / 16 = 6 then
-            ((((p.getD 0 0#u8).val % 16 * 16 +
-              (p.getD 1 0#u8).val / 16) % 4) == 3)
-          else
-            (((p.getD 1 0#u8).val % 4) == 3)
+          (match dg.source_class with
+           | .Broadcast | .Anycast => false
+           | _ => true) && !Network.remoteGroup net
         .host (.segment src dst
           { bytes := bs
             facts :=
@@ -301,7 +251,7 @@ def tcpReading :
                 broadcastDestination := bcast
                 sourceValid := srcValid
                 more := false
-                ce := ce
+                ce := decide (dg.traffic_class.val % 4 = 3)
                 returnRoute := none
                 sourceUnspecified := unspecifiedSource src }
             ip := { localAddress := dst, ipOptions := [] } })
@@ -606,7 +556,6 @@ theorem kept_activeOpen_local
   rw [above] at reported
   exact tookAbove_activeOpen_local reported
 
-#print axioms kept_activeOpen_local
 
 end HostCalls
 end TcpProtoSpec

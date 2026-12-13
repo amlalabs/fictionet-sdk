@@ -133,6 +133,11 @@ inductive IcmpErrorWithQuoteRun (self : conn.Conn B E)
       (inFlight : self.incarnation.send.una ≤ pos ∧ pos < self.incarnation.send.max) :
       IcmpErrorWithQuoteRun self message v6 quotedSeq total ihl (icmpDisposition self message v6 said)
 
+/-- A path-MTU limit is `path_mtu` itself. -/
+theorem limit_segment_path_mtu (self : conn.Conn B E) (mtu : U32) (total ihl : U16) :
+    icmp.Conn.limit_segment iR iM eR eM self (.PathMtu mtu) total ihl =
+      icmp.Conn.path_mtu iR iM eR eM self mtu total ihl := rfl
+
 private theorem quench_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
     (total ihl : U16) (reading : icmp.reading message v6 = ok .Quench) :
@@ -188,7 +193,7 @@ private theorem tooBig_eq (self : conn.Conn B E)
       exact absurd hb noRetry
   unfold icmp.Conn.icmp_error_with_quote
   simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn,
-    pathMtu, hcond]
+    limit_segment_path_mtu, pathMtu, hcond]
 
 private theorem tooBigRetry_eq (self : conn.Conn B E)
     (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (quotedSeq : U32)
@@ -209,7 +214,7 @@ private theorem tooBigRetry_eq (self : conn.Conn B E)
     simp [atOrAbove, belowMax]
   unfold icmp.Conn.icmp_error_with_quote
   simp only [reading, bind_ok, Bool.false_eq_true, ↓reduceIte, sent_unacknowledged_eq, position, isIn,
-    pathMtu, lowered, synced, decide_true, Bool.and_self]
+    limit_segment_path_mtu, pathMtu, lowered, synced, decide_true, Bool.and_self]
   cases fin : reduced.incarnation.send.fin with
   | None | Queued =>
     simp only [icmpRetryFin, icmpFinOutstanding, fin, Bool.false_and] at beginRetry

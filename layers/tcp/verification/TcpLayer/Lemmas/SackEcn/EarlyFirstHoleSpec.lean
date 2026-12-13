@@ -18,7 +18,6 @@ import TcpLayer.Effect.Arrive.NoteTimestamp
 import TcpLayer.Effect.Assemble.PruneBelow
 import TcpLayer.Effect.Assemble.Remove
 import TcpLayer.Effect.Assemble.FirstHole
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.User.SynAckUnsent
 
 open Aeneas Aeneas.Std Result

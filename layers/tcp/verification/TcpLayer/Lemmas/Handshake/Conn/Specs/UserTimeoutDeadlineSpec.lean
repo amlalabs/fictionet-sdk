@@ -29,8 +29,6 @@ import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Tcp.Listen
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Flight.Clear
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
-import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Effect.Tcp.FlushRowReset
 import TcpLayer.Effect.Conn.ReopenNone
