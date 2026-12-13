@@ -600,8 +600,5 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
             unfold proj; simp [List.filterMap_append, Entry.event?]]
           rw [TcpProtoSpec.Progress.sndState_quiet ⟨rfl, rfl⟩ _ _]))
 
-/-- A path-MTU cut that lowers the congestion MSS leaves it positive: the lowered
-value is the path room less the headers (`pmtu_cmss_pos`), and the written row
-is the cut row. -/
 
 end TcpLayerSizeRefusal
