@@ -190,24 +190,21 @@ theorem synAck_smss_le {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu) :
     smss.val ≤
       min (synAckSpecAgreed c mss ws shift seg).sendMss
-        (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0) := by
   have hv := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss _ smss h.send_mss
   have hstp : row.incarnation.agreed.stamps =
       (if TcpLayerTopHandshakeSynSentEstFacts.stampedBy c seg then .On else .Off) := by
     rw [h.agreed]; exact (synAckAgreed_fields _ _ _).2.2.2.2
   have hends : row.incarnation.ends = c.incarnation.ends := h.ends
-  have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
-  have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
   show smss.val ≤
     min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
-      (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
     (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
-  rw [hstp, hends, hv, hrm, TcpEffect.deviceMss_zero]
+  rw [hstp, hends, hv, hrm]
   unfold TcpLayerTopHandshakeSynSentEstFacts.stampedBy
-  cases hn : c.incarnation.ends.network <;>
-    cases hb : (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;>
-    simp only [hb, h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
+  cases hb : (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;>
+    simp only [hb, ↓reduceIte, Bool.false_eq_true] <;>
     exact sub_min_le _ _ _ _
 
 /-- `agreed_sync` under the `Agreed` the `<SYN,ACK>` fixes
@@ -242,7 +239,7 @@ theorem synAck_agreed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
   refine ⟨?_, ?_, ?_, ?_, rfl, fun _ hc => ?_⟩
   · show row.incarnation.agreed.send_mss.val ≤
       min (synAckSpecAgreed c mss ws shift seg).sendMss
-        (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [hsm]
     exact synAck_smss_le h hrm
@@ -472,7 +469,7 @@ theorem synAck_cong_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     exact Nat.le_of_eq (by rw [hsm, hcong.2.2])
   · show row.incarnation.congestion.mss.val ≤
       min (synAckSpecAgreed c mss ws shift seg).sendMss
-        (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
       (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [hcong.2.2]
     exact synAck_smss_le h hrm
