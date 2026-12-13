@@ -31,13 +31,14 @@ def exPacket : List U8 :=
 /-- IP's record of it: the packet, the datagram from octet 20 to 31 of it, a
 unicast to the header destination. -/
 def exDg : fictionet_interface_datagrams.Datagram (Slice U8) :=
-  (UdpBuild.datagram (sl exPacket) 20#u32 31#u32 .Destination .Unicast)
+  UdpBuild.datagram (sl exPacket) 20#u32 31#u32 .Destination .Unicast
+    (.V4 0xC0000201#u32 0xC6336402#u32) .Unicast .Unicast 0#u8
 
 theorem ex_ends :
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses exDg = ok (src4, dst4) := by
   obtain ⟨a, b, hav⟩ := addresses_v4 exDg (sl exPacket) rfl
-    (by simp [sl, Slice.length, exPacket, exBytes])
-    (by intro x hx; simp [sl, exPacket] at hx; subst hx; decide)
+    (by decide +kernel)
+    (by decide +kernel)
   have h := hav.call
   have ha := hav.src
   have hb := hav.dst
@@ -89,7 +90,7 @@ theorem ex_bytes : exArrival.bytes = octs (sl exBytes).val := by decide
 
 /-- No IP options: the datagram starts right after the twenty-octet header. -/
 theorem ex_opt : exArrival.options = (optionsOf exDg) := by
-  simp [exArrival, exDg, sl, exPacket, exBytes]
+  rfl
 
 theorem ex_addr : (fromIp src4 dst4 exArrival) := ⟨rfl, rfl⟩
 
@@ -106,9 +107,7 @@ theorem ex_del (ctx : Udp.RecvCtx) (h : exArrival.ctx {} = some ctx) : Udp.IpDel
   simp [Udp.IpDelivery, Udp.SpecificDestinationValid, Udp.Host.Arrival.ctxAt, exArrival]
 
 theorem ex_facts : (ipFacts exDg exArrival) :=
-  ipFacts_iff.2 {
-    source_directed_broadcast := rfl, from_outside := rfl, source_anycast := rfl,
-    directed_broadcast := rfl, link := rfl, specific_destination := rfl }
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem ex_ports : ∀ p, p ∈ exState.ports ↔ ∃ i s, i.val < (1#usize).val ∧
     oneRow.row exLayer.rows i = ok (some s) ∧ s.port ≠ 0#u16 ∧ p.port = s.port.val ∧
@@ -233,7 +232,9 @@ theorem ex_arrival_no_reject (ctx : Udp.RecvCtx) (hctx : exArrivalTop.ctx {} = s
   · revert hrej; decide +kernel
 
 theorem ex_arrival_eq : Udp.Host.udpArrivalOf exDg = exArrivalTop := by
-  unfold Udp.Host.udpArrivalOf Udp.Host.udpOptionsOf Udp.Host.udpOcts
-  simp [exDg, exPacket, exBytes, exArrivalTop, exArrival, sl, Slice.length, Slice.from_val]
+  simp [Udp.Host.udpArrivalOf, Udp.Host.udpOptionsOf, Udp.Host.udpEndpointOctets,
+    Udp.Host.udpEndpointIsV6, Udp.Host.udpOcts, exDg, exPacket, exBytes, exArrivalTop,
+    exArrival, sl, Slice.length, Slice.from_val]
+  decide +kernel
 
 end UdpLayerAcceptance
