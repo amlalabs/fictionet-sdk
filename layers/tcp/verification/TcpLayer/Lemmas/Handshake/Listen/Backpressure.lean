@@ -312,6 +312,9 @@ theorem arrive_listen_reset_full_of_guard_with
         rw [← guard]
         unfold Tcp.syn_would_owe_reset
         rw [update.at_row, rowRun]
+        have listenStepped : stepped.incarnation.state = .Listen := state
+        have listenRow : row.incarnation.state = .Listen := state
+        simp only [bind_ok, listenStepped, listenRow]
         rfl
       refine ⟨if (Flags.ofNat sg.flags.val).rst then false else (Flags.ofNat sg.flags.val).ack,
         ?_, fun _ => willReset, ?_⟩
