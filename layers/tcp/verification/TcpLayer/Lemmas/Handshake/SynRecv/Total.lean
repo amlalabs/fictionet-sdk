@@ -33,6 +33,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow synAckedRow_state)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvTotal
 
 /-- The connected slot and the selected segment supply the native receive

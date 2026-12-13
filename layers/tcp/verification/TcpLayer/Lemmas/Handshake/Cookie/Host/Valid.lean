@@ -76,7 +76,7 @@ theorem cookie_open_valid (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   have hsyn : r.seg.header.flags.syn = true := by rw [sh.r_flags]; rfl
   have hrst : r.seg.header.flags.rst = false := by rw [sh.r_flags]; rfl
   have hack : r.seg.header.flags.ack = false := by rw [sh.r_flags]; rfl
-  have v1 := TcpLayerTopHandshakeListenSynTrace.validTraceUntimed_listen_syn receiveBytes key net a r
+  have v1 := TcpLayerTopHandshakeListenSynTrace.validTraceUntimed_listen_syn (deviceMtu := deviceMtu) receiveBytes key net a r
     sh.r_taken hq hver hinv hiw hrtt hre hce hsyn hrst hack hrec hdisc hloc_grp hmss hts_opt
   have v2 := TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent (tcpLocalConfigOf receiveBytes deviceMtu) key
     net 0 a [.received r] s v1

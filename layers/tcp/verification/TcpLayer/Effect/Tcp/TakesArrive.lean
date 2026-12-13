@@ -115,4 +115,56 @@ theorem Tcp.takes_arrive_zero_eq
       | Broadcast | Multicast =>
         simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
+/-- `Tcp::arrive` takes a unicast transport datagram through `take_with_mtu`
+at the host's device MTU, on its typed endpoints, source class and ECN bits,
+and only steps the clock for any other delivery. -/
+theorem Tcp.takes_arrive_mtu_eq
+    {M B E R O : Type _} (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
+    (now : U64) (below : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8)))
+    :
+    Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive mem self now below =
+      (match below with
+      | .Upward (.Transport _ d) =>
+        match d.delivery with
+        | .Unicast => do
+          let group ← destination_group d.endpoints
+          if group then do
+            let (_, next) ← Tcp.step_clock mem self now
+            ok (.Done, next)
+          else do
+            let network ← transport_network d.endpoints
+            let syns ← source_syns d.source_class
+            let bytes ← fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
+            let (_, next) ← Tcp.take_with_mtu mem self network bytes syns
+              (decide (d.traffic_class &&& 3#u8 = 3#u8)) now self.device_mtu
+            ok (.Done, next)
+        | _ => do
+          let (_, next) ← Tcp.step_clock mem self now
+          ok (.Done, next)
+      | .Upward (.Error _ e) => do
+        let (_, next) ← Tcp.step_clock mem self now
+        let reported ← Tcp.report mem next e
+        ok (.Done, reported)
+      | .ProbeDue _ _ => do
+        let (_, next) ← Tcp.step_clock mem self now
+        ok (.Done, next)) := by
+  simp only [Tcp.takes_arrive_eq]
+  rw [Tcp.arrive_slow_eq]
+  cases below with
+  | ProbeDue _ _ => rfl
+  | Upward up =>
+    cases up with
+    | Error _ _ => rfl
+    | Transport protocol d =>
+      cases h : d.delivery with
+      | Unicast =>
+        have kept : { d with delivery := .Unicast } = d := by rw [← h]
+        simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept]
+        rw [destination_group_eq]
+        cases endpointsGroup d.endpoints <;> simp [lift]
+      | Broadcast | Multicast =>
+        simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+
 end TcpEffect

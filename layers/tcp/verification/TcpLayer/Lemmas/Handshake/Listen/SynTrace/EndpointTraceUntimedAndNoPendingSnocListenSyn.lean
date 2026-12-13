@@ -421,7 +421,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_listen_syn     (receiveBytes : U
   let tr' : List (Entry Msg) := tr ++ [.received rx more]
   have hproj' : proj tr' = [.received rx] := by
     dsimp only [tr']; rw [proj_append_entry, hproj, List.nil_append]; rfl
-  have hvt' := validTraceUntimed_listen_syn receiveBytes key net' a' rx
+  have hvt' := validTraceUntimed_listen_syn (deviceMtu := deviceMtu) receiveBytes key net' a' rx
     hact hq hver hinv hiw hrtt hre hce hsyn hrst hack hrec hdisc hloc_grp hmss hts_opt
   -- Listener entries exclude protocol activity and nonempty user reads.
   have hno_in_tr : ∀ e ∈ tr, ListenEntryOk bound e := hent_ok
