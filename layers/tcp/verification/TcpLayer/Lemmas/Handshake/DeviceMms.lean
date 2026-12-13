@@ -37,6 +37,22 @@ theorem version_le_maxSegmentLen (net : Network) (mtu : Nat) :
     tcpDeviceMms net.version mtu ≤ maxSegmentLen net := by
   cases net <;> simp [maxSegmentLen, Network.version] <;> unfold tcpDeviceMms <;> split <;> simp
 
+/-- The configuration's MMS_R and MMS_S at OPEN lie between the TCP header
+and the network's largest segment (the bounds `ValidTrace` reads). -/
+theorem config_bounds (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+    (net : Network) :
+    fixedHeaderLen ≤ (tcpLocalConfigOf receiveBytes mtu key).mmsR ∧
+    (tcpLocalConfigOf receiveBytes mtu key).mmsR ≤ maxSegmentLen net ∧
+    fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes mtu key).pathVersion net.version).initialPathLimit ∧
+    ((tcpLocalConfigOf receiveBytes mtu key).pathVersion net.version).initialPathLimit ≤
+      maxSegmentLen net := by
+  refine ⟨ge_twenty _ _, le_maxSegmentLen net _, ?_, ?_⟩ <;>
+    cases net <;> simp only [LocalConfig.pathVersion, Network.version, tcpLocalConfigOf]
+  · exact ge_twenty _ _
+  · exact ge_twenty _ _
+  · exact version_le_maxSegmentLen (.ipv4 _ _) _
+  · exact version_le_maxSegmentLen (.ipv6 _ _) _
+
 /-- The IP version of a native network. -/
 def nativeVersion : fictionet_proto_tcp.segment.Network → IpVersion
   | .V4 _ _ => .v4
