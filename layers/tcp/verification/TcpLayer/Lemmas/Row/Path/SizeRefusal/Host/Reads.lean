@@ -205,6 +205,6 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
           simpa [TcpLayerTopRecoverable.total] using flat
         rw [← length]
         exact TcpLayerTopRecoverable.subLog_take_length_le nm L i
-      · simp [Function.update_apply, named]
+      · simp [named]
 
 end TcpLayerSizeRefusal
