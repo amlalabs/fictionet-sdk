@@ -935,6 +935,32 @@ theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
   · rw [List.getElem?_append_right (by omega)] at hi
     exact sizeRefusalOk_of_quiet (hd x (List.mem_of_getElem? hi))
 
+/-- `PathLimitOk` of a log holds of each prefix. -/
+theorem pathLimitOk_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    (h : PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies) :
+    PathLimitOk cfgOf secret tolPpm cfg l cookies := by
+  intro i x hi cs hr
+  have hlt : i < l.length := (List.getElem?_eq_some_iff.mp hi).1
+  have hi' : (l ++ d)[i]? = some x := by rw [List.getElem?_append_left hlt]; exact hi
+  have ht : (l ++ d).take i = l.take i := List.take_append_of_le_length (Nat.le_of_lt hlt)
+  have := h i x hi' cs (by rwa [ht])
+  rwa [ht] at this
+
+/-- A size refusal's reading depends on the log before it only through
+`lowersPath`. -/
+theorem sizeRefusalOk_congr {lcfg : LocalConfig} {cs : Nat → List (Inc Message)}
+    {p q : List (HostEv Message)} {x : CallsEv Message}
+    (h : ∀ nm pair limit, lowersPath lcfg cs p nm pair limit = lowersPath lcfg cs q nm pair limit) :
+    sizeRefusalOk lcfg cs p x ↔ sizeRefusalOk lcfg cs q x := by
+  cases x with
+  | pathLimited nm pair _ limit _ _ _ => simp only [sizeRefusalOk, h]
+  | unsentSeg nm pair _ _ reason =>
+    cases reason with
+    | tooLarge limit => simp only [sizeRefusalOk, h]
+    | refused _ => exact Iff.rfl
+  | _ => exact Iff.rfl
+
 /-- An event with no host event is no size refusal. -/
 theorem CallsEv.sizeQuiet_of_hostless {e : CallsEv Message} (h : toHostLog [e] = []) :
     e.sizeQuiet = true := by

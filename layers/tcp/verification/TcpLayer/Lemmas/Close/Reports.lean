@@ -570,7 +570,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     OnTime (tcpHostForm rb key (tcpCookieTags cookieKey)) l [.pullReport t nm r] t t := by
   intro hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
-  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle⟩ := hfin
+  obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle, hpath⟩ := hfin
   have hpendExt : pendingReportsFrom prs ext = some [] := by
     unfold pendingReports at hprs hpend
     rw [pendingReportsFrom_append, hprs] at hpend
@@ -623,7 +623,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       subst e
       cases owned
   simp only [List.append_assoc] at hlogEq hdefSub hndIns howedEq hpendEq ⊢
-  refine ⟨⟨cs, ?_, ?_, ?_⟩, howedEq, hpendEq, hndIns, hicmp', ?_⟩
+  refine ⟨⟨cs, ?_, ?_, ?_⟩, howedEq, hpendEq, hndIns, hicmp', ?_, ?_⟩
   · rw [hlogEq]; exact hreads
   · rw [hlogEq]
     intro n hn c hc
@@ -632,6 +632,12 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     intro n hn
     exact incLive_mono (fun c hc => incFinishedCalls_mono hdefSub hc) _ (hlive n hn)
   · simpa only [HostChallengeThrottleOk, hlogEq] using hthrottle
+  · apply pathLimitOk_append (pathLimitOk_prefix hpath)
+    intro e member
+    rw [List.singleton_append, List.mem_cons] at member
+    rcases member with first | rest
+    · subst e; rfl
+    · exact CallsEv.sizeQuiet_of_below_nil (hown e (hsub.subset rest)).1
 
 /-- Dropping a `pullReport` at `t ≥ latest l` preserves `Recoverable`: any
 finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`

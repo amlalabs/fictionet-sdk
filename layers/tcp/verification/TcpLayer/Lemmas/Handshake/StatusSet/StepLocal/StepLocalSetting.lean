@@ -141,13 +141,15 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     cases pendingReportsFrom [] l <;> simp [pendingReportsFrom, HostCalls.reportsStep, ev]
   have hAllow' : r.Allowed (l ++ [ev]) := by
     obtain ⟨h1, h2, h3, _, hicmp, _⟩ := hRel.kept.allowed
-    refine ⟨by rwa [hthl], by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_⟩
+    refine ⟨by rwa [hthl], by rwa [howed_eq], by rwa [hrep_eq], hnd', ?_, ?_, ?_⟩
     · exact unmatchedIcmpOk_append hicmp (by
         intro x hx ti error
         rw [List.mem_singleton] at hx
         subst x
         exact fun eq => nomatch eq)
     · exact TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
+    · exact pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2
+        (fun x hx => by rw [List.mem_singleton] at hx; subst hx; rfl)
   have hKept' : Kept r tcpReading (l ++ [ev]) (h ++ xs) := by
     have kb : l.flatMap CallsEv.below = tookBelow tcpReading [] h := hRel.kept.below
     have ka : l.flatMap CallsEv.above = tookAbove tcpReading [] h := hRel.kept.above
