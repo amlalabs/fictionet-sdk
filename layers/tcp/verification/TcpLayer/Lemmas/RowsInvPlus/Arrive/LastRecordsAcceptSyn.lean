@@ -479,7 +479,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
-  exact TcpLayerTopRowPath.RowPathCong.fresh (csend := fun _ _ => congMss) (opening := fun syn => by change row'.state = _ at syn; rw [hstSR] at syn; cases syn) hfar (fun cfg => by
+  exact TcpLayerTopRowPath.RowPathCong.fresh (csend := fun _ _ => congMss) (csendTw := fun _ => congMss) (opening := fun syn => by change row'.state = _ at syn; rw [hstSR] at syn; cases syn) hfar (fun cfg => by
     rw [hproto']
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
       (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))

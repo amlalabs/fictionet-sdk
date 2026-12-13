@@ -40,7 +40,7 @@ These hold on every row with a four-tuple, TIME-WAIT included: no step in
 TIME-WAIT moves the learned path, the send MSS or the log's path limit apart
 (a size refusal there lowers them together), and a reopening row starts with
 no learned path. `mss_path` and `cong_send` are about rows outside
-TIME-WAIT.
+TIME-WAIT; `cong_send_tw` keeps SMSS at the send MSS in TIME-WAIT too.
 
 From these, the congestion clause of `RowMatchesInc` and the route facts of
 `TcpLayerTopRouteFree`, SMSS is at most the spec's `smssCap`
@@ -98,6 +98,19 @@ structure RowPathCong {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : P
   syn_sent_open : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row
   /-- On a live row the congestion SMSS is the send MSS (RFC 5681 section 2). -/
   cong_send : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss
+  /-- In TIME-WAIT too the congestion SMSS is the send MSS: no step in TIME-WAIT
+  moves them apart (a size refusal or path reduction there cuts both to the same
+  value). -/
+  cong_send_tw : row.state = .TimeWait → row.congestion.mss = row.agreed.send_mss
+
+/-- On every row with a four-tuple, TIME-WAIT included, the congestion SMSS is
+the send MSS. -/
+theorem RowPathCong.cong_eq {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (h : RowPathCong row inc) (four : HasFourTuple row.state) :
+    row.congestion.mss = row.agreed.send_mss := by
+  by_cases tw : row.state = .TimeWait
+  · exact h.cong_send_tw tw
+  · exact h.cong_send four tw
 
 /-- The learned path MSS is above the largest option overhead of a segment without SYN. -/
 theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -249,6 +262,9 @@ theorem RowPathCong.of_same {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc
   cong_send := fun four live => by
     rw [cm, sm]
     exact h.cong_send (st four live).1 (st four live).2
+  cong_send_tw := fun waiting => by
+    rw [cm, sm]
+    exact h.cong_eq (tw waiting)
 
 /-- A step that keeps the state. -/
 theorem RowPathCong.same_state {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
@@ -293,6 +309,7 @@ theorem RowPathCong.of_cfgPath {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' 
   send_path := h.send_path
   syn_sent_open := h.syn_sent_open
   cong_send := h.cong_send
+  cong_send_tw := h.cong_send_tw
 
 /-- A row without a four-tuple has no path facts to keep. -/
 theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -303,6 +320,7 @@ theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
   send_path := fun four => (h four).elim
   syn_sent_open := fun syn => (h (by rw [syn]; trivial)).elim
   cong_send := fun four => (h four).elim
+  cong_send_tw := fun tw => (h (by rw [tw]; trivial)).elim
 
 /-- A row that has learned no path, against a log with no path event: every
 new connection (`start_sending` sets `path_mss := FAR`). -/
@@ -310,7 +328,8 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (far : row.send_cold.path_mss = seq.FAR)
     (pl : ∀ cfg, pathLimit cfg inc.proto = pathLimit cfg [])
     (opening : row.state = .SynSent → row.agreed.send_mss.val + rowOptions row ≤ openingMss row)
-    (csend : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss) :
+    (csend : HasFourTuple row.state → row.state ≠ .TimeWait → row.congestion.mss = row.agreed.send_mss)
+    (csendTw : row.state = .TimeWait → row.congestion.mss = row.agreed.send_mss) :
     RowPathCong row inc where
   path_sync := fun _ rb key => by
     have hnil := cfgPath_nil rb key (rowIpVersion row)
@@ -324,6 +343,7 @@ theorem RowPathCong.fresh {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
   send_path := fun _ learned => (learned far).elim
   syn_sent_open := opening
   cong_send := csend
+  cong_send_tw := csendTw
 
 /-- A step that keeps the learned path and the path limit and sets SMSS and
 the option use anew, with SMSS plus options fitting any learned path. -/
@@ -340,6 +360,7 @@ theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
       row'.agreed.send_mss.val + rowOptions row' ≤ row'.send_cold.path_mss.val)
     (opening : row'.state = .SynSent → row'.agreed.send_mss.val + rowOptions row' ≤ openingMss row')
     (csend : HasFourTuple row'.state → row'.state ≠ .TimeWait → row'.congestion.mss = row'.agreed.send_mss)
+    (csendTw : row'.state = .TimeWait → row'.congestion.mss = row'.agreed.send_mss)
     (tw : row'.state = .TimeWait → HasFourTuple row.state := by
       first
         | exact TcpLayerTopRowPath.RowPathCong.tw_same rfl
@@ -359,6 +380,7 @@ theorem RowPathCong.of_mss {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
   send_path := sfits
   syn_sent_open := opening
   cong_send := csend
+  cong_send_tw := csendTw
 
 /-- SMSS set to a send MSS cut by the learned path, less at least the
 row's option octets and at most 12 (`send_mss_for`), fits that path given the
@@ -440,6 +462,10 @@ theorem RowPathCong.of_cut {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     have old := h.cong_send (st four live).1 (st four live).2
     apply UScalar.eq_of_val_eq
     rw [cm, sm, old]
+  cong_send_tw := fun waiting => by
+    have old := h.cong_eq (tw waiting)
+    apply UScalar.eq_of_val_eq
+    rw [cm, sm, old]
 
 /-- The crossing-SYN Timestamps step (`settle_crossing_stamps`): Timestamps
 turn on and SMSS loses the option's 12 octets, the learned path and the log's
@@ -474,6 +500,9 @@ theorem RowPathCong.of_stamps_on {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {in
     rw [hopt, sm, pm]
     omega) opening (fun four live => by
     have old := h.cong_send (st four live).1 (st four live).2
+    apply UScalar.eq_of_val_eq
+    rw [cm, sm, old]) (fun waiting => by
+    have old := h.cong_eq (tw waiting)
     apply UScalar.eq_of_val_eq
     rw [cm, sm, old]) tw
 

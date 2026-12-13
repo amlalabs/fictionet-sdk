@@ -3922,7 +3922,6 @@ fn assert_row_path(inc: &Incarnation) {
     // Lean `RowPathCong.send_path`: once a path MSS is learned, the
     // send MSS with its options fits it, TIME-WAIT included.
     let four = !matches!(inc.state, State::Closed | State::Listen);
-    let live = !matches!(inc.state, State::Closed | State::Listen | State::TimeWait);
     let options = match inc.agreed.stamps {
         Stamps::On => arrive::TIMESTAMPS_LEN,
         Stamps::Off => 0,
@@ -3943,9 +3942,10 @@ fn assert_row_path(inc: &Incarnation) {
             opening
         );
     }
-    // Lean `RowPathCong.cong_send`: on a live row the congestion
-    // SMSS is the send MSS (RFC 5681 section 2: SMSS).
-    if live {
+    // Lean `RowPathCong.cong_send` and `RowPathCong.cong_send_tw`: on
+    // a row with a four-tuple, TIME-WAIT included, the congestion SMSS
+    // is the send MSS (RFC 5681 section 2: SMSS).
+    if four {
         assert!(
             inc.congestion.mss == inc.agreed.send_mss,
             "cong_send: congestion mss {} != send_mss {} in {:?}",

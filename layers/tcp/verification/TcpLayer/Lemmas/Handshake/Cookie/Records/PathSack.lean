@@ -78,7 +78,7 @@ theorem seated_final_rowPathCong
     g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack g.goVerdict
     g.recv.hrfin g.recv.hnoKept hbytes g.go hrun notFast f.prevLoss f.una (Nat.le_of_eq f.max)
   refine TcpLayerTopRowPath.RowPathCong.fresh
-    (csend := fun _ _ => by rw [cg.mss, g.keep.agreed]; exact f.congMss) (opening := fun syn => by rcases g.keep.live_state with e | e | e | e | e <;> rw [e] at syn <;> cases syn) (hpm.trans far) (fun cfg => ?_)
+    (csend := fun _ _ => by rw [cg.mss, g.keep.agreed]; exact f.congMss) (csendTw := fun _ => by rw [cg.mss, g.keep.agreed]; exact f.congMss) (opening := fun syn => by rcases g.keep.live_state with e | e | e | e | e <;> rw [e] at syn <;> cases syn) (hpm.trans far) (fun cfg => ?_)
   have hws := TcpLayerTopDataGeneralGoAckObs.cwndOnly_proj hes
   rw [openInc_proto op.listenClean,
     TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e he t n => by
