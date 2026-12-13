@@ -523,7 +523,7 @@ theorem synRecv_go_ecn_sync
       (entries inc.log ++ Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))).rto ≤
         (c'.rtt.rto.val : Rat)) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++ optCwnd (decide (eceCut c sg)) t))) := by
   have hst : c.state = .SynReceived := state

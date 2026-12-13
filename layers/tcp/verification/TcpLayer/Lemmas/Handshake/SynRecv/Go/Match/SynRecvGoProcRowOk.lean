@@ -340,7 +340,7 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     -- the record's new last log
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hxseg : x.seg = seg) (hact : x.d.action = .process) (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -539,9 +539,9 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
     let inc' := procInc inc (Entry.received x m :: es)
     ReceiveQueueOk inc.agreed inc.proto x ∧
-    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.rcv_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_early_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   intro inc'
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -711,9 +711,9 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
     (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
     let inc' := procInc inc (Entry.received x m :: es)
     ReceiveQueueOk inc.agreed inc.proto x ∧
-    Fld.rcv_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.rcv_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.recv_early_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   rcases Bool.eq_false_or_eq_true seg.header.flags.fin with hfin | hfin
   · exact synRecv_go_recv_fields_fin state wf hm hph hlo hwnd hruns hroom hnot hseg hrst hsyn hack
       hfin hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt hrwnd hq hes hest1
@@ -869,9 +869,9 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c')) :
-    Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
-    Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+    Fld.early_above_next.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.kept_fin_backed.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧
+    Fld.early_fin_below_edge.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
   have hst : c.state = .SynReceived := state
   obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
@@ -1089,8 +1089,8 @@ theorem synRecv_go_send_fields {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.written_eq.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) ∧
-    Fld.send_buf_bytes.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.written_eq.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) ∧
+    Fld.send_buf_bytes.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -1196,7 +1196,7 @@ theorem synRecv_go_ts_sync {M Rw Ow : Type}
     (htsv : x.d.tsVal = rxTsVal c x.seg) (hinv : x.d.invalidate = rxInv c x.seg)
     (hinw : x.d.inWindow = rxInWin c x.seg) (hxt : x.t = c.now.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
   apply TcpLayerTopDataGeneralGoAdvRow.ts_sync_react (l := l') (nm := nm') hes
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -1523,9 +1523,9 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce = ok (reply, c'))
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hact : x.d.action = .process) (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) ∧
-    Fld.ack_timer_unacked.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ack_timer_unacked.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -1614,9 +1614,9 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
-    Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.rx_urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) ∧
-    Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.rx_urgent_floor.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
@@ -1774,9 +1774,9 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hest1 : established inc.agreed (inc.proto ++ [.received x]) = true) :
-    Fld.rx_urgent_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.rx_urgent_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) ∧
-    Fld.rx_urgent_floor.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.rx_urgent_floor.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (.received x m :: es)) := by
   rcases Bool.eq_false_or_eq_true seg.header.flags.fin with hfin | hfin
   · exact synRecv_go_urgent_fields_fin state wf hm hph hfin0 hlo hwnd hruns hroom hnot hseg hrst
@@ -2769,7 +2769,7 @@ theorem synRecv_go_alive_sync {M Rw Ow : Type}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (hxseg : x.seg = seg) (hact : x.d.action = .process) (hxt : x.t = c.now.val)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.alive_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (Entry.received x m :: es)) := by
+    Fld.alive_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (Entry.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin

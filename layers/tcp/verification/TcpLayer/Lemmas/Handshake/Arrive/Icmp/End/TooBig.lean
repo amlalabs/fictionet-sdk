@@ -1616,7 +1616,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           ([.icmp t (tcpErroredOf e), .wire pathEvent] ++ congestionTail current) = _
         rw [selectedRecord]
         rfl
-      have keeps : TcpLayerTopFrame.Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+      have keeps : TcpLayerTopFrame.Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
           (slotRecordId at_ row) row1 next :=
         path_reduction_cong_sync (bufLaw laws) (runsLaw laws)
@@ -1736,7 +1736,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
         .invalid_ack_sync]
     have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ provedFields) :
-        field.holds (bufLaw laws) (runsLaw laws)
+        field.holds deviceMtu (bufLaw laws) (runsLaw laws)
           ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
