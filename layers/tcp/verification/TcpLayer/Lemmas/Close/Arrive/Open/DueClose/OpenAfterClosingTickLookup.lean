@@ -324,7 +324,7 @@ theorem open_due_controlOnly
 /-- Second-lookup classification after a closing `tick_row_for_take` on a
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
-no-row path: the take on `after` (`restart`, answered as
+no-row path at the device MTU: the take on `after` (`restart`, answered as
 `after_tick_no_row_with` says at any cookie key), or a reset dropped
 (`receiveReset`). -/
 theorem open_after_closing_tick_lookup
@@ -360,10 +360,11 @@ theorem open_after_closing_tick_lookup
           ok none ∧
         (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = false ∨
             after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) →
-          Tcp.take_general mem s net bytes sy ce now = Tcp.take_general mem after net bytes sy ce clock) ∧
+          Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
+            Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu) ∧
         (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
           (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
-          Tcp.take_general mem s net bytes sy ce now =
+          Tcp.take_general_with_mtu mem s net bytes sy ce now deviceMtu =
             ok (.Closed, { after with owed := owed' })))) := by
   dsimp only
   let clock := effNow s now
@@ -400,11 +401,11 @@ theorem open_after_closing_tick_lookup
         TcpLayerStepClock.step_clock_at_clock mem afterClock
       intro ce canContinue
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s steppedHost after net bytes sy ce now clock 0#u32 decoded seg i step stepAfter
+        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step stepAfter
         decode segment keepSegment findBefore tick noMatch canContinue
     · intro ce rst
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-        s steppedHost after net bytes sy ce now clock 0#u32 decoded seg i step decode segment
+        s steppedHost after net bytes sy ce now clock deviceMtu decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
 
 private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}
