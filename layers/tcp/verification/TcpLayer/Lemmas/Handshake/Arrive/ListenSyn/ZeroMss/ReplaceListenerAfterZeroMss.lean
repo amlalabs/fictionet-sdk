@@ -390,11 +390,11 @@ theorem listener_keeps_port {B E : Type}
     {row accepted restored listener : conn.Conn B E} {mss : Option U16} {ws : Option U8}
     {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
     {offset : U32} {mask : U8}
-    (accepts : user.Conn.accept_syn_with_mtu bR bM eR eM { row with now := eff } mss ws sp sg ends eff =
-      ok accepted)
+    (accepts : user.Conn.accept_syn_with_mtu bR bM eR eM { row with now := eff } mss ws sp sg ends eff
+      deviceMtu = ok accepted)
     (restore : arrive.Conn.listen_again bR bM eR eM
       { accepted with incarnation.send_cold := { accepted.send_cold with
-          ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } deviceMtu = ok restored)
+          ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
     listener.listener_port = row.listener_port := by
   have kept : TcpLayerOuter.Has row.bound row.listener_port accepted := by
