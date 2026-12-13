@@ -414,7 +414,7 @@ impl Layers {
     /// `Stack::copied`: what the stack keeps of IP's addresses and sizes.
     fn copied(&mut self) {
         let host = &self.ip.host;
-        self.generation = host.six.changes;
+        self.generation = host.configured6().changes;
         self.sources = (
             if host.v4_len > 0 {
                 host.v4[0].address
@@ -459,7 +459,7 @@ impl Layers {
     }
 
     fn sync6(&mut self) -> bool {
-        if self.ip.host.six.changes == self.generation {
+        if self.ip.host.configured6().changes == self.generation {
             return false;
         }
         self.copied();

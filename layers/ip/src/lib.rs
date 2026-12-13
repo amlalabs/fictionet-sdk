@@ -561,7 +561,7 @@ pub struct Host<M: Memory> {
     pub link_mtu6: u32,
     /// The configured IPv6 addresses and default router, and which of them
     /// the link found unique (cold tail).
-    pub six: Configured6,
+    six: Configured6,
     /// Whether a binding of the host's acquires its IPv4 address on a link
     /// that addresses its frames, and so takes a unicast for it (`v4`'s
     /// `acquiring4`, RFC 2131 section 4.1) (cold tail).
@@ -593,6 +593,19 @@ pub enum Acquiring {
 }
 
 impl<M: Memory> Host<M> {
+    /// The configured IPv6 addresses and default router, read only: IP
+    /// alone sets them, so their count never passes [`CONFIGURED6`].
+    ///
+    /// ```compile_fail
+    /// fn widen<M: fictionet_layer_ip::Memory>(host: &mut fictionet_layer_ip::Host<M>) {
+    ///     host.six.len = 9;
+    /// }
+    /// ```
+    #[must_use]
+    pub const fn configured6(&self) -> &Configured6 {
+        &self.six
+    }
+
     /// The host on `config`, with no addresses and no static routes, in the
     /// address arenas `v4` and `v6`, route arenas `rt4` and `rt6`, owing the
     /// ICMP messages of `owed`. (Parameters are not named like modules so they

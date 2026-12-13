@@ -2126,8 +2126,16 @@ fn ipv6_addresses_and_default_router_follow_the_link() {
         address: ME6,
         prefix: 64,
     };
-    let mut l = Ip::build(Config::new(1500), &limits, heap(&limits), &[], &[mine], &[], &[])
-        .expect("a valid configuration");
+    let mut l = Ip::build(
+        Config::new(1500),
+        &limits,
+        heap(&limits),
+        &[],
+        &[mine],
+        &[],
+        &[],
+    )
+    .expect("a valid configuration");
     assert_eq!(l.host.config.gateway6, 0, "no configured IPv6 gateway");
     assert_eq!(l.host.addresses6(), &[mine]);
     let _ = l.arrive(
