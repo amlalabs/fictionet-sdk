@@ -91,7 +91,7 @@ theorem arrive_take_unicast_inv
       (tcpTakes mem).arrive after eff (.Upward (.Transport proto dg)) =
         ((if ce then Tcp.take_with_ce mem after net bytes sy true eff
           else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) :=
-    TcpLayerHost.arrive_unicast_eq after eff proto dg src dst net bytes sy ce
+    TcpLayerHost.arrive_unicast_eq mem after eff proto dg src dst net bytes sy ce
       hRel.clock_inv.device_mtu_zero haddr hnet (by cases net <;> exact hunicast) hbytes hsy hce
   have htake : a = .Done ∧ ∃ res,
       (if ce then Tcp.take_with_ce mem after net bytes sy true eff
