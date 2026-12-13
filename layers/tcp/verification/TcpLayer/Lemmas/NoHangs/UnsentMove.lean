@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.RowMove
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 
 /-! # `unsent` lowers `nhSilent` from the prepared state
 
@@ -48,7 +49,9 @@ theorem unsent_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Call
   obtain ⟨_, _, chosen, _⟩ := TcpLayerTopTimersProgress.choose_len_facts mem laws.rows s s₁ now
     (some len) count hcnt rel.clock_inv.clock_lt_far hcl
   rcases chosen len rfl with hreset | ⟨ridx, _, hp, _⟩
-  · exact unsent_reset_silent_lt now nextRel hreset hmove
+  · exact unsent_reset_silent_lt now nextRel hreset
+      ((TcpEffect.Tcp.layer_unsent_not_row mem s₁ now f
+        (fun r hr => by rw [hreset] at hr; cases hr)).symm.trans hmove)
   · exact unsent_row_silent_lt now rel hprep nextRel hp hmove
 
 #print axioms unsent_move_silent_lt
