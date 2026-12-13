@@ -159,15 +159,7 @@ theorem closing_due_unicast_plus
       · exact c ((show row.incarnation.state = _ from h0).symm.trans e)
       · exact la ((show row.incarnation.state = _ from h0).symm.trans e)
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
-  · -- NOT PROVED at a nonzero device MTU: the timer is due, so the arrival is the general
-    -- path at the device MTU (`phase3_public_take_flows`; the tick may close the row and a
-    -- SYN then reaches a listener that seats it at the device MSS,
-    -- tests/suite/due_close_syn_device_mtu.rs), and what follows reads it at MTU 0 through
-    -- after-tick lemmas stated at MTU 0.
-    have publicRun := fun r after
-        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
-      publicRunMtu r after (by sorry)
-    have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
+  · have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
         row.timers.wake.val < seq.FAR.val := due
     obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
@@ -175,6 +167,13 @@ theorem closing_due_unicast_plus
         hwakeStart deferred
     cases closed with
     | true =>
+      -- NOT PROVED at a nonzero device MTU: the tick closes the row, so the arrival is the
+      -- general path at the device MTU (`phase3_public_take_flows`), and a SYN then reaches
+      -- a listener that seats it at the device MSS (tests/suite/due_close_syn_device_mtu.rs);
+      -- `finish_open_after_closing_tick_plus` reads that path at MTU 0.
+      have publicRun := fun r after
+          (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
+        publicRunMtu r after (by sorry)
       have currentClosed : current.state = .Closed := isClosed.mp rfl
       obtain ⟨_, sameRows, _, _, steppedRel, _, _, _, _, _, _⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
@@ -212,7 +211,7 @@ theorem closing_due_unicast_plus
     | false =>
       have notClosed : current.state ≠ .Closed := fun hc => Bool.false_ne_true (isClosed.mpr hc)
       have sameState : current.state = row.state := stateOf.resolve_right notClosed
-      exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
+      exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRunMtu
         step tick frame currentSlot sameState keptPlus.toRel keptReads keptRowsPlus keptNb keptDue
         atTime onTime closeGoInputs)
   · obtain ⟨step, sameRows, sameClock, clockTime, steppedRel, steppedReads, steppedRows,
@@ -281,20 +280,7 @@ theorem closing_due_unicast_plus
     have rec1 : RecordsInv deviceMtu laws after1 cs :=
       TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
         hup.count hup.other hup.at_row
-    -- No timer is due: the row reads no MTU, so the general path is the same at MTU 0.
-    have quietRow := TcpLayerArriveSynMtu.rowQuiet_of_slot (s := start) (now := now) dec0 startFind
-      startSlot (notState (by decide) (by decide)) (notState (by decide) (by decide))
-      (notState (by decide) (by decide))
-      (fun eff s1 c d => due (by
-        rw [TcpLayerStepClock.step_clock_eq] at c
-        obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj c)
-        exact d))
-      (fun _ _ _ ⟨_, f⟩ => by rw [htwA] at f; cases f)
-    have publicRun := fun r after
-        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
-      publicRunMtu r after (TcpLayerTakeGeneral.of_run_with_mtu mem
-        (TcpLayerArriveSynMtu.run_row_quiet laws quietRow (TcpLayerTakeGeneral.to_run mem run0)))
-    exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
+    exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRunMtu
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
       atClock onTimeClock closeGoInputs)
 
