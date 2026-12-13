@@ -46,7 +46,8 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
     obtain ⟨hpull_sh, -⟩ := pull_shadow_comm inv now .Nothing s' hpull
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem (shadowLink s) now = _ at hpull_sh
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull_sh
-    by_cases hfast : ((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due)
+    by_cases hfast : ((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
+        (now < (shadowLink s).arp_due)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull_sh
       obtain ⟨-, heq⟩ := hpull_sh; dsimp only; rw [heq]
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)] at hpull_sh

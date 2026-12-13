@@ -230,7 +230,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     obtain ⟨q, -, -, inv, hsol, ⟨-, -⟩, -⟩ := hrel
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at hpull
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
-    by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due)
+    by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
     · rw [ite_eq_left_of_eq_true _ _ (eq_true hfast), ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨-, rfl⟩ := hpull; exact le_refl _
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast)] at hpull

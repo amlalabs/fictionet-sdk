@@ -23,15 +23,17 @@ theorem pull_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _ at h
   dsimp only [linkTakes]
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at h ⊢
-  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due)) = true
-  · have hfast_sh : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due)) = true := hfast
+  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = true
+  · have hfast_sh : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
+      (now < (shadowLink s).arp_due)) = true := hfast
     simp only [hfast, ↓reduceIte, ok.injEq, Prod.mk.injEq] at h
     simp only [hfast_sh, ↓reduceIte]
     rcases h with ⟨rfl, rfl⟩
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due)) = false :=
+  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false :=
       Bool.eq_false_iff.mpr hfast
-    have hfast_sh_f : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due)) = false := hfast_f
+    have hfast_sh_f : (((shadowLink s).owed_up_len = 0#usize) && (now < (shadowLink s).due) &&
+      (now < (shadowLink s).arp_due)) = false := hfast_f
     simp only [hfast_f, Bool.false_eq_true, ↓reduceIte] at h
     simp only [hfast_sh_f, Bool.false_eq_true, ↓reduceIte]
     unfold Link.pull_owed at h ⊢
@@ -506,14 +508,14 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
-  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due)) = true
+  by_cases hfast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = true
   · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv⟩,
       by simp [Machines.Rfc.At], disabled_onTime (es := []) (by simpa using hrun) inv _ _,
       fun _ hc => by cases hc⟩
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     simp only [hfast, ↓reduceIte]
-  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due)) = false := Bool.eq_false_iff.mpr hfast
+  · have hfast_f : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false := Bool.eq_false_iff.mpr hfast
     obtain ⟨es_t, q1, hadv, hnow1_val, hle, hlt_max, hrun_t, hsil_t, hclk1, hnd1, hdups1, inv1⟩ :=
       disabled_tick inv now
     let now1 : U64 := if callNow now > s.now then callNow now else s.now

@@ -367,20 +367,28 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         · simp at h2; subst h2; cases ht'),
       disabled_onTime hrun2 inv1 _ _⟩
   | Parameters =>
+    let router := LinkLayerNdCore.selectedRouter s1.nd
     let p : fictionet_interface_packets.LinkParameters :=
-      { link_mtu := s1.nd.link_mtu, cur_hop_limit := s1.nd.cur_hop_limit }
+      { link_mtu := s1.nd.link_mtu, cur_hop_limit := s1.nd.cur_hop_limit, router := router }
+    have parameters : discovery.Link.parameters Mem s1 = ok p := by
+      unfold discovery.Link.parameters
+      rw [LinkLayerNdCore.default_router_eq, Std.bind_ok]
     have hcall : linkApi.call s now .Parameters = ok (.Parameters p, s1) := by
       change Link.call Mem s now .Parameters = _
-      unfold Link.call; dsimp only; rw [hadv, Std.bind_ok]
-      unfold discovery.Link.parameters; simp only [Std.bind_ok]; rfl
-    have hp_eq : readParameters p = q1.nd.vars.parameters := by
+      unfold Link.call
+      rw [hadv, Std.bind_ok]
+      change (do let lp ← discovery.Link.parameters Mem s1
+                 ok (fictionet_interface_packets.LinkAnswer.Parameters lp, s1)) = _
+      rw [parameters, bind_tc_ok]
+    have hp_eq : readParameters p = q1.nd.vars.parameters (routerOf router) := by
       have hhop : q1.nd.vars.curHopLimit = s1.nd.cur_hop_limit.val :=
         congrArg _root_.Link.Nd.Host.Variables.curHopLimit inv1.shadow.vars_eq
       have hlm : s1.nd.link_mtu = s1.device_mtu := inv1.s_link_mtu
       have hqm : q1.nd.vars.linkMtu = s1.device_mtu.val := inv1.q_link_mtu
-      simp only [readParameters, p, _root_.Link.Nd.Host.Variables.parameters, hhop, hlm, hqm]
+      simp only [readParameters_eq, p, _root_.Link.Nd.Host.Variables.parameters, hhop, hlm, hqm]
+    have selected := LinkLayerNdCore.selectedRouter_default inv1.shadow
     have hst_p : _root_.Link.Calls.Step c q1 (.queryParameters (readParameters p)) q1 :=
-      ⟨hp_eq, rfl⟩
+      ⟨⟨routerOf router, selected, hp_eq⟩, rfl⟩
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c)
         (es_t ++ [.queryParameters (readParameters p)]) q1 := .snoc hrun_t hst_p
     have hrun2 := runs_append hrun hrun_es

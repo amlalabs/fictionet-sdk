@@ -67,6 +67,7 @@ def x : ArrayLink :=
         random := xRandom
         nonces := xRandom
         generation := 0#u64
+        router_told := 0#u128
         dests := Std.Array.repeat 8#usize nd.NO_DEST6
         enabled := .No
         enabled_at := 0#u64
@@ -298,6 +299,7 @@ theorem link_starts_net_default :
       random := st'
       nonces := nonces
       generation := 0#u64
+      router_told := 0#u128
       dests := LinkLayerState.arrayMutBack defaultArenas.destinations6 ds1
       enabled := .No
       enabled_at := 0#u64
