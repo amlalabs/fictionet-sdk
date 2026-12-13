@@ -650,7 +650,7 @@ theorem crossing_unsent_syn_no_syns (hsent : row'.send.iss.val < row'.send.max.v
 
 /-- Our MSS is the standalone IPv4 or IPv6 receive MSS preserved across `agree`. -/
 theorem crossing_receive_mss_ok
-    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32) :
+    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu) :
     Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row' inc' :=
   fun _ => h
 
