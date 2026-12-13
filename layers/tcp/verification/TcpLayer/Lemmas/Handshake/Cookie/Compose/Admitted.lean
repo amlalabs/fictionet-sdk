@@ -42,6 +42,8 @@ theorem admitted_source {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
   simp only [TcpProtoSpec.discardsSyn, hsyn, Bool.true_and, Bool.or_eq_false_iff] at e
   obtain ⟨⟨-, hv⟩, hu⟩ := e
   rw [srcv, unspec, ← netOf_source_of_network netOf_eq]
-  cases net <;> exact ⟨by simpa [netSwap, netOf] using hv, hu⟩
+  refine ⟨?_, hu⟩
+  revert hv
+  cases net <;> cases dg.source_class <;> simp [netSwap, netOf]
 
 end TcpLayerCookieCompose

@@ -47,6 +47,13 @@ open TcpLayerTopHandshakeHostSpecs
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
+/-- The device MTU of a host the top relation holds of is zero
+(`ClockInv.device_mtu_zero`): closes `s.device_mtu = 0#u32` from a
+hypothesis, or from a `TcpTopInv` of `s` in context. -/
+macro "mtu_zero" : tactic => `(tactic| first
+  | assumption
+  | exact (TcpLayerTopInv.ClockInv.device_mtu_zero (TcpLayerTopInv.TcpTopInv.clock_inv ‹_›)))
+
 namespace TcpLayerTopHandshakeArriveBase
 
 variable {cookieKey : Option TcpCookieKey}
@@ -132,6 +139,7 @@ theorem arrive_transport_setup (mem : memory.Memory M Bf Rn Rw Ow)
       by_cases hc : dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length <;>
         simp [hc, tcpOcts]
     simp only [tcpReading, segIn, hsrc_eq, hdst_eq, hnetDg, hbytes_b]
+    rfl
   refine ⟨srcA, dstA, net, bytes, syns, TcpEffect.dgCe dg, segIn,
     haddr, hnet_of, hbytes, hsyns, rfl, rfl, rfl, rfl, rfl, hnet_pair, hbelow_eq, ?_, ?_⟩
   · intro s now eff group clock
@@ -552,10 +560,11 @@ theorem takes_arrive_of_take_with_ce
     (hce : TcpEffect.dgCe dg = ce)
     (ht : Tcp.take_with_ce mem s net bytes sy ce now = ok (r, s'))
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
-        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
+        (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
+    (zero : s.device_mtu = 0#u32 := by mtu_zero) :
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
   apply TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r s'
-    haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
+    zero haddr hnet (by cases net <;> exact unicast) hbytes hsy hce
   cases ce
   · simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht
   · exact ht

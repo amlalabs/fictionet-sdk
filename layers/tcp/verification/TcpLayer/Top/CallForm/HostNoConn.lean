@@ -138,6 +138,9 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
         | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
         | cookieOwe _ _ _ _ =>
           exact (hncr _ List.mem_cons_self).1.elim
+        | pathLimited nm pair t limit _ _ lost =>
+          exact (hncr (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
+            (by cases lost <;> simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim
         | sendReply _ _ _ _ | unsentReply _ _ _ _ _
         | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
         | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
@@ -168,6 +171,9 @@ private theorem pairwise_toHostLog {l : List (TcpProtoSpec.HostCalls.CallsEv Msg
     | queueReport _ _ _ | negativeAdvice _ _ _ | unsentSeg _ _ _ _ _ | release _ _ _
     | cookieOwe _ _ _ _ =>
       exact (hnc _ List.mem_cons_self).1.elim
+    | pathLimited nm pair t limit _ _ lost =>
+      exact (hnc (.conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩)
+        (by cases lost <;> simp [TcpProtoSpec.HostCalls.toHostLog])).1.elim
     | sendReply _ _ _ _ | unsentReply _ _ _ _ _
     | sendConnReply _ _ _ _ _ | unsentConnReply _ _ _ _ _ _
     | flushAbort _ _ | deferred _ _ | pullReport _ _ _ | droppedReply _
