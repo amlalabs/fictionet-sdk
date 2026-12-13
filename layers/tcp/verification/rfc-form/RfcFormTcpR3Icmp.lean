@@ -62,9 +62,9 @@ theorem complete_ipv6_tcp_icmp_quote_has_pair :
 /-- `M6` positive witness (MUST-54): an IPv4 ICMP error quoting `p1`'s IP addresses
 and TCP ports (`protocol = 6`) delivered to live TCB `p1` (record `1`) satisfies
 `HostForm.EvOk`. -/
-theorem m6_pos_icmp_demux_evOk :
+theorem m6_pos_icmp_demux_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
     icmpQuotedPair icmpForP1 = some p1 ∧
-    EvOk r3c9PosCs (r3c9PosLog.take 2)
+    EvOk mmsS r3c9PosCs (r3c9PosLog.take 2)
       (.conn 1 ⟨some p1, none, .entry (.icmp 5 icmpForP1)⟩) := by
   have hq : icmpQuotedPair icmpForP1 = some p1 := by decide +kernel
   refine ⟨hq, p1, rfl, hq, ?_, fun _ h => (Option.some.inj h).symm⟩
@@ -79,10 +79,10 @@ private def hardIcmpTag : Tagged Unit := ⟨some p1, none, .entry (.icmp 5 hardI
 private def hardIcmpActiveClose : HostEv Unit :=
   .conn 1 ⟨some p1, none, .entry (.wire (.closed 5 (.hardIcmp false)))⟩
 
-theorem active_opening_hard_icmp_closes_without_reset :
+theorem active_opening_hard_icmp_closes_without_reset {mmsS : TcpProtoSpec.IpVersion → Nat} :
     let c : Inc Unit := ⟨⟨.fresh, exWireAgreed, [],
       [(evOpenActive p1 1).ev, evSyn1.ev, hardIcmpTag.ev]⟩, p1⟩
-    EvOk (fun n => if n = 1 then [c] else []) ((r3c9PosLog.take 2) ++ [.conn 1 hardIcmpTag])
+    EvOk mmsS (fun n => if n = 1 then [c] else []) ((r3c9PosLog.take 2) ++ [.conn 1 hardIcmpTag])
       hardIcmpActiveClose ∧
     nextStart { c.toConn with own := c.own ++ [.entry (.wire (.closed 5 (.hardIcmp false)))] } =
       .fresh := by
@@ -98,8 +98,8 @@ theorem active_opening_hard_icmp_closes_without_reset :
       exact Or.inl (phase_sent_syn _ _ (by decide +kernel))
   · rfl
 
-theorem opening_hard_icmp_close_rejects_missing_error (cs : Nat → List (Inc Unit)) :
-    ¬ EvOk cs (r3c9PosLog.take 2) hardIcmpActiveClose := by
+theorem opening_hard_icmp_close_rejects_missing_error {mmsS : TcpProtoSpec.IpVersion → Nat} (cs : Nat → List (Inc Unit)) :
+    ¬ EvOk mmsS cs (r3c9PosLog.take 2) hardIcmpActiveClose := by
   rintro ⟨tag, e, _, _, previous, event, _⟩
   have syn : (subLog 1 (r3c9PosLog.take 2)).getLast? = some evSyn1 := rfl
   have same := Option.some.inj (syn.symm.trans previous)
@@ -114,10 +114,10 @@ theorem hard_icmp_close_rejects_established {a : Agreed} {p : List Event} {t : N
 /-- `M6` negative witness (1): an ICMP error quoting `p2`'s ports delivered to
 record `1` (which holds TCB `p1`) violates `HostForm.EvOk` — BOTH with
 `x.pair = some p1` AND with `x.pair = none`. -/
-theorem m6_neg_icmp_wrong_ports_violates_evOk :
-    ¬ EvOk r3c9PosCs (r3c9PosLog.take 2)
+theorem m6_neg_icmp_wrong_ports_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS r3c9PosCs (r3c9PosLog.take 2)
         (.conn 1 ⟨some p1, none, .entry (.icmp 5 icmpForP2)⟩) ∧
-    ¬ EvOk r3c9PosCs (r3c9PosLog.take 2)
+    ¬ EvOk mmsS r3c9PosCs (r3c9PosLog.take 2)
         (.conn 1 ⟨none, none, .entry (.icmp 5 icmpForP2)⟩) := by
   have hq : icmpQuotedPair icmpForP2 = some p2 := by decide +kernel
   constructor
@@ -137,8 +137,8 @@ theorem m6_neg_icmp_wrong_ports_violates_evOk :
 /-- `M6` negative witness (2): an ICMP error quoting mismatched IP addresses
 (`addr2 → addr1` instead of `addr1 → addr2`) delivered to record `1` violates
 `HostForm.EvOk`. -/
-theorem m6_neg_icmp_wrong_ip_violates_evOk :
-    ¬ EvOk r3c9PosCs (r3c9PosLog.take 2)
+theorem m6_neg_icmp_wrong_ip_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS r3c9PosCs (r3c9PosLog.take 2)
         (.conn 1 ⟨some p1, none, .entry (.icmp 5 icmpWrongIp)⟩) := by
   have hq : icmpQuotedPair icmpWrongIp = some ⟨⟨addr2, 12345⟩, ⟨addr1, 80⟩⟩ := by decide +kernel
   rintro ⟨p, -, hp, hholds, -⟩
@@ -151,16 +151,16 @@ theorem m6_neg_icmp_wrong_ip_violates_evOk :
 
 /-- `M6` negative witness (3): an ICMP error quoting non-TCP protocol (`17`, UDP)
 delivered to record `1` violates `HostForm.EvOk`. -/
-theorem m6_neg_icmp_wrong_proto_violates_evOk :
-    ¬ EvOk r3c9PosCs (r3c9PosLog.take 2)
+theorem m6_neg_icmp_wrong_proto_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS r3c9PosCs (r3c9PosLog.take 2)
         (.conn 1 ⟨some p1, none, .entry (.icmp 5 icmpWrongProto)⟩) := by
   rintro ⟨_, hproto, -, -, -⟩
   exact absurd hproto (by decide)
 
 /-- `M6` negative witness (4): an ICMP error delivered to a record holding no live
 TCB violates `HostForm.EvOk`. -/
-theorem m6_neg_icmp_no_live_tcb_violates_evOk :
-    ¬ EvOk (fun _ => ([] : List (Inc Unit))) []
+theorem m6_neg_icmp_no_live_tcb_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS (fun _ => ([] : List (Inc Unit))) []
         (.conn 1 ⟨some p1, none, .entry (.icmp 5 icmpForP1)⟩) := by
   rintro ⟨_, -, -, hholds, -⟩
   simp [Holds, recordAt, stateOf, current] at hholds

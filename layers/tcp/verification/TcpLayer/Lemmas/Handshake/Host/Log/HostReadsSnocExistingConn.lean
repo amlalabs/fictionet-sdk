@@ -115,7 +115,7 @@ theorem hostReads_snoc_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} 
       let records := fun n => if n = nm then init ++ [extended] else cs n
       extended.Ok cfgOf secret tolPpm cfg (hostStaleOffer (log ++ [.conn nm x]) records nm extended)
         (hostHandedOff (log ++ [.conn nm x]) records nm extended))
-    (hev : EvOk cs log (.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hev : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnot_pass : ∀ t la, x.ev ≠ .entry (.user t (.openPassive la)))
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →

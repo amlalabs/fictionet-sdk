@@ -318,7 +318,7 @@ theorem coldaudit_row4_closed_broadcast_ack :
 
 /-- The same in LISTEN: ignored, never answered with a reset. -/
 theorem coldaudit_row4_listen_broadcast_ack :
-    ListenOk false bcastAck .ignore ∧ ¬ ListenOk false bcastAck (.reply rst) := by
+    ListenOk 1480 false bcastAck .ignore ∧ ¬ ListenOk 1480 false bcastAck (.reply rst) := by
   refine ⟨Or.inr (Or.inl rfl), ?_⟩
   intro h
   exact absurd h.2.1 (by decide)

@@ -132,7 +132,7 @@ theorem synRecvGo_ctx {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -489,7 +489,7 @@ theorem synRecvGo_rowSackCong {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),
@@ -620,7 +620,7 @@ theorem synRecvGo_rowPathCong {mem : memory.Memory M Bf Rn Rw Ow}
       rxVerd { row with now := eff } seg ≠ .dropMissingTs)
     (hflags : seg.header.flags.rst = false ∧ seg.header.flags.ack = true)
     (hact : ∀ ceHon q samp,
-      ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp))
     (hstep : ∃ (ack w mw wl1 : U64) (cm : U8) (step : arrive.Step) (c2 : conn.Conn Bf Rn),

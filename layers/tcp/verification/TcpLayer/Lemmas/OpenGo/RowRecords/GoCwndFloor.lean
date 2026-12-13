@@ -163,12 +163,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- **What the step keeps for the row reads** (`TcpLayerTopOpenGoReads.GoKeeps`):
 the ACK stage (`ack_keeps`), then the tail (`close_tail_keeps`,
 `open_tail_keeps`) by `tail_out`. -/
-theorem go_keeps
+theorem go_keeps {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (k : TailKeep c2 c') :
     TcpLayerTopOpenGoReads.GoKeeps c c' := by
@@ -192,12 +192,12 @@ flag and the previous loss window's end and does not raise cwnd
 the congestion and cold send state and the agreement (`TailKeep`); the log
 grows by the arrival, no SYN, and `cwndReduced` reactions, which add no SYN
 sent or received (`synLost_snoc_received`, `ourSyns_cwnd`). -/
-theorem go_fw1SynCong
+theorem go_fw1SynCong {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (k : TailKeep c2 c') :
     Fw1SynCong c' inc' := by
@@ -856,13 +856,13 @@ theorem ack_recovery (k : TailKeep c2 c')
 
 omit hrel hNB hDue in
 /-- The processed open row preserves the recovery rounds through the ACK and receive tail. -/
-theorem go_spec_round
+theorem go_spec_round {net : TcpProtoSpec.Network}
     (old : TcpLayerTopRowRecovery.SpecRound c inc)
     (segment : SegRel sg arv.segment)
     (flags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (verdict : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (action : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (action : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (bytesFit : sg.at.val + sg.text.val ≤ bytes.length)
     {ds : fictionet_proto_tcp.segment.Summary}

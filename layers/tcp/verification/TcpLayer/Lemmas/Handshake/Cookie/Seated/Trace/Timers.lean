@@ -120,9 +120,9 @@ theorem reportSound_seat (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ 
   intro i t r' h
   split2 h using clean
 
-theorem abortClose_seat (net : Network) (a : Agreed) (k : Option EndpointConfig)
+theorem abortClose_seat {lcfg : TcpProtoSpec.LocalConfig} (net : Network) (a : Agreed) (k : Option EndpointConfig)
     (clean : ∀ e ∈ tr, ListenEntry e) :
-    AbortCloseOk net a (tr ++ [Entry.received r rm, .sent s sm]) k := by
+    AbortCloseOk net lcfg a (tr ++ [Entry.received r rm, .sent s sm]) k := by
   intro i t h
   split2 h using clean
 

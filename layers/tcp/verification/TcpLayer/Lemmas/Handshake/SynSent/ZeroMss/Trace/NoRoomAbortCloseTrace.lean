@@ -40,7 +40,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
       (tr0 ++ [.received x m, .sent tx more]) reopened offer handed cookie)
     (hno : NoPendingEndpointObligations cfg a (tr0 ++ [.received x m, .sent tx more]) reopened (cookie := cookie))
     (ht : ∀ y ∈ tr0 ++ [.received x m, .sent tx more], y.time ≤ t)
-    (hab : synSentNoRoomAbort a (proj tr0) x)
+    (hab : synSentNoRoomAbort net (cfgOf secret) a (proj tr0) x)
     (hne : ended (proj (tr0 ++ [.received x m, .sent tx more])) = false)
     (hnrst : awaitingRstClose (proj (tr0 ++ [.received x m, .sent tx more])) = false)
     (hphase : phase a (proj (tr0 ++ [.received x m, .sent tx more])) = .synSent)

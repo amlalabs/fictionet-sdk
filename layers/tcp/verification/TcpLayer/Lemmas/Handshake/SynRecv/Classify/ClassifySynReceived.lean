@@ -327,7 +327,7 @@ theorem classify_synReceived (rb : Usize) (key : Std.Array U8 32#usize) (net : N
           rw [hpos] at lift_ok; exact absurd ((Result.ok_injective lift_ok).symm.trans hpn) not_next
       obtain ⟨hcold, hpas_c, hact_c⟩ := reset_syn_recv_spec iR iM eR eM c c' hst hc1
       have hactOk : ∀ act, act = (if relistens a p then RxAction.toListen else RxAction.reset) →
-          ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act false rs.queued none) :=
+          ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (openRx c t bts arv act false rs.queued none) :=
         fun act hact => actionOk_sr_synced rb key a p _ env.phase env.time_wait hv1 hv2 (Or.inl hrs)
           (sr_rst_at rb key a p _ _ hrs hq hact)
       cases hback : TcpLayerReturnsToListen.returnsToListen c with

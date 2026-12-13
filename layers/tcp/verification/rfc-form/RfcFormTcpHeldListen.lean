@@ -85,8 +85,8 @@ theorem relistens_phase_passive {a : Agreed} {p : List Event} (h : relistens a p
 /-- An arrival a connection returns to LISTEN on is processed in
 SYN-RECEIVED by a connection that sent no initial SYN (RFC 9293 §3.10.7.4,
 "If this connection was initiated with a passive OPEN"). -/
-theorem actionOk_toListen (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
-    (h : ActionOk cfg a p x) (ht : x.d.action = .toListen) :
+theorem actionOk_toListen {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+    (h : ActionOk net cfg a p x) (ht : x.d.action = .toListen) :
     phase a p = .synReceived ∧ passiveOpen p = true := by
   have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .toListen := by
     intro act hc hre; subst hre; unfold ChallengeOk at hc; rcases hc with h1 | ⟨-, -, h1⟩ <;> cases h1
@@ -203,7 +203,7 @@ theorem reopen_prefix {Secret : Type} {cfgOf : Secret → LocalConfig} {secret :
   have hev := hv.2.2.2.2.2.2.2.2.2.2 (B, .received x) (mem_withPrefix_split B _ [])
   have hrecv : RecvOk net (cfgOf secret) a B x := hev.2.2.2.2.2.2
   have hif := hrecv.2.2.2.2.2.2.2.1
-  have hact : ActionOk (cfgOf secret) a B x := by
+  have hact : ActionOk net (cfgOf secret) a B x := by
     split at hif
     · rw [hr] at hif; cases hif
     · exact hif

@@ -329,10 +329,10 @@ end
 
 /-- RFC 9293 §3.10.7.3 in SYN-SENT for a `<SYN,ACK>` without RST: the segment is
 dropped with a reset (an unacceptable ACK, or `noSendRoom`), or processed. -/
-theorem action_of_actionOk_synSent_synAck (cfg : LocalConfig) (a : Agreed) (p : List Event)
+theorem action_of_actionOk_synSent_synAck {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event)
     (x : Rx) (hph : phase a p = .synSent) (hack : x.seg.header.flags.ack = true)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true)
-    (h : ActionOk cfg a p x) : x.d.action = .process ∨ x.d.action = .replyRst := by
+    (h : ActionOk net cfg a p x) : x.d.action = .process ∨ x.d.action = .replyRst := by
   unfold ActionOk at h
   simp only [hph, hack, hrst, hsyn, Bool.and_false, Bool.false_and, Bool.false_eq_true,
     ↓reduceIte, true_and] at h

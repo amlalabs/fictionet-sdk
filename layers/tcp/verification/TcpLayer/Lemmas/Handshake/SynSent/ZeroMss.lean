@@ -281,10 +281,10 @@ theorem ourTsOffered_of_row {Bf Rn : Type}
 /-- RFC 9293 §3.10.7.3, fourth check, in SYN-SENT for a `<SYN>` without ACK or
 RST: the segment is processed, or (`noSendRoom`, §3.7.1) answered with a
 reset. -/
-theorem actionOk_synSent_bare (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+theorem actionOk_synSent_bare {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synSent) (hack : x.seg.header.flags.ack = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true) :
-    ActionOk cfg a p x ↔
+    ActionOk net cfg a p x ↔
       (x.d.action = .process ∨
         (noSendRoom (tsUsedWith (ourTsOffered p) x.seg) x.seg = true ∧ x.d.action = .replyRst)) := by
   unfold ActionOk
@@ -514,7 +514,7 @@ theorem arrive_synSent_zeroMss_bare_taken
       proc | ⟨room, -⟩
     · cases (processed proc).1
     · exact room
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
     (actionOk_synSent_bare _ inc.agreed inc.proto x phaseSent ackOff rstOff synOn).mpr
       (Or.inr ⟨noRoom, rfl⟩)
   have outside : x.d.inWindow = x.seg.isSyn := rfl
@@ -539,7 +539,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found

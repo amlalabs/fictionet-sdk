@@ -299,13 +299,13 @@ theorem pairsLinked_congr_last (d d' : Inc Message) (hp : d'.pair = d.pair)
 
 /-! ## `EvOk` reads `cs` only through the records held -/
 
-theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv Message)}
+theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv Message)}
     (h : ∀ n, recordAt cs₁ P n = recordAt cs₂ P n)
     (hts : ∀ n, tsForNewAt cs₁ P n = tsForNewAt cs₂ P n)
     (hc : ∀ n, (current (cs₁ n) (subLog n P).length).map key =
       (current (cs₂ n) (subLog n P).length).map key) (e : HostEv Message)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
-    EvOk cs₁ P e dropSynFin ck ↔ EvOk cs₂ P e dropSynFin ck := by
+    EvOk mmsS cs₁ P e dropSynFin ck ↔ EvOk mmsS cs₂ P e dropSynFin ck := by
   have hf := funext h
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
   have hkept : kept cs₁ P = kept cs₂ P :=

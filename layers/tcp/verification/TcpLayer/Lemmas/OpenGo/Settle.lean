@@ -87,14 +87,14 @@ theorem rxVerd_accept_or_outsideWindow {B E : Type} (c : conn.Conn B E) (seg : S
 /-- On the `.outsideWindow` (zero-window allowance) case of `other_go`, `ActionOk` forces
 zero receive window (`rxRcvWnd c = 0`) and `SEG.SEQ ∈ {RCV.NXT, RCV.NXT + 1}`
 (`TcpLayerTopCloseArriveClosingGoStep.zeroWindow_of_actionOk`). -/
-theorem outsideWindow_zeroWindow_of_actionOk {B E : Type}
+theorem outsideWindow_zeroWindow_of_actionOk {net : TcpProtoSpec.Network} {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : OpenEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
+    (hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp))
     (hout : rxVerd c arv.segment = .outsideWindow)
     (hrst : arv.segment.header.flags.rst = false)
@@ -111,7 +111,7 @@ open TcpLayerTopDataGeneralOpenBranch (pawsRejects ChecksPass) in
 /-- On any open-row `.Go` arrival passing `rxVerd ≠ .rejectSendAck`, `rxVerd ≠ .dropMissingTs`,
 and `ActionOk` for `.process` with `RST = false`, `SYN = false`, `ACK = true`,
 `ChecksPass iR iM eR eM c sg` holds automatically. -/
-theorem open_go_checksPass {B E : Type}
+theorem open_go_checksPass {net : TcpProtoSpec.Network} {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -125,7 +125,7 @@ theorem open_go_checksPass {B E : Type}
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
-    (hact : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
+    (hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a p
       (openRx c t bts arv .process ceHon q samp)) :
     TcpLayerTopDataGeneralOpenBranch.ChecksPass iR iM eR eM c sg := by
   have hB2 : c.recv.next.val < 2 ^ 62 := by

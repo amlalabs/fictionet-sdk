@@ -107,7 +107,7 @@ theorem seat_ack_recvOk
     have hle : le32 (x.header.ack - 1 - UInt32.ofNat c.send.max_window.val) x.header.ack = true :=
       le32_ack_reach _ _ env.send_max_win
     simp [UInt32.sub_add_cancel, TcpLayerCookieTrace.lt32_pred, TcpLayerCookieTrace.le32_self', hle]
-  have hact : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s] y := by
+  have hact : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) a [.received r, .sent s] y := by
     refine TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_synced config.receive_bytes key a _ y
       env.phase env.time_wait hverd.1 hverd.2 ?_
       (TcpLayerTopHandshakeSynRecvClassifyRfc.sr_ack config.receive_bytes key a _ y .process env.phase

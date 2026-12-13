@@ -145,12 +145,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- **The receive tail keeps what the records of `c2` read** (`tail_out`):
 `close_tail_facts` on CLOSE-WAIT / CLOSING / LAST-ACK rows, `open_tail_facts`
 on ESTABLISHED / FIN-WAIT rows. -/
-theorem tail
+theorem tail {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     TailKeep c2 c' ∧ c'.sacked = c2.sacked ∧ HasFourTuple c2.state ∧
@@ -173,12 +173,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- The receive tail keeps the ECN reduction marker: both tails write the ECN state only as
 `{ c2.ecn with ece_owed := _ }` (`close_tail_any`, `pre_text_shape_any`), and the text stage
 and the final row keep it. -/
-theorem tail_reduced
+theorem tail_reduced {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.ecn.reduced_until = c2.ecn.reduced_until := by
@@ -205,12 +205,12 @@ theorem tail_reduced
 omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- The receive tail keeps the resend owed: both tails leave `resend` as the ACK stage set it
 (`close_tail_any`, `pre_text_shape_any`, `TailFrame`, the final row). -/
-theorem tail_resend
+theorem tail_resend {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     c'.incarnation.resend = c2.incarnation.resend := by
@@ -392,12 +392,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 before it: the receive tail keeps the state of a CLOSE-WAIT / CLOSING / LAST-ACK row
 (`close_tail_any`) and leaves FIN-WAIT-1 only from FIN-WAIT-1 (`open_tail_synUnacked`), and the
 ACK stage enters neither (`ack_go_facts`). -/
-theorem go_synUnackedBefore
+theorem go_synUnackedBefore {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     SynUnackedState c'.state → c.state = .FinWait1 ∨ c.state = .Closing := by
@@ -431,12 +431,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- CLOSING with SND.UNA = ISS: the old row was CLOSING (its `ClosingNoText`) or
 FIN-WAIT-1 at SND.UNA = ISS (`syn_unacked_no_text`); the buffer is kept
 (`reads_closingNoText`, `close_tail_buffer`, `open_tail_buffer`, by `tail_out`). -/
-theorem go_closingNoText
+theorem go_closingNoText {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (k : TailKeep c2 c') :
     ClosingNoText c' := by
@@ -467,12 +467,12 @@ the arrival and its reactions owe no new <SYN,ACK> after the peer's SYN
 (`go_owedSynAck`), SND.MAX and ISS are kept (`ack_go_facts`, the tail keeps
 `send`), and an owed ACK stays owed (`ack_ackOwed`, `open_tail_ackOwed`,
 `close_tail_any`). -/
-theorem go_synackAck
+theorem go_synackAck {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) (k : TailKeep c2 c') :
     SynAckAckOwed c' inc' := by
@@ -508,12 +508,12 @@ theorem go_synackAck
 omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- CLOSE-WAIT only by `arrive_fin` (sets `recv.fin`); FIN-WAIT-1 left on the
 peer's FIN (`close_tail_recvFinState`, `open_tail_fin`, by `tail_out`). -/
-theorem go_recvFinState
+theorem go_recvFinState {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) : RecvFinState c' := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
@@ -529,12 +529,12 @@ omit hrel hR hNB hDue hcs hout hx in
 tail (`TailKeep`) keep it and the send sequence's ISS and SND.MAX; a SYN-unacknowledged final row
 was FIN-WAIT-1 or CLOSING at SND.UNA = ISS before the step (`go_synUnackedBefore`,
 `go_unaIss`), and the arrival and its reactions owe no new <SYN,ACK> and send no SYN. -/
-theorem go_firstSynAck
+theorem go_firstSynAck {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (st' : HasFourTuple c'.state ∧ c'.state ≠ .SynSent ∧ c'.state ≠ .SynReceived)
@@ -562,12 +562,12 @@ the ACK stage keeps the runs (`arrive_ack_with_go_receive_storage`) and enters T
 CLOSING (`ack_go_facts`); the tail of a CLOSE-WAIT / CLOSING / LAST-ACK row keeps them
 (`close_tail_any`), and the tail of an ESTABLISHED / FIN-WAIT row reaches CLOSING or TIME-WAIT
 only by taking the peer's FIN, which empties them (`OpenTextStep.cleared`). -/
-theorem go_closingTwEarly
+theorem go_closingTwEarly {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) :
     ClosingTwEarly c' := by

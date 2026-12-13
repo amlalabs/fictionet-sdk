@@ -62,7 +62,7 @@ theorem hostReads_insert_non_conn {Secret : Type} {cfgOf : Secret → LocalConfi
     (htime : he.time = some t)
     (hhost_le : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
     (hpost_ge : ∀ b ∈ post, ∀ tb, b.time = some tb → t ≤ tb)
-    (eventOk : EvOk cs' pre he (cfgOf secret).dropListenSynFin
+    (eventOk : EvOk (cfgOf secret).mmsSAtOpen cs' pre he (cfgOf secret).dropListenSynFin
       (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩))
     (portInUse : ∀ t aw la, he = .refused t aw la .portInUse →
         ∃ nm ∈ HostForm.names pre, ∃ c evs,
@@ -249,7 +249,7 @@ theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
     (nonConn : ∀ nm x, he ≠ .conn nm x)
     (time : he.time = some t)
     (preTime : ∀ a ∈ pre, ∀ ta, a.time = some ta → ta ≤ t)
-    (eventOk : EvOk cs pre he (cfgOf secret).dropListenSynFin
+    (eventOk : EvOk (cfgOf secret).mmsSAtOpen cs pre he (cfgOf secret).dropListenSynFin
       (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩))
     (noPortInUse : ∀ t aw la, he ≠ .refused t aw la .portInUse) :
     HostReads cfgOf secret tolPpm cfg (pre ++ [he]) cs cookies := by
@@ -278,7 +278,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (htime : he.time = some ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now))
     (hevok : ∀ post cs,
       HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l ++ post) cs (tcpCookieTags cookieKey) →
-      EvOk cs (toHostLog l) he true
+      EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) he true
         ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR⟩))
     (hport_in_use : ∀ t aw la, he = .refused t aw la .portInUse →
       ∀ post cs,

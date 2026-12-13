@@ -206,7 +206,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
       arriving.s.ip.localAddress = arriving.destination →
       arriving.Accepted →
       (discardsBroadcast arriving.arrival || discardsSyn arriving.arrival) = false →
-      (∀ offer, TcpProtoSpec.ListenOk offer arriving.arrival .ignore true) →
+      (∀ mmsS offer, TcpProtoSpec.ListenOk mmsS offer arriving.arrival .ignore true) →
       tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
         .host (.segment arriving.source arriving.destination arriving.s) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) =
@@ -270,7 +270,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     have test := TcpLayerArrive.has_fin seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
-  have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore true := by
+  have ignores (mmsS : Nat) (offer : Bool) : TcpProtoSpec.ListenOk mmsS offer arriving.arrival .ignore true := by
     rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
     · refine .inr (.inr (.inl ?_))
       change wireSegment.header.flags.rst = true

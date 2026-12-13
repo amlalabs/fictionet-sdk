@@ -408,7 +408,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       rw [hgo.1 rfl, hrep_row1]
     have harr := htake_arr (.Row at_) s2 htake_ok
     let he : HostEv Msg := .listen t nm arr none
-    have hlis_ok (offer : Bool) : TcpProtoSpec.ListenOk offer arr.arrival .ignore true := by
+    have hlis_ok (mmsS : Nat) (offer : Bool) : TcpProtoSpec.ListenOk mmsS offer arr.arrival .ignore true := by
       rcases hcase with hr | ⟨hr, ha, hdrop⟩
       · exact Or.inr (Or.inr (Or.inl hr))
       · exact Or.inr (Or.inr (Or.inr ⟨hr, ha, hdrop.imp id (fun hf => ⟨rfl, hf⟩)⟩))

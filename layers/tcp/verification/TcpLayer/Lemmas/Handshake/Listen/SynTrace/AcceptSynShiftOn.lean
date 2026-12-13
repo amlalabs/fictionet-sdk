@@ -194,14 +194,14 @@ theorem listen_proto_take_nil {M : Type} (inc : Inc M) (empty : inc.proto = [])
   rw [entries_append_ev, proj_append_entry, parts.1, proj_entries_take_nil parts.2]
   rfl
 
-theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
+theorem evOk_congr_listen {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
     (hkept : kept cs1 pre = kept cs2 pre)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
-    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
+    EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
   have hheld : held cs1 pre = held cs2 pre := by unfold held; rw [hf]
   have hholds : Holds cs1 pre = Holds cs2 pre := by

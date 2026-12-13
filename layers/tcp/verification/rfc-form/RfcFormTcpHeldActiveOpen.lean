@@ -361,7 +361,7 @@ theorem no_openActive_in_later {Secret Message : Type}
               (by rw [show zs[0].proto = _ from split]; exact mem_withPrefix_split p _ [])
             have hrecv : RecvOk net (cfgOf secret) zs[0].agreed p x := hev.2.2.2.2.2.2
             have hif := hrecv.2.2.2.2.2.2.2.1
-            have hact : ActionOk (cfgOf secret) zs[0].agreed p x := by
+            have hact : ActionOk net (cfgOf secret) zs[0].agreed p x := by
               split at hif
               · rw [toListen] at hif; cases hif
               · exact hif

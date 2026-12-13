@@ -1169,9 +1169,9 @@ theorem r3_m4_pos_frag_needed :
 
 /-- **Negative:** In `LISTEN` (`st.iss = none`), `IcmpError.seqInFlight = false`, and
 aborting on a spoofed hard ICMP error in `LISTEN` violates `AbortCloseOk`. -/
-theorem r3_m4_neg :
+theorem r3_m4_neg {lcfg : TcpProtoSpec.LocalConfig} :
     r3m4HardSpoof.seqInFlight agreed (proj r3m4ListenTr) = false ∧
-    ¬ AbortCloseOk net agreed r3m4NegAbortTr := by
+    ¬ AbortCloseOk net lcfg agreed r3m4NegAbortTr := by
   refine ⟨by decide +kernel, fun h => ?_⟩
   rcases h 2 6 rfl with
     ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, e, hjt, _, hinf⟩ |
@@ -3023,7 +3023,7 @@ def r2EstabPrefix : List Event :=
 /-- **Positive:** At `RCV.WND = 0`, processing a non-SYN ACK at `SEG.SEQ = RCV.NXT + 1`
 satisfies `ActionOk` (RFC 9293 §3.10.7.4 special allowance). -/
 theorem h2_r2_zw_ack_next_plus_1_pos :
-    ActionOk exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus1 := by
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus1 := by
   unfold ActionOk
   rw [show phase agreed r2EstabPrefix = .synchronized from by decide +kernel]
   dsimp only
@@ -3047,7 +3047,7 @@ theorem h2_r2_zw_ack_next_plus_1_pos :
 /-- **Negative:** At `RCV.WND = 0`, processing an ACK at `SEG.SEQ = RCV.NXT + 2`
 FAILS `ActionOk`. -/
 theorem h2_r2_zw_ack_next_plus_2_neg :
-    ¬ ActionOk exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus2 := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed r2EstabPrefix r2ZwAckNextPlus2 := by
   intro h
   unfold ActionOk at h
   rw [show phase agreed r2EstabPrefix = .synchronized from by decide +kernel] at h
@@ -3746,19 +3746,19 @@ private def v21StartBareRx (act : RxAction) : Rx :=
 RFC 9293 §3.10.1/§3.10.7.3), ACK without RST replies with RST, RST (with or without
 ACK) drops silently, SYN without ACK/RST processes, and bare segment drops silently. -/
 theorem v21_start_action_pos :
-    ActionOk exWireConfig agreed [] (v21StartAckRx .replyRst) ∧
-    ActionOk exWireConfig agreed [] (v21StartRstAckRx .dropSilent) ∧
-    ActionOk exWireConfig agreed [] (v21StartRstRx .dropSilent) ∧
-    ActionOk exWireConfig agreed [] (v21StartSynRx .process) ∧
-    ActionOk exWireConfig agreed [] (v21StartBareRx .dropSilent) := by
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartAckRx .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartRstAckRx .dropSilent) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartRstRx .dropSilent) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartSynRx .process) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartBareRx .dropSilent) := by
   decide +kernel
 
 /-- **Negative:** In `.start`, processing an ACK, replying RST to
 an RST+ACK, or processing a bare segment are all rejected by `ActionOk`. -/
 theorem v21_start_action_neg :
-    ¬ ActionOk exWireConfig agreed [] (v21StartAckRx .process) ∧
-    ¬ ActionOk exWireConfig agreed [] (v21StartRstAckRx .replyRst) ∧
-    ¬ ActionOk exWireConfig agreed [] (v21StartBareRx .process) := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartAckRx .process) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartRstAckRx .replyRst) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (v21StartBareRx .process) := by
   decide +kernel
 
 /-! ### `connRstOwe` (RFC 9293 §3.10.7.4 fifth check) -/
@@ -4279,9 +4279,9 @@ counts as `minSendMss` (48) and leaves room: a listener may not answer such
 a <SYN> with a reset, whether or not it offers Timestamps, and opens a
 connection for it. -/
 theorem listen_reset_floor :
-    ¬ ListenOk false (listenSyn 0) (.reply listenRst) ∧ ¬ ListenOk true (listenSyn 0) (.reply listenRst) ∧
-    ¬ ListenOk true (listenSyn 12 true) (.reply listenRst) ∧
-    ListenOk true (listenSyn 0) .opens ∧ ListenOk true (listenSyn 12 true) .opens := by
+    ¬ ListenOk 1480 false (listenSyn 0) (.reply listenRst) ∧ ¬ ListenOk 1480 true (listenSyn 0) (.reply listenRst) ∧
+    ¬ ListenOk 1480 true (listenSyn 12 true) (.reply listenRst) ∧
+    ListenOk 1480 true (listenSyn 0) .opens ∧ ListenOk 1480 true (listenSyn 12 true) .opens := by
   simp only [ListenOk]
   decide +kernel
 
@@ -4291,9 +4291,9 @@ connection for it is allowed. A listener that does not offer Timestamps
 uses no Timestamps with a <SYN> with MSS 8 and Timestamps (TCPhdrsize is
 twenty, Eff.snd.MSS eight): it must process that <SYN>, not reset it. -/
 theorem listen_reset_neg :
-    ¬ ListenOk true (listenSyn 536) (.reply listenRst) ∧ ¬ ListenOk true (listenSyn 12) (.reply listenRst) ∧
-    ListenOk true (listenSyn 536) .opens ∧
-    ¬ ListenOk false (listenSyn 8 true) (.reply listenRst) ∧ ListenOk false (listenSyn 8 true) .opens := by
+    ¬ ListenOk 1480 true (listenSyn 536) (.reply listenRst) ∧ ¬ ListenOk 1480 true (listenSyn 12) (.reply listenRst) ∧
+    ListenOk 1480 true (listenSyn 536) .opens ∧
+    ¬ ListenOk 1480 false (listenSyn 8 true) (.reply listenRst) ∧ ListenOk 1480 false (listenSyn 8 true) .opens := by
   simp only [ListenOk]
   decide +kernel
 
@@ -4307,18 +4307,18 @@ def synAckRx (m : UInt16) (act : RxAction) (ts : Bool := false) (ack : UInt32 :=
 /-- **Negative (the floor):** in SYN-SENT a <SYN,ACK> with MSS 0, taken as
 `minSendMss`, is processed; a reset is not allowed. -/
 theorem synSent_reset_floor :
-    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .replyRst) ∧
-    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 0 .process) := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 0 .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 0 .process) := by
   decide +kernel
 
 /-- **Negative:** in SYN-SENT a <SYN,ACK> with MSS 536 is processed; a reset
 is not allowed. Our <SYN> carried no Timestamps, so a <SYN,ACK> with MSS 8
 and Timestamps uses none and leaves eight octets: it is processed too. -/
 theorem synSent_reset_neg :
-    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 536 .replyRst) ∧
-    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 536 .process) ∧
-    ¬ ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 8 .replyRst true) ∧
-    ActionOk exWireConfig agreed [.sent openSyn] (synAckRx 8 .process true) := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 536 .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 536 .process) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 8 .replyRst true) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 8 .process true) := by
   decide +kernel
 
 /-- SYN-SENT, the <SYN,ACK> with MSS `m` (and ACK `ack`) answered with a
@@ -4327,11 +4327,11 @@ def synSentAbortTr (m : UInt16) (ack : UInt32 := 1001) : List (Entry Unit) :=
   [.sent openSyn sMore, .received (synAckRx m .replyRst (ack := ack)) rMore, .wire (.closed 11 .abort)]
 
 /-- No cause but the zero-room one can hold in these logs. -/
-theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed tr)
+theorem abort_only_noRoom {lcfg : TcpProtoSpec.LocalConfig} (tr : List (Entry Unit)) (h : AbortCloseOk net lcfg agreed tr)
     (i t : Nat) (hi : tr[i]? = some (.wire (.closed t .abort)))
     (hno : ∀ j < i, ∀ e, tr[j]? = some e → (∃ x m, e = .sent x m) ∨ (∃ x m, e = .received x m)) :
     ∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
-      synSentNoRoomAbort agreed (proj (tr.take j)) x := by
+      synSentNoRoomAbort net lcfg agreed (proj (tr.take j)) x := by
   rcases h i t hi with ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, _, hjt, _⟩ |
     ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | hc | ⟨_, hnone, _⟩
   all_goals first
@@ -4339,8 +4339,8 @@ theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net agreed 
     | cases hnone
     | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
 
-private theorem abort_with_mss_rejected (m : UInt16) (ack : UInt32) :
-    ¬ AbortCloseOk net agreed (synSentAbortTr m ack) := by
+private theorem abort_with_mss_rejected {lcfg : TcpProtoSpec.LocalConfig} (m : UInt16) (ack : UInt32) :
+    ¬ AbortCloseOk net lcfg agreed (synSentAbortTr m ack) := by
   intro h
   obtain ⟨_, _, _, _, _, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
     intro j hj e he
@@ -4354,19 +4354,19 @@ private theorem abort_with_mss_rejected (m : UInt16) (ack : UInt32) :
 /-- **Negative (the floor):** a <SYN,ACK> with MSS 0 and an acceptable ACK
 leaves room (MSS 0 counts as `minSendMss`): answering it with a reset is no
 cause for the abort in response to it. -/
-theorem abort_cause_floor : ¬ AbortCloseOk net agreed (synSentAbortTr 0) :=
+theorem abort_cause_floor {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 0) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative:** with MSS 536 there is no cause, and the abort violates
 `AbortCloseOk`. -/
-theorem abort_cause_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 536) :=
+theorem abort_cause_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 536) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative (spoofed <SYN,ACK>):** in SYN-SENT a <SYN,ACK> with MSS 0
 whose ACK is not acceptable (SEG.ACK = 2000 > SND.NXT = 1001) gets a reset
 and is discarded, the connection staying in SYN-SENT (RFC 9293 §3.10.7.3);
 it is no cause for an abort. -/
-theorem abort_spoofed_neg : ¬ AbortCloseOk net agreed (synSentAbortTr 0 (ack := 2000)) :=
+theorem abort_spoofed_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 0 (ack := 2000)) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative (a later abort):** the zero-room <SYN,ACK> answered with a
@@ -4376,7 +4376,7 @@ def lateAbortTr : List (Entry Unit) :=
   [.sent openSyn sMore, .received (synAckRx 0 .replyRst) rMore,
     .received (synAckRx 536 .process) rMore, .wire (.closed 12 .abort)]
 
-theorem abort_late_neg : ¬ AbortCloseOk net agreed lateAbortTr := by
+theorem abort_late_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed lateAbortTr := by
   intro h
   obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 3 12 rfl (by
     intro j hj e he
@@ -4403,10 +4403,10 @@ private def twSynOffered (m : UInt16) (act : RxAction) : Rx :=
 Both zero-room cases admit the ordinary ACK, reject a reset, and keep
 the donor in TIME-WAIT after the ACK decision. -/
 theorem tw_donor_no_room :
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyAck) ∧
-    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyAck) ∧
-    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyAck) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyAck) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSynOffered 12 .replyRst) ∧
     timeWait agreed (proj (c4ActiveTr ++ [.received (twSyn 0 .replyAck) rMore])) = true ∧
     timeWait agreed (proj (c4ActiveTr ++ [.received (twSynOffered 12 .replyAck) rMore])) = true := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
@@ -4414,16 +4414,16 @@ theorem tw_donor_no_room :
 
 /-- The donor's local action rule leaves actual listener acceptance to the host. -/
 theorem tw_reopen_local :
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) := by
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 0 .reopen) := by
   decide +kernel
 
 /-- **Negative:** a <SYN> with MSS 536 leaves room: it may reopen, not be
 reset. With this side's SYN,ACK carrying no Timestamps, a <SYN> with MSS 12
 and Timestamps leaves twelve octets: no reset either. -/
 theorem tw_reset_neg :
-    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .replyRst) ∧
-    ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .reopen) ∧
-    ¬ ActionOk exWireConfig agreed (proj c4ActiveTr) (twSyn 12 .replyRst true) := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .replyRst) ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 536 .reopen) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed (proj c4ActiveTr) (twSyn 12 .replyRst true) := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel⟩
 
 end NoSendRoom

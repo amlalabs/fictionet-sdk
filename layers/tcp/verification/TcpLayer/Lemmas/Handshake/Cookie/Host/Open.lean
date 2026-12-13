@@ -128,7 +128,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
       net.localAddress = address)
     -- What the record decided, and what IP passed with the segments.
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
-    (opens : ListenOk false r.arrival .opens)
+    (opens : ListenOpens r.arrival)
     -- The rebuilt <SYN> arrives as the <ACK> did, with its RecvMore.
     (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)

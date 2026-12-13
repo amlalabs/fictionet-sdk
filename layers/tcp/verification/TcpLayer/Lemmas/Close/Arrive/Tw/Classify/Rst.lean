@@ -140,7 +140,7 @@ theorem tw_branch_rst
     obtain ⟨cm_r, hc2r_eq, hdef0, hsound_r⟩ := hpos_eq hseq_eq
     have hc'_eq : c' = c2 := env.hce_f
     have hseq_exact : segSpec.header.seq = twRcvNxt row := hpos_iff.mp hseq_eq
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .reset) := by
       unfold ActionOk
       rw [env.hrst_echo_acc .reset]
@@ -200,7 +200,7 @@ theorem tw_branch_rst
       have hne_seq : segSpec.header.seq ≠ twRcvNxt row := fun h => hseq_eq (hpos_iff.mpr h)
       have hrst_win_f : ¬ rstInCurrentWindow 0 (twRcvWnd row)
           ((segSpec.header.seq - twRcvNxt row).toNat : Int) := fun h => hin ((hwin_iff hseq_eq).mpr h)
-      have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
           (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) := by
         unfold ActionOk
         rw [env.hrst_echo_acc .dropSilent]
@@ -288,7 +288,7 @@ theorem tw_branch_rst
     have hact_ne_proc : actCh ≠ .process := by dsimp only [actCh]; cases sent <;> decide
     have hrst_win_t : rstInCurrentWindow 0 (twRcvWnd row)
         ((segSpec.header.seq - twRcvNxt row).toNat : Int) := (hwin_iff hseq_eq).mp hin
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) := by
       unfold ActionOk
       rw [env.hrst_echo_acc actCh]

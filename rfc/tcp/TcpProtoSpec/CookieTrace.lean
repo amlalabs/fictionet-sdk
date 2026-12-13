@@ -453,7 +453,7 @@ theorem cookieWit_abortCall : AbortCallOk cookieWit := by
   unfold AbortCallOk
   cookie_rule
 
-theorem cookieWit_abortClose : AbortCloseOk peerNet peerAgreed cookieWit := by
+theorem cookieWit_abortClose {lcfg : TcpProtoSpec.LocalConfig} : AbortCloseOk peerNet lcfg peerAgreed cookieWit := by
   intro i t h
   cookie_at i h
 

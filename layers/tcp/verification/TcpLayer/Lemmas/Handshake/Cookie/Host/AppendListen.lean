@@ -63,7 +63,7 @@ theorem hostReads_append_listen {Secret : Type}
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (huniq : ∀ nm', nm' ≠ nm → p ∉ (recordAt cs log nm').tcbs)
     (hev : ∀ j x, xs[j]? = some x →
-      EvOk (Function.update cs nm (init ++ [opened inc p a (xs.map Tagged.ev)]))
+      EvOk (cfgOf secret).mmsSAtOpen (Function.update cs nm (init ++ [opened inc p a (xs.map Tagged.ev)]))
         (log ++ (xs.take j).map (HostEv.conn nm)) (.conn nm x) (cfgOf secret).dropListenSynFin
         (cookies.map fun tag => ⟨tag, (cfgOf secret).mmsR⟩))
     -- The opened log.
@@ -97,7 +97,7 @@ theorem hostReads_append_listen {Secret : Type}
   have hts_pre : ∀ k n, tsForNewAt cs' (log.take k) n = tsForNewAt cs (log.take k) n :=
     fun k n => tsForNewAt_opened_pre hcs hcs' hother htot k n
   have hEv_pre : ∀ k {e : HostEv M} {d : Bool} {ck : Option Cookie.Keyed},
-      EvOk cs (log.take k) e d ck → EvOk cs' (log.take k) e d ck :=
+      EvOk (cfgOf secret).mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).mmsSAtOpen cs' (log.take k) e d ck :=
     fun k => evOk_congr_keyed (fun n => (hrec_pre k n).symm) (fun n => (hts_pre k n).symm)
       (hardIcmp_opened_pre hcs hcs' hother hproto htot k)
       (kept_opened_pre hcs hcs' hother hproto htot k).symm
