@@ -96,7 +96,7 @@ def Fld.rowReads : Fld → List Part
   | .release_orphaned => [.orphaned]
   | .rx_urgent_sync | .rx_urgent_floor =>
     [.state, .recvFin, .recvColdUrgent, .recvUrgent, .recvIrs]
-  | .agreed_sync | .receive_mss_ok => [.state, .agreed, .ends]
+  | .agreed_sync | .receive_mss_ok | .device_mss_sync => [.state, .agreed, .ends]
   | .ts_sync =>
     [.state, .agreed, .sendColdTs, .now, .tsRecent, .lastAckSent, .recvColdTs, .recvNext,
       .recvEdge]
@@ -467,7 +467,7 @@ def Fld.logReads : Fld → List Obs
   | .no_pending_obl => [.obl]
   | .stream_closed => [.closures]
   | .sent_le_now => [.bytesSent]
-  | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok
+  | .pair_eq | .syn_recv_reopened | .syn_recv_not_resumed | .fin_in_closing | .receive_mss_ok | .device_mss_sync
   | .repair_sack_sync
   | .syn_unacked_no_text | .syn_unacked_fin_sent | .early_fin_below_edge | .syn_sent_edge | .early_above_next | .kept_fin_backed | .ack_timer_unacked | .syn_probe_unanswered
   | .tw_una_max | .tw_retransmit_clear => []

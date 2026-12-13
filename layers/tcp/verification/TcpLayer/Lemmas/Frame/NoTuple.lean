@@ -45,7 +45,7 @@ def Fld.tupleGated : Fld → Bool
   | .pair_eq | .agreed_scaling_sync | .agreed_sack_sync | .repair_sack_sync | .live_sync
   | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync | .unsent_syn_no_syns | .rcv_sync
   | .rx_ack_window_sync | .rx_urgent_sync | .agreed_sync | .ts_sync | .cong_sync | .cubic_sync
-  | .ecn_sync | .owed_sync | .receive_mss_ok | .syn_unacked_no_text | .syn_ack_peer_sync
+  | .ecn_sync | .owed_sync | .receive_mss_ok | .device_mss_sync | .syn_unacked_no_text | .syn_ack_peer_sync
   | .ecn_setup_syn_ack | .urgent_sync | .alive_sync | .ack_allowance_sync | .ack_owed_read
   | .ack_timer_unacked | .syn_probe_unanswered | .retrans_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
