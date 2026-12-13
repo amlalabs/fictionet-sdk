@@ -271,7 +271,8 @@ theorem size_refusal_send_lowered_step
         · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
       reports_owed := id }
-  have postMatch := size_row_matches step hft rowBounds rowShape exactMss cutMssLe fitsLe window
+  have postMatch := size_row_matches step hft rowBounds rowShape exactMss cutMssLe fitsLe
+    (Nat.le_of_eq (congrArg UScalar.val (mssEq (pathCong.cong_eq hft).symm).symm)) window
     notSynRecv sentOf nextPending nextRoom observedNow establishedTail nativeRecord'
   have congestionWellFormed : CongestionWf w.congestion w.cc.cubic := by
     have oldCongestion := hf_i.congestion_wf

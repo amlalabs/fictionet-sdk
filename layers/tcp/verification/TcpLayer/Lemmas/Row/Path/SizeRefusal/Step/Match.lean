@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Row.Path.SizeRefusal.Step.CongFields
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Ecn
 import TcpLayer.Lemmas.Frame.RowBoundsOfRowsInv
 import TcpLayer.Lemmas.Frame.Trans
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 
 /-! # The row after a lowering size refusal matches the log with the reduction
 
@@ -30,7 +31,7 @@ def sizeProvedFields : List TcpLayerTopFrame.Fld :=
     .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
     .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
     .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
-    .invalid_ack_sync]
+    .invalid_ack_sync, .device_mss_sync, .smss_le_send_mss]
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
@@ -52,6 +53,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     (exactMss : sendMss.val ≤ row.agreed.send_mss.val)
     (cmssLe : congestionMss.val ≤ row.congestion.mss.val)
     (fitsLe : row.agreed.send_mss.val ≤ row.congestion.mss.val → sendMss.val ≤ congestionMss.val)
+    (cmssLeSend : congestionMss.val ≤ sendMss.val)
     (window : PathMtuWindow row congestionMss congestionWindow)
     (notSynRecv : established inc.agreed inc.proto = true → row.state ≠ .SynReceived)
     (sent : established inc.agreed inc.proto = true → row.send.iss.val < row.send.max.val)
@@ -171,7 +173,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
       field.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     simp only [sizeProvedFields, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+      rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
     · exact agreement
     · intro state
       have four := hft
@@ -243,6 +245,15 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
         TcpProtoSpec.invalidAckAt_snoc_nonReceived _ _ _ _
           (by intro _ h; dsimp only [pathEvent] at h; cases h)]
       exact matched.invalid_ack_sync four rb k
+    · -- `limit_segment` keeps the four-tuple, the Timestamps agreement and the network,
+      -- and lowers the send MSS only
+      exact TcpLayerTopFrame.device_mss_sync_frame matched.device_mss_sync
+        (fun four => by rw [rowShape] at four; exact four) (by rw [rowShape]; exact exactMss)
+        (by rw [rowShape]) (by rw [rowShape])
+    · -- the cut leaves the SMSS at most the send MSS
+      intro four
+      rw [rowShape]
+      exact cmssLeSend
   by_cases started : phase inc.agreed inc.proto ≠ .start
   · refine TcpLayerTopFrame.rowMatchesInc_step matched
       [.agreed, .congestion] unchangedParts ⟨rfl, rfl⟩
