@@ -10,7 +10,9 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 seats the connection's timestamp offset when the row offers Timestamps, and
 keeps the row in SYN-RECEIVED when the agreed send MSS is positive (RFC 9293
 section 3.10.7.2). `Tcp::syn_would_owe_reset` on a LISTEN row owes no reset
-when the device MSS exceeds the twelve octets of the Timestamps option.
+when the device MSS exceeds the SYN,ACK's option overhead (RFC 9293 section
+3.7.1): the twelve octets of the Timestamps option when the row offers them
+and the SYN carries them, else none.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -56,14 +58,15 @@ theorem listen_with_mtu_initial_syn_of_accept {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- On a LISTEN row, with a device MSS above the twelve octets of the
-Timestamps option, the SYN reset guard owes no reset. -/
+/-- On a LISTEN row, with a device MSS above the SYN,ACK's option overhead,
+the SYN reset guard owes no reset. -/
 theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) {at_ : Usize} {row : conn.Conn Bf Rn}
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (listen : row.incarnation.state = .Listen)
     (sg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network) (mtu : U32)
-    (room : 12 < (TcpEffect.deviceMss net mtu).val) :
+    (room : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
+      (TcpEffect.deviceMss net mtu).val) :
     Tcp.syn_would_owe_reset mem s at_ sg mss net mtu = ok false := by
   have hhas : ∀ f : U8, arrive.has sg.flags f = ok ((sg.flags &&& f) != 0#u8) := fun f =>
     TcpLayerHas.has_eq _ _
@@ -71,7 +74,10 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
     simp [arrive.TIMESTAMPS_LEN]
   unfold Tcp.syn_would_owe_reset
   simp only [hhas, bind_ok, read, listen, TcpEffect.device_mss_eq]
-  split_ifs <;> try rfl
+  cases offer : row.settings.offer_timestamps <;> cases stamps : sg.stamps <;>
+    simp only [offer, stamps, core.option.Option.is_some, Option.isSome_none, Option.isSome_some, Bool.and_false,
+      Bool.and_true, Bool.false_eq_true, ↓reduceIte] at room ⊢ <;>
+    split_ifs <;> try rfl
   all_goals
     simp only [bind_ok, ok.injEq, decide_eq_false_iff_not]
     scalar_tac

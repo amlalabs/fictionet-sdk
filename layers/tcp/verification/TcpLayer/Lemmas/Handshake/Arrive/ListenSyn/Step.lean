@@ -143,7 +143,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
--- WIP: the sorry below (IPv6 device MTU 68 to 72) waits for the spec branch.
+-- WIP: the sorry below (IPv6 device MTU 68 to 72, both ends stamping) waits for `ListenSynMssUsable` at the device MSS.
 set_option warningAsError false in
 theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -293,20 +293,33 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) row1 decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff deviceMtu
-  have roomNet : 12 < (TcpEffect.deviceMss net deviceMtu).val := by
+  have roomNet : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
+      (TcpEffect.deviceMss net deviceMtu).val := by
     rcases hRel.clock_inv.device_mtu_range with hz | ⟨lo, -⟩
-    · rw [hz]; exact TcpEffect.deviceMss_zero_gt_12 net
+    · have big := TcpEffect.deviceMss_zero_gt_12 net
+      rw [hz]; split <;> omega
     · generalize net = n
       cases n with
-      | V4 _ _ => exact TcpLayerDeviceMss.deviceMss_gt_12_of_valid _ deviceMtu (Or.inr (by omega))
-      | V6 _ _ =>
+      | V4 src dst =>
+        have big := TcpLayerDeviceMss.deviceMss_gt_12_of_valid (.V4 src dst) deviceMtu (Or.inr (by omega))
+        split <;> omega
+      | V6 src dst =>
         by_cases big : 73 ≤ deviceMtu.val
-        · exact TcpLayerDeviceMss.deviceMss_gt_12_of_valid _ deviceMtu (Or.inr big)
-        · -- NOT PROVED here: IPv6 at a device MTU of 68 to 72 leaves a device MSS of 8 to 12,
-          -- which owes the listener reset (RFC 9293 section 3.7.1, spec branch
-          -- claude-tcp-mtu-spec) when both ends stamp.
-          sorry
-  have roomEnds : 12 < (TcpEffect.deviceMss ends.network deviceMtu).val := by
+        · have room := TcpLayerDeviceMss.deviceMss_gt_12_of_valid (.V6 src dst) deviceMtu (Or.inr big)
+          split <;> omega
+        · have small : 8 ≤ (TcpEffect.deviceMss (.V6 src dst) deviceMtu).val := by
+            rw [TcpEffect.deviceMss_val, TcpEffect.deviceMssNat_v6 src dst (by omega)]
+            omega
+          split
+          · -- NOT PROVED: IPv6 at a device MTU of 68 to 72 leaves a device MSS of 8 to 12;
+            -- when the listener offers Timestamps and the SYN carries them the native
+            -- listener resets (RFC 9293 section 3.7.1; layers/tcp/tests/suite/
+            -- listen_small_device_mtu.rs), so this step's statement is false here until
+            -- `ListenSynMssUsable` reads the device MSS.
+            sorry
+          · omega
+  have roomEnds : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
+      (TcpEffect.deviceMss ends.network deviceMtu).val := by
     have sameNet : ends.network = swapNet net := by cases net <;> exact hen
     rw [sameNet]; revert roomNet; generalize net = n; cases n <;> exact id
   have nonzero : row'.agreed.send_mss ≠ 0#u64 :=
