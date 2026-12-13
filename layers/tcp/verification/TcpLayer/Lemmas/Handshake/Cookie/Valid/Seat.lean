@@ -85,10 +85,11 @@ theorem seatValidHyp : SeatValidHyp := by
         subst hv
         have hmod : (UInt16.ofNat (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val).toNat ≤
             (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val := by
+          have := TcpProtoSpec.HostCalls.tcpDeviceMms_le .v4 deviceMtu.val
           rw [UInt16.toNat_ofNat_of_lt' (by show _ < 65536; omega)]
         omega)
       rfl rfl rfl rfl rfl rfl rfl (encodes_synAckTx _ _ _ _)
-      (by rw [synAckTx_length]; decide))
+      (by rw [synAckTx_length]))
     ⟨Nat.le_refl _, Nat.le_refl _⟩ ?_ (fun cap h => by simp [tcpLocalConfigOf] at h)
     (agreedOk_rsy net.version _ _ sh hmss rfl rfl rfl rfl)
     (seat_ack_recvOk ctx hrecv)

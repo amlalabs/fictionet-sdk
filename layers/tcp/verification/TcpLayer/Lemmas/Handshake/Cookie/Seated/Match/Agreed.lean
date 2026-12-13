@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 
@@ -168,6 +169,11 @@ theorem seat_receive_mss_ok (h : SEAT) :
   intro _
   show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network deviceMtu
   rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
+
+/-- The seated row is SYN-RECEIVED without Timestamps. -/
+theorem seat_device_mss_sync (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .device_mss_sync :=
+  TcpLayerTopFrame.device_mss_sync_of_off (by rw [h.state]; nofun) h.acc.stamps
 
 theorem seat_syn_probe_unanswered (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_probe_unanswered :=

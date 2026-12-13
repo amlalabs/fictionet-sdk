@@ -75,7 +75,7 @@ theorem arrive_cookie_held_rel_with {mem : memory.Memory M Bf Rn Rw Ow}
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hfind : Tcp.find_for mem { B with clock := eff } net decoded.fields.source_port
       decoded.fields.destination_port = ok none)
-    (hover : cookie.Tcp.cookie_overflow mem { B with clock := eff } net decoded sg eff 0#u32 =
+    (hover : cookie.Tcp.cookie_overflow mem { B with clock := eff } net decoded sg eff deviceMtu =
       ok (some .Dropped, s2))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog L) cs
