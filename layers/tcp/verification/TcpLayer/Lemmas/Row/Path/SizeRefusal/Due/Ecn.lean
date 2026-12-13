@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Input.Observers
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -29,8 +30,8 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 The ICMP versions (`TcpLayerTopHandshakeArriveIcmpEnd.size_reduction_ecn_*`) take the
 log suffix `.icmp`, `.pathMtuReduced`, then the congestion record. A size refusal
-(`Layer::unsent` with `TooLarge`) logs no `.icmp`: the suffix is `.pathMtuReduced`
-and the congestion record. `path_reduction_karn_sync` already takes any
+(`Layer::unsent` with `TooLarge`) logs IP's refusal `.sizeRefusal` in place of the
+`.icmp`: the suffix is `.sizeRefusal`, `.pathMtuReduced` and the congestion record. `path_reduction_karn_sync` already takes any
 send-free suffix and is used as it is. -/
 
 open Aeneas Aeneas.Std Result
@@ -128,6 +129,29 @@ theorem size_reduction_ecn_observers {M : Type}
   unfold reducedThisWindow
   rw [suffixOffset, suffixSent, suffixAcked]
 
+/-- IP's refusal before the reduction changes none of the ECN observers. -/
+theorem size_reduction_ecn_observers_input {M : Type}
+    (a : Agreed) (tr : List (Entry M)) (t limit : Nat)
+    (current : Option CongestionVars) :
+    let after := tr ++ [.sizeRefusal t limit] ++ [.wire (.pathMtuReduced t limit)] ++
+      current.toList.map (Entry.congestion t)
+    lastReductionOffset a after = lastReductionOffset a tr ∧
+      sentNew a after = sentNew a tr ∧ ackedStreamOffset a (proj after) = ackedStreamOffset a (proj tr) ∧
+      reducedThisWindow a after = reducedThisWindow a tr := by
+  obtain ⟨offset, sent, acked, reduced⟩ :=
+    size_reduction_ecn_observers a (tr ++ [.sizeRefusal t limit]) t limit current
+  have offset₀ : lastReductionOffset a (tr ++ [.sizeRefusal t limit]) = lastReductionOffset a tr :=
+    lro_snoc_other a tr (.sizeRefusal t limit) trivial
+  have sent₀ : sentNew a (tr ++ [.sizeRefusal t limit]) = sentNew a tr :=
+    sentNew_snoc_other a tr (.sizeRefusal t limit) (fun _ _ h => by cases h)
+  have acked₀ : ackedStreamOffset a (proj (tr ++ [.sizeRefusal t limit])) =
+      ackedStreamOffset a (proj tr) := by
+    rw [proj_snoc_input]
+  have reduced₀ : reducedThisWindow a (tr ++ [.sizeRefusal t limit]) = reducedThisWindow a tr := by
+    unfold reducedThisWindow
+    rw [offset₀, sent₀, acked₀]
+  exact ⟨offset.trans offset₀, sent.trans sent₀, acked.trans acked₀, reduced.trans reduced₀⟩
+
 /-- The actual path suffix preserves the reduction bit, the window offsets
 and the marker's cover (`MarkerCovers`) when the selected row keeps its state,
 send positions, negotiated ECN and ECN state. -/
@@ -139,8 +163,8 @@ theorem size_reduction_ecn_window {B E : Type}
     {t limit : Nat} {current : Option CongestionVars}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
     (four : HasFourTuple row.state)
-    (log : entries next.log = entries old.log ++ [.wire (.pathMtuReduced t limit)] ++
-      current.toList.map (Entry.congestion t))
+    (log : entries next.log = entries old.log ++ [.sizeRefusal t limit] ++
+      [.wire (.pathMtuReduced t limit)] ++ current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
     (send : after.send = row.send) (ecn : after.ecn = row.ecn)
     (state : after.state = row.state) (negotiated : after.agreed.ecn = row.agreed.ecn) :
@@ -162,7 +186,7 @@ theorem size_reduction_ecn_window {B E : Type}
       after.ecn.reduced_until.val := by
   obtain ⟨_, _, _, _, _, _, reduced, _, offsets⟩ := matched.ecn_sync four
   obtain ⟨readOffset, readSends, readAcks, readReduced⟩ :=
-    size_reduction_ecn_observers old.agreed (entries old.log) t limit current
+    size_reduction_ecn_observers_input old.agreed (entries old.log) t limit current
   refine ⟨?_, reductionWindow_keep offsets ?_ ?_ ?_ (by rw [send]) (by rw [send]) (by rw [ecn])
     (by rw [send]) (fun g => by rwa [state, negotiated] at g) (by rw [send])⟩
   · rw [send, ecn, agreement, log, readReduced]
@@ -183,8 +207,8 @@ theorem size_reduction_ecn_sync {B E : Type}
     {l l' : List (CallsEv Msg)} {nm : Nat} {row after : conn.Conn B E} {old next : Inc Msg}
     {t limit : Nat} {current : Option CongestionVars}
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row old)
-    (log : entries next.log = entries old.log ++ [.wire (.pathMtuReduced t limit)] ++
-      current.toList.map (Entry.congestion t))
+    (log : entries next.log = entries old.log ++ [.sizeRefusal t limit] ++
+      [.wire (.pathMtuReduced t limit)] ++ current.toList.map (Entry.congestion t))
     (agreement : next.agreed = old.agreed)
     (state : after.state = row.state) (send : after.send = row.send) (ecn : after.ecn = row.ecn)
     (negotiated : after.agreed.ecn = row.agreed.ecn) (timers : after.timers = row.timers) :
@@ -197,7 +221,7 @@ theorem size_reduction_ecn_sync {B E : Type}
     size_reduction_ecn_window matched oldFour log agreement send ecn state negotiated
   let event : Event := .pathMtuReduced t limit
   let suffix : List (Entry Msg) :=
-    [.wire event] ++ current.toList.map (Entry.congestion t)
+    [.sizeRefusal t limit] ++ [.wire event] ++ current.toList.map (Entry.congestion t)
   have extended : entries next.log = entries old.log ++ suffix := by
     simpa only [suffix, event, List.append_assoc] using log
   have protocol : next.proto = old.proto ++ [event] := by
@@ -252,7 +276,8 @@ theorem size_reduction_ecn_sync {B E : Type}
           rtoAtReaction tcpEndpointConfig.rto old.agreed (entries old.log) i := by
       change rtoAtReaction tcpEndpointConfig.rto old.agreed
         (entries old.log ++
-          (Entry.wire event :: current.toList.map (Entry.congestion t))) i = _
+          (Entry.sizeRefusal t limit :: Entry.wire event ::
+            current.toList.map (Entry.congestion t))) i = _
       exact TcpLayerTopHandshakeTickTrace.rtoAtReaction_append_nonReaction _ _ _ _ _ rfl earlier
     rw [unchanged, ecn, timers]
     exact pacing notTimeWait i x m received process marked markable notReduced c currentRecord small oldNoExpiry

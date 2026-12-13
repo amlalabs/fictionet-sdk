@@ -77,14 +77,14 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
   have protocolRead : next.proto = inc.proto ++ [pathEvent] := sizeNext_proto inc t L current
   have agreementRead : next.agreed = inc.agreed := rfl
   have suffixCases (entry : Entry Msg) (member : entry ∈ suffix) :
-      entry = .wire pathEvent ∨ ∃ record, entry = .congestion t record :=
+      entry = .sizeRefusal t L ∨ entry = .wire pathEvent ∨ ∃ record, entry = .congestion t record :=
     sizeSuffix_cases member
   have sameSettings (entry : Entry Msg) (member : entry ∈ suffix) :
       entry.setting = false := by
-    rcases suffixCases entry member with rfl | ⟨_, rfl⟩ <;> rfl
+    rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl
   have quietStall (entry : Entry Msg) (member : entry ∈ suffix) :
       TcpLayerTopTimersTickRtoRmiLog.StallQuiet entry := by
-    rcases suffixCases entry member with rfl | ⟨_, rfl⟩ <;>
+    rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;>
       refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
       intros <;> simp only [ne_eq, pathEvent, Entry.wire.injEq, reduceCtorEq, not_false_eq_true]
   have nextSyns := sizeNext_syns inc t L current
@@ -126,10 +126,10 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
   have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     have tailEntries :
-        entries next.log = entries inc.log ++ [.wire pathEvent] ++
+        entries next.log = entries inc.log ++ [.sizeRefusal t L] ++ [.wire pathEvent] ++
           current.toList.map (Entry.congestion t) := by
       rw [entriesRead]
-      simp [suffix, sizeSuffix, sizeCongestionTail, pathEvent]
+      simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail, pathEvent]
     exact size_reduction_ecn_sync (bufLaw laws) (runsLaw laws)
       matched tailEntries agreementRead (by rw [rowShape])
       (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])

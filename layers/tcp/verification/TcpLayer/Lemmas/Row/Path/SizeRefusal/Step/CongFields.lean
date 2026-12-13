@@ -8,7 +8,8 @@ import TcpLayer.Lemmas.Handshake.Conn.Specs.UserTimeoutDeadlineSpec
 /-! # The congestion fields of the row after a lowering size refusal
 
 `cong_sync`, `cubic_sync` and `stream_closed` of the row `limit_segment`
-leaves against the log with the reduction and its congestion record: the
+leaves against the log with IP's refusal, the reduction and its congestion
+record: the
 record carries the native window, threshold and SMSS; an established row
 with a CUBIC epoch keeps its window (`PathMtuWindow.kept`); and the record
 closes the reduction's `pmtu` trigger without cutting the window in
@@ -69,7 +70,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
   have windowLe : congestionWindow.val ≤ row.congestion.cwnd.val := window.cwnd_le
   have recordLog (record : CongestionVars) (selected : current = some record) :
       entries next.log = entries inc.log ++
-        [.wire (.pathMtuReduced t L), .congestion t record] := by
+        [.sizeRefusal t L, .wire (.pathMtuReduced t L), .congestion t record] := by
     rw [entriesRead, selected]
     rfl
   refine ⟨?_, ?_, ?_⟩
@@ -125,14 +126,19 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
       ((nativeRecord record selectedRecord).1.trans (congrArg UScalar.val cwndKept)).trans
         prevCwnd.symm
     have appended : entries next.log =
-        (entries inc.log ++ [.wire pathEvent]) ++ [.congestion t record] := by
+        ((entries inc.log ++ [.sizeRefusal t L]) ++ [.wire pathEvent]) ++
+          [.congestion t record] := by
       rw [recordLog record selectedRecord]
       simp [pathEvent]
     have bounds : cubicCaBounds next.agreed (entries next.log) =
         cubicCaBounds inc.agreed (entries inc.log) := by
-      rw [agreementRead, appended]
-      exact cubic_bounds_after_size_report inc.agreed (entries inc.log) t pathEvent
-        previous record prevRecord recordCwnd
+      rw [agreementRead, appended,
+        cubic_bounds_after_size_report inc.agreed
+          (entries inc.log ++ ([Entry.sizeRefusal t L] : List (Entry Msg))) t
+          pathEvent previous record (by rw [congestionNow_snoc_input]; exact prevRecord)
+          recordCwnd]
+      exact cubicCaBounds_snoc_quiet inc.agreed (entries inc.log) (.sizeRefusal t L)
+        (fun _ _ => nofun) (fun _ _ => nofun) (fun _ => nofun)
     rw [establishedRead, bounds, rowShape]
     simp only [cwndKept]
     exact old
@@ -141,7 +147,7 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     have noRx : ∀ entry ∈ sizeSuffix t L current, ∀ r, entry.event? = some (.received r) →
         r.d.action ≠ .process := by
       intro entry member r hr
-      rcases sizeSuffix_cases member with rfl | ⟨_, rfl⟩ <;> simp [Entry.event?] at hr
+      rcases sizeSuffix_cases member with rfl | rfl | ⟨_, rfl⟩ <;> simp [Entry.event?] at hr
     rw [entriesRead]
     refine matched.stream_closed.append_ok ?_
       (TcpLayerTopStreamClosed.twLive_append _ _ _ noRx)
@@ -149,24 +155,27 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     rw [TcpLayerTopStreamClosed.take_len_add]
     cases hcur : current with
     | none =>
-      simp only [sizeSuffix, sizeCongestionTail, hcur, Option.toList_none, List.map_nil] at hj
-      rcases j with _ | j <;> simp at hj
-      subst hj
-      left
-      refine ⟨?_, fun _ h => by cases h⟩
+      simp only [sizeSuffix, sizeTagEntries, sizeCongestionTail, hcur, Option.toList_none,
+        List.map_nil] at hj
       have hnow := observedNow
       rw [sizeNext_entries_snoc, hcur] at hnow
       simp only [sizeCongestionTail, Option.toList_none, List.map_nil, List.append_nil] at hnow
       rw [TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
-        (by intro _ _ h; cases h)] at hnow
-      simpa using hnow
-    | some record =>
-      simp only [sizeSuffix, sizeCongestionTail, hcur, Option.toList_some, List.map_cons,
-        List.map_nil] at hj
+        (by intro _ _ h; cases h), congestionNow_snoc_input] at hnow
       rcases j with _ | _ | j <;> simp at hj
+      · subst hj; right; left; trivial
+      · subst hj
+        left
+        refine ⟨?_, fun _ h => by cases h⟩
+        simpa [sizeSuffix, sizeTagEntries, congestionNow_snoc_input] using hnow
+    | some record =>
+      simp only [sizeSuffix, sizeTagEntries, sizeCongestionTail, hcur, Option.toList_some,
+        List.map_cons, List.map_nil] at hj
+      rcases j with _ | _ | _ | j <;> simp at hj
+      · subst hj; right; left; trivial
       · subst hj; right; right; right; right; left
-        refine ⟨t, _, rfl, fun _ _ _ _ _ _ _ => ⟨1, t, record, by omega, ?_⟩⟩
-        simp [sizeSuffix, sizeCongestionTail]
+        refine ⟨t, _, rfl, fun _ _ _ _ _ _ _ => ⟨2, t, record, by omega, ?_⟩⟩
+        simp [sizeSuffix, sizeTagEntries, sizeCongestionTail]
       · -- the record keeps the window in segments: lowered before data it follows
         -- the SMSS, after the SYN it keeps its segments, past data it is kept
         subst hj; right; right; left
@@ -177,10 +186,12 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
         obtain ⟨⟨previous, seen, oldWindow, _, oldMss⟩, _⟩ :=
           matched.cong_sync hft establishedOld
         rw [TcpLayerTopStreamClosed.take_len_add,
-          show (0 + 1 : Nat) = 1 from rfl] at hpc
-        have h1 : (sizeSuffix t L (some record)).take 1 = [.wire pathEvent] := rfl
-        rw [h1, TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
-            (by intro _ _ h; cases h), seen] at hpc
+          show (0 + 1 + 1 : Nat) = 2 from rfl] at hpc
+        have h1 : (sizeSuffix t L (some record)).take 2 =
+            [.sizeRefusal t L] ++ [.wire pathEvent] := rfl
+        rw [h1, ← List.append_assoc,
+          TcpLayerTopStreamClosed.congestionNow_snoc_quiet' _ _ (by intro _ _ h; cases h)
+            (by intro _ _ h; cases h), congestionNow_snoc_input, seen] at hpc
         obtain rfl := Option.some.inj hpc
         obtain ⟨rc, _, rm⟩ := nativeRecord record hcur
         have hseg := hcut.2

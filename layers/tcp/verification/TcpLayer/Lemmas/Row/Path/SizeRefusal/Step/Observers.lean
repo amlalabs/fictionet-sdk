@@ -15,8 +15,8 @@ import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 
 /-! # The log observers a lowering size refusal keeps
 
-The reduction and its congestion record are quiet: no send, no arrival, no
-user call, no setting. Every log observer of the row match but the path
+IP's refusal, the reduction and its congestion record are quiet: no send,
+no arrival, no user call, no setting. Every log observer of the row match but the path
 room and the pending obligations (which the step supplies) reads the same
 on the extended log. -/
 
@@ -61,19 +61,20 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
   let suffix := sizeSuffix t L current
   have entriesRead : entries next.log = entries inc.log ++ suffix := sizeNext_entries inc t L current
   have entriesSnoc : entries next.log =
-      (entries inc.log ++ [.wire pathEvent]) ++ sizeCongestionTail t current :=
+      ((entries inc.log ++ [.sizeRefusal t L]) ++ [.wire pathEvent]) ++
+        sizeCongestionTail t current :=
     sizeNext_entries_snoc inc t L current
   have protocolRead : next.proto = inc.proto ++ [pathEvent] := sizeNext_proto inc t L current
   have agreementRead : next.agreed = inc.agreed := rfl
   have suffixCases (entry : Entry Msg) (member : entry ∈ suffix) :
-      entry = .wire pathEvent ∨ ∃ record, entry = .congestion t record :=
+      entry = .sizeRefusal t L ∨ entry = .wire pathEvent ∨ ∃ record, entry = .congestion t record :=
     sizeSuffix_cases member
   have sameSettings (entry : Entry Msg) (member : entry ∈ suffix) :
       entry.setting = false := by
-    rcases suffixCases entry member with rfl | ⟨_, rfl⟩ <;> rfl
+    rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl
   have quietStall (entry : Entry Msg) (member : entry ∈ suffix) :
       TcpLayerTopTimersTickRtoRmiLog.StallQuiet entry := by
-    rcases suffixCases entry member with rfl | ⟨_, rfl⟩ <;>
+    rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;>
       refine ⟨⟨?_, ?_, ?_, ?_⟩, ?_, ?_, ?_⟩ <;>
       intros <;> simp only [ne_eq, pathEvent, Entry.wire.injEq, reduceCtorEq, not_false_eq_true]
   have nextSyns := sizeNext_syns inc t L current
@@ -96,7 +97,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
   · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf]
     rw [entriesRead]
     exact fun old => readSinceAck_append (fun entry member => by
-      rcases suffixCases entry member with rfl | ⟨_, rfl⟩ <;> rfl) old
+      rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩ <;> rfl) old
   · intro nameRead old
     exact (TcpLayerTopFrameHost.names_after step nameRead).mpr old
   · exact fun _ => nextPending
@@ -186,11 +187,11 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
     have abortRead : (entries next.log).any Entry.abortCall =
         (entries inc.log).any Entry.abortCall := by
       rw [entriesRead, List.any_append]
-      cases current <;> simp [suffix, sizeSuffix, sizeCongestionTail, Entry.abortCall]
+      cases current <;> simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.abortCall]
     have openRead : (entries next.log).any Entry.openCall =
         (entries inc.log).any Entry.openCall := by
       rw [entriesRead, List.any_append]
-      cases current <;> simp [suffix, sizeSuffix, sizeCongestionTail, Entry.openCall]
+      cases current <;> simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.openCall]
     have receivesLive : connectionLive next.agreed (entries next.log)
         next.start.isReopened = connectionLive inc.agreed
           (entries inc.log) inc.start.isReopened := by
@@ -211,16 +212,17 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       rw [entriesRead]
       unfold sendStream
       rw [List.filterMap_append]
-      cases current <;> simp [suffix, sizeSuffix, sizeCongestionTail]
+      cases current <;> simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail]
     refine ⟨stream, congrArg List.length stream, ?_, ?_, ?_⟩
     · rw [entriesRead, agreementRead]
-      have observed := (size_reduction_ecn_observers inc.agreed (entries inc.log) t L current).2.1
-      simpa only [suffix, sizeSuffix, sizeCongestionTail, List.append_assoc, List.cons_append,
-        List.nil_append] using observed
+      have observed := (size_reduction_ecn_observers_input inc.agreed (entries inc.log)
+        t L current).2.1
+      simpa only [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail, List.append_assoc,
+        List.cons_append, List.nil_append] using observed
     · rw [entriesRead]
       unfold receivedStream
       rw [List.filterMap_append]
-      cases current <;> simp [suffix, sizeSuffix, sizeCongestionTail]
+      cases current <;> simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail]
     · rw [entriesSnoc]
       unfold urgentEndOffset
       cases current <;>
@@ -256,6 +258,8 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
           exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
             (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
       rw [neutral, stepRto]
+      exact TcpLayerTopHandshakeTickTrace.rtoAfter_snoc_neutral _ _ _ _ rfl
+        (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ h => by cases h)
     · rw [entriesSnoc, sizeNext_agreed]
       have neutral (log : List (Entry Msg)) :
           lastSend tcpEndpointConfig.rto inc.agreed (log ++ sizeCongestionTail t current) y =
@@ -264,7 +268,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
         | none => simp [sizeCongestionTail]
         | some record =>
           exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial
-      rw [neutral]
+      rw [neutral, TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial]
       exact TcpLayerTopDataProcRetransObs.lastSend_snoc_nonSent_nonRtt _ _ _ _ y trivial trivial
   · have lastCallRead {V : Type} (selector : UserCall → Option V) :
         lastCall (entries (sizeNext inc t L current).log) selector =
@@ -281,7 +285,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
     · unfold listens
       rw [lastCallRead]
     · rw [entriesRead, List.any_append]
-      cases current <;> simp [suffix, sizeSuffix, sizeCongestionTail, Entry.closeCall]
+      cases current <;> simp [suffix, sizeSuffix, sizeTagEntries, sizeCongestionTail, Entry.closeCall]
     · simp only [nagleOn, cubicOn, r2Now, userTimeoutNow, keepAliveNow,
         reportsOn, diffservNow, ttlNow, openedPassively, lastCallRead, and_self]
   · simp only [TcpLayerTopFrame.Obs.KeptTo, TcpLayerTopFrame.keptOf,
@@ -303,7 +307,11 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
         (∀ ev, entry.event? = some ev →
           (∀ send, ev ≠ .sent send) ∧ (∀ received, ev ≠ .received received)) := by
       intro entry member
-      rcases suffixCases entry member with rfl | ⟨_, rfl⟩
+      rcases suffixCases entry member with rfl | rfl | ⟨_, rfl⟩
+      · refine ⟨(fun _ _ impossible => by cases impossible), ?_⟩
+        intro ev read
+        change none = some ev at read
+        cases read
       · refine ⟨(fun _ _ impossible => by cases impossible), ?_⟩
         intro ev read
         change some pathEvent = some ev at read
