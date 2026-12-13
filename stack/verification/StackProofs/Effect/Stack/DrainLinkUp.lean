@@ -187,45 +187,31 @@ private theorem deliver_queued_link_notice_filter
     rw [deliver_unreachable_eq]
     exact (by rw [run1, bind_ok, run2, bind_ok])
 
-/-! ## NOT PROVED: `drain_link_up_filter_before_due`
+/-! ## `drain_link_up_filter_before_due`: restated over IP's relation
 
-The statement, as it stood before the upper layer was threaded through the
-drain (the removed failure flag replaced by the upper layer the loop now
-tells after each notice, with the premise that it answers):
+The old statement held IP's invariant `IpInv` at a fixed configuration `c`
+and IPv6 addresses `e6`. On the current code IP answers a queued address
+report with `Ip.address6` and a parameter notice with `Ip.router6`, and both
+may run `Ip.apply6`, which rewrites IP's IPv6 addresses and gateway, so no
+fixed-configuration invariant holds across the drain.
+`drain_link_up_rel` (`StackProofs/Effect/Stack/DrainRel.lean`) proves the
+drain over IP's relation `IpLayerTop.IpRelHosts`, whose configuration evolves
+with the notices: the loop returns, owes nothing up, keeps the link's owed
+frames, `due`, `arp_due` and ND state and IP's clock, and IP after the drain
+is related to the RFC run grown by the events of the queued notices in queue
+order (`NoticeLog`).
 
-```
-theorem drain_link_up_filter_before_due {U : Type} (UpperInst : Upper U)
-    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
-    {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
-    {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} :
-    ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (q : Whole.State) (upper : U) (now : U64),
-      IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q →
-      l.owed_up_len.val = n → l.owed_up_start.val < 32 →
-      l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
-      let notices := LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32
-      let keep := fun entry => notices.all (fun item => keepQueuedNotice item entry)
-      ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
-        l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
-        l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
-        l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
-        ip'.host.now = ip.host.now ∧
-        IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip'
-          { q with
-            owed := q.owed.filter keep
-            linkMtu6 := notices.foldl (queuedLinkMtu c.mtu.val) q.linkMtu6 } ∧
-        (∀ entry rest, q.owed = entry :: rest → keep entry = true →
-          q.owed.filter keep = entry :: rest.filter keep)
-```
-
-Not proved. IP now answers a queued address report with `Ip.address6` and a
-parameter notice with `Ip.router6`, and both can run `Ip.apply6`, which
-rewrites IP's IPv6 addresses and gateway. `IpInv` holds the configuration
-`c` and the addresses `e6` fixed, and IP's own proof of the invariant across
-`apply6` is open (`IpLayer/Top/Rfc/IpMeetsRfcAux.lean`, marked NOT PROVED
-there). The case of a queue holding only unreachable notices and parameter
-notices that name IP's router is proved step by step by
-`deliver_queued_link_notice_filter` under the premise `KeepsSix`;
-the full statement waits on IP's `apply6` invariant. -/
+Not proved there, from the old conclusions:
+- The owed queue filtered by the unreachable notices' next hops, and the
+  IPv6 link MTU from the parameter notices. IP's notice theorems give only
+  its `arrive` clause (`IpLayerTop.IpArrives`), which names a notice's RFC
+  events existentially, so the drain cannot say which events they are or
+  what they do to the RFC state's owed queue and link MTU.
+- Each notice's calls as exactly the notice handed below with `Done`.
+  `IpArrives` also allows the notice recorded as offered, while IP owes an
+  output and the RFC host may leave it untaken; `NoticeLog` carries that
+  alternative. IP's notice proofs take the first case, but their statements
+  do not say so. -/
 
 private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
