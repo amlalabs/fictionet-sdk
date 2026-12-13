@@ -96,7 +96,7 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
     (present : SlotSome mem s i r)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
-    (inputs : TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs i r s.clock)
+    (inputs : TickRecordInputsCs deviceMtu laws config key cookieKey cs i r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceipt laws config key cookieKey deviceMtu) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey deviceMtu s l h i r s.clock closed s' ∧

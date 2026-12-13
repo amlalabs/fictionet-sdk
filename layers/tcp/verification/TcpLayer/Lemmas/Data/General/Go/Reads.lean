@@ -224,19 +224,19 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
       rcases h with ⟨rfl, rfl, rfl⟩
       exact hfits
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hy
-      exact (reactTag_ok (hes e he).1).1
+      exact (reactTag_ok (mmsS := fun _ => 0) (hes e he).1).1
   · -- no OPEN
     intro y hy
     rcases List.mem_cons.mp hy with rfl | hy
     · rfl
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hy
-      exact (reactTag_ok (p := inc.pair) (hes e he).1).2.1
+      exact (reactTag_ok (mmsS := fun _ => 0) (p := inc.pair) (hes e he).1).2.1
   · -- no OPEN call
     intro y hy
     rcases List.mem_cons.mp hy with rfl | hy
     · rfl
     · obtain ⟨e, he, rfl⟩ := List.mem_map.mp hy
-      exact (reactTag_ok (p := inc.pair) (hes e he).1).2.2.1
+      exact (reactTag_ok (mmsS := fun _ => 0) (p := inc.pair) (hes e he).1).2.2.1
   · -- the `.received` entry went to the record's TCB
     intro y hy
     simp only [List.head?_cons, Option.some.injEq] at hy
