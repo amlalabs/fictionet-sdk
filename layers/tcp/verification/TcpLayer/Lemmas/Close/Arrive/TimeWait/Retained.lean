@@ -85,7 +85,7 @@ theorem retained_time_wait_taken
     hdec, hseg, hign_seg, clockRead, hfind, tick, atClock, preserved, liveActive, related, reads1,
     rows1, timing1, due1, records, clockTime, atEvents, onTime, notDue1, retained, publicRun⟩ := frame
   dsimp only at haow quiet
-  obtain rfl : ce = dgCeBit dg := Result.ok_injective (hce0.symm.trans (ce_of_eq_dgCeBit haddr hnet))
+  obtain rfl : ce = dgCeBit dg := hce0.symm.trans (ce_of_eq_dgCeBit haddr hnet)
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega

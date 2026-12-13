@@ -435,7 +435,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff event rel effVal hostTime
       (fun _ _ hc => by simp [event] at hc) rfl rfl
-      (fun _ cs0 _ => HostForm.evOk_ignored_group cs0 (toHostLog l) t arriving inputLocal accepted group)
+      (fun _ cs0 _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs0 (toHostLog l) t arriving inputLocal accepted group)
       (fun _ _ _ hc => by simp [event] at hc)
       (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
       (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])

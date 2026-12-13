@@ -79,7 +79,7 @@ theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : memory.Con
   rw [effEq] at tg
   -- The general path's host carries the stash `m`.
   have cam : s0.cookie_ack_mtu = m := congrArg Tcp.cookie_ack_mtu obs0.1
-  have s0eq : s0 = stash m (stash 0#u32 s0) := by rw [stash_stash, ← cam]; rfl
+  have s0eq : s0 = stash m (stash 0#u32 s0) := by rw [stash_stash, ← cam]
   rw [s0eq] at tg
   obtain ⟨t0, run0, rfl⟩ := run_stash mem nonzero
     (fun d' sg' dec' seg' => by
@@ -97,6 +97,6 @@ theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : memory.Con
     have keep : stash 0#u32 t0 = t0 := by
       have k := run_keep mem run0
       rw [show (stash 0#u32 s0).cookie_ack_mtu = 0#u32 from rfl] at k
-      rw [← k]; rfl
+      rw [← k]
     rw [stash_stash, keep] at e
     exact e

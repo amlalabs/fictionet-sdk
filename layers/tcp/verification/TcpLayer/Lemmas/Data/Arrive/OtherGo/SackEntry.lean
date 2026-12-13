@@ -114,7 +114,7 @@ open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut SameAckFirst same_ack_ecn_row open_fields)
 open TcpLayerTopDataGeneralGoSameAckReact
-  (lossSuffix_quiet react_kept (deviceMtu := deviceMtu) react_frame procInc_cons_split QuietEntry quietEntry_react
+  (lossSuffix_quiet react_kept react_frame procInc_cons_split QuietEntry quietEntry_react
    urgent_quiet_entries)
 open TcpLayerTopDataProcBurst (optEntry)
 open TcpLayerTopRowsInvPlus (RowRecords)
