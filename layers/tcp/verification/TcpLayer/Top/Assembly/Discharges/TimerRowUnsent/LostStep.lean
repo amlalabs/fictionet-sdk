@@ -335,13 +335,13 @@ theorem lost_unsent_step
         obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
         cases current <;> simp [TcpLayerSizeRefusal.sizeReductionTags] at tagged
         · rcases tagged with rfl | rfl | rfl
+          · exact ⟨_, rfl, rfl, rfl⟩
+          · exact ⟨_, rfl, rfl, rfl⟩
           · exact ⟨_, rfl, rfl, congrArg some htx⟩
-          · exact ⟨_, rfl, rfl, rfl⟩
-          · exact ⟨_, rfl, rfl, rfl⟩
         · rcases tagged with rfl | rfl | rfl | rfl
+          · exact ⟨_, rfl, rfl, rfl⟩
+          · exact ⟨_, rfl, rfl, rfl⟩
           · exact ⟨_, rfl, rfl, congrArg some htx⟩
-          · exact ⟨_, rfl, rfl, rfl⟩
-          · exact ⟨_, rfl, rfl, rfl⟩
           · exact ⟨_, rfl, rfl, rfl⟩
       clk_le := le_refl _
       reports_owed := id }

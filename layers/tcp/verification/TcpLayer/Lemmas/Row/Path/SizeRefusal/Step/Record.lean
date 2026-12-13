@@ -296,6 +296,7 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (pathCong : RowPathCong deviceMtu row inc)
     (four : HasFourTuple row.state)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
     (routes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (t : Nat) (logTime : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -328,7 +329,7 @@ theorem size_record_step {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} 
     rw [options] at smss
     rw [smss] at lowered
     omega
-  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four rb key cap
+  have lowers := TcpLayerSizeRefusal.lowers_of_send_lowered matched pathCong four range rb key cap
     atLeast sendLowered
   exact ⟨lowers, size_record_step_of rb key hR named selected matched pathCong four routes complete
     t logTime timeWaitLive cap write lowers⟩

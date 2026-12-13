@@ -46,7 +46,7 @@ theorem lost_segment_fits_the_reduced_path :
   rw [limit]
   unfold SegmentSizeOk
   have len : refused.seg.data.length = 536 := by
-    simp [refused, mkTx, mkSeg]
+    decide +kernel
   rw [len]
   decide +kernel
 
