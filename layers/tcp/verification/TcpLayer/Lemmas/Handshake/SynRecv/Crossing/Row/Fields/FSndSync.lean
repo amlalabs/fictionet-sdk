@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.Fields
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Frame.Reads.RowMatchesIncRowFrame
 import TcpLayer.Lemmas.Frame.Trans
@@ -415,10 +416,14 @@ theorem f_receive_mss_ok (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
   intro hft
   exact hm.receive_mss_ok hft
 
-theorem f_device_mss_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+/-- The crossing SYN,ACK keeps the send MSS, the Timestamps agreement and the ends
+(`RowFacts.ts_keep`). -/
+theorem f_device_mss_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
+    (F : RowFacts lwB row x eff k) :
     Fld.device_mss_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) :=
-  fun hft => hm.device_mss_sync hft
+  TcpLayerTopFrame.device_mss_sync_frame hm.device_mss_sync (fun h => h)
+    (by show k.sm.val ≤ _; rw [F.ts_keep.2.2.2.2.1]) F.ts_keep.1 rfl
 
 theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)

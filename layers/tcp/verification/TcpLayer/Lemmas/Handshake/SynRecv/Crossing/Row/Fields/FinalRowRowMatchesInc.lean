@@ -169,7 +169,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   simp only [List.mem_cons, List.not_mem_nil, or_false] at hmem
   rcases hmem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
     rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl
+    rfl | rfl | rfl
   · exact f_no_owed_rst L hm
   · exact f_syn_recv_passive hm F.state (isNonProcessReply_ne_process L.nonProc)
   · exact f_syn_recv_reopen_log hm F.state (isNonProcessReply_ne_process L.nonProc)
@@ -193,7 +193,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_ecn_sync L hm F hce hmay hquiet
   · exact f_owed_sync L hm hrn hwin
   · exact f_receive_mss_ok hm
-  · exact f_device_mss_sync hm
+  · exact f_device_mss_sync hm F
   · exact f_syn_ack_peer_sync L hm
   · exact f_ecn_setup_syn_ack L hm F
   · exact f_ack_allowance_sync L hm
