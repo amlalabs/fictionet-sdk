@@ -289,7 +289,11 @@ theorem pathSack_crossing
     (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopRowPath.RowPathCong (finalRow row eff k) (crossingInc inc a' x m) ∧
       TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
-  refine ⟨path.of_mss (csend := fun _ _ => sorry) (opening := fun syn => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at syn; cases syn) (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_ ?_, sack.of_same_hist id rfl ?_ rfl
+  refine ⟨path.of_mss (csend := fun four live => by
+      change k.cmss = k.sm
+      obtain ⟨-, -, -, -, hsm, hcm⟩ := RF.ts_keep
+      rw [hcm, hsm]
+      exact path.cong_send four live) (opening := fun syn => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at syn; cases syn) (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_ ?_, sack.of_same_hist id rfl ?_ rfl
     (Nat.le_refl _) rfl
     (fun four hf hmax => (sack.first_owed four hf hmax).elim
       (fun fast => absurd fast.1 notFast) Or.inr)⟩

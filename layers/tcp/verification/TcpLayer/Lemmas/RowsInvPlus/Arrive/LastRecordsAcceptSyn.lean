@@ -455,6 +455,7 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64} {ts_off : U32}
     {rx : Rx} {inc' : Inc Msg}
+    (hlis : row.state = .Listen)
     (hacc : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -473,7 +474,12 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
       conn.Conn Bf Rn).send_cold.path_mss = seq.FAR := by
     change row'.send_cold.path_mss = seq.FAR
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]
-  exact TcpLayerTopRowPath.RowPathCong.fresh (csend := fun _ _ => sorry) (opening := fun syn => by change row'.state = _ at syn; rw [hstSR] at syn; cases syn) hfar (fun cfg => by
+  obtain ⟨-, -, -, -, -, -, ⟨congMss, -⟩, -⟩ :=
+    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
+  exact TcpLayerTopRowPath.RowPathCong.fresh (csend := fun _ _ => congMss) (opening := fun syn => by change row'.state = _ at syn; rw [hstSR] at syn; cases syn) hfar (fun cfg => by
     rw [hproto']
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]
       (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
@@ -520,7 +526,7 @@ theorem rowRecords_accept_syn {row row' : conn.Conn Bf Rn}
        rw [List.nil_append] at h0
        exact h0) hopened
   exact ⟨state, rowRecovery_accept_syn laws hlis hacc hhandoff hent_ok hproto0 hlog' hproto', reads,
-    rowPathCong_accept_syn laws hacc hproto', rowSackCong_accept_syn hacc hproto'⟩
+    rowPathCong_accept_syn laws hlis hacc hproto', rowSackCong_accept_syn hacc hproto'⟩
 
 /-- `LastRecords` for the accepted `SYN-RECEIVED` row against `init ++ [inc']`. -/
 theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
