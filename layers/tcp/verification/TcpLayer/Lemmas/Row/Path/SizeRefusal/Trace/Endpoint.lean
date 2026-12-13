@@ -39,6 +39,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_size_reduction     {Secret M : T
   let e : Entry M := .wire (.pathMtuReduced t limit)
   let tr' : List (Entry M) := tr ++ [e]
   have hproj' : proj tr' = proj tr ++ [.pathMtuReduced t limit] := proj_snoc_size tr t limit
+  have htxs : txs (proj tr ++ [.pathMtuReduced t limit]) = txs (proj tr) := by
+    simp [txs, List.filterMap_append, Event.tx?]
+  have hrxs : rxs (proj tr ++ [.pathMtuReduced t limit]) = rxs (proj tr) := by
+    simp [rxs, List.filterMap_append, Event.rx?]
   rcases htr with
     ⟨hShape, hTimes, hCfgV, hTsEq, hValidU,
      hRttClear, hRetxTim, hTimResend, hRttSamp, hRttPerRtt,
@@ -480,7 +484,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_size_reduction     {Secret M : T
         ⟨j, hji, tj, ie, hj, hhard, hinf⟩ | ⟨j, hji, tj, hj, hrcvd⟩ | ⟨j, hji, tj, hj⟩ | ⟨j, hji, xr, mr, hj, hab⟩ | ⟨cfg', hcfg', hka⟩
       · exact Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)]⟩
       · exact Or.inr (Or.inl ⟨j, hji, tj, bs, er, by rwa [getElem?_snoc_lt (by omega)], hrec,
-          by rwa [hproj'], by rwa [hproj']⟩)
+          by rw [hproj', htxs]; exact ht1, by rw [hproj', hrxs]; exact hr1⟩)
       · exact Or.inr (Or.inr (Or.inl ⟨j, hji, tj, ie, by rwa [getElem?_snoc_lt (by omega)], hhard,
           by rwa [take_snoc_le tr e (by omega)]⟩))
       · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨j, hji, tj, by rwa [getElem?_snoc_lt (by omega)],
