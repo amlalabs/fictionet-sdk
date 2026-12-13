@@ -227,7 +227,9 @@ private theorem options_nosyn_bound {B E : Type}
     | with_timestamps _ hhas _ =>
       unfold TcpEffect.optionsStampsOn TcpEffect.optionsSynOnly at hhas
       rw [hns] at hhas
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hhas <;> simp at hhas ⊢
+      cases hs : c.incarnation.agreed.stamps with
+      | On => simp
+      | Off => rw [hs] at hhas; simp at hhas
   have hob := optBytesR_len_bound opts
   have h0u8 : (0#u8).val = 0 := rfl
   have bare : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base → opts = base →
