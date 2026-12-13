@@ -123,7 +123,9 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         (fun next sent => ⟨prepared_sent_row_progress ready sent
             (rowSent selected ⟨n, counted, index, observed⟩ ready next sent),
           sent_next_le_max _ _ _ _ (effNow s' now) (rowAtClock (effNow s' now) row) next s'.built
-            ready.next_max sent⟩) run) bound
+            ready.next_max sent⟩)
+        (by obtain ⟨_, _, rows', _⟩ := nextRel.witness
+            exact (rows'.slot_wf at_ row ⟨n, counted, index, observed⟩).planning.bounds) run) bound
 
 #print axioms prepare_emit_burst_lt
 #print axioms prepare_unsent_burst_lt

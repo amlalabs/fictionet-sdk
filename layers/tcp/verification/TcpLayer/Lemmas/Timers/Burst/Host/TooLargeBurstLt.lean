@@ -3,6 +3,10 @@ import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Lemmas.Flight.SentTrace
+import TcpLayer.Lemmas.Flight.RetryFields
+import TcpLayer.Lemmas.Flight.FinHistory
+import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 
 /-! # A size refusal on a selected row lowers the retry burst
 
@@ -79,6 +83,7 @@ variable {M Bf Rn Rw Ow : Type}
 `hsent` are what the caller knows of the selected row and of `sent` on it. -/
 theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (storage : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {law : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst}
     {s after : Tcp M Bf Rn Rw Ow} {i n len : Usize} {old : conn.Conn Bf Rn} {now : U64} {limit : U32}
     (selected : s.prepared = .Row i)
     (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
@@ -91,6 +96,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old) s.built (effNow s now) = ok c1 →
       RowRetryProgress (effNow s now) old c1 ∧ c1.send.next.val ≤ c1.send.max.val)
+    (flightWf : RowFlightWf law old)
     (run : Tcp.too_large_chosen mem s now (.Segment limit) = ok after) :
     retryBurst mem after < retryBurst mem s := by
   rw [TcpEffect.Tcp.too_large_chosen_eq, selected] at run
@@ -194,6 +200,82 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       cases progress with
       | ordinary less => exact .ordinary less
       | pathRepair otherWork repair =>
-        sorry
+        -- `sent` reads neither the path MSS nor the congestion state past its
+        -- recovery phase for the table: its writes (`sent_flight_trace`) are
+        -- those of the row before the limit, whose retry `prepare` selected.
+        have trace := TcpLayerFlight.sent_flight_trace mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+          mem.coreconvertAsMutSelf_RunsSliceRunInst sentRun
+        obtain ⟨stored, finished, mid, dataEnd, endSeq, _, _, repairRun, finWrite, midFlight, _, _,
+          recordRun, _, _⟩ := trace.writes
+        have oldRepair : PlanPathRetryProgress old s.built.plan := repair
+        have chosenAt : output.Conn.plan_path_retry mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old) =
+              ok (some s.built.plan) :=
+          (TcpEffect.plan_path_retry_context_eq _ _ _ _ old (rowAtClock (effNow s now) old).now
+            old.incarnation.cc).trans (ready.path_retry_selected oldRepair)
+        have recordWork := TcpLayerFlight.sent_flight_record_keeps_work recordRun
+        rw [midFlight] at recordWork
+        have work : TcpLayerFlight.flightRetryWork c1.flight <
+            TcpLayerFlight.flightRetryWork old.flight := by
+          rw [recordWork]
+          cases oldRepair.occupies with
+          | data positive =>
+            have oldRun : TcpEffect.SentRepairRun mem.coreconvertAsRefSelf_RunsSliceRunInst
+                mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s now) old)
+                s.built.plan stored := by
+              cases repairRun with
+              | repaired cond endOk repaired => exact .repaired cond endOk repaired
+              | retransmitted beforeMax hasText noRepair endOk minOk retransmitted =>
+                exact .retransmitted beforeMax hasText noRepair endOk minOk retransmitted
+              | skip noRetx => exact .skip noRetx
+            have consumed := TcpLayerFlight.sent_path_retry_consumes_work oldRepair.noResend
+              chosenAt positive oldRun
+            have kept : TcpLayerFlight.flightRetryWork finished ≤
+                TcpLayerFlight.flightRetryWork stored := by
+              cases finWrite with
+              | none _ => exact le_refl _
+              | recorded _ _ recorded => exact (TcpLayerFlight.flight_record_fin_retry_work recorded).1
+            exact kept.trans_lt consumed
+          | fin pending _ empty flags _ =>
+            have untouched : stored = old.flight := by
+              cases repairRun with
+              | repaired cond _ _ =>
+                simp [TcpEffect.sentRepairCond, empty] at cond
+              | retransmitted _ hasText _ _ _ _ =>
+                rw [empty] at hasText
+                exact absurd hasText (by decide)
+              | skip _ => rfl
+            subst untouched
+            have carriesFin : TcpEffect.sentHasFin s.built.plan ≠ 0#u64 := by
+              rw [TcpEffect.sentHasFin, TcpEffect.sentSynFin, flags, arrive.ACK_eq, arrive.SYN_eq,
+                arrive.FIN_eq]
+              decide
+            cases finWrite with
+            | none noFin => exact (carriesFin noFin).elim
+            | recorded _ _ recorded =>
+              have capacity := TcpLayerFlight.flight_record_fin_capacity_of_storage flightWf.cap
+                (flightWf.fin_storage (Or.inr pending)) recorded
+              exact (TcpLayerFlight.flight_record_fin_retry_work recorded).2 capacity pending
+        have mss : rowMssBudget c1 ≤ rowMssBudget (segmentWritten old old.incarnation.agreed.send_mss
+            { cg with recovery := old.incarnation.congestion.recovery } pm old.owes) := by
+          have sameMss : c1.incarnation.agreed.send_mss = old.incarnation.agreed.send_mss :=
+            congrArg conn.Agreed.send_mss trace.agreed
+          have live := ready.live
+          have written : rowMssBudget (segmentWritten old old.incarnation.agreed.send_mss
+              { cg with recovery := old.incarnation.congestion.recovery } pm old.owes) =
+              old.incarnation.agreed.send_mss.val := by
+            show (match old.incarnation.state with
+              | .Closed | .Listen => 0
+              | _ => old.incarnation.agreed.send_mss.val) = _
+            cases state : old.incarnation.state <;> rw [state] at live <;>
+              first | exact live.elim | rfl
+          have bounded : rowMssBudget c1 ≤ c1.incarnation.agreed.send_mss.val := by
+            unfold rowMssBudget
+            split <;> omega
+          rw [written, ← sameMss]
+          exact bounded
+        exact .repair otherWork mss work
 
 end TcpLayerTopTimersBurstHost
