@@ -226,7 +226,7 @@ def emptyAck : TcpProtoSpec.Segment :=
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 8313197843116803121)
+  (pin := 2647195757939938708)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -237,7 +237,7 @@ def emptyAck : TcpProtoSpec.Segment :=
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 1809004500057015068)
+  (pin := 8063089002025220524)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -252,7 +252,7 @@ def emptyAck : TcpProtoSpec.Segment :=
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 1203089535088489062)
+  (pin := 17956298833467959192)
 /-! ## The arrival -/
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
@@ -1326,7 +1326,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 4399944254682878915)
+  (pin := 13031079364756436707)
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
@@ -2622,7 +2622,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 7469817676894453889)
+  (pin := 3623077984404547744)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2658,7 +2658,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 9654029443843609844)
+  (pin := 8494857452524776839)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -4970,7 +4970,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
             TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
-  (pin := 13521235481159382418)
+  (pin := 12973778563867136608)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
