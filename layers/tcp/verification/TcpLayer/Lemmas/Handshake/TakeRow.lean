@@ -430,7 +430,8 @@ theorem take_general_after_tick_listen_ignore
       ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
     exact ⟨back, mutate, (handle (by simp) .None ready 0#u8 none (readyRun.trans silent) marks).1 rfl⟩
   refine ⟨back, mutate, ?_⟩
-  have quietRun := TcpLayerCookieQuiet.open_cookie_listener_quiet mem
+  have quietRun : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked index net decoded seg sy
+      clock 0#u32 = ok ticked := TcpLayerCookieQuiet.open_cookie_listener_quiet mem
     (selected_row_read mem laws ticked index row back mutate) (quiet.after_tick mem advance tick)
   have free : TcpLayerTimeWaitRoute.ConfirmsNone ticked seg := by
     refine .inr ?_
