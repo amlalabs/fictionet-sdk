@@ -47,7 +47,7 @@ theorem smss_le_send_mss_kept (h : Fld.smss_le_send_mss.holds deviceMtu lwB lwE 
 /-- `smss_le_send_mss` of a row whose SMSS equals its send MSS. -/
 theorem smss_le_send_mss_of_eq (same : row'.congestion.mss = row'.agreed.send_mss) :
     Fld.smss_le_send_mss.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
-  fun _ => by rw [same]; exact le_refl _
+  fun _ => by rw [same]
 
 end
 
