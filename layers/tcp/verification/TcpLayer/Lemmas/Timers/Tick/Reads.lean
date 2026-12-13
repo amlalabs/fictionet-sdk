@@ -79,7 +79,7 @@ theorem hostReads_append_entries_checked {cookies : Option TcpProtoSpec.Cookie.T
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
     (hevok : ∀ j x, xs[j]? = some x →
-      EvOk (csAppend cs nm pre c (xs.map (·.ev))) (L ++ (xs.take j).map (HostEv.conn nm))
+      EvOk (cfgOf secret).mmsSAtOpen (csAppend cs nm pre c (xs.map (·.ev))) (L ++ (xs.take j).map (HostEv.conn nm))
         (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
       nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh)
@@ -423,7 +423,7 @@ theorem hostReads_append_entries {cookies : Option TcpProtoSpec.Cookie.Tag} {L :
     (hxt : ∀ x ∈ xs, x.ev.time = some t)
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hcall : ∀ x ∈ xs, x.ev.openCall = none)
-    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P, EvOk (cfgOf secret).mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnext : ended (extendMany c (xs.map (·.ev))).toConn.proto = true →
       nextStart (extendMany c (xs.map (·.ev))).toConn = .fresh)
     (htcb : ∀ ys, ys <+: xs → ys ≠ [] → ∀ p,

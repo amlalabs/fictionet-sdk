@@ -234,7 +234,7 @@ theorem arrive_synSent_quiet_taken_plus
     unfold rowPhase at hp
     rw [state] at hp
     simpa only [unsent, ↓reduceIte] using hp
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     by_cases sent : row.send.iss.val < row.send.max.val
     · have maxEq : row.send.max.val = row.send.iss.val + 1 := by omega
       have wireBound : sg.ack.val < 4294967296 := by have bound := sg.ack.hBounds; simpa using bound
@@ -354,7 +354,7 @@ theorem arrive_synSent_quiet_taken_plus
     intro n same; rw [pairNetwork] at same; cases same; exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found; rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=

@@ -56,8 +56,8 @@ theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Ta
       extended.Ok cfgOf secret tolPpm cfg
         (hostStaleOffer (log ++ [.conn nm x1, .conn nm x2]) records nm extended)
         (hostHandedOff (log ++ [.conn nm x1, .conn nm x2]) records nm extended))
-    (hev1 : EvOk cs log (.conn nm x1) (cfgOf secret).dropListenSynFin)
-    (hev2_triv : ∀ cs' pre', EvOk cs' pre' (.conn nm x2) (cfgOf secret).dropListenSynFin)
+    (hev1 : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm x1) (cfgOf secret).dropListenSynFin)
+    (hev2_triv : ∀ cs' pre', EvOk (cfgOf secret).mmsSAtOpen cs' pre' (.conn nm x2) (cfgOf secret).dropListenSynFin)
     (hno1 : x1.ev.isOpen = false) (hno2 : x2.ev.isOpen = false)
     (htime1 : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x1.ev.time = some tb → ta ≤ tb)
     (htime2 : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x2.ev.time = some tb → ta ≤ tb)

@@ -78,7 +78,7 @@ theorem recvOk_go {B E : Type}
     (hce_back : arv.ce = true → rxVerd c arv.segment = .accept → c.agreed.ecn = .On → ce = true)
     (hreq : ecnRequired p = true → c.agreed.ecn = .On)
     (q : List UInt32) (samp : Option UInt32)
-    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (openRx c t bts arv .process (ce && ecnOn c) q samp))
     (hrq : ReceiveQueueOk a p (openRx c t bts arv .process (ce && ecnOn c) q samp))
     (hsamp : ∀ sample, samp = some sample →

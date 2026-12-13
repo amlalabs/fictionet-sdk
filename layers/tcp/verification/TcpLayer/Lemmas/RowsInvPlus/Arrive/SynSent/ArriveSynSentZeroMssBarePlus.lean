@@ -294,7 +294,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     · cases (processed isProc).1
     · exact isRst
   subst isRst
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
   have outside : x.d.inWindow = x.seg.isSyn := rfl
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
@@ -311,7 +311,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
     intro n same; rw [pairNetwork] at same; cases same; exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found; rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
     have unicast' : (x.seg.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false :=

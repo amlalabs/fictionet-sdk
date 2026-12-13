@@ -212,7 +212,7 @@ end Readings
 /-- `EvOk` from the same readings, the hard-ICMP close carried by `hhard`
 (as `TcpLayerTopHandshakeHostLog.evOk_congr`, whose `hardIcmpKey` premise
 compares the `Agreed` itself). -/
-theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (HostEv Message)}
+theorem evOk_of_readings {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat → List (Inc Message)} {pre : List (HostEv Message)}
     {e : HostEv Message}
     (hheld : held cs1 pre = held cs2 pre)
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
@@ -220,7 +220,7 @@ theorem evOk_of_readings {cs1 cs2 : Nat → List (Inc Message)} {pre : List (Hos
     (hhard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive →
       HardIcmpCloseOk cs2 pre n t passive)
     (hkept : kept cs1 pre = kept cs2 pre) {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
-    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
+    EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   intro hev
   cases e with
   | conn n x =>

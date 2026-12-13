@@ -177,12 +177,12 @@ theorem reply_synAckOk : Cookie.SynAckOk keyed.tag peerNet keyed.mmsR 12 openSyn
 /-! ## Allowed -/
 
 /-- The busy port answers the <SYN> with a cookie. -/
-theorem cookie_ok : EvOk (cs other) (busyLog other) (.cookie 12 synArr reply) false (some keyed) :=
+theorem cookie_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (busyLog other) (.cookie 12 synArr reply) false (some keyed) :=
   ⟨rfl, synArr_accepted, reply_ok, by decide +kernel, by decide +kernel, by decide +kernel,
     ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, reply_synAckOk⟩
 
 /-- The confirming <ACK> is held while no record is in LISTEN. -/
-theorem held_ok : EvOk (cs other) (busyLog other) (.cookieHeld 12 ackArr) false (some keyed) :=
+theorem held_ok {mmsS : TcpProtoSpec.IpVersion → Nat} : EvOk mmsS (cs other) (busyLog other) (.cookieHeld 12 ackArr) false (some keyed) :=
   ⟨rfl, ackArr_accepted, by decide +kernel, by decide +kernel, by decide +kernel,
     ⟨awaits80, by decide +kernel, takes80⟩, keyed, peerNet, rfl, rfl, by decide +kernel⟩
 
@@ -248,8 +248,8 @@ theorem plainInc_not_ok : ¬ plainInc.Ok peerCfgOf 0 0 ecfg := by
   exact cookieWit_not_isnClockDriven (trace.isnClockDrivenOk rfl rfl)
 
 /-- An <ACK> whose SEG.ACK-1 is not the cookie is not held. -/
-theorem wrong_token_held_rejected :
-    ¬ EvOk (cs other) (busyLog other) (.cookieHeld 12 badArr) false (some keyed) := by
+theorem wrong_token_held_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS (cs other) (busyLog other) (.cookieHeld 12 badArr) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, k, net, hk, hnet, hconf⟩
   cases hk
   rw [show network badArr.pair = some peerNet from rfl, Option.some.injEq] at hnet
@@ -258,8 +258,8 @@ theorem wrong_token_held_rejected :
   decide +kernel
 
 /-- The right <ACK> two epochs later (130 s) is not held. -/
-theorem wrong_epoch_held_rejected :
-    ¬ EvOk (cs other) (busyLog other) (.cookieHeld 130000 ackArr) false (some keyed) := by
+theorem wrong_epoch_held_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS (cs other) (busyLog other) (.cookieHeld 130000 ackArr) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, k, net, hk, hnet, hconf⟩
   cases hk
   rw [show network ackArr.pair = some peerNet from rfl, Option.some.injEq] at hnet
@@ -342,8 +342,8 @@ theorem lone_syn_rejected : ¬ CookieOpensOk (some tag) loneSynLog (cs other) :=
   cases next
 
 /-- No cookie when no connection keeps the port: no record at all. -/
-theorem unkept_port_rejected :
-    ¬ EvOk (cs other) [] (.cookie 12 synArr reply) false (some keyed) := by
+theorem unkept_port_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS (cs other) [] (.cookie 12 synArr reply) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, ⟨k, hk, -⟩, -⟩
   simp [kept, names] at hk
 
@@ -357,21 +357,21 @@ def releasedLog : List (HostEv Unit) :=
   busyLog other ++ [.conn 0 ⟨none, none, .entry (.user 13 .release)⟩]
 
 /-- No cookie when the connection that kept the port was released. -/
-theorem released_port_rejected :
-    ¬ EvOk releasedCs releasedLog (.cookie 13 synArr reply) false (some keyed) := by
+theorem released_port_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS releasedCs releasedLog (.cookie 13 synArr reply) false (some keyed) := by
   rintro ⟨-, -, -, -, -, -, ⟨k, hk, -⟩, -⟩
   rw [show kept releasedCs releasedLog = [] by decide +kernel] at hk
   cases hk
 
 /-- No cookie for a pair that has a TCB: record 0's connection is the
 client's own. -/
-theorem tcb_present_rejected :
-    ¬ EvOk (cs pair) (busyLog pair) (.cookie 12 synArr reply) false (some keyed) := by
+theorem tcb_present_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ EvOk mmsS (cs pair) (busyLog pair) (.cookie 12 synArr reply) false (some keyed) := by
   rintro ⟨-, -, -, -, notTcb, -⟩
   exact notTcb (by decide +kernel)
 
 /-- No cookie on a host with no cookie tag. -/
-theorem no_tag_rejected : ¬ EvOk (cs other) (busyLog other) (.cookie 12 synArr reply) false none :=
+theorem no_tag_rejected {mmsS : TcpProtoSpec.IpVersion → Nat} : ¬ EvOk mmsS (cs other) (busyLog other) (.cookie 12 synArr reply) false none :=
   evOk_cookie_none _ _ _ _ _ _
 
 end TcpProtoSpec.CookieWitnesses

@@ -54,10 +54,10 @@ private def listenSynFinAckRst : Segment := mkSeg lp rp 7000 0 fRst
 `<SYN,FIN>` still opens a connection and is not ignored; with MSS 0, taken as
 `minSendMss`, it opens too and permits no zero-effective-MSS reset. -/
 theorem listen_syn_fin_canonical :
-    ListenOk false (listenSynFin none) .opens ∧
-    ¬ ListenOk false (listenSynFin none) .ignore ∧
-    ListenOk false (listenSynFin (some 0)) .opens ∧
-    ¬ ListenOk false (listenSynFin (some 0)) (.reply listenSynFinRst) := by
+    ListenOk 1480 false (listenSynFin none) .opens ∧
+    ¬ ListenOk 1480 false (listenSynFin none) .ignore ∧
+    ListenOk 1480 false (listenSynFin (some 0)) .opens ∧
+    ¬ ListenOk 1480 false (listenSynFin (some 0)) (.reply listenSynFinRst) := by
   exact ⟨by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
@@ -67,10 +67,10 @@ theorem listen_syn_fin_canonical :
 ACK must be silently ignored (neither opened nor answered with a zero-MSS
 reset). -/
 theorem listen_syn_fin_dropped :
-    ListenOk false (listenSynFin none) .ignore true ∧
-    ¬ ListenOk false (listenSynFin none) .opens true ∧
-    ListenOk false (listenSynFin (some 0)) .ignore true ∧
-    ¬ ListenOk false (listenSynFin (some 0)) (.reply listenSynFinRst) true := by
+    ListenOk 1480 false (listenSynFin none) .ignore true ∧
+    ¬ ListenOk 1480 false (listenSynFin none) .opens true ∧
+    ListenOk 1480 false (listenSynFin (some 0)) .ignore true ∧
+    ¬ ListenOk 1480 false (listenSynFin (some 0)) (.reply listenSynFinRst) true := by
   exact ⟨by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
@@ -80,12 +80,12 @@ theorem listen_syn_fin_dropped :
 still run before the SYN+FIN check, and plain `<SYN>` opening stays intact,
 with MSS 0 (taken as `minSendMss`) as with MSS 536: no zero-MSS reset. -/
 theorem listen_syn_fin_other_branches_preserved :
-    ListenOk false listenSynFinRstIn .ignore true ∧
-    ListenOk false listenSynFinAckIn (.reply listenSynFinAckRst) true ∧
-    ¬ ListenOk false listenSynFinAckIn .ignore true ∧
-    ListenOk false (listenSyn 536) .opens true ∧
-    ListenOk false (listenSyn 0) .opens true ∧
-    ¬ ListenOk false (listenSyn 0) (.reply listenRst) true := by
+    ListenOk 1480 false listenSynFinRstIn .ignore true ∧
+    ListenOk 1480 false listenSynFinAckIn (.reply listenSynFinAckRst) true ∧
+    ¬ ListenOk 1480 false listenSynFinAckIn .ignore true ∧
+    ListenOk 1480 false (listenSyn 536) .opens true ∧
+    ListenOk 1480 false (listenSyn 0) .opens true ∧
+    ¬ ListenOk 1480 false (listenSyn 0) (.reply listenRst) true := by
   exact ⟨by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,
     by simp only [ListenOk]; decide +kernel,

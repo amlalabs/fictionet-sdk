@@ -128,7 +128,7 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     (hnt : arr.pair ∉ (held cs (toHostLog l)).tcbs)
     (hnl : ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
     (dropSynFin : Bool) (mmsR : Nat) :
-    EvOk cs (toHostLog l) (.cookieHeld t arr) dropSynFin
+    EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs (toHostLog l) (.cookieHeld t arr) dropSynFin
       (some ⟨tcpCookieTag codec.key, mmsR⟩) := by
   have kept : ∃ k ∈ kept cs (toHostLog l), k.takes arr.pair := by
     rcases TcpLayerDispatch.persistent_slot_kept hR hRows net sp dp ends hends hslot with

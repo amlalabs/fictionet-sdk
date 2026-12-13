@@ -367,7 +367,7 @@ theorem finish_open_due_listener_ignored_plus
   have finBit : (Flags.ofNat seg.flags.val).fin = ((seg.flags &&& arrive.FIN) != 0#u8) := by
     have test := TcpLayerArrive.has_fin seg.flags
     rw [TcpLayerHas.has_eq] at test; exact (ok_inj test).symm
-  have ignores (offer : Bool) : ListenOk offer arriving.arrival .ignore true := by
+  have ignores (mmsS : Nat) (offer : Bool) : ListenOk mmsS offer arriving.arrival .ignore true := by
     rcases ignore with reset | ⟨notReset, notAck, hdrop⟩
     · refine .inr (.inr (.inl ?_))
       change wireSegment.header.flags.rst = true

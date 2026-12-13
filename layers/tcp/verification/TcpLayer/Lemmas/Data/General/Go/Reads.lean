@@ -74,9 +74,9 @@ def reactTag (e : Entry Msg) : Tagged Msg := ⟨none, none, .entry e⟩
 
 /-- A reaction's record event fits any pair, opens nothing, and meets the
 host's arrival rules anywhere. -/
-theorem reactTag_ok {p : Pair Address} {e : Entry Msg} (he : ReactEntry e) :
+theorem reactTag_ok {mmsS : TcpProtoSpec.IpVersion → Nat} {p : Pair Address} {e : Entry Msg} (he : ReactEntry e) :
     TagOk p (reactTag e) ∧ (reactTag e).ev.isOpen = false ∧ (reactTag e).ev.openCall = none ∧
-      ∀ (cs₀ : Nat → List (Inc Msg)) P nm d, EvOk cs₀ P (.conn nm (reactTag e)) d := by
+      ∀ (cs₀ : Nat → List (Inc Msg)) P nm d, EvOk mmsS cs₀ P (.conn nm (reactTag e)) d := by
   rcases he with ⟨t, r, rfl⟩ | ⟨t, r, rfl⟩ | ⟨t, c, rfl⟩ | ⟨t, rfl⟩ | ⟨t, y, rfl⟩ <;>
     exact ⟨⟨fun q h => by simp [reactTag] at h, fun h => by simp [reactTag, Ev.addressed] at h,
       fun lp rp la h => by simp [reactTag, Ev.ends] at h, trivial⟩, rfl, rfl,

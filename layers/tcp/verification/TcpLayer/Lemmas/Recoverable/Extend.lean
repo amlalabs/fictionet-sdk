@@ -370,8 +370,8 @@ private theorem syncedActionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : Li
   simp only [Bool.and_eq_true, beq_iff_eq] at hpr
   exact hpr.1
 
-private theorem actionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
-    (h : ActionOk cfg a p x) (htl : x.d.action = .toListen) :
+private theorem actionOk_toListen {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h : ActionOk net cfg a p x) (htl : x.d.action = .toListen) :
     phase a p = .synReceived ∧ passiveOpen p = true := by
   suffices hsync : SyncedActionOk cfg a p x .toListen from syncedActionOk_toListen hsync
   unfold ActionOk at h
@@ -399,8 +399,8 @@ private theorem actionOk_toListen {cfg : LocalConfig} {a : Agreed} {p : List Eve
              · unfold ChallengeOk at hc; simp at hc
              · exact hs)
 
-theorem actionOk_reopen_facts {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
-    (h : ActionOk cfg a p x) (hre : x.d.action = .reopen) :
+theorem actionOk_reopen_facts {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h : ActionOk net cfg a p x) (hre : x.d.action = .reopen) :
     timeWait a p = true ∧ (peerSyn p).isSome = true ∧
     x.seg.isInitialSyn = true ∧ x.seg.header.flags.rst = false := by
   have hnc : ∀ (act : RxAction), ChallengeOk cfg x.d.throttled act → act ≠ .reopen := by

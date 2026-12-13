@@ -149,7 +149,7 @@ theorem hostReads_snoc_conn_received_of_tcb {cookies : Option TcpProtoSpec.Cooki
     simp only [tag, Ev.ends, Option.some.injEq, Prod.mk.injEq] at eq
     obtain ⟨rfl, rfl, rfl⟩ := eq
     exact hfits
-  have arrivalOk : EvOk cs log (.conn nm tag) (cfgOf secret).dropListenSynFin := by
+  have arrivalOk : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm tag) (cfgOf secret).dropListenSynFin := by
     refine ⟨.tcb last.pair, ?_, ?_, fun _ impossible => nomatch impossible⟩
     · rw [samePair]
       exact hdispatch

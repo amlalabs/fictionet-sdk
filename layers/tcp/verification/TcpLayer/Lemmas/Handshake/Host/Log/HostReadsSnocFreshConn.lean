@@ -41,7 +41,7 @@ theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
 
 #print axioms rtt_cleared_origin
 
-theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
+theorem evOk_congr {mmsS : TcpProtoSpec.IpVersion → Nat} {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)}
     {e : HostEv M}
     (hheld : held cs1 pre = held cs2 pre)
     (hrec : ∀ n, n ∈ names pre → recordAt cs1 pre n = recordAt cs2 pre n)
@@ -53,7 +53,7 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
         (current (cs2 n) (subLog n pre).length).map hardIcmpKey)
     (hkept : kept cs1 pre = kept cs2 pre)
     {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
-    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
+    EvOk mmsS cs1 pre e dropSynFin ck → EvOk mmsS cs2 pre e dropSynFin ck := by
   intro hev
   cases e with
   | conn n x =>
@@ -145,7 +145,7 @@ theorem hostReads_snoc_fresh_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (hend_ns : ended inc.proto = true → nextStart inc.toConn = .fresh)
     (htag : TagOk inc.pair x)
     (hok : inc.Ok cfgOf secret tolPpm cfg)
-    (hev : EvOk (fun n => if n = nm then [inc] else cs n) log (.conn nm x) (cfgOf secret).dropListenSynFin)
+    (hev : EvOk (cfgOf secret).mmsSAtOpen (fun n => if n = nm then [inc] else cs n) log (.conn nm x) (cfgOf secret).dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta tb, a.time = some ta → x.ev.time = some tb → ta ≤ tb)
     (huniq_tcb : ∀ nm' p, nm' ≠ nm →
       p ∈ (stateOf [inc] 1 (awaitsAt nm (log ++ [.conn nm x]))).tcbs →

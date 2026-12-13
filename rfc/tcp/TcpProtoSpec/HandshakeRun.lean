@@ -449,24 +449,29 @@ theorem in_time :
     | 2 => cases hj
     | n + 3 => simp [activeRun, extend, activeLog] at hj
 
-/-- The active side's <SYN> leaves room for data (`noSendRoom` is false for it). -/
-theorem activeRun_room (m : Nat) (x : Tx) (hx : activeRun m = .sent x)
-    (_ : x.seg.header.flags.syn = true) : noSendRoom true x.seg = false := by
-  match m with
-  | 0 => cases hx; decide +kernel
-  | 1 => cases hx
-  | 2 => cases hx; decide +kernel
-  | n + 3 => simp [activeRun, extend, activeLog] at hx
+/-- The active side leaves room for data for the <SYN,ACK> it takes, at its
+MMS_S then (`noSendRoom` is false for it). -/
+theorem activeRun_room (i : Nat) (y : Rx) (hi : activeRun i = .received y)
+    (_ : y.seg.header.flags.syn = true) :
+    noSendRoom (pathLimit ((exWireCfgOf 0).pathVersion exNet.version) (pre activeRun i)) true y.seg =
+      false := by
+  match i with
+  | 0 => cases hi
+  | 1 => cases hi; decide +kernel
+  | 2 => cases hi
+  | n + 3 => simp [activeRun, extend, activeLog] at hi
 
-/-- The passive side's <SYN,ACK> leaves room for data (`noSendRoom` is
-false for it). -/
-theorem passiveRun_room (m : Nat) (z : Tx) (hz : passiveRun m = .sent z)
-    (_ : z.seg.header.flags.syn = true) : noSendRoom true z.seg = false := by
-  match m with
-  | 0 => cases hz
-  | 1 => cases hz; decide +kernel
-  | 2 => cases hz
-  | n + 3 => simp [passiveRun, extend, passiveLog] at hz
+/-- The passive side leaves room for data for the <SYN> it takes, at its
+MMS_S then (`noSendRoom` is false for it). -/
+theorem passiveRun_room (j : Nat) (y : Rx) (hj : passiveRun j = .received y)
+    (hs : y.seg.header.flags.syn = true) :
+    noSendRoom (pathLimit ((peerCfgOf 0).pathVersion peerNet.version) (pre passiveRun j)) true y.seg =
+      false := by
+  match j with
+  | 0 => cases hj; decide +kernel
+  | 1 => cases hj
+  | 2 => cases hj; exact absurd hs (by decide +kernel)
+  | n + 3 => simp [passiveRun, extend, passiveLog] at hj
 
 /-- The passive side's <SYN,ACK> acknowledges the active side's ISN + 1. -/
 theorem passiveRun_synAck_ack (m : Nat) (z : Tx) (hz : passiveRun m = .sent z)
@@ -503,7 +508,7 @@ theorem witness :
     (∃ n, established agreed (pre activeRun n) = true) ∧
     established agreed (pre activeRun 3) = true ∧ established peerAgreed (pre passiveRun 3) = true := by
   have hest := active_established activeRun_valid passiveRun_valid passiveRun_passive (by decide) (by decide)
-    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent activeRun_room passiveRun_room
+    carries_ab carries_ba (extend_time passiveLog) passiveRun_repliesSent passiveRun_room activeRun_room
     passiveRun_synAck_ack (fun _ _ _ h => by cases h) 0 openSyn rfl
     (by decide +kernel)
   refine ⟨activeRun_valid, passiveRun_valid, passiveRun_passive, by decide, by decide, carries_ab, carries_ba,

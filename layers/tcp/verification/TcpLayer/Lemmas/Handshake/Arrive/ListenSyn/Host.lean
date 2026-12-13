@@ -236,7 +236,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     exact congrArg Lookup.Records.listening (recordAt_listen hreads hrows hslot hlis)
   have hpairOf_eq : pairOf pair' rx = pair' := by
     simp [pairOf, pair', Rx.seg, hrx_arr, hseg_hdr]
-  have hevok0 : EvOk cs0 (toHostLog l) he true := by
+  have hevok0 : EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen cs0 (toHostLog l) he true := by
     simp only [EvOk, he]
     refine ⟨.listen w, ?_, hholds0, fun l0 _ => ?_⟩
     · rw [hpairOf_eq, hheld0]

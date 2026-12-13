@@ -124,9 +124,9 @@ theorem reportSound_open (cfg : EndpointConfig) (a : Agreed) (clean : ∀ e ∈ 
   intro i t r' h
   split3 h using clean
 
-theorem abortClose_open (net : Network) (a : Agreed) (k : Option EndpointConfig)
+theorem abortClose_open {lcfg : TcpProtoSpec.LocalConfig} (net : Network) (a : Agreed) (k : Option EndpointConfig)
     (clean : ∀ e ∈ tr, ListenEntry e) :
-    AbortCloseOk net a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) k := by
+    AbortCloseOk net lcfg a (tr ++ [Entry.received r rm, .sent s sm, .received y ym]) k := by
   intro i t h
   split3 h using clean
 

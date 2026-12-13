@@ -138,8 +138,8 @@ def m1TrStillOwed : List Event := m1P1 ++ [.received m1Silent]
 reply is owed, `owedReplies` is flushed to `[]` and `ended = true`, so the log
 can finish cleanly (RFC 9293 §3.10.7.4). -/
 theorem claude_m1_pos :
-    ActionOk exWireConfig agreed m1P0 m1Oow ∧
-    ActionOk exWireConfig agreed m1P1 m1Rst ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed m1P0 m1Oow ∧
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed m1P1 m1Rst ∧
     owedReplies agreed m1Tr = [] ∧
     ended m1Tr = true := by
   decide +kernel
@@ -167,7 +167,7 @@ announced `(5001, 65535)` no longer allows silently dropping an in-window RST at
 theorem claude_m2_neg :
     sentAcks agreed m1P0 = [(5001, 65535)] ∧
     effectiveRcvWnd agreed m1P0 m2RstNarrowDrop = 65535 ∧
-    ¬ ActionOk cfg5961 agreed m1P0 m2RstNarrowDrop ∧
+    ¬ ActionOk TcpProtoSpec.exNet cfg5961 agreed m1P0 m2RstNarrowDrop ∧
     ¬ RecvWindowKeptOk agreed m1P0 m2RstNarrowDrop := by
   refine ⟨by decide +kernel, by decide +kernel, by decide +kernel, fun h => ?_⟩
   have h1 := h (by decide +kernel) (5001, 65535) (by decide +kernel) (5001, 65535)
@@ -178,8 +178,8 @@ theorem claude_m2_neg :
 /-- **Positive:** Sending the challenge ACK (`.replyAck`) with the retained
 announced window satisfies both `ActionOk` (MUST) and `RecvWindowKeptOk` (SHLD-14). -/
 theorem claude_m2_pos :
-    ActionOk cfg5961 agreed m1P0 m2RstNarrowChallenge ∧
-    ActionOk cfg5961 agreed m1P0 m2RstFullChallenge ∧
+    ActionOk net cfg5961 agreed m1P0 m2RstNarrowChallenge ∧
+    ActionOk net cfg5961 agreed m1P0 m2RstFullChallenge ∧
     RecvWindowKeptOk agreed m1P0 m2RstFullChallenge := by
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   intro _ w hw r hr h1
@@ -1588,7 +1588,7 @@ def f1P0 : List Event := [.received f1Syn]
 def f1P1 : List Event := f1P0 ++ [.sent f1SynAck]
 def f1P2 : List Event := f1P1 ++ [.sent f1Fin]
 
-theorem f1_syn_ok : ActionOk exWireConfig agreed [] f1Syn := by decide +kernel
+theorem f1_syn_ok : ActionOk TcpProtoSpec.exNet exWireConfig agreed [] f1Syn := by decide +kernel
 
 theorem f1_state :
     phase agreed f1P1 = .synReceived ∧
@@ -1638,7 +1638,7 @@ def f2P1 : List Event := f2P0 ++ [.received f2Oow]
 def f2Tr : List Event := f2P1 ++ [.received f2Rst]
 
 theorem f2_actions :
-    ActionOk exWireConfig agreed f2P0 f2Oow ∧ ActionOk exWireConfig agreed f2P1 f2Rst := by
+    ActionOk TcpProtoSpec.exNet exWireConfig agreed f2P0 f2Oow ∧ ActionOk TcpProtoSpec.exNet exWireConfig agreed f2P1 f2Rst := by
   decide +kernel
 
 /-- Closes `ClaudeAuditTcp.f2_state` and `ClaudeAuditTcp.f2_never_finished`:
@@ -1664,20 +1664,20 @@ theorem f3_in_announced_window :
     InWindowOk { rcvNxt := 5001, rcvWnd := 0, sentAcks := sentAcks agreed f2P0 }
       f3RstNarrow.seg true := by decide +kernel
 
-theorem f3_drop_refused_full_window : ¬ ActionOk f3Cfg5961 agreed f2P0 f3RstBase := by
+theorem f3_drop_refused_full_window : ¬ ActionOk TcpProtoSpec.exNet f3Cfg5961 agreed f2P0 f3RstBase := by
   decide +kernel
 
 /-- Closes `ClaudeAuditTcp.f3_drop_allowed_zero_window`: declaring `rcvWnd = 0`
 against the announced window `65535` is rejected by `ActionOk` (RFC 9293 §3.8.6.2.2,
 RFC 5961 §3.2). -/
-theorem f3_drop_rejected_zero_window : ¬ ActionOk f3Cfg5961 agreed f2P0 f3RstNarrow := by
+theorem f3_drop_rejected_zero_window : ¬ ActionOk TcpProtoSpec.exNet f3Cfg5961 agreed f2P0 f3RstNarrow := by
   decide +kernel
 
 /-- Closes `ClaudeAuditTcp.f3_challenge_refused_zero_window`: even if `rcvWnd = 0`
 is declared, the RST at `5101` is in the announced window `65535`, so the RFC 5961
 challenge ACK (`.replyAck`) is now accepted by `ActionOk`. -/
 theorem f3_challenge_allowed_zero_window :
-    ActionOk f3Cfg5961 agreed f2P0 { f3RstNarrow with d := { f3RstNarrow.d with action := .replyAck } } := by
+    ActionOk TcpProtoSpec.exNet f3Cfg5961 agreed f2P0 { f3RstNarrow with d := { f3RstNarrow.d with action := .replyAck } } := by
   decide +kernel
 
 /-- Closes `ClaudeAuditTcp.c1_fresh_syn_live` and `ClaudeAuditTcp.c1_fresh_send_allowed`:
@@ -1910,10 +1910,10 @@ Timestamps, or with MSS 0, counts as `minSendMss` (48) and leaves send room
 (`noSendRoom = false`) whatever the `timestampOffer`, as with MSS 536:
 `.replyRst` is rejected for each. -/
 theorem start_zero_mss_action_floor :
-    ¬ ActionOk exWireConfig agreed [] (startTinySyn 12 true .replyRst) ∧
-    ¬ ActionOk exWireConfig agreed [] (startTinySyn 0 false .replyRst) ∧
-    ¬ ActionOk exWireConfig agreed [] (startTinySyn 12 false .replyRst) ∧
-    ¬ ActionOk exWireConfig agreed [] (startTinySyn 536 true .replyRst) := by
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (startTinySyn 12 true .replyRst) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (startTinySyn 0 false .replyRst) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (startTinySyn 12 false .replyRst) ∧
+    ¬ ActionOk TcpProtoSpec.exNet exWireConfig agreed [] (startTinySyn 536 true .replyRst) := by
   decide +kernel
 
 /-- Positive and negative witness for `TimestampOfferOk` at `Phase.start`

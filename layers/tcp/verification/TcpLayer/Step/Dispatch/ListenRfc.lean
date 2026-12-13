@@ -112,7 +112,7 @@ The listener's setting `tsForNew` of `ListenOk` is the row's: it offers
 Timestamps (`offer_timestamps`). `arr.segment` is the segment the decoder read
 (`hhdr`, `hrep`: what `decode_received` gives, `TcpLayerCalls`), and `sg` its
 fields (`seg_of`). -/
-theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+theorem listen_rfc {mmsS : Nat} {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (key : Array U8 32#usize)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (ends : conn.Ends) (now : U64)
@@ -139,20 +139,20 @@ theorem listen_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : fictionet_layer_tcp.listen iR iM eR eM row key d.options.mss d.options.window_scale
       d.options.sack_permitted sg ends now = ok (rep, row')) :
     (arr.segment.header.flags.rst = true →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore true) ∧
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .ignore true) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = true →
       rep = .Reset sg.ack ∧ row' = row ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r) true) ∧
+          TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr (.reply r) true) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       arr.segment.header.flags.syn = true → arr.segment.header.flags.fin = false →
-      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .opens true) ∨
+      (rep = .None ∧ row'.incarnation.state = .SynReceived ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .opens true) ∨
       (arrive.reset_for sg = ok rep ∧
         ∀ r, TcpProtoSpec.RstFormOk arr.segment r →
-          TcpProtoSpec.ListenOk row.settings.offer_timestamps arr (.reply r) true)) ∧
+          TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr (.reply r) true)) ∧
     (arr.segment.header.flags.rst = false → arr.segment.header.flags.ack = false →
       (arr.segment.header.flags.syn = false ∨ arr.segment.header.flags.fin = true) →
-      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk row.settings.offer_timestamps arr .ignore true) := by
+      rep = .None ∧ row' = row ∧ TcpProtoSpec.ListenOk mmsS row.settings.offer_timestamps arr .ignore true) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
   have hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val := by
     rw [← hhdr, (TcpLayerArrive.seg_of_facts d len sg hsg).2.2.1]

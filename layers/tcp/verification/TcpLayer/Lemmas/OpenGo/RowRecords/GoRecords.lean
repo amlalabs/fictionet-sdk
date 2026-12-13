@@ -161,12 +161,12 @@ omit hrel hR hNB hDue hcs hout x hx es hlog hes in
 /-- A FIN taken by the text stage owes its ACK (`open_tail_fin`,
 `reads_finAckOwed_open`); a CLOSE-WAIT / CLOSING / LAST-ACK row keeps the old
 row's (`reads_finAckOwed_close`), by `tail_out`. -/
-theorem go_finAckOwed
+theorem go_finAckOwed {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length) : FinAckOwed c' := by
   have gv := TcpLayerTopOpenGoTail.goVerdict_of config.receive_bytes key henv hflags.1
@@ -884,12 +884,12 @@ private theorem go_orphan_deadline
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
-theorem go_records
+theorem go_records {net : TcpProtoSpec.Network}
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment ≠ .rejectSendAck ∧ rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
+    (hact : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed
       inc.proto (openRx c c.now.val bts arv .process ceHon q samp))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hfar : c.now = seq.FAR →

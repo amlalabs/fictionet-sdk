@@ -418,7 +418,7 @@ theorem lastAck_closed_action {B E : Type}
       TcpLayerTopDataGeneralRx.rxVerd row arv.segment ≠ .dropMissingTs) ∧
     (arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true) ∧
-    ∀ ceHon q samp, ActionOk (tcpLocalConfigOf rb deviceMtu key) a p
+    ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p
       (TcpLayerTopDataGeneralRx.openRx row row.now.val bts arv .process ceHon q samp) := by
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with
     rb key net lwB lwE env row.now.val bts arv hseg rfl hrecv hdisc hce hrun hnow

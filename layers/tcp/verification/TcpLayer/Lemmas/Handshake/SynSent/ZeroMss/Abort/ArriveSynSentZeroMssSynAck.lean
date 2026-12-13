@@ -336,8 +336,8 @@ theorem arrive_synSent_zeroMss_synAck_taken
     · cases (processed isProc).1
     · exact isRst
   subst isRst
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
-  have abort : synSentNoRoomAbort inc.agreed inc.proto x := by
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := actOk
+  have abort : synSentNoRoomAbort net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     rcases (replied rfl).2 with same | ⟨_, ab⟩
     · have closedState := congrArg (fun c : conn.Conn Bf Rn => c.state) same
       change conn.State.Closed = row.state at closedState
@@ -366,7 +366,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found

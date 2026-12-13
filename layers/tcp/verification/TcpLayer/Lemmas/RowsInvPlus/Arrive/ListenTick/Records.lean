@@ -275,7 +275,7 @@ theorem listen_tick_records
     have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
       ⟨fun _ => ⟨rfl, rfl⟩, fun st => absurd hlistens st.2⟩
     have run := (take.2 (fun h0 => by cases h0.2) .None ready 0#u8 none answered marks).1 rfl
-    have ignores (offer : Bool) : TcpProtoSpec.ListenOk offer arriving.arrival .ignore true := by
+    have ignores (mmsS : Nat) (offer : Bool) : TcpProtoSpec.ListenOk mmsS offer arriving.arrival .ignore true := by
       rcases ignore with hr | ⟨hnr, hna, hdrop⟩
       · refine .inr (.inr (.inl ?_))
         change wireSegment.header.flags.rst = true; rw [wireFlags, resetBit]; exact bne_iff_ne.mpr hr

@@ -94,7 +94,7 @@ private theorem spec_good_of_bounds {B E : Type} {c : conn.Conn B E} {sg : arriv
 exact action `TcpProtoSpec.ActionOk` requires in `Phase.synSent`, answers with the
 required reset on unacceptable ACKs or unsent timestamp echoes, closes on acceptable
 RST, and enters `ESTABLISHED` or `SYN-RECEIVED` with unscaled `send.window` on SYN. -/
-theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
+theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run)) (c c' : conn.Conn B E)
     (d : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8) (shift : U8)
     (rep : arrive.Reply)
@@ -137,12 +137,12 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     (h : arrive.Conn.arrive_syn_sent iR iM eR eM c d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : TcpProtoSpec.RxAction,
-      TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := act } } ∧
+      TcpProtoSpec.ActionOk net cfg a p { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { c with owes := true }) ∧
       (act = .replyRst → arrive.reset_for sg = ok rep ∧
         (c' = { c with owes := true } ∨
           (c'.incarnation.state = .Closed ∧
-            TcpProtoSpec.synSentNoRoomAbort a p { x with d := { x.d with action := .replyRst } }))) ∧
+            TcpProtoSpec.synSentNoRoomAbort net cfg a p { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.incarnation.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -235,7 +235,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     rw [reset_for_ok] at hr'
     obtain rfl := ok_inj hr'
     have actionOk (rst : Bool) (hrst : x.seg.header.flags.rst = rst) :
-        TcpProtoSpec.ActionOk cfg a p
+        TcpProtoSpec.ActionOk net cfg a p
           { x with d := { x.d with action := if rst then .dropSilent else .replyRst } } := by
       unfold TcpProtoSpec.ActionOk
       rw [hecho_eq, hecho, hunsent_eq]
@@ -307,11 +307,11 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have hnb := hnot_bad ack_status
     have hnu := hnot_unsent ack_status
     have hcl := reset_closes iR iM eR eM { c with owes := true } c' hst reset_ok
-    have hroom : TcpProtoSpec.noSendRoom
+    have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
         len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec
-    have hact : TcpProtoSpec.ActionOk cfg a p { x with d := { x.d with action := .replyRst } } := by
+    have hact : TcpProtoSpec.ActionOk net cfg a p { x with d := { x.d with action := .replyRst } } := by
       unfold TcpProtoSpec.ActionOk
       rw [hecho_eq, hecho, hunsent_eq]
       simp only [TcpProtoSpec.Rx.seg, Bool.not_true, Bool.and_false, Bool.false_eq_true,
@@ -336,7 +336,7 @@ theorem arrive_syn_sent_rfc {B E : Type} (iR : core.convert.AsRef B (Slice U8))
     have hsyn := syn_flag_true hf is_syn
     have hnb := hnot_bad ack_status
     have hnu := hnot_unsent ack_status
-    have hroom : TcpProtoSpec.noSendRoom
+    have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
         len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec

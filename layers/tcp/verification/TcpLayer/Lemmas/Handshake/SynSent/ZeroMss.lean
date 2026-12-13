@@ -281,12 +281,13 @@ theorem ourTsOffered_of_row {Bf Rn : Type}
 /-- RFC 9293 §3.10.7.3, fourth check, in SYN-SENT for a `<SYN>` without ACK or
 RST: the segment is processed, or (`noSendRoom`, §3.7.1) answered with a
 reset. -/
-theorem actionOk_synSent_bare (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
+theorem actionOk_synSent_bare {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synSent) (hack : x.seg.header.flags.ack = false)
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true) :
-    ActionOk cfg a p x ↔
+    ActionOk net cfg a p x ↔
       (x.d.action = .process ∨
-        (noSendRoom (tsUsedWith (ourTsOffered p) x.seg) x.seg = true ∧ x.d.action = .replyRst)) := by
+        (noSendRoom (pathLimit (cfg.pathVersion net.version) p) (tsUsedWith (ourTsOffered p) x.seg) x.seg =
+          true ∧ x.d.action = .replyRst)) := by
   unfold ActionOk
   simp [hph, hack, hrst, hsyn]
 
@@ -508,13 +509,14 @@ theorem arrive_synSent_zeroMss_bare_taken
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
     hpath hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
-  have noRoom : noSendRoom (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
+  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
+      inc.proto) (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
     rcases (actionOk_synSent_bare _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOff rstOff synOn).mp actOk with
       proc | ⟨room, -⟩
     · cases (processed proc).1
     · exact room
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x :=
     (actionOk_synSent_bare _ inc.agreed inc.proto x phaseSent ackOff rstOff synOn).mpr
       (Or.inr ⟨noRoom, rfl⟩)
   have outside : x.d.inWindow = x.seg.isSyn := rfl
@@ -539,7 +541,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found

@@ -649,7 +649,7 @@ theorem syncedAction_of_admitted {net : Network}
     SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action := by
   have hgate := hrecv.2.2.2.2.2.2.2.1
   rw [hdisc] at hgate
-  have hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := hgate
+  have hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := hgate
   rw [TcpLayerTopHandshakeSynRecvClassifyRfc.actionOk_sr_iff rb key a p x hphase htw] at hact
   rcases hpass with hrst | hin
   · simpa [hv1, hv2, hrst, tcpLocalConfigOf] using hact
