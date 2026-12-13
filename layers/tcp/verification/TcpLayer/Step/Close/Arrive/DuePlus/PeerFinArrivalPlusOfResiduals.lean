@@ -176,7 +176,7 @@ theorem peerFinKeptPlus_of_goPlus
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
   have hce_eq : ce = dgCeBit dg :=
-    Result.ok_injective (hce.symm.trans (ce_of_eq_dgCeBit haddr hnet))
+    hce.symm.trans (ce_of_eq_dgCeBit haddr hnet)
   subst hce_eq
   -- Read `TickRun` + `tick_settles_open` + `tick_fixed_open` on the kept ticked row `cT0`
   have slotC : SlotSome mem (stepped start now) i row := by rw [hstepped]; exact hslot
