@@ -83,10 +83,12 @@ def linkAddressReportOf : fictionet_interface_packets.AddressReport → StackBou
   | .Deprecated a => .deprecated (linkBytes16 a)
   | .Invalid a => .invalid (linkBytes16 a)
 
-/-- Translated `LinkParameters` read as `StackBoundary.LinkParameters`. -/
+/-- Translated `LinkParameters` read as `StackBoundary.LinkParameters`: the
+router zero is none. -/
 def linkParametersOf (p : fictionet_interface_packets.LinkParameters) :
     StackBoundary.LinkParameters :=
-  ⟨p.link_mtu.val, p.cur_hop_limit.val⟩
+  ⟨p.link_mtu.val, p.cur_hop_limit.val,
+    if p.router = 0#u128 then none else some (linkBytes16 p.router)⟩
 
 /-- Shared `Reading` between the translated link layer's interface types and
 `Link.Calls.rfc`. -/

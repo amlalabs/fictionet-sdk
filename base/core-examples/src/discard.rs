@@ -67,7 +67,7 @@ impl Layer for Discard {
     type Requested = NoUnit;
     type Unsendable = NoUnit;
 
-    fn header(&self, _request: &NoUnit) -> Sending<NoUnit, NoUnit> {
+    fn header(&mut self, _request: &NoUnit) -> Sending<NoUnit, NoUnit> {
         Sending::Later
     }
 

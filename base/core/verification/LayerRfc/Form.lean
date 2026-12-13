@@ -759,12 +759,24 @@ only in its `deferred` call, after the layer below answered "later". -/
 def HeldBack (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (s : S) (now : U64) : Prop :=
   ∃ s₁, m.LayerInst.unblocked s = ok s₁ ∧ OwesPrepare m s₁ now
 
+/-- What a quiet layer with no wake leaves: the log `Finished`, or, for a
+layer that may wait on the layer below (`allowLowerWait`), an output it
+holds back until the layer below makes progress: once the layer below
+releases it (`unblocked`), the layer has a finite wake. A layer with no
+such wait uses `false`. -/
+def QuietEnd (allowLowerWait : Bool) (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K)
+    (s : S) (finished : Prop) : Prop :=
+  if allowLowerWait then finished ∨
+    ∃ released w, m.LayerInst.unblocked s = ok released ∧
+      m.LayerInst.wake released = ok w ∧ w.val ≠ U64.max
+  else finished
+
 /-- In the states `P` holds of, every header the layer answers asks no
 least length beyond its own: the join pads nothing behind it. A layer that
 is the upper layer of a chain is one of these (an IP layer, a transport);
 the medium's layer, whose header asks a minimum frame, is the lowest. -/
 def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) : Prop :=
-  ∀ s rq hd, P s → m.LayerInst.header s rq = ok (.Now hd) → hd.least.val ≤ hd.len.val
+  ∀ s s' rq hd, P s → m.LayerInst.header s rq = ok (.Now hd, s') → hd.least.val ≤ hd.len.val
 
 /-- After `arrive` answered `Held`, the layer holds, in its own memory, a
 unit it gathered from several arrivals, and the layer is in `s`, related to
@@ -792,6 +804,19 @@ structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) 
         Rel s' (l ++ es) (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
+/-- Require the boundary evidence for this record when the layer declares it. -/
+abbrev withArrivalEvidence (check : Option (Bl → Prop)) (b : Bl) (result : Prop) :
+    Prop :=
+  match check with
+  | none => result
+  | some evidence => evidence b → result
+
+/-- A refusal during header selection uses the selected length. A later
+refusal of an outstanding output uses the layer's ordinary forwarding. -/
+def headerRefusal {S Rq Rd N : Type} (m : layer.Layer S Rq Rd N) (s : S)
+    (len : Usize) (selected : Bool) (why : N) : Result N :=
+  if selected then m.forward_prepared_refusal s why len else m.forward_refusal s why
+
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
@@ -802,7 +827,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
     (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (sized : Rq → Nat → Prop := fun _ _ => True)
-    (sizedDown : Rd → Nat → Prop := fun _ _ => True) : Prop where
+    (sizedDown : Rd → Nat → Prop := fun _ _ => True) (allowLowerWait : Bool := false)
+    (arrivalEvidence : Option (Bl → Prop) := none) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
@@ -812,9 +838,11 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   by the layer below) AND the arrival is control-only
   (`r.controlOnly`) may the layer leave the record untaken: it answers `Done`,
   and its events take nothing. Upper-layer and open-connection data is always
-  taken. -/
+  taken. When `arrivalEvidence` is set, the caller supplies it for the same
+  record passed to the translated arrival. -/
   arrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h →
-    ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
+    withArrivalEvidence arrivalEvidence b
+    (∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
         (a = .Held → HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
@@ -825,7 +853,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
        (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
         r.controlOnly l (rd.below (downs h) (.record b)) ∧
         ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
   /-- A call of the API the layer admits is taken by events at the call,
   which hand its answer up. -/
   call : ∀ {s l h} (now : U64) (q : Q), api.admits s q → Rel s l h →
@@ -845,36 +873,40 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
-  /-- `header` changes nothing. With `Now hd`, `wrap` writes the header in
+  /-- `header` keeps the same RFC log and history and repeats its answer
+  on the resulting state. With `Now hd`, `wrap` writes the header in
   front of the unit, leaves the unit as it is, and its events take the unit
   from above and make the buffer, padded to `hd.least`, an output down; and
   if the layer below can never send what this layer asks of it, the error it
   answers is this SEND's (its events take the SEND, hand down the request,
-  take the error and hand up what `forward_refusal` makes of it). With `Later`, the layer has work after
+  take the error and hand up the translated refusal). With `Later`, the layer has work after
   `want` (and a finite wake if `prepare` returns `none`). With `Never f`,
   events at any time take the SEND from above and hand up its error `f`
   (RFC 1122 3.4), the state as it is. -/
-  header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o, m.LayerInst.header s rq = ok o ∧
+  header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o prepared,
+    m.LayerInst.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧
+    m.LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         sized rq (out.length - hd.len.val) →
-        ∃ s' out' es, m.LayerInst.wrap s now rq out = ok (s', out') ∧
+        ∃ s' out' es, m.LayerInst.wrap prepared now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-      ∀ f : N, ∃ g, m.LayerInst.forward_refusal s f = ok g ∧ ∀ now : U64, ∃ es,
-        Rel s (l ++ es) (h ++ [.above (.request rq),
+      ∀ (f : N) (selected : Bool), ∃ g, headerRefusal m.LayerInst prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
+        Rel prepared (l ++ es) (h ++ [.above (.request rq),
           .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
-      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨ m.LayerInst.header s' rq = ok .Later) →
+    (o = .Later → ∀ (now : U64) s', m.LayerInst.want prepared now rq = ok s' →
+      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
+        ∃ waiting, m.LayerInst.header s' rq = ok (.Later, waiting)) →
       Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
         ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-      Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+      Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   /-- `want` returns; its events take nothing. -/
   want : ∀ {s l h} (now : U64) (rq : Rq), Rel s l h → ∃ s' es,
@@ -889,7 +921,9 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   for the request `hd` asked (`DeferredThen`). With `none`, what was due by now was done
   (`OnTime (clock + 1) clock`), and when nothing is owed up
   (`pull = .Nothing`), nothing is `Due` while `wake > clock` and with no
-  wake (`wake = U64.max`) the log is `Finished`. -/
+  wake (`wake = U64.max`) the log is `Finished`, or, when `allowLowerWait`,
+  the layer waits on the layer below and has a finite wake once released
+  (`QuietEnd`). -/
   prepare : ∀ {s l h} (now : U64), Rel s l h → ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
     Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
     (∀ hd, o = some hd → hd.len.val ≤ bound ∧ sizedDown hd.requested hd.len.val ∧
@@ -912,7 +946,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         (∀ w : U64, m.LayerInst.wake s' = ok w → r.clock l now < w.val →
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
-          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)))
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) →
+            QuietEnd allowLowerWait m s' (r.Finished (l ++ es))))
   /-- A lower layer handled a control arrival internally (`Arrival::Done`)
   that may have resolved an earlier `Sending::Later`: clearing deferrals
   preserves `Rel` with no RFC log change. -/

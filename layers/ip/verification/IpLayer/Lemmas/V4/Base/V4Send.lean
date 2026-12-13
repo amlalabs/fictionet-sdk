@@ -88,6 +88,7 @@ structure V4SendPost
   groups6 : h'.groups6 = s.host.groups6
   want_wake : h'.want_wake = s.host.want_wake
   ident4_wake : h'.ident4_wake = s.host.ident4_wake
+  six : h'.six = s.host.six := by rfl
   icmp_count : h'.icmp.count = s.host.icmp.count
   outcome :
     ((c.mtu.val < 28 + data.length ∨

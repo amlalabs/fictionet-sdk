@@ -2,6 +2,7 @@ import IpLayer.Lemmas.FrontFitting
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.V4.Timeout
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # `Ip::end_slot` on an IPv4 reassembly
 
@@ -31,11 +32,11 @@ structure ArrivalExpired
     (ev0 : Whole.Ev) : Prop where
   pre_eq : pre = [ev0]
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
-  below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = []
-  above_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = []
-  up_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = []
-  down_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = []
-  time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some t
+  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev0 = []
+  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev0 = []
+  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev0 = []
+  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev0 = []
+  time_eq : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev0 = some t
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   now_eq : s1.host.now.val = t
   sent4_eq : q0.sent4 = q.sent4
@@ -75,6 +76,7 @@ structure EndSlot4Post
   limit_last : h1.limit.last = s.host.limit.last
   want_wake : h1.want_wake = s.host.want_wake
   ident4_wake : h1.ident4_wake = s.host.ident4_wake
+  six : h1.six = s.host.six := by rfl
   icmp_count : h1.icmp.count = s.host.icmp.count
   icmp_len : h1.icmp.len.val ≤ s.host.icmp.len.val + 1
   /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
@@ -198,12 +200,8 @@ theorem end_slot4_spec
     have hinv_m := hto.inv
     have hlim1 := hto.limit
     have hnow1 := hto.now_kept
-    have hww1 := hto.want_wake
-    have hcnt_h1 := hto.icmp_count
-    have hlen_h1 := hto.icmp_len
-    have hsz_owe := hto.owe_size
     have hinv1 := hmk_inv h1 { q with owed := q.owed ++ owe } hinv_m rfl
-    refine ⟨h1, r1, owe, {
+    refine ⟨h1, r1, owe, { hto with
       run := ?_,
       step := hstep,
       inv := hinv1,
@@ -212,11 +210,6 @@ theorem end_slot4_spec
       holding := hhold1,
       now_eq := ?_,
       limit_last := ?_,
-      want_wake := hww1,
-      ident4_wake := hto.ident4_wake,
-      icmp_count := hcnt_h1,
-      icmp_len := hlen_h1,
-      owe_size := hsz_owe,
       slots_free := hslices }⟩
     · have hto_ok' : v4.timed_out mem { s.host with now := eff } s.reasm atIdx eff = ok h1 := hto_ok
       have hv4' : sl.key.version = .V4 := hv4

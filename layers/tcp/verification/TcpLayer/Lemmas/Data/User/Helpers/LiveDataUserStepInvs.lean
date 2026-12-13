@@ -66,6 +66,7 @@ theorem live_dataUser_step_invs
     (hclock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
     (hqueue : HostQueueInv mem laws s l)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
@@ -261,7 +262,8 @@ theorem live_dataUser_step_invs
   have hallowed : r.Allowed (l ++ [ev]) :=
     ⟨⟨cs', hreads'⟩, ⟨ost, owedState_snoc_host host hnod_hev⟩,
      ⟨prs, pendingReports_snoc_host hprs⟩, hnd', unmatchedIcmpOk_append unmatched (by simp [ev]),
-     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append pathOk (by simp [ev, CallsEv.sizeQuiet])⟩
   have hslot_rel : ∀ i r0, SlotSome mem s' i r0 →
       (i = nm.row ∧ row' = r0) ∨ (i ≠ nm.row ∧ SlotSome mem s i r0) := by
     intro i r0 hs'

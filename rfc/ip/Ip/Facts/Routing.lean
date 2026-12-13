@@ -589,6 +589,21 @@ theorem rfc6724Prefer6_pos_rule8_longer_prefix :
   unfold Rfc6724Prefer6 rfc6724Scope6 cand6GlobalA cand6GlobalB dst6GlobalPeer
   decide
 
+/-- Positive witness (Rule 3): a preferred address beats a deprecated one of
+the same scope, though the deprecated one has the longer common prefix
+(Rule 8 comes after Rule 3). -/
+theorem rfc6724Prefer6_pos_rule3_avoid_deprecated :
+    Rfc6724Prefer6 cand6GlobalB cand6GlobalADeprecated dst6GlobalPeer := by
+  unfold Rfc6724Prefer6 rfc6724Scope6 cand6GlobalB cand6GlobalADeprecated dst6GlobalPeer
+  decide
+
+/-- Negative witness (Rule 3): a deprecated address is not preferred over a
+preferred one of the same scope, whatever its common prefix. -/
+theorem rfc6724Prefer6_neg_rule3_deprecated_not_preferred :
+    ¬ Rfc6724Prefer6 cand6GlobalADeprecated cand6GlobalB dst6GlobalPeer := by
+  unfold Rfc6724Prefer6 rfc6724Scope6 cand6GlobalB cand6GlobalADeprecated dst6GlobalPeer
+  decide
+
 /-- Negative witness: `Rfc6724Prefer6` is irreflexive (`¬ Prefer sa sa dst`). -/
 theorem rfc6724Prefer6_neg_irreflexive :
     ¬ Rfc6724Prefer6 cand6GlobalA cand6GlobalA dst6GlobalPeer := by

@@ -1,5 +1,6 @@
 module
 public import LayerJoin.ChainOutput
+public import Library
 @[expose] public section
 
 open Aeneas Aeneas.Std Result
@@ -222,7 +223,7 @@ variable {la : layer.Takes A Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA} {lb : layer.Takes 
   {IA : A → List (Ev Bl Ab₁ Rq₁ Ur₁ Rd Rf Q₁ X₁ N) → Prop}
   {IB : B → List (Ev Bl Ab₂ Rq₂ Ur₂ Rd Rf Q₂ X₂ N) → Prop}
   {szA : Rq₁ → Nat → Prop} {szB : Rq₂ → Nat → Prop} {szD : Rd → Nat → Prop} {okT : U64 → Prop}
-  {dA : A → U64 → Prop} {dB : B → U64 → Prop}
+  {dA : A → U64 → Prop} {dB : B → U64 → Prop} {okA okB : Bl → Prop}
 
 theorem arrival_of {Ab Rq Ur Q X : Type} {b b' : Bl} {a : layer.Arrival Ab Rf}
     {ls : List (Told Ab X N)}
@@ -304,13 +305,13 @@ theorem pair_heldOn_second
           simpa [Ev.lift, Told.lift, Asked.lift] using
             Merge.second [.up (.record x₂), .above (.refusal w)] mg (by simp)
 
-theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     (total : ∀ x, ∃ n, num.protocol x = ok n)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
-    (now : U64) (ht : okT now) (b : Bl) (inv : PairInv num IA IB s H) :
+    (now : U64) (ht : okT now) (b : Bl) (okb : okA b ∧ okB b) (inv : PairInv num IA IB s H) :
     ∃ a s', (pairT num lb la).arrive s now b = ok (a, s') ∧ Hands (pairBack back) b a ∧
       ((∃ ls : List (Told (layer.Either Ab₁ Ab₂) (layer.Either X₁ X₂) N),
           (a ≠ .Held → PairInv num IA IB s' (H ++ .below b :: answer a ++ ls.map Ev.lost)) ∧
@@ -320,7 +321,7 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
   obtain ⟨n, en⟩ := total b
   by_cases c1 : n = s.first_number
-  · obtain ⟨x₁, s₁, e₁, hb₁, j₁⟩ := hA.arrive now ht b i₁
+  · obtain ⟨x₁, s₁, e₁, hb₁, j₁⟩ := hA.arrive now ht b okb.1 i₁
     rcases j₁ with ⟨ls, j₁, hk₁⟩ | ⟨rfl, j₁⟩
     · have mg' := Merge.first (.below b :: answer x₁ ++ ls.map Ev.lost) mg (fun b' hm => by
         rw [arrival_of hm, en, c1])
@@ -365,7 +366,7 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       · simpa [Ev.lift] using mg'
   by_cases c2 : n = s.second_number
   · have c1' : ¬ s.second_number = s.first_number := c2 ▸ c1
-    obtain ⟨x₂, s₂, e₂, hb₂, j₂⟩ := hB.arrive now ht b i₂
+    obtain ⟨x₂, s₂, e₂, hb₂, j₂⟩ := hB.arrive now ht b okb.2 i₂
     rcases j₂ with ⟨ls, j₂, hk₂⟩ | ⟨rfl, j₂⟩
     · have mg' := Merge.second (.below b :: answer x₂ ++ ls.map Ev.lost) mg (fun b' hm => by
         rw [arrival_of hm, en, c2]
@@ -416,8 +417,8 @@ theorem pair_arrive (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
 
 /-- One step of what a pair owes up: its first layer's, else its
 second's, tagged. -/
-theorem pair_pull (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_pull (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
@@ -447,8 +448,8 @@ theorem pair_pull (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       refine ⟨.Nothing, { s with first := t₁, second := t₂ }, by simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.pull, e₁, e₂], h₁, h₂,
         j₁, by simpa [pulled] using j₂, by simpa [pulled] using mg⟩
 
-theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
@@ -475,35 +476,40 @@ theorem pair_call (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
 /-- `Pair::forward_refusal` is the default, which hands a refusal on as it
 is: it cannot tell which layer's output was refused. So a pair is lawful
 when its layers hand refusals from below on as they are (`fwdA`, `fwdB`). -/
-theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     (fwdA : ∀ t f, la.LayerInst.forward_refusal t f = ok f)
     (fwdB : ∀ t f, lb.LayerInst.forward_refusal t f = ok f)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
     (rq : layer.Either Rq₁ Rq₂) (inv : PairInv num IA IB s H) :
-    ∃ o, (pairT num lb la).LayerInst.header s rq = ok o ∧
+    ∃ o prepared, (pairT num lb la).LayerInst.header s rq = ok (o, prepared) ∧
+      PairInv num IA IB prepared H ∧ (pairT num lb la).LayerInst.header prepared rq = ok (o, prepared) ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max bA bB ∧ hd.least.val ≤ max bA bB ∧
         (∀ (now : U64), okT now → ∀ (out : Slice U8), hd.len.val ≤ out.length →
           pairSized szA szB rq (out.length - hd.len.val) →
-          ∃ s' out', (pairT num lb la).LayerInst.wrap s now rq out = ok (s', out') ∧
+          ∃ s' out', (pairT num lb la).LayerInst.wrap prepared now rq out = ok (s', out') ∧
             out'.length = out.length ∧ out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
             szD hd.requested (pad hd.least.val out'.val).length ∧
             PairInv num IA IB s' (H ++ [.above (.unit rq (out.val.drop hd.len.val)),
               .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-        ∀ f : N, ∃ g, (pairT num lb la).LayerInst.forward_refusal s f = ok g ∧
-          ∀ (now : U64), okT now → PairInv num IA IB s (H ++ [.above (.request rq),
+        ∀ (f : N) (selected : Bool), ∃ g,
+          headerRefusal (pairT num lb la).LayerInst prepared hd.len selected f = ok g ∧
+          ∀ (now : U64), okT now → PairInv num IA IB prepared (H ++ [.above (.request rq),
             .down (.request hd.requested), .unsent f, .up (.never g)])) ∧
       ∀ f, o = .Never f → ∀ (now : U64), okT now →
-        PairInv num IA IB s (H ++ [.above (.request rq), .up (.never f)]) := by
+        PairInv num IA IB prepared (H ++ [.above (.request rq), .up (.never f)]) := by
   obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
   cases rq with
   | First r =>
-    obtain ⟨o, e, k, kn⟩ := hA.header r i₁
-    refine ⟨o, by simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e], fun hd ho => ?_, fun f ho now ht => ?_⟩
+    obtain ⟨o, prepared, e, related, stable, k, kn⟩ := hA.header r i₁
+    refine ⟨o, { s with first := prepared }, ?_, ⟨h₁, h₂, related, i₂, mg⟩, ?_,
+      fun hd ho => ?_, fun f ho now ht => ?_⟩
+    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e]
+    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, stable]
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now ht out hl hsz => ?_, fun f => ?_⟩
+      refine ⟨le_max_of_le_left bd, le_max_of_le_left bl, fun now ht out hl hsz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', ew, l', d', sd', j'⟩ := k now ht out hl hsz
         refine ⟨{ s with first := s' }, out', by
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
@@ -511,10 +517,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
         simpa [Ev.lift, Asked.lift, Item.lift] using
           Merge.first [.above (.unit r (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
-      · obtain ⟨g, eg, kg⟩ := ku f
-        rw [fwdA] at eg
+      · obtain ⟨g, eg, kg⟩ := ku f false
+        simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdA] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by simp [layer.Layer.forward_refusal.default], fun now ht => ?_⟩
+        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
         refine ⟨_, h₂, kg now ht, i₂, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.first [.above (.request r), .down (.request hd.requested), .unsent f,
@@ -523,10 +529,13 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       simpa [Ev.lift, Asked.lift, Told.lift] using
         Merge.first [.above (.request r), .up (.never f)] mg (by simp)
   | Second r =>
-    obtain ⟨o, e, k, kn⟩ := hB.header r i₂
-    refine ⟨o, by simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e], fun hd ho => ?_, fun f ho now ht => ?_⟩
+    obtain ⟨o, prepared, e, related, stable, k, kn⟩ := hB.header r i₂
+    refine ⟨o, { s with second := prepared }, ?_, ⟨h₁, h₂, i₁, related, mg⟩, ?_,
+      fun hd ho => ?_, fun f ho now ht => ?_⟩
+    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, e]
+    · simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header, stable]
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now ht out hl hsz => ?_, fun f => ?_⟩
+      refine ⟨le_max_of_le_right bd, le_max_of_le_right bl, fun now ht out hl hsz => ?_, fun f selected => ?_⟩
       · obtain ⟨s', out', ew, l', d', sd', j'⟩ := k now ht out hl hsz
         refine ⟨{ s with second := s' }, out', by
           simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wrap, ew],
@@ -534,10 +543,10 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
         simpa [Ev.lift, Asked.lift, Item.lift] using
           Merge.second [.above (.unit r (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))] mg (by simp)
-      · obtain ⟨g, eg, kg⟩ := ku f
-        rw [fwdB] at eg
+      · obtain ⟨g, eg, kg⟩ := ku f false
+        simp only [headerRefusal, Bool.false_eq_true, ↓reduceIte, fwdB] at eg
         obtain rfl := Result.ok_injective eg
-        refine ⟨f, by simp [layer.Layer.forward_refusal.default], fun now ht => ?_⟩
+        refine ⟨f, by cases selected <;> rfl, fun now ht => ?_⟩
         refine ⟨h₁, _, i₁, kg now ht, ?_⟩
         simpa [Ev.lift, Asked.lift, Item.lift, Told.lift] using
           Merge.second [.above (.request r), .down (.request hd.requested), .unsent f,
@@ -546,8 +555,8 @@ theorem pair_header (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       simpa [Ev.lift, Asked.lift, Told.lift] using
         Merge.second [.above (.request r), .up (.never f)] mg (by simp)
 
-theorem pair_want (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_want (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
@@ -566,8 +575,8 @@ theorem pair_want (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want, e],
       h₁, h₂, i₁, j, mg⟩
 
-theorem pair_wake (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_wake (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
@@ -583,8 +592,8 @@ theorem pair_wake (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       simp [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.wake,
         e₁, e₂, c]⟩
 
-theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     {s : layer.Pair A B Bl Ab₁ Rf Ur₁ Rq₁ Rd N KA Ab₂ Ur₂ Rq₂ Rd N KB Rq₂}
     {H : List (Ev Bl (layer.Either Ab₁ Ab₂) (layer.Either Rq₁ Rq₂) (layer.Either Ur₁ Ur₂) Rd
       (layer.PairRefusal Bl Rf) (layer.Either Q₁ Q₂) (layer.Either X₁ X₂) N)}
@@ -741,8 +750,8 @@ theorem pair_prepare (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
 
 /-- A pair is lawful when both its layers are, refusing with refusals read
 by one relation, and the number of every record from below can be read. -/
-theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
-    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
+theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA)
+    (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
     (fwdA : ∀ t f, la.LayerInst.forward_refusal t f = ok f)
     (fwdB : ∀ t f, lb.LayerInst.forward_refusal t f = ok f)
     (total : ∀ x, ∃ n, num.protocol x = ok n) :
@@ -750,8 +759,8 @@ theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
       (pairApi (Bl := Bl) (Ab₁ := Ab₁) (Rf := Rf) (Ur₁ := Ur₁) (Rq₁ := Rq₁) (Rd := Rd)
         (Ab₂ := Ab₂) (Ur₂ := Ur₂) (Rq₂ := Rq₂) a₁ a₂)
       (max bA bB) (pairBack back) (pairBackUp u₁ u₂) (PairInv num IA IB)
-      (pairSized szA szB) szD okT (PairInside la lb dA dB) where
-  arrive now ht b inv := pair_arrive hA hB total now ht b inv
+      (pairSized szA szB) szD okT (PairInside la lb dA dB) (fun b => okA b ∧ okB b) where
+  arrive now ht b okb inv := pair_arrive hA hB total now ht b okb inv
   pull now ht inv := pair_pull hA hB now ht inv
   call now ht q ha inv := pair_call hA hB now ht q ha inv
   header rq inv := pair_header hA hB fwdA fwdB rq inv
@@ -769,16 +778,17 @@ theorem pair_lawful (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA)
 /-- A pair takes a refusal of what it handed up: `Pair::refused` gives it to
 the layer it names, which handed up the record it holds. -/
 theorem pair_answers
-    (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA) (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB)
-    (aA : Answers la u₁ IA okT) (aB : Answers lb u₂ IB okT)
+    (hA : Lawful la a₁ bA back u₁ IA szA szD okT dA okA) (hB : Lawful lb a₂ bB back u₂ IB szB szD okT dB okB)
+    (aA : Answers la u₁ IA okT okA) (aB : Answers lb u₂ IB okT okB)
     (total : ∀ x, ∃ n, num.protocol x = ok n) :
-    Answers (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) okT where
+    Answers (pairT num lb la) (pairBackUp u₁ u₂) (PairInv num IA IB) okT
+      (fun b => okA b ∧ okB b) where
   refused := by
-    intro s H s' now ht b x why inv ea hb
+    intro s H s' now ht b x why okb inv ea hb
     obtain ⟨h₁, h₂, i₁, i₂, mg⟩ := inv
     obtain ⟨n, en⟩ := total b
     by_cases c1 : n = s.first_number
-    · obtain ⟨x₁, s₁, e₁, -, -⟩ := hA.arrive now ht b i₁
+    · obtain ⟨x₁, s₁, e₁, -, -⟩ := hA.arrive now ht b okb.1 i₁
       cases x₁ with
       | Done =>
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
@@ -795,7 +805,7 @@ theorem pair_answers
         obtain ⟨rfl, rfl⟩ := ea
         cases why with
         | First w =>
-          obtain ⟨s₂, er, j₂⟩ := aA.refused now ht b y w i₁ e₁ hb
+          obtain ⟨s₂, er, j₂⟩ := aA.refused now ht b y w okb.1 i₁ e₁ hb
           refine ⟨{ s with first := s₂ }, ?_, _, h₂, j₂, i₂, ?_⟩
           · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
               er]
@@ -805,7 +815,7 @@ theorem pair_answers
         | Second w => exact absurd hb (by simp [pairBackUp])
     by_cases c2 : n = s.second_number
     · have c1' : ¬ s.second_number = s.first_number := c2 ▸ c1
-      obtain ⟨x₂, s₂, e₂, -, -⟩ := hB.arrive now ht b i₂
+      obtain ⟨x₂, s₂, e₂, -, -⟩ := hB.arrive now ht b okb.2 i₂
       cases x₂ with
       | Done =>
         simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.arrive,
@@ -822,7 +832,7 @@ theorem pair_answers
         obtain ⟨rfl, rfl⟩ := ea
         cases why with
         | Second w =>
-          obtain ⟨s₃, er, j₃⟩ := aB.refused now ht b y w i₂ e₂ hb
+          obtain ⟨s₃, er, j₃⟩ := aB.refused now ht b y w okb.2 i₂ e₂ hb
           refine ⟨{ s with second := s₃ }, ?_, h₁, _, i₁, j₃, ?_⟩
           · simp [layer.Pair.Insts.Fictionet_coreLayerTakesAClause2_BelowEitherPairRefusalEitherEitherClause2_Clause0_RequestedClause2_Clause0_UnsendableEither.refused,
               er]
@@ -871,14 +881,22 @@ does. -/
 theorem pair_padsNothing (pA : PadsNothing la (fun t => ∃ h, IA t h))
     (pB : PadsNothing lb (fun t => ∃ h, IB t h)) :
     PadsNothing (pairT num lb la) (fun t => ∃ H, PairInv num IA IB t H) := by
-  rintro s rq hd ⟨H, h₁, h₂, i₁, i₂, -⟩ e
+  rintro s prepared rq hd ⟨H, h₁, h₂, i₁, i₂, -⟩ e
   cases rq with
   | First r =>
-    exact pA s.first r hd ⟨h₁, i₁⟩ (by
-      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header] using e)
+    change layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header
+      lb lb.LayerInst la num s (.First r) = _ at e
+    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header at e
+    obtain ⟨⟨_, after⟩, header, h⟩ := Library.bind_ok_inv e
+    cases Result.ok_injective h
+    exact pA s.first after r hd ⟨h₁, i₁⟩ header
   | Second r =>
-    exact pB s.second r hd ⟨h₂, i₂⟩ (by
-      simpa [layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header] using e)
+    change layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header
+      lb lb.LayerInst la num s (.Second r) = _ at e
+    unfold layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.header at e
+    obtain ⟨⟨_, after⟩, header, h⟩ := Library.bind_ok_inv e
+    cases Result.ok_injective h
+    exact pB s.second after r hd ⟨h₂, i₂⟩ header
 
 end Pair
 

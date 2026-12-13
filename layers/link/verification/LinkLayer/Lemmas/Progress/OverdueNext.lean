@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
@@ -185,13 +186,13 @@ theorem step_back {c : _root_.Link.Calls.Config}
   | collectRouter t a =>
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
-    exact back_dropRouter q.nd a _ m
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
+    exact (back_dropRouter q.nd a (q.nd.dest.dropRouter a) m).trans (by back_same)
   | routerExpires t a =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
-    obtain rfl := hstep.next
-    exact back_dropRouter q.nd a _ m
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
+    exact (back_dropRouter q.nd a (q.nd.dest.dropRouter a) m).trans (by back_same)
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
@@ -289,8 +290,8 @@ theorem step_back {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_back hstep (fun t h => by cases h) hT' hk hnd
-  | up _ =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     back_same
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep

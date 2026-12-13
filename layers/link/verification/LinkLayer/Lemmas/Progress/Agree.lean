@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import Link.Facts.NdHost
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -373,30 +374,50 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     replace h1 := LinkStep.collectRouter_iff.mp h1
     obtain ⟨m₁, h1⟩ := h1
     have hm1 := h1.missed
-    obtain rfl := h1.next
+    obtain ⟨n₁, hc1, rfl⟩ := h1.next
     replace h2 := LinkStep.collectRouter_iff.mp h2
     obtain ⟨m₂, h2⟩ := h2
     have hm2 := h2.missed
-    obtain rfl := h2.next
-    exact { h with
-            arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            routers_eq := by funext x; dsimp only; rw [h.routers_eq]
-            dest_eq := by dsimp only; rw [h.dest_eq]
-            missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    obtain ⟨n₂, hc2, rfl⟩ := h2.next
+    have hR : StateAgree
+        { q₁.at t with nd := { q₁.nd with
+          routers := fun x => if x = a then none else q₁.nd.routers x
+          dest := q₁.nd.dest.dropRouter a
+          missedDeadline := m₁ } }
+        { q₂.at t with nd := { q₂.nd with
+          routers := fun x => if x = a then none else q₂.nd.routers x
+          dest := q₂.nd.dest.dropRouter a
+          missedDeadline := m₂ } } :=
+      { h with
+        arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
+        routers_eq := by funext x; dsimp only; rw [h.routers_eq]
+        dest_eq := by dsimp only; rw [h.dest_eq]
+        missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    exact hR.routersChanged_agree hc1 hc2
   | routerExpires t a =>
     replace h1 := LinkStep.routerExpires_iff.mp h1
     obtain ⟨_, m₁, h1⟩ := h1
     have hm1 := h1.missed
-    obtain rfl := h1.next
+    obtain ⟨n₁, hc1, rfl⟩ := h1.next
     replace h2 := LinkStep.routerExpires_iff.mp h2
     obtain ⟨_, m₂, h2⟩ := h2
     have hm2 := h2.missed
-    obtain rfl := h2.next
-    exact { h with
-            arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
-            routers_eq := by funext x; dsimp only; rw [h.routers_eq]
-            dest_eq := by dsimp only; rw [h.dest_eq]
-            missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    obtain ⟨n₂, hc2, rfl⟩ := h2.next
+    have hR : StateAgree
+        { q₁.at t with nd := { q₁.nd with
+          routers := fun x => if x = a then none else q₁.nd.routers x
+          dest := q₁.nd.dest.dropRouter a
+          missedDeadline := m₁ } }
+        { q₂.at t with nd := { q₂.nd with
+          routers := fun x => if x = a then none else q₂.nd.routers x
+          dest := q₂.nd.dest.dropRouter a
+          missedDeadline := m₂ } } :=
+      { h with
+        arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq]
+        routers_eq := by funext x; dsimp only; rw [h.routers_eq]
+        dest_eq := by dsimp only; rw [h.dest_eq]
+        missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+    exact hR.routersChanged_agree hc1 hc2
   | age t own' reports =>
     replace h1 := LinkStep.age_iff.mp h1
     obtain ⟨m₁, h1⟩ := h1
@@ -593,10 +614,24 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at h1 h2
       exact step_agree h hb1 hb2 h1 h2
-  | up u =>
-    obtain ⟨pre₁, post₁, hu1, rfl⟩ := h1
-    obtain ⟨pre₂, post₂, hu2, rfl⟩ := h2
-    exact { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
+  | up u selected =>
+    obtain ⟨pre₁, post₁, hu1, next₁⟩ := h1
+    obtain ⟨pre₂, post₂, hu2, next₂⟩ := h2
+    let popped₁ := { q₁ with nd := { q₁.nd with owedUp := pre₁ ++ post₁ } }
+    let popped₂ := { q₂ with nd := { q₂.nd with owedUp := pre₂ ++ post₂ } }
+    have popped : StateAgree popped₁ popped₂ :=
+      { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
+    have len := h.owedUp_perm.length_eq
+    rw [len] at next₁
+    by_cases full : c.bareIp = false ∧ c.maxOwedUp = some q₂.nd.owedUp.length
+    · rw [ite_eq_left full] at next₁ next₂
+      rw [next₁.2, next₂.2, h.routerTold_eq]
+      by_cases same : selected = q₂.nd.routerTold
+      · simpa only [ite_eq_left same] using popped
+      · simpa only [ite_eq_right same] using popped.tell_agree c.maxOwedUp selected
+    · rw [ite_eq_right full] at next₁ next₂
+      rw [next₁, next₂]
+      exact popped
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := h1; obtain ⟨-, rfl, -⟩ := h2; exact h
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
@@ -713,8 +748,8 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     exact read.frame.1
   | retargetNa _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | collectDest _ => subst h; rfl
-  | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
-  | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
+  | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain ⟨_, _, rfl⟩ := h.next_eq; rfl
+  | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain ⟨_, _, rfl⟩ := h.next_eq; rfl
   | age t _ _ => replace h := LinkStep.age_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | address4 rq =>
     cases rq with
@@ -741,7 +776,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at h
       rw [_root_.Link.Calls.ownRefused_time_eq c _ (fun _ _ h => by cases h)]
       exact step_clock_eq h
-  | up _ => obtain ⟨_, _, -, rfl⟩ := h; rfl
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame h; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := h; rfl
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 

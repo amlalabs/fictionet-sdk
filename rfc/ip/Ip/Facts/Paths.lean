@@ -63,20 +63,23 @@ theorem mem_putRoute {st : HostPaths} {e x : RouteEntry} (h : x ∈ (putRoute st
   · exact Or.inr h
   · exact Or.inl h
 
-theorem defaultHop?_sound {cfg : HostConfig} {st : HostPaths} {ipv6 : Bool} {g : List UInt8}
-    (h : defaultHop? cfg st ipv6 = some g) :
-    g ∈ defaultGateways cfg ipv6 ∧ ¬ Replaceable cfg st ipv6 g := by
+theorem defaultHop?_sound {cfg : HostConfig} {st : HostPaths} {k : PathKey} {g : List UInt8}
+    (h : defaultHop? cfg st k = some g) :
+    g ∈ defaultGateways cfg k.ipv6 ∧ ¬ Replaceable cfg st k.ipv6 g ∧ LinkBroadcastLegal cfg k g := by
   unfold defaultHop? at h
   have := List.find?_some h
-  simp only [Bool.not_eq_true', decide_eq_false_iff_not] at this
-  exact ⟨List.mem_of_find?_eq_some h, this⟩
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not] at this
+  exact ⟨List.mem_of_find?_eq_some h, this.1, this.2⟩
 
-theorem defaultHop?_complete {cfg : HostConfig} {st : HostPaths} {ipv6 : Bool} {g : List UInt8}
-    (listed : g ∈ defaultGateways cfg ipv6) (usable : ¬ Replaceable cfg st ipv6 g) :
-    (defaultHop? cfg st ipv6).isSome := by
+theorem defaultHop?_complete {cfg : HostConfig} {st : HostPaths} {k : PathKey} {g : List UInt8}
+    (listed : g ∈ defaultGateways cfg k.ipv6) (usable : ¬ Replaceable cfg st k.ipv6 g)
+    (legal : LinkBroadcastLegal cfg k g) :
+    (defaultHop? cfg st k).isSome := by
   unfold defaultHop?
   rw [List.find?_isSome]
-  exact ⟨g, listed, by simp [usable]⟩
+  refine ⟨g, listed, ?_⟩
+  simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not]
+  exact ⟨usable, legal⟩
 
 /-- Every first hop the witness picks is one `FirstHop` allows. -/
 theorem firstHop?_sound {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h : List UInt8}
@@ -92,21 +95,25 @@ theorem firstHop?_sound {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h : L
     | none =>
       rw [hr] at picked
       dsimp only at picked
-      obtain ⟨listed, usable⟩ := defaultHop?_sound picked
-      exact .byDefault h remote (fun e he => by rw [hr] at he; cases he) listed usable
+      obtain ⟨listed, usable, legal⟩ := defaultHop?_sound picked
+      exact .byDefault h remote (fun e he => by rw [hr] at he; cases he) listed usable legal
     | some e =>
       rw [hr] at picked
       dsimp only at picked
       by_cases rep : Replaceable cfg st k.ipv6 e.gateway
       · rw [ite_eq_left rep] at picked
-        obtain ⟨listed, usable⟩ := defaultHop?_sound picked
-        refine .byDefault h remote (fun e' he' => ?_) listed usable
+        obtain ⟨listed, usable, legal⟩ := defaultHop?_sound picked
+        refine .byDefault h remote (fun e' he' => ?_) listed usable legal
         rw [hr] at he'
         cases he'
         exact rep
       · rw [ite_eq_right rep] at picked
-        cases picked
-        exact .cached e remote hr rep
+        by_cases legal : linkBroadcastLegal cfg k e.gateway = true
+        · simp only [legal, ↓reduceIte] at picked
+          cases picked
+          exact .cached e remote hr rep legal
+        · have illegal : linkBroadcastLegal cfg k e.gateway = false := by simpa using legal
+          simp [illegal] at picked
 
 /-- The witness finds a first hop whenever one exists. -/
 theorem firstHop?_complete {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h : List UInt8}
@@ -114,16 +121,17 @@ theorem firstHop?_complete {cfg : HostConfig} {st : HostPaths} {k : PathKey} {h 
   unfold firstHop?
   cases hop with
   | onLink here => simp [here]
-  | cached e remote found usable =>
-    simp only [remote, Bool.false_eq_true, ↓reduceIte, found, usable]
+  | cached e remote found usable legal =>
+    simp only [remote, Bool.false_eq_true, ↓reduceIte, found, usable,
+      show linkBroadcastLegal cfg k e.gateway = true from legal]
     rfl
-  | byDefault g remote noEntry listed usable =>
+  | byDefault g remote noEntry listed usable legal =>
     simp only [remote, Bool.false_eq_true, ↓reduceIte]
     cases hr : st.route k with
-    | none => exact defaultHop?_complete listed usable
+    | none => exact defaultHop?_complete listed usable legal
     | some e =>
       simp only [noEntry e hr, ↓reduceIte]
-      exact defaultHop?_complete listed usable
+      exact defaultHop?_complete listed usable legal
 
 theorem cacheSend_ok (cfg : HostConfig) (st : HostPaths) (k : PathKey) (hop : List UInt8) :
     CacheAfterSend cfg st k hop (cacheSend cfg st k hop) := by
@@ -502,19 +510,15 @@ theorem pmtu6_converges {cfg : HostConfig} {k : PathKey} (v6 : k.ipv6 = true)
 
 /-! ## Liveness: a dead gateway is replaced (RFC 1122 3.3.1.4, 3.3.1.5) -/
 
-/-- RFC 1122 3.3.1.5: "If it is the current default that failed, the IP layer
-MUST select a different default gateway (assuming more than one default is
-known) for the failed route and for establishing new routes." Path `k` is
-off the connected networks and routed through gateway `e.gateway`; another
-default gateway `d` has not failed. After negative advice about the path
-(ADVISE_DELIVPROB, RFC 1122 3.4), the path has a first hop, and none of its
-first hops is the dead gateway. -/
-theorem dead_gateway_replaced {cfg : HostConfig} {st st' : HostPaths} {k : PathKey}
+/-- After negative advice about path `k` (ADVISE_DELIVPROB, RFC 1122 3.4),
+routed through gateway `e.gateway`, while another default gateway `d` has not
+failed, none of the path's first hops is the dead gateway (RFC 1122 3.3.1.5). -/
+theorem dead_gateway_not_first {cfg : HostConfig} {st st' : HostPaths} {k : PathKey}
     {e : RouteEntry} {d : List UInt8} (v4 : k.ipv6 = false)
     (remote : direct cfg false k.source k.destination = false) (entry : st.route k = some e)
     (listed : d ∈ cfg.gateways4) (alive : d ∉ st.failed) (other : d ≠ e.gateway)
     (adv : AdviceReceived cfg st .negative k st') :
-    (∃ h, FirstHop cfg st' k h) ∧ ∀ h, FirstHop cfg st' k h → h ≠ e.gateway := by
+    ∀ h, FirstHop cfg st' k h → h ≠ e.gateway := by
   unfold AdviceReceived at adv
   rw [v4, remote, entry] at adv
   obtain ⟨routes, -, failed, -⟩ := adv
@@ -526,14 +530,42 @@ theorem dead_gateway_replaced {cfg : HostConfig} {st st' : HostPaths} {k : PathK
   have dead : Replaceable cfg st' k.ipv6 e.gateway :=
     ⟨v4, by rw [failed]; exact List.mem_cons_self .., d, listed, alive'⟩
   have remote' : direct cfg k.ipv6 k.source k.destination = false := by rw [v4]; exact remote
-  refine ⟨⟨d, .byDefault d remote' (fun e' h => ?_) (by simp [defaultGateways, v4, listed])
-    (fun ⟨_, f, _⟩ => alive' f)⟩, fun h hop same => ?_⟩
-  · rw [route'] at h; cases h; exact dead
-  · cases hop with
-    | onLink here => rw [here] at remote'; cases remote'
-    | cached e' _ found usable =>
-      rw [route'] at found; cases found; exact usable dead
-    | byDefault g _ _ _ usable => exact usable (same ▸ dead)
+  intro h hop same
+  cases hop with
+  | onLink here => rw [here] at remote'; cases remote'
+  | cached e' _ found usable =>
+    rw [route'] at found; cases found; exact usable dead
+  | byDefault g _ _ _ usable => exact usable (same ▸ dead)
+
+/-- RFC 1122 3.3.1.5: "If it is the current default that failed, the IP layer
+MUST select a different default gateway (assuming more than one default is
+known) for the failed route and for establishing new routes." Path `k` is
+off the connected networks and routed through gateway `e.gateway`; another
+default gateway `d` has not failed, and RFC 1122 3.3.6 lets the path's
+datagrams go to it (`LinkBroadcastLegal`). After negative advice about the
+path (ADVISE_DELIVPROB, RFC 1122 3.4), the path has a first hop, and none of
+its first hops is the dead gateway. -/
+theorem dead_gateway_replaced {cfg : HostConfig} {st st' : HostPaths} {k : PathKey}
+    {e : RouteEntry} {d : List UInt8} (v4 : k.ipv6 = false)
+    (remote : direct cfg false k.source k.destination = false) (entry : st.route k = some e)
+    (listed : d ∈ cfg.gateways4) (alive : d ∉ st.failed) (other : d ≠ e.gateway)
+    (legal : LinkBroadcastLegal cfg k d)
+    (adv : AdviceReceived cfg st .negative k st') :
+    (∃ h, FirstHop cfg st' k h) ∧ ∀ h, FirstHop cfg st' k h → h ≠ e.gateway := by
+  refine ⟨?_, dead_gateway_not_first v4 remote entry listed alive other adv⟩
+  unfold AdviceReceived at adv
+  rw [v4, remote, entry] at adv
+  obtain ⟨routes, -, failed, -⟩ := adv
+  have route' : st'.route k = some e := by simp only [HostPaths.route, routes]; exact entry
+  have alive' : d ∉ st'.failed := by
+    rw [failed]
+    simp only [List.mem_cons, not_or]
+    exact ⟨other, alive⟩
+  have dead : Replaceable cfg st' k.ipv6 e.gateway :=
+    ⟨v4, by rw [failed]; exact List.mem_cons_self .., d, listed, alive'⟩
+  have remote' : direct cfg k.ipv6 k.source k.destination = false := by rw [v4]; exact remote
+  exact ⟨d, .byDefault d remote' (fun e' h => by rw [route'] at h; cases h; exact dead)
+    (by simp [defaultGateways, v4, listed]) (fun ⟨_, f, _⟩ => alive' f) legal⟩
 
 /-- The next datagram the host sends on that path goes out, and the route
 cache then names a gateway other than the dead one. -/
@@ -547,7 +579,7 @@ theorem dead_gateway_route_moves {cfg : HostConfig} {st st' st'' : HostPaths} {k
     ∃ e', st''.route k = some e' ∧ e'.gateway ≠ e.gateway := by
   obtain ⟨_, ⟨_, first, cache, _⟩, _⟩ := sent
   rw [key] at first cache
-  have := (dead_gateway_replaced v4 remote entry listed alive other adv).2 hop first
+  have := dead_gateway_not_first v4 remote entry listed alive other adv hop first
   refine ⟨⟨k, hop⟩, cache.2.2.2.2 (by rw [v4]; exact remote), this⟩
 
 /-! ## Liveness: the increase timers run out (RFC 1191 3, 6.3; RFC 8201 4, 5.3) -/
@@ -737,7 +769,7 @@ theorem far_remote : direct cfg0 false me4 far = false := by decide +kernel
 theorem run_sendable : Ipv4Sendable cfg0 st0 0 (req 48) gw1 d0 st1 := by
   refine ⟨d0_built 0, ?_, ?_, fun _ => by unfold d0 sentAs; decide +kernel⟩
   · exact .byDefault gw1 far_remote (fun e h => by simp [st0, HostPaths.route] at h)
-      (by decide) (fun ⟨_, f, _⟩ => by simp [st0] at f)
+      (by decide) (fun ⟨_, f, _⟩ => by simp [st0] at f) (by decide +kernel)
   · rw [sendKey_req]
     have remote : direct cfg0 k0.ipv6 k0.source k0.destination = false := far_remote
     have := cacheSend_ok cfg0 st0 k0 gw1
@@ -797,7 +829,7 @@ theorem run_advice : AdviceReceived cfg0 st2 .negative k0 st3 := adviceStep_ok _
 
 theorem run_dead : (∃ h, FirstHop cfg0 st3 k0 h) ∧ ∀ h, FirstHop cfg0 st3 k0 h → h ≠ gw1 :=
   dead_gateway_replaced (e := ⟨k0, gw1⟩) (d := gw2) rfl far_remote (by decide +kernel)
-    (by decide) (by decide) (by decide) run_advice
+    (by decide) (by decide) (by decide) (by decide +kernel) run_advice
 
 /-- The host that ignores the advice breaks the rule. -/
 theorem ignoreAdvice_breaks : ¬ AdviceReceived cfg0 st2 .negative k0 st2 := by
@@ -814,7 +846,7 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
   refine ⟨d1, ⟨?_, ?_, ?_, fun _ => by unfold d1 sentAs; decide +kernel⟩,
     Or.inl ⟨by unfold d1 sentAs; decide +kernel, rfl⟩⟩
   · exact d1_built 2000
-  · refine .byDefault gw2 far_remote (fun e h => ?_) (by decide) ?_
+  · refine .byDefault gw2 far_remote (fun e h => ?_) (by decide) ?_ (by decide +kernel)
     · have route : st3.route k0 = some ⟨k0, gw1⟩ := by decide +kernel
       rw [sendKey_req, route] at h
       cases h
@@ -829,9 +861,10 @@ theorem run_send2 : Ipv4Send cfg0 st3 2000 2000 (req 40) (.sent gw2 [d1]) st4 :=
     exact this
 
 theorem run_acceptable : RedirectAcceptable4 cfg0 st4 gw2 k0 gw3 := by
-  refine ⟨rfl, ⟨me4, by decide, by decide +kernel⟩, far_remote, ?_⟩
+  refine ⟨rfl, ⟨me4, by decide, by decide +kernel⟩, far_remote, ?_, by decide +kernel⟩
   have route : st4.route k0 = some ⟨k0, gw2⟩ := by decide +kernel
   exact .cached ⟨k0, gw2⟩ far_remote route (fun ⟨_, f, _⟩ => by revert f; decide +kernel)
+    (by decide +kernel)
 
 theorem run_redirect : RedirectReceived4 cfg0 st4 gw2 k0 gw3 st5 :=
   ⟨fun _ => putRoute_redirected st4 gw2 k0 gw3, fun _ => Or.inr (putRoute_redirected st4 gw2 k0 gw3)⟩

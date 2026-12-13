@@ -484,7 +484,7 @@ private theorem rowRecords_refusedRow {Bf Rn : Type}
          have t' : after.incarnation.congestion.recovery = .Timeout := t
          rw [t'] at hlt
          exact absurd hlt (Nat.lt_irrefl _)),
-   ⟨h.2.2.1.path_sync, h.2.2.1.mss_path, h.2.2.1.path_floor⟩,
+   h.2.2.1.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => rfl),
    ⟨h.2.2.2.sack_board, h.2.2.2.sack_right, h.2.2.2.sack_above, h.2.2.2.sack_hist, h.2.2.2.sack_crossed,
     fun four hf hmax => by
       cases hr : after.incarnation.congestion.recovery with

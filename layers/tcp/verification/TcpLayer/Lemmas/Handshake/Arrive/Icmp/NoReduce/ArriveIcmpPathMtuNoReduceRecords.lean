@@ -221,7 +221,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      hpath_row hft hlive_tw mtu total ihl hpmtu_run
+      hpath_row hft mtu total ihl hpmtu_run
     rw [hshape] at pos
     exact pos
   have hcs_split : ∃ init, cs nm = init ++ [inc] := by
@@ -290,7 +290,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      config.receive_bytes key hrm hpath_row hft hlive_tw oldPmtu t e msg v6 mtu total ihl
+      config.receive_bytes key hrm hpath_row hft oldPmtu t e msg v6 mtu total ihl
       hpmtu_run noCut hmsg hbounds reading hv6_eq hv6_net hproto6 hinf htotal_read hihl_read
   obtain ⟨htrace', hno'⟩ := endpointTraceUntimed_and_noPending_snoc_icmp_quiet
     (tcpLocalConfigOf config.receive_bytes deviceMtu) key net 0 tcpEndpointConfig
@@ -362,7 +362,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact hKept.allowed.2.1,
       by rw [hrep_eq]; exact hKept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append hKept.allowed.2.2.2.2.1 (by simp [es, ev1]),
-      hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hKept.allowed.2.2.2.2.2.2 (by simp [es, ev1, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hKept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, es, ev1, x1, xs, ie, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, tcpReading]
@@ -946,7 +947,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
       ackDeadlines_and_live_of_rel_recoverable hClk hreads hrows (by rw [ht_eq_eff]; exact hclk_le) hrec
     refine recoverable_of_rel_at hClk' hQ' hreads' hRows' (by rw [hf_clk, ht_eq_eff])
-      ?_ ?_ ?_ hKept'.allowed.2.2.2.2.1
+      ?_ ?_ ?_ hKept'.allowed.2.2.2.2.1 hKept'.allowed.2.2.2.2.2.2
     · intro n hn c0 hc0
       rw [hnames_iff] at hn
       by_cases hnn : n = nm

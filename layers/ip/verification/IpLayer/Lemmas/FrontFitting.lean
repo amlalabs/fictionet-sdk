@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.PmtuReads
 import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # Settling the owed ICMP messages against their paths (`Host.settle_owed`)
 
@@ -121,11 +122,11 @@ theorem fits_of_not_outgrown {hc : HostConfig} {paths : HostPaths} {f : StackBou
 /-- What an `outTooBig` drop of `f` at `t` does at the edges: it takes nothing, gives nothing,
 and happens at `t`. -/
 structure OutTooBigIo (hc : HostConfig) (ch : Choices) (t : Nat) (f : StackBoundary.Frame) : Prop where
-  below : (Whole.whole hc ch).below (.outTooBig t f) = []
-  above : (Whole.whole hc ch).above (.outTooBig t f) = []
-  up : (Whole.whole hc ch).up (.outTooBig t f) = []
-  down : (Whole.whole hc ch).down (.outTooBig t f) = []
-  time : (Whole.whole hc ch).time (.outTooBig t f) = some t
+  below : (Whole.whole (.fixed hc) ch).below (.outTooBig t f) = []
+  above : (Whole.whole (.fixed hc) ch).above (.outTooBig t f) = []
+  up : (Whole.whole (.fixed hc) ch).up (.outTooBig t f) = []
+  down : (Whole.whole (.fixed hc) ch).down (.outTooBig t f) = []
+  time : (Whole.whole (.fixed hc) ch).time (.outTooBig t f) = some t
 
 /-- The events `prepare` and the arrivals make when they drop outgrown frames
 take nothing, give nothing, and happen at `t`. -/
@@ -167,11 +168,11 @@ structure SettleDrops
     (ds : List StackBoundary.Frame) (ag : List Whole.Ev) : Prop where
   pre_eq : pre = ds.map (Whole.Ev.outTooBig t) ++ ag
   ag_io : ∀ e ∈ ag,
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+    (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) pre q0
   state_eq : q0 = { q with owed := q0.owed, pmtu4 := q0.pmtu4, paths := { q.paths with paths := q0.paths.paths }, aged := q0.aged }
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
@@ -211,11 +212,11 @@ theorem settlePre_aged
       (ds.map (Whole.Ev.outTooBig t)) q1)
     (h1eq : q1 = { q with owed := q1.owed })
     (step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q1 ev qa)
-    (io : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [] ∧
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-      (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t)
+    (io : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [] ∧
+      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
+      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+      (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t)
     (shape : qa = { q1 with pmtu4 := qa.pmtu4, paths := { q1.paths with paths := qa.paths.paths }, aged := t })
     (inv : IpInv mem c e4 e6 g4 g6 { s with host := h1 } qa)
     (limit : h1.limit.last = s.host.limit.last) (clock : h1.now.val = t) :

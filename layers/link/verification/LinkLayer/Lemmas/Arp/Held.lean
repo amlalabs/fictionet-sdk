@@ -25,6 +25,8 @@ open LinkLayerState LinkLayerReceive
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerArp
 
 attribute [local instance] LinkLayerArp.instDecidableEqKept_linkLayer
@@ -653,7 +655,7 @@ theorem destination_v4_none_spec (s : ArrayLink) (a : Std.Array U8 4#usize)
 
 /-- What `header_v4_spec` gives about `o`. -/
 structure HeaderV4SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize) (o : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal) : Prop where
-  run : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok o
+  run : LinkEffect.headerAnswer Mem s rq = ok o
   now_case : (∀ hd, o = .Now hd → hd = ⟨HEADER, (), MIN_FRAME⟩ ∧
       ∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length → out.length - hd.len.val = rq.bytes.val →
         ∃ s' out' q_step,
@@ -724,7 +726,7 @@ theorem header_v4_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root
       omega
     cases r with
     | some dst =>
-      have hans : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
+      have hans : LinkEffect.headerAnswer Mem s rq =
           ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
         ofRun _ (.v4 within inv.medium hhop (.resolved er (LinkEffect.stale_v4 Mem s a)))
       refine ⟨.Now ⟨HEADER, (), MIN_FRAME⟩, { run := hans, now_case := (fun hd hhd => ?_),

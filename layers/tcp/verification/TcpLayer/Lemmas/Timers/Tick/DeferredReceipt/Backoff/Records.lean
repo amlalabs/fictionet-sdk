@@ -503,20 +503,9 @@ theorem deferred_backoff_rowRecords
       exact TcpLayerTopRowReads.issGuard_of_waitingFirst g_hold
         (by rw [hwf.ecn, hwf.send])
   · -- `RowPathCong row1 inc'`
-    have hv : TcpLayerTopRowPath.rowIpVersion row1 = TcpLayerTopRowPath.rowIpVersion row := by
-      unfold TcpLayerTopRowPath.rowIpVersion; rw [hwf.ends]
-    have ho : TcpLayerTopRowPath.rowOptions row1 = TcpLayerTopRowPath.rowOptions row := by
-      unfold TcpLayerTopRowPath.rowOptions; rw [hwf.agreed]
-    exact
-      { path_sync := fun _ hntw' rb k => by
-          rw [g_pmss, hv, hproto]; rw [hwf.state] at hntw'
-          exact hpath0.path_sync hft hntw' rb k
-        mss_path := fun _ hntw' hfar => by
-          rw [hwf.congestion, ho, g_pmss]; rw [hwf.state] at hntw'; rw [g_pmss] at hfar
-          exact hpath0.mss_path hft hntw' hfar
-        path_floor := fun _ hntw' => by
-          rw [g_pmss]; rw [hwf.state] at hntw'
-          exact hpath0.path_floor hft hntw' }
+    exact hpath0.of_same (fun _ t => ⟨hft, by rw [hwf.state] at t; exact t⟩) (by rw [hwf.ends])
+      g_pmss (by rw [hwf.congestion]) (by rw [hwf.agreed]) (fun _ => by rw [hproto])
+      (sm := by rw [hwf.agreed]) (ss := fun h => by rwa [hwf.state] at h)
   · -- `RowSackCong (runsLaw laws) row1 inc'`
     refine { sack_board := fun _ rn hrn p hp1 hp2 => ?_
              sack_right := fun _ blk hb => ?_

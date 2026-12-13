@@ -417,6 +417,43 @@ theorem arrive_discard_group_rfc {Message : Type} {mmsS : TcpProtoSpec.IpVersion
       (broadcast.symm.trans group),
     TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted group⟩
 
+/-- A datagram the carrier delivered to a group advances the host clock and
+returns before reading the TCP segment or selecting a row, whatever its
+addresses. -/
+theorem arrive_discard_group_delivery (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (group : groupDelivery d = true) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+      ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) := by
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport protocol d)) = _
+  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+  cases hd : d.delivery with
+  | Unicast => simp [groupDelivery, hd] at group
+  | Broadcast | Multicast =>
+    simp only [hd, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, TcpLayerStepClock.step_clock_ite]
+    by_cases advance : s.clock.val < (TcpLayerStepClock.clockAt now).val <;>
+      simp [UScalar.lt_equiv, advance]
+
+/-- The clock-only native arrival is the host form's silent discard for
+a decoded segment the carrier delivered to a group. -/
+theorem arrive_discard_group_delivery_rfc {Message : Type}
+    (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8) (t : Nat)
+    (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (n : fictionet_proto_tcp.segment.Network)
+    (a : TcpProtoSpec.HostForm.Arriving)
+    (cs : Nat → List (TcpProtoSpec.HostForm.Inc Message))
+    (pre : List (TcpProtoSpec.HostForm.HostEv Message))
+    (broadcast : a.s.facts.broadcastDestination = (groupDelivery d || transportLocalGroup n))
+    (group : groupDelivery d = true)
+    (localAddress : a.s.ip.localAddress = a.destination) (accepted : a.Accepted) :
+    (tcpTakes mem).arrive s now (.Upward (.Transport protocol d)) =
+      ok (.Done, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
+    TcpProtoSpec.HostForm.EvOk cs pre (.ignored t a) :=
+  ⟨arrive_discard_group_delivery mem s now protocol d group,
+    TcpProtoSpec.HostForm.evOk_ignored_group cs pre t a localAddress accepted
+      (by rw [broadcast, group]; rfl)⟩
+
 /-- The layer's arrival of a unicast segment to a host address, at device
 MTU zero, is `take_with_ce` (`take` without a CE mark), answering `Done`. -/
 theorem arrive_unicast_eq (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)

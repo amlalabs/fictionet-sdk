@@ -146,7 +146,7 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
 (`PadsNothing`, which the whole-stack joins take of each layer above the
 link). -/
 theorem pads_nothing : Machines.Calls.PadsNothing (tcpTakes mem) (fun _ => True) := by
-  intro s rq hd _ h
+  intro s prepared rq hd _ h
   simp [Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header] at h
 
 end room

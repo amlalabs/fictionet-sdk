@@ -57,4 +57,3 @@ theorem limit_segment_storage {B E : Type}
       exact lower_send_mss_storage (before := staged) run
 
 end TcpSendStore
-

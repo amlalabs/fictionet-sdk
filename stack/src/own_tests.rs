@@ -541,3 +541,59 @@ fn own_holds_over_ip_below_the_ipv6_minimum() {
 fn own_holds_over_ethernet() {
     exercise(LinkMedium::Ethernet, 1500);
 }
+
+fn udp_before_pull_after_mtu_notice() -> Node {
+    let mut world = World::new(LinkMedium::Ethernet, 1500);
+    for now in [0, 1000, 2000, 3000, 4000, 5000] {
+        world.now = now;
+        world.settle();
+    }
+    let mut node = world.a;
+    assert!(node.stack.ip.host.holds6(v6(1)));
+    node.clock(5001);
+    udp_send(&mut node, 5001, Address::v6(v6(2)), 1320);
+    node.deliver(&[router_advertisement(1280, true)]);
+    assert_eq!(node.stack.link.mtu_for(&Address::v6(v6(2))), 1280);
+    assert_eq!(node.stack.link_mtu().1, 1500);
+    node
+}
+
+fn joined_udp_size_refusal(node: Node) -> Option<fictionet_interface_datagrams::SendRefusal> {
+    use fictionet_core::layer::{Chain, Layer, Pair, Turn};
+
+    let now = node.stack.last_now;
+    let pair = Pair::new(
+        node.up.tcp,
+        fictionet_layer_tcp::PROTOCOL,
+        node.up.udp,
+        fictionet_layer_udp::PROTOCOL,
+    );
+    let mut joined = Chain::new(Chain::new(node.stack.link, node.stack.ip), pair);
+    joined.upper.turn = Turn::Second;
+    assert!(joined.prepare(now).is_none());
+    joined.upper.second.send_error
+}
+
+#[test]
+fn ethernet_udp_size_refusal_matches_after_router_mtu_notice() {
+    let mut fast = udp_before_pull_after_mtu_notice();
+    assert!(fast.stack.prepare_lower().is_none());
+    assert!(matches!(
+        fast.stack.prepare_udp_eth(&mut fast.up.udp),
+        UdpEthStep::Retry
+    ));
+    assert_eq!(
+        fast.up.udp.send_error,
+        joined_udp_size_refusal(udp_before_pull_after_mtu_notice()),
+    );
+}
+
+#[test]
+fn joined_ethernet_udp_refusal_reports_transport_capacity() {
+    use fictionet_interface_datagrams::SendRefusal;
+
+    assert_eq!(
+        joined_udp_size_refusal(udp_before_pull_after_mtu_notice()),
+        Some(SendRefusal::TooLarge(1240)),
+    );
+}

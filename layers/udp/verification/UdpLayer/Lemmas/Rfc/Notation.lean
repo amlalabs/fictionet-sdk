@@ -30,9 +30,13 @@ verdicts on the source and destination, how the link frame was addressed,
 and the specific destination (the header destination, an own IPv4 address,
 or none). -/
 scoped notation:max "ipFacts " dg:max a:max =>
-  (a).sourceDirectedBroadcast = fictionet_interface_datagrams.Datagram.source_directed_broadcast dg ∧
+  (a).sourceDirectedBroadcast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Broadcast => true
+      | _ => false) ∧
   (a).fromOutside = fictionet_interface_datagrams.Datagram.from_outside dg ∧
-  (a).sourceAnycast = fictionet_interface_datagrams.Datagram.source_anycast dg ∧
+  (a).sourceAnycast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Anycast => true
+      | _ => false) ∧
   (a).directedBroadcast = fictionet_interface_datagrams.Datagram.directed_broadcast dg ∧
   (a).link = (match (generalizing := false) fictionet_interface_datagrams.Datagram.link dg with
     | fictionet_interface_packets.LinkCast.Unicast => StackBoundary.LinkCast.unicast

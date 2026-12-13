@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.New
 import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Inv.State.Invariant
@@ -88,7 +89,8 @@ local macro "readAddressReport!" r:term:max : term =>
     | .Invalid a => StackBoundary.AddressReport.invalid (bytes16! a))
 
 local macro "readParameters!" p:term:max : term =>
-  `(StackBoundary.LinkParameters.mk ($p).link_mtu.val ($p).cur_hop_limit.val)
+  `(StackBoundary.LinkParameters.mk ($p).link_mtu.val ($p).cur_hop_limit.val
+      (if ($p).router = 0#u128 then none else some (bytes16! ($p).router)))
 
 local macro "linkReading!" : term =>
   `(Machines.Reading.mk
@@ -430,9 +432,9 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     replace hs := LinkStep.collect_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | collectDest _ => subst hs; rfl
   | collectRouter t _ =>
-    replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
   | routerExpires t _ =>
-    replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+    replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
   | age t _ _ =>
     replace hs := LinkStep.age_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | address4 rq =>
@@ -459,8 +461,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ => replace hs := LinkStepOwn.ns_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
     | dadNs _ _ => replace hs := LinkStepOwn.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
     | rs _ _ _ _ _ _ => replace hs := LinkStepOwn.rs_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
-  | up _ =>
-    obtain ⟨_, _, -, rfl⟩ := hs; rfl
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hs; rfl
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hs; rfl
 

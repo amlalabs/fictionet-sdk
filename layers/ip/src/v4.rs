@@ -448,6 +448,30 @@ fn reply_target_forbidden<M: Memory>(host: &Host<M>, target: u32) -> bool {
     bad
 }
 
+/// Whether `address` is a broadcast address of `host`: the limited
+/// broadcast, or the directed broadcast of one of its prefixes. The link
+/// sends a datagram whose next hop is one to its broadcast address, and RFC
+/// 1122 section 3.3.6 says: "When a host sends a datagram to a link-layer
+/// broadcast address, the IP destination address MUST be a legal IP
+/// broadcast or IP multicast address."
+pub fn broadcast_hop4<M: Memory>(host: &Host<M>, address: u32) -> bool {
+    if address == u32::MAX {
+        return true;
+    }
+    let addresses = host.v4.as_ref();
+    let mut at = 0;
+    let mut hit = false;
+    while (at < host.v4_len) & !hit {
+        if let Some(b) = broadcast_of(addresses[at])
+            && b == address
+        {
+            hit = true;
+        }
+        at += 1;
+    }
+    hit
+}
+
 /// Whether `gateway` lies on a connected subnet of one of `host`'s IPv4
 /// addresses (RFC 1122 section 3.2.2.2).
 fn on_arrival_net<M: Memory>(host: &Host<M>, gateway: u32) -> bool {
@@ -486,6 +510,11 @@ fn handle_redirect<M: Memory>(host: &mut Host<M>, sender: u32, message: &[u8]) {
         return;
     }
     if !on_arrival_net(host, gateway) {
+        return;
+    }
+    // RFC 1122 3.3.6: a broadcast address as the gateway would send unicast
+    // datagrams to the link-layer broadcast address.
+    if broadcast_hop4(host, gateway) {
         return;
     }
     let q_tos = q[1];

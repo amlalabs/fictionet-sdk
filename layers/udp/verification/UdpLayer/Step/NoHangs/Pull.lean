@@ -21,6 +21,32 @@ abbrev udpPull (s : Udp X M P R AD) (now : U64) :=
   (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
     mem).pull s now
 
+/-- The rank of the UDP report drain, in terms of the native send queues and
+the pending error slot. -/
+noncomputable def pullRank (n : Usize) (s : Udp X M P R AD) : Nat :=
+  2 * burst mem n s + errs s
+
+/-- A report keeps the UDP invariant and lowers the drain's rank. -/
+theorem up_preserves_and_lowers
+    (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
+    (hRows : RowsOk mem.fictionet_corelayerRowsSelf_RowsSocketInst)
+    {c : Cfg} {s s' : Udp X M P R AD} {q : Udp.Host.Run} {ups : List Up'} {n : Usize}
+    (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
+    (hs : Sim mem c s q ups n) {now : U64} {x : Ab}
+    (hpull : udpPull mem s now = ok (.Up x, s')) :
+    (∃ q', Sim mem c s' q' (ups ++ [.record x]) n) ∧
+      pullRank mem n s' < pullRank mem n s := by
+  obtain ⟨p, s'', hres⟩ := pull_sim mem hM hRows hs now facts hsendFacts
+  have he := hpull.symm.trans hres.returns
+  rw [Result.ok.injEq, Prod.mk.injEq] at he
+  obtain ⟨rfl, rfl⟩ := he
+  obtain ⟨_, q', hev⟩ := hres.after
+  change (∃ q', Sim mem c s' q' (ups ++ [.record x]) n) ∧
+    2 * burst mem n s' + errs s' < 2 * burst mem n s + errs s
+  refine ⟨⟨q', hev.sim⟩, ?_⟩
+  rw [burst_eq mem hRows hev.sim, burst_eq mem hRows hs, errs_eq mem hev.sim, errs_eq mem hs]
+  exact hev.shrinks x rfl
+
 /-- A record `pull` hands up lowers `2 * burst + errs`. -/
 theorem up_lowers
     (hM : Lawful mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst)
@@ -29,14 +55,8 @@ theorem up_lowers
     (facts : Udp.Host.Facts) (hsendFacts : facts.sendFacts = sendFactsOf c)
     (hs : Sim mem c s q ups n) {now : U64} {x : Ab}
     (hpull : udpPull mem s now = ok (.Up x, s')) :
-    2 * burst mem n s' + errs s' < 2 * burst mem n s + errs s := by
-  obtain ⟨p, s'', hres⟩ := pull_sim mem hM hRows hs now facts hsendFacts
-  have he := hpull.symm.trans hres.returns
-  rw [Result.ok.injEq, Prod.mk.injEq] at he
-  obtain ⟨rfl, rfl⟩ := he
-  obtain ⟨_, q', hev⟩ := hres.after
-  rw [burst_eq mem hRows hev.sim, burst_eq mem hRows hs, errs_eq mem hev.sim, errs_eq mem hs]
-  exact hev.shrinks x rfl
+    2 * burst mem n s' + errs s' < 2 * burst mem n s + errs s :=
+  (up_preserves_and_lowers mem hM hRows facts hsendFacts hs hpull).2
 
 /-- UDP's `pull` never answers `Taken`. -/
 theorem pull_not_taken

@@ -28,20 +28,20 @@ theorem ipInv_with_deferred
       (by ip_frame_rest)
 
 theorem IpRelAt.with_deferred
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (r : IpRelAt mem c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) :
-    IpRelAt mem c e4 e6 g4 g6 ct zeroOk { s with deferred_at := d } l h q :=
+    (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) :
+    IpRelAt mem H c e4 e6 g4 g6 ct zeroOk { s with deferred_at := d } l h q :=
   { r with inv := ipInv_with_deferred r.inv d }
 
 theorem IpRelCore.with_deferred
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
-    (r : IpRelCore mem c e4 e6 g4 g6 ct s l h) (d : U64) :
-    IpRelCore mem c e4 e6 g4 g6 ct { s with deferred_at := d } l h :=
+    (r : IpRelCore mem H c e4 e6 g4 g6 ct s l h) (d : U64) :
+    IpRelCore mem H c e4 e6 g4 g6 ct { s with deferred_at := d } l h :=
   let ⟨q, hq⟩ := r; ⟨q, hq.with_deferred d⟩
 
 theorem ipInv_with_retry
@@ -56,21 +56,29 @@ theorem ipInv_with_retry
       (by ip_frame_rest)
 
 theorem IpRelAt.with_retry
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (r : IpRelAt mem c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
-    IpRelAt mem c e4 e6 g4 g6 ct zeroOk { s with deferred_at := d, retry := retry } l h q :=
+    (r : IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
+    IpRelAt mem H c e4 e6 g4 g6 ct zeroOk { s with deferred_at := d, retry := retry } l h q :=
   { r with inv := ipInv_with_retry r.inv d retry }
 
 theorem IpRelCore.with_retry
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
-    (r : IpRelCore mem c e4 e6 g4 g6 ct s l h) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
-    IpRelCore mem c e4 e6 g4 g6 ct { s with deferred_at := d, retry := retry } l h :=
+    (r : IpRelCore mem H c e4 e6 g4 g6 ct s l h) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
+    IpRelCore mem H c e4 e6 g4 g6 ct { s with deferred_at := d, retry := retry } l h :=
   let ⟨q, hq⟩ := r; ⟨q, hq.with_retry d retry⟩
+
+theorem IpRelHosts.with_retry
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
+    (r : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) (d : U64) (retry : Option (fictionet_core.addresses.Address × fictionet_core.layer.Retry)) :
+    IpRelHosts mem H c₀ e4 g4 g6 ct { s with deferred_at := d, retry := retry } l h :=
+  let ⟨c, e6, hc, hr⟩ := r; ⟨c, e6, hc, hr.with_retry d retry⟩
 
 /-- `lower_progress` keeps the host and the invariant. -/
 theorem ipInv_lower_progress
@@ -86,4 +94,3 @@ theorem ipInv_lower_progress
 
 end IpLayerTop
 
-#print axioms IpLayerTop.IpRelCore.with_retry

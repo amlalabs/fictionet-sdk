@@ -5,6 +5,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
 import LinkLayer.Lemmas.Nd.Core.Apply6
 import LinkLayer.Lemmas.Nd.Core.Apply6Repair
+import LinkLayer.Lemmas.Nd.Core.RemoveRouter
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.Query
@@ -235,11 +236,12 @@ private theorem apply6_preserves_quiescent {c : _root_.Link.Calls.Config}
 /-- Bridge theorem instantiating `NdRecvDeps.apply6_spec`. Handles both non-zero unicast
 addresses (via `LinkLayerNdCore.apply6_spec`) and `after = none` with zero/multicast address
 (direct cache-miss execution). -/
-theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
+theorem apply6_ndRecv_keep {c : _root_.Link.Calls.Config}
     {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hmiss : q.nd.Overdue c s.now.val → q.nd.missedDeadline = true)
-    (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed) :
+    (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed)
+    (hkeep : actions.routers = .Keep) :
     (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
     (∀ en, after = some en →
       (en.reach = .Incomplete ∨ en.reach = .Delay ∨ en.reach = .Probe) → addr ≠ 1#u128) →
@@ -472,145 +474,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
           else q.nd } := by
       cases hrr : actions.routers with
       | Keep => exact ⟨s, by simp, rfl, fun _ => rfl, by simpa using inv⟩
-      | Remove =>
-        obtain ⟨s1, remove_router_post⟩ := remove_router_spec s addr
-        have hs1 := remove_router_post.run
-        have hs1_eq := remove_router_post.frame
-        have hrm_r := remove_router_post.routers
-        have hrm_d := remove_router_post.dests
-        by_cases h0 : addr = 0#u128
-        · -- `addr = 0`: `remove_router` is a no-op and `q.nd.routers (ip6Of 0) = none`, `dest` has no hop `0`!
-          have hs1_r : s1.nd.routers = s.nd.routers := by
-            rw [Std.Array.eq_iff]; apply List.ext_getElem?
-            intro j
-            by_cases hj : j < 2
-            · have := hrm_r j hj; simp [h0] at this; exact this
-            · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by rw [routers_len_2]; omega)]
-          have hs1_d : s1.nd.dests = s.nd.dests := by
-            rw [Std.Array.eq_iff]; apply List.ext_getElem?
-            intro j
-            by_cases hj : j < 8
-            · have := hrm_d j hj; simp [h0] at this; exact this
-            · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega), List.getElem?_eq_none (by rw [dests_len_8]; omega)]
-          have hqr0 : (fun x => if x = ip6Of addr then none else q.nd.routers x) = q.nd.routers := by
-            funext x; split_ifs with hx
-            · subst hx; symm; rw [inv.routers_eq, Option.map_eq_none_iff, List.find?_eq_none]
-              intro r hr; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, not_and]
-              intro hrz heq; exact hrz ((ip6Of_inj heq).trans h0)
-            · rfl
-          have hqd0 : q.nd.dest.dropRouter (ip6Of addr) = q.nd.dest := by
-            funext x; unfold _root_.Link.Nd.Host.DestinationCache.dropRouter
-            cases hd : q.nd.dest x with
-            | none => rfl
-            | some h =>
-              rw [inv.dests_eq] at hd
-              cases hf : s.nd.dests.val.find? (fun d => d.destination != 0#u128 && decide (ip6Of d.destination = x)) with
-              | none => rw [hf] at hd; cases hd
-              | some d0 =>
-                rw [hf] at hd; simp only [Option.map_some, Option.some.injEq] at hd
-                have hp := List.find?_some hf
-                simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at hp
-                have hhop_nz := (inv.dests_nonmcast d0 (List.mem_of_find?_eq_some hf) hp.1).2.1
-                have hne : h ≠ ip6Of addr := fun e => hhop_nz ((ip6Of_inj (hd.trans e)).trans h0)
-                simp [hne]
-          refine ⟨s1, by simp [hs1], hs1_eq, (fun h => by cases h), ?_⟩
-          simp only [↓reduceIte, hqr0, hqd0]
-          have hs1_nd : s1.nd = { s.nd with generation := s1.nd.generation } := by
-            have h1 : s1.nd = { s.nd with routers := s1.nd.routers, dests := s1.nd.dests, generation := s1.nd.generation } := by rw [hs1_eq]
-            rw [h1, hs1_r, hs1_d]
-          exact (LinkStateFrame.inv_frame inv [.ndGeneration] []
-            (by frame_same [hs1_eq, hs1_nd])
-            (by frame_same)
-            (by
-              state_frame_rest))
-        · -- `addr ≠ 0` and multicast: `remove_router` updates routers/dests matching `q.nd`
-          have hr_gets : ∀ j < 2, s1.nd.routers.val[j]? =
-              (s.nd.routers.val[j]?).map (fun r => if r.address = addr then nd.NO_ROUTER6 else r) := fun j hj => by
-            simpa [h0] using hrm_r j hj
-          have hd_gets : ∀ j < 8, s1.nd.dests.val[j]? =
-              (s.nd.dests.val[j]?).map (fun d => if d.hop = addr then nd.NO_DEST6 else d) := fun j hj => by
-            simpa [h0] using hrm_d j hj
-          have hd_map : s1.nd.dests.val = s.nd.dests.val.map (fun d => if d.hop = addr then nd.NO_DEST6 else d) := by
-            apply List.ext_getElem?; intro j
-            by_cases hj : j < 8
-            · rw [hd_gets j hj, List.getElem?_map]
-            · rw [List.getElem?_eq_none (by rw [dests_len_8]; omega), List.getElem?_eq_none (by simp; omega)]
-          have hr_map : s1.nd.routers.val = s.nd.routers.val.map (fun r => if r.address = addr then nd.NO_ROUTER6 else r) := by
-            apply List.ext_getElem?; intro j
-            by_cases hj : j < 2
-            · rw [hr_gets j hj, List.getElem?_map]
-            · rw [List.getElem?_eq_none (by rw [routers_len_2]; omega), List.getElem?_eq_none (by simp; omega)]
-          refine ⟨s1, by simp [hs1], hs1_eq, (fun h => by cases h), ?_⟩
-          simp only [↓reduceIte]
-          have hs1_nd : s1.nd = { s.nd with routers := s1.nd.routers, dests := s1.nd.dests, generation := s1.nd.generation } := by rw [hs1_eq]
-          exact (LinkStateFrame.inv_frame inv [.ndRouters, .ndGeneration, .ndDests] [.ndRouters, .ndDest]
-            (by frame_same [hs1_eq, hs1_nd])
-            (by frame_same)
-            (by
-              state_frame_rest
-              case routersNodup =>
-                intro i j hi hj hij r1 r2 hr1 hr2 h1nz h2nz
-                rw [hr_gets i hi] at hr1; rw [hr_gets j hj] at hr2
-                cases h1 : s.nd.routers.val[i]? with
-                | none => rw [h1] at hr1; simp at hr1
-                | some x1 =>
-                  rw [h1] at hr1; simp only [Option.map_some, Option.some.injEq] at hr1
-                  cases h2 : s.nd.routers.val[j]? with
-                  | none => rw [h2] at hr2; simp at hr2
-                  | some x2 =>
-                    rw [h2] at hr2; simp only [Option.map_some, Option.some.injEq] at hr2
-                    split_ifs at hr1 with hx1
-                    · subst hr1; simp [nd.NO_ROUTER6] at h1nz
-                    · split_ifs at hr2 with hx2
-                      · subst hr2; simp [nd.NO_ROUTER6] at h2nz
-                      · subst hr1; subst hr2; exact inv.routers_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
-              case routersEq =>
-                intro a
-                change (if a = ip6Of addr then none else q.nd.routers a) = _
-                rw [routers_find?_remove s.nd.routers.val addr s1.nd.routers.val (routers_len_2 s.nd) (routers_len_2 s1.nd) hr_gets a, inv.routers_eq a]
-              case routersFields =>
-                intro r hr hnz; rw [hr_map] at hr; rw [hs1_eq]
-                obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
-                split_ifs at hnz ⊢ with hxa
-                · simp [nd.NO_ROUTER6] at hnz
-                · exact inv.routers_fields x hx hnz
-              case destsNodup =>
-                intro i j hi hj hij d1 d2 hd1 hd2 h1nz h2nz
-                rw [hd_gets i hi] at hd1; rw [hd_gets j hj] at hd2
-                cases h1 : s.nd.dests.val[i]? with
-                | none => rw [h1] at hd1; simp at hd1
-                | some x1 =>
-                  rw [h1] at hd1; simp only [Option.map_some, Option.some.injEq] at hd1
-                  cases h2 : s.nd.dests.val[j]? with
-                  | none => rw [h2] at hd2; simp at hd2
-                  | some x2 =>
-                    rw [h2] at hd2; simp only [Option.map_some, Option.some.injEq] at hd2
-                    split_ifs at hd1 with hx1
-                    · subst hd1; simp [nd.NO_DEST6] at h1nz
-                    · split_ifs at hd2 with hx2
-                      · subst hd2; simp [nd.NO_DEST6] at h2nz
-                      · subst hd1; subst hd2; exact inv.dests_nodup i j hi hj hij x1 x2 h1 h2 h1nz h2nz
-              case destsNonmcast =>
-                intro d hd hnz; rw [hd_map] at hd
-                obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hd
-                split_ifs at hnz ⊢ with hxa
-                · simp [nd.NO_DEST6] at hnz
-                · exact inv.dests_nonmcast x hx hnz
-              case destsEq =>
-                intro a
-                change _root_.Link.Nd.Host.DestinationCache.dropRouter q.nd.dest (ip6Of addr) a = _
-                rw [hd_map, dests_find?_drop_router s.nd.dests.val addr
-                  (fun i j hi hj hij x y hx hy h1 h2 => inv.dests_nodup i j (by rw [dests_len_8] at hi; exact hi) (by rw [dests_len_8] at hj; exact hj) hij x y hx hy h1 h2) a]
-                unfold _root_.Link.Nd.Host.DestinationCache.dropRouter; rw [inv.dests_eq a]
-              case dueBoundFld =>
-                obtain ⟨d1, d2, d3, d4⟩ := inv.due_bound
-                refine ⟨by rw [hs1_eq, hs1_nd]; exact d1, by rw [hs1_eq, hs1_nd]; exact d2,
-                  by rw [hs1_eq, hs1_nd]; exact d3, ?_⟩
-                intro r hr hnz; rw [hr_map] at hr; rw [hs1_eq]
-                obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hr
-                split_ifs at hnz ⊢ with hxa
-                · simp [nd.NO_ROUTER6] at hnz
-                · exact d4 x hx hnz))
+      | Remove => rw [hrr] at hkeep; cases hkeep
     obtain ⟨s1, hs1_exec, hs1_eq, hs1_keep, hinv1⟩ := hstep1
     -- Step 2: `actions.queued ≠ .Unreachable` (`hnu`), so `actions.queued` is `.Keep` or `.Send` and `apply6` is a no-op on the cache (`place = 8`)!
     let q1 : _root_.Link.Calls.State := { q with nd :=
@@ -703,5 +567,187 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
     have hs1_id := hs1_keep (by rw [hno]; simp [LinkEffect.no_actions_eq])
     subst hs1_id
     exact ⟨rfl, rfl, rfl, le_refl _, fun hq _ => hq⟩
+
+
+/-- The RFC host state told of a router commutes with an observed entry and
+actions that queue nothing up. -/
+private theorem toldOf_setObserved_act (cap : Option Nat) (n : _root_.Link.Calls.NdState)
+    (d : Option _root_.Link.Nd.Ip6) (t : Nat) (a : _root_.Link.Nd.Ip6) (e : Option _root_.Link.Nd.Host.Entry)
+    (conf : Bool) (acts : List _root_.Link.Nd.Host.Action)
+    (hunr : acts.contains .addressUnreachable = false) :
+    ((toldOf cap n d).setObservedEntry t a e conf).act a acts =
+      toldOf cap ((n.setObservedEntry t a e conf).act a acts) d := by
+  have hnot : _root_.Link.Nd.Host.Action.addressUnreachable ∉ acts := by simpa using hunr
+  have hlen : ((n.setObservedEntry t a e conf).act a acts).owedUp = n.owedUp := by
+    simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+      _root_.Link.Calls.NdState.setEntry, hnot]
+  unfold toldOf _root_.Link.Calls.NdState.tell
+  have hrt : ((n.setObservedEntry t a e conf).act a acts).routerTold = n.routerTold := rfl
+  have hvars : ((n.setObservedEntry t a e conf).act a acts).vars = n.vars := rfl
+  rw [hrt, hlen, hvars]
+  by_cases h1 : d = n.routerTold
+  · simp only [h1, ↓reduceIte]
+  · simp only [h1, ↓reduceIte]
+    by_cases h2 : cap.any (· ≤ n.owedUp.length) = true
+    · simp only [h2, ↓reduceIte]
+    · simp only [h2, Bool.false_eq_true, ↓reduceIte]
+      simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+        _root_.Link.Calls.NdState.setEntry, hnot]
+
+/-- Bridge theorem instantiating `NdRecvDeps.apply6_spec`: a kept router list
+by `apply6_ndRecv_keep`; a removed router by `remove_router` first
+(`remove_router_stateInv`), whose default router the event names. -/
+theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
+    {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q)
+    (hmiss : q.nd.Overdue c s.now.val → q.nd.missedDeadline = true)
+    (addr : U128) (after : Option nd.Entry) (actions : nd.Actions) (confirmed : discovery.Confirmed) :
+    (after.isSome → addr ≠ 0#u128 ∧ addr.val / 2 ^ 120 ≠ 0xff) →
+    (∀ en, after = some en →
+      (en.reach = .Incomplete ∨ en.reach = .Delay ∨ en.reach = .Probe) → addr ≠ 1#u128) →
+    actions.queued ≠ .Unreachable →
+    actions.solicit = .Nothing →
+    (∀ en, after = some en →
+      (en.reach = .Incomplete ∨ en.reach = .Delay ∨ en.reach = .Probe) →
+      ∃ nb ∈ s.nd.cache.val, nb.address = addr ∧ nb.failed = false ∧ nb.entry.reach = en.reach) →
+    (∀ en, after = some en → (∀ nb ∈ s.nd.cache.val, nb.address ≠ addr) → actions = nd.NO_ACTIONS) →
+    (actions.routers = .Remove → addr ≠ 0#u128 ∧ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
+    let confBool : Bool := (match confirmed with | .Yes => true | .No => false) &&
+      after.any (fun e => match e.reach with | .Reachable => true | _ => false)
+    let n1 : _root_.Link.Calls.NdState :=
+      (q.nd.setObservedEntry s.now.val (ip6Of addr) (after.map readEntry) confBool).act
+        (ip6Of addr) (LinkLayerNdRecv.readActions actions)
+    ∃ d s' es q',
+      ((LinkLayerNdRecv.readActions actions).contains .removeRouter = true → n1.DefaultRouter d) ∧
+      discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' ∧
+      s' = { s with
+        nd := { s.nd with
+          cache := s'.nd.cache
+          routers := s'.nd.routers
+          dests := s'.nd.dests
+          generation := s'.nd.generation
+          ns_unheld := s'.nd.ns_unheld
+          router_told := s'.nd.router_told }
+        owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len,
+        owed_up := s'.owed_up, owed_up_len := s'.owed_up_len, due := s'.due } ∧
+      (actions = nd.NO_ACTIONS →
+        s'.nd.routers = s.nd.routers ∧ s'.nd.dests = s.nd.dests ∧
+        s'.nd.generation = s.nd.generation ∧
+        s'.owed_len.val ≤ s.owed_len.val ∧
+        (TimersQuiescent s →
+          (∀ en, after = some en → en.reach = .Stale ∨
+            ∃ en0, (s.nd.cache.val.find? (fun nb => nb.address != 0#u128 && decide (ip6Of nb.address = ip6Of addr))).bind
+              (fun nb => if nb.failed then none else some nb.entry) = some en0 ∧
+              en0.reach = en.reach) →
+          TimersQuiescent s')) ∧
+      (Machines.Rfc.Runs (fun x => x =
+          { q with
+            nd := if (LinkLayerNdRecv.readActions actions).contains .removeRouter = true then toldOf c.maxOwedUp n1 d else n1 })
+          (_root_.Link.Calls.Step c) es q' ∨
+          LinkLayerNdCore.Apply6Refusal c s q addr after q.nd.missedDeadline s' es q') ∧
+      (∀ e ∈ es,
+        (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
+        (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
+        (∃ sol mac, e = .retargetNa sol mac)) ∧
+      (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
+      (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
+          q'.nd.cache (ip6Of addr) = after.map readEntry) ∧
+        ∀ en, q'.nd.cache (ip6Of addr) = some en → after.map readEntry = some en) ∧
+      StateInv c s' q' := by
+  intro hafter_nz hafter_lb hnu hsol_none hact_ex hfresh_no hrm confBool n1
+  cases hkr : actions.routers with
+  | Keep =>
+    have hno_rm : (LinkLayerNdRecv.readActions actions).contains .removeRouter = false := by
+      unfold LinkLayerNdRecv.readActions
+      rw [hkr]; cases actions.solicit <;> cases actions.queued <;> rfl
+    obtain ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩ := apply6_ndRecv_keep inv hmiss addr after actions
+      confirmed hkr hafter_nz hafter_lb hnu hsol_none hact_ex hfresh_no
+    have ht : s'.nd.router_told = s.nd.router_told := by rw [h2]
+    refine ⟨none, s', es, q', ?_, h1, ?_, h3, ?_, h5, h6, h7, h8⟩
+    · intro h; rw [hno_rm] at h; cases h
+    · rw [ht]; exact h2
+    · simpa only [hno_rm, Bool.false_eq_true, ↓reduceIte] using h4
+  | Remove =>
+    obtain ⟨haddr, nb0, hnb0, hnb0a⟩ := hrm hkr
+    have head := inv.owed_up_start_lt
+    have length := inv.owed_up_len_le
+    have limit : s.upward_notices.val ≤ 32 := Nat.le_trans inv.upward_notices_le (by decide)
+    obtain ⟨s1, post⟩ := remove_router_spec s addr head length limit
+    obtain ⟨d, hd, inv1⟩ := remove_router_stateInv inv haddr post
+    let q1 : _root_.Link.Calls.State := { q with nd := toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d }
+    have hs1 := post.frame
+    have hs1_cache : s1.nd.cache = s.nd.cache := by rw [hs1]
+    have hs1_now : s1.now = s.now := by rw [hs1]
+    obtain ⟨o1, r1, hq1⟩ := toldOf_eq c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d
+    have hmiss1 : q1.nd.Overdue c s1.now.val → q1.nd.missedDeadline = true := by
+      intro hov
+      change (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).Overdue c s1.now.val at hov
+      change (toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).missedDeadline = true
+      rw [hq1] at hov ⊢
+      rw [hs1_now] at hov
+      exact hmiss (_root_.Link.Calls.overdue_of_routers_sub c q.nd s.now.val
+        (fun x => if x = ip6Of addr then none else q.nd.routers x) (q.nd.dest.dropRouter (ip6Of addr))
+        (fun a dd h => by split at h <;> first | cases h | exact h) hov)
+    let actions' : nd.Actions := { actions with routers := .Keep }
+    obtain ⟨s', es, q', h1, h2, h3, h4, h5, h6, h7, h8⟩ := apply6_ndRecv_keep inv1 hmiss1 addr after actions'
+      confirmed rfl hafter_nz hafter_lb hnu hsol_none
+      (by rw [hs1_cache]; exact hact_ex)
+      (fun en hen hnone => absurd hnb0a (by rw [← hs1_cache] at hnb0; exact hnone nb0 hnb0))
+    have hrun : discovery.Link.apply6 Mem s s.now addr after actions confirmed = ok s' := by
+      rw [apply6_remove_eq s s.now addr after actions confirmed hkr, post.run, Std.bind_ok, ← hs1_now]
+      exact h1
+    have hrm_true : (LinkLayerNdRecv.readActions actions).contains .removeRouter = true := by
+      unfold LinkLayerNdRecv.readActions; rw [hkr]; rfl
+    have hacts : LinkLayerNdRecv.readActions actions =
+        .removeRouter :: LinkLayerNdRecv.readActions actions' := by
+      unfold LinkLayerNdRecv.readActions; rw [hkr]; rfl
+    have hunr' : (LinkLayerNdRecv.readActions actions').contains .addressUnreachable = false := by
+      unfold LinkLayerNdRecv.readActions
+      cases hqq : actions.queued with
+      | Unreachable => exact absurd hqq hnu
+      | Keep | Send => simp [actions', hsol_none]
+    have hrm' : (LinkLayerNdRecv.readActions actions').contains .removeRouter = false := by
+      unfold LinkLayerNdRecv.readActions
+      simp only [actions']
+      cases actions.solicit <;> cases actions.queued <;> rfl
+    have hrm'' : _root_.Link.Nd.Host.Action.removeRouter ∉ LinkLayerNdRecv.readActions actions' := by
+      simpa using hrm'
+    have hremoved : ((routerRemoved q.nd (ip6Of addr)).setObservedEntry s.now.val (ip6Of addr)
+          (after.map readEntry) confBool).act (ip6Of addr) (LinkLayerNdRecv.readActions actions') = n1 := by
+      show _ = (q.nd.setObservedEntry s.now.val (ip6Of addr) (after.map readEntry) confBool).act
+        (ip6Of addr) (LinkLayerNdRecv.readActions actions)
+      rw [hacts]
+      simp only [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+        _root_.Link.Calls.NdState.setEntry, routerRemoved, List.contains_cons, hrm', hunr']
+      simp
+    have hX : ((q1.nd.setObservedEntry s1.now.val (ip6Of addr) (after.map readEntry) confBool).act
+        (ip6Of addr) (LinkLayerNdRecv.readActions actions')) = toldOf c.maxOwedUp n1 d := by
+      rw [hs1_now]
+      change ((toldOf c.maxOwedUp (routerRemoved q.nd (ip6Of addr)) d).setObservedEntry
+        s.now.val (ip6Of addr) (after.map readEntry) confBool).act (ip6Of addr)
+          (LinkLayerNdRecv.readActions actions') = _
+      rw [toldOf_setObserved_act _ _ _ _ _ _ _ _ hunr', hremoved]
+    refine ⟨d, s', es, q', fun _ => ?_, hrun, ?_, ?_, ?_, ?_, ?_, ?_, h8⟩
+    · refine defaultRouter_congr hd ?_ ?_
+      · rw [← hremoved]
+        simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+          _root_.Link.Calls.NdState.setEntry, routerRemoved, hrm'']
+      · intro x hx
+        have hxa : x ≠ ip6Of addr := by
+          intro h; subst h; simp [routerRemoved] at hx
+        rw [← hremoved]
+        simp [_root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setObservedEntry,
+          _root_.Link.Calls.NdState.setEntry, routerRemoved, hxa]
+    · rw [h2, hs1]
+    · intro hno; rw [hno] at hkr; simp [LinkEffect.no_actions_eq] at hkr
+    · simp only [hrm_true, ↓reduceIte]
+      rcases h4 with h | h
+      · rw [hX] at h
+        exact Or.inl h
+      · exfalso
+        exact h.fresh nb0 (by rw [hs1_cache]; exact hnb0) hnb0a
+    · intro e he; rw [← hs1_now]; exact h5 e he
+    · intro e he; rw [← hs1_now]; exact h6 e he
+    · rw [← hs1_cache]; exact h7
 
 end LinkLayerNdBridge

@@ -13,6 +13,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerState
 
 /-! ## Helper views on `nd` types -/
@@ -332,7 +334,7 @@ structure ArpFailureAttemptBody (askedLog : List (_root_.Link.Bytes × Nat))
 /-- The recorded current-round attempts cover the native counter and end at
 the time stored in the row. An observed previous cooldown predates that attempt. -/
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
-  ∃ last : U64, ArpFailureAttemptBody q.arp.asked q.failed4 row.address row.asked row.sent last
+  ∃ last : U64, ArpFailureAttemptBody q.arp.unanswered q.failed4 row.address row.asked row.sent last
 
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/
@@ -754,6 +756,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
         (fun r => r.since.val + r.lifetime_ms.val)
   routers_fields : ∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 →
     r.since.val ≤ s.now.val ∧ r.until.val = activeAt (r.since.val + r.lifetime_ms.val)
+  /-- The default router IP was last told of. -/
+  router_told : q.nd.routerTold = routerOf s.nd.router_told
   -- 10. ND Destination Cache
   dests_nodup : ∀ i j, i < 8 → j < 8 → i ≠ j →
     ∀ d1 d2, s.nd.dests.val[i]? = some d1 → s.nd.dests.val[j]? = some d2 →

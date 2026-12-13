@@ -9,6 +9,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerDisabledV6Eth
 
 /-- `MeetsRfc.prepare` for `DisabledV6EthRel`. -/
@@ -218,6 +220,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         own_len_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.own_len_zero
         cache_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.cache_empty
         routers_empty := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.routers_empty
+        router_told_zero := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.router_told_zero
         enabled_no := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.enabled_no
         solicit_at_max := by dsimp only [s2, withMtu]; rw [hnd2]; exact inv1.nd_empty.solicit_at_max
         owed_no_nd := by dsimp only [s2, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd
@@ -389,6 +392,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             own_len_zero := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.own_len_zero
             cache_empty := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.cache_empty
             routers_empty := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.routers_empty
+            router_told_zero := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.router_told_zero
             enabled_no := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.enabled_no
             solicit_at_max := by dsimp only [s3, withMtu]; rw [hnd3]; exact inv2.nd_empty.solicit_at_max
             owed_no_nd := by dsimp only [s3, withMtu]; rw [ho3, hos3, hol3]; exact inv2.nd_empty.owed_no_nd

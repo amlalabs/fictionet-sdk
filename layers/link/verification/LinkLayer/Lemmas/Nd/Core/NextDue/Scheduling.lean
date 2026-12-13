@@ -486,15 +486,12 @@ structure RemoveRouterSpecPost (s : ArrayLink) (router : U128) (s' : ArrayLink) 
     owed_up := s'.owed_up
     owed_up_len := s'.owed_up_len }
   len_le : s'.owed_up_len.val ≤ 32
-  router_told : s'.nd.router_told =
-    if router ≠ 0#u128 ∧ selectedRouter s'.nd ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then
-      selectedRouter s'.nd
-    else s.nd.router_told
-  ring : (ringElems s'.owed_up.val s'.owed_up_start.val s'.owed_up_len.val 32).map readOwedUp =
-    _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
-      ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-      (if router ≠ 0#u128 ∧ selectedRouter s'.nd ≠ s.nd.router_told then
-        [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else [])
+  /-- The address zero is no router: nothing changes. -/
+  zero : router = 0#u128 → s' = s
+  /-- Otherwise the router list changed (`routers_changed`) after the router
+  and the destinations through it were taken off. -/
+  changed : router ≠ 0#u128 → ∃ count, RoutersChangedPost
+    { s with nd := { s.nd with routers := s'.nd.routers, dests := s'.nd.dests } } count s'
   routers : (∀ j < 2, s'.nd.routers.val[j]? =
       if router = 0#u128 then s.nd.routers.val[j]?
       else (s.nd.routers.val[j]?).map (fun r => if r.address = router then nd.NO_ROUTER6 else r))
@@ -510,8 +507,8 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
   by_cases hz : router = 0#u128
   · exact ⟨s, { run := (by unfold discovery.Link.remove_router; rw [ite_eq_left_of_eq_true _ _ (eq_true hz)]),
                 frame := rfl, len_le := length
-                router_told := by simp [hz]
-                ring := by simp [hz, _root_.Link.Calls.pushOwedUp]
+                zero := fun _ => rfl
+                changed := fun h => absurd hz h
                 routers := fun j _ => by simp [hz]
                 dests := fun j _ => by simp [hz] }⟩
   · obtain ⟨sl', rem', loop_post⟩ :=
@@ -554,10 +551,16 @@ theorem remove_router_spec (s : ArrayLink) (router : U128)
       have generation : s'.nd.generation = core.num.U64.wrapping_add n1.generation rem' := by rw [changed.frame]
       have routers : s'.nd.routers = n1.routers := by rw [changed.frame]
       rw [destinations, generation, routers, hn1_eq]
-    · simpa only [nonzero, true_and, selectedEq, told] using changed.router_told
-    · have mtu : n1.link_mtu = s.nd.link_mtu := by rw [hn1_eq]
-      have hop : n1.cur_hop_limit = s.nd.cur_hop_limit := by rw [hn1_eq]
-      simpa only [nonzero, true_and, selectedEq, told, mtu, hop] using changed.ring
+    · exact fun h => absurd h hz
+    · intro _
+      refine ⟨rem', ?_⟩
+      have routers : s'.nd.routers = n1.routers := by rw [changed.frame]
+      have destinations : s'.nd.dests = n1.dests := by rw [changed.frame]
+      have prior : ({ s with nd := { s.nd with routers := s'.nd.routers, dests := s'.nd.dests } } : ArrayLink) =
+          { s with nd := n1 } := by
+        rw [routers, destinations, hn1_eq]
+      rw [prior]
+      exact changed
     · simp only [hz, ↓reduceIte, hr_val, hgets_r j hj]
       simp [Array.val_to_slice]
     · simp only [hz, ↓reduceIte]
@@ -573,7 +576,9 @@ structure RouterLifetimeReadback (s after : ArrayLink) : Prop where
     _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
       ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
       (if after.nd.generation ≠ s.nd.generation ∧ selectedRouter after.nd ≠ s.nd.router_told then
-        [.parameters ⟨s.nd.link_mtu.val, s.nd.cur_hop_limit.val⟩] else [])
+        [.parameters (readParameters
+          { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter after.nd })]
+      else [])
 
 private theorem router_generation_advance_ne (generation : U64) :
     core.num.U64.wrapping_add generation 1#u64 ≠ generation := by

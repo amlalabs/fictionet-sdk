@@ -121,7 +121,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
         incarnation.agreed := { row.agreed with send_mss := smss },
         incarnation.congestion := { row.congestion with mss := cmss, cwnd := reduced.congestion.cwnd },
         incarnation.send_cold := { row.send_cold with path_mss := pmss } } := by
-  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four liveRow with
+  rcases path_mtu_row_path bR bM eR eM mtu total ihl run path four with
       same | ⟨reported, _, big, write, nextPath⟩
   · subst reduced
     refine ⟨fun inc' hproto => ?_, fun _ => rfl, fun _ _ _ _ h => (Nat.lt_irrefl _ h.1).elim,
@@ -129,10 +129,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       Nat.le_refl _, Nat.le_refl _, id, id, id, fun _ => ⟨rfl, rfl⟩,
       ⟨fun _ lowered => absurd lowered (lt_irrefl _), fun _ lowered => absurd lowered (lt_irrefl _),
         fun _ lowered => absurd lowered (lt_irrefl _), fun _ => rfl⟩, rfl⟩
-    exact {
-      path_sync := fun f lv rb' key' => by rw [hproto]; exact path.path_sync f lv rb' key'
-      mss_path := path.mss_path
-      path_floor := path.path_floor }
+    exact path.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => by rw [hproto])
   · have legal : fixedHeaderLen ≤ reported.val - rowIpHeader row := by
       unfold fixedHeaderLen; omega
     have noDecrease : ∀ (rb' : Usize) (key' : Std.Array U8 32#usize),
@@ -144,7 +141,7 @@ theorem pmtu_no_reduce_row_facts {Bf Rn : Type}
       have noCut' : ¬ (min reduced.send_cold.path_mss.val (cfgPath deviceMtu rb' key' (rowIpVersion row) [] - fixedHeaderLen) <
           min row.send_cold.path_mss.val (cfgPath deviceMtu rb' key' (rowIpVersion row) [] - fixedHeaderLen)) := by
         rwa [hnil]
-      exact fun hlt => noCut' ((RowPathCong.path_cut_iff_after_write path four liveRow write legal rb' key').mpr hlt)
+      exact fun hlt => noCut' ((RowPathCong.path_cut_iff_after_write path four write legal rb' key').mpr hlt)
     have hpath' : ∀ inc' : Inc Msg, inc'.proto = inc.proto → RowPathCong deviceMtu reduced inc' := by
       intro inc' hproto
       apply nextPath inc'
@@ -231,7 +228,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (_matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
-    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32) (total ihl : U16)
@@ -281,7 +278,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
         cases v6 <;> simp at hfl ⊢ <;> omega
       have hno_low : ¬ (flooredLimit (mtu.val - (if v6 then 40 else 20)) < current) := by
         rw [← hip_eq, hcur_eq]
-        exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four liveRow write legal rb key).mpr hlt)
+        exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four write legal rb key).mpr hlt)
       exact ite_eq_right (fun h => hno_low h.2)
     · exact ite_eq_right (fun h => hfl h.1)
   refine ⟨hfb, ?_⟩
@@ -308,7 +305,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (_matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
-    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (total ihl : U16)
@@ -362,13 +359,13 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
         rw [rowFamily.2]; unfold fixedHeaderLen; omega
       have hno_low : ¬ (flooredLimit (reported.val - 20) < current) := by
         rw [← rowFamily.2, hcur_eq]
-        exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four liveRow write' legal rb key).mpr hlt)
+        exact fun hlt => noCut ((RowPathCong.path_cut_iff_after_write path four write' legal rb key).mpr hlt)
       have hcur_le_rep : current + 20 ≤ reported.val := by
         unfold flooredLimit minPathMtu4 at hno_low; omega
       have h68_lt_rep : 68 < reported.val := by omega
       obtain ⟨_, hrep_lt_x, h1500_x⟩ := plateau_below_facts hplat
       have hlt_x : reported.val < (legacyPathMtuInput row total ihl).val := hrep_lt_x h68_lt_rep
-      have hsync := path.path_sync four liveRow rb key
+      have hsync := path.path_sync four rb key
       rw [rowFamily.1, cfgPath_nil] at hsync
       change min row.send_cold.path_mss.val (tcpDeviceMms .v4 deviceMtu.val - 20) = current - 20 at hsync
       have hdev : (TcpEffect.deviceMss row.ends.network deviceMtu).val =
@@ -506,7 +503,7 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row reduced : conn.Conn Bf Rn} {inc : Inc Msg}
     (rb : Usize) (key : Std.Array U8 32#usize)
     (matched : RowMatchesInc deviceMtu lwB lwE l nm row inc) (path : RowPathCong deviceMtu row inc)
-    (four : HasFourTuple row.state) (liveRow : row.state ≠ .TimeWait)
+    (four : HasFourTuple row.state)
     (old : IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed (entries inc.log))
     (t : Nat) (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32) (total ihl : U16)
@@ -526,14 +523,14 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     IcmpPathMtuOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   by_cases hexp : v6 = true ∨ mtu ≠ 0#u32
-  · exact (explicit_no_reduce_pmtu_ok bR bM eR eM rb key matched path four liveRow old t e msg v6 mtu
+  · exact (explicit_no_reduce_pmtu_ok bR bM eR eM rb key matched path four old t e msg v6 mtu
       total ihl hexp run noCut message bounds reading version rowFamily protocol flight).2
   · have hv4 : v6 = false := by cases v6; rfl; exact False.elim (hexp (Or.inl rfl))
     have hm0 : mtu = 0#u32 := by
       by_contra hne
       exact hexp (Or.inr hne)
     subst hv4; subst hm0
-    exact legacy_no_reduce_pmtu_ok bR bM eR eM rb key matched path four liveRow old t e msg total ihl
+    exact legacy_no_reduce_pmtu_ok bR bM eR eM rb key matched path four old t e msg total ihl
       rowFamily.symm run noCut message bounds reading version.symm protocol flight
       (totalRead rfl) (ihlRead rfl)
 

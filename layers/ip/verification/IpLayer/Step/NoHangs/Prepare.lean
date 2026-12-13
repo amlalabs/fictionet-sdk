@@ -145,11 +145,12 @@ theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4
         rcases blocked with retained | mark
         · exact (retained held).elim
         · simpa only [Machines.callNow_val] using mark
-      obtain ⟨w', run, effect⟩ := ip_wake_effect mem s' held
+      obtain ⟨w', run, effect⟩ := ip_wake_effect mem s'
+        (let ⟨o, read, _⟩ := front_spec mem s'.host.icmp q'.owed P.inv.owed; ⟨o, read⟩)
       rw [hw, Result.ok.injEq] at run
       subst w'
       have live : DeferredLive s' := ⟨by omega, by omega⟩
-      rw [effect.deferred hlen live]
+      rw [effect.deferred hlen held live]
       unfold deferredNext
       split_ifs <;> omega
     | some entry =>
@@ -252,11 +253,12 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
       rcases atClock with retained | time
       · exact (retained held).elim
       · simpa only [Machines.callNow_val] using time
-    obtain ⟨w', run, effect⟩ := ip_wake_effect mem s held
+    obtain ⟨w', run, effect⟩ := ip_wake_effect mem s
+      (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed P.owed_before; ⟨o, read⟩)
     rw [hw, Result.ok.injEq] at run
     subst w'
     have live : DeferredLive s := ⟨by omega, by omega⟩
-    rw [effect.deferred quiet live] at hdue
+    rw [effect.deferred quiet held live] at hdue
     unfold deferredNext at hdue
     split_ifs at hdue <;> omega
   | some entry =>
@@ -282,8 +284,5 @@ theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e
       IpLayerDropTo.same_hop_spec, same, decide_true] at hw
     rw [wake_at_value mem s _ _ hw] at hdue
     omega
-
-#print axioms IpLayerExpire.PreparePost.wake_gt
-#print axioms IpLayerExpire.PreparePost.rank_lt_of_due
 
 end IpLayerNoHangs

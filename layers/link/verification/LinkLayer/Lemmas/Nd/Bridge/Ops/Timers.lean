@@ -30,6 +30,63 @@ set_option autoImplicit false
 
 namespace LinkLayerNdBridge
 
+private theorem timers_loop2_keeps_cache_now :
+    ∀ fuel (x y : ArrayLink) (now : U64) (r : Usize), 2 - r.val = fuel →
+      discovery.Link.timers_loop2 Mem x now r = ok (timerLinkFields y) →
+      y.nd.cache = x.nd.cache ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧ y.now = x.now := by
+  intro fuel
+  induction fuel with
+  | zero =>
+    intro x y now r hcount run
+    have complete : ¬ r < 2#usize := fun h => by have : r.val < 2 := h; omega
+    rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_right complete, ok.injEq] at run
+    have xy : x = y := congrArg linkOfFields run
+    subst y
+    exact ⟨rfl, rfl, rfl⟩
+  | succ fuel ih =>
+    intro x y now r hcount run
+    have openSlot : r < 2#usize := show r.val < 2 by omega
+    rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_left openSlot] at run
+    simp only [array_as_ref_eq, Std.bind_ok] at run
+    obtain ⟨router, _, run⟩ := result_bind_eq_ok run
+    obtain ⟨elapsed, _, run⟩ := result_bind_eq_ok run
+    obtain ⟨next, update, run⟩ := result_bind_eq_ok run
+    obtain ⟨r', inc, run⟩ := result_bind_eq_ok run
+    obtain ⟨sum, read, sumVal⟩ := LinkStationSend.ok_of_spec
+      (Usize.add_spec (x := r) (y := 1#usize) (usize_add1_bound (by have : r.val < 2 := openSlot; omega)))
+    rw [read, ok.injEq] at inc
+    subst r'
+    have remaining : 2 - sum.val = fuel := by
+      rw [sumVal]
+      have : (1#usize).val = 1 := rfl
+      omega
+    obtain ⟨cache, retransmit, clock⟩ := ih next y now sum remaining run
+    rw [cache, retransmit, clock]
+    split at update
+    · simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair] at update
+      obtain ⟨_, _, update⟩ := result_bind_eq_ok update
+      obtain ⟨nd', drop, update⟩ := result_bind_eq_ok update
+      obtain ⟨ndOut, dropSpec⟩ := drop_router_spec _ router.address
+      rw [dropSpec.run, ok.injEq] at drop
+      subst nd'
+      unfold discovery.Link.routers_changed at update
+      simp only [lift, Std.bind_ok] at update
+      obtain ⟨_, _, update⟩ := result_bind_eq_ok update
+      split at update
+      · unfold discovery.Link.owe_parameters at update
+        obtain ⟨_, _, update⟩ := result_bind_eq_ok update
+        obtain ⟨⟨_, _⟩, owe, update⟩ := result_bind_eq_ok update
+        have kept := owe_up_preserves_nd_now owe
+        simp only [uncurry_apply_pair] at update
+        split at update <;> rw [ok.injEq] at update <;> rw [← update] <;>
+          exact ⟨by rw [kept.1, dropSpec.frame], by rw [kept.1, dropSpec.frame], kept.2.1⟩
+      · rw [ok.injEq] at update
+        rw [← update, dropSpec.frame]
+        exact ⟨rfl, rfl, rfl⟩
+    · rw [ok.injEq] at update
+      subst next
+      exact ⟨rfl, rfl, rfl⟩
+
 private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     (htim : discovery.Link.timers Mem x now = ok y) :
     y.now = x.now ∧ y.nd.retrans_ms = x.nd.retrans_ms ∧
@@ -37,7 +94,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
       HasHole y.nd.cache ∨ ∀ j < 8, ∀ n, y.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n) := by
   unfold discovery.Link.timers at htim
   obtain ⟨r0, hr0, htim⟩ := result_bind_eq_ok htim
-  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
+  rcases r0 with ⟨m, rl, dmtu, a, t, i, ab, bc, bl, t1, nu_, nh_, i1, u, t2, i2, t3, t4, i3, i4, i5, i6, i7, i8, i9, i10, i11, nc, i12, told, a1, e, i13, i14, w, w1, i15, t5, i16, i17, a2, i18, i19, unot, i20, i21, i22, dfr0, ldf0, pdf0⟩
   let s0 : ArrayLink := {
     medium := m, receive_limit := rl, device_mtu := dmtu, address := a, addresses := t, addresses_len := i, ipv4_broadcasts := ab,
     broadcasts_capacity := bc, broadcasts_len := bl,
@@ -45,7 +102,7 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     nd := {
       own := t2, own_len := i2, cache := t3, routers := t4, base_reachable_ms := i3, reachable_ms := i4,
       retrans_ms := i5, cur_hop_limit := i6, link_mtu := i7, dad_transmits := i8,
-      solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, dests := a1, enabled := e,
+      solicitations := i9, solicit_at := i10, random := i11, nonces := nc, generation := i12, router_told := told, dests := a1, enabled := e,
       enabled_at := i13, rs_delay := i14, last_rs := w, ns_unheld := w1, dest_next := i15 },
     owed := t5, owed_start := i16, owed_len := i17, owed_up := a2, owed_up_start := i18, owed_up_len := i19,
     upward_notices := unot, now := i20, due := i21, arp_due := i22, deferred := dfr0,
@@ -62,20 +119,26 @@ private theorem timers_no_expired {x y : ArrayLink} {now : U64}
     last_deferral := ldf, prior_deferral := pdf }
   have hs1_p := timers_loop1_no_expired 8 s0 s1 now 0#usize (by decide) rfl
     (fun _ => Or.inr (fun j hj => by simp at hj)) hr1
-  obtain ⟨n2, hl2, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨n2', timers_loop2_pure_post⟩ := timers_loop2_pure 2 n1 now 0#usize (by decide) rfl
-  have hl2' := timers_loop2_pure_post.run
-  have hn2_cache := timers_loop2_pure_post.cache_eq
-  have hn2_ret := timers_loop2_pure_post.retrans_ms_eq
-  rw [hl2', ok.injEq] at hl2; subst n2
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  obtain ⟨_, -, htim⟩ := result_bind_eq_ok htim
-  rw [ok.injEq] at htim; subst htim
-  refine ⟨hs1_p.1.trans hs0_p.2.2, by change n2'.retrans_ms = x.nd.retrans_ms; rw [hn2_ret]; exact hs1_p.2.1.trans hs0_p.2.1, fun hret => ?_⟩
-  change HasHole n2'.cache ∨ ∀ j < 8, ∀ n, n2'.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n
-  rw [hn2_cache, ← hs0_p.2.1]; exact hs1_p.2.2 (hs0_p.2.1 ▸ hret)
+  obtain ⟨out, run2, htim⟩ := result_bind_eq_ok htim
+  rcases out with ⟨medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity,
+    broadcastLen, neighbours, neighboursUsed, hint, keep, unreachable, nd', owed, owedStart, owedLen,
+    up, upStart, upLen, notices, clock, due, arpDue, deferred, last, prior⟩
+  let s2 : ArrayLink := linkOfFields
+    (medium, limit, mtu, address, addresses, addressesLen, broadcasts, broadcastCapacity, broadcastLen,
+      neighbours, neighboursUsed, hint, keep, unreachable, nd', owed, owedStart, owedLen, up,
+      upStart, upLen, notices, clock, due, arpDue, deferred, last, prior)
+  obtain ⟨cache, retransmit, sameClock⟩ := timers_loop2_keeps_cache_now 2 s1 s2 now 0#usize rfl run2
+  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
+  obtain ⟨_, _, htim⟩ := result_bind_eq_ok htim
+  rw [ok.injEq] at htim
+  subst y
+  refine ⟨sameClock.trans (hs1_p.1.trans hs0_p.2.2),
+    retransmit.trans (hs1_p.2.1.trans hs0_p.2.1), fun hret => ?_⟩
+  change HasHole s2.nd.cache ∨ ∀ j < 8, ∀ n, s2.nd.cache.val[j]? = some n → NotExpiredProbe now x.nd.retrans_ms n
+  rw [cache, ← hs0_p.2.1]
+  exact hs1_p.2.2 (hs0_p.2.1 ▸ hret)
 
 theorem resolve6_now_eq_or_hole_inc {x y : ArrayLink} {now : U64} {addr : U128}
     (h : discovery.Link.resolve6_now Mem x now addr = ok y) :

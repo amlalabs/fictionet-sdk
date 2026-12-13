@@ -31,23 +31,23 @@ def layer.wrap_through
   (request : Clause1_Request) (out : Slice Std.U8) :
   Result (L × U × (Slice Std.U8))
   := do
-  let s ← LayerInst1.header upper request
+  let (s, upper1) ← LayerInst1.header upper request
   match s with
   | layer.Sending.Now inner =>
-    let s1 ← LayerInst.header lower inner.requested
+    let (s1, lower1) ← LayerInst.header lower inner.requested
     match s1 with
     | layer.Sending.Now outer =>
       let (s2, index_mut_back) ←
         core.slice.index.Slice.index_mut
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
           { start := outer.len }
-      let (upper1, s3) ← LayerInst1.wrap upper now request s2
+      let (upper2, s3) ← LayerInst1.wrap upper1 now request s2
       let out1 := index_mut_back s3
-      let (lower1, out2) ← LayerInst.wrap lower now inner.requested out1
-      ok (lower1, upper1, out2)
-    | layer.Sending.Later => ok (lower, upper, out)
-    | layer.Sending.Never _ => ok (lower, upper, out)
-  | layer.Sending.Later => ok (lower, upper, out)
-  | layer.Sending.Never _ => ok (lower, upper, out)
+      let (lower2, out2) ← LayerInst.wrap lower1 now inner.requested out1
+      ok (lower2, upper2, out2)
+    | layer.Sending.Later => ok (lower1, upper1, out)
+    | layer.Sending.Never _ => ok (lower1, upper1, out)
+  | layer.Sending.Later => ok (lower, upper1, out)
+  | layer.Sending.Never _ => ok (lower, upper1, out)
 
 end fictionet_core

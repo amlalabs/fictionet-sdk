@@ -66,6 +66,11 @@ def closeEv (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) : Entry Msg →
   | .negativeAdvice t => .negativeAdvice nm p t
   | e => .host (.conn nm (tickTag p e))
 
+/-- A close-time event is no size refusal. -/
+theorem closeEv_sizeQuiet (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (e : Entry Msg) :
+    (closeEv nm p e).sizeQuiet = true := by
+  cases e <;> rfl
+
 theorem toHostLog_closeEvs (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) :
     ∀ E : List (Entry Msg),
       toHostLog (E.map (closeEv nm p)) = (E.map (tickTag p)).map (HostEv.conn nm)
@@ -284,6 +289,11 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
     exact TcpLayerTopTimersTickShared.at_of_time_list _ (closeEvs_frame hE).2.2.2.2.1
   · apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hClk hR hRows hClk' hQ' hR' hRows'
       ht ht' hact0 hcs_eq hcs'_nm hcs'_ne hnames_sub hagree_eq hactBack
+      (sized := sized_of_quiet (by
+        rw [hes]
+        intro ev member
+        obtain ⟨entry, _, rfl⟩ := List.mem_map.mp member
+        cases entry <;> rfl))
     · exact Or.inr ⟨[.closed t cause], hproto',
         (by intro e he rx; simp only [List.mem_singleton] at he; subst e; intro h; cases h),
         (by intro e he; simp only [List.mem_singleton] at he; subst e; rfl),

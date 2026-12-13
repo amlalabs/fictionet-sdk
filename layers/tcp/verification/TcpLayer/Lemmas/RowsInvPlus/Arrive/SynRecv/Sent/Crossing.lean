@@ -291,7 +291,11 @@ theorem pathSack_crossing
     (notFast : row.congestion.recovery ≠ .Fast) :
     TcpLayerTopRowPath.RowPathCong deviceMtu (finalRow row eff k) (crossingInc inc a' x m) ∧
       TcpLayerTopRowSack.RowSackCong lwE (finalRow row eff k) (crossingInc inc a' x m) := by
-  refine ⟨path.of_mss (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_, sack.of_same_hist id rfl ?_ rfl
+  refine ⟨path.of_mss (csend := fun four live => by
+      change k.cmss = k.sm
+      obtain ⟨-, -, -, -, hsm, hcm⟩ := RF.ts_keep
+      rw [hcm, hsm]
+      exact path.cong_send four live) (csendTw := fun tw => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at tw; cases tw) (opening := fun syn => by rw [show (finalRow row eff k).state = row.state from rfl, RF.state] at syn; cases syn) (fun f t => ⟨f, t⟩) rfl rfl ?_ ?_ ?_, sack.of_same_hist id rfl ?_ rfl
     (Nat.le_refl _) rfl
     (fun four hf hmax => (sack.first_owed four hf hmax).elim
       (fun fast => absurd fast.1 notFast) Or.inr)⟩
@@ -307,6 +311,14 @@ theorem pathSack_crossing
     rw [crossingInc_proto]
     exact TcpLayerTopRowPath.pathLimit_append_quiet cfg inc.proto [.received x]
       (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
+  · intro four far
+    have old := path.send_path four far
+    change k.sm.val + TcpLayerTopRowPath.rowOptions (finalRow row eff k) ≤ row.send_cold.path_mss.val
+    unfold TcpLayerTopRowPath.rowOptions at old ⊢
+    change k.sm.val + (match k.st with | .On => 12 | .Off => 0) ≤ row.send_cold.path_mss.val
+    obtain ⟨hst, -, -, -, hsm, -⟩ := RF.ts_keep
+    rw [hst, hsm]
+    exact old
   · intro _
     have hS' : Same inc.agreed a' (proj (entries inc.log)) := hS
     change sackedBlocksSinceRto a' (entries (crossingInc inc a' x m).log) = _

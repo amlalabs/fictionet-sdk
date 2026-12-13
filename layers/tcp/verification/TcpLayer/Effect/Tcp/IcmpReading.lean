@@ -50,4 +50,3 @@ theorem quoted_network_matches_header (header : Slice U8) (v4 : Bool)
     exact ⟨_, rfl, family, length, source, destination⟩
 
 end TcpEffect
-

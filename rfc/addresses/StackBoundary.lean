@@ -23,8 +23,9 @@ address representation without a second serialization.
   link-layer address has changed (e.g., hot-swap of an interface card)" (RFC
   4861 7.2.6).
 * For IPv6, the Prefix List, the Default Router List and next-hop choice. They
-  stay in the link with Neighbor Discovery; only the link MTU and CurHopLimit
-  cross up (`LinkParameters`).
+  stay in the link with Neighbor Discovery; only the link MTU, CurHopLimit and
+  the default router the link selects from its Default Router List cross up
+  (`LinkParameters`).
 * A missing translation, a datagram larger than the link MTU, no route and an
   invalid source are not reported up. "The link layer MUST NOT report a
   Destination Unreachable error to IP solely because there is no ARP cache
@@ -191,19 +192,26 @@ structure DeliveryProblem where
   neighbor : List UInt8
   deriving DecidableEq, Repr
 
-/-- The link's current IPv6 link MTU and CurHopLimit, handed up whenever
-either changes. RFC 4861 6.3.2 defines them as host variables: "LinkMTU The
-MTU of the link." and "CurHopLimit The default hop limit to be used when
-sending IP packets." The link keeps them from Router Advertisements (RFC 4861 6.3.4): "If the
-received Cur Hop Limit value is non-zero, the host SHOULD set its CurHopLimit
-variable to the received value", and "If the MTU option is present, hosts
-SHOULD copy the option's value into LinkMTU so long as the value is greater
-than or equal to the minimum link MTU [IPv6] and does not exceed the maximum
-LinkMTU value specified in the link-type-specific document (e.g.,
-[IPv6-ETHER])" (RFC 4861 6.3.4). -/
+/-- The link's current IPv6 link MTU and CurHopLimit, and the default router
+it selects, handed up whenever any changes. RFC 4861 6.3.2 defines the first
+two as host variables: "LinkMTU The MTU of the link." and "CurHopLimit The
+default hop limit to be used when sending IP packets." The link keeps them
+from Router Advertisements (RFC 4861 6.3.4): "If the received Cur Hop Limit
+value is non-zero, the host SHOULD set its CurHopLimit variable to the
+received value", and "If the MTU option is present, hosts SHOULD copy the
+option's value into LinkMTU so long as the value is greater than or equal to
+the minimum link MTU [IPv6] and does not exceed the maximum LinkMTU value
+specified in the link-type-specific document (e.g., [IPv6-ETHER])" (RFC 4861
+6.3.4). `router` is the router the link selects from its Default Router List
+for a destination off the link, `none` while the list is empty: "Next-hop
+determination for a given unicast destination operates as follows. ... If
+the destination is determined to be off-link, the next-hop address will be
+selected from the Default Router List" (RFC 4861 5.2), by the policy of RFC
+4861 6.3.6. -/
 structure LinkParameters where
   linkMtu : Nat
   curHopLimit : Nat
+  router : Option (List UInt8)
   deriving DecidableEq, Repr
 
 /-- A multicast group IP asks the link to deliver, or to stop delivering: RFC
@@ -295,9 +303,6 @@ structure IpSend where
   /-- Unspecified sources are restricted to address initialization,
   including Neighbor Discovery's Duplicate Address Detection. -/
   initializing : Bool := false
-  /-- Whether the link layer will send this datagram to a link-layer broadcast
-  address (RFC 1122 3.3.6). -/
-  toLinkBroadcast : Bool := false
 
 /-- Whether the transport requested a nonfragmenting send before IP applies an
 IPv4 path lock. -/

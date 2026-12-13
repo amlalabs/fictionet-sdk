@@ -228,6 +228,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       (fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩),
       cs', hR', hRows', hnb', hdue', hne, hfit hRel'.clock_inv hRel'.host_queue hRows'⟩)
     (rel_of_slot_update_log
+      (quiet := fun e he => CallsEv.sizeQuiet_of_below_nil (hsilent e he).1)
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>

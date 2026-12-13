@@ -141,6 +141,22 @@ theorem nd_ready_len_congr {s s' : ArrayLink} (nd : s'.nd = s.nd) (own : s.nd.ow
   exact exists_congr fun j => and_congr_right fun _ => exists_congr fun n =>
     and_congr_right fun _ => pred n
 
+/-- Reporting the default router does not change the frame ready to send. -/
+theorem nd_ready_len_told {s s' : ArrayLink}
+    (frame : s'.nd = { s.nd with router_told := s'.nd.router_told }) (own : s.nd.own_len.val ≤ 4)
+    {now : U64} {len : Usize} (h : discovery.Link.nd_ready_len Mem s now = ok len) :
+    discovery.Link.nd_ready_len Mem s' now = ok len := by
+  refine nd_ready_len_congr' own (by rw [frame]; exact own) ?_ ?_ ?_
+    (by rw [frame]) (by rw [frame]) ?_ h
+  · unfold discovery.Link.ready_dad nd.Nd.owned
+    rw [frame]
+  · unfold discovery.Link.ready_rs
+    rw [frame]
+  · unfold nd.Nd.assigned_source nd.Nd.owned
+    rw [frame]
+  · unfold nsReadyPred
+    rw [frame]
+
 /-- **A quiet pass of the timers leaves `nd_ready_len` as it was**: it only
 empties failed rows, and a failed row holds no solicitation. -/
 theorem nd_ready_len_quiet {c : _root_.Link.Calls.Config} {s z : ArrayLink}

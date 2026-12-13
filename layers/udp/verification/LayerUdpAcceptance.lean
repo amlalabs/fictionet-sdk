@@ -1,4 +1,5 @@
 import RfcAcceptance
+import IpLayer.Lemmas.SpecFields.WireFacts
 import UdpLayer.Top.CallForm
 import UdpLayer.Top.Rfc.Send
 import UdpLayer.Top.Rfc.Take
@@ -36,19 +37,19 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 #rfc_acceptance take_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
-    ex_addr, ex_facts, ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
+    ex_addr, ex_facts, (by decide +kernel), ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
   (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused (UdpBuild.portUnreachable d), self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim memOne
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
-      ex_facts ex_del ex_opt ex_not_acquiring (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
+      ex_facts (by decide +kernel) ex_del ex_opt ex_not_acquiring (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
       ex_queues
     rw [Result.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
     obtain ⟨-, -, ⟨c, -, ⟨⟨d, hd, hun⟩, -⟩, -⟩, -⟩ := hm
     exact hun port53 (List.mem_singleton.2 rfl) (port53_receives c d hd))
-  (pin := 13770037682217284897)
+  (pin := 15001056593529025267)
 
 /-! ## Send -/
 
@@ -145,7 +146,10 @@ theorem net_default_8192_meets_rfc :
     -- Step 2: deliver the worked datagram; the mutant silently drops it.
     let b2 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)) := .Upward (.Transport 17#u8 exDg)
-    obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1
+    have carrier : Udp.Host.udpArrivalEvidence b2 := by
+      intro _
+      exact ⟨IpLayerWireFacts.delivery4_unicast_below _ _ (by decide), fun _ => rfl⟩
+    obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1 carrier
     rw [Result.ok.injEq, Prod.mk.injEq] at harr2
     obtain ⟨rfl, rfl⟩ := harr2
     rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes, -⟩
@@ -286,7 +290,7 @@ theorem net_default_8192_meets_rfc :
         | _ => simp [Udp.Host.Ev.below] at hbe2
       | _ => simp [Udp.Host.Ev.below] at hbe2
     | _ => simp [Udp.Host.Ev.above] at hae1)
-  (pin := 17508074119765475091)
+  (pin := 1796573789440970478)
 
 end UdpLayerAcceptance
 

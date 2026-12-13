@@ -7,6 +7,7 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
 import LinkLayer.Effect.Discovery.AdmitSolicited
 import LinkLayer.Effect.Discovery.Apply6
+import LinkLayer.Effect.Discovery.RouterAdvertised
 
 /-! # The ARP table across Neighbor Discovery: ArpKeptRx
 
@@ -190,8 +191,8 @@ theorem router_lifetime_arp_unchanged {s s' : ArrayLink} {now : U64} {router : U
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+      have kept := routers_changed_arp_unchanged h
+      exact kept
     · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
@@ -207,11 +208,16 @@ theorem router_lifetime_arp_unchanged {s s' : ArrayLink} {now : U64} {router : U
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨_, -, h⟩ := bind_ok_elim h
         obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-        obtain ⟨_, -, h⟩ := bind_ok_elim h
-        exact arp_of_eq (schedule_arp_unchanged h)
+        obtain ⟨next, update, h⟩ := bind_ok_elim h
+        have keep := routers_changed_arp_unchanged update
+        exact keep.trans (schedule_arp_unchanged h)
     · obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      exact arp_of_eq (schedule_arp_unchanged h)
+      obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
+      obtain ⟨next, update, h⟩ := bind_ok_elim h
+      rw [ok.injEq] at update
+      subst next
+      have kept := schedule_arp_unchanged h
+      exact kept
 
 theorem refresh_deadlines_arp_unchanged {s s' : ArrayLink}
     (h : discovery.Link.refresh_deadlines Mem s = ok s') : ArpCacheUnchanged s s' := by
@@ -225,41 +231,30 @@ theorem router_advertised_arp_unchanged {s s' : ArrayLink} {now : U64}
     {env : ndwire.Envelope} {rd : ndwire.Read}
     (h : discovery.Link.router_advertised Mem s now env rd = ok s') :
     ArpCacheUnchanged s s' := by
-  unfold discovery.Link.router_advertised at h
-  cases hh : rd.header <;> rw [hh] at h
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have h1 := apply6_arp_unchanged hs1
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    dsimp only at h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨s2, hs2, h⟩ := bind_ok_elim h
-    have h2 : ArpCacheUnchanged s1 s2 := by
-      split at hs2
-      · obtain ⟨_, -, hs2⟩ := bind_ok_elim hs2
-        obtain ⟨_, s3, hs3, hs2⟩ := bind_pair_ok_elim hs2
-        rw [ok.injEq] at hs2; rw [← hs2]
-        exact arp_of_eq (owe_up_arp_unchanged hs3)
-      · rw [ok.injEq] at hs2; rw [← hs2]; exact ⟨rfl, rfl, rfl⟩
-    obtain ⟨s3, hs3, h⟩ := bind_ok_elim h
-    have h3 := (h1.trans h2).trans (router_lifetime_arp_unchanged hs3)
-    obtain ⟨s4, hs4, h⟩ := bind_ok_elim h
-    have h4 : ArpCacheUnchanged s3 s4 := by
-      split at hs4 <;> (rw [ok.injEq] at hs4; rw [← hs4]; exact ⟨rfl, rfl, rfl⟩)
-    split at h
-    · obtain ⟨s5, hs5, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq] at h; rw [← h]
-      exact (h3.trans h4).trans (arp_eq_of (refresh_deadlines_arp_unchanged hs5))
-    · rw [ok.injEq] at h; rw [← h]; exact h3.trans h4
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
-  · rw [ok.injEq] at h; rw [← h]; exact ⟨rfl, rfl, rfl⟩
+  have report_keeps {before s2 s3 : ArrayLink} {told : U128}
+      (report : LinkEffect.RaReport Mem before told s2 s3) : ArpCacheUnchanged s2 s3 := by
+    cases report with
+    | report _ owe => exact owe_parameters_arp_unchanged owe
+    | quiet _ => exact ⟨rfl, rfl, rfl⟩
+  have solicit_keeps (st : ArrayLink) (seconds : U16) :
+      ArpCacheUnchanged st (LinkEffect.raSolicited seconds st) := by
+    unfold LinkEffect.raSolicited
+    split <;> exact ⟨rfl, rfl, rfl⟩
+  have deadlines_keep {st out : ArrayLink} {timing : Bool}
+      (deadlines : LinkEffect.RaDeadlines Mem st timing out) : ArpCacheUnchanged st out := by
+    cases deadlines with
+    | refresh _ refresh _ =>
+      have kept := refresh_deadlines_arp_unchanged refresh
+      exact kept
+    | keep _ => exact ⟨rfl, rfl, rfl⟩
+  cases (LinkEffect.router_advertised_effect Mem s now env rd s').mp h with
+  | other _ => exact ⟨rfl, rfl, rfl⟩
+  | advertised steps =>
+    have applied := apply6_arp_unchanged steps.apply6
+    have lifetime := router_lifetime_arp_unchanged steps.lifetime
+    have report := report_keeps steps.report
+    have deadlines := deadlines_keep steps.deadlines
+    exact applied.trans (lifetime.trans (report.trans ((solicit_keeps _ _).trans deadlines)))
 
 theorem found_duplicate_arp_unchanged {s s' : ArrayLink} {at_ : Usize}
     (h : discovery.Link.found_duplicate Mem s at_ = ok s') : ArpCacheUnchanged s s' := by

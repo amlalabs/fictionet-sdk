@@ -441,6 +441,7 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         DueInv deviceMtu mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
     refine TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log (xs := tags)
+      (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
       (recordsFit := fun cs' => cs' = records)
       (stillReopen := fun _ => fields.reopen_eq)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff TcpLayerTopTimersTickRtoRmiLog.backoff_no_handoff)
@@ -782,30 +783,17 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
         -- the RTO keeps SMSS (`CongestionBackoff`)
         exact fun _ => by rw [congestion.1]; exact hrd0.mss_pos four
     · -- 3. `RowPathCong row after`
-      have hv : TcpLayerTopRowPath.rowIpVersion row = TcpLayerTopRowPath.rowIpVersion r := by
-        unfold TcpLayerTopRowPath.rowIpVersion; rw [kept .ends (by decide)]
-      have ho : TcpLayerTopRowPath.rowOptions row = TcpLayerTopRowPath.rowOptions r := by
-        unfold TcpLayerTopRowPath.rowOptions; rw [kept .agreed (by decide)]
-      have hpath_eq : ∀ rb k, TcpLayerTopRowPath.cfgPath deviceMtu rb k (TcpLayerTopRowPath.rowIpVersion r) after.proto =
-          TcpLayerTopRowPath.cfgPath deviceMtu rb k (TcpLayerTopRowPath.rowIpVersion r) inc.proto := by
-        intro rb k
-        unfold TcpLayerTopRowPath.cfgPath
-        rw [logEq]
-        cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) with
-        | false => rfl
-        | true =>
-          exact TcpLayerTopRowPath.pathLimit_append_quiet _ inc.proto [.cwndReduced s.clock.val]
-            (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩)
-      exact
-        { path_sync := fun _ hntw rb k => by
-            rw [hrow_pmss, hv, hpath_eq rb k]; rw [state] at hntw
-            exact hpath0.path_sync four hntw rb k
-          mss_path := fun _ hntw hfar => by
-            rw [congestion.1, ho, hrow_pmss]; rw [state] at hntw; rw [hrow_pmss] at hfar
-            exact hpath0.mss_path four hntw hfar
-          path_floor := fun _ hntw => by
-            rw [hrow_pmss]; rw [state] at hntw
-            exact hpath0.path_floor four hntw }
+      exact hpath0.of_same (ss := fun h => by rwa [state] at h) (fun _ t => ⟨four, by rw [state] at t; exact t⟩)
+        (by rw [kept .ends (by decide)]) hrow_pmss (by rw [congestion.1])
+        (by rw [kept .agreed (by decide)])
+        (fun cfg => by
+          rw [logEq]
+          cases (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) with
+          | false => rfl
+          | true =>
+            exact TcpLayerTopRowPath.pathLimit_append_quiet _ inc.proto [.cwndReduced s.clock.val]
+              (fun e he _ _ => by simp at he; subst he; exact ⟨nofun, nofun⟩))
+        (sm := by rw [kept .agreed (by decide)])
     · -- 4. `RowSackCong (runsLaw laws) row after`
       exact TcpLayerTopRowSack.RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)
         (fun _ => by

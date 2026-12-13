@@ -253,7 +253,12 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
         rw [List.mem_singleton] at hx
         subst x
         exact fun contra => nomatch contra)
-    · simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2
+    · exact ⟨by simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2.1,
+        pathLimitOk_append hk.allowed.2.2.2.2.2.2 (by
+          intro x hx
+          rw [List.mem_singleton] at hx
+          subst x
+          rfl)⟩
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, ev, tookBelow]
   · simp [tcpHostForm, HostCalls.form, CallsEv.above, ev, tookAbove]
@@ -449,7 +454,8 @@ theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#us
       · simp only [List.mem_singleton] at ha; subst ha
         simp only [CallsEv.time, Option.some.injEq] at hta; subst hta
         exact hfrom b hb tb htb
-  · simpa only [HostChallengeThrottleOk, hto] using hchallenge
+  · exact ⟨by simpa only [HostChallengeThrottleOk, hto] using hchallenge.1,
+      (pathLimitOk_insert_hostless (e := .hostRefused t ask why) rfl).mpr hchallenge.2⟩
 
 #print axioms kept_step
 #print axioms kept_snoc_hostRefused

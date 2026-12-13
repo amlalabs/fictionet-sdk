@@ -6,7 +6,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.Ip_apply6_loop
+public import FictionetLayerIp.Groups.Ip_apply6
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -42,9 +42,10 @@ def Ip.configure6_loop
     let c ← Slice.index_usize addresses «at»
     let a ← Array.update six.addresses «at» c
     let a1 ← Array.update six.assigned «at» false
+    let a2 ← Array.update six.deprecated «at» false
     let at1 ← «at» + 1#usize
-    Ip.configure6_loop addresses { six with addresses := a, assigned := a1 }
-      at1
+    Ip.configure6_loop addresses
+      { six with addresses := a, assigned := a1, deprecated := a2 } at1
   else ok (six, «at»)
 partial_fixpoint
 

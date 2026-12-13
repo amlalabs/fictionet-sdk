@@ -60,7 +60,7 @@ fn hop6(to: u128, bytes: u32) -> Frame<u32> {
 }
 
 /// Everything a caller of the link can see of it.
-fn seen(l: &Link<Arrays>) -> String {
+fn seen(l: &mut Link<Arrays>) -> String {
     let headers: Vec<String> = [
         hop4(YOU, 40),
         hop4(DIRECTED, 40),
@@ -132,12 +132,12 @@ fn advance_moves_only_the_clock() {
             },
         );
         for to in [50, 100, 5_000, u64::MAX] {
-            let before = seen(&l);
+            let before = seen(&mut l);
             let was = l.now;
             l.advance(to);
             let expected = was.max(fictionet_core::layer::call_time(to));
             assert_eq!(l.now, expected);
-            let mut after = seen(&l);
+            let mut after = seen(&mut l);
             after = after.replace(&format!("now={expected} "), &format!("now={was} "));
             assert_eq!(before, after, "advance({to}) on {mtu}");
         }
@@ -151,7 +151,7 @@ fn advance_moves_only_the_clock() {
 fn a_bare_ip_link_changes_nothing() {
     for mtu in [1500, 1000] {
         let mut l = configured(Medium::Ip, mtu, 100);
-        let before = seen(&l);
+        let before = seen(&mut l);
         let v4 = [
             0x45u8, 0, 0, 20, 0, 0, 0, 0, 64, 17, 0, 0, 10, 0, 0, 2, 10, 0, 0, 1,
         ];
@@ -181,12 +181,12 @@ fn a_bare_ip_link_changes_nothing() {
                 (Some(5) | None, Arrival::Done) => {}
                 (v, _) => panic!("version {v:?} on {mtu}"),
             }
-            assert_eq!(before, seen(&l));
+            assert_eq!(before, seen(&mut l));
         }
         l.set_receive_limit(10);
         assert!(matches!(l.arrive(9, Wire { bytes: &v4 }), Arrival::Done));
         l.set_receive_limit(usize::MAX);
-        assert_eq!(before, seen(&l));
+        assert_eq!(before, seen(&mut l));
         for rq in [
             hop4(YOU, 40),
             hop4(YOU, mtu),
@@ -213,7 +213,7 @@ fn a_bare_ip_link_changes_nothing() {
             let mut out = [0x5au8; 64];
             l.wrap(1_000, &rq, &mut out);
             assert_eq!(out, [0x5au8; 64]);
-            assert_eq!(before, seen(&l));
+            assert_eq!(before, seen(&mut l));
         }
     }
 }
@@ -245,7 +245,7 @@ fn the_configuration_calls_are_link_calls() {
                         called.call(now, LinkCall::Address4(rq)),
                         LinkAnswer::Done
                     ));
-                    assert_eq!(seen(&direct), seen(&called));
+                    assert_eq!(seen(&mut direct), seen(&mut called));
                 }
                 for rq in [
                     AddressRequest::Install {
@@ -268,7 +268,7 @@ fn the_configuration_calls_are_link_calls() {
                         called.call(now, LinkCall::Address(rq)),
                         LinkAnswer::Done
                     ));
-                    assert_eq!(seen(&direct), seen(&called));
+                    assert_eq!(seen(&mut direct), seen(&mut called));
                 }
                 for address in [V6, V6 + 1] {
                     let report = direct.report(address);
@@ -278,7 +278,7 @@ fn the_configuration_calls_are_link_calls() {
                         (None, LinkAnswer::Unreported) => {}
                         (r, a) => panic!("{r:?} {a:?}"),
                     }
-                    assert_eq!(seen(&direct), seen(&called));
+                    assert_eq!(seen(&mut direct), seen(&mut called));
                 }
             }
         }
@@ -347,7 +347,7 @@ fn set_ipv4_broadcasts_on_a_configured_link_is_its_configuration() {
         early.advance(100);
         early.address4(Address4Request::Install(ME));
         early.request(early.now, install);
-        assert_eq!(seen(&late), seen(&early), "{mtu}");
+        assert_eq!(seen(&mut late), seen(&mut early), "{mtu}");
         if matches!(medium, Medium::Ethernet) {
             assert!(matches!(late.header(&hop4(DIRECTED, 40)), Sending::Now(_)));
         }
@@ -355,7 +355,7 @@ fn set_ipv4_broadcasts_on_a_configured_link_is_its_configuration() {
 }
 
 /// What a caller can see of the link, its IPv4 neighbour table included.
-fn seen_all(l: &Link<Arrays>) -> String {
+fn seen_all(l: &mut Link<Arrays>) -> String {
     format!("{} neighbours={:?}", seen(l), l.neighbours())
 }
 
@@ -446,8 +446,8 @@ fn send_to_is_header_with_the_destination() {
     for k in 0..STATES {
         for rq in requests() {
             let mut a = state(k);
-            let b = state(k);
-            let before = seen_all(&a);
+            let mut b = state(k);
+            let before = seen_all(&mut a);
             let r = a.send_to(&rq);
             let o = b.header(&rq);
             answers.insert(format!("{r:?}"));
@@ -456,10 +456,10 @@ fn send_to_is_header_with_the_destination() {
                     if matches!(a.medium, Medium::Ethernet) {
                         let mut c = state(k);
                         assert_eq!(c.destination_for_send(&rq.next_hop), Some(mac));
-                        assert_eq!(seen_all(&c), seen_all(&a), "{k} {rq:?}");
+                        assert_eq!(seen_all(&mut c), seen_all(&mut a), "{k} {rq:?}");
                     } else {
                         assert_eq!(mac, [0; 6]);
-                        assert_eq!(seen_all(&a), before);
+                        assert_eq!(seen_all(&mut a), before);
                     }
                     for now in [0, 100, 7_000, u64::MAX] {
                         let mut d = state(k);
@@ -470,15 +470,15 @@ fn send_to_is_header_with_the_destination() {
                         d.wrap(now, &rq, &mut out_d);
                         e.wrap_resolved(now, &rq, mac, &mut out_e);
                         assert_eq!(out_d, out_e, "{k} {rq:?} {now}");
-                        assert_eq!(seen_all(&d), seen_all(&e), "{k} {rq:?} {now}");
+                        assert_eq!(seen_all(&mut d), seen_all(&mut e), "{k} {rq:?} {now}");
                     }
                 }
                 (fictionet_layer_link::SendTo::Later, Sending::Later) => {
-                    assert_eq!(seen_all(&a), before);
+                    assert_eq!(seen_all(&mut a), before);
                 }
                 (fictionet_layer_link::SendTo::Never(w), Sending::Never(v)) => {
                     assert_eq!(w, v);
-                    assert_eq!(seen_all(&a), before);
+                    assert_eq!(seen_all(&mut a), before);
                 }
                 (r, o) => panic!("{k} {rq:?}: send_to {r:?}, header {o:?}"),
             }
@@ -503,7 +503,7 @@ fn the_ipv4_ethernet_header_is_the_one_written_by_hand() {
                 continue;
             }
             for mac in [PEER, BROADCAST, [1, 0, 0x5e, 0, 0, 1]] {
-                let before = seen_all(&l);
+                let before = seen_all(&mut l);
                 for now in [0, 100, 70_000, u64::MAX] {
                     let mut out: Vec<u8> = (0..90u8).collect();
                     let was = out.clone();
@@ -513,7 +513,7 @@ fn the_ipv4_ethernet_header_is_the_one_written_by_hand() {
                     by_hand[6..12].copy_from_slice(&l.address);
                     by_hand[12..14].copy_from_slice(&[0x08, 0x00]);
                     assert_eq!(out, by_hand, "{k} {rq:?} {now}");
-                    assert_eq!(seen_all(&l), before, "{k} {rq:?} {now}");
+                    assert_eq!(seen_all(&mut l), before, "{k} {rq:?} {now}");
                     checked += 1;
                 }
             }
@@ -548,7 +548,7 @@ fn a_unicast_ipv4_frame_to_us_goes_up_and_changes_nothing() {
                     frame[14] = 0x45;
                 }
                 for now in [0, l.now / 2, l.now] {
-                    let before = seen_all(&l);
+                    let before = seen_all(&mut l);
                     match l.arrive(now, Wire { bytes: &frame }) {
                         Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes, link })) => {
                             assert_eq!(bytes, &frame[14..]);
@@ -556,7 +556,7 @@ fn a_unicast_ipv4_frame_to_us_goes_up_and_changes_nothing() {
                         }
                         _ => panic!("{k} {len} {now}"),
                     }
-                    assert_eq!(seen_all(&l), before, "{k} {len} {now}");
+                    assert_eq!(seen_all(&mut l), before, "{k} {len} {now}");
                     checked += 1;
                 }
             }

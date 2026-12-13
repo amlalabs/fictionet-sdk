@@ -95,7 +95,7 @@ impl Layer for Lower {
     type Unsendable = u8;
 
     /// A unit for number 99 can never go.
-    fn header(&self, number: &u8) -> Sending<(), u8> {
+    fn header(&mut self, number: &u8) -> Sending<(), u8> {
         if *number == 99 {
             return Sending::Never(99);
         }
@@ -175,7 +175,7 @@ impl Layer for Upper {
     type Requested = u8;
     type Unsendable = u8;
 
-    fn header(&self, _: &()) -> Sending<u8, u8> {
+    fn header(&mut self, _: &()) -> Sending<u8, u8> {
         Sending::Later
     }
     fn want(&mut self, _: u64, _: &()) {}
@@ -313,7 +313,7 @@ impl Layer for Pass {
     type Requested = u8;
     type Unsendable = u8;
 
-    fn header(&self, _: &()) -> Sending<u8, u8> {
+    fn header(&mut self, _: &()) -> Sending<u8, u8> {
         Sending::Now(Header {
             len: 0,
             requested: 6,
@@ -449,7 +449,7 @@ impl Layer for Gather {
     type Requested = u8;
     type Unsendable = u8;
 
-    fn header(&self, _: &u8) -> Sending<u8, u8> {
+    fn header(&mut self, _: &u8) -> Sending<u8, u8> {
         Sending::Later
     }
     fn want(&mut self, _: u64, _: &u8) {}
@@ -541,9 +541,9 @@ fn a_unit_the_layer_below_can_never_send_is_dropped_with_its_error() {
 
 #[test]
 fn a_chain_answers_never_for_a_unit_its_lower_layer_can_never_send() {
-    let chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
+    let mut chain: Chain<Lower, Pass> = Chain::new(Lower::default(), Pass::default());
     assert!(matches!(chain.header(&()), Sending::Now(_)));
-    let lower = Lower::default();
+    let mut lower = Lower::default();
     assert_eq!(lower.header(&99), Sending::Never(99));
 }
 
@@ -618,7 +618,7 @@ impl Layer for Hearer {
     type Request = ();
     type Requested = ();
     type Unsendable = ();
-    fn header(&self, _: &()) -> Sending<(), ()> {
+    fn header(&mut self, _: &()) -> Sending<(), ()> {
         Sending::Now(Header {
             len: 0,
             requested: (),
@@ -684,7 +684,7 @@ impl Layer for Learner {
     type Request = ();
     type Requested = ();
     type Unsendable = ();
-    fn header(&self, _: &()) -> Sending<(), ()> {
+    fn header(&mut self, _: &()) -> Sending<(), ()> {
         Sending::Later
     }
     fn want(&mut self, _: u64, _: &()) {}

@@ -44,10 +44,11 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (_request : fictionet_core.layer.NoUnit) :
-  Result (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
-    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
+  Result ((fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
+    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal) × (Udp M
+    Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  ok fictionet_core.layer.Sending.Later
+  ok (fictionet_core.layer.Sending.Later, self)
 
 /-- Trait implementation: [fictionet_layer_udp::{impl fictionet_core::layer::Layer<fictionet_core::layer::NoUnit, fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_udp::Udp<M, Clause0_Meta, Clause0_Payload, Clause0_Rows, Clause0_Addresses>}]
     Source: 'layers/udp/src/lib.rs' -/
@@ -66,6 +67,10 @@ impl_def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
     Unit)
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
   want :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.want
     memoryMemoryInst

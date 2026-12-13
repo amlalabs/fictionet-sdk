@@ -99,6 +99,8 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     (hnames : names (toHostLog (l ++ es)) = names (toHostLog l))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ es) (tcpCookieTags cookieKey))
+    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
@@ -140,6 +142,7 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr (Or.inl hlt)
     · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
   exact recoverable_of_rel_at hClk' hQ' hR' hRows' ht' hack_all hfin_closed hno_missed icmp
+    pathOk
 
 #print axioms closed_inc_timed_of_old
 #print axioms onTime_of_rel_names

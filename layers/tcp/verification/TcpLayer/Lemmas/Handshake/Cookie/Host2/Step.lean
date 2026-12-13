@@ -190,11 +190,22 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · cases equal
     · cases equal
     · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> cases equal
+  have pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
+      (l ++ evs) (tcpCookieTags cookieKey) := by
+    refine pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 ?_
+    intro event member
+    simp only [evs, openEvs, List.cons_append, List.nil_append, List.mem_cons] at member
+    rcases member with rfl | rfl | rfl | member
+    · rfl
+    · rfl
+    · rfl
+    · rcases hrest event member with ⟨_, rfl, _, _⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> rfl
   have hall : R.Allowed (l ++ evs) := by
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing, unmatched,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathOk⟩
   have hsplit : evs = [rebuiltRxEv nm p r rm, rebuiltTxEv nm p sx sm] ++
       (TcpLayerTopDataGeneralProcEvs.procEv nm p y ym :: rest) := rfl
   have hRS_below : List.flatMap R.below [rebuiltRxEv nm p r rm, rebuiltTxEv nm p sx sm] = [] := by
@@ -406,6 +417,7 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inr (Or.inl hlt)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb))
   · exact unmatched
+  · exact pathOk
 
 #print axioms cookie_seat_host_and_ontime
 

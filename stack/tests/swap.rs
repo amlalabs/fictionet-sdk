@@ -554,7 +554,7 @@ impl Layer for DiscardOverIp {
     type Requested = IpSend<u32, ()>;
     type Unsendable = SendRefusal;
 
-    fn header(&self, request: &NoUnit) -> Sending<IpSend<u32, ()>, SendRefusal> {
+    fn header(&mut self, request: &NoUnit) -> Sending<IpSend<u32, ()>, SendRefusal> {
         match self.service.header(request) {
             Sending::Now(head) => match head.requested {},
             Sending::Later => Sending::Later,
@@ -709,7 +709,7 @@ impl Layer for RawIp {
     type Requested = Device;
     type Unsendable = SendRefusal;
 
-    fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
+    fn header(&mut self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
         if request.bytes as usize > MTU {
             return Sending::Never(SendRefusal::TooLarge(MTU as u32));
         }
@@ -848,7 +848,7 @@ impl Layer for StubNet {
     type Requested = ();
     type Unsendable = SendRefusal;
 
-    fn header(&self, request: &IpSend<u32, ()>) -> Sending<(), SendRefusal> {
+    fn header(&mut self, request: &IpSend<u32, ()>) -> Sending<(), SendRefusal> {
         let both_v4 = matches!(request.source, Address::V4(_))
             && matches!(request.destination, Address::V4(_));
         if !both_v4 {

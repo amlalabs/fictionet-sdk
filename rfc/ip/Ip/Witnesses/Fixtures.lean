@@ -621,11 +621,11 @@ theorem r3_m5_negative_directed_broadcast_some_rejected :
 handed-up `LinkMTU` of at least 1280 octets up to the configured limit.
 A smaller advertisement leaves the current MTU in effect. -/
 theorem linkMtuAfter_follows_link :
-    linkMtuAfter 1500 none ⟨1500, 64⟩ = some 1500 ∧
-    linkMtuAfter 1500 (some 1500) ⟨1280, 0⟩ = some 1280 ∧
-    linkMtuAfter 1500 (some 1500) ⟨1279, 0⟩ = some 1500 ∧
-    linkMtuAfter 1400 (some 1280) ⟨1500, 0⟩ = some 1400 ∧
-    (testCfg.withLinkMtu6 (linkMtuAfter testCfg.mtu6 none ⟨1500, 64⟩)).mtu6 = 1280 ∧
+    linkMtuAfter 1500 none ⟨1500, 64, none⟩ = some 1500 ∧
+    linkMtuAfter 1500 (some 1500) ⟨1280, 0, none⟩ = some 1280 ∧
+    linkMtuAfter 1500 (some 1500) ⟨1279, 0, none⟩ = some 1500 ∧
+    linkMtuAfter 1400 (some 1280) ⟨1500, 0, none⟩ = some 1400 ∧
+    (testCfg.withLinkMtu6 (linkMtuAfter testCfg.mtu6 none ⟨1500, 64, none⟩)).mtu6 = 1280 ∧
     (testCfg.withLinkMtu6 none).mtu6 = testCfg.mtu6 := by
   simp [linkMtuAfter, HostConfig.withLinkMtu6, testCfg]
 
@@ -802,7 +802,7 @@ theorem loop_built : ¬ Ipv4Built gwCfg 0 loopReq loopDatagram :=
 showing it is specifically `Ipv4Built`/`Ipv4HostMaySend` (`toNetwork := true`) that
 blocks loopback egress. -/
 theorem loop_firstHop : FirstHop gwCfg emptyPaths (sendKey loopReq) peerIp4 := by
-  refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_
+  refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_ (by decide +kernel)
   · intro e he; simp [HostPaths.route, emptyPaths] at he
   · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
 

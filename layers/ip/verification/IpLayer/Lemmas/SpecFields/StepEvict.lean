@@ -97,17 +97,17 @@ def Frag6Ev (t : Nat) (p : List UInt8) (group : Bool) (position field : Nat) (ev
   ev = .frag6 t p group position field ∨ ∃ old, ev = .evictReasm6 t p group position field old
 
 /-- What `whole` reads of an event that takes an IPv4 fragment in. -/
-theorem Frag4Ev.io {cfg : HostConfig} {ch : Choices} {t : Nat} {p : List UInt8}
+theorem Frag4Ev.io {H : Hosts} {ch : Choices} {t : Nat} {p : List UInt8}
     {link : StackBoundary.LinkCast} {ev : Ev} (h : Frag4Ev t p link ev) :
-    (whole cfg ch).below ev = [.input (.ipv4 p link)] ∧ (whole cfg ch).above ev = [] ∧
-      (whole cfg ch).up ev = [] ∧ (whole cfg ch).down ev = [] ∧ (whole cfg ch).time ev = some t := by
+    (whole H ch).below ev = [.input (.ipv4 p link)] ∧ (whole H ch).above ev = [] ∧
+      (whole H ch).up ev = [] ∧ (whole H ch).down ev = [] ∧ (whole H ch).time ev = some t := by
   rcases h with rfl | ⟨old, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 /-- What `whole` reads of an event that takes an IPv6 fragment in. -/
-theorem Frag6Ev.io {cfg : HostConfig} {ch : Choices} {t : Nat} {p : List UInt8} {group : Bool}
+theorem Frag6Ev.io {H : Hosts} {ch : Choices} {t : Nat} {p : List UInt8} {group : Bool}
     {position field : Nat} {ev : Ev} (h : Frag6Ev t p group position field ev) :
-    (whole cfg ch).below ev = [.input (.ipv6 p group)] ∧ (whole cfg ch).above ev = [] ∧
-      (whole cfg ch).up ev = [] ∧ (whole cfg ch).down ev = [] ∧ (whole cfg ch).time ev = some t := by
+    (whole H ch).below ev = [.input (.ipv6 p group)] ∧ (whole H ch).above ev = [] ∧
+      (whole H ch).up ev = [] ∧ (whole H ch).down ev = [] ∧ (whole H ch).time ev = some t := by
   rcases h with rfl | ⟨old, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
 end FictionetSpec.Ip.Host.Whole

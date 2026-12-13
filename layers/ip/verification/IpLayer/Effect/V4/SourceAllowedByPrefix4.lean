@@ -1,4 +1,4 @@
-import FictionetLayerIp.Groups.v4_broadcast_of
+import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 
 /-! A prefix rejects its directed broadcast as a source and permits its
 assigned address as a source on a loopback link.

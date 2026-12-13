@@ -245,7 +245,7 @@ impl Layer for ConnectedUdp {
     type Requested = ToIp;
     type Unsendable = SendRefusal;
 
-    fn header(&self, request: &ToIp) -> Sending<ToIp, SendRefusal> {
+    fn header(&mut self, request: &ToIp) -> Sending<ToIp, SendRefusal> {
         self.header_for(request)
     }
 

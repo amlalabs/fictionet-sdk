@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.StepSend
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.Ip.Wake
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP send, prepare, emit, unsent, pull, want, wake, max_sizes4, and recoverability
 
@@ -132,9 +133,10 @@ structure WakePost
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (w : U64) : Prop where
   wake_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w
   effect : IpEffect.IpWakeRun s w
-  owed_zero : q.owed ≠ [] → ¬ IpEffect.DeferredLive s → w.val = 0
-  /-- Owed and deferred: never after the time after the deferral, and not never. -/
-  owed_deferred : q.owed ≠ [] → IpEffect.DeferredLive s →
+  owed_zero : q.owed ≠ [] → s.retry = none → ¬ IpEffect.DeferredLive s → w.val = 0
+  /-- Owed and deferred with no retry: never after the time after the deferral, and not
+  never. -/
+  owed_deferred : q.owed ≠ [] → s.retry = none → IpEffect.DeferredLive s →
     w.val ≤ IpEffect.deferredNext s ∧ w.val < U64.max
   want_zero : s.host.want_wake = 0#u64 → w.val = 0
   /-- Never after the reassemblies' wake-up. -/
@@ -154,14 +156,14 @@ theorem wake_spec
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (noRetry : s.retry = none) :
+    (hinv : IpInv mem c e4 e6 g4 g6 s q) :
     ∃ w : U64, WakePost mem s q w := by
   have hlen : q.owed.length = s.host.icmp.len.val := hinv.owed.frames_len
   obtain ⟨_, hiff, _⟩ := reasm_wake_spec mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm hinv.reasm
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s noRetry
+  obtain ⟨w, hw_ok, hrun⟩ := IpEffect.ip_wake_effect mem s
+    (let ⟨o, read, _⟩ := front_spec mem s.host.icmp q.owed hinv.owed; ⟨o, read⟩)
   have hnil_iff : q.owed = [] ↔ s.host.icmp.len.val = 0 := by
     rw [← hlen]; exact List.length_eq_zero_iff.symm
   have hmin : q.owed = [] →
@@ -169,17 +171,15 @@ theorem wake_spec
     fun h => hrun.quiet (hnil_iff.mp h)
   refine ⟨w,
     { wake_eq := hw_ok, effect := hrun,
-      owed_zero := fun h hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) hl,
-      owed_deferred := fun h hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) hl,
+      owed_zero := fun h none hl => hrun.owed (fun hz => h (hnil_iff.mpr hz)) none hl,
+      owed_deferred := fun h none hl => hrun.deferred_le (fun hz => h (hnil_iff.mpr hz)) none hl,
       want_zero := ?_, le_earliest := hrun.le_earliest, min_eq := hmin,
       earliest_eq := ?_, max_idle := ?_ }⟩
   · intro h0
     have hw0 : s.host.want_wake.val = 0 := by rw [h0]; rfl
-    by_cases hz : s.host.icmp.len.val = 0
-    · rw [hrun.quiet hz, hw0]; simp
-    · by_cases hl : IpEffect.DeferredLive s
-      · rw [hrun.deferred hz hl, hw0]; simp
-      · exact hrun.owed hz hl
+    have := hrun.bounded
+    rw [hw0] at this
+    omega
   · intro hnil hmax hidmax
     have hw := hmin hnil
     have h1 : s.host.want_wake.val = U64.max := by rw [hmax, hmax64]
@@ -425,37 +425,41 @@ theorem max_sizes4_spec
 /-- **Conversely**, a related log that can still be finished from `t` kept its deadlines, and no slot of
 the table is past its deadline at `t`. -/
 theorem not_overdue_of_recoverable
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
-    (hrec : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Recoverable l t) :
-    LogOnTime c e4 e6 g4 g6 l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t :=
-  not_overdue_of_recoverable_sound c e4 e6 g4 g6 l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
+    (hrec : (Whole.whole H ipChoices).Recoverable l t) :
+    LogOnTime H l ∧ ¬ q.Overdue (hostOf c e4 e6 g4 g6) t := by
+  rw [← hH]
+  exact not_overdue_of_recoverable_sound H timed l q hrun (fun k r hm _ => hinv.sound k r hm) t hrec
 
 /-- The `OnTime` obligation of a call whose events `es` are at `c` or untimed, from the related state
 `(l, q0)` to the related state `(l ++ es, q)`. -/
 theorem onTime_of_runs
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts) (timed : IpLayerRuns.Timed H)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128)
     (s0 s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l es : List Whole.Ev) (q0 q : Whole.State)
-    (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
-    (hinv0 : IpInv mem c e4 e6 g4 g6 s0 q0)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ es) q)
+    {c0 : Config} {e60 : List Cidr6}
+    (hrun0 : IpLayerRuns.Runs H ipChoices l q0)
+    (hinv0 : IpInv mem c0 e4 e60 g4 g6 s0 q0)
+    (hH : H.now q.six = hostOf c e4 e6 g4 g6)
+    (hrun : IpLayerRuns.Runs H ipChoices (l ++ es) q)
     (hinv : IpInv mem c e4 e6 g4 g6 s q) (t : Nat)
-    (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es) :
-    Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es t t :=
-  onTime_of_runs_sound mem c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hrun
+    (hat : (Whole.whole H ipChoices).At t es) :
+    Machines.Calls.OnTime (Whole.whole H ipChoices) l es t t :=
+  onTime_of_runs_sound mem H timed c e4 e6 g4 g6 s l es q0 q hrun0 (fun k r hm _ => hinv0.sound k r hm) hH hrun
     hinv.toIpInv0 t hat
 
 /-- The reassemblies of a held state that are not finished are those of the state without the held one. -/
-theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+theorem held_sound
     {l : List Whole.Ev} {q : Whole.State} {k : FictionetSpec.Ip.Host.Key}
     {r : FictionetSpec.Ip.Host.Reassembly} {n : Nat} {z : FictionetSpec.Ip.Host.Zero}
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
+    {H : Whole.Hosts} (hrun : IpLayerRuns.Runs H ipChoices l q)
     (hmem : (k, r) ∈ q.reasm) (hfin : Finished r n z)
     (hsound : ∀ k' r', (k', r') ∈ q.reasm.filter (fun e => decide (e.1 ≠ k)) → IpLayerRuns.Sound r') :
     ∀ k' r', (k', r') ∈ q.reasm → (¬ ∃ n z, Finished r' n z) → IpLayerRuns.Sound r' := by
@@ -468,14 +472,11 @@ theorem held_sound {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U
   · exact hsound k' r' (List.mem_filter.mpr ⟨hm, by simp [hk]⟩)
 
 theorem finished_of_nil
-    (_mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
-    (g4 : List U32) (g6 : List U128)
-    (_s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (q : Whole.State)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
-    (hlog : LogOnTime c e4 e6 g4 g6 l)
+    (l : List Whole.Ev) (q : Whole.State)
+    {H : Whole.Hosts} (hrun : IpLayerRuns.Runs H ipChoices l q)
+    (hlog : LogOnTime H l)
     (hnil : q.owed = []) (hreasm : q.reasm = []) (hheld : q.held = none) :
-    (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Finished l :=
+    (Whole.whole H ipChoices).Finished l :=
   Whole.WholeFinished.finished
     { runs := hrun, owed_nil := hnil, reasm_nil := hreasm, held_none := hheld, on_time := hlog }
 
@@ -493,12 +494,12 @@ theorem ipv4_send_current_path_rfc
       (core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.tos) = ok sizes)
     (probe : U32) (hprobe : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s { rq with payload := probe } = ok (.Now hprobe)) :
+      mem s { rq with payload := probe } = ok (.Now hprobe, s)) :
     (rq.payload.val > sizes.2.val →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
-        ok (.Never (.TooLarge sizes.2))) ∧
+        ok (.Never (.TooLarge sizes.2), s)) ∧
     (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        mem s rq = ok (.Now hd) →
+        mem s rq = ok (.Now hd, s) →
       ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out sent : Slice U8),
         out.length = 20 + rq.payload.val →
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
@@ -520,18 +521,33 @@ theorem ipv4_send_current_path_rfc
               clock lifetime = ok (some id, s'.host.ident4) ∧
             d.header.identification.toNat = id.val)) := by
   have capRun := IpLayerPmtu.max_sizes4_send_result query
-  have refuses := header_ipv4_path_oversize mem s rq src dst source destination probe hprobe
-    route sizes.2 capRun
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route
+  have routeRead : Host.header_for mem s.host { rq with payload := probe } = ok (.Now hprobe) := by
+    obtain ⟨_, read, answer⟩ := Library.bind_ok_inv route
+    cases Result.ok_injective answer
+    exact read
+  have refused := header_ipv4_path_oversize mem s rq src dst source destination probe hprobe
+    routeRead sizes.2 capRun
+  have refuses (large : rq.payload > sizes.2) :
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+        ok (.Never (.TooLarge sizes.2), s) := by
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    rw [refused large, bind_ok]
   refine ⟨refuses, ?_⟩
   intro hd accepted s' out sent outLength wrapped
   have payloadFits : rq.payload.val ≤ sizes.2.val := by
     by_contra large
     have rejected := refuses (Nat.lt_of_not_ge large)
-    simp only [accepted, Result.ok.injEq] at rejected
-    cases rejected
+    simp only [accepted, Result.ok.injEq, Prod.mk.injEq] at rejected
+    cases rejected.1
   have capFitsLink := IpLayerPmtu.payload_max4_le capRun
   rw [linkPayload] at capFitsLink
-  have ready := header_ipv4_ready mem s rq src dst source destination hd accepted
+  have acceptedRead : Host.header_for mem s.host rq = ok (.Now hd) := by
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at accepted
+    obtain ⟨_, read, answer⟩ := Library.bind_ok_inv accepted
+    cases Result.ok_injective answer
+    exact read
+  have ready := header_ipv4_ready mem s rq src dst source destination hd acceptedRead
   obtain ⟨d, encoded, total, mf, offset, selected, set, clear⟩ :=
     wrap_ipv4_admitted mem s s' rq now src dst out sent source destination ready
       (by omega) (by omega) wrapped

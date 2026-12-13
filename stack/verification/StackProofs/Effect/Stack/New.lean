@@ -1,4 +1,4 @@
-import FictionetStack.Groups.Stack_configure_loop0
+import FictionetStack.Groups.Stack_sync_link_due
 import StackProofs.Lemmas.EffectSupport
 import IpLayer.Effect.New
 import IpLayer.Lemmas.LimitsValid
@@ -90,7 +90,6 @@ theorem new_eq
         match o1 with
         | none => ok none
         | some ip =>
-          let a := Array.repeat 8#usize fictionet_layer_ip.NO_CIDR6
           let link1 ←
             fictionet_layer_link.Link.advance
               fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
@@ -108,12 +107,9 @@ theorem new_eq
                 addresses :=
                   fictionet_layer_udp.memory.AddressesArrayU324ArrayU1284.NONE,
                 sizes := (0#usize, 0#usize),
-                addrs6 := a,
-                addrs6_len := 0#usize,
-                gateway6 := 0#u128,
                 link := link1,
                 ip,
-                link_failed := false
+                turn := fictionet_core.layer.Turn.First
               } a1 0#usize a2 0#usize Routing.NONE
           ok (some stack)) := by
   rfl

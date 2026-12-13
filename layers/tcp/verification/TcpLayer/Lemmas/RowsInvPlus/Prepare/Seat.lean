@@ -513,20 +513,8 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
         exact hrd0.syn_sent_timeout st0 hr0 hUnaIss
     case fin_past_iss =>
         exact TcpLayerTopRowReads.finPastIss_of_not_sent (fun at' h => hFin at' (by rw [hSeatNowEq] at h; exact h))
-  · have hv : TcpLayerTopRowPath.rowIpVersion seatedNow = TcpLayerTopRowPath.rowIpVersion row := by
-      unfold TcpLayerTopRowPath.rowIpVersion; rw [hSeatNowEq]
-    have ho : TcpLayerTopRowPath.rowOptions seatedNow = TcpLayerTopRowPath.rowOptions row := by
-      unfold TcpLayerTopRowPath.rowOptions; rw [hSeatNowEq]
-    exact
-      { path_sync := fun _ hntw rb k => by
-          rw [hsc_pm, hv]; rw [hSeatNowEq] at hntw
-          exact hpath0.path_sync four0 hntw rb k
-        mss_path := fun _ hntw hfar => by
-          rw [hsc_pm, ho]; rw [hSeatNowEq] at hntw ⊢; rw [hsc_pm] at hfar
-          exact hpath0.mss_path four0 hntw hfar
-        path_floor := fun _ hntw => by
-          rw [hsc_pm]; rw [hSeatNowEq] at hntw
-          exact hpath0.path_floor four0 hntw }
+  · exact hpath0.of_same (fun _ t => ⟨four0, by rw [hSeatNowEq] at t; exact t⟩) (by rw [hSeatNowEq])
+      hsc_pm (by rw [hSeatNowEq]) (by rw [hSeatNowEq]) (fun _ => rfl) (sm := by rw [hSeatNowEq]) (ss := fun h => by rw [hSeatNowEq] at h; exact h)
   · exact
       hsack0.of_hist_nil (fun _ => four0) (by subst hSeatNowEq; rfl)
         (fun four => hsack0.hist_nil_of_una_eq_max four (by rw [huna_max0]))

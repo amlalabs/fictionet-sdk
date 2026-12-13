@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Effect.RequestHeader
 import LinkLayer.Effect.Prepare
 import LinkLayer.Effect.Wake
@@ -128,11 +129,11 @@ theorem bare_done_iff {c : _root_.Link.Calls.Config} {s : ArrayLink}
         simp only [List.map_cons, List.filterMap_cons]
         exact ⟨congrArg (List.cons _) ih.1, ih.2⟩
 
-private theorem bare_drain_owedUp {c : _root_.Link.Calls.Config} :
+private theorem bare_drain_owedUp {c : _root_.Link.Calls.Config} (bare : c.bareIp = true) :
     ∀ (us : List _root_.Link.Calls.Up) (q : _root_.Link.Calls.State),
       q.nd.owedUp = us →
       ∃ q',
-        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (us.map .up) q' ∧
+        Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (us.map (fun u => .up u none)) q' ∧
         q' = { q with nd := { q.nd with owedUp := [] } } := by
   intro us
   induction us with
@@ -144,11 +145,11 @@ private theorem bare_drain_owedUp {c : _root_.Link.Calls.Config} :
   | cons u rest ih =>
     intro q hup
     let q1 : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
-    have hstep : _root_.Link.Calls.Step c q (.up u) q1 :=
-      ⟨[], rest, by simpa using hup, rfl⟩
+    have hstep : _root_.Link.Calls.Step c q (.up u none) q1 :=
+      ⟨[], rest, by simpa using hup, by simp [bare, q1]⟩
     obtain ⟨q', hrun', hq'⟩ := ih q1 rfl
     refine ⟨q', ?_, by rw [hq']⟩
-    have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.up u] ++ rest.map .up) q' :=
+    have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) ([.up u none] ++ rest.map (fun u => .up u none)) q' :=
       LinkLayerState.runs_append (LinkLayerProgress.runs_single_step hstep) hrun'
     simpa using h1
 
@@ -158,8 +159,8 @@ theorem bare_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (_root_.Link.Calls.Step c) l q)
     (inv : BareIpInv c s q) (t : Nat) :
     (_root_.Link.Calls.rfc c).Recoverable l t := by
-  obtain ⟨q', hrun', hq'⟩ := bare_drain_owedUp q.nd.owedUp q rfl
-  refine ⟨q.nd.owedUp.map .up, ?_, ?_, ?_⟩
+  obtain ⟨q', hrun', hq'⟩ := bare_drain_owedUp inv.bareIp_true q.nd.owedUp q rfl
+  refine ⟨q.nd.owedUp.map (fun u => .up u none), ?_, ?_, ?_⟩
   · intro e he; rw [List.mem_map] at he; obtain ⟨u, -, rfl⟩ := he
     exact ⟨rfl, rfl⟩
   · intro e he t' ht'; rw [List.mem_map] at he; obtain ⟨u, -, rfl⟩ := he
@@ -271,8 +272,8 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨hle, rfl⟩
   | retargetNa _ _ => replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; obtain rfl := hs.next; rfl
   | collectDest _ => subst hs; rfl
-  | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
-  | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | collectRouter t _ => replace hs := LinkStep.collectRouter_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
+  | routerExpires t _ => replace hs := LinkStep.routerExpires_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain ⟨_, _, rfl⟩ := hs.next_eq; exact ⟨hle, rfl⟩
   | age t _ _ => replace hs := LinkStep.age_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | address4 rq =>
     cases rq with
@@ -299,7 +300,7 @@ private theorem bare_step_clock {c : _root_.Link.Calls.Config}
     | dadNs _ _ => replace hs := LinkStepOwn.dadNs_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
     | rs _ _ _ _ _ _ => replace hs := LinkStepOwn.rs_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
   | arpResolutionFailed _ => replace hs := LinkStep.arpResolutionFailed_iff.mp hs; obtain rfl := hs.next; rfl
-  | up _ => obtain ⟨_, _, -, rfl⟩ := hs; rfl
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hs; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hs; rfl
 
 private theorem bare_runs_clock_eq_latest {c : _root_.Link.Calls.Config}

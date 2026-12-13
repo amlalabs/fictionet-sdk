@@ -2,8 +2,7 @@
 module
 public import Aeneas
 public import FictionetLayerIp.Groups.Cidr6
-public import FictionetLayerIp.Groups.Df
-public import FictionetLayerIp.Groups.Acquiring
+public import FictionetLayerIp.Groups.routes_listed6_loop
 public import FictionetLayerIp.Groups.routes_common_prefix_len6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,11 +42,14 @@ def routes.scope6 (address : Std.U128) : Result Std.U8 := do
          then ok 5#u8
          else ok 14#u8
 
-/-- [fictionet_layer_ip::routes::prefer6]:
+/-- [fictionet_layer_ip::routes::prefer6_avoiding]:
     Source: 'layers/ip/src/routes.rs'
     Visibility: public -/
-def routes.prefer6
-  (sa : Cidr6) (sb : Cidr6) (destination : Std.U128) : Result Bool := do
+def routes.prefer6_avoiding
+  (sa : Cidr6) (deprecated_a : Bool) (sb : Cidr6) (deprecated_b : Bool)
+  (destination : Std.U128) :
+  Result Bool
+  := do
   if sa.address = destination
   then ok (sb.address != destination)
   else
@@ -63,50 +65,58 @@ def routes.prefer6
         if scope_b < scope_a
         then ok (scope_b < scope_d)
         else
-          let cpl_a ←
-            routes.common_prefix_len6 sa.address sa.prefix destination
-          let cpl_b ←
-            routes.common_prefix_len6 sb.address sb.prefix destination
-          ok (cpl_a > cpl_b)
+          if deprecated_a != deprecated_b
+          then ok deprecated_b
+          else
+            let cpl_a ←
+              routes.common_prefix_len6 sa.address sa.prefix destination
+            let cpl_b ←
+              routes.common_prefix_len6 sb.address sb.prefix destination
+            ok (cpl_a > cpl_b)
 
-/-- [fictionet_layer_ip::routes::select_source6]: loop 0:
+/-- [fictionet_layer_ip::routes::select_source6_avoiding]: loop 0:
     Source: 'layers/ip/src/routes.rs'
     Visibility: public -/
 @[rust_loop]
-def routes.select_source6_loop
-  (addresses : Slice Cidr6) (destination : Std.U128) (limit : Std.Usize)
-  (found : Bool) (i : Std.U128) (i1 : Std.U8) («at» : Std.Usize) :
+def routes.select_source6_avoiding_loop
+  (addresses : Slice Cidr6) (deprecated : Slice Std.U128)
+  (destination : Std.U128) (limit : Std.Usize) (found : Bool) (i : Std.U128)
+  (i1 : Std.U8) (best_deprecated : Bool) («at» : Std.Usize) :
   Result (Bool × Std.U128)
   := do
   if «at» < limit
   then
     let cand ← Slice.index_usize addresses «at»
     let i2 ← cand.address >>> 120#i32
-    let (found1, i3, i4) ←
+    let (found1, i3, i4, best_deprecated1) ←
       if (cand.address != 0#u128) && (i2 != 255#u128)
       then
+        do
+        let cand_deprecated ← routes.listed6 deprecated cand.address
         if found
         then
-          do
           let b ←
-            routes.prefer6 cand { address := i, «prefix» := i1 } destination
-          let (i5, i6) ←
+            routes.prefer6_avoiding cand cand_deprecated
+              { address := i, «prefix» := i1 } best_deprecated destination
+          let (i5, i6, b1) ←
             if b
-            then ok (cand.address, cand.prefix)
-            else ok (i, i1)
-          ok (found, i5, i6)
-        else ok (true, cand.address, cand.prefix)
-      else ok (found, i, i1)
+            then ok (cand.address, cand.prefix, cand_deprecated)
+            else ok (i, i1, best_deprecated)
+          ok (found, i5, i6, b1)
+        else ok (true, cand.address, cand.prefix, cand_deprecated)
+      else ok (found, i, i1, best_deprecated)
     let at1 ← «at» + 1#usize
-    routes.select_source6_loop addresses destination limit found1 i3 i4 at1
+    routes.select_source6_avoiding_loop addresses deprecated destination limit
+      found1 i3 i4 best_deprecated1 at1
   else ok (found, i)
 partial_fixpoint
 
-/-- [fictionet_layer_ip::routes::select_source6]:
+/-- [fictionet_layer_ip::routes::select_source6_avoiding]:
     Source: 'layers/ip/src/routes.rs'
     Visibility: public -/
-def routes.select_source6
-  (addresses : Slice Cidr6) (len : Std.Usize) (destination : Std.U128) :
+def routes.select_source6_avoiding
+  (addresses : Slice Cidr6) (len : Std.Usize) (deprecated : Slice Std.U128)
+  (destination : Std.U128) :
   Result (Option Std.U128)
   := do
   let i := Slice.len addresses
@@ -114,33 +124,10 @@ def routes.select_source6
                 then ok len
                 else ok (Slice.len addresses)
   let (found, i1) ←
-    routes.select_source6_loop addresses destination limit false 0#u128 0#u8
-      0#usize
+    routes.select_source6_avoiding_loop addresses deprecated destination limit
+      false 0#u128 0#u8 false 0#usize
   if found
   then ok (some i1)
   else ok none
-
-/-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::source_for6]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Host.source_for6
-  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
-  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
-  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
-  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
-  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
-  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
-  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
-  Clause0_PathMtu6)
-  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
-  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
-  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  (destination : Std.U128) :
-  Result (Option Std.U128)
-  := do
-  let s ←
-    memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
-      self.v6
-  routes.select_source6 s self.v6_len destination
 
 end fictionet_layer_ip

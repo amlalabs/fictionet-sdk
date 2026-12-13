@@ -28,24 +28,26 @@ def layer.header_through
   layer.Layer L Clause0_Request Clause0_Requested Clause0_Unsendable)
   (LayerInst1 : layer.Layer U Clause1_Request Clause0_Request
   Clause0_Unsendable) (lower : L) (upper : U) (request : Clause1_Request) :
-  Result (layer.Sending Clause0_Requested Clause0_Unsendable)
+  Result ((layer.Sending Clause0_Requested Clause0_Unsendable) × L × U)
   := do
-  let s ← LayerInst1.header upper request
+  let (s, upper1) ← LayerInst1.header upper request
   match s with
   | layer.Sending.Now inner =>
-    let s1 ← LayerInst.header lower inner.requested
+    let (s1, lower1) ← LayerInst.header lower inner.requested
     match s1 with
     | layer.Sending.Now outer =>
       let inner_least ← outer.len + inner.least
       let i ← outer.len + inner.len
       if outer.least < inner_least
-      then ok (layer.Sending.Now { outer with len := i, least := inner_least })
-      else ok (layer.Sending.Now { outer with len := i })
-    | layer.Sending.Later => ok layer.Sending.Later
+      then
+        ok (layer.Sending.Now { outer with len := i, least := inner_least },
+          lower1, upper1)
+      else ok (layer.Sending.Now { outer with len := i }, lower1, upper1)
+    | layer.Sending.Later => ok (layer.Sending.Later, lower1, upper1)
     | layer.Sending.Never why =>
-      let t ← LayerInst1.forward_refusal upper why
-      ok (layer.Sending.Never t)
-  | layer.Sending.Later => ok layer.Sending.Later
-  | layer.Sending.Never why => ok (layer.Sending.Never why)
+      let t ← LayerInst1.forward_prepared_refusal upper1 why inner.len
+      ok (layer.Sending.Never t, lower1, upper1)
+  | layer.Sending.Later => ok (layer.Sending.Later, lower, upper1)
+  | layer.Sending.Never why => ok (layer.Sending.Never why, lower, upper1)
 
 end fictionet_core

@@ -38,12 +38,13 @@ theorem handoff_kept (before : Kept (tcpHostForm config.receive_bytes deviceMtu 
     (clock : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu final (l ++ handoffEvents donor listener pair rx more)) :
     Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading
       (l ++ handoffEvents donor listener pair rx more) (h ++ [.below input]) := by
-  obtain ⟨_, owed, ⟨reports, pending⟩, _, unmatched, _⟩ := before.allowed
+  obtain ⟨_, owed, ⟨reports, pending⟩, _, unmatched, _, pathOk⟩ := before.allowed
   refine TcpLayerTopDataKept.kept_step before
     ⟨⟨cs, reads⟩, ?_, ⟨reports ++ [(donor, .closedNormally)],
       handoffEvents_reports donor listener pair rx more pending⟩, clock.non_decreasing,
       unmatchedIcmpOk_append unmatched (by simp [handoffEvents]),
-      hostChallengeThrottleOk_without_host_limit rfl⟩ ?_ ?_ ?_ ?_
+      hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append pathOk (by simp [handoffEvents, CallsEv.sizeQuiet])⟩ ?_ ?_ ?_ ?_
   · rw [handoffEvents_owed]
     exact owed
   · change [CallsBelow.host (.segment pair.remoteSocket.address pair.localSocket.address (rx.input more))] =

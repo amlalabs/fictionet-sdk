@@ -571,6 +571,10 @@ private theorem activeOpen_calls_member {M : Type} (l : List (CallsEv M))
       cases startsClose <;>
         simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.singleton_append,
           List.mem_cons] at logged
+    case' pathLimited _ _ _ _ _ _ lost =>
+      cases lost <;>
+        simp only [Bool.false_eq_true, ↓reduceIte, List.nil_append, List.singleton_append,
+          List.mem_cons] at logged
     all_goals
       apply Or.inr
       apply ih

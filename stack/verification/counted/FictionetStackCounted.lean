@@ -14,3 +14,5 @@ public import FictionetStackCounted.deliver_link_up_notice
 public import FictionetStackCounted.rotl64
 public import FictionetStackCounted.select_source4_loop
 public import FictionetStackCounted.tx_Stack_prepare_ip
+public import FictionetStackCounted.upper_Transports_Insts_Fictionet_stackUpper_pull_loop0
+public import FictionetStackCounted.upper_pull_udp_once

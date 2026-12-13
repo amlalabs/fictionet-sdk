@@ -252,7 +252,7 @@ private theorem arp_preserves_resCapInv {s s' : ArrayLink} {now : U64} {p : Slic
       exact resCapInv_frame hr2 ho.1 (congrArg nd.Nd.cache ho.2.1) (by rw [ho.2.2.1]) ho.2.2.2
     | other _ _ => exact hr2
 
-private theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
+theorem arp_frame_preserves_resCapInv {s s' : ArrayLink} {p : Slice U8}
     (hr : ResCapInv s) (h : Link.arp_frame Mem s p = ok s') :
     ResCapInv s' := by
   exact LinkEffect.arp_frame_preserves hr timers_preserves_resCapInv

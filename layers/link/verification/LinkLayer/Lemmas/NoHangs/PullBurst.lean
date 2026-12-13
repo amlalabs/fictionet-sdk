@@ -73,7 +73,7 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (inv : StateInv c s q) (run : linkTakes.pull s now = ok (.Up x, s')) :
     linkBurst s' ≤ linkBurst s ∧ dadRetryRank s' ≤ dadRetryRank s ∧
       s'.deferred = s.deferred ∧ s'.now = (LinkEffect.advancedLink s now).now := by
-  obtain ⟨s2, s3, h2, h3, -, e⟩ :=
+  obtain ⟨s2, s3, popped, h2, h3, -, e, retry, _⟩ :=
     LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now run)
   have le : s.now.val ≤ (LinkEffect.advancedLink s now).now.val := by
     change s.now.val ≤ (LinkEffect.advancedNow s.now now).val
@@ -107,10 +107,11 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     · rw [ok.injEq] at h3
       subst h3
       exact ⟨le_refl _, rfl, rfl, rfl⟩
-  have b' : linkBurst s' = linkBurst s3 := by rw [e]; rfl
-  have r' : dadRetryRank s' = dadRetryRank s3 := by rw [e]; rfl
-  have d' : s'.deferred = s3.deferred := by rw [e]
-  have n' : s'.now = s3.now := by rw [e]
+  have kept := LinkEffect.retryAfterPop_fields Mem (by rw [e]) retry
+  have b' : linkBurst s' = linkBurst s3 := by rw [kept, e]; rfl
+  have r' : dadRetryRank s' = dadRetryRank s3 := by rw [kept, e]; rfl
+  have d' : s'.deferred = s3.deferred := by rw [kept, e]
+  have n' : s'.now = s3.now := by rw [kept, e]
   exact ⟨by omega, by omega, d'.trans (d3.trans d2), n'.trans (n3.trans n2)⟩
 
 #print axioms pull_up_burst

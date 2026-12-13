@@ -435,7 +435,7 @@ impl<M: Memory> Link<M> {
 
     /// Owes IP the link's parameters; once owed, the router in them is the
     /// one IP was told of.
-    fn owe_parameters(&mut self) {
+    pub(super) fn owe_parameters(&mut self) {
         let parameters = self.parameters();
         if self.owe_up(crate::OwedUp::Parameters(parameters)) {
             self.nd.router_told = parameters.router;

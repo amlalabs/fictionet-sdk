@@ -316,20 +316,28 @@ theorem ip_wake_finite_when_armed (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb
     rw [ite_eq_right nonzero] at identBound
     omega
 
-/-- What `wake` answers, in its three cases. -/
+/-- What `wake` answers: the earliest of the clocks with nothing owed;
+with a message owed and no retry, 0 unless the layer below deferred it at a
+clock IP's time has not passed, and then the earliest of the time after the
+deferral and the clocks; and never after the clocks. -/
 structure IpWakeRun (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (w : U64) : Prop where
   quiet : s.host.icmp.len.val = 0 →
     w.val = min (identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val)
-  owed : s.host.icmp.len.val ≠ 0 → ¬ DeferredLive s → w.val = 0
-  deferred : s.host.icmp.len.val ≠ 0 → DeferredLive s →
+  owed : s.host.icmp.len.val ≠ 0 → s.retry = none → ¬ DeferredLive s → w.val = 0
+  deferred : s.host.icmp.len.val ≠ 0 → s.retry = none → DeferredLive s →
     w.val = min (min (min (deferredNext s) s.reasm.earliest.val) s.host.want_wake.val)
       (identificationWake s.host.ident4_wake)
+  bounded : w.val ≤
+    min (identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val)
 
-theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+private theorem wake_effect_of_none (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (noRetry : s.retry = none) :
+    (none : s.retry = none) :
     ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
-      IpWakeRun s w := by
+      (s.host.icmp.len.val ≠ 0 → ¬ DeferredLive s → w.val = 0) ∧
+      (s.host.icmp.len.val ≠ 0 → DeferredLive s →
+        w.val = min (min (min (deferredNext s) s.reasm.earliest.val) s.host.want_wake.val)
+          (identificationWake s.host.ident4_wake)) := by
   have hmax64 : core.num.U64.MAX.val = U64.max := by
     simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
   obtain ⟨ident, identRun, identVal⟩ := identification_wake_effect mem s.host
@@ -337,24 +345,24 @@ theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   unfold ipWake
   by_cases hgt : s.host.icmp.len ≠ 0#usize
   · have hne : s.host.icmp.len.val ≠ 0 := by scalar_tac
-    simp only [hgt, ↓reduceIte, noRetry]
+    simp only [hgt, ↓reduceIte, none]
     by_cases hlive : DeferredLive s
     · have hd1 : ¬ s.deferred_at = core.num.U64.MAX := by
         intro h; apply hlive.1; rw [h, hmax64]
       have hd2 : ¬ s.deferred_at < s.host.now := by
         have := hlive.2; scalar_tac
       simp only [hd1, hd2, or_self, ↓reduceIte]
-      let a := wakeRetryAt s.deferred_at none
+      let a := wakeRetryAt s.deferred_at Option.none
       have hav : a.val = deferredNext s := by
         unfold a wakeRetryAt deferredNext
         rw [Machines.callNow_val, Library.u64_saturating_add_val]
         have h1 : (1#u64 : U64).val = 1 := rfl
         rw [h1]
         split <;> omega
-      rw [show wakeRetryAt s.deferred_at none = a from rfl]
+      rw [show wakeRetryAt s.deferred_at Option.none = a from rfl]
       unfold WakeAt
       rw [identRun, bind_ok]
-      refine ⟨_, rfl, fun h => absurd h hne, fun _ h => absurd hlive h, fun _ _ => ?_⟩
+      refine ⟨_, rfl, fun _ h => absurd hlive h, fun _ _ => ?_⟩
       rw [earlier_val, earlier_val, earlier_val, identVal, hav]
       omega
     · have hd : (s.deferred_at = core.num.U64.MAX ∨ s.deferred_at < s.host.now) := by
@@ -364,53 +372,67 @@ theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         have : ¬ s.deferred_at < s.host.now := fun h => hc (Or.inr h)
         scalar_tac
       simp only [hd, ↓reduceIte]
-      exact ⟨0#u64, rfl, fun h => absurd h hne, fun _ _ => rfl, fun _ h => absurd h hlive⟩
+      exact ⟨0#u64, rfl, fun _ _ => rfl, fun _ h => absurd h hlive⟩
   · have hzero : s.host.icmp.len = 0#usize := not_not.mp hgt
     have hz : s.host.icmp.len.val = 0 := by rw [hzero]; rfl
     simp only [hzero, ↓reduceIte, identRun, bind_ok]
-    refine ⟨_, rfl, fun _ => ?_, fun h => absurd hz h, fun h => absurd hz h⟩
-    rw [earlier_val, earlier_val, identVal]
+    exact ⟨_, rfl, fun h => (h (by simp)).elim, fun h => (h (by simp)).elim⟩
+
+/-- `wake` of a state whose owed queue can be read (as `IpInv` says it can):
+it answers, as `IpWakeRun` says, for any retry. -/
+theorem ip_wake_effect (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (readable : ∃ front, icmp.Icmp.front mem s.host.icmp = ok front) :
+    ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w ∧
+      IpWakeRun s w := by
+  obtain ⟨w, run, bound⟩ := ip_wake_readable mem s readable
+  have quiet : s.host.icmp.len.val = 0 →
+      w.val = min (identificationWake s.host.ident4_wake) (min s.host.want_wake.val s.reasm.earliest.val) := by
+    intro hz
+    obtain ⟨w', run', value⟩ := ip_wake_quiet mem s hz
+    rw [run, Result.ok.injEq] at run'
+    rw [run', value]
+  refine ⟨w, run, quiet, fun hz none => ?_, fun hz none => ?_, bound⟩
+  · obtain ⟨w', run', owed, -⟩ := wake_effect_of_none mem s none
+    rw [run, Result.ok.injEq] at run'
+    rw [run']; exact owed hz
+  · obtain ⟨w', run', -, deferred⟩ := wake_effect_of_none mem s none
+    rw [run, Result.ok.injEq] at run'
+    rw [run']; exact deferred hz
 
 /-- `wake`'s answer is never after the reassemblies' wake-up. -/
 theorem IpWakeRun.le_earliest {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
-    (r : IpWakeRun s w) : w.val ≤ s.reasm.earliest.val := by
-  by_cases hz : s.host.icmp.len.val = 0
-  · rw [r.quiet hz]; exact (Nat.min_le_right _ _).trans (Nat.min_le_right _ _)
-  · by_cases hl : DeferredLive s
-    · rw [r.deferred hz hl]; omega
-    · rw [r.owed hz hl]; exact Nat.zero_le _
+    (r : IpWakeRun s w) : w.val ≤ s.reasm.earliest.val :=
+  r.bounded.trans ((Nat.min_le_right _ _).trans (Nat.min_le_right _ _))
 
-/-- While a message is deferred, `wake` is never after the next time and never
-`u64::MAX`. -/
+/-- While a message is deferred with no retry, `wake` is never after the next
+time and never `u64::MAX`. -/
 theorem IpWakeRun.deferred_le {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}
-    (r : IpWakeRun s w) (hz : s.host.icmp.len.val ≠ 0) (hl : DeferredLive s) :
+    (r : IpWakeRun s w) (hz : s.host.icmp.len.val ≠ 0) (none : s.retry = none)
+    (hl : DeferredLive s) :
     w.val ≤ deferredNext s ∧ w.val < U64.max := by
   have hpos : 0 < U64.max := by simp [U64.max, U64.numBits]
-  rw [r.deferred hz hl]
+  rw [r.deferred hz none hl]
   unfold deferredNext; split_ifs <;> omega
 
 theorem IpWakeRun.finite_of_armed {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64} {eff : Nat}
     (r : IpWakeRun s w) (armed : RetryArmed s.host eff) : w.val ≠ U64.max := by
   have positive : 0 < U64.max := by simp [U64.max, U64.numBits]
-  by_cases empty : s.host.icmp.len.val = 0
-  · rw [r.quiet empty]
-    rcases armed with (zero | ⟨finite, _⟩) | idPending
-    · rw [zero]; change min _ (min 0 _) ≠ U64.max; omega
-    · have hle : s.host.want_wake.val ≤ U64.max := by scalar_tac
-      have hne : s.host.want_wake.val ≠ U64.max := by
-        intro eq
-        apply finite
-        apply UScalar.eq_of_val_eq
-        have maxVal : core.num.U64.MAX.val = U64.max := by
-          simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
-        rwa [maxVal]
-      omega
-    · have nonzero : s.host.ident4_wake.val ≠ 0 := by omega
-      unfold identificationWake
-      rw [ite_eq_right nonzero]
-      omega
-  · by_cases pending : DeferredLive s
-    · exact Nat.ne_of_lt (r.deferred_le empty pending).2
-    · rw [r.owed empty pending]; omega
+  have bound := r.bounded
+  rcases armed with (zero | ⟨finite, _⟩) | idPending
+  · rw [zero] at bound; change w.val ≤ min _ (min 0 _) at bound; omega
+  · have hle : s.host.want_wake.val ≤ U64.max := by scalar_tac
+    have hne : s.host.want_wake.val ≠ U64.max := by
+      intro eq
+      apply finite
+      apply UScalar.eq_of_val_eq
+      have maxVal : core.num.U64.MAX.val = U64.max := by
+        simp [core.num.U64.MAX, U64.max, U64.numBits]; rfl
+      rwa [maxVal]
+    omega
+  · have nonzero : s.host.ident4_wake.val ≠ 0 := by omega
+    unfold identificationWake at bound
+    rw [ite_eq_right nonzero] at bound
+    omega
 
 end IpEffect

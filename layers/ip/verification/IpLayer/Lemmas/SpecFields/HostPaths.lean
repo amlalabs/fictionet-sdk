@@ -40,9 +40,9 @@ theorem CacheAfterSendFields.spec {cfg : HostConfig} {st : HostPaths} {k : PathK
   obtain ⟨x_failed_eq, x_positive_eq, x_paths_eq, x_routes_from, x_route_cached⟩ := hview
   exact ⟨x_failed_eq, x_positive_eq, x_paths_eq, x_routes_from, x_route_cached⟩
 
-/-- The facts of `Ipv4Built` (RFC 791 3.2 SEND, RFC 1122 3.2.1, 3.3.6), by name. -/
+/-- The facts of `Ipv4Built` (RFC 791 3.2 SEND, RFC 1122 3.2.1), by name. -/
 structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : Ipv4Datagram)
-    (toLinkBroadcast : Bool := req.toLinkBroadcast) (floorHeld : Bool := false) : Prop where
+    (floorHeld : Bool := false) : Prop where
   ipv4 : req.ipv6 = false
   source_len : req.source.length = 4
   destination_len : req.destination.length = 4
@@ -59,13 +59,13 @@ structure Ipv4BuiltFields (cfg : HostConfig) (clockMs : Nat) (req : Send) (d : I
                   Ipv4OriginatedOptions (addr4 req.source) clockMs time supplied d.header.options)
   encodes : (∃ b, Ipv4Encodes d b)
   may_send : Ipv4HostMaySend (hostAddresses cfg) req.initializing true
-                   toLinkBroadcast d
+                   false d
 
 /-- `Ipv4Built`, read by name. -/
 theorem Ipv4Built.fields {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ipv4Datagram}
-    {toLinkBroadcast floorHeld : Bool}
-    (hview : Ipv4Built cfg clockMs req d toLinkBroadcast floorHeld) :
-    Ipv4BuiltFields cfg clockMs req d toLinkBroadcast floorHeld := by
+    {floorHeld : Bool}
+    (hview : Ipv4Built cfg clockMs req d floorHeld) :
+    Ipv4BuiltFields cfg clockMs req d floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
       x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
       x_may_send⟩ := hview
@@ -75,9 +75,9 @@ theorem Ipv4Built.fields {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ip
 
 /-- `Ipv4Built`, from its named facts. -/
 theorem Ipv4BuiltFields.spec {cfg : HostConfig} {clockMs : Nat} {req : Send} {d : Ipv4Datagram}
-    {toLinkBroadcast floorHeld : Bool}
-    (hview : Ipv4BuiltFields cfg clockMs req d toLinkBroadcast floorHeld) :
-    Ipv4Built cfg clockMs req d toLinkBroadcast floorHeld := by
+    {floorHeld : Bool}
+    (hview : Ipv4BuiltFields cfg clockMs req d floorHeld) :
+    Ipv4Built cfg clockMs req d floorHeld := by
   obtain ⟨x_ipv4, x_source_len, x_destination_len, x_src_eq, x_dst_eq, x_protocol_eq, x_tos_eq,
       x_ttl_eq, x_df_honored, x_mf_clear, x_offset_zero, x_payload_eq, x_options, x_encodes,
       x_may_send⟩ := hview

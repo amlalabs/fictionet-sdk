@@ -13,7 +13,7 @@ import LinkLayer.Top.Nd.Bridge
 2. 100 while the layer below has not answered "later" at the call's clock
    (`heldAt`): a `prepare` that offers a frame finds no mark, and
    `deferred` leaves one;
-3. `pullsLeft now s`, at most 96, which a pull that hands up lowers
+3. `pullsLeft now s`, at most 99, which a pull that hands up lowers
    (`LinkDriven.pullsLeft_lowers`).
 
 So an `emit` or `unsent` lowers the first, a `deferred` keeps the first from
@@ -38,11 +38,11 @@ noncomputable def work (now : U64) (s : ArrayLink) : Nat :=
   burst s * 200 + (if heldAt now s then 0 else 100) + LinkDriven.pullsLeft now s
 
 theorem pullsLeft_le {s : ArrayLink} {now : U64} (up : s.owed_up_len.val ≤ 32) :
-    LinkDriven.pullsLeft now s ≤ 96 := by
-  unfold LinkDriven.pullsLeft
-  have : (LinkEffect.advancedLink s now).owed_up_len = s.owed_up_len := rfl
-  rw [this]
-  omega
+    LinkDriven.pullsLeft now s ≤ 99 := by
+  unfold LinkDriven.pullsLeft LinkLayerNdCore.noticesLeft
+  have advanced : (LinkEffect.advancedLink s now).owed_up_len = s.owed_up_len := rfl
+  rw [advanced]
+  split <;> omega
 
 theorem burst_lt {s s' : ArrayLink}
     (h : linkBurst s' < linkBurst s ∨

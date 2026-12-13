@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import Link.Facts.NdHost
 import LinkLayer.Lemmas.Progress.Deadline
 import LinkLayer.Record.Clause.Calls
@@ -51,11 +52,12 @@ structure StateAgree (q₁ q₂ : _root_.Link.Calls.State) : Prop where
   dadNonce_sent_eq : ∀ o ∈ q₁.nd.own, ∀ d, o.status = .tentative d → d.sent ≠ 0 →
     q₁.nd.dadNonce o.address = q₂.nd.dadNonce o.address
   deferrals_eq : q₁.nd.deferrals = q₂.nd.deferrals
+  routerTold_eq : q₁.nd.routerTold = q₂.nd.routerTold
 
 theorem StateAgree.refl (q : _root_.Link.Calls.State) : StateAgree q q :=
   ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
     .refl _, .refl _, rfl, rfl, rfl, rfl, .refl _, rfl, rfl, rfl, rfl, rfl,
-    fun _ _ _ _ _ => rfl, rfl⟩
+    fun _ _ _ _ _ => rfl, rfl, rfl⟩
 
 theorem StateAgree.test_eq {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂) :
     q₁.nd.test = q₂.nd.test := by
@@ -204,6 +206,62 @@ theorem StateAgree.act_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgr
       simp only [_root_.Link.Calls.NdState.act]
       exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm }
 
+/-- Telling IP of a router agrees whichever of two agreeing states it is
+applied to: the queue's length and the parameters agree. -/
+theorem StateAgree.tell_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    (cap : Option Nat) (d : Option Ip6) :
+    StateAgree { q₁ with nd := q₁.nd.tell cap d } { q₂ with nd := q₂.nd.tell cap d } := by
+  have hlen : q₁.nd.owedUp.length = q₂.nd.owedUp.length := h.owedUp_perm.length_eq
+  have hpar : q₁.nd.vars.parameters d = q₂.nd.vars.parameters d := by
+    simp only [Variables.parameters, h.linkMtu_eq, h.curHopLimit_eq]
+  unfold _root_.Link.Calls.NdState.tell
+  rw [hlen]
+  split
+  · exact h
+  · exact { h with
+      owedUp_perm := by dsimp only; rw [hpar]; exact h.owedUp_perm.append_right _
+      routerTold_eq := rfl }
+
+/-- A change of the router list naming the same router agrees whichever of
+two agreeing states it is applied to. -/
+theorem StateAgree.routersChanged_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    {cap : Option Nat} {d : Option Ip6} {n₁ n₂ : _root_.Link.Calls.NdState}
+    (h1 : q₁.nd.RoutersChanged cap d n₁) (h2 : q₂.nd.RoutersChanged cap d n₂) :
+    StateAgree { q₁ with nd := n₁ } { q₂ with nd := n₂ } := by
+  obtain ⟨-, rfl⟩ := h1
+  obtain ⟨-, rfl⟩ := h2
+  rw [h.routerTold_eq]
+  by_cases hp : d = q₂.nd.routerTold
+  · rw [ite_eq_left hp, ite_eq_left hp]
+    exact h
+  · rw [ite_eq_right hp, ite_eq_right hp]
+    exact h.tell_agree cap d
+
+/-- Telling IP under a condition that agrees. -/
+theorem StateAgree.tellIf_agree {q₁ q₂ : _root_.Link.Calls.State} (h : StateAgree q₁ q₂)
+    (p : Prop) [Decidable p] (cap : Option Nat) (d : Option Ip6) :
+    StateAgree { q₁ with nd := if p then q₁.nd.tell cap d else q₁.nd }
+      { q₂ with nd := if p then q₂.nd.tell cap d else q₂.nd } := by
+  by_cases hp : p
+  · rw [ite_eq_left hp, ite_eq_left hp]
+    exact h.tell_agree cap d
+  · rw [ite_eq_right hp, ite_eq_right hp]
+    exact h
+
+/-- States told of the same router under agreeing conditions agree. -/
+theorem StateAgree.of_tellIf {q₁ q₂ : _root_.Link.Calls.State} {K₁ K₂ n₁ n₂ : _root_.Link.Calls.NdState}
+    {p₁ p₂ : Prop} [Decidable p₁] [Decidable p₂] {cap : Option Nat} {d : Option Ip6}
+    (hK : StateAgree { q₁ with nd := K₁ } { q₂ with nd := K₂ }) (hp : p₁ ↔ p₂)
+    (h1 : n₁ = if p₁ then K₁.tell cap d else K₁) (h2 : n₂ = if p₂ then K₂.tell cap d else K₂) :
+    StateAgree { q₁ with nd := n₁ } { q₂ with nd := n₂ } := by
+  subst h1
+  subst h2
+  by_cases hp1 : p₁
+  · rw [ite_eq_left hp1, ite_eq_left (hp.mp hp1)]
+    exact hK.tell_agree cap d
+  · rw [ite_eq_right hp1, ite_eq_right (fun h => hp1 (hp.mpr h))]
+    exact hK
+
 /-- A neighbor timer's result agrees whichever of two agreeing states it is
 applied to: the terminal-completion guard reads the cache entry and the
 length of `owedUp`, which agree, and the failure cooldown it may record is
@@ -298,10 +356,10 @@ theorem ends_agree {c : _root_.Link.Calls.Config}
 theorem step_agree_nd {c : _root_.Link.Calls.Config}
     {q₁ q₂ q₁' q₂' : _root_.Link.Calls.State}
     {b : _root_.Link.Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : _root_.Link.Bytes}
-    {out : Outcome} {disableIpv6 declined : Bool}
+    {out : Outcome} {disableIpv6 declined : Bool} {sel : Option Ip6}
     (h : StateAgree q₁ q₂)
-    (h1 : _root_.Link.Calls.Step c q₁ (.nd b f t ip icmp out disableIpv6 declined) q₁')
-    (h2 : _root_.Link.Calls.Step c q₂ (.nd b f t ip icmp out disableIpv6 declined) q₂') :
+    (h1 : _root_.Link.Calls.Step c q₁ (.nd b f t ip icmp out disableIpv6 declined sel) q₁')
+    (h2 : _root_.Link.Calls.Step c q₂ (.nd b f t ip icmp out disableIpv6 declined sel) q₂') :
     StateAgree q₁' q₂' := by
   replace h1 := LinkStep.nd_iff.mp h1
   obtain ⟨m₁, h1⟩ := h1
@@ -430,9 +488,15 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
             rw [hacc1, hacc2]; exact h
           · simp only [ha] at hacc1 hacc2
             rw [h.cache_eq] at hacc1
-            rw [hacc1, hacc2]
             set r := naUpdate router sol ov (_root_.Link.Calls.tlla os) (q₂.nd.cache target)
-            exact (h.setObservedEntry_agree t target r.1 (sol && r.1.any (·.reach == .reachable))).act_agree target r.2
+            have hA := (h.setObservedEntry_agree t target r.1 (sol && r.1.any (·.reach == .reachable))).act_agree
+              target r.2
+            by_cases hrm : r.2.contains .removeRouter = true
+            · rw [ite_eq_left hrm] at hacc1 hacc2
+              exact hA.routersChanged_agree hacc1 hacc2
+            · rw [ite_eq_right hrm] at hacc1 hacc2
+              rw [hacc1, hacc2]
+              exact hA
       | ra hop _ _ lifetime reachable retrans =>
         obtain ⟨s₁, v₁, -, hv1, hbr1⟩ := hacc1
         obtain ⟨s₂, v₂, -, hv2, hbr2⟩ := hacc2
@@ -448,32 +512,30 @@ theorem step_agree_nd {c : _root_.Link.Calls.Config}
         have hhop : v₁.curHopLimit = v₂.curHopLimit := by rw [hv1, hv2]; simp [raVariables, h.curHopLimit_eq]
         have hbase : v₁.baseReachableTime = v₂.baseReachableTime := by rw [hv1, hv2]; simp [raVariables, raBaseReachableTime, h.baseReachable_eq]
         have hret : v₁.retransTimer = v₂.retransTimer := by rw [hv1, hv2]; simp [raVariables, h.retransTimer_eq]
-        have hpar1 : v₁.parameters = v₂.parameters := by simp [Variables.parameters, hmtu, hhop]
-        have hpar0 : q₁.nd.vars.parameters = q₂.nd.vars.parameters := by
-          simp [Variables.parameters, h.linkMtu_eq, h.curHopLimit_eq]
-        rcases hbr1 with ⟨hnone1, hpos1, hfull1, hn1'⟩ | ⟨hnot1, hn1'⟩ <;>
-        rcases hbr2 with ⟨hnone2, hpos2, hfull2, hn2'⟩ | ⟨hnot2, hn2'⟩
-        · rw [hn1', hn2', h.cache_eq]
-          refine
+        rcases hbr1 with ⟨hnone1, hpos1, hfull1, -, hn1'⟩ | ⟨hnot1, -, hn1'⟩ <;>
+        rcases hbr2 with ⟨hnone2, hpos2, hfull2, -, hn2'⟩ | ⟨hnot2, -, hn2'⟩
+        · refine StateAgree.of_tellIf ?_ (by rw [hmtu, hhop, h.linkMtu_eq, h.curHopLimit_eq]) hn1' hn2'
+          rw [h.cache_eq]
+          exact
             { hse with
               routers_eq := h.routers_eq
               dest_eq := h.dest_eq
               linkMtu_eq := hmtu, curHopLimit_eq := hhop
               baseReachable_eq := hbase, retransTimer_eq := hret
               ras_eq := by dsimp only; rw [h.ras_eq]
-              owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
               retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq] }
         · exact (hnot2 ⟨h.routers_eq ▸ hnone1, hpos1, hfull_iff.mp hfull1⟩).elim
         · exact (hnot1 ⟨h.routers_eq.symm ▸ hnone2, hpos2, hfull_iff.mpr hfull2⟩).elim
-        · rw [hn1', hn2', h.cache_eq]
-          refine
+        · refine StateAgree.of_tellIf ?_
+            (by rw [hmtu, hhop, h.linkMtu_eq, h.curHopLimit_eq, hdl, h.routers_eq, h.routerTold_eq]) hn1' hn2'
+          rw [h.cache_eq]
+          exact
             { hse with
               routers_eq := by funext x; dsimp only; rw [hdl, h.routers_eq]
               dest_eq := by dsimp only; rw [h.routers_eq, h.dest_eq]
               linkMtu_eq := hmtu, curHopLimit_eq := hhop
               baseReachable_eq := hbase, retransTimer_eq := hret
               ras_eq := by dsimp only; rw [h.ras_eq]
-              owedUp_perm := by dsimp only; rw [hpar1, hpar0]; exact _root_.Link.Calls.pushOwedUp_perm h.owedUp_perm
               retransChangedAt_eq := by dsimp only; rw [h.retransChangedAt_eq, hret, h.retransTimer_eq] }
       | redirect target dest =>
         simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at hacc1 hacc2
@@ -542,7 +604,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
           exact observeNonce _ _ _
         case ra hop managed other lifetime reachable retrans =>
           obtain ⟨_, _, _, _, _, hbranch⟩ := hacc
-          rcases hbranch with ⟨_, _, _, rfl⟩ | ⟨_, rfl⟩ <;> exact observeNonce _ _ _
+          rcases hbranch with ⟨_, _, _, _, hn⟩ | ⟨_, _, hn⟩ <;>
+            (obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.NdState.eq_of_tellIf hn; exact observeNonce _ _ _)
         case ns target =>
           cases ht : q.nd.test target with
           | none =>
@@ -581,6 +644,7 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
             · rw [ite_eq_left assigned] at hacc
               rw [hacc]
             · rw [ite_eq_right assigned] at hacc
+              obtain ⟨_, _, hacc⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged hacc
               rw [hacc]
               rfl
           | some d =>
@@ -638,9 +702,9 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
   | collectDest _ =>
     subst hstep; exact hb
   | collectRouter _ _ =>
-    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+    replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨_, _, rfl⟩ := hstep.next_eq; exact hb
   | routerExpires _ _ =>
-    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
+    replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain ⟨_, _, rfl⟩ := hstep.next_eq; exact hb
   | age _ _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact hb
   | request _ rq _ _ =>
@@ -677,8 +741,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
     | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_dadNonce_bound hb hstep
-  | up _ =>
-    obtain ⟨_, _, _, rfl⟩ := hstep; exact hb
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep; exact hb
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨_, rfl, _⟩ := hstep; exact hb
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0

@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Host.IsDirect4Loop
+import IpLayer.Lemmas.Host.BroadcastHop4
 import IpLayer.Lemmas.SpecFields.HostPaths
 import IpLayer.Lemmas.Pmtu
 
@@ -303,9 +304,9 @@ def hop4For (c : Config) (e4 : List Cidr4) (redir : Option (U32 × U32 × U8 × 
   else
     match redir with
     | some (rs, rd, rt, rg) =>
-      if rs = src ∧ rd = dst ∧ rt = tos then some rg
-      else if c.gateway4 = 0#u32 then none else some c.gateway4
-    | none => if c.gateway4 = 0#u32 then none else some c.gateway4
+      if rs = src ∧ rd = dst ∧ rt = tos then gatewayHop4 e4 rg
+      else if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
+    | none => if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4
 
 theorem direct4_indep (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (src dst : List UInt8) :
@@ -324,6 +325,7 @@ theorem next_hop4_for_at_spec
   unfold Host.next_hop4_for_at hop4For redirOf
   step with is_direct4_spec mem h [] [] [] s4 href hle src dst as ⟨b, hb⟩
   rw [← hb]
+  have hgw := gateway4_hop_spec mem h s4 href hle
   cases b with
   | true => simp [WP.spec_ok]
   | false =>
@@ -332,13 +334,24 @@ theorem next_hop4_for_at_spec
     cases hset : h.redirect4_set with
     | false =>
       simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, hr0]
-      by_cases hg : h.config.gateway4 = 0#u32 <;> simp [hg, WP.spec_ok]
+      by_cases hg : h.config.gateway4 = 0#u32
+      · simp [hg, WP.spec_ok]
+      · simp only [hg, ↓reduceIte]
+        exact hgw _
     | true =>
       simp only [Bool.true_and, ↓reduceIte, hr0]
       by_cases hmatch : h.redirect4_src = src ∧ h.redirect4_dst = dst ∧ h.redirect4_tos = tos
       · obtain ⟨h1, h2, h3⟩ := hmatch
-        simp [h1, h2, h3, WP.spec_ok]
-      · by_cases hg : h.config.gateway4 = 0#u32 <;> simp [hmatch, hg, WP.spec_ok]
+        simp only [h1, h2, h3, decide_true, Bool.and_self, ↓reduceIte, and_self]
+        exact hgw _
+      · have hnot : ¬ (decide (h.redirect4_src = src) && decide (h.redirect4_dst = dst) &&
+            decide (h.redirect4_tos = tos)) = true := by
+          simp only [Bool.and_eq_true, decide_eq_true_eq]; tauto
+        simp only [hnot, ↓reduceIte, hmatch]
+        by_cases hg : h.config.gateway4 = 0#u32
+        · simp [hg, WP.spec_ok]
+        · simp only [hg, ↓reduceIte]
+          exact hgw _
 
 theorem next_hop4_for_spec
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -393,7 +406,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     -- Helper for the non-redirect (default gateway) case
     have hdefault :
         (∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → ¬ (rs = src ∧ rd = dst ∧ rt = tos)) →
-        match (if c.gateway4 = 0#u32 then none else some c.gateway4) with
+        match (if c.gateway4 = 0#u32 then none else gatewayHop4 e4 c.gateway4) with
         | some y =>
           FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) ∧
             ∃ st', CacheAfterSend (hostOf c e4 e6 g4 g6) st k (natBytes 4 y.val) st' ∧
@@ -416,7 +429,7 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
         rintro ⟨hop, hfh⟩
         cases hfh with
         | onLink h => rw [hdf] at h; exact Bool.noConfusion h
-        | cached e _ found _ =>
+        | cached e _ found _ _ =>
           have hmem := List.mem_of_find?_eq_some found
           have hpred := List.find?_some found
           simp only [decide_eq_true_eq] at hpred
@@ -424,9 +437,32 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           · obtain ⟨r⟩ := redirect_route hredirect
             exact hkey_ne_red r.rs r.rd r.rt r.rg r.redir_eq (hpred.symm.trans r.key_eq)
           · exact hne hg
-        | byDefault g _ _ listed _ =>
+        | byDefault g _ _ listed _ _ =>
           simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg] at listed
       · simp only [hg, ↓reduceIte]
+        unfold gatewayHop4
+        by_cases hb : bcastHop4 e4 c.gateway4 = true
+        · -- RFC 1122 3.3.6: a broadcast gateway is no first hop of a remote path
+          simp only [hb, ↓reduceIte]
+          have hill := illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf c.gateway4 hb
+          rintro ⟨hop, hfh⟩
+          cases hfh with
+          | onLink h => rw [hdf] at h; exact Bool.noConfusion h
+          | cached e _ found _ legal =>
+            have hmem := List.mem_of_find?_eq_some found
+            have hpred := List.find?_some found
+            simp only [decide_eq_true_eq] at hpred
+            rcases (hrt e hmem).2 (by rw [hpred]) with hredirect | ⟨_, hegw⟩
+            · obtain ⟨r⟩ := redirect_route hredirect
+              exact hkey_ne_red r.rs r.rd r.rt r.rg r.redir_eq (hpred.symm.trans r.key_eq)
+            · rw [hegw] at legal; exact hill legal
+          | byDefault g _ _ listed _ legal =>
+            have hgeq : hop = natBytes 4 c.gateway4.val := by
+              simpa [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg, k] using listed
+            rw [hgeq] at legal; exact hill legal
+        have hnb : bcastHop4 e4 c.gateway4 = false := by simpa using hb
+        simp only [hnb, Bool.false_eq_true, ↓reduceIte]
+        have hlegal := legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl c.gateway4 hnb
         have hfh : FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 c.gateway4.val) := by
           cases hlook : st.route k with
           | some e =>
@@ -436,10 +472,10 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
             rcases (hrt e hmem).2 (by rw [hpred]) with hredirect | ⟨_, hegw⟩
             · obtain ⟨r⟩ := redirect_route hredirect
               exact absurd (hpred.symm.trans r.key_eq) (hkey_ne_red r.rs r.rd r.rt r.rg r.redir_eq)
-            · rw [← hegw]; exact FirstHop.cached e hdf hlook (hrep _)
+            · rw [← hegw]; exact FirstHop.cached e hdf hlook (hrep _) (hegw ▸ hlegal)
           | none =>
             refine FirstHop.byDefault (natBytes 4 c.gateway4.val) hdf
-              (fun e he => by simp [hlook] at he) ?_ (hrep _)
+              (fun e he => by simp [hlook] at he) ?_ (hrep _) hlegal
             simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg, k]
         let st' : HostPaths := { st with routes := ⟨k, natBytes 4 c.gateway4.val⟩ :: st.routes }
         refine ⟨hfh, st',
@@ -469,8 +505,22 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · obtain ⟨rfl, rfl, rfl⟩ := hmatch
         simp only [and_self, ↓reduceIte]
         obtain ⟨_, hst_r⟩ := hred rs rd rt rg rfl
+        unfold gatewayHop4
+        by_cases hb : bcastHop4 e4 rg = true
+        · -- RFC 1122 3.3.6: the cached gateway is a broadcast address, no first hop
+          simp only [hb, ↓reduceIte]
+          have hill := illegal_of_bcastHop4 c e4 e6 g4 g6 k rfl hdf rg hb
+          rintro ⟨hop, hfh⟩
+          cases hfh with
+          | onLink h => rw [hdf] at h; exact Bool.noConfusion h
+          | cached e _ found _ legal =>
+            rw [hst_r] at found; cases found; exact hill legal
+          | byDefault g _ noEntry _ _ _ => exact hrep _ (noEntry _ hst_r)
+        have hnb : bcastHop4 e4 rg = false := by simpa using hb
+        simp only [hnb, Bool.false_eq_true, ↓reduceIte]
         have hfh : FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 4 rg.val) :=
           FirstHop.cached ⟨k, natBytes 4 rg.val⟩ hdf hst_r (hrep _)
+            (legal_of_not_bcastHop4 c e4 e6 g4 g6 k rfl rg hnb)
         exact ⟨hfh, st,
           CacheAfterSendFields.spec { failed_eq := rfl, positive_eq := rfl, paths_eq := rfl,
                                       routes_from := fun _ h => Or.inl h, route_cached := fun _ => hst_r },
@@ -478,11 +528,41 @@ theorem firstHop4_of_hop4For (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       · simp only [hmatch, ↓reduceIte]
         exact hdefault (fun rs' rd' rt' rg' h => by cases h; exact hmatch)
 
-/-- If `hop4For` returns `none` for any TOS under `PathsInv`, then `c.gateway4 = 0` and
-`redir = none`, so NO `FirstHop` exists for `(src, dst)` at ANY `tos : Nat`! -/
+/-- A remote path with a next hop under a usable Redirect cache has a default
+gateway that is no broadcast address. -/
+theorem gw4_usable_of_hop4For_some (c : Config) (e4 : List Cidr4)
+    (redir : Option (U32 × U32 × U8 × U32)) (src dst : U32) (tos : U8) (y : U32)
+    (hdir : direct4 (hostOf c e4 [] [] []) (natBytes 4 src.val) (natBytes 4 dst.val) = false)
+    (hy : hop4For c e4 redir src dst tos = some y)
+    (hru : ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) → bcastHop4 e4 c.gateway4 = false) :
+    bcastHop4 e4 c.gateway4 = false := by
+  cases redir with
+  | some q => rcases q with ⟨rs, rd, rt, rg⟩; exact hru rs rd rt rg rfl
+  | none =>
+    unfold hop4For at hy
+    simp only [hdir, Bool.false_eq_true, ↓reduceIte] at hy
+    by_cases hg : c.gateway4 = 0#u32
+    · simp [hg] at hy
+    · simp only [hg, ↓reduceIte, gatewayHop4] at hy
+      cases hb : bcastHop4 e4 c.gateway4 with
+      | false => rfl
+      | true => simp [hb] at hy
+
+/-- A Redirect `redir` names no broadcast gateway, and is held only while the default
+gateway is none either (`bcastHop4`, RFC 1122 3.3.6). -/
+def RedirUsable (e4 : List Cidr4) (c : Config) (redir : Option (U32 × U32 × U8 × U32)) : Prop :=
+  ∀ rs rd rt rg, redir = some (rs, rd, rt, rg) →
+    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 rg = false
+
+/-- If `hop4For` returns `none` for one TOS under `PathsInv`, with a Redirect held only
+while neither the default gateway nor the one it names is a broadcast address, then no
+Redirect is held and the default gateway is unset or a broadcast address (RFC 1122 3.3.6),
+so NO `FirstHop` exists for `(src, dst)` at ANY `tos : Nat`! -/
 theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (g4 : List U32) (g6 : List U128) (redir : Option (U32 × U32 × U8 × U32))
-    (st : HostPaths) (hp : PathsInv c redir st) (src dst : U32) (tos0 : U8)
+    (st : HostPaths) (hp : PathsInv c redir st)
+    (hredir : RedirUsable e4 c redir)
+    (src dst : U32) (tos0 : U8)
     (hnone : hop4For c e4 redir src dst tos0 = none) (tos : Nat) :
     ¬ ∃ hop, FirstHop (hostOf c e4 e6 g4 g6) st ⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ hop := by
   obtain ⟨hf, _, hrt, hred⟩ := hp
@@ -495,36 +575,53 @@ theorem no_firstHop4_any_tos (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     | true => unfold hop4For at hnone; simp [h] at hnone
   have hdf : direct (hostOf c e4 e6 g4 g6) false (natBytes 4 src.val) (natBytes 4 dst.val) = false :=
     hd_eq.trans hdf_b
-  have hgw0 : c.gateway4 = 0#u32 := by
-    unfold hop4For at hnone; rw [hdf_b] at hnone
-    cases redir with
-    | none => by_contra hg; simp [hg] at hnone
+  have hred_none : redir = none := by
+    cases hr : redir with
+    | none => rfl
     | some q =>
       rcases q with ⟨rs, rd, rt, rg⟩
-      exact absurd (hred rs rd rt rg rfl).1 (by
-        by_contra hne; simp only [Bool.false_eq_true, ↓reduceIte] at hnone
-        split at hnone
-        · cases hnone
-        · cases hnone)
-  have hred_none : redir = none := by
-    cases h : redir with
-    | none => rfl
-    | some q => rcases q with ⟨rs, rd, rt, rg⟩; exact absurd hgw0 (hred rs rd rt rg h).1
+      obtain ⟨hgw_ok, hrg_ok⟩ := hredir rs rd rt rg hr
+      have hgw0 := (hred rs rd rt rg hr).1
+      unfold hop4For at hnone
+      rw [hdf_b, hr] at hnone
+      simp only [Bool.false_eq_true, ↓reduceIte, hgw0] at hnone
+      split at hnone
+      · simp [gatewayHop4, hrg_ok] at hnone
+      · simp [gatewayHop4, hgw_ok] at hnone
+  -- The default gateway is unset, or a broadcast address
+  have hgw : c.gateway4 = 0#u32 ∨ bcastHop4 e4 c.gateway4 = true := by
+    unfold hop4For at hnone
+    rw [hdf_b, hred_none] at hnone
+    by_cases hg : c.gateway4 = 0#u32
+    · exact Or.inl hg
+    · simp only [Bool.false_eq_true, ↓reduceIte, hg] at hnone
+      right
+      cases hb : bcastHop4 e4 c.gateway4 with
+      | true => rfl
+      | false => simp [gatewayHop4, hb] at hnone
+  have hk : (⟨false, natBytes 4 src.val, natBytes 4 dst.val, tos⟩ : PathKey).ipv6 = false := rfl
   rintro ⟨hop, hfh⟩
   cases hfh with
   | onLink h => rw [hdf] at h; exact Bool.noConfusion h
-  | cached e _ found _ =>
+  | cached e _ found _ legal =>
     have hmem := List.mem_of_find?_eq_some found
     have hpred := List.find?_some found
     simp only [decide_eq_true_eq] at hpred
-    rcases (hrt e hmem).2 (by rw [hpred]) with hredirect | ⟨hne, _⟩
+    rcases (hrt e hmem).2 (by rw [hpred]) with hredirect | ⟨hne, hegw⟩
     · obtain ⟨r⟩ := redirect_route hredirect
       exact absurd (hred_none.symm.trans r.redir_eq) (by simp)
-    · exact hne hgw0
-  | byDefault g _ _ listed _ =>
-    simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hgw0] at listed
-
-/-! ## `next_hop6`, `direct6`, and `firstHop6_of_hop6` -/
+    · rcases hgw with hg0 | hb
+      · exact hne hg0
+      · rw [hegw] at legal
+        exact illegal_of_bcastHop4 c e4 e6 g4 g6 _ hk hdf c.gateway4 hb legal
+  | byDefault g _ _ listed _ legal =>
+    by_cases hg0 : c.gateway4 = 0#u32
+    · simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg0] at listed
+    · have hb : bcastHop4 e4 c.gateway4 = true := hgw.resolve_left hg0
+      have hgeq : hop = natBytes 4 c.gateway4.val := by
+        simpa [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg0] using listed
+      rw [hgeq] at legal
+      exact illegal_of_bcastHop4 c e4 e6 g4 g6 _ hk hdf c.gateway4 hb legal
 
 /-- Pure model of `Host.next_hop6`. -/
 def hop6Of (gw : U128) (e6 : List Cidr6) (dst : U128) : Option U128 :=
@@ -756,6 +853,9 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
       let k : PathKey := ⟨true, src, natBytes 16 dst.val, tos⟩
       have hrep : ∀ g, ¬ Replaceable (hostOf c e4 e6 g4 g6) st true g := by
         intro g hr; exact Bool.noConfusion hr.1
+      -- IPv6 has no broadcast: every hop is one RFC 1122 3.3.6 allows
+      have legal6 : ∀ g, LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k g := fun _ => by
+        simp [LinkBroadcastLegal, linkBroadcastLegal, linkBroadcastHop, k]
       have hfh : FirstHop (hostOf c e4 e6 g4 g6) st k (natBytes 16 c.gateway6.val) := by
         cases hlook : st.route k with
         | some e =>
@@ -765,10 +865,10 @@ theorem firstHop6_of_hop6 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
           have hegw : e.gateway = natBytes 16 c.gateway6.val :=
             ((hrt e hmem).1 (by rw [hpred])).2
           rw [← hegw]
-          exact FirstHop.cached e hdf hlook (hrep _)
+          exact FirstHop.cached e hdf hlook (hrep _) (legal6 _)
         | none =>
           refine FirstHop.byDefault (natBytes 16 c.gateway6.val) hdf
-            (fun e he => by simp [hlook] at he) ?_ (hrep _)
+            (fun e he => by simp [hlook] at he) ?_ (hrep _) (legal6 _)
           simp [defaultGateways, hostOf, RfcFormIpReading.ipHostOf, hg, k]
       let st' : HostPaths := { st with routes := ⟨k, natBytes 16 c.gateway6.val⟩ :: st.routes }
       refine ⟨hfh, st',

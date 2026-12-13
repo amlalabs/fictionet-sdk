@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Own
 import LinkLayer.Record.Clause.Station
@@ -114,7 +115,8 @@ theorem nsKind_applyNud {n : _root_.Link.Calls.NdState} (h : NsKind n) (cap : Op
 
 theorem nsKind_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {t : Nat} {ip : IpFields} {icmp : List UInt8} {body : Body} {os : List Option'} {declined : Bool}
-    (hn : NsKind n) (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined) : NsKind n' := by
+    (hn : NsKind n) {selected : Option Ip6}
+    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined selected) : NsKind n' := by
   cases body with
   | ns target =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
@@ -150,14 +152,15 @@ theorem nsKind_accepts {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.
       · exact nsKind_ends hn h
       · split at h
         · rw [h]; exact hn
-        · rw [h]
+        · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]
           exact nsKind_observed_act hn t target _ none (naUpdate_kind _ _ _ _ _)
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
     have hob := nsKind_observe hn t ip.src
       (raLearn (_root_.Link.Calls.slla os) (n.cache ip.src)) declined
-    rcases h with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (rw [h]; exact hob.frame rfl rfl)
+    rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩ <;>
+      (obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h; rw [h]; exact hob.frame rfl rfl)
   | redirect target destination =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨-, h⟩ := h
@@ -308,12 +311,12 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
   | collectRouter t _ =>
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     kind_same h
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     kind_same h
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
@@ -359,8 +362,8 @@ theorem step_nsKind {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_nsKind hstep h
-  | up _ =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     kind_same h
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep

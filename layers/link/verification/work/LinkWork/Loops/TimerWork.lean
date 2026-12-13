@@ -95,11 +95,7 @@ theorem nd.Nd.drop_router_configured_work (self : ArrayNd) (router : U128) :
 
 theorem discovery.Link.routers_changed_configured_work (self : ArrayLink) (delta : U64) :
     Bounded (discovery.Link.routers_changed Mem self delta) 84 := by
-  have parametersWork (self : ArrayLink) :
-      Bounded (discovery.Link.parameters Mem self) 39 := by
-    unfold discovery.Link.parameters
-    have router := nd.Nd.default_router_configured_work self.nd
-    bound_done
+  have parametersWork := discovery.Link.parameters_configured_work
   have oweWork (self : ArrayLink) :
       Bounded (discovery.Link.owe_parameters Mem self) 45 := by
     unfold discovery.Link.owe_parameters

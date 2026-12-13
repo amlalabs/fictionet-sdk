@@ -27,7 +27,7 @@ theorem reasmV6Inv_append_v4 {cfg : HostConfig}
 theorem reasmV6Inv_append_v6 {cfg : HostConfig}
     {qr : List (FictionetSpec.Ip.Host.Key × FictionetSpec.Ip.Host.Reassembly)}
     (h : ReasmV6Inv cfg qr) {k : FictionetSpec.Ip.Host.Key} {r : FictionetSpec.Ip.Host.Reassembly}
-    (hzok : ∀ z, r.zero = some z → V6ZeroOk cfg z)
+    (hzok : ∀ z, r.zero = some z → V6ZeroStored (protocolConfig6 cfg) z)
     (hpos : ∀ f ∈ r.fragments, f.start < f.finish)
     (hkey : ∀ z, r.zero = some z → ∀ source destination ident,
       k = .v6 source destination ident → destination6 z.header = destination) :
@@ -395,42 +395,6 @@ theorem reasm6_delivers_internal
             exact hbody_match f hf
     · exfalso; have hw := hacc_u.2.2; rw [hacc58.2.2] at hw; injection hw with hp _; exact hne58 hp.symm
 
-
-theorem v6_reassembled_spec
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State)
-    (hinv : IpInv mem c e4 e6 g4 g6 s q)
-    (hinv6 : ReasmV6Inv (hostOf c e4 e6 g4 g6) q.reasm)
-    (now : U64) (hnow_eq : now.val = s.host.now.val) (atIdx : Usize)
-    (hat : atIdx.val < s.reasm.count.val)
-    (ss : Slice reasm.Slot) (bs : Slice U8)
-    (hss : mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref s.reasm.slots = ok ss)
-    (hbs : mem.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref s.reasm.memory = ok bs)
-    (hvl : atIdx.val < ss.val.length)
-    (hgath : (ss.val[atIdx.val]'hvl).phase = .Gathering)
-    (hv6_sl : (ss.val[atIdx.val]'hvl).key.version = .V6)
-    (k : FictionetSpec.Ip.Host.Key) (r : FictionetSpec.Ip.Host.Reassembly)
-    (z : FictionetSpec.Ip.Host.Zero)
-    (hmem : (k, r) ∈ q.reasm)
-    (hmatch : SlotMatches (hostOf c e4 e6 g4 g6) s.reasm.data_max.val bs atIdx.val
-      (ss.val[atIdx.val]'hvl) k r)
-    (htot_ne : (ss.val[atIdx.val]'hvl).total ≠ reasm.UNKNOWN)
-    (hfin : Finished r (ss.val[atIdx.val]'hvl).total.val z)
-    (hreasm : Reassembles r.fragments (ss.val[atIdx.val]'hvl).total.val
-      (wire (slotDataBytes bs s.reasm.data_max.val atIdx.val (ss.val[atIdx.val]'hvl).total.val))) :
-    ∃ a s', V6ReassembledStoredPost mem c e4 e6 g4 g6 s q (hostOf c e4 e6 g4 g6) now atIdx k a s' := by
-  have keyV6 : ∃ source destination ident, k = .v6 source destination ident := by
-    have keyed := hmatch.keyEq
-    unfold keyOf at keyed
-    rw [hv6_sl] at keyed
-    exact ⟨_, _, _, keyed⟩
-  have zeroOk := (hinv6 k r hmem keyV6).1 z hfin.2.2
-  exact v6_reassembled_stored_spec mem c e4 e6 g4 g6 s q hinv (hostOf c e4 e6 g4 g6) hinv6
-    now hnow_eq atIdx hat ss bs hss hbs hvl hgath hv6_sl k r z hmem hmatch htot_ne hfin hreasm
-    z.header zeroOk.headerAddr
-    (fun source destination ident keyed =>
-      (hinv6 k r hmem ⟨source, destination, ident, keyed⟩).2.2 z hfin.2.2 source destination ident keyed)
 
 
 end IpLayerV6

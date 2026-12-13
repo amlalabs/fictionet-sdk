@@ -99,6 +99,7 @@ theorem receive_taken
   set now' : U64 := if now1 > row.now then now1 else row.now
   set row0 : conn.Conn Bf Rn := { row with now := now' }
   have hicmp := hrel.kept.allowed.2.2.2.2.1
+  have hpathOk := hrel.kept.allowed.2.2.2.2.2.2
   have hwf0 := hrows.slot_wf nm.row row hslot
   have hrec_id : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId tcpNameId; rw [owned.1]
@@ -556,7 +557,7 @@ theorem receive_taken
       (hr_next_rtt := by rw [hrow'_eq])
       (hr_lh := by rw [hrow'_eq])
       (hr_first := by rw [hrow'_eq]) (hr_ack_syn := fun syn => hack_syn syn)
-      hrel.clock_inv hrel.host_queue hicmp hreads hrows hnb hdue
+      hrel.clock_inv hrel.host_queue hicmp hpathOk hreads hrows hnb hdue
       now now1 nm row row1 init last ent hent_du hnow1_val rfl hslot owned.1 hcl hsplit_c hmatch0
       h2_clk' h2_owed' h2_start' h2_len' h2_key' h2_turn' h2_rep' h2_adv' h2_dm' h2_da'
       h2_cnt' h2_other' hrow'_at (by rw [hrow'_eq])

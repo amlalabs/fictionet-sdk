@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Lemmas.Progress.Agree
 import LinkLayer.Lemmas.Progress.Encode
 import LinkLayer.Record.Clause.Calls
@@ -12,6 +13,8 @@ open LinkLayerState LinkLayerArp
 open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
+
+variable {deviceMtu : Aeneas.Std.U32}
 
 namespace LinkLayerProgress
 
@@ -219,39 +222,93 @@ def simRank (dom : List Ip6) (q : _root_.Link.Calls.State) : Nat :=
   (dom.map (simCacheWeight q)).sum +
   (q.nd.owedNa.map (simNaWeight q)).sum
 
-/-- What `sim_step_up` gives about `q'`. -/
-structure SimStepUpPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (u : _root_.Link.Calls.Up) (q' : _root_.Link.Calls.State) : Prop where
-  step : _root_.Link.Calls.Step c q (.up u) q'
+/-- What a notice pull gives about the log and next state. -/
+structure SimStepUpPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6)
+    (q : _root_.Link.Calls.State) (cur_t : Nat) (es : List _root_.Link.Calls.Ev)
+    (q' : _root_.Link.Calls.State) : Prop where
+  runs : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q'
   routers_eq : q'.nd.routers = q.nd.routers
-  own : (_root_.Link.Calls.rfc c).Own (.up u)
-  from_at : (_root_.Link.Calls.rfc c).From cur_t [.up u]
+  own : ∀ e ∈ es, (_root_.Link.Calls.rfc c).Own e
+  from_at : (_root_.Link.Calls.rfc c).From cur_t es
   inv : SimInv c dom rdom q' cur_t
   rank_lt : simRank dom q' < simRank dom q
 
-/-- Priority 1: emit an owed-up report/notification. -/
+/-- Consume the head notice. If the first pop queues a router report,
+consume the next head too, so the queue is shorter. -/
 theorem sim_step_up {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     {q : _root_.Link.Calls.State} {cur_t : Nat}
     (si : SimInv c dom rdom q cur_t) {u : _root_.Link.Calls.Up} {rest : List _root_.Link.Calls.Up}
     (hu : q.nd.owedUp = u :: rest) :
-    ∃ q', SimStepUpPost c dom rdom q cur_t u q' := by
-  let q' : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
-  have hstep : _root_.Link.Calls.Step c q (.up u) q' := ⟨[], rest, hu, rfl⟩
-  refine ⟨q', hstep, rfl, ⟨rfl, rfl⟩, fun e he t' ht => by
-      simp only [List.mem_singleton] at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ht,
-    ?_, ?_⟩
-  · exact
-      { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
-        clock_le := si.clock_le, ipv6_enabled := si.ipv6_enabled, missed_false := si.missed_false
-        not_overdue := si.not_overdue, transmits_one := si.transmits_one, bareIp_false := si.bareIp_false, mtu_bounds := si.mtu_bounds
-        own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
-        cache_dom := si.cache_dom, cache_link := si.cache_link, sent_le := si.sent_le
-        owedNs_nodup := si.owedNs_nodup, owedNs_uniq := si.owedNs_uniq, owedNs_inv := si.owedNs_inv
-        owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom }
-  · unfold simRank
-    have hc : simCacheWeight q' = simCacheWeight q := rfl
-    have hna : simNaWeight q' = simNaWeight q := rfl
-    rw [hc, hna]
-    simp [q', hu]
+    ∃ es q', SimStepUpPost c dom rdom q cur_t es q' := by
+  suffices ∃ es q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q' ∧
+      (∀ e ∈ es, ∃ (notice : _root_.Link.Calls.Up) (selected : Option Ip6), e = .up notice selected) ∧
+      ∃ queue router, queue.length = rest.length ∧
+        q' = { q with nd := { q.nd with owedUp := queue, routerTold := router } } by
+    obtain ⟨es, q', runs, events, queue, router, length, rfl⟩ := this
+    refine ⟨es, _, runs, rfl, ?_, ?_, ?_, ?_⟩
+    · intro e he
+      obtain ⟨_, _, rfl⟩ := events e he
+      exact ⟨rfl, rfl⟩
+    · intro e he t ht
+      obtain ⟨_, _, rfl⟩ := events e he
+      cases ht
+    · exact
+        { dom_nodup := si.dom_nodup, dom_valid := si.dom_valid, arp_owed_nil := si.arp_owed_nil
+          clock_le := si.clock_le, ipv6_enabled := si.ipv6_enabled, missed_false := si.missed_false
+          not_overdue := si.not_overdue, transmits_one := si.transmits_one, bareIp_false := si.bareIp_false,
+          mtu_bounds := si.mtu_bounds, own_nodup := si.own_nodup, own_valid := si.own_valid, dad_inv := si.dad_inv
+          cache_dom := si.cache_dom, cache_link := si.cache_link, sent_le := si.sent_le
+          owedNs_nodup := si.owedNs_nodup, owedNs_uniq := si.owedNs_uniq, owedNs_inv := si.owedNs_inv
+          owedNa_inv := si.owedNa_inv, routers_dom := si.routers_dom }
+    · change queue.length + _ + (dom.map (simCacheWeight q)).sum +
+          (q.nd.owedNa.map (simNaWeight q)).sum < simRank dom q
+      unfold simRank
+      rw [hu, length]
+      simp only [List.length_cons]
+      omega
+  let popped : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
+  by_cases full : c.bareIp = false ∧ c.maxOwedUp = some q.nd.owedUp.length
+  · obtain ⟨router, allowed⟩ := q.nd.exists_defaultRouter
+    by_cases same : router = q.nd.routerTold
+    · have step : _root_.Link.Calls.Step c q (.up u router) popped := by
+        refine ⟨[], rest, hu, ?_⟩
+        simp only [ite_eq_left full, ite_eq_left same]
+        exact ⟨allowed, rfl⟩
+      exact ⟨_, popped, runs_single_step step, by simp, rest, _, rfl, rfl⟩
+    · let report := _root_.Link.Calls.Up.parameters (q.nd.vars.parameters router)
+      let queued := { popped with nd := { popped.nd with owedUp := rest ++ [report], routerTold := router } }
+      have room : ¬ q.nd.owedUp.length ≤ rest.length := by rw [hu]; simp
+      have first : _root_.Link.Calls.Step c q (.up u router) queued := by
+        refine ⟨[], rest, hu, ?_⟩
+        rw [ite_eq_left full, ite_eq_right same]
+        refine ⟨allowed, ?_⟩
+        simp [queued, popped, report, _root_.Link.Calls.NdState.tell, full.2, room]
+      obtain ⟨next, queue, head⟩ : ∃ next queue, rest ++ [report] = next :: queue := by
+        cases rest with
+        | nil => exact ⟨report, [], rfl⟩
+        | cons next rest => exact ⟨next, rest ++ [report], rfl⟩
+      let final := { popped with nd := { popped.nd with owedUp := queue, routerTold := router } }
+      have second : _root_.Link.Calls.Step c queued (.up next router) final := by
+        refine ⟨[], queue, head, ?_⟩
+        split
+        · exact ⟨allowed, by simp [queued, final, popped]⟩
+        · simp [queued, final, popped]
+      have length : queue.length = rest.length := by
+        have lengths := congrArg List.length head
+        simp at lengths
+        omega
+      refine ⟨[.up u router, .up next router], final,
+        runs_append (runs_single_step first) (runs_single_step second), ?_, queue, router, length, rfl⟩
+      intro e he
+      rcases List.mem_cons.mp he with rfl | he
+      · exact ⟨u, router, rfl⟩
+      · obtain rfl := List.mem_singleton.mp he
+        exact ⟨next, router, rfl⟩
+  · have step : _root_.Link.Calls.Step c q (.up u) popped := by
+      refine ⟨[], rest, hu, ?_⟩
+      rw [ite_eq_right full]
+      rfl
+    exact ⟨_, popped, runs_single_step step, by simp, rest, _, rfl, rfl⟩
 
 /-- What `sim_step_na` gives about `es`, `q'`. -/
 structure SimStepNaPost (c : _root_.Link.Calls.Config) (dom : List Ip6) (rdom : List Ip6) (q : _root_.Link.Calls.State) (cur_t : Nat) (es : List _root_.Link.Calls.Ev) (q' : _root_.Link.Calls.State) : Prop where

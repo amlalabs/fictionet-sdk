@@ -167,7 +167,7 @@ structure WrapSendsNeedsCoherentHint : Prop where
   hop : toLimitedBroadcast.next_hop = .V4 limitedBroadcastV4
   /-- `header` answers a frame to send now. -/
   header :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem fabricatedHintLink
+    LinkEffect.headerAnswer Mem fabricatedHintLink
       toLimitedBroadcast = ok (.Now ⟨HEADER, (), MIN_FRAME⟩)
   room : HEADER.val ≤ zeroFrameBuf.length
   frame_max : zeroFrameBuf.length ≤ 1514

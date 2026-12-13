@@ -2029,7 +2029,7 @@ fn device_mtu_floor_applies_to_ethernet_and_bare_ip() {
 
 #[test]
 fn device_mtu_ceiling_accepts_65535_and_rejects_65536() {
-    let max_link = Link::new(
+    let mut max_link = Link::new(
         &Config::DEFAULT,
         Arenas::arrays(),
         Medium::Ethernet,
@@ -2086,7 +2086,7 @@ fn ipv6_header_refuses_above_link_mtu_and_unspecified_next_hop() {
         l.header(&hop(0)),
         Sending::Never(SendRefusal::LocalNetwork)
     ));
-    let bare = made(Medium::Ethernet, OURS, 7);
+    let mut bare = made(Medium::Ethernet, OURS, 7);
     assert!(matches!(
         bare.header(&hop(YOU)),
         Sending::Never(SendRefusal::LocalNetwork)
@@ -3025,4 +3025,94 @@ fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_survives_a_new_link
     assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
     assert_eq!(sent[0].kind, 136);
     assert_eq!(sent[0].target, Some(ME));
+}
+
+/// The parameters pulled up at `now`, in order.
+fn parameters_pulled(
+    l: &mut Link<Arrays>,
+    now: u64,
+) -> Vec<fictionet_interface_packets::LinkParameters> {
+    let mut got = Vec::new();
+    while let Pulled::Up(item) = l.pull(now) {
+        if let ToIp::Parameters(p) = item {
+            got.push(p);
+        }
+    }
+    got
+}
+
+/// RFC 4861 6.3.6 and 5.2: the default router the link selects is handed up
+/// whenever it changes, even when LinkMTU and CurHopLimit stay as they were:
+/// the first advertisement from a router with a nonzero Router Lifetime, with
+/// no Cur Hop Limit and no MTU option, names it, and the end of its lifetime
+/// names none.
+#[test]
+fn a_new_default_router_is_handed_up_with_unchanged_parameters() {
+    let mut l = assigned();
+    let _ = pull_all(&mut l, 2000);
+    let before = l.parameters();
+    assert_eq!(before.router, 0, "no default router yet");
+    let f = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 10, 0, 0, Some(PEER), None),
+    );
+    l.arrive(3000, Wire { bytes: &f });
+    assert_eq!(
+        parameters_pulled(&mut l, 3000),
+        vec![fictionet_interface_packets::LinkParameters {
+            router: ROUTER,
+            ..before
+        }],
+        "LinkMTU and CurHopLimit unchanged, the new default router handed up"
+    );
+    drain(&mut l, 13_000);
+    assert!(!l.nd.is_router(ROUTER), "RFC 4861 6.3.5: timed out");
+    assert_eq!(
+        parameters_pulled(&mut l, 13_000),
+        vec![before],
+        "the router's expiry leaves no default router, handed up"
+    );
+}
+
+/// A queued advertisement report must not hide the expiry of its router.
+#[test]
+fn a_full_notice_queue_does_not_hide_router_expiry() {
+    let config = Config {
+        upward_notices: 1,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
+    )
+    .expect("one upward notice fits the default array layout");
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    let _ = pull_all(&mut link, 2000);
+
+    let frame = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 1, 0, 0, Some(PEER), None),
+    );
+    link.arrive(3000, Wire { bytes: &frame });
+    assert_eq!(link.owed_up_len, 1);
+    assert_eq!(link.parameters().router, ROUTER);
+
+    let reports = parameters_pulled(&mut link, 4000);
+    assert!(!link.nd.is_router(ROUTER));
+    assert_eq!(reports.last().map(|report| report.router), Some(0));
 }

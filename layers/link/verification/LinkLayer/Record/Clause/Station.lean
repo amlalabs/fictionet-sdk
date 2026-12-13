@@ -26,7 +26,8 @@ structure ArpReceive (c : Link.Station.Config) (q : Link.Station.State) (b : Byt
         table := (Arp.receiveWithLock lockMs t c.st chk q.table p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
           ⟨c.st, chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
-        clock := t }
+        clock := t
+        unanswered := q.unansweredAfter p.spa t (Arp.receiveWithLock lockMs t c.st chk q.table p).1 }
 
 theorem arp_iff {c : Link.Station.Config} {q q' : Link.Station.State} {b : Bytes} {f : Frame} {t : Nat} {chk : Arp.OptionalChecks} {p : Arp.Packet} :
     Link.Station.Step c q (.arp b f t chk p) q' ↔ ArpReceive c q b f t chk p q' := by
@@ -59,7 +60,10 @@ structure ArpRequest (c : Link.Station.Config) (q : Link.Station.State) (t : Nat
     (Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∨
         Arp.EthPollEncodes c.st q.tbl etherTypeIPv4 target p r w)
   spacing : Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t])
-  next : q' = { q with asked := q.asked ++ [(target, t)], clock := t }
+  next : q' = { q with
+    asked := q.asked ++ [(target, t)]
+    clock := t
+    unanswered := q.unanswered ++ [(target, t)] }
 
 theorem request_iff {c : Link.Station.Config} {q q' : Link.Station.State} {t : Nat} {target : Bytes} {p : Arp.Packet} {r : Request} {w : Bytes} :
     Link.Station.Step c q (.request t target p r w) q' ↔ ArpRequest c q t target p r w q' := by

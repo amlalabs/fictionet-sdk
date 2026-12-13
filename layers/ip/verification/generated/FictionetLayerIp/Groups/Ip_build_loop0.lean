@@ -5,6 +5,7 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.LENGTH_MAX
+public import FictionetLayerIp.Groups.CONFIGURED6
 public import FictionetLayerIp.Groups.held6_loop
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
@@ -217,26 +218,31 @@ def Ip.build
           let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
           if b2
           then
-            let o ← Ip.new memoryMemoryInst config limits arenas
-            match o with
-            | none => ok none
-            | some ip =>
-              let (ip1, ok1) ←
-                Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
-              let (ip2, ok2) ←
-                Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
-              let (ip3, ok3) ←
-                Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
-              let (ip4, ok4) ←
-                Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
-              if ok4
-              then
-                let c ← held6 addrs6 ip4.host.config.gateway6
-                let ip5 ←
-                  Ip.configured memoryMemoryInst
-                    { ip4 with host := { ip4.host with six := c } }
-                ok (some ip5)
-              else ok none
+            let i3 := Slice.len addrs6
+            let i4 ← CONFIGURED6
+            if i3 > i4
+            then ok none
+            else
+              let o ← Ip.new memoryMemoryInst config limits arenas
+              match o with
+              | none => ok none
+              | some ip =>
+                let (ip1, ok1) ←
+                  Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
+                let (ip2, ok2) ←
+                  Ip.build_loop1 memoryMemoryInst addrs6 ip1 ok1 0#usize
+                let (ip3, ok3) ←
+                  Ip.build_loop2 memoryMemoryInst groups4 ip2 ok2 0#usize
+                let (ip4, ok4) ←
+                  Ip.build_loop3 memoryMemoryInst groups6 ip3 ok3 0#usize
+                if ok4
+                then
+                  let c ← held6 addrs6 ip4.host.config.gateway6
+                  let ip5 ←
+                    Ip.configured memoryMemoryInst
+                      { ip4 with host := { ip4.host with six := c } }
+                  ok (some ip5)
+                else ok none
           else ok none
       else ok none
 

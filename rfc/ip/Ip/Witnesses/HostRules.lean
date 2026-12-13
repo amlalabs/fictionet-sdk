@@ -81,10 +81,10 @@ theorem r3_m1_returnRouteBytes4_empty :
 /-- `HostConfig.withLinkParameters` accepts valid MTU `≥ 1280` and non-zero
 hop limit, and ignores invalid `linkMtu < 1280` and `curHopLimit = 0`. -/
 theorem r3_m3_withLinkParameters_guards :
-    (testCfg.withLinkParameters ⟨1500, 128⟩).mtu6 = 1500 ∧
-    (testCfg.withLinkParameters ⟨1500, 128⟩).defaultHopLimit = 128 ∧
-    (testCfg.withLinkParameters ⟨500, 0⟩).mtu6 = testCfg.mtu6 ∧
-    (testCfg.withLinkParameters ⟨500, 0⟩).defaultHopLimit = testCfg.defaultHopLimit := by
+    (testCfg.withLinkParameters ⟨1500, 128, none⟩).mtu6 = 1500 ∧
+    (testCfg.withLinkParameters ⟨1500, 128, none⟩).defaultHopLimit = 128 ∧
+    (testCfg.withLinkParameters ⟨500, 0, none⟩).mtu6 = testCfg.mtu6 ∧
+    (testCfg.withLinkParameters ⟨500, 0, none⟩).defaultHopLimit = testCfg.defaultHopLimit := by
   simp [HostConfig.withLinkParameters, testCfg]
 
 end FictionetSpec.Ip.AuditR3Witnesses

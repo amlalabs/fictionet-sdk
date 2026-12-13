@@ -20,7 +20,8 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- Concrete initial `Whole.State` with empty paths, queues, histories, and reassembly, and the
 slot count and reply ring of the host. -/
-def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) (arenaData4 : Option Nat := none) : Whole.State where
+def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) (arenaData4 : Option Nat := none)
+    (six : Whole.Six := ⟨[], [], none, none⟩) : Whole.State where
   paths := { routes := [], failed := [], positive := [], paths := [] }
   owed := []
   errors6 := []
@@ -33,9 +34,11 @@ def initialWholeState (slots ring : Nat) (pmtu4 pmtu6 : Nat := 61) (arenaData4 :
   pmtu4 := Pmtu4Cache.empty pmtu4
   pmtu6Slots := pmtu6
   reassembly_data4 := arenaData4
+  six := six
 
-theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaData4 : Option Nat} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
-    (initialWholeState slots ring pmtu4 pmtu6 arenaData4).Initial :=
+theorem initialWholeState_initial {slots ring : Nat} {pmtu4 pmtu6 : Nat} {arenaData4 : Option Nat}
+    {six : Whole.Six} (hs : 1 ≤ slots) (hr : 1 ≤ ring) :
+    (initialWholeState slots ring pmtu4 pmtu6 arenaData4 six).Initial :=
   Whole.State.InitialFields.spec
     { paths_initial := ⟨rfl, rfl, rfl, rfl⟩, owed_nil := rfl, errors6_nil := rfl, sent4_nil := rfl,
       sent6_nil := rfl, sent6_frag_nil := rfl, reasm_nil := rfl, held_none := rfl, slots_pos := hs,
@@ -75,7 +78,7 @@ theorem mem_of_any_eq {α : Type} [DecidableEq α] {l1 l2 : List α}
     obtain ⟨g, hg, hgx⟩ := h2
     rw [decide_eq_true_eq] at hgx; subst hgx; exact hg
 
-private theorem any_congr_of_mem_iff {α : Type} {l1 l2 : List α}
+theorem any_congr_of_mem_iff {α : Type} {l1 l2 : List α}
     (h : ∀ x, x ∈ l1 ↔ x ∈ l2) (p : α → Bool) : l1.any p = l2.any p := by
   cases h1 : l1.any p with
   | true =>
@@ -95,6 +98,23 @@ theorem hostOf_groups_congr (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
     (h6 : ∀ x, g6.any (fun g => decide (g = x)) = g6'.any (fun g => decide (g = x))) :
     hostOf c e4 e6 g4 g6 = hostOf c e4 e6 g4' g6' := by
   unfold hostOf RfcFormIpReading.ipHostOf
+  congr 1
+  · funext a
+    congr 1
+    exact any_congr_of_mem_iff (mem_of_any_eq h4) _
+  · funext a
+    congr 1
+    exact any_congr_of_mem_iff (mem_of_any_eq h6) _
+
+/-- `ipHostAt` reads its groups only through membership. -/
+theorem ipHostAt_groups_congr (gw4 : U32) (hl : U8) (mtu : Usize) (rm : U64) (lb : Bool)
+    (e4 : List (U32 × U8)) (g4 g4' : List U32) (g6 g6' : List U128)
+    (h4 : ∀ x, g4.any (fun g => decide (g = x)) = g4'.any (fun g => decide (g = x)))
+    (h6 : ∀ x, g6.any (fun g => decide (g = x)) = g6'.any (fun g => decide (g = x)))
+    (held : List (List UInt8 × Nat)) (router : Option (List UInt8)) :
+    RfcFormIpReading.ipHostAt gw4 hl mtu rm lb e4 g4 g6 held router =
+      RfcFormIpReading.ipHostAt gw4 hl mtu rm lb e4 g4' g6' held router := by
+  unfold RfcFormIpReading.ipHostAt
   congr 1
   · funext a
     congr 1

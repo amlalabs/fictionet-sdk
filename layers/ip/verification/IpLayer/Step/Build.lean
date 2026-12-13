@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.Build
+import IpLayer.Lemmas.BuildRoom
 import IpLayer.Lemmas.V6.Reasm.ReasmNotAccOfDecodeErr
 import IpLayer.Lemmas.SpecFields.Whole
 import IpLayer.Effect.New
@@ -7,6 +8,9 @@ import IpLayer.Effect.IcmpNew
 import IpLayer.Effect.Configured
 import IpLayer.Effect.MemoryLayout
 import IpLayer.Effect.ArenasFit
+import IpLayer.Lemmas.SpecFields.HostStep
+import IpLayer.Effect.Held6
+import IpLayer.Inv.SixBuild
 
 /-! # IP layer initialization (`Ip.build`) and initial recoverability
 
@@ -26,11 +30,11 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
 /-- The empty log is recoverable from time `0` under `Whole.whole` for any host
 configuration and choices. -/
-theorem ip_recoverable_empty (cfg : HostConfig) (ch : Whole.Choices) :
-    (Whole.whole cfg ch).Recoverable [] 0 :=
+theorem ip_recoverable_empty (H : Whole.Hosts) (ch : Whole.Choices) :
+    (Whole.whole H ch).Recoverable [] 0 :=
   ⟨[], (fun _ h => by cases h), (fun _ h => by cases h),
-    Whole.WholeFinished.finished (q := initialWholeState 1 1)
-      { runs := Machines.Rfc.Runs.nil (initialWholeState_initial le_rfl le_rfl), owed_nil := rfl,
+    Whole.WholeFinished.finished (q := initialWholeState 1 1 (six := H.six₀))
+      { runs := Machines.Rfc.Runs.nil ⟨initialWholeState_initial le_rfl le_rfl, rfl⟩, owed_nil := rfl,
         reasm_nil := rfl, held_none := rfl, on_time := IpLayerRuns.onTimeLog_nil }⟩
 
 /-- What `Ip.build` gives: the host it configures is `rfc/ip`'s host of the configuration, related to the
@@ -50,7 +54,8 @@ structure IpBuilt
       groups4.val groups6.val
   inv : IpInv mem config addrs4.val addrs6.val g4' g6' s₀
     (initialWholeState s₀.reasm.count.val s₀.host.icmp.count.val
-      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val))
+      s₀.host.path_mtu_entries.1.val s₀.host.path_mtu_entries.2.val (some s₀.reasm.data_max.val)
+      (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»))))
   v6_inv : ReasmV6Inv (hostOf config addrs4.val addrs6.val g4' g6') []
   now_zero : s₀.host.now = 0#u64
   want_max : s₀.host.want_wake = core.num.U64.MAX
@@ -59,6 +64,8 @@ structure IpBuilt
   hold_none : s₀.reasm.holding = s₀.reasm.count
   timeout_half : config.reassembly_timeout_ms.val ≤ U64.max / 2
   ident4_empty : s₀.host.ident4 = ⟨Std.Array.repeat 64#usize id4.EMPTY⟩
+  groups4_any : ∀ x, g4'.any (fun g => decide (g = x)) = groups4.val.any (fun g => decide (g = x))
+  groups6_any : ∀ x, g6'.any (fun g => decide (g = x)) = groups6.val.any (fun g => decide (g = x))
 
 /-- Full initialization specification of `Ip.build` over arbitrary valid configurations. -/
 theorem ip_build_spec
@@ -74,8 +81,8 @@ theorem ip_build_spec
       IpBuilt mem config addrs4 addrs6 groups4 groups6 s₀ g4' g6' := by
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
-  | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid new add4 add6 group4 group6
-      six _ configured =>
+  | @built layout w ip0 ip1 ip2 ip3 ip4 _ ok1 ok2 ok3 checks addrsValid few6 new add4 add6 group4 group6
+      six heldSix configured =>
   -- The configuration checks
   have h2u64 : (2#u64 : U64).val = 2 := rfl
   have hmax64 : core.num.U64.MAX.val = U64.max := by
@@ -273,6 +280,10 @@ theorem ip_build_spec
   have post1 := build_add6_post mem hlaws add6 []
     ⟨sa6', by rw [post0.v6_eq, v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
       by rw [post0.v6_len_eq, v6LenEq]; simp, by rw [post0.v6_len_eq, v6LenEq]; simp⟩
+  have room6 := build_add6_room mem hlaws add6
+    ⟨sa6', by rw [post0.v6_eq, v6Eq, hv6b, ← hv6fill]; exact hback6 sa6' hsa6'_len,
+      by rw [post0.v6_len_eq, v6LenEq]; simp⟩
+    (by rw [post0.v6_len_eq, v6LenEq]; simp)
   have post2 := build_group4_post mem group4 []
     (by rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
     (by intro x; rw [post1.groups4_len_eq, post0.groups4_len_eq, groups4LenEq]; simp)
@@ -425,7 +436,7 @@ theorem ip_build_spec
         show 0 < ip4.reasm.count.val; rw [hr4_eq, hnew0.count_eq, hneed_sl]; exact hslots_pos
       hold_none := by
         show ip4.reasm.holding = ip4.reasm.count; rw [hr4_eq, hnew0.holding_eq, hnew0.count_eq]
-      timeout_half := hto_half, ident4_empty := ids }⟩
+      timeout_half := hto_half, ident4_empty := ids, groups4_any := hg4'_any, groups6_any := hg6'_any }⟩
   exact
     { memLaws := hlaws
       cfgEq := hcfg4
@@ -453,6 +464,7 @@ theorem ip_build_spec
       groups6Take := rfl
       last4 := fun _ _ h => by cases h
       last4Redir := fun h => by cases h
+      redirGateway := fun h => by cases h
       last6 := fun _ _ _ h => by cases h
       reasm := by show ReasmInv mem _ ip4.reasm []; rw [hr4_eq]; exact hnew0.inv
       reasmV4Ok := fun _ _ h => nomatch h
@@ -550,7 +562,52 @@ theorem ip_build_spec
           simp [present.2, NO_PMTU4]
       acquiring4 := by
         change _ = (match ip4.host.acquiring4 with | .No => false | .OnLink => true)
-        simp only [hacquiring_eq, initialWholeState] }
+        simp only [hacquiring_eq, initialWholeState]
+      sixLen := by
+        show six.len.val ≤ 8
+        have := (IpLayerSix.held6_spec heldSix).1
+        omega
+      six := by
+        obtain ⟨hlen, haddr, hasg, hdep, hgw, hrt⟩ := IpLayerSix.held6_spec heldSix
+        have hgw' : six.gateway = config.gateway6 := by rw [hgw, hcfg4]
+        show SixRel six addrs6.val config.gateway6
+          (RfcFormIpReading.ipSixOf config.gateway6 (addrs6.val.map fun e => (e.address, e.«prefix»)))
+        exact IpLayerSix.sixRel_held6 few6 hlen haddr hasg hdep hgw' hrt
+      sixFit := by
+        obtain ⟨hlen, haddr, -, -, -, -⟩ := IpLayerSix.held6_spec heldSix
+        obtain ⟨s6f, hs6f, hlef, htakef⟩ := haddr6_fin
+        have hlen6 : addrs6.length = ip2.host.v6_len.val := by
+          have l := congrArg List.length htakef
+          simp only [List.length_take] at l
+          have : s6f.val.length = s6f.length := rfl
+          have : addrs6.val.length = addrs6.length := rfl
+          omega
+        have hlimits : ip4.host.address_limits = ip2.host.address_limits :=
+          (build_group6_limits mem group6).trans (build_group4_limits mem group4)
+        have hv6 : ip4.host.v6 = ip2.host.v6 := post3.v6_eq.trans post2.v6_eq
+        refine ⟨?_, ?_, ?_, ?_⟩
+        · show ∀ e ∈ six.addresses.val.take six.len.val, _
+          rw [haddr]
+          intro e he
+          exact hv6_ok e (List.mem_of_mem_take he)
+        · show six.len.val ≤ ip4.host.address_limits.2.val
+          rw [hlimits]
+          have := room6.2
+          omega
+        · intro s6 hs6
+          change mem.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref ip4.host.v6 = ok s6 at hs6
+          rw [hv6, hs6f, Result.ok.injEq] at hs6
+          subst hs6
+          show six.len.val ≤ s6f.length
+          omega
+        · intro hne
+          show 1280 ≤ ip4.host.config.mtu.val
+          rw [hcfg4]
+          have hne6 : addrs6.val ≠ [] := by
+            intro e
+            rw [hlen] at hne
+            simp [Slice.length, e] at hne
+          simpa [hne6] using hmtu_lo }
 
 /-- Any configuration accepted by `Ip.build` enforces the per-family path MTU
 expiry minima (`600_000` ms for IPv4, `300_000` ms for IPv6). -/
@@ -565,7 +622,7 @@ theorem ip_build_expiry_minima
     600000 ≤ config.path_mtu_expiry_ms.1.val ∧ 300000 ≤ config.path_mtu_expiry_ms.2.val := by
   cases (IpEffect.ip_build_effect mem config limits arenas addrs4 addrs6 groups4 groups6
     (some s₀)).mp start with
-  | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ =>
+  | @built _ _ _ _ _ _ _ _ _ _ _ checks _ _ _ _ _ _ _ _ =>
     have h4 : PATH_MTU_EXPIRY_MS.val ≤ config.path_mtu_expiry_ms.1.val := checks.expiry4Lo
     have h6 : PATH_MTU_EXPIRY_MIN6_MS.val ≤ config.path_mtu_expiry_ms.2.val := checks.expiry6Lo
     have hv4 : PATH_MTU_EXPIRY_MS.val = 600000 := by unfold PATH_MTU_EXPIRY_MS; rfl

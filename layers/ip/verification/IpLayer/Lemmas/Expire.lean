@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V4.EndSlot
 import IpLayer.Lemmas.V6.EndSlot
 import IpLayer.Lemmas.SpecFields.ReasmSlots
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # Reassembly expiration (`Ip.expire`) and progress measures
 
@@ -102,11 +103,11 @@ private theorem minWake_exists_le (slots : List reasm.Slot) (t : Nat)
 /-- An event that takes nothing, gives nothing, and happens at the time `t`, by name. -/
 structure QuietAt (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (e : Whole.Ev) (t : Nat) : Prop where
-  below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = []
-  above : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = []
-  up : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = []
-  down : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = []
-  time : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some t
+  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = []
+  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = []
+  up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = []
+  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = []
+  time : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some t
 
 /-- From `q` to `q'` the records only gained owed messages at the back, each
 of at most 1280 octets, the paths unchanged (what reassembly expiry does to

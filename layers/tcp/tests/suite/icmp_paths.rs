@@ -1590,3 +1590,87 @@ fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
     assert!(path_before > 980);
     assert_eq!(a.rows[0].incarnation.send.max, max + 536);
 }
+
+/// An ICMP error that gives no path feedback (here a soft error quoting a
+/// sequence number outside SND.UNA..SND.MAX, RFC 5927 section 4.1) changes
+/// nothing; the segment chosen next, at the same time, can still be refused
+/// by IP as larger than the path takes, and that refusal lowers the send MSS
+/// at once (RFC 9293 section 3.7.1 MMS_S, RFC 1191 section 6.4). The
+/// reduction follows the ICMP error with no other input between them.
+#[test]
+fn a_size_refusal_right_after_an_ignored_icmp_error_lowers_the_send_mss() {
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_datagrams::SendRefusal;
+    let (mut a, _b) = pair(false, 16384);
+    crate::common::row_send(&mut a, 0, &[5; 1460]).unwrap();
+    let una = a.rows[0].incarnation.send.una;
+    let before = a.rows[0].incarnation.agreed.send_mss;
+    assert_eq!(
+        crate::common::icmp_error(&mut a, 0, PORT_UNREACHABLE_V4, una.wrapping_sub(1000) as u32),
+        Effect::Kept
+    );
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, before);
+    assert_eq!(a.rows[0].incarnation.soft_error, None);
+    let max = a.rows[0].incarnation.send.max;
+    let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
+    assert_eq!(len, 20 + 1460);
+    a.unsent(2, SendRefusal::TooLarge(1000));
+    assert_eq!(a.rows[0].incarnation.send.max, max);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 980);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 980);
+}
+
+/// A SYN-SENT row opened on a small device (IP MTU 300: MSS 260) whose
+/// first SYN IP refuses as too large with a transport limit that is no
+/// smaller than the opening path (1500 octets): the refusal lowers no
+/// segment size. It records the limit as the path's (1480 octets of
+/// transport MSS room) and leaves the send MSS and the congestion state's
+/// SMSS where the open set them, equal to each other.
+#[test]
+fn a_size_refusal_above_the_send_mss_on_a_small_device_lowers_only_the_path_mss() {
+    let mut a = made(16384, 7);
+    a.connect_on_device(0, ends(false), 0, 300).unwrap();
+    let opened = a.rows[0].incarnation;
+    assert_eq!(opened.agreed.send_mss, 260);
+    assert_eq!(opened.congestion.mss, opened.agreed.send_mss);
+    let (len, _) = crate::common::prepare(&mut a, 0).unwrap();
+    assert!(len > 0);
+    a.too_large_chosen(0, crate::icmp::Limit::Segment(1500));
+    let row = a.rows[0].incarnation;
+    assert_eq!(row.agreed.send_mss, 260);
+    assert_eq!(row.congestion.mss, 260);
+    assert_eq!(row.send_cold.path_mss, 1480);
+}
+
+/// A size refusal of the ACK a row in TIME-WAIT owes lowers the send MSS
+/// and the learned path together (RFC 1191 section 6.4, RFC 9293 section
+/// 3.7.1): in TIME-WAIT, as before it, the send MSS with its options fits
+/// the learned path.
+#[test]
+fn a_size_refusal_in_time_wait_keeps_the_send_mss_within_the_path() {
+    let (mut a, mut b) = pair_with_timestamps(false, 16384, true);
+    crate::common::row_send(&mut a, 0, &[5; 1000]).unwrap();
+    assert!(crate::common::prepare(&mut a, 2).is_some());
+    a.too_large_chosen(2, crate::icmp::Limit::PathMtu(1000));
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 960);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 948);
+    settle(&mut a, &mut b, false, 2);
+    a.rows[0].close().unwrap();
+    settle(&mut a, &mut b, false, 3);
+    assert_eq!(a.rows[0].incarnation.state, State::FinWait2);
+    b.rows[0].close().unwrap();
+    let mut out = vec![0u8; 1600];
+    let (n, _) = crate::common::pull(&mut b, &mut out, 4).unwrap();
+    let fin = out[..n].to_vec();
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 4);
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert!(crate::common::prepare(&mut a, 4).is_some());
+    a.too_large_chosen(4, crate::icmp::Limit::Segment(600));
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+    assert_eq!(a.rows[0].incarnation.send_cold.path_mss, 580);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 568);
+    assert!(crate::common::pull(&mut a, &mut out, 5).is_some());
+    let _ = a.take(&net(false, false), &fin, Syns::Taken, 6);
+    assert!(crate::common::pull(&mut a, &mut out, 6).is_some());
+    assert_eq!(a.rows[0].incarnation.state, State::TimeWait);
+}

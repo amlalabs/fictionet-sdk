@@ -29,6 +29,7 @@ structure Configured6 where
   addresses : Array Cidr6 8#usize
   len : Std.Usize
   assigned : Array Bool 8#usize
+  deprecated : Array Bool 8#usize
   gateway : Std.U128
   router : Std.U128
   changes : Std.U64

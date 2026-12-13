@@ -842,6 +842,13 @@ theorem lastAck_close_step
       cases equal
     · obtain rfl := List.mem_singleton.mp report
       cases equal
+  have quietEs : ∀ x ∈ es, x.sizeQuiet = true := by
+    intro event member
+    rcases List.mem_append.mp member with host | report
+    · obtain ⟨_, _, rfl⟩ := List.mem_map.mp host
+      rfl
+    · obtain rfl := List.mem_singleton.mp report
+      rfl
   have hkept' : Kept (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     have hes_split : es = [CallsEv.host (HostEv.conn nmId x1)] ++
@@ -849,7 +856,8 @@ theorem lastAck_close_step
         [.queueReport nmId x.t .closedNormally] := rfl
     refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, unmatched,
-        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 quietEs⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hbe, tookBelow_append]; congr 1
       rw [hes_split, List.flatMap_append, List.flatMap_append, hq.1]
       rw [hb_eq]
@@ -946,6 +954,7 @@ theorem lastAck_close_step
     rw [← hxt] at hlive_i
     have haf := lastAck_ack_and_fin (es := es) (hack_l nmId hrmi.in_names inc hinc_mem) hlive_i hrs hdone rfl
     refine TcpLayerTopRecoverable.recoverable_of_rel_at hClk' hQ' hR' hRows' (le_refl _) ?_ ?_ ?_ unmatched
+      (pathLimitOk_append (TcpLayerTopRecoverable.pathLimitOk_of_recoverable hrec) quietEs)
     · intro n hn c0 hc0
       by_cases hnn : n = nmId
       · subst hnn; rw [hcs'_nm, List.mem_append, List.mem_singleton] at hc0

@@ -72,6 +72,8 @@ this reading. -/
 
 open Machines Aeneas.Std
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace Link
 namespace Station
 
@@ -140,6 +142,15 @@ structure State where
   owed : List Owed
   asked : List (Bytes × Nat)
   clock : Nat
+  /-- Requests since the last accepted mapping for their target. -/
+  unanswered : List (Bytes × Nat)
+
+/-- A learned or refreshed IPv4 sender mapping ends its unanswered round. -/
+def State.unansweredAfter (q : State) (sender : Bytes) (t : Nat) (table : Arp.TimedTable) :
+    List (Bytes × Nat) :=
+  if table.any (fun row => row.1.pro == etherTypeIPv4 && row.1.spa == sender && row.2 == t && !(q.table.contains row)) then
+    q.unanswered.filter (fun attempt => attempt.1 != sender)
+  else q.unanswered
 
 /-- RFC 826's table. -/
 def State.tbl (q : State) : Arp.Table := q.table.map (·.1)
@@ -209,7 +220,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
         table := (Arp.receiveWithLock lockMs t c.st chk q.table p).1
         owed := q.owed ++ ((Arp.receive c.st chk q.tbl p).2.map fun rp =>
           ⟨c.st, chk, q.tbl, (Arp.receive c.st chk q.tbl p).1, p, rp⟩).toList
-        clock := t }
+        clock := t
+        unanswered := q.unansweredAfter p.spa t (Arp.receiveWithLock lockMs t c.st chk q.table p).1 }
   | .arpBad b f e, q' => Eth.Receives b (.ok f) ∧ c.recog.Recognizes f.dst ∧
       Arp.ofFrame f = some (.error e) ∧ q' = q
   | .arpIgnored b f, q' => Eth.Receives b (.ok f) ∧ (∃ x, Arp.ofFrame f = some x) ∧
@@ -225,7 +237,8 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       (Arp.EthRequestEncodes c.st q.tbl etherTypeIPv4 target p r w ∨
         Arp.EthPollEncodes c.st q.tbl etherTypeIPv4 target p r w) ∧
       Arp.RequestSpacing (((q.asked.filter (·.1 = target)).map (·.2)) ++ [t]) ∧
-      q' = { q with asked := q.asked ++ [(target, t)], clock := t }
+      q' = { q with asked := q.asked ++ [(target, t)], clock := t
+                    unanswered := q.unanswered ++ [(target, t)] }
   /-
   The flush mechanism's timeout binds the send too. IP's datagram goes to
   the hardware address of an entry that is not out of date (`State.fresh`);
@@ -297,7 +310,7 @@ RFC spec: below the octets of frames, up what goes to IP, above what IP
 hands the link, down the octets of frames sent. Only ARP control frames
 satisfy `controlOnly`; IPv4/IPv6 data frames are always taken. -/
 def rfc (c : Config) : Rfc Ev Bytes (StackBoundary.IpInput Bytes) FromIp Bytes :=
-  { Rfc.ofSteps (fun q => q = ⟨[], [], [], 0⟩) (Step c) (Done c)
+  { Rfc.ofSteps (fun q => q = ⟨[], [], [], 0, []⟩) (Step c) (Done c)
       (fun | .bad b _ | .ip b _ _ | .arp b _ _ _ _ | .arpBad b _ _ | .arpIgnored b _ => [b]
            | _ => [])
       (fun | .send f _ => [.send f] | .taken => [.taken] | _ => [])
@@ -381,16 +394,18 @@ def answered : Ev := .reply replyRequest replyFrame
 def afterTook : State :=
   ⟨[(⟨etherTypeIPv4, xIp, xMac.toList⟩, 0)],
     [⟨yStation, checks, [], [⟨etherTypeIPv4, xIp, xMac.toList⟩], arpRequest, ⟨xMac.toList, arpReply⟩⟩],
-    [], 0⟩
+    [], 0, []⟩
 
-theorem step_took : Step y ⟨[], [], [], 0⟩ took afterTook := by
+theorem step_took : Step y ⟨[], [], [], 0, []⟩ took afterTook := by
   refine ⟨⟨.envelope, false, Or.inl request_decodes⟩, ?_, rfl, request_packet, Nat.le_refl _, Or.inl rfl, request_sender_ordinary, ?_⟩
   · exact .inr (.inr (.inl rfl))
-  · show afterTook = { (⟨[], [], [], 0⟩ : State) with
+  · show afterTook = { (⟨[], [], [], 0, []⟩ : State) with
         table := (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1
         owed := [] ++ ((Arp.receive yStation checks [] arpRequest).2.map fun rp =>
           (⟨yStation, checks, [], (Arp.receive yStation checks [] arpRequest).1, arpRequest, rp⟩ : Owed)).toList
-        clock := 0 }
+        clock := 0
+        unanswered := (⟨[], [], [], 0, []⟩ : State).unansweredAfter arpRequest.spa 0
+          (Arp.receiveWithLock lockMs 0 yStation checks [] arpRequest).1 }
     rw [receive_request, receive_request_table]
     rfl
 
@@ -414,8 +429,8 @@ theorem reply_encodes : Arp.EthReplyEncodes yStation checks [] [⟨etherTypeIPv4
 
 /-- The run of a one-event log: the state the event leaves. -/
 theorem runs_single {c : Config} {e : Ev} {q : State}
-    (h : Rfc.Runs (fun q => q = ⟨[], [], [], 0⟩) (Step c) [e] q) :
-    Step c ⟨[], [], [], 0⟩ e q := by
+    (h : Rfc.Runs (fun q => q = ⟨[], [], [], 0, []⟩) (Step c) [e] q) :
+    Step c ⟨[], [], [], 0, []⟩ e q := by
   generalize hl : [e] = l at h
   cases h with
   | nil _ => cases hl
@@ -449,7 +464,7 @@ theorem took_not_finished : ¬ (rfc y).Finished [took] := by
 
 /-- Sending the reply finishes it. -/
 theorem answered_finished : (rfc y).Finished [took, answered] := by
-  refine ⟨⟨afterTook.table, [], [], 0⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
+  refine ⟨⟨afterTook.table, [], [], 0, []⟩, .snoc (log := [took]) (.snoc (log := []) (.nil rfl) step_took)
     ⟨_, [], rfl, reply_encodes, rfl⟩, rfl, ?_⟩
   intro ea hea
   simp only [afterTook, List.mem_singleton] at hea
@@ -474,14 +489,14 @@ theorem receive_declined_table :
   decide
 
 theorem decline_unasked_allowed :
-    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
+    ∃ q', Step y ⟨[], [], [], 0, []⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' ∧
       q'.table = [] ∧ q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inl request_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     request_packet, Nat.le_refl _, Or.inr (fun _ h => by cases h), request_sender_ordinary, rfl⟩, ?_, ?_⟩ <;>
   simp [show y.st = yStation from rfl, State.tbl, receive_declined, receive_declined_table]
 
 theorem decline_asked_refused (q' : State) :
-    ¬ Step y ⟨[], [], [(xIp, 0)], 0⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by
+    ¬ Step y ⟨[], [], [(xIp, 0)], 0, [(xIp, 0)]⟩ (.arp requestFrame requestDecoded 0 declines arpRequest) q' := by
   rintro ⟨-, -, -, -, -, h, -⟩
   rcases h with h | h
   · exact Bool.noConfusion h
@@ -509,7 +524,7 @@ theorem short_not_minimum (limit : FrameLimit) (enforce : Bool) :
   rfl
 
 theorem short_request_taken :
-    ∃ q', Step y ⟨[], [], [], 0⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
+    ∃ q', Step y ⟨[], [], [], 0, []⟩ (.arp shortFrame shortDecoded 0 checks arpRequest) q' ∧
       q'.owed.length = 1 := by
   refine ⟨_, ⟨⟨.envelope, false, Or.inr short_decodes⟩, .inr (.inr (.inl rfl)), rfl,
     rfl, Nat.le_refl _, Or.inl rfl, request_sender_ordinary, rfl⟩, ?_⟩
@@ -536,13 +551,13 @@ theorem tagged_no_arp : Arp.ofFrame taggedDecoded = none := by
   simp [Arp.ofFrame, taggedDecoded]
 
 theorem tagged_request_not_arp (t : Nat) (chk : Arp.OptionalChecks) (p : Arp.Packet) (q' : State) :
-    ¬ Step y ⟨[], [], [], 0⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
+    ¬ Step y ⟨[], [], [], 0, []⟩ (.arp taggedFrame taggedDecoded t chk p) q' := by
   rintro ⟨-, -, -, h, -⟩
   rw [tagged_no_arp] at h
   cases h
 
 theorem tagged_request_dropped :
-    Step y ⟨[], [], [], 0⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0⟩ :=
+    Step y ⟨[], [], [], 0, []⟩ (.ip taggedFrame taggedDecoded none) ⟨[], [], [], 0, []⟩ :=
   ⟨⟨.envelope, false, Or.inl tagged_decodes⟩, tagged_no_arp,
     by unfold HandsUp; simp [taggedDecoded], rfl⟩
 
@@ -559,7 +574,7 @@ broadcast request for X is refused (`request_while_held_refused`). -/
 def xEntry : Arp.Entry := ⟨etherTypeIPv4, xIp, xMac.toList⟩
 
 /-- Y at `t`: X's pair merged at 30000. -/
-def heldX (t : Nat) : State := ⟨[(xEntry, 30000)], [], [], t⟩
+def heldX (t : Nat) : State := ⟨[(xEntry, 30000)], [], [], t, []⟩
 
 theorem forget_any_time_allowed :
     ∃ q', Step y (heldX 30000) (.forget xEntry 30000) q' ∧ q'.tbl = [] :=

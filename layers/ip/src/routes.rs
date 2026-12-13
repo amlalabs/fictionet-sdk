@@ -198,9 +198,26 @@ pub const fn common_prefix_len6(source: u128, prefix_len: u8, destination: u128)
 }
 
 /// Whether candidate IPv6 source `sa` is strictly preferred over candidate
-/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, and 8).
+/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, and 8),
+/// neither of them deprecated.
 #[must_use]
 pub const fn prefer6(sa: Cidr6, sb: Cidr6, destination: u128) -> bool {
+    prefer6_avoiding(sa, false, sb, false, destination)
+}
+
+/// Whether candidate IPv6 source `sa` is strictly preferred over candidate
+/// `sb` for `destination` under RFC 6724 section 5 (Rules 1, 2, 3, and 8).
+///
+/// `deprecated_a` and `deprecated_b`: whether the link reported `sa` and
+/// `sb` deprecated (RFC 4862 section 5.5.4).
+#[must_use]
+pub const fn prefer6_avoiding(
+    sa: Cidr6,
+    deprecated_a: bool,
+    sb: Cidr6,
+    deprecated_b: bool,
+    destination: u128,
+) -> bool {
     // Rule 1: Prefer same address.
     if sa.address == destination {
         return sb.address != destination;
@@ -218,6 +235,10 @@ pub const fn prefer6(sa: Cidr6, sb: Cidr6, destination: u128) -> bool {
     if scope_b < scope_a {
         return scope_b < scope_d;
     }
+    // Rule 3: Avoid deprecated addresses.
+    if deprecated_a != deprecated_b {
+        return deprecated_b;
+    }
     // Rule 8: Use longest matching prefix.
     let cpl_a = common_prefix_len6(sa.address, sa.prefix, destination);
     let cpl_b = common_prefix_len6(sb.address, sb.prefix, destination);
@@ -225,12 +246,25 @@ pub const fn prefer6(sa: Cidr6, sb: Cidr6, destination: u128) -> bool {
 }
 
 /// Selects the best IPv6 source address for `destination` under RFC 6724
-/// section 5 (Rules 1, 2, and 8).
-///
-/// Scans the first `len` entries of `addresses`, filtering out unspecified
-/// (`::`) and multicast (`ff00::/8`) candidates (RFC 6724 section 4).
+/// section 5 (Rules 1, 2, and 8), none of `addresses` deprecated.
 #[must_use]
 pub const fn select_source6(addresses: &[Cidr6], len: usize, destination: u128) -> Option<u128> {
+    select_source6_avoiding(addresses, len, &[], destination)
+}
+
+/// Selects the best IPv6 source address for `destination` under RFC 6724
+/// section 5 (Rules 1, 2, 3, and 8).
+///
+/// The addresses in `deprecated` are deprecated (RFC 4862 section 5.5.4);
+/// zero fills its unused places, as `::` is never a candidate. Scans the first `len` entries of `addresses`, filtering out unspecified
+/// (`::`) and multicast (`ff00::/8`) candidates (RFC 6724 section 4).
+#[must_use]
+pub const fn select_source6_avoiding(
+    addresses: &[Cidr6],
+    len: usize,
+    deprecated: &[u128],
+    destination: u128,
+) -> Option<u128> {
     let limit = if len < addresses.len() {
         len
     } else {
@@ -241,21 +275,37 @@ pub const fn select_source6(addresses: &[Cidr6], len: usize, destination: u128) 
         address: 0,
         prefix: 0,
     };
+    let mut best_deprecated = false;
     let mut at = 0;
     while at < limit {
         let cand = addresses[at];
         let valid = (cand.address != 0) & (cand.address >> 120 != 0xff);
         if valid {
+            let cand_deprecated = listed6(deprecated, cand.address);
             if !found {
                 found = true;
                 best = cand;
-            } else if prefer6(cand, best, destination) {
+                best_deprecated = cand_deprecated;
+            } else if prefer6_avoiding(cand, cand_deprecated, best, best_deprecated, destination) {
                 best = cand;
+                best_deprecated = cand_deprecated;
             }
         }
         at += 1;
     }
     if found { Some(best.address) } else { None }
+}
+
+/// Whether `address` is one of `list`.
+const fn listed6(list: &[u128], address: u128) -> bool {
+    let mut at = 0;
+    while at < list.len() {
+        if list[at] == address {
+            return true;
+        }
+        at += 1;
+    }
+    false
 }
 
 /// Selects the best IPv4 source address for `destination` on a multi-homed

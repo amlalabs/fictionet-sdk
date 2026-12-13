@@ -1,4 +1,5 @@
 import IpLayer.Top.Rfc.RunsLatestKept
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # The relation between the translated `Ip` and `Whole.whole` (`IpRelCore`)
 
@@ -25,26 +26,27 @@ open scoped Classical
 runs to `q`, which `s` is related to, whose IPv6 reassemblies satisfy `zeroOk`, the calls `h` are what
 `l` takes and gives, and the host clock is `l`'s latest time. -/
 structure IpRelPre
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop where
-  runs : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀)
-    (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q
+  runs : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) l q
+  /-- The configuration of the addresses and router `q` holds is `c`'s with the addresses `e6`. -/
+  host : H.now q.six = hostOf c e4 e6 g4 g6
   inv : IpInv mem c e4 e6 g4 g6 s q
   v6_entries : ReasmV6Entries zeroOk q.reasm
-  kept : Machines.Calls.Kept (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipReading l h
-  now_eq : s.host.now.val = (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).latest l
+  kept : Machines.Calls.Kept (Whole.whole H ipChoices) RfcFormIpReading.ipReading l h
+  now_eq : s.host.now.val = (Whole.whole H ipChoices).latest l
 
 /-- `IpRelEntries` through the formal state `q`: `IpRelPre`, and the learned estimates of `q` are aged
 to the host clock (`IpLayerAge.ip_age`), so a call that reads them without moving the clock reads the
 RFC state's. -/
 structure IpRelAt
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (q : Whole.State) : Prop
-    extends IpRelPre mem c e4 e6 g4 g6 ct zeroOk s l h q where
+    extends IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q where
   aged : q.aged = s.host.now.val
 
 /-- State invariant between the translated `Ip` layer and `Whole.whole`.
@@ -55,17 +57,69 @@ delivers via `.completeReasm*` or releases via `.releaseHeld k` upon an
 explicit upper-layer `.released` event), matching `LayerJoin.chain_arrive` /
 `LayerJoin.chain_held` and `LayerRfc.Reach.release` / `Reach.heldRefused`. -/
 def IpRelEntries
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) : Prop :=
-  ∃ q : Whole.State, IpRelAt mem c e4 e6 g4 g6 ct zeroOk s l h q
+  ∃ q : Whole.State, IpRelAt mem H c e4 e6 g4 g6 ct zeroOk s l h q
 
 abbrev IpRelCore
-    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (ct : Whole.State → Prop) :=
-  IpRelEntries mem c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6))
+  IpRelEntries mem H c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))
+
+/-- `c` is the configuration `c₀` with an IPv6 gateway of its own (the configured one, else the one
+the link named). -/
+def GatewayOf (c₀ c : Config) : Prop := c = { c₀ with gateway6 := c.gateway6 }
+
+/-- The relation of the IP layer to the hosts `H` of the configuration `c₀`: related for the
+configuration that differs from `c₀` only in its IPv6 gateway (the configured one, else the one
+the link named), with the IPv6 addresses IP holds. -/
+def IpRelHosts
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
+    (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128)
+    (ct : Whole.State → Prop) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev)
+    (h : List IpEv) : Prop :=
+  ∃ (c : Config) (e6 : List Cidr6), GatewayOf c₀ c ∧
+    IpRelCore mem H c e4 e6 g4 g6 ct s l h
+
+/-- `HeldThen` of a relation holds of any relation the first implies. -/
+theorem _root_.Machines.Calls.HeldThen.mono {S Bl Ab Rf Ur Rq Rd N K E B U W D Q A : Type}
+    {m : fictionet_core.layer.Takes S Bl Ab Rf Ur Rq Rd N K} {r : Machines.Rfc E B U W D}
+    {backUp : Ur → Ab → Prop} {Rel Rel' : S → List E → List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {s : S} {l : List E} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64}
+    (H : Machines.Calls.HeldThen m r backUp Rel s l h now) (imp : ∀ s l h, Rel s l h → Rel' s l h) :
+    Machines.Calls.HeldThen m r backUp Rel' s l h now where
+  drop := by
+    obtain ⟨s', es, a, b, c, d⟩ := H.drop
+    exact ⟨s', es, a, imp _ _ _ b, c, d⟩
+  held := by
+    obtain ⟨o, ho, k⟩ := H.held
+    refine ⟨o, ho, fun x hx => ?_⟩
+    obtain ⟨⟨s', es, a, b, c, d⟩, f⟩ := k x hx
+    refine ⟨⟨s', es, a, imp _ _ _ b, c, d⟩, fun why hb => ?_⟩
+    obtain ⟨k', hk, s'', es', a', b', c', d'⟩ := f why hb
+    exact ⟨k', hk, s'', es', a', imp _ _ _ b', c', d'⟩
+
+/-- What the RFC host may leave untaken after a log, read under the configuration
+the host has after it. -/
+theorem controlOnly_of_now {H : Whole.Hosts} {l : List Whole.Ev} {q : Whole.State} {cfg : HostConfig}
+    {b : Whole.Below} (hrun : IpLayerRuns.Runs H ipChoices l q) (hH : H.now q.six = cfg)
+    (h : Whole.controlOnly cfg l b) : (Whole.whole H ipChoices).controlOnly l b := by
+  intro q' hq'
+  rw [(IpLayerRuns.runs_det hq' hrun).2.2, hH]
+  exact h
+
+/-- **At most eight IPv6 addresses are configured** (`CONFIGURED6`) in every state the IP
+relation relates. -/
+theorem IpRelHosts.six_len
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
+    (r : IpRelHosts mem H c₀ e4 g4 g6 ct s l h) : s.host.six.len.val ≤ 8 := by
+  obtain ⟨_, _, _, _, hrq⟩ := r
+  exact hrq.inv.six_len
 
 /-- A run from a start `P` holds of is a run from any start `P` implies. -/
 theorem runs_start_imp {Q E : Type} {P P' : Q → Prop} {step : Q → E → Q → Prop}
@@ -77,12 +131,53 @@ theorem runs_start_imp {Q E : Type} {P P' : Q → Prop} {step : Q → E → Q �
 
 /-- The runs of a related state, from `Whole.State.Initial`. -/
 theorem IpRelPre.runsInit
-    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (r : IpRelPre mem c e4 e6 g4 g6 ct zeroOk s l h q) :
-    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q :=
+    (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q) :
+    IpLayerRuns.Runs H ipChoices l q :=
   runs_start_imp (fun _ h => h.1) r.runs
+
+/-- One more event of the configuration the host has now, not one that may
+reconfigure it, extends the run, and the host keeps its configuration. -/
+theorem IpRelPre.snoc
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {H : Whole.Hosts}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q q' : Whole.State}
+    {e : Whole.Ev} (r : IpRelPre mem H c e4 e6 g4 g6 ct zeroOk s l h q)
+    (st : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q') (hr : ¬ e.Reconfig) :
+    Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧
+      H.now q'.six = hostOf c e4 e6 g4 g6 :=
+  ⟨.snoc r.runs ((Whole.hostStep_iff hr).2 (by rw [r.host]; exact st)),
+    by rw [Whole.step_six st]; exact r.host⟩
+
+/-- One more event of the configuration the host has now, not one that may
+reconfigure it, extends a run, and the host keeps its configuration. -/
+theorem runs_snoc_nr {H : Whole.Hosts} {cfg : HostConfig} {P : Whole.State → Prop}
+    {l : List Whole.Ev} {q q' : Whole.State} {e : Whole.Ev}
+    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q.six = cfg)
+    (st : Whole.Step cfg ipChoices q e q') (hr : ¬ e.Reconfig) :
+    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ [e]) q' ∧ H.now q'.six = cfg :=
+  ⟨.snoc h1 ((Whole.hostStep_iff hr).2 (by rw [hH]; exact st)), by rw [Whole.step_six st]; exact hH⟩
+
+/-- A run of events of one configuration, none of which may reconfigure the
+host, from the state a run reached extends that run, and the host keeps its
+configuration. -/
+theorem runs_append_steps {H : Whole.Hosts} {cfg : HostConfig} {P : Whole.State → Prop}
+    {l es : List Whole.Ev} {q q' : Whole.State}
+    (h1 : Machines.Rfc.Runs P (Whole.HostStep H ipChoices) l q) (hH : H.now q.six = cfg)
+    (h2 : Machines.Rfc.Runs (· = q) (Whole.Step cfg ipChoices) es q')
+    (hr : ∀ e ∈ es, ¬ e.Reconfig) :
+    Machines.Rfc.Runs P (Whole.HostStep H ipChoices) (l ++ es) q' ∧ H.now q'.six = cfg := by
+  induction h2 with
+  | nil heq => subst heq; simpa using And.intro h1 hH
+  | @snoc es0 q0 q1 e _ hstep ih =>
+    obtain ⟨r0, h0⟩ := ih (fun e' he' => hr e' (List.mem_append_left _ he'))
+    have hre := hr e (List.mem_append_right _ (List.mem_singleton_self e))
+    rw [← List.append_assoc]
+    exact ⟨.snoc r0 ((Whole.hostStep_iff hre).2 (by rw [h0]; exact hstep)),
+      by rw [Whole.step_six hstep]; exact h0⟩
 
 end IpLayerTop

@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -94,8 +95,8 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
   | retargetNa _ _ => replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hclk
   | collectDest _ => subst hstep; exact hclk
-  | collectRouter t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
-  | routerExpires t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
+  | collectRouter t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain ⟨_, _, rfl⟩ := hstep.next_eq; exact ht'
+  | routerExpires t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain ⟨_, _, rfl⟩ := hstep.next_eq; exact ht'
   | age t' _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.age_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | address4 rq =>
     cases rq with
@@ -132,7 +133,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
       cases hdt : dropped.time with
       | none => exact hclk
       | some t' => exact hte t' (by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdt)
-  | up _ => obtain ⟨_, _, -, rfl⟩ := hstep; exact hclk
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep; exact hclk
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hstep; exact hclk
 
 /-- Any run whose events all have timestamp `none` or `some t` preserves `q.arp.clock = t`. -/

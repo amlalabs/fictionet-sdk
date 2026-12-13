@@ -8,6 +8,7 @@ import IpLayer.Lemmas.Runs
 import IpLayer.Lemmas.Pmtu
 import IpLayer.Lemmas.PmtuHeld
 import IpLayer.Lemmas.Host.IsDirect4
+import IpLayer.Inv.Six
 
 /-! # `IpInv0` and `IpInv`: what holds of IP's state after every call
 
@@ -128,11 +129,17 @@ structure IpInv0
     ∀ src tos, src.val / 2 ^ 24 ≠ 0 → e4.any (fun e => decide (e.address = src)) = true →
       hop4For c e4 none src d tos = some nh
   last4Redir : s.host.redirect4_set = true → s.host.last4 = (0#u32, none)
+  /-- A Redirect is held only while neither the default gateway nor the gateway it names
+  is a broadcast address of the host: `handle_redirect` drops a Redirect naming one, and
+  takes a Redirect only from a current first hop, which no broadcast gateway is for a
+  remote path (RFC 1122 3.3.6). -/
+  redirGateway : s.host.redirect4_set = true →
+    bcastHop4 e4 c.gateway4 = false ∧ bcastHop4 e4 s.host.redirect4_gw = false
   last6 : ∀ src dst nh, s.host.last6 = (src, dst, some nh) →
     e6.any (fun e => decide (e.address = src)) = true ∧ hop6Of c.gateway6 e6 dst = some nh
   reasm : ReasmInv mem (hostOf c e4 e6 g4 g6) s.reasm q.reasm
   reasmV4Ok : ∀ k r, (k, r) ∈ q.reasm → (∃ s d p i, k = .v4 s d p i) →
-    ∀ redir st, PathsInv c redir st →
+    ∀ redir st, PathsInv c redir st → RedirUsable e4 c redir →
       V4ExpirableWith (hostOf c e4 e6 g4 g6) st (OwedFrameOk c e4 e6 g4 g6 redir) r
   owed : Owes mem s.host.icmp q.owed
   icmpCountHalf : s.host.icmp.count.val + s.host.icmp.count.val ≤ Usize.max
@@ -190,6 +197,30 @@ structure IpInv0
   pmtu4 : Pmtu4Related mem s.host q.aged q.pmtu4
   /-- The native and formal hosts admit acquisition datagrams in the same mode. -/
   acquiring4 : q.acquiring4 = (match s.host.acquiring4 with | .No => false | .OnLink => true)
+  /-- At most `CONFIGURED6` (eight) IPv6 addresses are configured: `Ip::address6` and
+  `Ip::apply6` walk the eight places up to `six.len`. -/
+  sixLen : s.host.six.len.val ≤ 8
+  /-- The RFC state's IPv6 addresses and router are those of the native table. -/
+  six : SixRel s.host.six e6 c.gateway6 q.six
+  /-- The configured IPv6 addresses fit IP's address table. -/
+  sixFit : SixFit mem s.host
+
+/-- A held Redirect names no broadcast gateway, and the default gateway is none
+(`IpInv0.redirGateway`), read off `redirOf`. -/
+theorem IpInv0.redir_usable
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv0 mem c e4 e6 g4 g6 s q) : RedirUsable e4 c (redirOf s.host) := by
+  unfold RedirUsable
+  intro rs rd rt rg hr
+  unfold redirOf at hr
+  cases hset : s.host.redirect4_set with
+  | false => simp [hset] at hr
+  | true =>
+    simp only [hset, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at hr
+    obtain ⟨-, -, -, rfl⟩ := hr
+    exact h.redirGateway hset
 
 /-- `IpInv0` and no slot of the reassembly table is held (the held slot of an arrival that completed a datagram
 is the one case where `IpInv0` holds and this does not). -/
@@ -200,5 +231,49 @@ structure IpInv
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) : Prop
     extends IpInv0 mem c e4 e6 g4 g6 s q where
   holdNone : s.reasm.holding = s.reasm.count
+
+/-- **At most eight IPv6 addresses are configured** (`CONFIGURED6`) in every state IP's
+invariant holds of: `Ip::address6` and `Ip::apply6` index the eight places up to `six.len`. -/
+theorem IpInv.six_len
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv mem c e4 e6 g4 g6 s q) : s.host.six.len.val ≤ 8 :=
+  h.sixLen
+
+/-- Of a list of configured entries, the preferred unique ones and the deprecated unique ones
+are no more than the list. -/
+theorem assigned_length_le : ∀ L : List Whole.SixEntry,
+    (L.filter (fun e => e.assigned && !e.deprecated)).length +
+      (L.filter (fun e => e.assigned && e.deprecated)).length ≤ L.length
+  | [] => le_refl _
+  | e :: L => by
+    have ih := assigned_length_le L
+    rcases e with ⟨c, a, d⟩
+    cases a <;> cases d <;> simp_all <;> omega
+
+/-- **IP holds no IPv6 address it does not configure**: the addresses it holds are the
+configured ones the link reported unique (`SixRel.held_assigned`), so there are at most eight
+(`CONFIGURED6`) of them, and no ninth held address exists in any state IP's invariant holds of. -/
+theorem IpInv.held_le_eight
+    {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
+    (h : IpInv mem c e4 e6 g4 g6 s q) : e6.length ≤ 8 := by
+  have hheld := h.six.held
+  rw [h.six.held_assigned] at hheld
+  have hlen := congrArg List.length hheld
+  simp only [List.length_map] at hlen
+  have hle : q.six.assigned.length ≤ q.six.configured.length := by
+    unfold Whole.Six.assigned
+    rw [List.length_map, List.length_append]
+    exact assigned_length_le _
+  have hconf : q.six.configured.length ≤ 8 := by
+    rw [h.six.configured]
+    unfold configuredOf placesOf
+    simp only [List.length_map, List.length_zip, List.length_take]
+    have := h.sixLen
+    omega
+  omega
 
 end IpLayerSend

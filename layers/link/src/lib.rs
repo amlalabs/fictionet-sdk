@@ -1472,6 +1472,30 @@ impl<M: Memory> Link<M> {
         Sending::Later
     }
 
+    /// Decides the header and remembers its resolved IPv4 neighbour.
+    #[allow(
+        clippy::inline_always,
+        reason = "keeps the neighbor check in the send decision"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn prepare_header(&mut self, request: &Frame<u32>) -> Sending<[u8; 6], SendRefusal> {
+        match self.decide(request) {
+            Sending::Now(header) => {
+                let (to, slot) = header.requested;
+                if slot != usize::MAX {
+                    self.remember_neighbour(slot);
+                }
+                Sending::Now(Header {
+                    len: header.len,
+                    requested: to,
+                    least: header.least,
+                })
+            }
+            Sending::Later => Sending::Later,
+            Sending::Never(why) => Sending::Never(why),
+        }
+    }
+
     /// The link's decision (`Link::decide`, the one [`Layer::header`]
     /// answers) for an Ethernet frame carrying `request`, with the
     /// destination link address under `Now`: the fused stack plans the
@@ -1483,14 +1507,8 @@ impl<M: Memory> Link<M> {
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
     pub fn send_to(&mut self, request: &Frame<u32>) -> SendTo {
-        match self.decide(request) {
-            Sending::Now(header) => {
-                let (to, slot) = header.requested;
-                if slot != usize::MAX {
-                    self.remember_neighbour(slot);
-                }
-                SendTo::Now(to)
-            }
+        match self.prepare_header(request) {
+            Sending::Now(header) => SendTo::Now(header.requested),
             Sending::Later => SendTo::Later,
             Sending::Never(why) => SendTo::Never(why),
         }
@@ -1693,8 +1711,15 @@ impl<M: Memory> Link<M> {
             return Pulled::Nothing;
         }
         let item = self.owed_up.as_ref()[self.owed_up_start];
+        let was_full = self.owed_up_len == self.upward_notices;
         self.owed_up_start = after(self.owed_up_start, self.up_capacity());
         self.owed_up_len -= 1;
+        if was_full
+            && matches!(self.medium, Medium::Ethernet)
+            && self.nd.default_router() != self.nd.router_told
+        {
+            self.owe_parameters();
+        }
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
             OwedUp::Parameters(params) => ToIp::Parameters(params),
@@ -2199,14 +2224,14 @@ impl<M: Memory> Layer for Link<M> {
     /// an IPv4 hop ARP cannot resolve because the interface has no IPv4
     /// address to ask from (RFC 826), or to an IPv6 hop Neighbor Discovery
     /// cannot resolve (RFC 4291 section 2.5.2, RFC 4861 section 7.2.2).
-    /// The link's one decision, `Link::decide`.
+    /// The same decision and neighbour readback as [`Link::send_to`].
     #[allow(
         clippy::inline_always,
         reason = "the decision of every frame sent: part of the fused pass, not a call"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    fn header(&self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
-        match self.decide(request) {
+    fn header(&mut self, request: &Frame<u32>) -> Sending<Device, SendRefusal> {
+        match self.prepare_header(request) {
             Sending::Now(header) => Sending::Now(Header {
                 len: header.len,
                 requested: Device,

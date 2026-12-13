@@ -28,6 +28,8 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace LinkLayerDisabledV6Eth
 
 /-! ## Section 1: Shadow maps, invariant, and relation -/
@@ -112,6 +114,7 @@ structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   own_len_zero : s.nd.own_len = 0#usize
   cache_empty : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128
   routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
+  router_told_zero : s.nd.router_told = 0#u128
   enabled_no : s.nd.enabled = .No
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
   owed_no_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8
@@ -157,6 +160,25 @@ def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
       (_root_.Link.Calls.Step c) l q ∧
     Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h ∧
     DisabledV6EthInv c s q
+
+theorem DisabledV6EthInv.router_told_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
+    q.nd.routerTold = none := by
+  have read := inv.shadow.router_told
+  change q.nd.routerTold = routerOf s.nd.router_told at read
+  simpa [routerOf, inv.nd_empty.router_told_zero] using read
+
+/-- With no router selected or previously reported, the upward event only
+removes the queue head, including at the ordinary notice limit. -/
+theorem disabled_up_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {item : _root_.Link.Calls.Up} {rest : List _root_.Link.Calls.Up}
+    (empty : ∀ a, q.nd.routers a = none) (told : q.nd.routerTold = none)
+    (head : q.nd.owedUp = item :: rest) :
+    _root_.Link.Calls.Step c q (.up item none) { q with nd := { q.nd with owedUp := rest } } := by
+  refine ⟨[], rest, head, ?_⟩
+  split
+  · exact ⟨empty, by simp only [told, ↓reduceIte, List.nil_append]⟩
+  · rfl
 
 theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
@@ -365,6 +387,17 @@ private theorem evict_frame {c : _root_.Link.Calls.Config}
     · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
     · exact ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
 
+private theorem router_change_owedUp {n n' : _root_.Link.Calls.NdState}
+    {cap : Option Nat} {selected : Option Ip6} (changed : n.RoutersChanged cap selected n') :
+    n'.owedUp = n.owedUp ∨ ∃ parameters, n'.owedUp = n.owedUp ++ [.parameters parameters] := by
+  rw [changed.2]
+  split
+  · exact Or.inl rfl
+  · unfold _root_.Link.Calls.NdState.tell
+    split
+    · exact Or.inl rfl
+    · exact Or.inr ⟨_, rfl⟩
+
 /-- Any `Step (shadowCfg c)` with `above = []`, `up = []`, and `below` empty or ARP-only never
 removes from `owedUp`. -/
 private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
@@ -454,12 +487,16 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     · exact ⟨[], by simpa using kept⟩
     · exact ⟨[.unreachable a.toList], reported⟩
   | collectDest _ => subst hst; exact ⟨[], by simp⟩
-  | collectRouter _ _ =>
-    rcases hst with ⟨-, -, _, -, hq'⟩
-    subst hq'; exact ⟨[], by simp⟩
-  | routerExpires _ _ =>
-    rcases hst with ⟨-, _, -, -, _, -, hq'⟩
-    subst hq'; exact ⟨[], by simp⟩
+  | collectRouter _ _ _ =>
+    rcases hst with ⟨-, -, _, -, _, changed, rfl⟩
+    rcases router_change_owedUp changed with kept | ⟨parameters, reported⟩
+    · exact ⟨[], by simpa using kept⟩
+    · exact ⟨[.parameters parameters], reported⟩
+  | routerExpires _ _ _ =>
+    rcases hst with ⟨-, _, -, -, _, -, _, changed, rfl⟩
+    rcases router_change_owedUp changed with kept | ⟨parameters, reported⟩
+    · exact ⟨[], by simpa using kept⟩
+    · exact ⟨[.parameters parameters], reported⟩
   | age _ _ _ =>
     rcases hst with ⟨-, -, _, -, hq'⟩
     subst hq'
@@ -479,7 +516,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     rcases hbelow_ok with hnil | ⟨_, _, hbe, -⟩
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
-  | up _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
+  | up _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
   | bareIpIn _ _ => obtain ⟨-, hq', -⟩ := hst; subst hq'; exact ⟨[], by simp⟩
   | bareIpOut _ => obtain ⟨-, hq', -⟩ := hst; subst hq'; exact ⟨[], by simp⟩
 
@@ -588,6 +625,13 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
           cases same
           have sixteen : a.toList.length = 16 := by simp
           omega
+      have noParameters (frames : qf.nd.owedUp = qm.nd.owedUp ∨
+          ∃ p, qf.nd.owedUp = qm.nd.owedUp ++ [.parameters p]) : qf.nd.owedUp = qm.nd.owedUp := by
+        rcases frames with kept | ⟨p, reported⟩
+        · exact kept
+        · have added := List.append_cancel_left (hqf_ou.symm.trans reported)
+          obtain ⟨_, impossible, _⟩ := hv4_ex (.parameters p) (by simp [added])
+          cases impossible
       obtain ⟨es_m, hrun_m, hbm, ham, hum, hdm, htm⟩ :=
         ih hab.1 hup'.1
           (fun x hx => hbel x (List.mem_append_left _ hx))
@@ -735,12 +779,14 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         refine ⟨es_m, hrun_m, by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hbm, ham, hum,
           by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdm,
           fun e' he' => by obtain ⟨e0, he0, ht0⟩ := htm e' he'; exact ⟨e0, List.mem_append_left _ he0, ht0⟩⟩
-      | collectRouter t _ =>
-        rcases hst with ⟨hclk, -, _, -, hq'⟩; subst hq'
-        exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl
-      | routerExpires t _ =>
-        rcases hst with ⟨hclk, _, -, -, _, -, hq'⟩; subst hq'
-        exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl
+      | collectRouter t _ _ =>
+        rcases hst with ⟨hclk, -, _, -, _, changed, rfl⟩
+        have frame := router_change_owedUp changed
+        exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl (noParameters frame)
+      | routerExpires t _ _ =>
+        rcases hst with ⟨hclk, _, -, -, _, -, _, changed, rfl⟩
+        have frame := router_change_owedUp changed
+        exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl (noParameters frame)
       | dadEnd t a =>
         rcases hst with ⟨hclk, _, -, -, n', _, hends, -, hq'⟩
         rcases hends with ⟨_, reps, -, hnd'⟩
@@ -843,7 +889,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         rcases he_bel with hnil | ⟨_, _, hbe, -⟩
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
-      | up _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at he_up
+      | up _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at he_up
       | bareIpIn _ _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
       | bareIpOut _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
   exact haux hrun habove hup hbelow_ok hdown_ok howedUp_v4
@@ -877,6 +923,7 @@ theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     owedNs_perm := by rw [hnd]; exact inv1.owedNs_perm
     nsTimes_bound := by rw [hnd]; exact inv1.nsTimes_bound
     retransChangedAt_le := by rw [hnow]; exact inv1.retransChangedAt_le
+    router_told := by rw [hnd]; exact inv1.router_told
     routers_eq := by rw [hnd]; exact inv1.routers_eq
     dests_eq := by rw [hnd]; exact inv1.dests_eq
     vars_eq := by rw [hnd]; exact inv1.vars_eq

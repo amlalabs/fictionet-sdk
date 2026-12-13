@@ -286,7 +286,7 @@ fn configured_bare_header_at_two_sizes() {
         tos: 0,
     };
     for size in [4, 12] {
-        let link = make_link(size);
+        let mut link = make_link(size);
         let (result, reads, writes) = count(|| link.header(&request));
         let Sending::Now(header) = result else {
             panic!("a configured bare link can carry the datagram");
