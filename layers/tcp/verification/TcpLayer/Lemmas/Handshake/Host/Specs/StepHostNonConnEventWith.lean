@@ -582,7 +582,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       intro k
       have h1 : ((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k) =
           (l ++ [.host he]) ++ post.take k := by
-        have := tk (l ++ [.host he]) post k
+        have := tk (l ++ [CallsEv.host he]) post k
         simpa using this
       rw [h1, toHostLog_append, toHostLog_append, hthl]
     have hostPlain : ∀ k, toHostLog ((l ++ post).take (l.length + k)) =
