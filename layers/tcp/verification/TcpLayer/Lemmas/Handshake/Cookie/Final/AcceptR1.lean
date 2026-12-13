@@ -69,7 +69,8 @@ theorem accept_syn_with_mtu_r1_advised {row row' : conn.Conn B E} {mss : Option 
       (TcpEffect.synReceivedRow agreedRow (TcpEffect.synAgreed agreedRow eceBit cwrBit)
         (core.convert.num.FromU64U16.from seg.window))
     obtain rfl := Result.ok_injective (refreshColdMask.symm.trans maskRun)
-    exact (agree_keeps_r1_advised agree).trans (start_sending_r1_advised startSending)
+    exact (agree_keeps_r1_advised agree).trans
+      (by show started.incarnation.retrans.r1_advised = false; exact start_sending_r1_advised startSending)
 
 /-- At MTU 0 (`accept_syn`). -/
 theorem accept_syn_r1_advised {row row' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
