@@ -507,95 +507,89 @@ theorem timers_parts {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
         (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
     have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
     rwa [this] at hr
-  have hel_rs : elapsed s.now n3.enabled_at 1001#u64 = ok (decide (n3.enabled_at.val + 1001 ≤ s.now.val)) := by
-    simpa using elapsed_spec s.now n3.enabled_at 1001#u64
+  have hel_rs : elapsed s.now n3.nd.enabled_at 1001#u64 = ok (decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) := by
+    simpa using elapsed_spec s.now n3.nd.enabled_at 1001#u64
   let sol3 : U64 :=
-    if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
-    then core.num.U64.MAX else n3.solicit_at
-  let s4_pre : ArrayLink := { s2 with nd := { n3 with solicit_at := sol3 } }
-  obtain ⟨d4, hd4, -, -⟩ := LinkLayerNdCore.next_due_spec s4_pre (by change n3.own_len.val ≤ 4; exact inv3.own_len_le)
+    if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)
+    then core.num.U64.MAX else n3.nd.solicit_at
+  let s4_pre : ArrayLink := { n3 with nd := { n3.nd with solicit_at := sol3 } }
+  obtain ⟨d4, hd4, -, -⟩ := LinkLayerNdCore.next_due_spec s4_pre (by change n3.nd.own_len.val ≤ 4; exact inv3.own_len_le)
   let s_out : ArrayLink := { s4_pre with due := d4 }
   have ht_exec : discovery.Link.timers Mem s s.now = ok s_out := by
-    have hs1_re : ({
-      medium := s1.medium, receive_limit := s1.receive_limit, device_mtu := s1.device_mtu, address := s1.address, addresses := s1.addresses,
-      addresses_len := s1.addresses_len, ipv4_broadcasts := s1.ipv4_broadcasts, broadcasts_capacity := s1.broadcasts_capacity, broadcasts_len := s1.broadcasts_len,
-      neighbours := s1.neighbours, neighbours_used := s1.neighbours_used, neighbour_hint := s1.neighbour_hint, keep_ms := s1.keep_ms, unreachable_ms := s1.unreachable_ms,
-      nd := {
-        own := s1.nd.own, own_len := s1.nd.own_len, cache := s1.nd.cache, routers := s1.nd.routers,
-        base_reachable_ms := s1.nd.base_reachable_ms, reachable_ms := s1.nd.reachable_ms,
-        retrans_ms := s1.nd.retrans_ms, cur_hop_limit := s1.nd.cur_hop_limit,
-        link_mtu := s1.nd.link_mtu, dad_transmits := s1.nd.dad_transmits,
-        solicitations := s1.nd.solicitations,
-        solicit_at := s1.nd.solicit_at, random := s1.nd.random, nonces := s1.nd.nonces,
-        generation := s1.nd.generation,
-        dests := s1.nd.dests, enabled := s1.nd.enabled, enabled_at := s1.nd.enabled_at,
-        rs_delay := s1.nd.rs_delay, last_rs := s1.nd.last_rs, ns_unheld := s1.nd.ns_unheld,
-        dest_next := s1.nd.dest_next },
-      owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
-      owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
-      upward_notices := s1.upward_notices,
-      now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : ArrayLink) = s1 := by
-      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
-    rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]
-    rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now, h1001, Std.bind_ok, hel_rs, Std.bind_ok]
-    have hsol_bind : (if ((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)
-        then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
+    change (do
+      let p ← discovery.Link.timers_loop1 Mem s1 s.now 0#usize
+      let afterLoop := linkOfFields p
+      let routerFields ← discovery.Link.timers_loop2 Mem afterLoop s.now 0#usize
+      let afterRouters := linkOfFields routerFields
+      let i32 ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+      let b ← elapsed s.now afterRouters.nd.enabled_at i32
+      let i33 ← if ((afterRouters.nd.solicit_at ≤ s.now) && (afterRouters.nd.solicitations = 0#u8)) && b then ok core.num.U64.MAX else ok afterRouters.nd.solicit_at
+      let prepared := { afterRouters with nd := { afterRouters.nd with solicit_at := i33 } }
+      let i34 ← discovery.Link.next_due Mem prepared
+      ok { prepared with due := i34 }) = ok s_out
+    rw [← hs1_now, hl1, Std.bind_ok]; dsimp only [linkOfFields]
+    rw [hs1_now, ← hs2_now, hl2, Std.bind_ok, hs2_now]
+    change (do
+      let delay ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+      let expired ← elapsed s.now n3.nd.enabled_at delay
+      let solicit ← if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && expired
+        then ok core.num.U64.MAX else ok n3.nd.solicit_at
+      let prepared := { n3 with nd := { n3.nd with solicit_at := solicit } }
+      let due ← discovery.Link.next_due Mem prepared
+      ok { prepared with due := due }) = ok s_out
+    rw [h1001, Std.bind_ok, hel_rs, Std.bind_ok]
+    have hsol_bind : (if ((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)
+        then ok core.num.U64.MAX else ok n3.nd.solicit_at) = ok sol3 := by
       dsimp only [sol3]; split_ifs <;> rfl
-    rw [hsol_bind, Std.bind_ok, ← hs2_now]
-    have hs4_re : ({
-      medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
-      addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-      neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
-      nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
-      owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
-      owed_up_len := s2.owed_up_len, upward_notices := s2.upward_notices, now := s2.now, due := s2.due,
-      arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) = s4_pre := by
-      cases s2; rfl
-    rw [hs4_re, hd4, Std.bind_ok]
+    rw [hsol_bind, Std.bind_ok]
+    change (do let i34 ← discovery.Link.next_due Mem s4_pre; ok { s4_pre with due := i34 }) = ok s_out
+    rw [hd4, Std.bind_ok]
   rw [ht_exec, ok.injEq] at htm; subst htm
-  have hcore4_le : coreWakeRank s_out ≤ coreWakeRank { s2 with nd := n3 } := by
+  have hcore4_le : coreWakeRank s_out ≤ coreWakeRank n3 := by
     have h1 : coreWakeRank s_out =
         (if sol3 == core.num.U64.MAX then 0 else 10) +
-        10 * (n3.routers.val.countP fun r => r.address != 0#u128) +
-        10 * ((n3.own.val.take n3.own_len.val).countP isTentative) +
-        (n3.cache.val.map cacheSlotWeight).sum +
-        100 * knownNdCount { s2 with nd := n3 } := by
+        10 * (n3.nd.routers.val.countP fun r => r.address != 0#u128) +
+        10 * ((n3.nd.own.val.take n3.nd.own_len.val).countP isTentative) +
+        (n3.nd.cache.val.map cacheSlotWeight).sum +
+        100 * knownNdCount n3 := by
       unfold coreWakeRank knownNdCount; rfl
     rw [h1]; unfold coreWakeRank; dsimp only [sol3]
-    by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
+    by_cases hcond : (((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) = true
     · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
     · simp only [hcond]; exact le_refl _
   have hol_all : s_out.owed_len.val ≤ s.owed_len.val := by
+    change n3.owed_len.val ≤ s.owed_len.val
+    rw [hn3_eq]
     change s2.owed_len.val ≤ s.owed_len.val
     have h1 : s1.owed_len.val = s.owed_len.val := by rw [hs1_eq]
     omega
   have hdu_all : dadUnsentCount s_out ≤ dadUnsentCount s := by
     have h1 : dadUnsentCount s_out = dadUnsentCount s1 := by
-      unfold dadUnsentCount; change ((n3.own.val.take n3.own_len.val).countP _) = _
+      unfold dadUnsentCount; change ((n3.nd.own.val.take n3.nd.own_len.val).countP _) = _
       rw [hn3_eq, hs2_eq]
     omega
   have hrs_all : rsBurst s_out ≤ rsBurst s := by
-    unfold rsBurst; change (if sol3 == core.num.U64.MAX then 0 else 3 - n3.solicitations.val) ≤ _
-    have h1 : n3.solicit_at = s.nd.solicit_at := by rw [hn3_eq, hs2_eq, hs1_eq]
-    have h2 : n3.solicitations = s.nd.solicitations := by rw [hn3_eq, hs2_eq, hs1_eq]
+    unfold rsBurst; change (if sol3 == core.num.U64.MAX then 0 else 3 - n3.nd.solicitations.val) ≤ _
+    have h1 : n3.nd.solicit_at = s.nd.solicit_at := by rw [hn3_eq, hs2_eq, hs1_eq]
+    have h2 : n3.nd.solicitations = s.nd.solicitations := by rw [hn3_eq, hs2_eq, hs1_eq]
     dsimp only [sol3]
-    by_cases hcond : (((n3.solicit_at ≤ s.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s.now.val)) = true
+    by_cases hcond : (((n3.nd.solicit_at ≤ s.now) && (n3.nd.solicitations = 0#u8)) && decide (n3.nd.enabled_at.val + 1001 ≤ s.now.val)) = true
     · simp only [hcond, ↓reduceIte, beq_self_eq_true]; omega
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; rw [h1, h2]
   have harp_all : arpBurst s_out = arpBurst s := by
-    unfold arpBurst; change (s2.neighbours.val.map arpSlotBurst).sum = _; rw [hs2_eq, hs1_eq]
+    unfold arpBurst; change (n3.neighbours.val.map arpSlotBurst).sum = _; rw [hn3_eq, hs2_eq, hs1_eq]
   have hdr_all : ∀ f, TentOnly f → ownSum f s_out ≤ ownSum f s := by
     intro f hf
     have h1 : ownSum f s_out = ownSum f s1 := by
-      unfold ownSum; change ((n3.own.val.take n3.own_len.val).map _).sum = _
+      unfold ownSum; change ((n3.nd.own.val.take n3.nd.own_len.val).map _).sum = _
       rw [hn3_eq, hs2_eq]
     have := hdr1 f hf
     omega
   have hns_all : nsSum s_out ≤ nsSum s := by
     have e1 : s_out.nd.cache = s2.nd.cache := by
-      change n3.cache = _
+      change n3.nd.cache = _
       rw [hn3_eq]
     have e2 : nsSum s1 = nsSum s := by unfold nsSum; rw [hs1_eq]
     have le2 : nsSum s2 ≤ nsSum s1 :=

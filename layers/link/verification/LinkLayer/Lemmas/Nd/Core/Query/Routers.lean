@@ -461,6 +461,61 @@ theorem RoutersChangedPost.len_le_max {s after : ArrayLink} {count : U64}
       rw [length]
       exact Nat.le_max_left ..
 
+
+/-- A parameter report uses the link's current values and selected router. -/
+theorem owe_parameters_spec (s : ArrayLink)
+    (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
+    (limit : s.upward_notices.val ≤ 32) :
+    let router := selectedRouter s.nd
+    let parameters : fictionet_interface_packets.LinkParameters :=
+      { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }
+    ∃ out,
+      discovery.Link.owe_parameters Mem s = ok out ∧
+      out = { s with
+        nd := { s.nd with router_told := out.nd.router_told }
+        owed_up := out.owed_up
+        owed_up_len := out.owed_up_len } ∧
+      out.owed_up_len.val ≤ 32 ∧
+      out.nd.router_told = (if s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told) ∧
+      (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
+        _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
+          ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+          [.parameters (readParameters parameters)] := by
+  dsimp only
+  let router := selectedRouter s.nd
+  let parameters : fictionet_interface_packets.LinkParameters :=
+    { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }
+  obtain ⟨accepted, queued, post⟩ := owe_up_any_spec s (.Parameters parameters) head length limit
+  let out := if accepted then { queued with nd := { queued.nd with router_told := router } } else queued
+  refine ⟨out, ?_, ?_, ?_, ?_, ?_⟩
+  · have chosen : nd.Nd.default_router Mem s.nd = ok router := default_router_eq s.nd
+    have write := post.run
+    dsimp only [parameters] at write
+    unfold discovery.Link.owe_parameters discovery.Link.parameters
+    simp only [chosen, Std.bind_ok, write, uncurry_apply_pair, out]
+    cases accepted <;> rfl
+  · have frame := post.frame
+    cases accepted <;> simp only [out, Bool.false_eq_true, ↓reduceIte]
+    all_goals
+      generalize queued.owed_up = ring at frame ⊢
+      generalize queued.owed_up_len = used at frame ⊢
+      rw [frame]
+  · cases accepted <;> exact post.len_le
+  · by_cases room : s.owed_up_len.val < s.upward_notices.val
+    · obtain ⟨_, withRoom⟩ := owe_up_spec s (.Parameters parameters) head limit room
+      have reported := post.run
+      rw [withRoom.run, ok.injEq, Prod.mk.injEq] at reported
+      rw [ite_eq_left room]
+      simp only [out, ← reported.1, ↓reduceIte]
+      rfl
+    · have notRoom : ¬ s.owed_up_len < s.upward_notices := room
+      have reported := post.run
+      unfold Link.owe_up Link.queue_up at reported
+      rw [ite_eq_right notRoom, ok.injEq, Prod.mk.injEq] at reported
+      rw [ite_eq_right room]
+      simp only [out, ← reported.1, ← reported.2, Bool.false_eq_true, ↓reduceIte]
+  · cases accepted <;> exact post.ring
+
 /-- Updating the router generation succeeds with a well-formed notice ring. -/
 theorem routers_changed_spec (s : ArrayLink) (count : U64)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
@@ -470,44 +525,32 @@ theorem routers_changed_spec (s : ArrayLink) (count : U64)
   let router := selectedRouter s.nd
   have choose : nd.Nd.default_router Mem base.nd = ok router := default_router_eq base.nd
   by_cases changed : router ≠ s.nd.router_told
-  · let params : fictionet_interface_packets.LinkParameters :=
-      { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router }
-    obtain ⟨accepted, queued, post⟩ := owe_up_any_spec base (.Parameters params) head length limit
-    let out : ArrayLink := if accepted then { queued with nd := { queued.nd with router_told := router } } else queued
-    refine ⟨out, ⟨?_, ?_, ?_, ?_, ?_⟩⟩
+  · obtain ⟨out, wrote, frame, len, told, ring⟩ := owe_parameters_spec base head length limit
+    refine ⟨out, ⟨?_, ?_, len, ?_, ?_⟩⟩
     · have active : (router != s.nd.router_told) = true := bne_iff_ne.mpr changed
-      have queue := post.run
-      dsimp only [base, params] at choose queue
-      unfold discovery.Link.routers_changed discovery.Link.owe_parameters discovery.Link.parameters
-      simp only [lift, Std.bind_ok, choose, active, ↓reduceIte, queue, uncurry_apply_pair, out]
-      cases accepted <;> rfl
-    · have queuedEq := post.frame
-      cases accepted <;> simp only [out, Bool.false_eq_true, ↓reduceIte]
-      all_goals
-        generalize queued.owed_up = ring at queuedEq ⊢
-        generalize queued.owed_up_len = used at queuedEq ⊢
-        rw [queuedEq]
-    · cases accepted <;> exact post.len_le
+      dsimp only [base] at choose
+      unfold discovery.Link.routers_changed
+      simp only [lift, Std.bind_ok, choose, active, ↓reduceIte]
+      exact wrote
+    · exact frame
     · change out.nd.router_told =
-        if router ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told
+        (if s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told) at told
+      change out.nd.router_told =
+        (if router ≠ s.nd.router_told ∧ s.owed_up_len.val < s.upward_notices.val then router else s.nd.router_told)
       by_cases room : s.owed_up_len.val < s.upward_notices.val
-      · obtain ⟨_, queuedWithRoom⟩ := owe_up_spec base (.Parameters params) head limit room
-        have reported := post.run
-        rw [queuedWithRoom.run, ok.injEq, Prod.mk.injEq] at reported
-        rw [ite_eq_left ⟨changed, room⟩]
-        simp only [out, ← reported.1, ↓reduceIte]
-      · have notRoom : ¬ base.owed_up_len < base.upward_notices := room
-        have reported := post.run
-        unfold Link.owe_up Link.queue_up at reported
-        rw [ite_eq_right notRoom, ok.injEq, Prod.mk.injEq] at reported
-        rw [ite_eq_right (fun candidate => room candidate.2)]
-        simp only [out, ← reported.1, ← reported.2, Bool.false_eq_true, ↓reduceIte, base]
-    · change (ringElems out.owed_up.val out.owed_up_start.val out.owed_up_len.val 32).map readOwedUp =
+      · rw [ite_eq_left ⟨changed, room⟩]
+        rw [ite_eq_left room] at told
+        exact told
+      · rw [ite_eq_right (fun both => room both.2)]
+        rw [ite_eq_right room] at told
+        exact told
+    · change _ =
         _root_.Link.Calls.pushOwedUp (some s.upward_notices.val)
           ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
-          (if router ≠ s.nd.router_told then [.parameters (readParameters params)] else [])
+          (if router ≠ s.nd.router_told then [.parameters (readParameters
+            { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := router })] else [])
       rw [ite_eq_left changed]
-      cases accepted <;> exact post.ring
+      exact ring
   · refine ⟨base, ⟨?_, rfl, length, ?_, ?_⟩⟩
     · dsimp only [base] at choose
       unfold discovery.Link.routers_changed
