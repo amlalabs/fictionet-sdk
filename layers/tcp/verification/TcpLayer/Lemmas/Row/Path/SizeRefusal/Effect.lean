@@ -64,7 +64,7 @@ theorem smssCap_append_size_reduction {M : Type} (cfg : LocalConfig) (net : Netw
       sendMssNow net.version a (proj tr) := by
     simp [sendMssNow, peerSyn, rx]
   have route : routeOptionFloor net (tr ++ [.wire reduction]) = routeOptionFloor net tr := by
-    simp [routeOptionFloor, userRoute, returnRoutes, lastCall_append, lastCall, List.filterMap_append]
+    simp [routeOptionFloor, userRoute, returnRoutes, lastCall, List.filterMap_append]
   change smssCap cfg net a (tr ++ [.wire reduction]) = _
   unfold smssCap
   rw [projected, sendMss, stamps, route]
