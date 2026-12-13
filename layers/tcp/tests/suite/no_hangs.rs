@@ -596,10 +596,19 @@ fn poll(
                             _ => fictionet_interface_datagrams::SendRefusal::NoRoute,
                         };
                         let mss_before = send_mss_sum(h);
+                        let silent_mss_prepared = prepared + mss_left(h);
                         Layer::unsent(h, now, why);
                         check_work(&work_before, h, "unsent", seen, tag, now);
                         if send_mss_sum(h) < mss_before {
                             seen.size_lowered += 1;
+                            // `lowered_silentMss_lt`: `nhSilentMss` falls from
+                            // the prepared state.
+                            let after = measure::silent(h, now, &caps) + mss_left(h);
+                            if after >= silent_mss_prepared {
+                                seen.move_kept.push(format!(
+                                    "{tag}: size refusal at {now} lowered a send MSS: nhSilentMss {silent_mss_prepared} -> {after}"
+                                ));
+                            }
                         } else {
                             check_from_prepared(
                                 prepared,
@@ -888,6 +897,17 @@ fn send_mss_sum(h: &Host) -> u64 {
         .sum()
 }
 
+/// `mssLeft`: the send MSS of every row whose state has its four-tuple
+/// (`TcpLayer/Lemmas/NoHangs/MssLeft.lean`).
+fn mss_left(h: &Host) -> u128 {
+    use crate::conn::State;
+    (0..h.rows.count())
+        .filter_map(|at| h.rows.row(at))
+        .filter(|c| !matches!(c.incarnation.state, State::Closed | State::Listen))
+        .map(|c| u128::from(c.incarnation.agreed.send_mss))
+        .sum()
+}
+
 /// A peer that answers as a normal host would: every segment it owes sent.
 fn drain_peer(b: &mut Host, now: u64, wire: &mut VecDeque<Vec<u8>>) {
     let mut out = vec![0u8; 70000];
@@ -1109,8 +1129,12 @@ fn report(seen: &Seen) {
         seen.silent_max_ratio
     );
     println!(
-        "nhSilent max {} (ratio to ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}",
-        seen.silent_measure_max, seen.silent_measure_ratio, seen.work_repair, seen.repair_silent
+        "nhSilent max {} (ratio to ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}; size refusals that lowered a send MSS {}",
+        seen.silent_measure_max,
+        seen.silent_measure_ratio,
+        seen.work_repair,
+        seen.repair_silent,
+        seen.size_lowered
     );
     for (what, v) in [
         ("hangs", &seen.hangs),
