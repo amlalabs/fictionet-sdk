@@ -106,7 +106,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     size_cong_fields (bufLaw laws) (runsLaw laws) (l' := l ++ evs) (nm := slotRecordId at_ row)
       matched hft rowShape cmssLe fitsLe window notSynRecv sent observedNow establishedTail
       nativeRecord
-  have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds
+  have agreement : TcpLayerTopFrame.Fld.agreed_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     intro four notSynSent
     have stateRead : w.state = row.state := by rw [rowShape]
@@ -117,13 +117,13 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     refine ⟨Nat.le_trans exactMss oldMss, rcvShift, sndShift, stamps, paws, ?_⟩
     rw [establishedRead, nextSyns.2.2, settledRead]
     exact settled
-  have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds
+  have karnKept : TcpLayerTopFrame.Fld.karn_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next :=
     TcpLayerTopHandshakeArriveIcmpEnd.path_reduction_karn_sync (bufLaw laws) (runsLaw laws)
       matched (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
       (by rw [rowShape]) (by rw [rowShape]) entriesRead agreementRead
       (fun entry member => (quietStall entry member).1.1)
-  have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds
+  have ecnKept : TcpLayerTopFrame.Fld.ecn_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     have tailEntries :
         entries next.log = entries inc.log ++ [.sizeRefusal t L] ++ [.wire pathEvent] ++
@@ -133,7 +133,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
     exact size_reduction_ecn_sync (bufLaw laws) (runsLaw laws)
       matched tailEntries agreementRead (by rw [rowShape])
       (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape]) (by rw [rowShape])
-  have retransKept : TcpLayerTopFrame.Fld.retrans_sync.holds
+  have retransKept : TcpLayerTopFrame.Fld.retrans_sync.holds deviceMtu
       (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     simp only [TcpLayerTopFrame.Fld.holds, rowShape, agreementRead, entriesRead]
     intro four inFlight
@@ -265,7 +265,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
       unfold rowPhase at atStart
       cases state : row.state <;> simp only [state] at atStart hft <;>
         first | rfl | exact hft.elim | cases atStart
-    have listenField : TcpLayerTopFrame.Fld.syn_recv_listen_carried.holds
+    have listenField : TcpLayerTopFrame.Fld.syn_recv_listen_carried.holds deviceMtu
         (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
       intro received
       exfalso
