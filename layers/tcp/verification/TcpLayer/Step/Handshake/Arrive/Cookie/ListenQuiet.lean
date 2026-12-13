@@ -587,7 +587,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey deviceMtu := by
       have hRel2 := hrel_replace_row1 s2 s2_base _ _ rfl rfl rfl rfl rfl rfl rfl rfl rfl hs2_clk hs2_clk
         (by rw [hs2_rows]; exact hcnt_b.trans hcnt0) rfl
         (fun j hne => by dsimp only [s2_base]; rw [hs2_rows, hrow_b j]; simp [hne, hne.symm, hrow0_eq j])
-        (by rw [hs2_rows, hrow_b at_]; simp) hrow_at rfl rfl rfl hRel_base
+        (by rw [hs2_rows, hrow_b at_]; simp) hrow_at rfl rfl rfl rfl hRel_base
       exact ⟨.Done, s2, harr, trivial, Or.inl ⟨[ev], hRel2, hAt, hOT,
         (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 

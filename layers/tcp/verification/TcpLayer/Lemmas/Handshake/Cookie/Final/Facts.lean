@@ -121,7 +121,7 @@ theorem seated_goReads
     (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     TcpLayerTopRowReads.SynRecvGoReads (TcpEffect.cookieSynAckSent seatedRow sent)
       (seatInc inc p a r rm s sm) :=
-  ⟨seated_ka_off_probes run op, seated_probe_sync run op, seated_synrecv_max run op,
+  ⟨seated_ka_off_probes run, seated_probe_sync run op, seated_synrecv_max run,
     seated_first_syn_ack run op⟩
 
 #print axioms seated_localPort

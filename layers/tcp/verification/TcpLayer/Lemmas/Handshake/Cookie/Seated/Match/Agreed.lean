@@ -84,7 +84,7 @@ theorem seat_agreed_sync (h : SEAT) :
   have hsm := h.acc.sendMss
   rw [h.acc.stamps] at hsm
   show accepted.agreed.send_mss.val ≤ min a.sendMss
-      (match accepted.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      (TcpEffect.deviceMss accepted.ends.network deviceMtu).val -
       (match accepted.agreed.stamps with | .On => 12 | .Off => 0) ∧
     a.rcvShift = accepted.agreed.receive_shift.val ∧ a.sndShift = accepted.agreed.send_shift.val ∧
     a.tsOk = (match accepted.agreed.stamps with | .On => true | .Off => false) ∧

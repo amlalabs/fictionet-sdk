@@ -244,7 +244,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       cookieRest nm y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (cvOf c'))
     (nm' := nm) (x := y) (m := ym) (optRtt := none)
     (optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-    htr st0 wf hm (seated_synrecv_max run op) (seated_syn_recv_fresh run op) (seated_ecn_may_mark run op)
+    htr st0 wf hm (seated_synrecv_max run) (seated_syn_recv_fresh run) (seated_ecn_may_mark run)
     synAckOwed rtoRec (by rw [hproto]; exact env) (by rw [hproto]; exact logs.hshift) recv.hlo
     recv.hwnd recv.hruns recv.hroom recv.hnot op.ackSeg hrst hsyn hackf hverd recv.hrfin recv.hnoKept
     ack.fit hgo ack.run rfl op.ackTaken ack.verdict ack.rcvNxt hxt

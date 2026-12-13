@@ -34,8 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `ka_off_probes` of the seated row. -/
 theorem seated_ka_off_probes
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+      seatedRow sent) :
     HasFourTuple (TcpEffect.cookieSynAckSent seatedRow sent).state → (TcpEffect.cookieSynAckSent seatedRow sent).keep_alive_ms = seq.FAR → (TcpEffect.cookieSynAckSent seatedRow sent).probes_unanswered = 0#u8 :=
   SeatedFacts.ka_off_probes (run.seatedFacts)
 
@@ -54,8 +53,7 @@ theorem seated_probe_sync
 /-- `synrecv_max` of the seated row. -/
 theorem seated_synrecv_max
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+      seatedRow sent) :
     SynRecvMaxLe (TcpEffect.cookieSynAckSent seatedRow sent) :=
   SeatedFacts.synrecv_max (run.seatedFacts)
 
