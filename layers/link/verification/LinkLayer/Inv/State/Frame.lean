@@ -20,8 +20,6 @@ group by group. -/
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-
-variable {deviceMtu : Aeneas.Std.U32}
 open PartFrame
 
 namespace LinkStateFrame

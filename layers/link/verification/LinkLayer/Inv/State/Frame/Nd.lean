@@ -15,8 +15,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 open LinkLayerState LinkRecord
 
 set_option autoImplicit false
-
-variable {deviceMtu : Aeneas.Std.U32}
 open PartFrame
 
 namespace LinkStateFrame

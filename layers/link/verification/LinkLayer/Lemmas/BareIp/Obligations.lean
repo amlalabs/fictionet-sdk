@@ -20,8 +20,6 @@ open LinkLayerState LinkLayerArp LinkLayerNdCore LinkLayerNdWire LinkLayerProgre
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerBareIp
 
 /-! ## Section 4: `MeetsRfc` obligations for bare IP -/

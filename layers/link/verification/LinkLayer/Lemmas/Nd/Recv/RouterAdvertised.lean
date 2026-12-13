@@ -25,8 +25,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerNdRecv
 
 theorem drop_router_congr (n1 n2 : ArrayNd) (router : U128) (hdeq : n1.dests = n2.dests)

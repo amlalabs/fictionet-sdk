@@ -15,8 +15,6 @@ The top theorems of `layers/link`, each checked against the link spec
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open Link.Examples
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerAcceptance
 
 /-- The link's memory of arrays (`memory::Arrays`): the default layout. -/

@@ -14,8 +14,6 @@ open _root_.Link.Eth _root_.Link.Nd _root_.Link.Nd.Host
 
 set_option autoImplicit false
 
-variable {deviceMtu : Aeneas.Std.U32}
-
 namespace LinkLayerProgress
 
 /-- What `flush_arp_table` gives about `ext`, `q'`. -/
