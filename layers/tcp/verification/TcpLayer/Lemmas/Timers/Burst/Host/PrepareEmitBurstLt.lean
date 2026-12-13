@@ -32,6 +32,8 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeLoweredBurstLt
+import TcpLayer.Effect.Icmp.LimitSegmentKept
+import TcpLayer.Lemmas.Timers.Row.Emit.PreparedSentPostPathMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -123,12 +125,54 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
             Aeneas.Std.uncurry_apply_pair] using taken)
         exact lt_of_lt_of_le (too_large_lowered_retry_burst_lt laws.rows
           ⟨n, counted, index, entry⟩ mutRead limited ready.live lower stepped) bound
-      · -- NOT PROVED: the send MSS is kept, and the refusal is taken as `unsent_chosen` on
-        -- the row `limit_segment` left (its path MSS lowered, and its congestion state too
-        -- whenever the new SMSS is below `congestion.mss`). `refused_prepared_row` needs
-        -- `PreparedRowReady` of that row: `output.Conn.build` and the planner run on it
-        -- (`built_ok`, `planner_source`) and the sent-row post facts.
-        sorry
+      · -- The send MSS is kept, so `limit_segment` wrote only the path MSS
+        -- (`limit_segment_kept`, the SMSS being at most the send MSS): the refusal is
+        -- `unsent_chosen` on the row with that path MSS, which is as ready as before.
+        simp only [lower, ↓reduceIte] at taken
+        obtain ⟨_, _, rows', _⟩ := nextRel.witness
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, _, matched, _⟩ := (rows'.slot_wf at_ row ⟨n, counted, index, entry⟩).connected ready.live
+        obtain ⟨pathMss, rfl⟩ := TcpEffect.limit_segment_kept limited lower
+          (matched.smss_le_send_mss ready.live)
+        obtain ⟨newCount, newRead⟩ := laws.rows.2.1 s'.rows at_ row back mutRead
+          { row with incarnation.send_cold.path_mss := pathMss }
+        let limitedHost : Tcp M Bf Rn Rw Ow :=
+          { s' with rows := back (some { row with incarnation.send_cold.path_mss := pathMss }) }
+        have count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count limitedHost.rows =
+            ok n := newCount.trans counted
+        have written : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row limitedHost.rows at_ =
+            ok (some { row with incarnation.send_cold.path_mss := pathMss }) := by
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) at_ = _
+          rw [newRead at_]; simp
+        have others : ∀ j, j ≠ at_ →
+            mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row limitedHost.rows j =
+              mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j := by
+          intro j other
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) j = _
+          rw [newRead j]; simp [other]
+        have kept : retryBurst mem limitedHost ≤ retryBurst mem s' := by
+          apply retryBurst_le mem
+          · exact burst_le_of_row_update mem (s' := limitedHost) rfl (le_refl _) (le_refl _) counted
+              count index entry written others (Or.inr ⟨rfl, Or.inr ⟨rfl, Or.inr ⟨rfl, le_refl _⟩⟩⟩)
+          · have sum := mssBudget_update mem (s' := limitedHost) counted count index entry written others
+            have same : rowMssBudget { row with incarnation.send_cold.path_mss := pathMss } =
+                rowMssBudget row := rfl
+            omega
+          · have sum := sumRows_update mem s'.rows limitedHost.rows
+              (fun row => TcpLayerFlight.flightRetryWork row.flight) n at_ row
+              { row with incarnation.send_cold.path_mss := pathMss } counted count index entry written
+              others
+            show sumRows mem limitedHost.rows _ ≤ sumRows mem s'.rows _
+            dsimp only at sum
+            omega
+        have refusedRow := refused_prepared_row laws.rows (s := limitedHost) (i := at_)
+          (old := { row with incarnation.send_cold.path_mss := pathMss }) selected
+          ⟨n, count, index, written⟩ (ready.path_mss pathMss)
+          (fun _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_path_mss now hd hRel
+            hprep nextRel selected ⟨n, counted, index, entry⟩
+            (rows'.slot_wf at_ row ⟨n, counted, index, entry⟩).planning.bounds pathMss sent)
+          taken
+        exact lt_of_lt_of_le (lt_of_lt_of_le refusedRow.1 kept) bound
     have hunsent := run (fun limit e => large ⟨limit, e⟩)
     exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
       (fun _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel
