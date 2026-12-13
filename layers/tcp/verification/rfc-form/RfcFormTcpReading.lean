@@ -440,7 +440,7 @@ noncomputable def tcpLocalConfigOf (receiveBytes : Usize) (mtu : U32)
   delayedPathMtuRetry := true
 
 /-- The configured timestamp agrees with the wire clock and its per-pair offset. -/
-theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+theorem tcpLocalConfigOf_tsValue (receiveBytes deviceMtu : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
     (net : Network) (src dst : UInt16) (time : Nat) :
     UInt32.ofNat time + UInt32.ofNat (tcpTsOffset key net src dst % 2 ^ 32) =
       (tcpLocalConfigOf receiveBytes mtu key).tsValue net src dst time := by
@@ -448,7 +448,7 @@ theorem tcpLocalConfigOf_tsValue (receiveBytes : Usize) (mtu : U32) (key : Std.A
   simp only [LocalConfig.tsValue, tcpLocalConfigOf, Nat.zero_add, id_eq, UInt32.ofNat_add]
   exact UInt32.add_comm _ _
 
-theorem tcpLocalConfigOf_path_limits (receiveBytes : Usize) (mtu : U32) (key : Std.Array U8 32#usize) :
+theorem tcpLocalConfigOf_path_limits (receiveBytes deviceMtu : Usize) (mtu : U32) (key : Std.Array U8 32#usize) :
     pathLimit ((tcpLocalConfigOf receiveBytes mtu key).pathVersion .v4) [] = tcpDeviceMms .v4 mtu.val ∧
     pathLimit ((tcpLocalConfigOf receiveBytes mtu key).pathVersion .v6) [] = tcpDeviceMms .v6 mtu.val :=
   ⟨rfl, rfl⟩

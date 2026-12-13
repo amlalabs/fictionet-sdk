@@ -75,7 +75,7 @@ private theorem agree_full_spec {B E : Type}
     (hsh : receive_shift.val ≤ 14)
     (hkarn : c.karn.active = false)
     (hurg : c.recv_cold.urgent_signaled = false)
-    (hrm : c.agreed.receive_mss = TcpEffect.deviceMss c.ends.network 0#u32)
+    (hrm : c.agreed.receive_mss = TcpEffect.deviceMss c.ends.network deviceMtu)
     (h : arrive.Conn.agree bR bM eR eM c mss ws stamps sack_perm receive_shift = ok c') :
     c'.rtt_config = c.rtt_config ∧ c'.rtt = c.rtt ∧
     c'.send = c.send ∧ c'.recv = c.recv ∧ c'.last_ack_sent = c.last_ack_sent ∧
@@ -364,13 +364,13 @@ theorem accept_syn_with_estimator_spec {B E : Type}
   let s1_pre : conn.Conn B E :=
     { s1 with
       incarnation.last_ack_sent := i8,
-      incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
+      incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network deviceMtu },
       incarnation.retrans := { s1.retrans with first_handoff := .None },
       incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
       incarnation.recv_cold := { s1.recv_cold with consumed := i8 } }
   have hs2_facts := agree_full_spec bR bM eR eM s1_pre s2 mss ws seg.stamps sack_perm shift
-    s1_iss shiftBound s1_karn s1_urg (by show TcpEffect.deviceMss ends.network 0#u32 = _; rw [s1_ends]) hs2
+    s1_iss shiftBound s1_karn s1_urg (by show TcpEffect.deviceMss ends.network deviceMtu = _; rw [s1_ends]) hs2
   have hends1 : s1_pre.ends = ends := s1_ends
   have hnow1 : s1_pre.now = now := s1_now
   rw [hends1, hnow1] at hs2_facts
@@ -701,7 +701,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   let beforeAgree : conn.Conn B E :=
     { initial with
       incarnation.last_ack_sent := next,
-      incarnation.agreed := { initial.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
+      incarnation.agreed := { initial.agreed with receive_mss := TcpEffect.deviceMss ends.network deviceMtu },
       incarnation.retrans := { initial.retrans with first_handoff := .None },
       incarnation.challenge := conn.ChallengeLimit.DEFAULT,
       incarnation.recv := { initial.recv with next, edge := next, irs, urgent := next },
@@ -709,7 +709,7 @@ theorem accept_syn_retrans_and_repair {B E : Type}
   obtain ⟨_, _, _, _, _, _, retrans, _⟩ :=
     agree_full_spec bR bM eR eM beforeAgree agreed mss ws seg.stamps sack shift iss shiftBound karn urgent
       (by
-        show TcpEffect.deviceMss ends.network 0#u32 = TcpEffect.deviceMss initial.ends.network 0#u32
+        show TcpEffect.deviceMss ends.network deviceMtu = TcpEffect.deviceMss initial.ends.network deviceMtu
         obtain ⟨initial', initialSpec, _, _, hInitEnds, _⟩ :=
           TcpLayerTopHandshakeConnOps.start_sending_spec bR bM eR eM lw _
         obtain rfl := ok_inj (initialSpec.symm.trans initialRun)

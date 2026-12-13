@@ -88,16 +88,16 @@ theorem device_mss_eq (network : fictionet_proto_tcp.segment.Network) (mtu : U32
       rfl
 
 theorem deviceMss_zero (network : fictionet_proto_tcp.segment.Network) :
-    deviceMss network 0#u32 = match network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6 := by
+    deviceMss network deviceMtu = match network with | .V4 _ _ => conn.MSS_V4 | .V6 _ _ => conn.MSS_V6 := by
   simp [deviceMss]
 
 theorem deviceMss_zero_le_1460 (network : fictionet_proto_tcp.segment.Network) :
-    (deviceMss network 0#u32).val + 20 ≤ 1480 := by
+    (deviceMss network deviceMtu).val + 20 ≤ 1480 := by
   rw [deviceMss_zero]
   cases network <;> simp [conn.MSS_V4_val, conn.MSS_V6_val]
 
 theorem deviceMss_zero_gt_12 (network : fictionet_proto_tcp.segment.Network) :
-    12 < (deviceMss network 0#u32).val := by
+    12 < (deviceMss network deviceMtu).val := by
   rw [deviceMss_zero]
   cases network <;> simp [conn.MSS_V4_val, conn.MSS_V6_val]
 

@@ -193,7 +193,7 @@ structure TwStayRel (deviceMtu : Aeneas.Std.U32) {Bf Rn : Type} (row c' : conn.C
   /-- The flight table is kept. -/
   flight : c'.flight = row.flight
 
-namespace TwStayRel deviceMtu
+namespace TwStayRel
 
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
@@ -221,7 +221,7 @@ theorem recv_buf_storage (h : TwStayRel deviceMtu row c' now1 inc x) :
     c'.recv_buffer.storage = row.recv_buffer.storage := by
   rw [h.recv_buffer]
 
-end TwStayRel deviceMtu
+end TwStayRel
 
 /-- Unified post-state summary for exact-seq `<RST>` in `TIME-WAIT`
 (`x.d.action = .reset`). -/

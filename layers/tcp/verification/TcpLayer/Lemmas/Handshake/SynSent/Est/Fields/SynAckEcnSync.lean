@@ -187,7 +187,7 @@ theorem synAck_smss_le {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
-    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32) :
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu) :
     smss.val ≤
       min (synAckSpecAgreed c mss ws shift seg).sendMss
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
@@ -223,7 +223,7 @@ theorem synAck_agreed_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Law
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
-    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu)
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hnp : NoProc inc.proto) (hackf : x.seg.header.flags.ack = true) :
     Fld.agreed_sync.holds deviceMtu lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
@@ -420,7 +420,7 @@ theorem synAck_cong_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawfu
     {rtt' : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg' rtt' kact row)
-    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu)
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hs : SynSentSnd c inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = true)

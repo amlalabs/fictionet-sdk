@@ -74,7 +74,7 @@ theorem pathLimit_ge_32_of_room (receiveBytes : Usize) (key : Std.Array U8 32#us
       fixedHeaderLen + 12 ≤ n) :
     32 ≤ pathLimit ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version) p := by
   have h0 : 32 ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit := by
-    have h := tcpLocalConfigOf_path_limits receiveBytes key
+    have h := tcpLocalConfigOf_path_limits receiveBytes deviceMtu key
     cases net.version
     · have h1 := h.1; simp only [pathLimit, List.foldl_nil] at h1; omega
     · have h1 := h.2; simp only [pathLimit, List.foldl_nil] at h1; omega

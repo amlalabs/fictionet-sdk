@@ -93,8 +93,8 @@ theorem RowPathCong.path_floor12 {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : I
 theorem cfgPath_nil (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion) :
     cfgPath deviceMtu rb key v [] = match v with | .v4 => 1480 | .v6 => 1240 := by
   cases v
-  · exact (tcpLocalConfigOf_path_limits rb key).1
-  · exact (tcpLocalConfigOf_path_limits rb key).2
+  · exact (tcpLocalConfigOf_path_limits rb deviceMtu key).1
+  · exact (tcpLocalConfigOf_path_limits rb deviceMtu key).2
 
 /-! ## The path limit across log entries -/
 

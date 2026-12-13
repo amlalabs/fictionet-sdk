@@ -154,11 +154,11 @@ theorem synAck_receive_mss_ok {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {rtt : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
     (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
       irs nxt ours smss cg rtt kact row)
-    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network 0#u32) :
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu) :
     Fld.receive_mss_ok.holds deviceMtu lwB lwE l' nm row inc' := by
   simp only [Fld.holds]
   intro _
-  show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32
+  show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network deviceMtu
   rw [h.agreed, synAckAgreed_receive_mss, receive_mss_bound h.receive_mss, h.ends]
   exact hrm
 

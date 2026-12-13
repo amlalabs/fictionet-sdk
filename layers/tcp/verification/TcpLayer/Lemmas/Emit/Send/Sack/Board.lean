@@ -140,7 +140,7 @@ structure SackRows (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) 
   hwin : row.recv.edge.val - row.recv.next.val ≤ 1073741824
   hevs : ∀ pe ∈ withPrefix inc.proto, EventOk net (cfgOf secret) inc.agreed pe
 
-namespace SackRows deviceMtu
+namespace SackRows
 
 variable {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
   {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -279,7 +279,7 @@ theorem first_rule (hlen : 0 < row.early.len.val) (f : SackBlock)
     omega
   · trivial
 
-end SackRows deviceMtu
+end SackRows
 
 end board
 

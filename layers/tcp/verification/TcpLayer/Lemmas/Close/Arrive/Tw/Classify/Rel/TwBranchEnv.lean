@@ -43,7 +43,7 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwClassify
 
-namespace TwStayRel deviceMtu
+namespace TwStayRel
 
 variable {Bf Rn : Type} {row c' : conn.Conn Bf Rn} {now1 : U64} {inc : Inc Msg} {x : Rx}
 
@@ -66,7 +66,7 @@ theorem ece_off (h : TwStayRel deviceMtu row c' now1 inc x) (off : row.agreed.ec
   · rw [on] at off; cases off
   · exact same
 
-end TwStayRel deviceMtu
+end TwStayRel
 
 /-- The CE mark is applied inside the arrival (`arrive_open_general_with`), so the
 stay summary follows from `TwStayPre` once an honored CE mark is known to have set

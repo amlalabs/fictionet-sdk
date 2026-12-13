@@ -458,7 +458,7 @@ theorem RowMatchesIncButKarn.owed_sync (h : RowMatchesIncButKarn deviceMtu lwB l
 
 theorem RowMatchesIncButKarn.receive_mss_ok (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state →
-      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32 :=
+      row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu :=
   h .receive_mss_ok (by decide)
 
 theorem RowMatchesIncButKarn.path_room (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :

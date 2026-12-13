@@ -90,7 +90,7 @@ theorem deviceMss_gt_12_of_net_mtu (network : fictionet_proto_tcp.segment.Networ
 /-- Standalone `0`-sentinel calls discharge `12 < device_mss(network, 0)` from
 defaults (`1460` IPv4 / `1220` IPv6). -/
 theorem deviceMss_gt_12_standalone (network : fictionet_proto_tcp.segment.Network) :
-    12 < (TcpEffect.deviceMss network 0#u32).val :=
+    12 < (TcpEffect.deviceMss network deviceMtu).val :=
   TcpEffect.deviceMss_zero_gt_12 network
 
 /-- Sharp small-MTU boundary: positive MTUs of `52` (IPv4) or `72` (IPv6) yield

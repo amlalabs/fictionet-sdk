@@ -117,7 +117,7 @@ theorem classify_synSent {Bf Rn : Type}
     len ⟨hoptions.mss, hoptions.ws, hoptions.ts, hoptions.sp, hoptions.len, hoptions.sack⟩
     hseg
     (by
-      rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network 0#u32 from
+      rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu from
         hm.receive_mss_ok hft]
       exact TcpEffect.deviceMss_zero_gt_12 _)
     hpath

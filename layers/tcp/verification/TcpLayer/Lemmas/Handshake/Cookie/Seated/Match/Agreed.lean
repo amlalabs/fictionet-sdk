@@ -164,7 +164,7 @@ theorem seat_syn_recv_crossing_offer (h : SEAT) :
 theorem seat_receive_mss_ok (h : SEAT) :
     SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .receive_mss_ok := by
   intro _
-  show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network 0#u32
+  show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network deviceMtu
   rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
 
 theorem seat_syn_probe_unanswered (h : SEAT) :

@@ -1078,7 +1078,7 @@ theorem arrive_synSent_unsent_crossing_taken
     (urgN.trans urgentClearSeat) (unackN.trans unackZeroSeat) (ackTimerAfter.trans ackFarSeat)
     hrxAck.1 hrxAck.2 rtAfter (hrow .rtt (by decide))
     (by
-      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network 0#u32
+      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network deviceMtu
       rw [rmssN, hends]
       exact matchedSeat.receive_mss_ok fourSeat)
     (hopen.trans openedSeat)

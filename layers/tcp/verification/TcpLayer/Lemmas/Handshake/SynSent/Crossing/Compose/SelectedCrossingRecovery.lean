@@ -658,7 +658,7 @@ theorem crossingRowOk_of
         (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
-    have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network 0#u32 :=
+    have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network deviceMtu :=
       matched.receive_mss_ok fourTuple
     rw [hrm0, TcpEffect.deviceMss_zero]
     have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
@@ -800,7 +800,7 @@ theorem crossingRowOk_of
     (urgN.trans fx.urgent_clear) (unackN.trans fx.unacked_zero) (ackTimerAfter.trans fx.ack_far)
     hrxAck.1 hrxAck.2 rtAfter hrtt
     (by
-      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network 0#u32
+      change after.incarnation.agreed.receive_mss = TcpEffect.deviceMss after.ends.network deviceMtu
       rw [rmssN, hends]
       exact matched.receive_mss_ok fourTuple)
     (hopen.trans openedActive) (htw.trans fromTw) hecn

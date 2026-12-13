@@ -75,7 +75,7 @@ theorem tx_tsval_config_clock {B E : Type}
   rw [read] at nativeRun
   obtain rfl := Result.ok_injective nativeRun
   rw [nativeClock, offset]
-  exact tcpLocalConfigOf_tsValue rb key net src dst c.now.val
+  exact tcpLocalConfigOf_tsValue rb deviceMtu key net src dst c.now.val
 
 open TcpLayerTopCloseArriveAckSpec in
 /-- Record the native modular timestamp measurement in the processed receive

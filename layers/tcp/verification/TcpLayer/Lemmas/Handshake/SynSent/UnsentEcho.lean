@@ -460,7 +460,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     have hfirst_val : UInt32.ofNat row.incarnation.retrans.una_since.val +
         UInt32.ofNat row.incarnation.send_cold.ts_offset.val = first := by
       rw [htsVal_eq, hsrc_eq, hdst_eq, htime_eq, htsoff]
-      exact tcpLocalConfigOf_tsValue config.receive_bytes key net _ _ firstSyn.t
+      exact tcpLocalConfigOf_tsValue config.receive_bytes deviceMtu key net _ _ firstSyn.t
     rw [hstamps, ← hts, htsFirst]
     cases hd : d.options.timestamps with
     | none => rfl

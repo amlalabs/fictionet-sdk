@@ -105,7 +105,7 @@ structure Accepted {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws me
   firstHandoff : a.retrans.first_handoff = .None
   repair : a.congestion.repair = .Sack → a.agreed.sack = .On
   invalidAck : a.recv_cold.invalid_ack_at = seq.FAR
-  receiveMss : a.agreed.receive_mss = TcpEffect.deviceMss ends.network 0#u32
+  receiveMss : a.agreed.receive_mss = TcpEffect.deviceMss ends.network deviceMtu
   flight : a.flight = TcpEffect.flightCleared row.flight
   nextRtt : a.next_rtt_config = row.next_rtt_config
   stamps : a.agreed.stamps = .Off

@@ -156,8 +156,8 @@ theorem open_active_with_mtu_effect (self : conn.Conn B E) (ends : conn.Ends)
   ⟨open_active_with_mtu_to_run iR iM eR eM, open_active_with_mtu_of_run iR iM eR eM⟩
 
 private theorem default_mss_zero_eq (network : fictionet_proto_tcp.segment.Network) :
-    deviceMss network 0#u32 = (defaultMssPair network).1 ∧
-    lesser (defaultSendMss network) (deviceMss network 0#u32) = (defaultMssPair network).2 := by
+    deviceMss network deviceMtu = (defaultMssPair network).1 ∧
+    lesser (defaultSendMss network) (deviceMss network deviceMtu) = (defaultMssPair network).2 := by
   cases network with
   | V4 _ _ =>
     refine ⟨by simp [deviceMss, defaultMssPair], ?_⟩
@@ -220,9 +220,9 @@ theorem open_active_of_run {self : conn.Conn B E} {ends : conn.Ends} {now genera
   | @opened _ _ _ _ _ _ _ receiveMss sendMss _ refusal resetSettings pseudoConst addLocal addRemote
       maxSegmentLen startSending mssFor congestionOpened refreshColdMask =>
     obtain ⟨h1, h2⟩ := default_mss_zero_eq ends.network
-    have hrm : receiveMss = deviceMss ends.network 0#u32 := by
+    have hrm : receiveMss = deviceMss ends.network deviceMtu := by
       rw [h1]; exact congrArg Prod.fst mssFor
-    have hsm : sendMss = lesser (defaultSendMss ends.network) (deviceMss ends.network 0#u32) := by
+    have hsm : sendMss = lesser (defaultSendMss ends.network) (deviceMss ends.network deviceMtu) := by
       rw [h2]; exact congrArg Prod.snd mssFor
     rw [hsm] at congestionOpened
     rw [hrm, hsm] at refreshColdMask
