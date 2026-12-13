@@ -196,6 +196,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopHandshakeSynSentEstFacts.synAck_offered_rowFacts _ _ _ _ { row with now := clock }
       mss ws sack seg shift ack hst o_max1 good shiftOk o_valid o_bnd lifted hheard hagree hmasked
       hack1 rfl hacked hoffered
+      (fun v hv => room v (by rw [TcpEffect.send_mss_for_eq] at hv ⊢; exact hv))
   obtain ⟨-, edge, -, -, o_recv, -, -, -, -, -, -, o_smss, o_ss, o_rsA, -, o_early, o_rbuf, -⟩ :=
     TcpLayerTopHandshakeSynSentEstRow.synAck_offered_facts _ _ _ _ { row with now := clock } mss ws
       sack seg shift ack shiftOk lifted hheard hagree hmasked hack1 rfl hacked hoffered
