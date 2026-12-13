@@ -806,6 +806,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto', replies] at member
         obtain rfl := List.mem_singleton.mp member
         exact Or.inr (Or.inr ⟨rfl, h1_nxt.trans h1_iss.symm⟩)
+  case v6_device =>
+    -- NOT PROVED (yet): needs `TcpEffect.V6Device net deviceMtu`, from the arrival evidence
+    -- (`tcpArrivalEvidence`), threaded from the top `arrive` to this lemma.
+    sorry
   case receive_mss_ok =>
     intro _
     rw [h1_ends]

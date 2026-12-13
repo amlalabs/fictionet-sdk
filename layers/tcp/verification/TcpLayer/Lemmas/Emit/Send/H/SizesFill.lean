@@ -33,6 +33,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.DeviceMms
+import TcpLayer.Lemmas.Frame.V6Device
 
 /-! # Row emit: the size clauses of `SendOk` for the segment a row emits
 
@@ -424,9 +425,8 @@ theorem bytes_le_path
       have hfl := C.hpathRow.path_floor hft
       rw [cfgPath_nil] at hsync
       unfold fixedHeaderLen at hsync
-      -- NOT PROVED, false as typed: an active SYN carries 32 octets (MSS, window scale,
-      -- SACK-permitted) whatever the device, and on an IPv6 device of IP MTU 68 to 71 MMS_S is
-      -- 28 to 31 (native run: an active OPEN at IPv6 MTU 68 sends a 32-octet SYN with MMS_S 28).
+      have hv6 := C.hrm0.v6_device hft
+      trace_state
       sorry
     · have hsyn' : s'.built.plan.flags.val.testBit 1 = false := Bool.eq_false_iff.mpr hsyn
       have hnss : row.state ≠ .SynSent := fun h => by

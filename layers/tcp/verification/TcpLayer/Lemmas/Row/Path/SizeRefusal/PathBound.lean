@@ -79,11 +79,11 @@ theorem send_mss_options_le_path {Bf Rn : Type}
         cases hv : rowIpVersion row
         · simp only [tcpDeviceMms]; split <;> omega
         · by_cases small : deviceMtu.val ≠ 0 ∧ deviceMtu.val < 72
-          · -- NOT PROVED: IPv6 at device MTU 68..71 gives tcpDeviceMms 28..31, below the
-            -- 12 option octets above the TCP header. RFC 8200 section 5 rules such a
-            -- device out for IPv6 (MTU 0 or at least 1280); the row clause
-            -- `RowMatchesInc.v6_device` (IPV6EV, branch claude-tcp-mtu-ipv6) carries it.
-            sorry
+          · -- the send MSS and the 12 option octets fit the device MSS (`device_mss_sync`)
+            have dms := rmi.device_mss_sync four
+            simp only [hs] at dms
+            rw [hv] at dm
+            omega
           · simp only [tcpDeviceMms]; split <;> omega
       omega
   have hlimFar : cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
