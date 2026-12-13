@@ -19,7 +19,7 @@ reads the version off the arrival's destination address.
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 

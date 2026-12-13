@@ -772,7 +772,7 @@ theorem crossingRowOk_of
   let es : List (CallsEv Msg) :=
     [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
   have hnowv : after.now.val = clock.val := by rw [nowAfter]
-  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (lwB := bufLaw laws)
+  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := l ++ es) (nm := slotRecordId at_ row) (a' := a') (m := m)
     noProc hact hsyn fx.bytes_zero
     (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact fx.ts_bytes_small)
@@ -842,7 +842,7 @@ theorem crossingRowOk_of
     (sameOf .offerTs (by decide)) (sameOf .probeAt (by decide))
   -- The kept log reads.
   have hlisten : listens inc.log = false := (matched.live_sync fourTuple).2 state
-  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept
+  have hkept := TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_fieldKept (deviceMtu := deviceMtu)
     (nm := slotRecordId at_ row) (l := l) (es := es) (a' := a') (x := x) (m := m) noProc hact
     hlisten hfin0
     (Or.inl (TcpLayerTopHandshakeSynSentCrossingSync.crossing_hclose hrcv))
