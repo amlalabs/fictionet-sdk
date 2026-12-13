@@ -500,7 +500,7 @@ theorem idleRestart_step
     exact hRows.all_syns_ws nm hrm.in_names inc (List.mem_of_getLast? hlast) hcsy
   obtain ⟨hRel', cs'', hR'', hRows', hnb', hdue', hcs_ne, hsFit⟩ :=
     TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
-      (quiet := fun e he => by (try dsimp only [esIdle] at he); rw [List.mem_singleton] at he; rw [he]; rfl)
+      (quiet := fun e he => by (try dsimp only [esIdle] at he); simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
       (stillReopen := fun _ => hframe.reopen)
       (ordinary := TcpLayerTopTimersTickCloseLog.closeEvs_no_handoff (by
         intro _ member
@@ -561,7 +561,7 @@ theorem idleRestart_step
       (TcpLayerStepClock.effNow s now).val (TcpLayerStepClock.effNow s now).val := by
     rw [← hclk]
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
-      (quiet := fun e he => by (try dsimp only [esIdle] at he); rw [List.mem_singleton] at he; rw [he]; rfl)
+      (quiet := fun e he => by (try dsimp only [esIdle] at he); simp only [List.map_cons, List.map_nil, List.mem_singleton] at he; rw [he]; rfl)
       hRel.clock_inv hR hRows hRel'.clock_inv hRel'.host_queue hR'' hRows'
       (le_refl _) (le_refl _) ⟨hslot, hlive, hlast, hrm⟩
       hcs_eq hsFit.2 hcs_ne ?_ rfl ?_ ?_ ?_
