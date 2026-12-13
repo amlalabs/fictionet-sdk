@@ -4349,7 +4349,7 @@ theorem synSent_reset_mms :
       (synAckRx 536 .replyRst) ∧
     ¬ ActionOk net { exWireConfig with initialPathLimit := 21 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) ∧
-    ActionOk net net6 { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
+    ActionOk net6 { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) ∧
     ¬ ActionOk net { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) := by

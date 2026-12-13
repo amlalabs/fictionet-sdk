@@ -193,8 +193,8 @@ theorem r3m5_pos_hostRules_monotonic_and_localAddress {mmsS : TcpProtoSpec.IpVer
       ?cookieOpens⟩
   · intro i e hi
     match i with
-    | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk
-    | 1 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_discarded_localAddress_evOk
+    | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk (mmsS := mmsS)
+    | 1 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_discarded_localAddress_evOk (mmsS := mmsS)
     | i + 2 => simp [r3m5PosHostLog] at hi
   · intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
   · intro i _ _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
