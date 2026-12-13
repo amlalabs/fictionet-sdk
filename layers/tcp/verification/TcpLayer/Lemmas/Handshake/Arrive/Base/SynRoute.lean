@@ -17,7 +17,7 @@ answer is the `take_with_mtu` answer at every MTU
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTakeGeneral
-open TcpLayerTopInv (TcpStorageLaws)
+open TcpLayerTopInv (TcpStorageLaws tcpTakes)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -51,8 +51,7 @@ theorem syn_octet {bytes : Slice U8} {b : U8}
   apply syn
   apply UScalar.eq_of_val_eq
   rw [UScalar.val_and]
-  have get : bytes.val[13]! = bytes.val[13]'(by omega) := getElem!_pos bytes.val 13 (by omega)
-  rw [value, get]
+  rw [value]
   simpa [arrive.SYN_eq] using zero
 
 /-- On a SYN, `take_with_ce` is the general path at MTU 0. -/
