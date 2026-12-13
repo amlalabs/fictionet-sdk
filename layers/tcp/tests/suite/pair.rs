@@ -1124,6 +1124,109 @@ fn a_tcp_datagram_to_a_group_has_no_reply() {
     }
 }
 
+/// RFC 1122 4.2.3.14 ("Silently discard seg to bcast/mcast addr"): a
+/// segment addressed to a broadcast or multicast address gets no reply even
+/// when the carrier classed its delivery as unicast.
+#[test]
+fn a_group_destination_has_no_reply_whatever_the_delivery_class() {
+    use fictionet_core::layer::Takes;
+    use fictionet_interface_datagrams::{
+        Datagram, DatagramDelivery, LinkCast, Specific, Up, Upward,
+    };
+    use fictionet_layer_tcp::{ACK, Bound};
+    use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
+
+    let segment = Outgoing {
+        source_port: 10000,
+        destination_port: 80,
+        sequence: 123,
+        acknowledgment: 321,
+        flags: ACK,
+        window: 4096,
+        urgent: 0,
+        options: Summary::absent(),
+    };
+    for network in [
+        Network::V4 {
+            source: A,
+            destination: u32::MAX,
+        },
+        Network::V4 {
+            source: A,
+            destination: 0xe000_0001,
+        },
+        Network::V6 {
+            source: 0xfe80 << 112 | 1,
+            destination: 0xff02 << 112 | 1,
+        },
+    ] {
+        let mut bytes = [0; 60];
+        let start = match network {
+            Network::V4 {
+                source,
+                destination,
+            } => {
+                bytes[0] = 0x45;
+                bytes[12..16].copy_from_slice(&source.to_be_bytes());
+                bytes[16..20].copy_from_slice(&destination.to_be_bytes());
+                20
+            }
+            Network::V6 {
+                source,
+                destination,
+            } => {
+                bytes[0] = 0x60;
+                bytes[8..24].copy_from_slice(&source.to_be_bytes());
+                bytes[24..40].copy_from_slice(&destination.to_be_bytes());
+                40
+            }
+        };
+        let end = start + 20;
+        assert!(segment::write(
+            &network,
+            &segment,
+            &[],
+            20,
+            &mut bytes[start..end]
+        ));
+        let endpoints = crate::common::endpoints(&bytes);
+        let datagram = Datagram {
+            endpoints,
+            traffic_class: 0,
+            delivery: DatagramDelivery::Unicast,
+            source_class: endpoints.source_class(false, false),
+            packet: &bytes[..end],
+            start: start as u32,
+            end: end as u32,
+            specific: Specific::Destination,
+            link: LinkCast::Unicast,
+            reply_allowed: true,
+            directed_broadcast: false,
+            source_directed_broadcast: false,
+            from_outside: true,
+            source_anycast: false,
+        };
+        for listen in [false, true] {
+            let mut receiver = host(1, 1000);
+            if listen {
+                receiver.listen(0, 80, Bound::Any).unwrap();
+            }
+            let _ = receiver.arrive(
+                1,
+                Up::Upward(Upward::Transport {
+                    protocol: 6,
+                    d: datagram,
+                }),
+            );
+            let mut reply = [0; 64];
+            assert!(
+                crate::common::pull(&mut receiver, &mut reply, 1).is_none(),
+                "network {network:?}, listening {listen}"
+            );
+        }
+    }
+}
+
 /// The API entry point: calls on a name; a name from before an OPEN of the
 /// row names no connection (MUST-41); refusals carry RFC 9293 3.10's
 /// errors, "error: insufficient resources" among them.
