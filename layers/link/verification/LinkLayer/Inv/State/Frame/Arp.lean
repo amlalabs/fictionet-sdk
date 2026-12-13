@@ -65,7 +65,7 @@ def ArpFld.specReads : ArpFld → List SpecPart
   | .arpDueBound => []
   | .nbWantUnicast => []
   | .nbArpUnresolvedWanted => []
-  | .nbArpAttempts => [.arpAsked, .failed4]
+  | .nbArpAttempts => [.arpUnanswered, .failed4]
   | .nbArpWaiting => [.arpTable, .failed4]
   | .nbArpCooldown => [.failed4]
   | .nbUsedBound => []
@@ -238,7 +238,7 @@ theorem ArpFld.frame (f : ArpFld) {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     exact h
   | nbArpAttempts =>
     have e0 : s'.neighbours = s.neighbours := ha .neighbours (by decide)
-    have g0 : q'.arp.asked = q.arp.asked := hq .arpAsked (by decide)
+    have g0 : q'.arp.unanswered = q.arp.unanswered := hq .arpUnanswered (by decide)
     have g1 : q'.failed4 = q.failed4 := hq .failed4 (by decide)
     simp only [ArpFld.holds] at h ⊢
     unfold ArpFailureAttemptHistory at h ⊢

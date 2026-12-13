@@ -907,11 +907,11 @@ theorem arpFailureUpdate_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Ca
     change ArpFailureAttemptHistory q n at prior
     obtain ⟨t, askedAt, endAt, enough, previousAt⟩ := prior
     refine ⟨t, askedAt, ?_, ?_, ?_⟩
-    · change ((q.arp.asked.filter fun entry => decide (entry.1 = sought ∧
+    · change ((q.arp.unanswered.filter fun entry => decide (entry.1 = sought ∧
         ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).getLast? = _
       rw [sameStart]
       exact endAt
-    · change n.sent.val ≤ ((q.arp.asked.filter fun entry => decide (entry.1 = sought ∧
+    · change n.sent.val ≤ ((q.arp.unanswered.filter fun entry => decide (entry.1 = sought ∧
         ((q'.failed4.find? fun prior => prior.1 == sought).map Prod.snd).getD 0 ≤ entry.2)).map Prod.snd).length
       rw [sameStart]
       exact enough

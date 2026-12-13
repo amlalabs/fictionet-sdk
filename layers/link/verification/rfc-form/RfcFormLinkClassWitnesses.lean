@@ -593,7 +593,8 @@ private def arpProbeEvent (t : Nat) : Ev :=
 open Link.Examples in
 private def arpProbing (t : Nat) (attempts : List Nat) : State :=
   let q := State.initial Checks.y
-  { q with arp := { q.arp with clock := t, asked := attempts.map ((xIp, ·)) } }
+  { q with arp := { q.arp with clock := t, asked := attempts.map ((xIp, ·)),
+                               unanswered := attempts.map ((xIp, ·)) } }
 
 open Link.Examples in
 private theorem arpProbeStep (t next : Nat) (attempts : List Nat)
@@ -754,6 +755,44 @@ theorem arp_failure_before_retry_deadline (q' : State) :
   intro step
   have early := step.2.2.2.2.2.1
   simp [State.ArpRetriesExhausted, arpProbing, State.initial] at early
+
+/-- Accepting a sender's mapping ends that round. Flushing the mapping
+cannot make those earlier requests count toward a later failure. -/
+theorem arp_failure_requires_attempts_after_learning {c : Config} {q learned expired result : State}
+    {b : Bytes} {frame : Eth.Frame} {t learnedAt flushAt : Nat} {chk : Arp.OptionalChecks}
+    {p : Arp.Packet} {entry : Arp.Entry}
+    (receive : Step c q (.station (.arp b frame t chk p)) learned)
+    (mapping : ∃ fresh ∈ learned.arp.table, fresh.1.pro = etherTypeIPv4 ∧
+      fresh.1.spa = p.spa ∧ fresh.2 = t ∧ fresh ∉ q.arp.table)
+    (flush : Step c learned (.station (.flush flushAt entry learnedAt)) expired) :
+    ¬ Step c expired (.arpResolutionFailed p.spa) result := by
+  have cleared : learned.arp.unanswered = q.arp.unanswered.filter (fun attempt => attempt.1 != p.spa) := by
+    obtain ⟨arp, _, hstep, _, hlearned, _, _⟩ := receive
+    obtain ⟨_, _, _, _, _, _, _, hstep⟩ := hstep
+    have after : learned.arp = arp := congrArg State.arp hlearned
+    have recorded : learned.arp.unanswered = q.arp.unansweredAfter p.spa t learned.arp.table := by
+      rw [after, hstep]
+    have changed : (learned.arp.table.any (fun row =>
+        row.1.pro == etherTypeIPv4 && row.1.spa == p.spa && row.2 == t && !(q.arp.table.contains row))) = true := by
+      obtain ⟨fresh, member, protocol, sender, time, new⟩ := mapping
+      exact List.any_eq_true.mpr ⟨fresh, member, by simp [protocol, sender, time, new]⟩
+    rw [recorded, Station.State.unansweredAfter, ite_eq_left changed]
+  have stillCleared : expired.arp.unanswered = learned.arp.unanswered := by
+    obtain ⟨arp, _, hstep, _, hexpired, _, _⟩ := flush
+    obtain ⟨_, _, _, hstep⟩ := hstep
+    rw [congrArg State.arp hexpired, hstep]
+  have none : ∀ row ∈ expired.arp.unanswered, row.1 ≠ p.spa := by
+    rw [stillCleared, cleared]
+    intro row member
+    exact bne_iff_ne.mp (List.mem_filter.mp member).2
+  have empty : (expired.arp.unanswered.filter (fun row => decide
+      (row.1 = p.spa ∧ ((expired.failed4.find? (fun prior => prior.1 == p.spa)).map Prod.snd).getD 0 ≤ row.2))) = [] :=
+    List.filter_eq_nil_iff.mpr (fun row member => by simp [none row member])
+  intro failure
+  have retries := failure.2.2.2.2.2.1
+  dsimp only [State.ArpRetriesExhausted] at retries
+  rw [empty] at retries
+  exact (by decide : ¬ 3 ≤ (List.map Prod.snd ([] : List (Bytes × Nat))).length) retries.1
 
 open Link.Examples in
 /-- The failure stops justifying send refusal when the cooldown ends. -/
@@ -1329,7 +1368,7 @@ theorem ordinary_unicast_not_broadcast :
 
 /-- Without a learned mapping an ordinary next hop cannot send the broadcast frame. -/
 theorem ordinary_unicast_send_refused (next : State) :
-    ¬ Step { Checks.y with ipv4Broadcasts := [xIp] } ⟨[], [], [], 0⟩
+    ¬ Step { Checks.y with ipv4Broadcasts := [xIp] } ⟨[], [], [], 0, []⟩
       (.send ⟨xIp, broadcastDatagram, 0⟩ broadcastWire) next := by
   rintro ⟨⟨_, _, _, _, resolved, _⟩, _⟩
   rcases resolved with ⟨e, he, _⟩ | ⟨broadcasted, _⟩ | ⟨a, b, d, last, address, group, _⟩

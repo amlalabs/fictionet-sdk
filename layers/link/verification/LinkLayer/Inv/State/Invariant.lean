@@ -332,7 +332,7 @@ structure ArpFailureAttemptBody (askedLog : List (_root_.Link.Bytes × Nat))
 /-- The recorded current-round attempts cover the native counter and end at
 the time stored in the row. An observed previous cooldown predates that attempt. -/
 def ArpFailureAttemptHistory (q : _root_.Link.Calls.State) (row : Neighbour) : Prop :=
-  ∃ last : U64, ArpFailureAttemptBody q.arp.asked q.failed4 row.address row.asked row.sent last
+  ∃ last : U64, ArpFailureAttemptBody q.arp.unanswered q.failed4 row.address row.asked row.sent last
 
 /-- The model records each cache row's failure deadline while it is live.
 Elapsed deadlines need no physical row once the native timer removes it. -/
