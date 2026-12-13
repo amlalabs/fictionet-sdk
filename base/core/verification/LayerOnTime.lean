@@ -221,7 +221,7 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     (g : List E) (T : U64) :
     Lawful m api bound back backUp (Within Rel r g T) sized sizedDown (fun now => now = T) where
   arrive := by
-    rintro s h now rfl b ⟨l, rel, hl⟩
+    rintro s h now rfl b - ⟨l, rel, hl⟩
     obtain ⟨a, s', e, hb, k⟩ := hm.arrive now b rel
     refine ⟨a, s', e, hb, ?_⟩
     rcases k with ⟨es, r', at', on, hk, -⟩ | ⟨da, -, -, es, r', at', on⟩
@@ -292,7 +292,7 @@ what it handed up, keeping `Within`. -/
 theorem MeetsRfc.answersWithin (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
     (g : List E) (T : U64) : Answers m backUp (Within Rel r g T) (fun now => now = T) where
   refused := by
-    rintro s h s' now rfl b x why ⟨l, rel, hl⟩ ea hb
+    rintro s h s' now rfl b x why - ⟨l, rel, hl⟩ ea hb
     obtain ⟨a, s₁, e, -, k⟩ := hm.arrive now b rel
     rw [ea] at e
     simp only [ok.injEq, Prod.mk.injEq] at e
