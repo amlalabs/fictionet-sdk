@@ -150,7 +150,7 @@ structure RowEmitStepResidual
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let inc2 := Inc.appendOwn inc [.entry (.sent tx more)]
     ∀ f : Fld, f.Touched emitChangedParts emitBaseKeptObs = true →
-      f.holds (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) nm row' inc2
   post_slot :
     let nm := slotRecordId at_ row
     let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg

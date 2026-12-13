@@ -711,7 +711,7 @@ theorem rowMatchesInc_after_emit
     (hrm0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hcore : SentCorePreserved row row')
     (htouched : ∀ f : Fld, f.Touched emitChangedParts emitBaseKeptObs = true →
-      f.holds (bufLaw laws) (runsLaw laws)
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair t tx more emitAuxNil)
         (slotRecordId at_ row) row' (Inc.appendOwn inc [.entry (.sent tx more)])) :
     RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws)

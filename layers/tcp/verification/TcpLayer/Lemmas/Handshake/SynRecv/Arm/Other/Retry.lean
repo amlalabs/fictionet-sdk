@@ -157,12 +157,12 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerTopDataGeneralRxAction.invalidAckPaceEligible_passive_retry rb' key' inc.agreed
       inc.proto x env.phase (Or.inr rfl) retry]
     simp [env.our_syns]
-  have tracked0 : TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l
+  have tracked0 : TcpLayerTopFrame.Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l
       (slotRecordId at_ row) (TcpEffect.passiveSynRetryRow { row with now := eff })
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) :=
     TcpLayerTopRowReads.passiveRetryOwedSync (row := row) (l' := l) hm env.una_iss rfl
       (by rw [TcpLayerTopFrame.appendOwn_proto]; rfl) rfl retry
-  have tracked : TcpLayerTopFrame.Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l
+  have tracked : TcpLayerTopFrame.Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l
       (slotRecordId at_ row) row'
       (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x segIn.ip)]) := by
     by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS

@@ -285,7 +285,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     backoff_log_kept nm l inc clk.val (rtoCong inc r row.congestion)
       (!TcpLayerTopTimersTickRtoShape.rtoProbe r && ectEver inc.proto) (rtoR1Hit r clk) (rtoR1Report r clk) started obligations
   have oldOnNewLog {f : Fld} (reads : ∀ o ∈ f.logReads, o ∈ backoffKept) :
-      f.holds (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
+      f.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv nm inc.pair))
         nm r (Inc.appendOwn inc (es.map Ev.entry)) :=
     f.log_frame hrm bounds (fun o mem => kept o (reads o mem)) (rowMatchesInc_field hrm f)
   have resentAfter := resentByTimerSync_backoff resent (unchanged .sendUna (by decide)) loss.1
@@ -536,13 +536,13 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
     simp [Fld.logReads] at mem
     rcases mem with rfl | rfl <;> decide
   case ack_owed_read =>
-    have allow : Fld.ack_allowance_sync.holds (bufLaw laws) (runsLaw laws)
+    have allow : Fld.ack_allowance_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ es.map (closeEv nm inc.pair)) nm r (Inc.appendOwn inc (es.map Ev.entry)) := by
       refine oldOnNewLog ?_
       intro o mem
       simp [Fld.logReads] at mem
       rcases mem with rfl | rfl <;> decide
-    have before : Fld.ack_owed_read.holds (bufLaw laws) (runsLaw laws)
+    have before : Fld.ack_owed_read.holds deviceMtu (bufLaw laws) (runsLaw laws)
         (l ++ es.map (closeEv nm inc.pair)) nm r (Inc.appendOwn inc (es.map Ev.entry)) := by
       refine Fld.ack_owed_read.log_frame hrm bounds (fun o mem => ?_) (rowMatchesInc_field hrm _)
       simp only [Fld.logReads, List.mem_cons, List.not_mem_nil, or_false] at mem

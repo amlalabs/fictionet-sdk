@@ -310,7 +310,7 @@ peer's initial SYN are as before, and the row's send side is untouched. -/
 theorem f_snd_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     Fld.snd_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
       (crossingInc inc a' x m) := by
-  have hsnd := (crossingKept_keptTo (nm := nm) (l := l) (m := m) L .snd (by decide)).1
+  have hsnd := (crossingKept_keptTo (deviceMtu := deviceMtu) (nm := nm) (l := l) (m := m) L .snd (by decide)).1
   simp only [Fld.holds]
   rw [hsnd, crossingInc_proto, peerSyn_snoc_nonProcess _ _ L.ne]
   exact hm.snd_sync
