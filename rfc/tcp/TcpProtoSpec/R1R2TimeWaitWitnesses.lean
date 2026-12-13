@@ -724,7 +724,7 @@ theorem audit2_row10_no_ts_old_ts_syn_lower_seq_reopen_rejected
       [.received row10SynNew, .sent (twSynAck false)] rest := by
   rintro ⟨hvOld, hvNew, -, -, -, htie⟩
   cases b
-  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
+  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (not_actionOk_of_versions (by decide +kernel) (by decide +kernel) net)
   · have hts : aNew.tsOk = true := by
       rw [htie (withTimestampOffer row10Syn true) (by simp)]
       decide +kernel
@@ -802,7 +802,7 @@ theorem audit2_row11c_tw_zero_mss_reset_without_ts_syn_ack_rejected
             [.received (withTimestampOffer row11cReopen false)] by simp,
         withPrefix_append, withPrefix_append]
       simp
-    exact absurd (actionOk_of_validTrace_mem hvOld hmem (by decide)) (by decide +kernel)
+    exact absurd (actionOk_of_validTrace_mem hvOld hmem (by decide)) (not_actionOk_of_versions (by decide +kernel) (by decide +kernel) net)
   · have hts : aNew.tsOk = true := by
       rw [htie (withTimestampOffer row11cReopen true) (by simp)]
       decide +kernel
@@ -899,7 +899,7 @@ theorem audit1_item16_newer_tsval_lower_seq_reopen_without_ts_syn_ack_rejected
       [.received item16SynNew, .sent (twSynAck false)] rest := by
   rintro ⟨hvOld, hvNew, -, -, -, htie⟩
   cases b
-  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (by decide +kernel)
+  · exact absurd (actionOk_of_validTrace_last hvOld (by decide)) (not_actionOk_of_versions (by decide +kernel) (by decide +kernel) net)
   · have hts : aNew.tsOk = true := by
       rw [htie (withTimestampOffer item16Syn true) (by simp)]
       decide +kernel
