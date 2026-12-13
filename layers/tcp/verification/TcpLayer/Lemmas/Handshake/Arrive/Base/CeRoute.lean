@@ -52,6 +52,7 @@ theorem ceRoute_of_slot {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (ackZero : s.cookie_ack_mtu = 0#u32)
     (target : TargetsRow mem s b i row hasFin)
+    (one : ∀ net sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp)
     (notListen : row.incarnation.state ≠ .Listen) (notTw : row.incarnation.state ≠ .TimeWait)
     (notClosed : row.incarnation.state ≠ .Closed)
     (wake : ∀ eff s1, Tcp.step_clock mem s now = ok (eff, s1) →
@@ -117,7 +118,9 @@ theorem ceRoute_of_slot {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
       (run_row_quiet laws rowQuiet (TcpLayerTakeGeneral.to_run mem take))
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at take
-    obtain ⟨stashed, keep⟩ := take_stash_of_rowQuiet laws s.device_mtu rowQuiet take
+    obtain ⟨n, counted, -, -⟩ := selected
+    obtain ⟨stashed, keep⟩ := take_stash_of_rowQuiet laws s.device_mtu ⟨n, counted⟩ (one net)
+      rowQuiet take
     have keepZero : s'.cookie_ack_mtu = 0#u32 := keep.trans ackZero
     rw [TcpLayerCookieTakeAck.take_with_mtu_cookie_ack s net bytes sy now _ zero fixed octet noSyn
       ack sent, stashed, bind_ok]
@@ -143,7 +146,8 @@ theorem ceRoute_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
   obtain ⟨_, _, _, notBefore, _⟩ := rel.witness
   obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, selected, -⟩ := id target
   have twFar := (notBefore.time_wait_only i row selected inactive).2
-  exact ceRoute_of_slot laws rel.clock_inv.cookie_ack_mtu_zero target notListen notTw notClosed
+  exact ceRoute_of_slot laws rel.clock_inv.cookie_ack_mtu_zero target
+    (TcpLayerFlow.oneConnection_of_topRel rel) notListen notTw notClosed
     (wake_of_quiet rel quiet) (fun _ _ _ ⟨_, far⟩ => Bool.false_ne_true (twFar ▸ far))
 
 /-- The layer's arrival of a unicast transport datagram with `CeRoute`

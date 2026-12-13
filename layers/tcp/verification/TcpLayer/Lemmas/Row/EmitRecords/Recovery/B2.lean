@@ -525,7 +525,7 @@ theorem emit_resent_sync (C : EmitRecCtx mem laws config key cookieKey deviceMtu
               fun e => hui (UScalar.eq_of_val_eq e)
             (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega
           rw [TcpLayerTopDataArriveQuietResidual.zeroWindowRegime_of_row_snd_sync
-            (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId at_ row)
+            (deviceMtu := deviceMtu) (lwB := bufLaw laws) (lwE := runsLaw laws) (l := l) (nm := slotRecordId at_ row)
             C.hrm0.snd_sync C.hfour ntw hlt (by (try dsimp only [conn.Conn.send, conn.Conn.send_cold] at *); omega)]
           apply Bool.eq_iff_iff.mpr
           simp only [Bool.or_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,

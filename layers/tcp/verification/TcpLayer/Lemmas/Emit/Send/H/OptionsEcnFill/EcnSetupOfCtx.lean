@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.DeviceMms
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -196,9 +197,19 @@ theorem mss_of_ctx :
   | true =>
     rw [hs] at hv; simp only [↓reduceIte, List.mem_singleton] at hv; subst hv
     refine ⟨C.hsyn.trans hs, ?_⟩
-    have ok : row.agreed.receive_mss.val + 20 ≤ 1480 := by
-      rw [C.hrm0.receive_mss_ok C.hft]
-      exact TcpEffect.deviceMss_zero_le_1460 _
+    have ok : row.agreed.receive_mss.val + 20 ≤ (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR := by
+      rw [C.hrm0.receive_mss_ok C.hft, TcpLayerDeviceMms.deviceMss_add_twenty]
+      obtain ⟨_, hrel⟩ := C.hrelE
+      have small : deviceMtu.val ≤ 65555 := by
+        rcases hrel.clock_inv.device_mtu_range with zero | inside
+        · rw [zero]; decide
+        · omega
+      show tcpDeviceMms _ deviceMtu.val ≤ tcpDeviceMms .v4 deviceMtu.val
+      cases TcpLayerDeviceMms.nativeVersion row.ends.network
+      · exact Nat.le_refl _
+      · exact TcpLayerDeviceMms.v6_le_v4 _ small
+    have hm : (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsR ≤ 65515 :=
+      TcpLayerDeviceMms.v4_le _
     have hlt : row.agreed.receive_mss.val < 65536 := by omega
     have hcast : (UScalar.cast UScalarTy.U16 row.incarnation.agreed.receive_mss).val =
         row.agreed.receive_mss.val := by

@@ -288,7 +288,7 @@ last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 from `RowPathCong`). -/
 theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
-    SynAckBareReact deviceMtu mem laws config key cookieKey deviceMtu (fun r inc => RowRecords deviceMtu (runsLaw laws) r inc) := by
+    SynAckBareReact deviceMtu mem laws config key cookieKey (fun r inc => RowRecords deviceMtu (runsLaw laws) r inc) := by
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off

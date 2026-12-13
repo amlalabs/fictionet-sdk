@@ -29,6 +29,9 @@ import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Listen.IgnoredRoute
+import TcpLayer.Lemmas.Handshake.Listen.SynByte
+import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ArriveTransportNoRowPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.TransportIgnoredPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.ListenerZeroMssPlus
@@ -106,7 +109,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Turn the selected native listener acceptance into a carried arrival. -/
 theorem listenSynAcceptPlus :
-    ListenSynAcceptPlus mem laws config key cookieKey := by
+    ListenSynAcceptPlus mem laws config key cookieKey deviceMtu := by
   intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
     decode unicast syns admission find selected listens rst ack syn fin usable
   obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
@@ -304,9 +307,23 @@ theorem arrive_transport_decoded_plus
       exact openData sy slot row synsRead ignored find selected state
     | closing slot row find selected state =>
       exact closing sy slot row synsRead ignored find selected state
-  · exact arrive_transport_ignored_plus now proto dg src dst net bytes sy ce input decoded seg H
+  · -- An ignored SYN reads no device MTU: its `take_with_ce` run is the run at `device_mtu`.
+    have synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true := by
+      cases bit : ((decoded.fields.flags &&& arrive.SYN) != 0#u8)
+      · rw [TcpEffect.syn_ignored_eq, TcpLayerHas.has_eq, bit] at ignored
+        cases Library.ok_inj ignored
+      · rfl
+    have synWire : seg.header.flags.syn = true := by
+      have test := TcpLayerArrive.has_syn decoded.fields.flags
+      rw [TcpLayerHas.has_eq] at test
+      rw [flags, ← Result.ok_injective test]
+      exact synSet
+    obtain ⟨_, b, octet, synOctet⟩ := TcpLayerListenMtu.syn_byte_of_received receivedWire synWire
+    exact arrive_transport_ignored_plus now proto dg src dst net bytes sy ce input decoded seg H
       hostTime decode synsRead ignored receivedWire header inputBytes inputLocal broadcast sourceValid
-      pairNet below finishUnicast
+      pairNet below (fun r s' ht => finishUnicast r s'
+        (TcpLayerListenMtu.take_with_mtu_of_take_with_ce_ignored mem host.device_mtu octet synOctet decode
+          ignored (by cases ce <;> simpa [TcpLayerTakeWithCe.take_with_ce_eq] using ht)))
 
 /-- Dispatch any `.Upward (.Transport proto dg)` arrival over `TcpTopInvPlus` into:
 - group decoded arrival (discharged via `arrive_transport_group_plus`),
@@ -346,7 +363,7 @@ theorem arrive_transport_of_decoded_plus
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
-    _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
+    synsRead, ceRead, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, _⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
   obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
@@ -376,7 +393,8 @@ theorem arrive_transport_of_decoded_plus
     cases group : input.facts.broadcastDestination with
     | false =>
       exact discardedUnicast src dst net bytes sy ce input e hostTime decode inputBytes inputLocal
-        pairNet below wire (fun r s' => finish host s' now r group)
+        pairNet below wire (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem
+          host s' now proto dg addresses network datagram synsRead ceRead ht (broadcast.symm.trans group))
     | true =>
       exact arrive_transport_discarded_same_plus now eff proto dg src dst net bytes input e H effVal
         hostTime (clockOnly host now eff group clock) inputBytes inputLocal pairNet below wire
