@@ -162,7 +162,7 @@ structure NewLoopOut (count : Usize) (rows : R) (at' : Usize) (rows' : R) : Prop
   after : ∀ i, at'.val ≤ i.val → i.val < count.val →
     (mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok none → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok none) ∧
     (∀ sock, mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows i = ok (some sock) → mem.fictionet_corelayerRowsSelf_RowsSocketInst.row rows' i = ok (some
-      { UdpQueue.closed sock with deferred := false, tx := UdpQueue.cleared sock.tx }))
+      { UdpQueue.closed sock with deferred := false, tx := UdpQueue.cleared sock.tx, wait_v6 := .None }))
 
 /-- `Udp.new_loop` closes and clears every populated socket from `at'` up to
 `count`, preserving row count, slot count, and every slice's backing buffer. -/
@@ -201,7 +201,7 @@ theorem new_loop_spec
       · have : i.val ≠ at'.val := fun ev => e (UScalar.eq_of_val_eq ev)
         exact hpost i (by omega) hi2
     · set sock1 : Socket M P :=
-        { UdpQueue.closed sock with deferred := false, tx := UdpQueue.cleared sock.tx } with hsock1
+        { UdpQueue.closed sock with deferred := false, tx := UdpQueue.cleared sock.tx, wait_v6 := .None } with hsock1
       have hclose := UdpQueue.close_eq mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst sock
       have hwrit := hRows.law.write rows at' sock back hrm sock1
       have hcnt1 := hwrit.count

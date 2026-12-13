@@ -432,6 +432,11 @@ fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
     let mut waiting = socket(5000);
     waiting.send_slice(b"waiting", (v6(silent), 5002)).unwrap();
     let waiting = w.sa.add(waiting);
+    let mut also_waiting = socket(5003);
+    also_waiting
+        .send_slice(b"also waiting", (v6(silent), 5002))
+        .unwrap();
+    let also_waiting = w.sa.add(also_waiting);
     let mut unrelated = socket(5001);
     unrelated.send_slice(b"reachable", (v6(B), 5002)).unwrap();
     let unrelated = w.sa.add(unrelated);
@@ -462,11 +467,14 @@ fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
             .take_icmp_error()
             .is_none()
     );
-    let waiting = w.sa.get_mut::<udp::Socket<'_>>(waiting);
-    let error = waiting
-        .take_icmp_error()
-        .expect("the waiting datagram gets an ICMPv6 error");
-    assert_eq!((error.kind, error.code), (1, 3));
+    for handle in [waiting, also_waiting] {
+        let socket = w.sa.get_mut::<udp::Socket<'_>>(handle);
+        let error = socket
+            .take_icmp_error()
+            .expect("each waiting datagram gets an ICMPv6 error");
+        assert_eq!((error.kind, error.code), (1, 3));
+        assert!(socket.take_icmp_error().is_none());
+    }
 }
 
 #[test]

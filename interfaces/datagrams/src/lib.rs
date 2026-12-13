@@ -1031,7 +1031,7 @@ pub const fn too_big_of(message: IcmpMessage, ipv6: bool, original: &[u8]) -> Op
 }
 
 impl IcmpMessage {
-    /// ICMPv6 Destination Unreachable, Address Unreachable
+    /// `ICMPv6` Destination Unreachable, Address Unreachable
     /// (RFC 4443 section 3.1).
     pub const ADDRESS_UNREACHABLE6: Self = Self {
         kind: 1,

@@ -2214,15 +2214,6 @@ impl<M: Memory> Tcp<M> {
     /// Writes the segment `prepare` chose into `out`, as long as it said,
     /// and records that it went.
     pub(crate) fn write_chosen(&mut self, now: u64, out: &mut [u8]) {
-        self.write_chosen_on::<true>(now, out);
-    }
-
-    /// Emits a prepared segment on a path with no IPv6 neighbour resolution.
-    pub fn emit_without_neighbour_resolution(&mut self, now: u64, out: &mut [u8]) {
-        self.write_chosen_on::<false>(now, out);
-    }
-
-    fn write_chosen_on<const CAN_WAIT_FOR_V6: bool>(&mut self, now: u64, out: &mut [u8]) {
         #[cfg(test)]
         self.assert_flights();
         let now = self.step_clock(now);
@@ -2235,9 +2226,7 @@ impl<M: Memory> Tcp<M> {
                     if now > conn.now {
                         conn.now = now;
                     }
-                    if CAN_WAIT_FOR_V6 {
-                        conn.incarnation.wait_v6 = 0;
-                    }
+                    conn.incarnation.wait_v6 = 0;
                     conn.sent(&self.built, now);
                 }
                 // The row after it is looked at first next: a row that

@@ -1504,9 +1504,9 @@ const fn core_address_of(a: IpAddress) -> Address {
 }
 
 #[cold]
-fn report_failed_udp_v6<'a, const REV: bool>(
+fn report_failed_udp_v6<const REV: bool>(
     state: &mut UdpState,
-    slots: &mut [SocketStorage<'a>],
+    slots: &mut [SocketStorage<'_>],
     addresses: &UdpAddresses,
     now: u64,
     hop: u128,
