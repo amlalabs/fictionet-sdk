@@ -116,7 +116,7 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨checked, limited, _, taken⟩ :=
         too_large_chosen_row_readback selected mutRead refused
       by_cases lower : checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss
-      · rw [ite_cond_eq_true _ _ (eq_true lower)] at taken
+      · simp only [lower, ↓reduceIte] at taken
         have stepped : TcpLayerStepClock.stepped
             { s' with rows := back (some checked), prepared := .Nothing } now = s'' :=
           ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
