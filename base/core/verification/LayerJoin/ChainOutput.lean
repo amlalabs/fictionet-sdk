@@ -20,14 +20,14 @@ variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' 
   {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {I₂ : U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
   {szU : Rq' → Nat → Prop} {szM : Rq → Nat → Prop} {szD : Rd → Nat → Prop} {okT : U64 → Prop}
-  {dL : L → U64 → Prop} {dU : U → U64 → Prop}
+  {dL : L → U64 → Prop} {dU : U → U64 → Prop} {okL : Bl → Prop} {okU : Ab → Prop}
 
 variable {Lesson : Type} {tells : layer.Told L Lesson} {learns : layer.Learns U Lesson}
 
 variable {valid : Lesson → Prop}
 
-theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
+theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
     (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (rq : Rq') (inv : ChainInv lo up I₁ I₂ s H) :
@@ -139,8 +139,8 @@ theorem chain_header (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
         simp [layer.Chain.Insts.Fictionet_coreLayerLayer.header, layer.header_through, eh₂, eh₁,
           eil, el, c]
 
-theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
+theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (hok : okT now) (rq : Rq')
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -162,8 +162,8 @@ theorem chain_want (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
       simp [layer.Chain.Insts.Fictionet_coreLayerLayer.want, eh₂, ew], h₁, h₂, j₁, i₂, lk, eb, ev,
       ed, eu, ea, eh, dk⟩
 
-theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
+theorem chain_wake (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (inv : ChainInv lo up I₁ I₂ s H) :
     ∃ w, (chainT up lo tells learns).LayerInst.wake s = ok w := by
@@ -320,8 +320,8 @@ theorem chain_lower_out
     all_goals simp [lk.up, lk.down, eb, ev, ed, eu, ea, eh]
 
 theorem chain_prepare (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     (hb : b₁ + b₂ ≤ Usize.max) {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (now : U64) (ht : okT now)
     (inv : ChainInv lo up I₁ I₂ s H) :
@@ -575,13 +575,13 @@ only with refusals that hold the record it was given, as the lower layer
 reads them, and their lengths add up inside a `usize`. -/
 theorem chain_lawful (lessons : HeldLessons lo up tells learns I₁ I₂ backM backU okT valid)
     (retries : JoinCalls lo.LayerInst up.LayerInst I₂)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL) (ha : Answers lo backM I₁ okT)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU) (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
-    (hb : b₁ + b₂ ≤ Usize.max) :
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL) (ha : Answers lo backM I₁ okT okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU) (hpu : PadsNothing up (fun t => ∃ h, I₂ t h))
+    (hb : b₁ + b₂ ≤ Usize.max) (hand : HandsOff I₁ okU) :
     Lawful (chainT up lo tells learns) (chainApi (L := L) api₂) (b₁ + b₂)
-      back backU (ChainInv lo up I₁ I₂) szU szD okT (ChainInside lo up dL dU) where
-  arrive now ht b inv := chain_arrive lessons hl ha hu now ht b inv
-  pull now ht inv := chain_pull lessons.toLessons hl ha hu now ht inv
+      back backU (ChainInv lo up I₁ I₂) szU szD okT (ChainInside lo up dL dU) okL where
+  arrive now ht b okb inv := chain_arrive lessons hl ha hu hand now ht b okb inv
+  pull now ht inv := chain_pull lessons.toLessons hl ha hu hand now ht inv
   call now ht q ha inv := chain_call hu now ht q ha inv
   header rq inv := chain_header hl hu hpu hb rq inv
   want now ht rq inv := chain_want hl hu now ht rq inv
@@ -615,14 +615,14 @@ abbrev JoinLessons.Operations (_ : JoinLessons lo up tells learns I₁ I₂ back
 So a chain is a lower layer like any other, and chains nest on either
 side. -/
 theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM backU okT valid)
-    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (ha : Answers lo backM I₁ okT) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
-    (hau : Answers up backU I₂ okT) :
-    Answers (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) okT where
+    (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (ha : Answers lo backM I₁ okT okL) (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
+    (hau : Answers up backU I₂ okT okU) (hand : HandsOff I₁ okU) :
+    Answers (chainT up lo tells learns) backU (ChainInv lo up I₁ I₂) okT okL where
   refused := by
-    intro s H s' now ht b y why inv ea hb
+    intro s H s' now ht b y why okb inv ea hb
     obtain ⟨h₁, h₂, i₁, i₂, lk, eb, ev, ed, eu, ea', eh, dk⟩ := inv
-    obtain ⟨a₁, s₁, e₁, hb₁, j₁⟩ := hl.arrive now ht b i₁
+    obtain ⟨a₁, s₁, e₁, hb₁, j₁⟩ := hl.arrive now ht b okb i₁
     rcases j₁ with ⟨ls₁, j₁, hk₁⟩ | ⟨rfl, j₁⟩
     · cases a₁ with
       | Done =>
@@ -631,13 +631,14 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
       | Refused f =>
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁] at ea
       | Held =>
-        obtain ⟨l', u', eht, -⟩ := chain_held lessons.toHeldLessons hu now ht b i₂ lk eb ev ed eu ea' eh dk ls₁
+        obtain ⟨l', u', eht, -⟩ := chain_held lessons.toHeldLessons hu hand now ht b i₂ lk eb ev ed eu ea' eh dk ls₁
           ⟨_, _, _, _, e₁⟩ (hk₁ rfl)
         simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, e₁,
           eht] at ea
       | Up x =>
         have j₁ := j₁ (by intro c; cases c)
-        obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x i₂
+        have okx := hand _ _ x j₁ (by simp [answer])
+        obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x okx i₂
         rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
         · cases a₂ with
           | Done =>
@@ -649,7 +650,7 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
             simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
               e₂] at ea
           | Refused w =>
-            obtain ⟨s₃, e₃, j₃⟩ := ha.refused now ht b x w i₁ e₁ hb₂
+            obtain ⟨s₃, e₃, j₃⟩ := ha.refused now ht b x w okb i₁ e₁ hb₂
             obtain ⟨_,_,et,-⟩ := lessons.toLessons.teach ht j₃ (j₂ (by intro c; cases c))
             simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
               e₂, e₃] at ea
@@ -658,7 +659,7 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
             simp [layer.Chain.Insts.Fictionet_coreLayerTakes.arrive, layer.arrive_through, layer.up_through, et, e₁,
               e₂] at ea
             obtain ⟨rfl, rfl⟩ := ea
-            obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why i₂ e₂ hb
+            obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
             obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
             refine ⟨{ s with lower := l', upper := s₄ }, ?_, _, _, il, j₄,
               ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -690,7 +691,8 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
       obtain ⟨_,eu',-⟩ := hu.unblocked i₂
       simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, e₁, eu'] at ep
     | Up x =>
-      obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x i₂
+      have okx := hand _ _ x j₁ (by simp [pulled])
+      obtain ⟨a₂, s₂, e₂, hb₂, j₂⟩ := hu.arrive now ht x okx i₂
       rcases j₂ with ⟨ls₂, j₂, hk₂⟩ | ⟨rfl, j₂⟩
       · cases a₂ with
         | Done =>
@@ -708,7 +710,7 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
           obtain ⟨l',_,et,il,_,o,elearn⟩ := lessons.toLessons.teach_read ht j₁ (j₂ (by intro c; cases c))
           simp [layer.Chain.Insts.Fictionet_coreLayerTakes.pull, layer.pull_through, layer.pulled_up, et, e₁, e₂] at ep
           obtain ⟨rfl, rfl⟩ := ep
-          obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why i₂ e₂ hb
+          obtain ⟨s₃, er, j₃⟩ := hau.refused now ht x y' why okx i₂ e₂ hb
           obtain ⟨s₄,er',j₄⟩ := lessons.compat ht elearn er j₃
           refine ⟨{ s with lower := l', upper := s₄ }, by simp [layer.Chain.Insts.Fictionet_coreLayerTakes.refused, er'], _, _, il, j₄,
             ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -719,8 +721,8 @@ theorem chain_answers (lessons : JoinLessons lo up tells learns I₁ I₂ backM 
 /-- A chain pads nothing behind its header when neither of its layers
 does: its least length is its lower layer's, or its upper layer's behind
 the lower header, and neither passes the header. -/
-theorem chain_padsNothing (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL)
-    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU)
+theorem chain_padsNothing (hl : Lawful lo api₁ b₁ back backM I₁ szM szD okT dL okL)
+    (hu : Lawful up api₂ b₂ backM backU I₂ szU szM okT dU okU)
     (hb : b₁ + b₂ ≤ Usize.max) (hpl : PadsNothing lo (fun t => ∃ h, I₁ t h))
     (hpu : PadsNothing up (fun t => ∃ h, I₂ t h)) :
     PadsNothing (chainT up lo tells learns) (fun t => ∃ H, ChainInv lo up I₁ I₂ t H) := by
