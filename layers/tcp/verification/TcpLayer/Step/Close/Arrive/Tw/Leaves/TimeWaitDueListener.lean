@@ -172,7 +172,7 @@ theorem time_wait_due_full
     · intro ignore
       exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now (effNow start now)
         proto dg addresses network data syns decode segment keepSeg broadcastFree step findStepped
-        tick found slot listening ignore clockAfter clockBefore kept atTime onTime publicRun
+        tick found slot listening ignore clockAfter clockBefore kept atTime onTime publicRunMtu
     · intro noRst full take
       have control := due_control (h := h) (proto := proto) startRel state addresses network data
         decode segment find startSlot (by simp [noRst])

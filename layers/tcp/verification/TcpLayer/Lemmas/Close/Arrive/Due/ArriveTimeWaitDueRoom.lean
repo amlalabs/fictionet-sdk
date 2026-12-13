@@ -203,7 +203,9 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+    {mtu : U32}
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now mtu =
+      ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (onIgnored : ∀ (back : Option (conn.Conn Bf Rn) → Rw) (arriving : HostForm.Arriving),
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows index = ok (some row, back) →
@@ -298,7 +300,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
   obtain ⟨ends, readEnds, _, _, _⟩ :=
     TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
-    mem laws starting clocked after net bytes sy ce now clock decoded seg initial index row ends
+    mem laws starting clocked after net bytes sy ce now clock mtu decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   exact onIgnored back arriving mutate pair inputLocal accepted eligible ignores below (publicRun _ _ raw)
 
@@ -336,7 +338,9 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
     (prior : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
+    {mtu : U32}
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce now mtu =
+      ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   refine finish_time_wait_due_listener_ignored_cases now clock proto dg addresses network data syns
