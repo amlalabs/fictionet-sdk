@@ -238,7 +238,7 @@ theorem finish_after_closing_tick_listener_plus
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final)
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -246,10 +246,10 @@ theorem finish_after_closing_tick_listener_plus
       (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   -- The confirm hook on the listener the second lookup named, before any arm
   -- (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
+  rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
@@ -379,7 +379,7 @@ theorem finish_open_after_closing_tick_plus
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem start b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))
@@ -442,7 +442,7 @@ theorem finish_open_after_closing_tick_plus
       (fun full noRst => controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment full noRst)
   · cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
+    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start startNow) deviceMtu =
           ok (r, next)) :
           ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
             TcpObsEq mem { sf with flows := next.flows } next := by
@@ -494,7 +494,7 @@ theorem arrive_open_tick_closed_plus
       Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem start b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem start net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem start net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final)
     (step : Tcp.step_clock mem start startNow = ok (effNow start startNow, stepped start startNow))
     (tick : Tcp.tick_row_for_take mem (stepped start startNow) i (effNow start startNow) = ok (true, after))

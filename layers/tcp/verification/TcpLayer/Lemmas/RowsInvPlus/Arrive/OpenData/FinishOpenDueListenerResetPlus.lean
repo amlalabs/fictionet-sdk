@@ -229,13 +229,13 @@ theorem finish_open_due_listener_reset_ack_plus
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
-  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey deviceMtu := TcpLayerCookieCompose.cookieSeatStep
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
+  rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
@@ -322,7 +322,7 @@ theorem finish_open_due_listener_reset_ack_plus
       prior.clock_inv.owed_start_lt room ends (.Reset seg.ack) 0#u8 none present 0#u32 echo
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
-  have run : Tcp.take_general mem starting net bytes sy ce startNow = ok (.Row index, final) :=
+  have run : Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (.Row index, final) :=
     (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answered marks).2 final
       (by intro impossible; cases impossible)
       (by unfold TcpLayerTopCloseSpec.resetTimestampValue
@@ -437,7 +437,7 @@ theorem finish_open_due_listener_zero_mss_plus
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
@@ -528,7 +528,7 @@ theorem finish_open_due_listener_zero_mss_plus
   have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro full; have lengths := congrArg UScalar.val full; rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock deviceMtu = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -604,7 +604,8 @@ theorem finish_open_due_listener_zero_mss_plus
         listener_timestamp_of_row_readback index row slot listens reads1 rows1 (fun inc m => offerRead _ _ _ inc m)
       exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
         listen_zero_mss_reply_ok row decoded arriving.arrival reply _ rejected options offer
-          noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset⟩)
+          noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network)⟩)
     (fun _ _ _ impossible => by simp [he] at impossible)
     (by simp [ev, arriving, CallsEv.below, tookBelow, answer, below])
     (by simp [ev, CallsEv.above, tookAbove, answer])

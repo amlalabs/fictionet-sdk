@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Effect.Arrive.ResetFor
 import TcpLayer.Effect.Arrive.SendMssFor
 import FictionetLayerTcp
@@ -675,8 +676,15 @@ theorem arrive_synSent_zeroMss_bare_taken
     reads matched.in_names list pairNetwork hostTimes rfl matched.not_ended
     matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
     matched.no_pending_obl phaseStarted flightBound matched.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
-      netSwap, TcpSegmentRfc.netOf]) rfl
+    (by
+      cases net <;> simp only [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+        fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+          rel.clock_inv.device_mtu_range (fun e => nomatch e)
+      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
+          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
+          tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+          (Conn/Rst/Log). -/) rfl
     challenge receive rfl stampEcho
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
       (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched)⟩)

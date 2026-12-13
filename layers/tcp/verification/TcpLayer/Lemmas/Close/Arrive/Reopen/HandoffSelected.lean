@@ -44,7 +44,7 @@ theorem public_handoff_of_selected_decoded
     (rows : RowsInv mem laws config key cookieKey deviceMtu stepped cs (l ++ beforeEvents))
     (timing : NotBeforeInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
     (due : DueInv deviceMtu mem laws stepped cs (l ++ beforeEvents))
-    (publicRun : ∀ result after, Tcp.take_general mem start net bytes syns ce now =
+    (publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
       ok (result, after) → (tcpTakes mem).arrive original now input = ok (.Done, after))
     (clockRead : Tcp.step_clock mem start now = ok (clock, clocked))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -59,7 +59,7 @@ theorem public_handoff_of_selected_decoded
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue previous stepped.clock = false)
     (donorRoute : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok previous.ends)
     (selected : Tcp.time_wait_handoff mem stepped donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener))
+      decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, some listener))
     (network : network_of src dst = ok (some net))
     (received : Received (netOf net) (tcpOcts bytes.val) (.accept wire))
     (header : wire.header = TcpSegmentRfc.hdrOf decoded.fields)
@@ -87,7 +87,7 @@ theorem public_handoff_of_selected_decoded
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
     accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
       donorActive.slot timeWait selected
-  have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset := by
+  have listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset deviceMtu := by
     simpa only [before.clock_inv.key_eq] using nativeReceive
   obtain ⟨_, waiting, waitingLast, matched, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   obtain ⟨listenerPre, listenerRecord⟩ := List.getLast?_eq_some_iff.mp waitingLast
@@ -143,7 +143,7 @@ theorem public_handoff_of_selected_decoded
       windowRead listenerRun.accept waitingOk ordinaryStart starts eventTimes localBound
       ⟨rfl, returnRoute⟩ (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
       admitted unicast noRst noAck syn rfl (rows.next_rtt_default listener next listenerSlot)
-      (timestampOffer := next.settings.offer_timestamps)
+      (timestampOffer := next.settings.offer_timestamps) (room := listenerRun.hasSendRoom)
   dsimp only at accepted
   rw [pair] at accepted
   obtain ⟨_, openedOk, ordinaryMatch⟩ := accepted
@@ -251,8 +251,9 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
     ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
   notDue : TcpLayerTopCloseSpec.isTimeWaitDue ticked stepped.clock = false
   retained : Tcp.time_wait_handoff mem stepped i net decoded.fields.source_port
-    decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, none)
-  publicRun : ∀ result after, Tcp.take_general mem start net bytes syns ce now = ok (result, after) →
+    decoded.fields.destination_port seg decoded.options.mss deviceMtu = ok (offers, none)
+  publicRun : ∀ result after, Tcp.take_general_with_mtu mem start net bytes syns ce now deviceMtu =
+    ok (result, after) →
     (tcpTakes mem).arrive s now input = ok (.Done, after)
 
 /-- The original transport entry follows the actual listener decision after
@@ -276,12 +277,6 @@ theorem public_time_wait_handoff_or_donor
       Nonempty (RetainedTimeWait mem laws config key cookieKey deviceMtu s cs l h now input i row inc) := by
   obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRunMtu⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
-  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
-  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
-  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
-  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := startRows } net bytes syns ce now =
-      ok (r, after) → (tcpTakes mem).arrive s now input = ok (.Done, after) :=
-    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,
     keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
@@ -374,7 +369,7 @@ theorem public_time_wait_handoff_or_donor
       onTime := onTimeEvents
       notDue := notDueTick
       retained := selected
-      publicRun := publicRun }⟩
+      publicRun := publicRunMtu }⟩
   | some listener =>
     apply Or.inl
     obtain ⟨wire, readWire, header, options⟩ :=
@@ -407,7 +402,7 @@ theorem public_time_wait_handoff_or_donor
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRun clockRead
+    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRunMtu clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)

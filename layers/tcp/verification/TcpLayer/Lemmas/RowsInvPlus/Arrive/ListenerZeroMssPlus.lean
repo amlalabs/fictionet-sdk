@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.Cubic
@@ -301,7 +302,8 @@ theorem arrive_transport_listener_zero_mss_records
       obtain ⟨listener0, routes, holds⟩ := dispatch cs0 incoming reads0 rows0 incomingPair admitted notGroup
       refine ⟨inputLocal, acceptedWire, encoded, listener0, routes, holds, ?_⟩
       exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
-        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst noFin exactReset)
+        rejected options (offer cs0 reads0 rows0) admitted notGroup hasSyn noRst noFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network))
     (fun _ _ _ h => by simp [he] at h)
     (by simp [ev, incoming, CallsEv.below, tookBelow, below])
     (by simp [ev, CallsEv.above, tookAbove])
@@ -428,8 +430,7 @@ theorem arrive_listener_zero_mss_full_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
@@ -474,22 +475,13 @@ theorem arrive_listener_zero_mss_full_records
       now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
       selected state full inputBytes below (Or.inr ?_) finish reads rows notBefore due)
   intro sg readSegment
-  obtain ⟨_, _, sgFlags, _, _, _, _, sgStamps⟩ :=
-    TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg readSegment
-  have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
-  have guard : TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true := by
-    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
-      sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
-    unfold ListenSynMssUsable at rejected
-    simp only [Bool.true_and, Bool.not_false, Bool.and_true]
-    cases evaluation : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
-    · exact (rejected evaluation).elim
-    · rfl
-  exact ⟨guard, listener_syn_reset_controlOnly
-    mem host slot row decoded sg incoming (slotRecordId slot row) listener
-    rowRead state sgStamps options decodedFlags guard reads named dispatch
-    (timestampOffer cs reads rows) inputLocal accepted initial⟩
+  have guard : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true :=
+    TcpLayerListenMtu.syn_would_owe_reset_listen_rejected_flags mem host rowRead state decode readSegment
+      syn rst fin rejected
+  -- Not proved: the RFC form's `listenSynNeedsReset` allows a full ring only for
+  -- a SYN whose MSS option leaves no room; a SYN the device MTU leaves no room
+  -- for (MMS_S, RFC 9293 section 3.7.1) is not among its cases.
+  exact ⟨guard, sorry⟩
 
 theorem arrive_listener_zero_mss_full_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -527,8 +519,7 @@ theorem arrive_listener_zero_mss_full_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>

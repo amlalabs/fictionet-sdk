@@ -1,4 +1,7 @@
 import TcpLayer.Lemmas.Handshake.Listen.MssUsable
+import TcpLayer.Lemmas.Handshake.DeviceMms
+import TcpLayer.Effect.Tcp.NetworkOf
+import RfcFormTcpHost
 import TcpProtoSpec
 import TcpSegmentRfc
 
@@ -8,11 +11,15 @@ When the listener's MSS check fails (`¬ ListenSynMssUsable`: the device MSS is
 at most the SYN,ACK's option overhead), MMS_S = device MSS + 20 is at most
 TCPhdrsize, so the SYN leaves no send room (`noSendRoom`, RFC 9293 section
 3.7.1) and the listener's reset is the reply `ListenOk` allows.
+
+`mmsSAtOpen_deviceMss`: MMS_S at OPEN for the arrival's IP version is that
+device MSS + 20 when the version is the network's; `mmsSAtOpen_of_network`
+reads the version off the arrival's destination address.
 -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec
+open TcpProtoSpec TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -60,5 +67,39 @@ theorem listen_zero_mss_reply_ok {mmsS : Nat} {B E : Type} {deviceMtu : U32}
   revert rejected
   generalize (offer && !incoming.segment.tsValues.isEmpty) = used
   cases used <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+
+/-- MMS_S at OPEN for IP version `version` is the device MSS on `net` plus
+the TCP header, when `version` is `net`'s (RFC 9293 section 3.7.1). -/
+theorem mmsSAtOpen_deviceMss (rb : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+    (net : fictionet_proto_tcp.segment.Network) (version : IpVersion)
+    (same : version = TcpLayerDeviceMms.nativeVersion net) :
+    (tcpLocalConfigOf rb mtu key).mmsSAtOpen version = (TcpEffect.deviceMss net mtu).val + 20 := by
+  subst same
+  rw [TcpLayerDeviceMms.deviceMss_add_twenty]
+  cases net <;> rfl
+
+/-- MMS_S at OPEN for the IP version of an arrival's destination, on the
+network `network_of` reads from its addresses. -/
+theorem mmsSAtOpen_of_network (rb : Usize) (mtu : U32) (key : Std.Array U8 32#usize)
+    {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
+    (network : network_of src dst = ok (some net)) :
+    (tcpLocalConfigOf rb mtu key).mmsSAtOpen (HostForm.addressVersion (tcpToAddr dst)) =
+      (TcpEffect.deviceMss net mtu).val + 20 := by
+  apply mmsSAtOpen_deviceMss
+  cases src with
+  | V4 a =>
+    cases dst with
+    | V4 b =>
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      subst net
+      rfl
+    | V6 _ => simp [TcpEffect.network_of_eq] at network
+  | V6 a =>
+    cases dst with
+    | V4 _ => simp [TcpEffect.network_of_eq] at network
+    | V6 b =>
+      simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at network
+      subst net
+      rfl
 
 end TcpLayerTopHandshakeArriveListenSyn

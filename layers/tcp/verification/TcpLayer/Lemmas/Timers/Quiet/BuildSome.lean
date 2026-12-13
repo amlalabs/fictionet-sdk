@@ -7,7 +7,7 @@ import TcpLayer.Effect.Output.Options
 import TcpLayer.Effect.Output.Outgoing
 import TcpLayer.Effect.Output.SackBlocksCap
 import TcpLayer.Lemmas.Emit.Plan.Text
-import TcpLayer.Lemmas.Emit.Send.WireLen
+import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Scoreboard
 
@@ -24,6 +24,7 @@ always gets a header: the full header holds the SACK octets `data_mss_cold` took
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
+open TcpLayerAcceptable (sub0_spec)
 
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
@@ -197,6 +198,94 @@ theorem build_some_of_text_le {B E : Type}
   | .full_none (header_ok := ho) .. => exact hfull _ ho rfl
   | .fallback_none (header_ok := ho) .. => exact hfull _ ho rfl
 
+/-- The option octets of a segment without SYN: the Timestamps option's 10 when agreed and the
+SACK option's 2 + 8 per block, the blocks within `sack_blocks_cap`. -/
+private theorem options_nosyn_bound {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (flags : U8) (ht : Bool) (opts : fictionet_proto_tcp.segment.Summary)
+    (h : output.Conn.options iR iM eR eM c flags ht = ok opts)
+    (hns : ((flags &&& arrive.SYN) != 0#u8) = false) :
+    (TcpSegmentRfc.optBytesR opts).length ≤
+      (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) +
+      (if 0 < opts.sack_len.val then 2 + 8 * opts.sack_len.val else 0) ∧
+    (opts.sack_len.val = 0 ∨ ∃ cap, output.Conn.sack_blocks_cap iR iM eR eM c ht = ok cap ∧
+      0 < cap.val ∧ cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) ∧
+      opts.sack_len.val ≤ cap.val) := by
+  have hbase_props : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base →
+      base.mss = none ∧ base.window_scale = none ∧
+      base.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧
+      base.sack_len = 0#u8 := by
+    intro base hb
+    cases hb <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  have base_ts : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base →
+      (match base.timestamps with | some _ => 10 | none => 0) ≤
+        (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
+    intro base hb
+    cases hb with
+    | no_timestamps => simp [TcpEffect.optionsAbsent]
+    | with_timestamps _ hhas _ =>
+      unfold TcpEffect.optionsStampsOn TcpEffect.optionsSynOnly at hhas
+      rw [hns] at hhas
+      cases hs : c.incarnation.agreed.stamps with
+      | On => simp
+      | Off => rw [hs] at hhas; simp at hhas
+  have hob := optBytesR_len_bound opts
+  have h0u8 : (0#u8).val = 0 := rfl
+  have bare : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base → opts = base →
+      (TcpSegmentRfc.optBytesR opts).length ≤
+        (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) +
+        (if 0 < opts.sack_len.val then 2 + 8 * opts.sack_len.val else 0) ∧
+      (opts.sack_len.val = 0 ∨ ∃ cap, output.Conn.sack_blocks_cap iR iM eR eM c ht = ok cap ∧
+        0 < cap.val ∧ cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) ∧
+        opts.sack_len.val ≤ cap.val) := by
+    intro base hbase heq
+    subst heq
+    have ⟨hmss, hws, hsp, hsack0⟩ := hbase_props hbase
+    have hts := base_ts hbase
+    rw [hmss, hws, hsp, hsack0, h0u8] at hob
+    rw [hsack0, h0u8]
+    simp only [Nat.lt_irrefl, ↓reduceIte] at hob ⊢
+    refine ⟨by omega, ?_⟩
+    simp
+  cases (TcpEffect.options_effect iR iM eR eM c flags ht opts).mp h with
+  | syn hs _ => rw [hns] at hs; cases hs
+  | no_sack _ hbase _ => exact bare hbase rfl
+  | sack_zero_cap _ hbase _ _ _ => exact bare hbase rfl
+  | @sack_filled base _ cap _ hbase _ hcap_ok hpos hfill_ok =>
+    have ⟨hmss, hws, hsp, hsack0⟩ := hbase_props hbase
+    have hts := base_ts hbase
+    have hcap_b := sack_blocks_cap_bound iR iM eR eM c ht cap hcap_ok
+    have hcap_4 : cap.val ≤ 4 := by
+      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hcap_b <;> dsimp only at hcap_b <;> omega
+    obtain ⟨a, b, d, e, hsl⟩ := fill_sack_bound iR iM eR eM c base opts cap hcap_4 hsack0 hfill_ok
+    rw [a, hmss, b, hws, e, hsp, d] at hob
+    dsimp only at hob
+    exact ⟨by omega, Or.inr ⟨cap, hcap_ok, by scalar_tac, hcap_b, hsl⟩⟩
+
+/-- With SACK blocks on a segment with text, `data_mss_cold` is SendMSS less their octets
+(8 per block with Timestamps, 4 more without), as long as it is positive. -/
+private theorem data_mss_cold_blocks {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (c : conn.Conn B E) (m : U64) (k : Usize)
+    (hm : output.Conn.data_mss_cold iR iM eR eM c = ok m)
+    (hk : output.Conn.sack_blocks_cap iR iM eR eM c true = ok k)
+    (hpos : 0 < k.val) (hm0 : 0 < m.val) :
+    m.val + (match c.incarnation.agreed.stamps with
+      | .On => 8 * k.val | .Off => 4 + 8 * k.val) = c.incarnation.agreed.send_mss.val := by
+  rw [TcpEffect.sack_blocks_cap_eq] at hk
+  obtain rfl := ok_inj hk
+  have hkv : (TcpEffect.sackBlocksCapValue c true).val = TcpEffect.sackBlocksCapNat c true :=
+    TcpEffect.sackBlocksCapValue_val c true
+  match (TcpEffect.data_mss_cold_effect iR iM eR eM c m).mp hm with
+  | .no_blocks (zero := hz) => omega
+  | .with_blocks (extra := extra) (extra_eq := hex) (sub_ok := hsub) .. =>
+    obtain ⟨z, hz, hzv⟩ := ok_of_spec (sub0_spec c.incarnation.agreed.send_mss extra)
+    rw [hsub] at hz; obtain rfl := ok_inj hz
+    rw [hkv]
+    cases hs : c.incarnation.agreed.stamps <;> simp only [hs] at hex ⊢ <;> omega
+
 private theorem syn_bit_clear (f : U8) (h : f.val.testBit 1 = false) :
     ((f &&& arrive.SYN) != 0#u8) = false := by
   have hval : (f &&& arrive.SYN).val = 0 := by
@@ -210,7 +299,7 @@ largest IPv4 TCP segment (65515 octets). -/
 theorem build_some_of_fits {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (pl : output.Plan)
+    (c : conn.Conn B E) (pl : output.Plan)
     (room : c.incarnation.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c + 20 ≤ 65515)
     (fits : TcpLayerTopEmitPlanText.TextFits iR iM eR eM c pl)
     (noSyn : 0 < pl.text.val → pl.flags.val.testBit 1 = false) :
@@ -270,11 +359,7 @@ theorem build_some_of_fits {B E : Type}
         have hopts : output.Conn.options iR iM eR eM c pl.flags (pl.text > 0#u64) = ok o.options := by
           match (TcpEffect.outgoing_effect iR iM eR eM c pl win o).mp houtg with
           | .mk (options_ok := h) .. => exact h
-        obtain ⟨hmss, hws, hsp, htsome, -⟩ :=
-          TcpLayerTopTimersRowEmitActive.options_wire_facts iR iM eR eM c pl.flags _ o.options hopts
-        rw [noSyn hpos] at hmss hws hsp htsome
-        simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte, Bool.or_false] at hmss hws hsp htsome
-        have hob := TcpLayerTopEmitSendWireLen.optBytesR_length_le o.options hmss hws hsp
+        obtain ⟨hob, hsack⟩ := options_nosyn_bound iR iM eR eM c pl.flags _ o.options hopts hsynb
         obtain ⟨r_hl, hr_hl, hsp'⟩ := ok_of_spec
           (TcpSegmentRfc.header_len_spec c.incarnation.ends.network o 0#usize
             (UScalar.cast UScalarTy.Usize pl.text))
@@ -284,22 +369,19 @@ theorem build_some_of_fits {B E : Type}
         have h0u : (0#usize).val = 0 := rfl
         rw [htxt_u, h0u] at hsp'
         have hgt : pl.text > 0#u64 := by scalar_tac
-        rcases (TcpLayerTopEmitSendWireLen.options_sack iR iM eR eM lw c pl.flags _ o.options hopts).2 with
-          hn0 | ⟨k, hk, hk0, hk4, hnk, -⟩
-        · rw [hn0] at hob
+        rcases hsack with hn0 | ⟨k, hk, hk0, hk4, hnk⟩
+        · rw [hn0] at hob hsp'
           simp only [Nat.lt_irrefl, ↓reduceIte, Nat.add_zero] at hob
-          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at htsome room <;>
-            simp only [TcpLayerTopTimersRowEmitActive.stampsIsOn] at htsome <;> rw [htsome] at hob <;>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hob room <;> omega
+          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hob room <;>
+            dsimp only at hob room <;> omega
         · rw [decide_eq_true hgt] at hk
           have hdm0 : 0 < dm.val := by omega
-          have hex := TcpLayerTopEmitSendWireLen.data_mss_cold_extra iR iM eR eM c dm k hdm hk hk4 hk0 hdm0
+          have hex := data_mss_cold_blocks iR iM eR eM c dm k hdm hk hk0 hdm0
           have hn : (if 0 < o.options.sack_len.val then 2 + 8 * o.options.sack_len.val else 0) ≤
               2 + 8 * k.val := by
             split <;> omega
-          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at htsome hex room <;>
-            simp only [TcpLayerTopTimersRowEmitActive.stampsIsOn] at htsome <;> rw [htsome] at hob <;>
-            simp only [Bool.false_eq_true, ↓reduceIte] at hob hex room <;> omega
+          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hob hex room hk4 <;>
+            dsimp only at hob hex room hk4 <;> omega
     match (TcpEffect.build_effect iR iM eR eM c pl none).mp hb with
     | .full_none (header_ok := ho) .. => exact hfull _ ho
     | .fallback_none (not_full := hn) .. => rw [hnf] at hn; cases ok_inj hn

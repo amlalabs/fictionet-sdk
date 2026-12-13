@@ -297,7 +297,8 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨listener, routes, holds⟩ := dispatch cs incoming reads rows incomingPair admitted notGroup
       refine ⟨inputLocal, acceptedWire, encoded, listener, routes, holds, ?_⟩
       exact listen_zero_mss_reply_ok row decoded incoming.arrival reply _
-        rejected options (offer cs reads rows) admitted notGroup hasSyn noRst noFin exactReset)
+        rejected options (offer cs reads rows) admitted notGroup hasSyn noRst noFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network))
     (fun _ _ _ h => by simp [he] at h)
     (by simp [ev, incoming, CallsEv.below, tookBelow, below])
     (by simp [ev, CallsEv.above, tookAbove])

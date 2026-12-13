@@ -123,7 +123,7 @@ theorem listen_tick_records
     (nb0 : NotBeforeInv deviceMtu mem laws after cs (l ++ events)) (due0 : DueInv deviceMtu mem laws after cs (l ++ events))
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
@@ -148,7 +148,7 @@ theorem listen_tick_records
     rw [hafter_clk]; clock_max
   -- Lift a taken arrival on `after` back to `s`.
   have finish (r : Arrived) (final : Tcp M Bf Rn Rw Ow) (suffix : List (CallsEv Msg))
-      (run : Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final))
+      (run : Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final))
       (related : TcpTopRel mem laws config key cookieKey deviceMtu final (l ++ events ++ suffix)
         (h ++ [.below (.Upward (.Transport proto dg))]))
       (step : RecordsStep mem laws config key cookieKey deviceMtu after cs final (l ++ events ++ suffix))
@@ -236,7 +236,7 @@ theorem listen_tick_records
     exact (Result.ok_injective test).symm
   -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the host
   -- as it was.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+  rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded) (sg := seg)
       (syns := sy) (eff := eff) readRow with quietRun | seated
   rotate_left
   · obtain ⟨r, final, suffix, run, related, atSuf, onSuf, step⟩ :=
@@ -664,7 +664,8 @@ theorem listen_tick_records
               exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
                 TcpLayerTopHandshakeArriveListenSyn.listen_zero_mss_reply_ok current decoded
                   arriving.arrival reply _ usable options offer noSynDiscard notGroup wireSyn
-                  wireRst wireNoFin exactReset⟩)
+                  wireRst wireNoFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ hnet)⟩)
             (fun _ _ _ h0 => by simp [he] at h0)
             (by simp [ev, arriving, CallsEv.below, tookBelow, below])
             (by simp [ev, CallsEv.above, tookAbove])
