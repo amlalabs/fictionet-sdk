@@ -487,9 +487,9 @@ theorem arrive_transport_of_decoded
     | false =>
       exact TcpLayerTopHandshakeArriveDiscarded.arrive_transport_discarded now proto dg src dst
         net bytes sy ce input e rel hostTime decode inputBytes inputLocal pairNet below wire
-        (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host s' now
+        (fun r s' ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu (r := r) mem host s' now
           proto dg addresses network datagram synsRead ceRead
-          (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded laws host.device_mtu
+          (TcpLayerArriveSynMtu.take_with_mtu_of_take_with_ce_undecoded (r := r) laws host.device_mtu
             rel.clock_inv.cookie_ack_mtu_zero decode (by
               cases ce
               · rw [TcpLayerTakeWithCe.take_with_ce_eq]; simpa using ht

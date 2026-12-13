@@ -385,11 +385,16 @@ theorem finish_open_after_closing_tick_plus
       (fun full noRst => controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment full noRst)
   · cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start startNow) deviceMtu =
+    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
           ok (r, next)) :
           ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
             TcpObsEq mem { sf with flows := next.flows } next := by
-        apply publicRun r next; rw [restart ce (.inl resetFlag)]; exact run
+        apply publicRun r next
+        -- Not proved: `finish_after_tick_no_row_plus_obs` and `restart`
+        -- (`open_after_closing_tick_lookup`) resume the closed-port run at MTU 0; at the
+        -- device MTU `cookie_overflow` reads the MTU, so the resume must move to
+        -- `take_general_with_mtu … deviceMtu` (AfterTickNoRow, OpenAfterClosingTickLookup).
+        sorry
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus_obs now (effNow start startNow)
         proto dg addresses network data decode syns hce keep broadcastFree unmatched clockAfter
         clockMatch kept atTime onTime resume fun full => ?_
