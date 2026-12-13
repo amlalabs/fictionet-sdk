@@ -60,18 +60,18 @@ theorem owe_with_ts_cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow}
   cases reply <;> simp only [bind_ok, ↓reduceIte, Bool.false_eq_true, Std.bind_assoc] <;>
     (try rfl) <;>
     (congr 1; funext x; obtain ⟨places, back⟩ := x
-     simp only [uncurry_apply_pair]
+     try simp only [uncurry_apply_pair]
      split
-     · rfl
+     · simp
      · simp only [Std.bind_assoc]
        congr 1; funext at_
-       simp only [Std.bind_assoc]
+       try simp only [Std.bind_assoc]
        congr 1; funext at1
-       simp only [Std.bind_assoc]
+       try simp only [Std.bind_assoc]
        congr 1; funext places1
-       simp only [Std.bind_assoc]
+       try simp only [Std.bind_assoc]
        congr 1; funext i
-       rfl)
+       simp)
 
 /-- On a host whose rows are all CLOSED, the general path started with a
 different stashed cookie MTU ends with that one, and otherwise as it would. -/
@@ -87,31 +87,31 @@ theorem take_general_looked_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn R
   have hcl' : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n
       ({ s with cookie_ack_mtu := m } : Tcp M Bf Rn Rw Ow).rows := hcl
   unfold Tcp.take_general_looked
-  simp only [find_for_closed hRows s n hcl, find_for_closed hRows _ n hcl',
+  try simp only [find_for_closed hRows s n hcl, find_for_closed hRows _ n hcl',
     cookie_overflow_closed hRows s n hcl, cookie_overflow_closed hRows _ n hcl', bind_ok,
     uncurry_apply_pair, Std.bind_assoc]
   congr 1; funext received
   cases received with
-  | Err e => rfl
+  | Err e => simp
   | Ok decoded =>
-    simp only [Std.bind_assoc]
+    try simp only [Std.bind_assoc]
     congr 1; funext sg
-    simp only [Std.bind_assoc]
+    try simp only [Std.bind_assoc]
     congr 1; funext b
     cases b
     · simp only [Bool.false_eq_true, ↓reduceIte, Std.bind_assoc]
       congr 1; funext tup
       obtain ⟨o, present, ecr⟩ := tup
-      simp only [uncurry_apply_pair, bind_ok, Std.bind_assoc]
+      try simp only [uncurry_apply_pair, bind_ok, Std.bind_assoc]
       congr 1; funext places
       split
-      · rfl
+      · simp
       · simp only [Std.bind_assoc]
         congr 1; funext ends
-        simp only [Std.bind_assoc]
+        try simp only [Std.bind_assoc]
         congr 1; funext rr
-        simp only [owe_with_ts_cookie_ack_mtu, Std.bind_assoc, bind_ok]
-    · rfl
+        simp [owe_with_ts_cookie_ack_mtu]
+    · simp
 
 theorem take_general_cookie_ack_mtu_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
