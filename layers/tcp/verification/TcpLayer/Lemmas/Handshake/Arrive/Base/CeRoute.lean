@@ -86,7 +86,8 @@ theorem ceRoute_of_row {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaw
         (notBefore.time_wait_only i row selected inactive).2)
       take
   · have notAck := (flagsOk input addresses network datagram decode).resolve_left syn
-    have noSyn : decoded.fields.flags &&& arrive.SYN = 0#u8 := by simpa using syn
+    have noSyn : decoded.fields.flags &&& arrive.SYN = 0#u8 :=
+      Classical.byContradiction fun ne => syn (bne_iff_ne.mpr ne)
     obtain ⟨long, -, -, -, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
     rw [TcpEffect.Tcp.take_with_mtu_cookie_not_ack mem s net bytes sy ce now s.device_mtu
       (by
