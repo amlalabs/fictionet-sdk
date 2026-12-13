@@ -18,3 +18,4 @@ fictionet_stack.install_routes_loop1
 fictionet_stack.select_source4
 fictionet_stack.select_source4_loop
 fictionet_stack.tx.Stack.prepare_ip
+fictionet_stack.upper.Transports.Insts.Fictionet_stackUpper.pull_loop1
