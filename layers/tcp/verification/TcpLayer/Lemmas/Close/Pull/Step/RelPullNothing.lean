@@ -135,8 +135,8 @@ theorem rmi_reports {Bf Rn : Type}
 
 theorem slotWf_reports {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {i : Usize}
     {r : conn.Conn Bf Rn} {rs : conn.Reports} (hen : ({ r with reports := rs } : conn.Conn Bf Rn).settings.reports = r.settings.reports)
-    (h : SlotWf laws config cs l i r) (hl : toHostLog l' = toHostLog l) :
-    SlotWf laws config cs l' i { r with reports := rs } := by
+    (h : SlotWf laws config deviceMtu cs l i r) (hl : toHostLog l' = toHostLog l) :
+    SlotWf laws config deviceMtu cs l' i { r with reports := rs } := by
   have a15 := h.listener
   have a16 := h.connected
   refine { h with

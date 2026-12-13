@@ -308,7 +308,7 @@ abbrev go_slice_trace_open (deviceMtu : Aeneas.Std.U32) (rb : Usize) (key : Std.
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     env hm (crossingAckCompatible_of_settled hsettled)
 
-#print axioms go_slice_trace_open deviceMtu
+#print axioms go_slice_trace_open
 
 /-- `go_slice_trace_urgent` for an ACK that may advance SND.UNA: the actual
 receive, the optional urgent report and the receive's own reactions meet the

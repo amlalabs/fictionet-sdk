@@ -74,7 +74,7 @@ theorem lastAck_arrive_row_closed
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ce : Bool) (ends : conn.Ends)
     {a : Agreed} {p : List Event} {rs : ReceiveState} {ack : U64}
-    (hwf : SlotWf laws config cs l i row)
+    (hwf : SlotWf laws config deviceMtu cs l i row)
     (env : TcpLayerTopDataGeneralClassify.OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) row a p rs)
     (hla : row.state = .LastAck) (hreset : row.reset = .None)
     (hwake : ¬ (row.timers.wake ≤ row.now ∧ row.timers.wake < seq.FAR))
@@ -109,7 +109,7 @@ theorem lastAck_arrive_row_closed
         arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row key decoded sg bytes net sp dp ce (TcpEffect.rowSynOffer row sg) row.now =
-            ok (.None, final) ∧ LastAckCloseRel laws config i row final row.now := by
+            ok (.None, final) ∧ LastAckCloseRel laws config deviceMtu i row final row.now := by
   intro useWith sack sack_len ce' reply final run
   have inactive : row.state ≠ .SynReceived := by
     rw [hla]

@@ -89,7 +89,7 @@ open TcpLayerTopCloseArriveFinStep
    finWait1_fin_closing finWait1_fin_timeWait activeClose_of_closeRequested)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 open TcpLayerTopCloseArrivePeerFinResidual
 set_option autoImplicit false
 
@@ -344,7 +344,7 @@ theorem peerFin_in_order_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (hst'3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
   have hopen : IsOpenDataState c.state := by rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]

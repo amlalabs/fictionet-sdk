@@ -77,7 +77,7 @@ open TcpLayerTopDataGeneralGoHost (ackView takeSeg takeSeg_spec go_slice_ack_vie
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
 open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactionStep_nil reactCall lossSuffix)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil reactCall lossSuffix)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk CrossingAckCompatible burstEs tailEs advRest
   go_slice_reads_open_compatible procOut_of_adv)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs open_ack_step adv_open_congestion)
@@ -109,7 +109,7 @@ open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
 open TcpLayerTopRowsInvPlus
-  (RowRecords deviceMtu LastRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
+  (RowRecords LastRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
@@ -325,7 +325,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
     (hrs : ∀ e ∈ rs, ReactEntry e)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
-    Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: rs)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hwf := hRows.slot_wf at_ c hslot
@@ -349,7 +349,7 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   have hft' : HasFourTuple c'.state := by rw [t_st]; trivial
   have hshift := TcpLayerTopDataGeneralEnvTrace.snd_shift_of_slot hR (TcpLayerTopDataGeneralGoTakesText.TakesText.openEnvState hest)
     (by rw [hcs_nm]; simp) hmatch0 hiu env.una_le_max
-  have hsnd1 : Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+  have hsnd1 : Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc [Entry.received x m]) :=
     TcpLayerTopDataGeneralGoAckSndRow.go_snd_sync (m := m) (x := x)
       (bufLaw laws) (runsLaw laws) env hmatch0 hest hiu hshift hseg hsyn hack harr_x hact_x
@@ -425,7 +425,7 @@ theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (harr_x : x.arrival = arv) (hact_x : x.d.action = .process) (hxt : x.t = c.now.val)
     (hrs : ∀ e ∈ rs, ReactEntry e)
     (hui : c.send.una = c.send.iss) :
-    Fld.retrans_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    Fld.retrans_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc (Entry.received x m :: rs)) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui

@@ -155,7 +155,7 @@ theorem sack_read_added (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful
 #print axioms sack_read_added
 
 open TcpLayerTopCloseArriveUnaSpec in
-open TcpLayerTopDataGeneralGoReact (ReactionStep deviceMtu lossSuffix) in
+open TcpLayerTopDataGeneralGoReact (ReactionStep lossSuffix) in
 /-- The loss reaction of a same-ACK arrival whose SACK check enters fast
 recovery (RFC 6675 section 5: `IsLost(SND.UNA + 1)` on the scoreboard; the
 recovery state changes, `hentered`), with or without a `<FIN>` (the SACK check reads no

@@ -323,7 +323,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
     (nm' := NM) (m := m) (t := (X).t) (optRtt := rttOf c sg.stamps ack tv) (optUrg := none)
     H.env H.match0 hseg H.ackf H.go hft hnsr hntw hsend hkeep hends hcold hagr
     hhas hlastw hiu rfl H.lift hadv hunaq hnf hon hece hnf2
-  have hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+  have hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) true []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) true []) := by
     have heq : incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) true [] =

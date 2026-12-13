@@ -97,7 +97,7 @@ open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
 open TcpLayerTopDataGeneralGo (ProcOut segRel_of_take)
 open TcpLayerTopDataGeneralGoLog (procInc procInc_entries)
 open TcpLayerTopDataGeneralGoTextRecv (ecnOn)
-open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep deviceMtu reactCall)
+open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactCall)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopDataGeneralGoSameAckFields (eceCut)

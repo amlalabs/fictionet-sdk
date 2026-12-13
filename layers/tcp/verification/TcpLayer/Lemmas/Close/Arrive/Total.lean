@@ -35,6 +35,8 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs TcpLayerTopDataArriveText
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopCloseArriveTotal
 
 variable {M B E Rw Ow : Type} {mem : memory.Memory M B E Rw Ow}
@@ -57,7 +59,7 @@ theorem sync_ack_text_input
     (c : conn.Conn B E) (seg : arrive.Seg)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8)
     (state : SyncState c.state)
-    (wf : SlotWf laws config last l nm c)
+    (wf : SlotWf deviceMtu laws config last l nm c)
     (sound : ColdMaskSound c) :
     ∃ step next, arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -133,7 +135,7 @@ theorem sync_ack_text_input
 theorem arrive_open_general_with_sync_total_spec
     (c : conn.Conn B E) (seg : arrive.Seg) (bytes : Slice U8)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sackLen : U8) (ce : Bool)
-    (state : SyncState c.state) (wf : SlotWf laws config last l nm c) (sound : ColdMaskSound c)
+    (state : SyncState c.state) (wf : SlotWf deviceMtu laws config last l nm c) (sound : ColdMaskSound c)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ next, arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -182,7 +184,7 @@ theorem arrive_open_general_with_sync_total_spec
 theorem arrive_open_with_sync_general_total_spec
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
-    (state : SyncState c.state) (wf : SlotWf laws config last l nm c) (sound : ColdMaskSound c)
+    (state : SyncState c.state) (wf : SlotWf deviceMtu laws config last l nm c) (sound : ColdMaskSound c)
     (general : c.state ≠ .Established ∨ ((seg.flags &&& arrive.FIN) != 0#u8) = true)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ next, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -117,8 +117,8 @@ stored row: the tick changes only the row clock. -/
 theorem lastAckCloseRel_untick {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {i : Usize}
     {row c' : conn.Conn Bf Rn} {n now1 : U64}
-    (h : LastAckCloseRel laws config i { row with now := n } c' now1) :
-    LastAckCloseRel laws config i row c' now1 :=
+    (h : LastAckCloseRel laws config deviceMtu i { row with now := n } c' now1) :
+    LastAckCloseRel laws config deviceMtu i row c' now1 :=
   ⟨h.state, h.now_le, h.generation, h.reset, h.timers, h.cold_sound, h.keep_alive_at,
     h.user_timeout_at, h.keep_alive_owed, h.reopen_tw_far, h.rtt_config, h.next_rtt_config, h.r2_syn_ms,
     h.reports, h.advice, h.recv_storage, h.recv_window, h.slot_wf⟩
@@ -150,7 +150,7 @@ theorem take_general_lastAck_closed_ticked
       { row with now := now1 } s.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, closed))
-    (hclose : LastAckCloseRel laws config i row closed now1) :
+    (hclose : LastAckCloseRel laws config deviceMtu i row closed now1) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1
@@ -337,7 +337,7 @@ theorem lastAck_close_take_general_ticked
     decoded.fields.source_port decoded.fields.destination_port
   have hreset := hRows.live_no_reset i row hact.1
     (by rw [hla]; exact conn.State.noConfusion)
-  have hwf0 : SlotWf laws config cs l i { row with now := now1 } :=
+  have hwf0 : SlotWf laws config deviceMtu cs l i { row with now := now1 } :=
     slotWf_now laws config (hRows.slot_wf i row hact.1) rfl hle
   have hwake0 : ¬ (({ row with now := now1 } : conn.Conn Bf Rn).timers.wake ≤
       ({ row with now := now1 } : conn.Conn Bf Rn).now ∧
@@ -346,7 +346,7 @@ theorem lastAck_close_take_general_ticked
     laws config { row with now := now1 } s.key decoded sg bytes net decoded.fields.source_port
     decoded.fields.destination_port ce ends hwf0 (openEnv_now env hle) hla hreset hwake0 hends
     hrst hchecks hsyn hack_flag hlift ⟨hin.low, hin.high⟩ hfin reply c' run
-  have hclose : LastAckCloseRel laws config i row c' now1 := lastAckCloseRel_untick hclose0
+  have hclose : LastAckCloseRel laws config deviceMtu i row c' now1 := lastAckCloseRel_untick hclose0
   obtain ⟨rows_final, htake, hcount0, hrow, hother0, -, -⟩ :=
     take_general_lastAck_closed_ticked mem laws config s0 net bytes sy ce now1 now1 hdec hseg hign
       hfind0 hslot0 hla hclk0 hle hwake htw harr hclose

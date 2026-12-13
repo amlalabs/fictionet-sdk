@@ -75,7 +75,7 @@ open TcpLayerTopCloseArrivePeerFinInputs
 open TcpLayerTopCloseArriveFinLog (FinInOrder)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu TcpTopInvPlus)
+open TcpLayerTopRowsInvPlus (RowRecords TcpTopInvPlus)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
@@ -117,7 +117,7 @@ theorem peerFin_closeWait_dup_owed_sync {l l' : List (CallsEv Msg)} {nm nm' : Na
     (hes : ∀ e ∈ es, ReactEntry e)
     (hack_owed' : c'.ack_owed = true) (hnext' : c'.recv.next = c.recv.next)
     (hedge' : c'.recv.edge = c.recv.edge) :
-    Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: es)) := by
   intro _ r hr
   have hws := cwndOnly_proj hes
@@ -178,7 +178,7 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hnss' : c'.state ≠ .SynSent)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
     (hes : ∀ e ∈ es, ReactEntry e) :
-    Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ts_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]

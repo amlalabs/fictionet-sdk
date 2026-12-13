@@ -297,7 +297,7 @@ theorem peerFin_adv_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hfiniss : TcpLayerTopRowReads.FinPastIss c)
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val)
     (hcv : cv.cwnd = c2.congestion.cwnd.val) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++
         [Entry.congestion t cv] ++
         TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) t))) := by
@@ -468,7 +468,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     (hsaved : c.congestion.recovery = .Fast → c.send_cold.loss_flight.val ≤ 1073741821)
     (hfiniss : TcpLayerTopRowReads.FinPastIss c)
     (hfinmax : ∀ at' : U64, c.send.fin = conn.Fin.Sent at' → at'.val < c.send.max.val) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: ((TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) ++
         (Entry.lossDetected t lost :: Entry.congestion t cv ::
           TcpLayerTopDataProcBurst.optCwnd (pinEntryRed c c2 sg) t)))) := by

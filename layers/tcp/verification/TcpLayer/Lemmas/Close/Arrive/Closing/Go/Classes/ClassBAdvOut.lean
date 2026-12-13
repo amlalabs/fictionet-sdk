@@ -223,13 +223,13 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
           TcpLayerTopDataGeneralGoReact.lossSuffix c c2 c.now.val reduced)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) net inc.agreed
       (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
-    (hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
+    (hcong : Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
-    (hecn : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+    (hecn : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr) →
-      Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+      Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))
     (hscRx : TcpLayerTopStreamClosed.RxClosed inc.agreed (entries inc.log)
@@ -428,7 +428,7 @@ and no first duplicate: it would put the ACK check's row in fast recovery,
 theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hnf2 : c2.congestion.recovery ≠ .Fast)
     (hnc : ¬ eceCut c sg) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
@@ -535,7 +535,7 @@ theorem nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-- `ecn_sync` of the processed row, class E. -/
 theorem classE_ecn (H : CTX) (hE : ClassE c c2 sg ack) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_ecn H hE.1 (Nat.le_of_eq hE.2.2.2.2) hE.2.2.1 hE.2.2.2.1
@@ -550,7 +550,7 @@ theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.
 
 /-- `ecn_sync` of the processed row, class F. -/
 theorem classF_ecn (H : CTX) (hF : ClassF c c2 sg ack) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_ecn H hF.1 (Nat.le_of_lt hF.2.2.2.2) hF.2.2.1 hF.2.2.2.1
@@ -594,7 +594,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (kon : c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)
     (koff : c.agreed.ecn = .Off →
       c'.ecn.cwr_owed = c.ecn.cwr_owed ∧ c'.ecn.reduced_until = c.ecn.reduced_until) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false
@@ -607,7 +607,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hr : rttOf c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
   rw [hr]
-  show Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws) _ NM c'
+  show Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) _ NM c'
     (procInc inc (Entry.received X m :: lossSuffix c c2 c.now.val (ecnOn c)))
   have hft : HasFourTuple c.state := by rcases H.st with h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
@@ -752,7 +752,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **`ecn_sync` of the processed row after the third duplicate ACK** (CLOSING or LAST-ACK):
 `classE3_loss_ecn` with the fast retransmit's marker (`close_go_same_ack_ecn_row`). -/
 theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false
@@ -787,7 +787,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 duplicate ACK): `classE3_loss_ecn` with the entry's marker (`close_go_same_ack_ecn_row`: with ECN
 on, CWR owed and `reduced_until` at SND.MAX, RFC 3168 section 6.1.2; with it off, both kept). -/
 theorem classE3_sack_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) none false

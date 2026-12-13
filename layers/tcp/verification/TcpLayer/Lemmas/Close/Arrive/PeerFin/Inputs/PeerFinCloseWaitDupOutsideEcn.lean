@@ -102,7 +102,7 @@ open TcpLayerTopCloseArriveFinTake (finTail_fin)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowsInvPlus
-  (RowRecords deviceMtu RecordsInv deviceMtu TcpTopInvPlus)
+  (RowRecords RecordsInv TcpTopInvPlus)
 
 set_option autoImplicit false
 
@@ -538,7 +538,7 @@ theorem peerFin_closeWait_dup_snd_sync
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hsend : c'.send = c2.send) :
-    Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc [.received x m]) := by
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
@@ -577,7 +577,7 @@ theorem peerFin_bare_snd_sync
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hsend : c'.send = c2.send) :
-    Fld.snd_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
+    Fld.snd_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c'
       (procInc inc [.received x m]) := by
   have hopen : IsOpenDataState c.state := by
     rcases hst with h0 | h0 | h0 <;> simp [IsOpenDataState, h0]
@@ -660,7 +660,7 @@ theorem peerFin_est_bare_same_ack_cong_sync
     (reduced : Bool) (ur : List (Entry Msg))
     (hur : ur = [] ∨ ∃ tu n, ur = [Entry.report tu (.urgent n)]) :
     let x := openRx c c.now.val bts arv .process ceHon [] none
-    Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
+    Fld.cong_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (ur ++ quietReaction c c' x.t reduced))) := by
   intro x
   have hft : HasFourTuple c.state := by

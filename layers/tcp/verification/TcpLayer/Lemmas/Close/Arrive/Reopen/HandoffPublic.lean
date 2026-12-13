@@ -193,7 +193,7 @@ theorem handoff_final_witness
       donorActive.matched four issued run.listener_inherits
   have last : (after (slotRecordId listener next)).getLast? = some opened := by
     rw [listenerAfter, List.getLast?_concat]
-  have finalRowWf : RowSlotWf deviceMtu laws config (after (slotRecordId listener accepted)).getLast?
+  have finalRowWf : RowSlotWf laws config deviceMtu (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
     simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
   have donorFlag : (TcpLayerTopTimersTickReads.extendMany priorDonor

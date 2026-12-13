@@ -45,6 +45,8 @@ open TcpLayerTopFrame (Obs)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopDataUserKept
 
 /-- The groups of log observers a SEND or RECEIVE call keeps. -/

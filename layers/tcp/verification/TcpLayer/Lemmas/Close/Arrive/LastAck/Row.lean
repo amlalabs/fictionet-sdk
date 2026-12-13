@@ -72,7 +72,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
@@ -87,7 +87,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     step = .Drop ∧
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
     c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-    LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
+    LastAckCloseRel laws config deviceMtu i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
   have hlim : seq.LIMIT.val = 2 ^ 62 := seq.LIMIT_val
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
@@ -210,7 +210,7 @@ theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
@@ -224,7 +224,7 @@ theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     step = .Drop ∧
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
     c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-    LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
+    LastAckCloseRel laws config deviceMtu i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
   exact lastAck_close_row_core laws config hwf env hla hreset hnow hrun hlift hin (Or.inl hgo)
 
 /-- An in-range ACK beyond our transmitted FIN closes LAST-ACK. -/
@@ -234,7 +234,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
@@ -249,7 +249,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     step = .Drop ∧
     (∃ at' : U64, c.send.fin = conn.Fin.Sent at' ∧ at'.val < c2.send.una.val) ∧
     c2.send.una = (if c.send.una.val < ack.val then ack else c.send.una) ∧
-    LastAckCloseRel laws config i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
+    LastAckCloseRel laws config deviceMtu i c { c2 with owes := c2.ack_owed || c2.owes } now1 := by
   exact lastAck_close_row_core laws config hwf env hla hreset hnow hrun hlift hin (Or.inr hfin)
 
 #print axioms lastAck_close_row_fin_acked

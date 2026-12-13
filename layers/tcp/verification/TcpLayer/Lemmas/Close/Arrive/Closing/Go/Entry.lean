@@ -494,12 +494,12 @@ data state) with the closing tail's ECN state (`close_tail_any`), as `adv_ecn`. 
 theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
+    (hrto : Fld.rto_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (exitCong c2) false
         (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (exitCong c2) false
         (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg)))) :
-    Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
+    Fld.ecn_sync.holds deviceMtu (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (exitCong c2) false
         (TcpLayerTopDataGeneralGoAdvCongCc.entryReaction c' c.now.val (pinEntryRed c c2 sg))) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (exitCong c2) false
