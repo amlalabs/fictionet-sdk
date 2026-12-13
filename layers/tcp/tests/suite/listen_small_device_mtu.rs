@@ -254,10 +254,16 @@ fn syn_sent_on_ipv6_resets_exactly_when_mms_s_leaves_no_room() {
 }
 
 /// An active open at device MTU `mtu` (Timestamps offered when `offer`),
-/// its `<SYN>` not yet sent, with the owed-reset ring full: what it does with
+/// its `<SYN>` sent when `sent`, with the owed-reset ring full: what it does with
 /// a peer `<SYN>` with MSS 1460 (Timestamps when `stamps`), and whether the
 /// row and the full ring are left as they were.
-fn active_full_ring_take(network: Network, mtu: u32, offer: bool, stamps: bool) -> (Arrived, bool) {
+fn active_full_ring_take(
+    network: Network,
+    mtu: u32,
+    offer: bool,
+    stamps: bool,
+    sent: bool,
+) -> (Arrived, bool) {
     use fictionet_interface_streams::tcp::{TcpHostAnswer, TcpHostCall};
     let mut host: Host = made(1, 4096, 3);
     host.set_device_mtu(mtu);
@@ -274,6 +280,13 @@ fn active_full_ring_take(network: Network, mtu: u32, offer: bool, stamps: bool) 
     );
     assert!(matches!(opened, TcpHostAnswer::Named(_)), "opens at {mtu}");
     host.rows[0].set_timestamps(offer);
+    if sent {
+        let mut out = vec![0u8; 70000];
+        assert!(
+            crate::common::pull(&mut host, &mut out, 0).is_some(),
+            "the SYN goes"
+        );
+    }
     let back = match network {
         Network::V4 {
             source,
@@ -334,8 +347,46 @@ fn unsent_active_open_with_full_reset_ring_refuses_exactly_the_syn_without_room(
         for mtu in 68..=top {
             for offer in [false, true] {
                 for stamps in [false, true] {
-                    let (arrived, kept) = active_full_ring_take(network, mtu, offer, stamps);
+                    let (arrived, kept) = active_full_ring_take(network, mtu, offer, stamps, false);
                     if no_room(network, mtu, offer && stamps) {
+                        assert_eq!(
+                            arrived,
+                            Arrived::Untaken,
+                            "{network:?} {mtu} {offer} {stamps}"
+                        );
+                        assert!(kept, "{network:?} {mtu} {offer} {stamps}");
+                    } else {
+                        assert_ne!(
+                            arrived,
+                            Arrived::Untaken,
+                            "{network:?} {mtu} {offer} {stamps}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The pending case: once the active open has sent its `<SYN>`, a bare peer
+/// `<SYN>` (simultaneous open) that leaves no send room is also refused
+/// (`Untaken`) while the owed-reset ring is full. It happens only at IPv6
+/// device MTU 68 to 72 with Timestamps offered and carried. No `controlOnly`
+/// case of the RFC form allows it yet: `synSentSynNeedsReset` covers only an
+/// unsent `<SYN>` (`Phase.start`), and the SYN-SENT clause needs ACK. This
+/// test records what native does.
+#[test]
+fn sent_active_open_with_full_reset_ring_refuses_the_syn_without_room_pending() {
+    for (network, top) in [(V4, 120u32), (V6, 140)] {
+        for mtu in 68..=top {
+            for offer in [false, true] {
+                for stamps in [false, true] {
+                    let (arrived, kept) = active_full_ring_take(network, mtu, offer, stamps, true);
+                    if no_room(network, mtu, offer && stamps) {
+                        assert!(
+                            matches!(network, Network::V6 { .. }) && (68..=72).contains(&mtu),
+                            "{network:?} {mtu} {offer} {stamps}"
+                        );
                         assert_eq!(
                             arrived,
                             Arrived::Untaken,
