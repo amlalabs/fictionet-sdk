@@ -29,6 +29,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopFrame
 
 /-- The groups of log observers that read only the Agreed and the protocol log. -/

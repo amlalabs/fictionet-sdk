@@ -49,7 +49,7 @@ open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Look
 open TcpLayerTopInv
 open TcpLayerTopEmitSendCtx
 open TcpLayerTopTimersRowEmit (rowNet)
-open TcpLayerTopRowPath (RowPathCong deviceMtu rowOptions rowIpVersion cfgPath deviceMtu cfgPath_nil)
+open TcpLayerTopRowPath (RowPathCong rowOptions rowIpVersion cfgPath cfgPath_nil)
 open TcpLayerTopEmitPlanText (TextFits plan_text_fits)
 
 set_option autoImplicit false

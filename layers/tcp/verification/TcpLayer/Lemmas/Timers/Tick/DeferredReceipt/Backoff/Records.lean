@@ -87,7 +87,7 @@ open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickDeferredDue TickHeldDeferred DeferredDeadlineDue backoffKept
   listen_sync_backoff ack_timer_unacked_backoff karn_sync_backoff)
 open TcpLayerScoreboard (ok_inj)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu LastRecords deviceMtu RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}

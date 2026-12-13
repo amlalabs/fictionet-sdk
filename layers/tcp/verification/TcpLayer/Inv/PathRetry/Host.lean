@@ -12,7 +12,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus (RecordsInv deviceMtu RowsInvPlus)
+open TcpLayerTopRowsInvPlus (RecordsInv RowsInvPlus)
 
 set_option autoImplicit false
 

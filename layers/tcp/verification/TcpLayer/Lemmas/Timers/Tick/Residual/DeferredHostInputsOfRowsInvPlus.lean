@@ -39,14 +39,14 @@ open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopRowPath (RowPathCong)
 open TcpLayerTopRowSack (RowSackCong)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu RowsInvPlus RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords RowsInvPlus RecordsInv)
 open TcpLayerStepClock (effNow effNow_val)
 open TcpLayerTopTimersTickRto (rtoExpiryCount)
 open TcpLayerTopTimersTickRtoShape (TickRtoBackoff RtoR2Hit)
 open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince)
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
-open TcpLayerTopTimersTickCloseR2 (R2RetryMatches deviceMtu R2RetryMatchesCs)
-open TcpLayerTopTimersTickRtoOk (TickRecordInputs deviceMtu TickRecordInputsCs deviceMtu TimerResentRange BackoffRetry
+open TcpLayerTopTimersTickCloseR2 (R2RetryMatches R2RetryMatchesCs)
+open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResentRange BackoffRetry
   TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickRecordInputs
 open TcpLayerTopTimersTickDeferredReceipt

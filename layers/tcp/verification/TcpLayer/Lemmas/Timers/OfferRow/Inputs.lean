@@ -47,7 +47,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
 open TcpLayerStepClock (effNow effNow_val)
-open TcpLayerTopTimersTickSlot (SlotInv ActiveAt deviceMtu slotInv_of_invs)
+open TcpLayerTopTimersTickSlot (SlotInv ActiveAt slotInv_of_invs)
 open TcpLayerScoreboard (ok_inj)
 
 set_option autoImplicit false
