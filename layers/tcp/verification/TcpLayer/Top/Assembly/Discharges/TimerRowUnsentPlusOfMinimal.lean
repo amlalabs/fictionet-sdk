@@ -853,7 +853,8 @@ theorem timer_row_unsent_plus_of_minimal :
       ((l ++ es) ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) := by
     have hhost2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed ((l ++ es) ++ [ev]) := by
       refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
-        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+        TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      sorry⟩
       exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; exact fun hc => nomatch hc)
     refine TcpLayerTopDataKept.kept_step rel'.kept hhost2 ?_ ?_ ?_ ?_

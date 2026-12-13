@@ -204,7 +204,8 @@ theorem step_fresh_open_passive_plus
     refine ⟨⟨⟨cs', hreads'⟩, by rw [howed_eq]; exact H.kept.allowed.2.1,
       by rw [hrep_eq]; exact H.kept.allowed.2.2.1, hnd',
       unmatchedIcmpOk_append H.kept.allowed.2.2.2.2.1 (by simp [ev]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append H.kept.allowed.2.2.2.2.2.2 (by simp [ev, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · show (l ++ [ev]).flatMap CallsEv.below = tookBelow tcpReading [] (h ++ xs)
       rw [List.flatMap_append, kb, tookBelow_append, List.nil_append]
       simp [ev, he, tg, xs, CallsEv.below, HostEv.below, Tagged.below, TcpProtoSpec.Ev.below, tookBelow]

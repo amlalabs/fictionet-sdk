@@ -935,7 +935,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall_exact
   -- 10. `At` & `OnTime`:

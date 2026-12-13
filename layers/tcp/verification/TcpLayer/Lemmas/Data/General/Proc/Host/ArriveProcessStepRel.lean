@@ -852,7 +852,8 @@ theorem arrive_process_step_rel_with
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hnd', unmatched,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hif := iface_rest (receiveBytes := config.receive_bytes) (key := key) (cookieKey := cookieKey) hrest
   have hkept' : Kept r tcpReading (l ++ es) (h ++ [.below b]) :=
     kept_snoc_arrive_burst hrel.kept b nm inc.pair x m hb hif.1 hif.2.1 hif.2.2.1 hif.2.2.2

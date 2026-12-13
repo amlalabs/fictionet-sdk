@@ -295,10 +295,11 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
             subst unspecified
             rfl
   have hkept' : Kept r tcpReading (l ++ [.host he]) (h ++ xs) := by
-    obtain ⟨_, h2, h3, _, unmatched, _⟩ := hRel.kept.allowed
+    obtain ⟨_, h2, h3, _, unmatched, _, pathOk⟩ := hRel.kept.allowed
     refine ⟨⟨⟨cs', hreads'⟩, by rwa [howed_eq], by rwa [hrep_eq], hnd',
       unmatchedIcmpOk_append unmatched (by simp [he]),
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩, ?_, ?_, ?_, ?_⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append pathOk (by simp [he, CallsEv.sizeQuiet])⟩, ?_, ?_, ?_, ?_⟩
     · rw [List.flatMap_append, hRel.kept.below, tookBelow_append, List.nil_append]
       simp [r, tcpHostForm, HostCalls.form, xs, answer, CallsEv.below, HostEv.below,
         Tagged.below, TcpProtoSpec.Ev.below, hostBelowToCalls, tookBelow, he, pair', hrx_input, hbelow_eq]

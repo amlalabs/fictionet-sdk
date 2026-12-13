@@ -126,7 +126,8 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨endCs cs nm init inc x m d, hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩,
       hclk'.non_decreasing, hicmp,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hrel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hkept' : Kept r tcpReading (l ++ [ev]) (h ++ [.below b]) :=
     kept_snoc_arrive_burst (burst := []) hrel.kept b nm inc.pair x m hb rfl rfl rfl rfl hall
   -- `At`:

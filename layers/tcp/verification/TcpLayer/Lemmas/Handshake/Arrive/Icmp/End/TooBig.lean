@@ -1963,7 +1963,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
           (by cases current <;> simp [reductionTailCalls, reductionTailBatch,
             reductionTailTags, congestionTail]),
-        hostChallengeThrottleOk_without_host_limit rfl⟩
+        hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
     have oldActive := TcpLayerTopFrameHost.active_before step selectedLive
     have beforeChecks :=
       path_reduction_not_before_checks step pathNotBefore oldActive livePath rowShape

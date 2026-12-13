@@ -42,11 +42,14 @@ reads `HostForm.form` for a layer of calls:
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
   `below = [reason.below]`.
 * `pathLimited`: IP refused a connection segment's SEND as larger than it
-  may send whole, naming the most transport octets it takes, and that limit
-  lowers the connection's segment size (RFC 1191 §6.4, RFC 8201 §5.4):
-  recorded as `.pathMtuReduced` in `toHostLog`. The refused segment is not
-  recorded as sent, so SND.NXT stays (RFC 9293 §3.8). A size refusal whose
-  limit does not lower the segment size is a plain `unsentSeg`.
+  may send whole, naming the most transport octets it now takes: its MMS_S
+  (RFC 9293 §3.7.1; RFC 1122 §3.3.3). When that limit lowers the
+  connection's path limit, the connection tracks it (RFC 1191 §6.4, RFC 8201
+  §5.4): recorded as `.pathMtuReduced` in `toHostLog`, after the segment as
+  `.sent` when it went as a lost segment (`lost`), and without it when the
+  segment is chosen again at the new size, so SND.NXT stays (RFC 9293
+  §3.8). A size refusal whose limit lowers no path limit is a plain
+  `unsentSeg` (`PathLimitOk`).
 * `deferred`: the layer below answered `Sending::Later` for record `nm` at
   time `t` (`Layer::deferred`); witnesses `AckDeferredBelow` without altering
   `Allowed` or permitting dropped ACKs.
@@ -166,15 +169,18 @@ inductive CallsEv (Message : Type) where
   | unsentSeg (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
       (reason : IpRefusal)
   /-- A connection segment `tx`, the SEND IP refused as too large, naming the
-  transport limit `limit`, at time `t`, when that limit lowers the
-  connection's segment size: the connection takes the limit as its path's
-  (RFC 1191 §6.4: the TCP layer "must track the PMTU"; RFC 8201 §5.4: the
-  packetization layer reduces its segment size), logged as
-  `.pathMtuReduced t limit`. The segment is not sent: it is not logged as
-  sent and SND.NXT stays (RFC 9293 §3.8); it is chosen again at the new
-  size. -/
+  transport limit `limit` at time `t`: the largest transport-layer message
+  IP now lets TCP send, its MMS_S (RFC 9293 §3.7.1: "Eff.snd.MSS =
+  min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize"; RFC 1122 §3.3.3).
+  When it lowers the connection's path limit (`PathLimitOk`) the connection
+  tracks it (RFC 1191 §6.4: "The TCP layer must track the PMTU for the
+  destination of a connection"; RFC 8201 §5.4), logged as
+  `.pathMtuReduced t limit`. With `lost` the segment is logged `.sent` first,
+  lost on the way, as `unsentSeg` logs it; without it the segment is not
+  sent: it is chosen again at the new size and SND.NXT stays (RFC 9293
+  §3.8). -/
   | pathLimited (nm : Nat) (pair : Lookup.Pair Address) (t : Nat) (limit : Nat) (tx : Tx)
-      (more : SendMore)
+      (more : SendMore) (lost : Bool)
   /-- The lower layer answered `Sending::Later` for record `nm` at time `t`
   (`Layer::deferred`). -/
   | deferred (t : Nat) (nm : Nat)
@@ -239,7 +245,8 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .droppedReply _ :: rest => toHostLog rest
   | .unsentSeg nm pair tx more _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
-  | .pathLimited nm pair t limit _ _ :: rest =>
+  | .pathLimited nm pair t limit tx more lost :: rest =>
+      (if lost then [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
       .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ :: toHostLog rest
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
@@ -557,7 +564,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unsentConnReply _ _ _ _ _ reason => [reason.below]
   | .droppedReply _ => []
   | .unsentSeg _ _ _ _ reason => [reason.below]
-  | .pathLimited _ _ _ limit _ _ => [.sizeRefusal limit]
+  | .pathLimited _ _ _ limit _ _ _ => [.sizeRefusal limit]
   | .deferred .. => []
   | .queueReport .. => []
   | .negativeAdvice .. => []
@@ -600,7 +607,7 @@ def CallsEv.down : CallsEv Message → List Down
   | .unsentSeg _ pair tx more _ =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
-  | .pathLimited _ pair _ _ tx more =>
+  | .pathLimited _ pair _ _ tx more _ =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
   | _ => []
@@ -608,7 +615,7 @@ def CallsEv.down : CallsEv Message → List Down
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
   | .unsentSeg _ _ tx _ _ => some tx.t
-  | .pathLimited _ _ t _ _ _ => some t
+  | .pathLimited _ _ t _ _ _ _ => some t
   | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .droppedReply t | .deferred t ..
@@ -852,6 +859,83 @@ theorem rfc5961_7_no_host_limit_no_host_withholding {Secret : Type}
   rw [hnone] at hlim'
   cases hlim'
 
+/-- The IP version of a connection's pair. -/
+def pairVersion (pair : Lookup.Pair Address) : IpVersion :=
+  match pair.localSocket.address with
+  | .v4 _ => .v4
+  | .v6 _ => .v6
+
+/-- Whether a transport limit `limit` IP names for record `nm` (pair `pair`)
+lowers that connection's path limit after the host log `pre`, as `cs` reads
+it: at least the fixed header and the send MSS floor (`minSendMss`, see
+`rfc/tcp/DEVIATIONS.md`) and below the connection's `pathLimit`. -/
+def lowersPath (lcfg : LocalConfig) (cs : Nat → List (Inc Message))
+    (pre : List (HostEv Message)) (nm : Nat) (pair : Lookup.Pair Address)
+    (limit : Nat) : Bool :=
+  match current (cs nm) (subLog nm pre).length with
+  | some (_, evs) =>
+    decide (fixedHeaderLen + minSendMss ≤ limit ∧
+      limit < pathLimit (lcfg.pathVersion (pairVersion pair)) (proj (entries evs)))
+  | none => false
+
+/-- RFC 1191 §6.4 ("The TCP layer must track the PMTU for the destination
+of a connection"), RFC 8201 §5.4, RFC 9293 §3.7.1 (MMS_S), RFC 1122 §3.3.3: a
+size refusal whose limit lowers the connection's path limit is logged as a
+path reduction (`pathLimited`), under every reading of the log before it; a
+size refusal whose limit lowers none is a plain lost segment
+(`unsentSeg … (.tooLarge limit)`). -/
+def PathLimitOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
+    (cookies : Option Cookie.Tag) : Prop :=
+  ∀ i x, log[i]? = some x →
+    ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs cookies →
+      match x with
+      | .pathLimited nm pair _ limit _ _ _ =>
+        lowersPath (cfgOf secret) cs (toHostLog (log.take i)) nm pair limit = true
+      | .unsentSeg nm pair _ _ (.tooLarge limit) =>
+        lowersPath (cfgOf secret) cs (toHostLog (log.take i)) nm pair limit = false
+      | _ => True
+
+/-- An event that is no size refusal of a connection segment. -/
+def CallsEv.sizeQuiet : CallsEv Message → Bool
+  | .pathLimited .. => false
+  | .unsentSeg _ _ _ _ (.tooLarge _) => false
+  | _ => true
+
+/-- An event that takes nothing from below is no size refusal. -/
+theorem CallsEv.sizeQuiet_of_below_nil {e : CallsEv Message} (h : CallsEv.below e = []) :
+    e.sizeQuiet = true := by
+  cases e with
+  | pathLimited => simp [CallsEv.below] at h
+  | unsentSeg _ _ _ _ reason => cases reason <;> simp [CallsEv.below, IpRefusal.below] at h
+  | _ => rfl
+
+theorem pathLimitOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    (h : PathLimitOk cfgOf secret tolPpm cfg l cookies)
+    (hd : ∀ x ∈ d, x.sizeQuiet = true) :
+    PathLimitOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
+  intro i x hi cs hr
+  by_cases hlt : i < l.length
+  · rw [List.getElem?_append_left hlt] at hi
+    rw [List.take_append_of_le_length (Nat.le_of_lt hlt)] at hr ⊢
+    exact h i x hi cs hr
+  · rw [List.getElem?_append_right (by omega)] at hi
+    have hq := hd x (List.mem_of_getElem? hi)
+    cases x with
+    | pathLimited => simp [CallsEv.sizeQuiet] at hq
+    | unsentSeg _ _ _ _ reason => cases reason <;> simp_all [CallsEv.sizeQuiet]
+    | _ => trivial
+
+/-- A log with no size refusal meets `PathLimitOk`. -/
+theorem pathLimitOk_of_quiet {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+    {tolPpm : Nat} {cfg : EndpointConfig} {d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    (hd : ∀ x ∈ d, x.sizeQuiet = true) :
+    PathLimitOk cfgOf secret tolPpm cfg d cookies := by
+  have h := pathLimitOk_append (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
+    (cfg := cfg) (l := []) (cookies := cookies) (fun i _ h => by simp at h) hd
+  simpa using h
+
 /-- `rfc/tcp` read as core's `Rfc` for a whole TCP host in the call form:
 * `Allowed` projects directly to `HostForm.form.Allowed (toHostLog log)` (100%
   unchanged safety rules), keeps two-stage pending resets (`owedState`) and
@@ -874,7 +958,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     (∃ prs, pendingReports log = some prs) ∧
     NonDecreasing log ∧
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
+    PathLimitOk cfgOf secret tolPpm cfg log cookies
   Finished log :=
     (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
@@ -886,7 +971,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     pendingReports log = some [] ∧
     NonDecreasing log ∧
     UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies ∧
+    PathLimitOk cfgOf secret tolPpm cfg log cookies
   below := CallsEv.below
   above := CallsEv.above
   up := CallsEv.up

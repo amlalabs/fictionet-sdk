@@ -153,7 +153,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (pathOk : PathLimitOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
@@ -513,7 +514,16 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       subst e
       cases owned.1
     refine ⟨⟨cs_fin, hR_fin, ?_, ?_⟩, how_fin, hpr_fin, hnd_fin,
-      by rwa [← hle_eq], hostChallengeThrottleOk_without_host_limit rfl⟩
+      by rwa [← hle_eq], hostChallengeThrottleOk_without_host_limit rfl,
+      by
+        rw [← hle_eq]
+        refine pathLimitOk_append pathOk fun e mem => ?_
+        have owned : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e := by
+          rcases List.mem_append.mp mem with drained | generated
+          · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key) (tolPpm := 0)
+              (cfg := tcpEndpointConfig) t ost prs e drained
+          · exact (hext_own e generated).1
+        exact CallsEv.sizeQuiet_of_below_nil owned.1⟩
     · intro nm hnm c hc
       by_cases hlv : nm ∈ liveNms
       · exact (hdone_fin nm (by simp [hlv])).1 c hc

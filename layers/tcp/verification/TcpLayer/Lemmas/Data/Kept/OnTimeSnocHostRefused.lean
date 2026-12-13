@@ -251,7 +251,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
         rw [List.mem_singleton] at hx
         subst x
         exact fun contra => nomatch contra)
-    · simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2
+    · simpa only [HostChallengeThrottleOk, hto] using hk.allowed.2.2.2.2.2.1
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, ev, tookBelow]
   · simp [tcpHostForm, HostCalls.form, CallsEv.above, ev, tookAbove]

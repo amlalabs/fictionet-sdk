@@ -192,7 +192,8 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨ost, host, -⟩ := hq'.owed_match
     obtain ⟨prs, hprs, -⟩ := hq'.pending_reports_match
     exact ⟨⟨cs', hR'⟩, ⟨ost, host⟩, ⟨prs, hprs⟩, hclk'.non_decreasing, unmatched,
-      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩
+      TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
+      pathLimitOk_append hRel.kept.allowed.2.2.2.2.2.2 (by intro x hx; simp_all [CallsEv.sizeQuiet])⟩
   have hsplit : evs = [rebuiltRxEv nm p r rm, rebuiltTxEv nm p sx sm] ++
       (TcpLayerTopDataGeneralProcEvs.procEv nm p y ym :: rest) := rfl
   have hRS_below : List.flatMap R.below [rebuiltRxEv nm p r rm, rebuiltTxEv nm p sx sm] = [] := by
