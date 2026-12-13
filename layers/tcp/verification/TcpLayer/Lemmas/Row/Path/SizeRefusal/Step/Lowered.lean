@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Reset.UnsentResetRel
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
+import TcpLayer.Lemmas.Row.Path.SizeRefusal.Timer.Opened
 
 /-! # The `TcpTopInvPlus` step of a size refusal that lowers the send MSS
 
@@ -29,8 +30,9 @@ segment is cleared and the clock is stepped; nothing is sent. The statement is
 the `TooLarge` instance of `TimerRowUnsentPlus` with that native outcome, and
 two facts about the selected connection's current log under every reading
 the row invariants admit: it does not end in an `.icmp` entry (the case of an
-ICMP entry last waits on the `IcmpPathMtuOk` attribution decision), and it has
-protocol events or owns its OPEN (`lowersPath_hostReads_eq_any`). -/
+ICMP entry last waits on the `IcmpPathMtuOk` attribution decision). That the
+log has protocol events or owns its OPEN (`lowersPath_hostReads_eq_any`) is
+read from the row (`opened_of_matched`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -69,11 +71,7 @@ theorem size_refusal_send_lowered_step
     (notAfterIcmp : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
       RowsInv mem laws config key cookieKey s' cs (l ++ es) →
       (cs (slotRecordId at_ row)).getLast? = some inc →
-      ∀ t ie, (entries inc.log).getLast? ≠ some (.icmp t ie))
-    (opened : ∀ (cs : Nat → List (Inc Msg)) (inc : Inc Msg),
-      RowsInv mem laws config key cookieKey s' cs (l ++ es) →
-      (cs (slotRecordId at_ row)).getLast? = some inc →
-      inc.proto ≠ [] ∨ ∃ e ∈ inc.own, e.isOpen = true) :
+      ∀ t ie, (entries inc.log).getLast? ≠ some (.icmp t ie)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.unsent s' now (.TooLarge limit) = ok s'' ∧
@@ -443,7 +441,7 @@ theorem size_refusal_send_lowered_step
     intro cs₀ hr₀
     exact size_lowersPath config.receive_bytes key hR hr₀ named hcs_nm
       (hRows.reopen_no_syn_data nm named) (hRows.listen_start_clean nm named)
-      (H'.open_first nm) hrm0.not_ended (opened cs inc hRows hlast_inc)
+      (H'.open_first nm) hrm0.not_ended (opened_of_matched hR hlast_inc hrm0 hft)
       (by rw [versionRead]; exact lowers)
   -- the calls kept
   have hKept'' : Kept r tcpReading ((l ++ es) ++ es')
