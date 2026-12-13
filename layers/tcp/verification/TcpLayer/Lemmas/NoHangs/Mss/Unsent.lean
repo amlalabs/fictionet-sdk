@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.MssLeft
 import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
+import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf

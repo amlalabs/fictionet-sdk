@@ -84,7 +84,7 @@ theorem lowered_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   obtain ⟨newCount, newRead⟩ := laws.rows.2.1 s₁.rows at_ c' back mutRead row
   -- The host after the move.
   have hrows : s'.rows = back (some row) := by rw [hs', stepped_eq]
-  have hclk : s'.clock = effNow s₁ now := by rw [hs', stepped_eq]
+  have hclk : s'.clock = effNow s₁ now := by rw [hs', stepped_eq]; rfl
   have howed : s'.owed_len = s₁.owed_len := by rw [hs', stepped_eq]
   have hmask : s'.deferred_mask = s₁.deferred_mask := by rw [hs', stepped_eq]
   have hat : s'.deferred_at = s₁.deferred_at := by rw [hs', stepped_eq]
