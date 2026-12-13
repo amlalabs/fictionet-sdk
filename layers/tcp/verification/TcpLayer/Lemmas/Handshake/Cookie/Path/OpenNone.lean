@@ -52,16 +52,11 @@ theorem seated_crossing {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLa
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow) :
     (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.send_cold.crossing = .Settled := by
   obtain ⟨a1, ⟨run1, -⟩, -, cold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now
-  have acc : user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now = ok accepted := by
-    unfold user.Conn.accept_syn; exact acceptSyn
-  obtain rfl := Library.ok_inj (run1.symm.trans acc)
+      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends now mtu
+  obtain rfl := Library.ok_inj (run1.symm.trans acceptSyn)
   have empty : a1.incarnation.send_cold.crossing = .Settled := by
     have h := congrArg conn.SendCold.crossing cold
     rw [conn.SendCold.EMPTY_eq] at h
