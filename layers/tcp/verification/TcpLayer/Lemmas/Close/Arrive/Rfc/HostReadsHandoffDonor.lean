@@ -168,7 +168,7 @@ theorem handoff_recipient_dispatch
     (listenerHolds : Holds cs log listener (.listen waiting))
     (takes : waiting.takes inc.pair) (pair : pairOf inc.pair rx = inc.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged (tsForNewAt cs log listener) rx (cfgOf secret).dropListenSynFin) :
+    (logged : ListenLogged rx (cfgOf secret).dropListenSynFin) :
     let x := closeTag (Message := Message) rx.t .handOff
     let after := csSnoc cs donor pre inc x.ev
     let afterClose := log ++ [HostEv.conn donor x]
@@ -479,7 +479,7 @@ theorem hostReads_finish_handoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (takes : address.takes previous.pair)
     (pair : pairOf previous.pair rx = previous.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged (tsForNewAt cs (TcpProtoSpec.HostCalls.toHostLog l) listener)
+    (logged : ListenLogged
       rx (cfgOf secret).dropListenSynFin)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l listener bound waiting)
     (passive : listens waiting.log = true)

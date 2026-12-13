@@ -4349,7 +4349,7 @@ theorem synSent_reset_mms :
       (synAckRx 536 .replyRst) ∧
     ¬ ActionOk net { exWireConfig with initialPathLimit := 21 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) ∧
-    ActionOk net6 { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
+    ActionOk net net6 { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) ∧
     ¬ ActionOk net { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
       (synAckRx 536 .replyRst) := by
@@ -4376,13 +4376,18 @@ theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net exWireC
 private theorem abort_with_mss_rejected (m : UInt16) (ack : UInt32) :
     ¬ AbortCloseOk net exWireConfig agreed (synSentAbortTr m ack) := by
   intro h
-  obtain ⟨_, _, _, _, _, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
+  obtain ⟨j, hres, _, _, _, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
     intro j hj e he
     rcases (show j = 0 ∨ j = 1 by omega) with rfl | rfl <;> cases he
     · exact Or.inl ⟨_, _, rfl⟩
     · exact Or.inr ⟨_, _, rfl⟩)
   obtain ⟨_, _, _, _, _, _, room, _⟩ := hab
-  rw [noSendRoom_false _ _ _ (by decide +kernel)] at room
+  have hdr : ∀ b, synHdrSize b ≤ 32 := fun b => by cases b <;> decide
+  have lim : 32 < pathLimit (exWireConfig.pathVersion net.version) (proj ((synSentAbortTr m ack).take j)) := by
+    rcases (show j = 0 ∨ j = 1 by have := lt_of_inResponse hres; omega) with rfl | rfl
+    · rw [show (synSentAbortTr m ack).take 0 = [] from rfl]; decide +kernel
+    · rw [show (synSentAbortTr m ack).take 1 = [.sent openSyn sMore] from rfl]; decide +kernel
+  rw [noSendRoom_false _ _ _ (Nat.lt_of_le_of_lt (hdr _) lim)] at room
   cases room
 
 /-- **Negative (the floor):** a <SYN,ACK> with MSS 0 and an acceptable ACK
