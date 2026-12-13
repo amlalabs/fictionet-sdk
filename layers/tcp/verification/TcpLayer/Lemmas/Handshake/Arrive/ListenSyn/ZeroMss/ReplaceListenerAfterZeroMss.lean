@@ -146,10 +146,10 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
       UInt32.ofNat ack.val = wire.header.seq + UInt32.ofNat wire.segLen ∧
       arrive.reset_for sg = ok (.ResetAck ack) ∧
       ∃ accepted restored : conn.Conn Bf Rn, ∃ offset : U32, ∃ mask : U8,
-        user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+        user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff = ok accepted ∧
+          sg ends eff deviceMtu = ok accepted ∧
         arrive.Conn.listen_again mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
           mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
           { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored ∧
@@ -164,14 +164,14 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   let atClock : conn.Conn Bf Rn := { row with now := eff }
   obtain ⟨accepted, acceptedRun, acceptedState, generation, endpoints, bound, clock, _, _, _, _, _, _, reports, _⟩ :=
-    accept_syn_spec bR bM eR eM (bufLaw laws) atClock decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted sg ends eff
-  have chosen := accept_syn_with_estimator_spec bR bM eR eM (bufLaw laws) atClock accepted
-    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening acceptedRun
+    accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws) atClock decoded.options.mss decoded.options.window_scale
+      decoded.options.sack_permitted sg ends eff deviceMtu
+  have chosen := accept_syn_with_mtu_estimator_spec bR bM eR eM (bufLaw laws) atClock accepted
+    decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening acceptedRun
   obtain ⟨_, _, settings, _⟩ := chosen
-  have opened := TcpLayerTopHandshakeConnOps.accept_syn_opened bR bM eR eM (bufLaw laws)
+  have opened := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_opened bR bM eR eM (bufLaw laws)
     atClock accepted decoded.options.mss decoded.options.window_scale
-    decoded.options.sack_permitted sg ends eff acceptedRun
+    decoded.options.sack_permitted sg ends eff deviceMtu acceptedRun
   have zero : accepted.agreed.send_mss = 0#u64 :=
     absurd (listenSynMssUsable_always row decoded) rejected
   have rstBit : (sg.flags &&& arrive.RST) = 0#u8 := by
@@ -204,8 +204,8 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ack, rfl, ackValue⟩ := answer noRst noAck
   obtain ⟨offset, offsetRun, _⟩ := TcpLayerTopTimersEmitRow.ts_offset_spec clocked.key ends
   have acceptedEmpty : accepted.send_buffer.len = 0#usize := by
-    obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_spec bR bM eR eM (bufLaw laws)
-      atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+    obtain ⟨c', run', facts⟩ := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws)
+      atClock decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
     rw [acceptedRun] at run'
     rw [TcpLayerArrive.ok_inj run']
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, empty, _⟩ := facts
@@ -390,15 +390,15 @@ theorem listener_keeps_port {B E : Type}
     {row accepted restored listener : conn.Conn B E} {mss : Option U16} {ws : Option U8}
     {sp : fictionet_proto_tcp.segment.Permitted} {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
     {offset : U32} {mask : U8}
-    (accepts : user.Conn.accept_syn bR bM eR eM { row with now := eff } mss ws sp sg ends eff =
+    (accepts : user.Conn.accept_syn_with_mtu bR bM eR eM { row with now := eff } mss ws sp sg ends eff =
       ok accepted)
     (restore : arrive.Conn.listen_again bR bM eR eM
       { accepted with incarnation.send_cold := { accepted.send_cold with
-          ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
+          ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } deviceMtu = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
     listener.listener_port = row.listener_port := by
   have kept : TcpLayerOuter.Has row.bound row.listener_port accepted := by
-    refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ accepts
+    refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ accepts
     exact ⟨rfl, rfl⟩
   have again : TcpLayerOuter.Has row.bound row.listener_port restored := by
     refine (TcpLayerOuter.arrive_Conn_listen_again_out _ _ _ _ _ ?_).run _ restore
@@ -479,30 +479,30 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log) (notBefore : NotBeforeInv deviceMtu mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port)
-    (accepts : user.Conn.accept_syn
+    (accepts : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok accepted)
+      sg ends eff deviceMtu = ok accepted)
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { accepted with incarnation.send_cold := { accepted.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset accepted offset } } = ok restored)
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true }) :
-    TcpLayerTopCloseFrame.SlotWf deviceMtu laws config cs log slot listener := by
+    TcpLayerTopCloseFrame.SlotWf laws config deviceMtu cs log slot listener := by
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
   let eM := mem.coreconvertAsMutSelf_RunsSliceRunInst
   have acceptedFacts := accept_syn_row_wf rows notBefore selected listening accepts
   obtain ⟨actual, actualRun, _, generation, endpoints, bound, _⟩ :=
-    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+    accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
   rw [accepts] at actualRun
   obtain rfl := ok_inj actualRun
-  obtain ⟨initial, _, keepSettings, _⟩ := accept_syn_with_estimator_spec
+  obtain ⟨initial, _, keepSettings, _⟩ := accept_syn_with_mtu_estimator_spec
     bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, restoreRun, layout, _, wake, _, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
@@ -520,7 +520,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [shape, layout]; exact (congrArg conn.Ends.local_port endpoints).trans port)
     (by rw [shape, layout]; exact keepSettings)
     (by rw [shape, layout]; exact opened)
-    (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
+    (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far oldMatches.probe_at_sync listening))
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.recvRing
   · rw [shape, layout]; exact TcpLayerTopCloseHelpers.ringWf_clear acceptedFacts.sendRing
@@ -556,11 +556,11 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey deviceMtu host cs log) (notBefore : NotBeforeInv deviceMtu mem laws host cs log)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
-    (accepts : user.Conn.accept_syn
+    (accepts : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok accepted)
+      sg ends eff deviceMtu = ok accepted)
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -587,13 +587,13 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       facts.receiveStorageShift, facts.receiveWindow, facts.timers, facts.synR2⟩
   obtain ⟨actual, actualRun, _, gen, endpoints, bound, now, _, _, _, _, _, _, reports, _,
       acceptedUna, _, acceptedMax, _⟩ :=
-    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+    accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
   rw [accepts] at actualRun
   obtain rfl := ok_inj actualRun
-  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_estimator_spec
+  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_mtu_estimator_spec
     bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, actualRestore, layout, _, _, noReopen, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
@@ -620,7 +620,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
         (by rw [shape, layout]; exact bound.symm) newPort.symm
         (by rw [shape, layout]; exact settings.symm)
         (by rw [shape, layout]; exact opened.symm)
-        (by rw [shape, layout]; exact (accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).listener listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
+        (by rw [shape, layout]; exact (accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (by obtain ⟨_, _, _, m, _⟩ := (rows.slot_wf slot row selected).listener listening; exact TcpLayerTopFrame.probeAt_listen_far m.probe_at_sync listening)).symm)⟩
   have noProto (inc : Inc Msg) (this : TcpLayerTopTimersTickSlot.ActiveAt deviceMtu laws cs log slot listener inc) :
       inc.proto = [] := (this.2.2.listen_sync state).2.2.1
   have rtConfig := timers.2.2.2.2.2.2.2.2.2.2.2.2.1
@@ -628,7 +628,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have sameNextRtt : listener.next_rtt_config = row.next_rtt_config := by
     rw [shape, layout]
     change accepted.next_rtt_config = ({ row with now := eff }).next_rtt_config
-    exact TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config bR bM eR eM accepts
+    exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_next_rtt_config bR bM eR eM accepts
   refine
     { row_now_le := by rw [shape, layout]; rw [clock]; exact (congrArg UScalar.val now).le
       row_ecn_hold_clock := fun h => (noTuple h).elim
@@ -743,11 +743,11 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu host log events)
     (selected : SlotSome mem host slot row) (listening : row.state = .Listen)
     (port : ends.local_port = row.ends.local_port) (clock : host.clock = eff)
-    (accepts : user.Conn.accept_syn
+    (accepts : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok accepted)
+      sg ends eff deviceMtu = ok accepted)
     (restore : arrive.Conn.listen_again
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -767,13 +767,13 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have newFacts := listener_slot_inv_after_zero_mss rows notBefore selected listening port clock
     accepts restore shape cold slotFacts
   obtain ⟨actual, actualRun, _, generation, endpoints, bound, _, _, _, _, _, _, reset, report, _⟩ :=
-    accept_syn_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+    accept_syn_with_mtu_spec bR bM eR eM (bufLaw laws) { row with now := eff } decoded.options.mss
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
   rw [accepts] at actualRun
   obtain rfl := ok_inj actualRun
-  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_estimator_spec
+  obtain ⟨initial, _, settings, _⟩ := accept_syn_with_mtu_estimator_spec
     bR bM eR eM (bufLaw laws) { row with now := eff } accepted decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, opened, _⟩ := initial
   obtain ⟨_, actual, _, actualRestore, layout, _, _, noFloor, _⟩ :=
     TcpLayerTopTimersTickRto.listen_again_spec bR bM eR eM
@@ -805,7 +805,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   · exact rowMatchesInc_listener_replacement
       (sameListener := listener_keeps_port accepts restore shape) matched listening state newBound newPort
       (by rw [shape, layout]; exact settings) (by rw [shape, layout]; exact opened)
-      (by rw [shape, layout]; exact accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
+      (by rw [shape, layout]; exact accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } accepted decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu listening accepts (TcpLayerTopFrame.probeAt_listen_far matched.probe_at_sync listening))
   · simpa only [update.clock, reports, advice] using newFacts
 
 end TcpLayerTopHandshakeArriveListenSyn
