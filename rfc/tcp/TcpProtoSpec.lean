@@ -6168,6 +6168,20 @@ def ActionOk (net : Network) (cfg : LocalConfig) (a : Agreed) (p : List Event) (
            (s.header.seq = x.d.rcvNxt ∨ (f.ack = true ∧ s.header.seq = x.d.rcvNxt + 1)) ∧
            SyncedActionOk cfg a p x x.d.action))
 
+/-- `ActionOk` reads the network only for its IP version (MMS_S, `pathLimit`). -/
+theorem actionOk_iff_of_version {n₁ n₂ : Network} (h : n₁.version = n₂.version)
+    (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) :
+    ActionOk n₁ cfg a p x ↔ ActionOk n₂ cfg a p x := by
+  unfold ActionOk; rw [h]
+
+/-- A segment `ActionOk` rejects on both IP versions it rejects on every network. -/
+theorem not_actionOk_of_versions {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h4 : ¬ ActionOk (.ipv4 0 0) cfg a p x) (h6 : ¬ ActionOk (.ipv6 0 0) cfg a p x) (net : Network) :
+    ¬ ActionOk net cfg a p x := by
+  cases net
+  · exact (actionOk_iff_of_version rfl cfg a p x).not.mpr h4
+  · exact (actionOk_iff_of_version rfl cfg a p x).not.mpr h6
+
 /- RFC 9293 §3.10.7.2, verbatim:
 
   -  Set RCV.NXT to SEG.SEQ+1, IRS is set to SEG.SEQ, and any other
