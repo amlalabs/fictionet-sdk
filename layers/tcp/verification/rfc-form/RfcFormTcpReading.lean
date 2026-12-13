@@ -641,16 +641,6 @@ theorem tcpArrivalEvidence_of_device {mtu : U32} (device : tcpV6Device mtu)
     · exact device
   · trivial
 
-/-- On a device that carries IPv6 every call is admitted. -/
-theorem tcpAdmits_of_device {mtu : U32} (device : tcpV6Device mtu)
-    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : tcpAdmits mtu q := by
-  unfold tcpAdmits
-  split
-  · split
-    · exact device
-    · trivial
-  · trivial
-
 /-- The calls TCP put on a device of IP MTU `mtu` admits: an active OPEN of an IPv6
 connection only on a device that carries IPv6 (RFC 8200 section 5), every other
 call always. -/
@@ -662,6 +652,16 @@ def tcpAdmits (mtu : U32)
     | .V6 _, .V6 _ => tcpV6Device mtu
     | _, _ => True
   | _ => True
+
+/-- On a device that carries IPv6 every call is admitted. -/
+theorem tcpAdmits_of_device {mtu : U32} (device : tcpV6Device mtu)
+    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : tcpAdmits mtu q := by
+  unfold tcpAdmits
+  split
+  · split
+    · exact device
+    · trivial
+  · trivial
 
 end HostCalls
 end TcpProtoSpec
