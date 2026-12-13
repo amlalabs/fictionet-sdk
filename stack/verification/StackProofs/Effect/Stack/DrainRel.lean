@@ -1,6 +1,7 @@
 import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.NoticeAddress
 import IpLayer.Top.Rfc.NoticeLink
+import StackProofs.Lemmas.LinkNotices
 
 /-! # The link drain over IP's relation to the RFC host
 
@@ -14,7 +15,9 @@ and IP proves each link notice keeps it (`IpLayerTop.IpArrives`).
 nothing up, keeps the link's owed frames, timers and ND state but the router
 told, and IP's clock, and leaves IP related to the RFC run grown by the
 events of the queued notices, in queue order, then of the router report the
-drain may retry (`NoticeLog`, `drainRetry`). -/
+drain may retry (`NoticeLog`, `drainRetry`). `drain_link_up_rel_exact`
+(`DrainRelExact.lean`) gives the exact events, calls and RFC state when the
+notices keep IP's IPv6 addresses and router. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip
@@ -304,5 +307,30 @@ theorem drain_link_up_rel {U : Type} (UpperInst : Upper U)
         List.map_cons]
       exact ⟨e1, h1, es', hs', rfl, rfl, hcalls, at_, onTime, hlog⟩
     · simpa only [List.append_assoc] using hrel'
+
+/-- `drain_link_up_rel` for a link the link's invariant holds of: the
+invariant bounds the ordinary notice limit (`upward_notices_le_of_inv`). -/
+theorem drain_link_up_rel_of_inv {U : Type} (UpperInst : Upper U)
+    (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u')
+    {H : Whole.Hosts} {c₀ : Config} {e4 : List Cidr4} {g4 : List U32} {g6 : List U128}
+    {ct : Whole.State → Prop} (hH : IpLayerTop.HostsOf H c₀ e4 g4 g6)
+    (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
+    (log : List Whole.Ev) (calls : List IpLayerTop.IpEv)
+    (hrel : IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip log calls)
+    (hlen : l.owed_up_len.val = n) (hstart : l.owed_up_start.val < 32)
+    (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
+    (harp : max now.val l.now.val < l.arp_due.val) (hlink : LinkInvOf l) :
+    ∃ l' ip' upper' es hs, Stack.drain_link_up_loop UpperInst l ip upper now false = ok (l', ip', upper') ∧
+      l'.owed_up_len = 0#usize ∧ l'.now.val < l'.due.val ∧
+      l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
+      l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = { l.nd with router_told := l'.nd.router_told } ∧
+      ip'.host.now = ip.host.now ∧
+      NoticeLog H now log calls
+        ((LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32 ++ drainRetry l n).map
+          LinkLayerState.queuedNotice)
+        es hs ∧
+      IpLayerTop.IpRelHosts (StackEffect.stackMem R MB) H c₀ e4 g4 g6 ct ip' (log ++ es) (calls ++ hs) :=
+  drain_link_up_rel UpperInst hupper hH n l ip upper now log calls hrel hlen hstart hlnow hnow harp
+    (upward_notices_le_of_inv hlink)
 
 end StackDifftest

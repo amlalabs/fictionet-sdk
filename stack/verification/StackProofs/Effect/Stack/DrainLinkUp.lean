@@ -20,6 +20,7 @@ import StackProofs.Effect.Stack.DrainNotice
 import StackProofs.Effect.Stack.DrainPull
 import IpLayer.Top.Rfc.IpRelCore
 import StackProofs.Lemmas.LinkNotices
+import StackProofs.Effect.Stack.DrainNoticeKinds
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -29,12 +30,6 @@ set_option autoImplicit false
 namespace StackDifftest
 
 variable {R MB : Usize}
-
-private def keepQueuedNotice (item : fictionet_layer_link.OwedUp) : StackBoundary.Frame → Bool :=
-  match item with
-  | .Unreachable hop => IpLayerDropTo.Keep (.V6 (core.num.U128.to_be_bytes hop))
-  | .Unreachable4 hop => IpLayerDropTo.Keep (.V4 (core.num.U32.to_be_bytes hop))
-  | _ => fun _ => true
 
 open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
 /-- The actual next queued unreachable notice advances the native drain
@@ -148,22 +143,6 @@ theorem drain_link_up_single_unreachable {U : Type} (UpperInst : Upper U)
   rw [hstep, drain_link_up_empty_before_due UpperInst l2 ip2 upper1 now hzero (by rw [hdue]; exact hnow)
     (by rw [harp2]; omega)]
 
-open FictionetSpec.Ip FictionetSpec.Ip.Host IpLayerWire in
-private def queuedLinkMtu (mtu : Nat) (current : Option Nat) (item : fictionet_layer_link.OwedUp) : Option Nat :=
-  match item with
-  | .Parameters p => linkMtuAfter mtu current (RfcFormIpReading.ipLinkParametersOf p)
-  | _ => current
-
-/-- A queued link notice IP takes without changing its IPv6 addresses or
-router: an unreachable notice, or a parameter notice naming the router IP
-has. An address report can assign or withdraw an address, and IP's
-invariant holds its addresses fixed. -/
-def KeepsSix (router : U128) : fictionet_layer_link.OwedUp → Prop
-  | .Parameters p => p.router = router
-  | .Address _ => False
-  | .Unreachable _ => True
-  | .Unreachable4 _ => True
-
 /-- A step that keeps IP's host and reassembly keeps its invariant. -/
 private theorem ipInv_of_host_reasm {ip ip' : StackIp R MB} {c : fictionet_layer_ip.Config}
     {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32}
@@ -245,17 +224,22 @@ frames, `due`, `arp_due` and ND state and IP's clock, and IP after the drain
 is related to the RFC run grown by the events of the queued notices in queue
 order (`NoticeLog`).
 
-Not proved there, from the old conclusions:
-- The owed queue filtered by the unreachable notices' next hops, and the
-  IPv6 link MTU from the parameter notices. IP's notice theorems give only
-  its `arrive` clause (`IpLayerTop.IpArrives`), which names a notice's RFC
-  events existentially, so the drain cannot say which events they are or
-  what they do to the RFC state's owed queue and link MTU.
-- Each notice's calls as exactly the notice handed below with `Done`.
-  `IpArrives` also allows the notice recorded as offered, while IP owes an
-  output and the RFC host may leave it untaken; `NoticeLog` carries that
-  alternative. IP's notice proofs take the first case, but their statements
-  do not say so. -/
+`drain_link_up_rel_exact` (`DrainRelExact.lean`) restores the old
+conclusions over the RFC state the relation names, from IP's exact notice
+theorems (`IpLayerTop.notice_unreachable_done`,
+`notice_parameters_same_done`), when every notice the drain hands IP keeps
+IP's IPv6 addresses and router (`KeepsSix`): the RFC state's owed messages
+filtered by the unreachable notices' next hops, its IPv6 link MTU from the
+parameter notices, IP's answer `Done` with each notice handed below, and the
+one RFC event each notice names (`ExactLog`).
+
+Not proved: those exact conclusions for an address report or a parameter
+notice naming a new router. IP answers both with `Ip.address6` /
+`Ip.router6`, which may run `Ip.apply6` and change its IPv6 addresses and
+gateway; IP has no exact theorem for them (only `IpLayerTop.notice_address`
+and `notice_parameters`, whose `IpArrives` names the RFC events
+existentially), so the drain over such notices is stated only over IP's
+evolving relation (`drain_link_up_rel`). -/
 
 private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
