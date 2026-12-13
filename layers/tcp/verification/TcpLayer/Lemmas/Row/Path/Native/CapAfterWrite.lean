@@ -302,13 +302,10 @@ private theorem legacy_feedback_of_reading
       (tcpErroredOf e).soft = false := by
   have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
     obtain ⟨header, packet⟩ := bounds
-    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
-      ⟨by omega, by simpa [Slice.length] using packet⟩
-    unfold tcpErroredOf
-    dsimp only
-    rw [ite_eq_left valid]
-    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
-    exact Nat.le_min.mpr ⟨by omega, by omega⟩
+    apply (TcpLayerTopHandshakeIcmpSpecs.control_bytes_length e).2
+    rw [ite_eq_left ⟨by omega, packet⟩]
+    simp only [List.slice, List.length_take, List.length_drop]
+    omega
   have wire : be16At (tcpErroredOf e).control.bytes 6 = 0 :=
     (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
   obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
