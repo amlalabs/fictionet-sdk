@@ -226,7 +226,7 @@ theorem open_fields {P : Fld → Prop} (haor : P .ack_owed_read) (h1 : P .cong_s
       f ≠ .fin_in_closing → f ≠ .syn_unacked_no_text → f ≠ .syn_unacked_fin_sent → f ≠ .syn_unacked_syn_acks → f ≠ .syn_ack_ts_stamps → f ≠ .syn_sent_edge → f ≠ .syn_ack_peer_sync →
       f ≠ .tw_una_max →
       f ≠ .unsent_syn_no_syns → f ≠ .ecn_setup_syn_ack → f ≠ .syn_probe_unanswered →
-      f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .path_room → f ≠ .our_syns_ws →
+      f ≠ .receive_mss_ok → f ≠ .device_mss_sync → f ≠ .smss_le_send_mss → f ≠ .path_room → f ≠ .our_syns_ws →
       f ≠ .agreed_sync → f ≠ .rto_sync →
       f ≠ .settings_sync → f ≠ .urgent_sync → f ≠ .last_send_rto →
       f ≠ .kept_fin_backed → f ≠ .early_fin_below_edge → f ≠ .tw_retransmit_clear → f ≠ .settings_reads → f ≠ .crossing_offers →

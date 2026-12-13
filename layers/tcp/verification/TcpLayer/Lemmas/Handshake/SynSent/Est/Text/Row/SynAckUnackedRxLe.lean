@@ -466,7 +466,7 @@ CLOSE-WAIT. -/
 def swapFields : List Fld :=
   [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .snd_sync, .rx_ack_window_sync,
     .agreed_sync, .ts_sync,
-    .cong_sync, .ecn_sync, .receive_mss_ok, .device_mss_sync, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
+    .cong_sync, .ecn_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
     .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
     .repair_sack_sync]
 
@@ -484,7 +484,7 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     f.holds deviceMtu lwB lwE l nm { row with incarnation.state := .CloseWait } inc := by
   simp only [swapFields, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact h
   all_goals
     simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
