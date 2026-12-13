@@ -153,7 +153,7 @@ theorem open_active_records_fields {B E : Type}
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq],
         by simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq], rfl,
-        by first | rfl | simp [conn.Agreed.RESET_eq], rfl⟩
+        rfl, rfl⟩
     have hrec1 : cg1.recover = s1.incarnation.send.iss := by
       obtain ⟨iw, -, rfl⟩ := TcpEffect.Congestion.opened_state hcg1
       rfl
