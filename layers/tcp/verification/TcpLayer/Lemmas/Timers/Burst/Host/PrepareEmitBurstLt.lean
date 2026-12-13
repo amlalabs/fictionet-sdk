@@ -88,7 +88,14 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
-  change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
+  by_cases tooLarge : ∃ limit, f = .TooLarge limit
+  · -- A size refusal runs `too_large_chosen`: not proved yet.
+    sorry
+  have plain : (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem s' now := by
+    cases f with
+    | TooLarge limit => exact absurd ⟨limit, rfl⟩ tooLarge
+    | _ => rfl
+  rw [plain] at hunsent
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
   · have terminal : Tcp.unsent_chosen mem s' now = ok s'' := hunsent
