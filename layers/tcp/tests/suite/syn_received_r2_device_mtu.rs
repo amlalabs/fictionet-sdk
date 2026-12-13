@@ -97,14 +97,28 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
     }
     b.listen(0, 80, Bound::Any).unwrap();
     assert_eq!(
-        b.take_with_mtu(&A_TO_B, &to_listener(10000, 100, 0, F_SYN), Syns::Taken, false, 1, mtu),
+        b.take_with_mtu(
+            &A_TO_B,
+            &to_listener(10000, 100, 0, F_SYN),
+            Syns::Taken,
+            false,
+            1,
+            mtu
+        ),
         Arrived::Row(0)
     );
     assert_eq!(b.rows[0].incarnation.state, State::SynReceived);
     let iss = drain(&mut b, 1)[0].0;
     if cookie {
         assert_eq!(
-            b.take_with_mtu(&A_TO_B, &to_listener(10001, 200, 0, F_SYN), Syns::Taken, false, 2, mtu),
+            b.take_with_mtu(
+                &A_TO_B,
+                &to_listener(10001, 200, 0, F_SYN),
+                Syns::Taken,
+                false,
+                2,
+                mtu
+            ),
             Arrived::Cookie
         );
         drain(&mut b, 2);
@@ -112,7 +126,11 @@ fn due_r2(mtu: u32, cookie: bool) -> (Host, u64, u32) {
     let mut fired = 0;
     loop {
         let r = b.rows[0].incarnation;
-        assert_eq!(r.state, State::SynReceived, "still SYN-RECEIVED after {fired} timeouts");
+        assert_eq!(
+            r.state,
+            State::SynReceived,
+            "still SYN-RECEIVED after {fired} timeouts"
+        );
         let at = r.timers.retransmit;
         if r.retrans.retransmissions >= 3 && r.retrans.retry_since + 180_000 <= at {
             assert!(r.timers.wake <= at, "the row's timer is due at the R2 time");
@@ -130,7 +148,14 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
         let zero = fictionet_layer_tcp::device_mss(&A_TO_B, 0);
         let (mut z, at0, _) = due_r2(0, cookie);
         assert_eq!(
-            z.take_with_mtu(&A_TO_B, &to_listener(10000, 5000, 0, F_SYN), Syns::Taken, false, at0, 0),
+            z.take_with_mtu(
+                &A_TO_B,
+                &to_listener(10000, 5000, 0, F_SYN),
+                Syns::Taken,
+                false,
+                at0,
+                0
+            ),
             Arrived::Row(0)
         );
         assert_eq!(z.rows[0].incarnation.state, State::SynReceived);
@@ -138,13 +163,24 @@ fn a_syn_to_a_due_r2_syn_received_row_is_seated_at_the_device_mss() {
         for mtu in [576u32, 1280, 9000] {
             let (mut b, at, _) = due_r2(mtu, cookie);
             assert_eq!(
-                b.take_with_mtu(&A_TO_B, &to_listener(10000, 5000, 0, F_SYN), Syns::Taken, false, at, mtu),
+                b.take_with_mtu(
+                    &A_TO_B,
+                    &to_listener(10000, 5000, 0, F_SYN),
+                    Syns::Taken,
+                    false,
+                    at,
+                    mtu
+                ),
                 Arrived::Row(0),
                 "the SYN reaches the row back in LISTEN at MTU {mtu}"
             );
             let r = b.rows[0].incarnation;
             assert_eq!(r.state, State::SynReceived, "a new passive open");
-            assert_eq!(fictionet_layer_tcp::wire(r.recv.next), 5001, "the new SYN's sequence");
+            assert_eq!(
+                fictionet_layer_tcp::wire(r.recv.next),
+                5001,
+                "the new SYN's sequence"
+            );
             let device = fictionet_layer_tcp::device_mss(&A_TO_B, mtu);
             assert_eq!(r.agreed.receive_mss, device, "receive MSS at MTU {mtu}");
             assert_ne!(device, zero, "MTU {mtu} differs from MTU 0");
@@ -159,7 +195,11 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
             let (mut z, at0, iss0) = due_r2(0, cookie);
             let ack0 = to_listener(10000, 101, iss0.wrapping_add(1), F_ACK);
             let a0 = z.take_with_mtu(&A_TO_B, &ack0, Syns::Taken, ce, at0, 0);
-            assert_eq!(z.rows[0].incarnation.state, State::Listen, "R2 gave the open up");
+            assert_eq!(
+                z.rows[0].incarnation.state,
+                State::Listen,
+                "R2 gave the open up"
+            );
             let sent0 = drain(&mut z, at0);
             assert_eq!(sent0.len(), 1, "one answer");
             assert_eq!(sent0[0].2 & F_RST, F_RST, "the listener resets the ACK");
@@ -170,7 +210,10 @@ fn an_ack_to_a_due_r2_syn_received_row_is_reset_alike_at_every_mtu() {
                 let ack = to_listener(10000, 101, iss.wrapping_add(1), F_ACK);
                 let aw = w.take_with_mtu(&A_TO_B, &ack, Syns::Taken, ce, at, 0);
                 let a = b.take_with_mtu(&A_TO_B, &ack, Syns::Taken, ce, at, mtu);
-                assert_eq!(a, aw, "the same answer at MTU {mtu} (cookie {cookie}, CE {ce})");
+                assert_eq!(
+                    a, aw,
+                    "the same answer at MTU {mtu} (cookie {cookie}, CE {ce})"
+                );
                 assert_eq!(a, a0, "the answer of a host of MTU 0");
                 assert_eq!(probe(&b), probe(&w), "the same rows at MTU {mtu}");
                 assert_eq!(b.cookie_ack_mtu, 0, "the stash left at 0");
