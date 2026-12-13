@@ -461,6 +461,14 @@ theorem RowMatchesIncButKarn.receive_mss_ok (h : RowMatchesIncButKarn deviceMtu 
       row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu :=
   h .receive_mss_ok (by decide)
 
+theorem RowMatchesIncButKarn.device_mss_sync (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state →
+    (row.state = .SynSent →
+      row.agreed.send_mss.val ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val) ∧
+    (row.agreed.stamps = conn.Stamps.On →
+      12 < (TcpEffect.deviceMss row.ends.network deviceMtu).val) :=
+  h .device_mss_sync (by decide)
+
 theorem RowMatchesIncButKarn.path_room (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     ∀ e ∈ inc.proto, ∀ t n,
       (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
