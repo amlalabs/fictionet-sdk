@@ -144,7 +144,8 @@ theorem pull_slow_head (l : ArrayLink) (now : U64) (scanned : ArrayLink)
         else ok { l with now := clockAfter l now }) = ok scanned)
     (item : OwedUp) (items : List OwedUp) (start : scanned.owed_up_start.val < 32)
     (ring : ringElems scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32 = item :: items)
-    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) :
+    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32)
+    (place : scanned.nd.router_next.val < 2) :
     ∃ next,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem l now = ok (.Up (queuedNotice item), next) ∧
@@ -158,7 +159,7 @@ theorem pull_slow_head (l : ArrayLink) (now : U64) (scanned : ArrayLink)
   have count := ringElems_length scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32
   rw [ring, List.length_cons] at count
   obtain ⟨next, pull, frame, nextStart, nextLength, untold, order⟩ :=
-    (pull_slow l now scanned slow ndQuiet scan).2 items.length count.symm start fits
+    (pull_slow l now scanned slow ndQuiet scan).2 items.length count.symm start fits place
   rw [count, ring, List.cons_append] at order
   obtain ⟨first, rest⟩ := List.cons.inj order
   rw [← first] at pull
@@ -181,7 +182,8 @@ theorem pull_slow_unreachable4 (l : ArrayLink) (now : U64) (scanned : ArrayLink)
     (hop : U32) (hops : List U32) (start : scanned.owed_up_start.val < 32)
     (ring : ringElems scanned.owed_up.val scanned.owed_up_start.val scanned.owed_up_len.val 32 =
       (hop :: hops).map OwedUp.Unreachable4)
-    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32) :
+    (fits : scanned.owed_up_len.val = scanned.upward_notices.val → scanned.upward_notices.val ≤ 32)
+    (place : scanned.nd.router_next.val < 2) :
     ∃ next,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
         Mem l now = ok (.Up (queuedNotice (.Unreachable4 hop)), next) ∧
@@ -193,7 +195,7 @@ theorem pull_slow_unreachable4 (l : ArrayLink) (now : U64) (scanned : ArrayLink)
         hops.map OwedUp.Unreachable4 ++ retried scanned := by
   obtain ⟨next, pull, frame, start, -, -, order⟩ :=
     pull_slow_head l now scanned slow ndQuiet scan (.Unreachable4 hop) (hops.map OwedUp.Unreachable4) start
-      ring fits
+      ring fits place
   exact ⟨next, pull, frame, start, order⟩
 
 /-- From a link whose clock the pull does not move, whose discovery timer
@@ -207,7 +209,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
     ∀ (items : List OwedUp) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
       ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
       m.arp_due ≤ now → now.val < m.due.val → m.now.val < m.due.val → ¬ (callNow now > m.now) →
-      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
+      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 → m.nd.router_next.val < 2 →
       ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = items →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
         l' = { m with
@@ -221,7 +223,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
       m.owed_up_len.val + untoldRouter m = k →
       ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
       m.arp_due ≤ now → now.val < m.due.val → m.now.val < m.due.val → ¬ (callNow now > m.now) →
-      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
+      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 → m.nd.router_next.val < 2 →
       ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = items →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
         l' = { m with
@@ -236,7 +238,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
   intro k
   induction k using Nat.strong_induction_on with
   | h k ih =>
-  intro items m ip upper measure empty six arpDue hnow hlnow still quiet start bounded ring
+  intro items m ip upper measure empty six arpDue hnow hlnow still quiet start bounded place ring
   have same : clockAfter m now = m.now := by unfold clockAfter; rw [ite_eq_right still]
   have count := ringElems_length m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32
   rw [ring] at count
@@ -264,7 +266,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
   | cons item items =>
     rw [List.length_cons] at count
     obtain ⟨next, pull, frame, nextStart, nextLength, untold, nextRing⟩ :=
-      pull_slow_head m now m slow (by rw [same]; exact hlnow) scan item items start ring (fun _ => by omega)
+      pull_slow_head m now m slow (by rw [same]; exact hlnow) scan item items start ring (fun _ => by omega) place
     obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
       deliver_notice_quiet ip now item empty six
     obtain ⟨upper1, told⟩ := hupper upper
@@ -280,7 +282,7 @@ theorem drain_link_up_owed {U : Type} (UpperInst : Upper U)
     obtain ⟨l', ip', upper', tail, tailFrame, noUp, tailStart, hands, nextReasm, nextEmpty, nextWake, nextIdent⟩ :=
       ih (next.owed_up_len.val + untoldRouter next) (by omega) (items ++ retried m) next mid upper1 rfl midEmpty
         (by rw [midSix]; exact six) (by rw [n2]; exact arpDue) (by rw [n3]; exact hnow)
-        (by rw [n1, n3]; exact hlnow) (by rw [n1]; exact still) nextQuiet nextStart (by omega) nextRing
+        (by rw [n1, n3]; exact hlnow) (by rw [n1]; exact still) nextQuiet nextStart (by omega) (by rw [n6]; exact place) nextRing
     have order : item :: (items ++ retried m ++ drainRetry next (items ++ retried m).length) =
         item :: items ++ drainRetry m (items.length + 1) := by
       rw [List.length_append, ← drainRetry_step (by omega) n5 n6 untold, List.append_assoc]
@@ -302,7 +304,7 @@ theorem drain_link_up_owed_unreachable4 {U : Type} (UpperInst : Upper U)
     ∀ (hops : List U32) (m : ArrayLink) (ip : StackIp R MB) (upper : U),
       ip.host.icmp.len = 0#usize → ip.host.six.len.val ≤ 8 →
       m.arp_due ≤ now → now.val < m.due.val → m.now.val < m.due.val → ¬ (callNow now > m.now) →
-      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 →
+      NoArpDue m m.now → m.owed_up_start.val < 32 → m.owed_up_len.val ≤ 32 → m.nd.router_next.val < 2 →
       ringElems m.owed_up.val m.owed_up_start.val m.owed_up_len.val 32 = hops.map OwedUp.Unreachable4 →
       ∃ l' ip' upper', Stack.drain_link_up_loop UpperInst m ip upper now false = ok (l', ip', upper') ∧
         l' = { m with
@@ -312,9 +314,9 @@ theorem drain_link_up_owed_unreachable4 {U : Type} (UpperInst : Upper U)
         HandsQueued UpperInst now ip upper (hops.map OwedUp.Unreachable4 ++ drainRetry m hops.length) ip' upper' ∧
         ip'.reasm = ip.reasm ∧ ip'.host.icmp.len = 0#usize ∧ ip'.host.want_wake = ip.host.want_wake ∧
         ip'.host.ident4_wake = ip.host.ident4_wake := by
-  intro hops m ip upper empty six arpDue hnow hlnow still quiet start bounded ring
+  intro hops m ip upper empty six arpDue hnow hlnow still quiet start bounded place ring
   have owed := drain_link_up_owed UpperInst hupper now (hops.map OwedUp.Unreachable4) m ip upper empty six arpDue
-    hnow hlnow still quiet start bounded ring
+    hnow hlnow still quiet start bounded place ring
   rwa [List.length_map] at owed
 
 /-- **The drain's loop with the ARP timer due.** With nothing owed up, the
@@ -337,7 +339,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
     (l : ArrayLink) (ip : StackIp R MB) (upper : U) (now : U64)
     (hzero : l.owed_up_len = 0#usize) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val) (harp : l.arp_due.val ≤ now.val)
-    (empty : ip.host.icmp.len = 0#usize) (six : ip.host.six.len.val ≤ 8) :
+    (empty : ip.host.icmp.len = 0#usize) (six : ip.host.six.len.val ≤ 8) (hnext : l.nd.router_next.val < 2) :
     ∃ scanned failed l' ip' upper',
       Link.fail_due_arp Mem { l with now := clockAfter l now } (clockAfter l now) = ok scanned ∧
       ArpFailureScan (clockAfter l now) 0 { l with now := clockAfter l now } scanned failed ∧
@@ -409,7 +411,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
       intro full; omega
     obtain ⟨next, pull, keep, nextStart, nextLength, untold, nextRing⟩ :=
       pull_slow_head l now scanned slow ndQuiet scan (.Unreachable4 hop) (hops.map OwedUp.Unreachable4)
-        scannedStart (by rw [ring]; rfl) fits
+        scannedStart (by rw [ring]; rfl) fits (by rw [frame]; exact hnext)
     obtain ⟨mid, accept, reasm, midEmpty, wake, ident, midSix⟩ :=
       deliver_notice_quiet ip now (.Unreachable4 hop) empty six
     obtain ⟨upper1, told⟩ := hupper upper
@@ -426,7 +428,7 @@ theorem drain_link_up_loop_due_arp {U : Type} (UpperInst : Upper U)
         midEmpty (by rw [midSix]; exact six)
         (by rw [n6]; exact harp) (by rw [n5]; exact hnow) (by rw [n1, n5]; exact ndQuiet)
         (by rw [n1]; exact not_callNow_gt (by rw [clockAfter_val]; omega)) nextQuiet nextStart
-        (by rw [nextLength, List.length_map]; omega) nextRing
+        (by rw [nextLength, List.length_map]; omega) (by rw [n7]; exact hnext) nextRing
     have whole := ring_frame_trans keep tailFrame
     obtain ⟨m1, m2, m3, m4, m5, m6, m7, -⟩ := scannedFields l' whole
     rw [List.length_cons] at again
@@ -468,7 +470,7 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     (hsix : s.ip.host.six.len.val ≤ 8)
-    (hnotices : s.link.upward_notices.val ≤ 32) :
+    (hnotices : s.link.upward_notices.val ≤ 32) (hnext : s.link.nd.router_next.val < 2) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -491,7 +493,7 @@ theorem drain_link_up_due_arp {U : Type} (UpperInst : Upper U) (upper : U)
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident,
       lnow, _, moved⟩ :=
     drain_link_up_loop_quiet UpperInst hupper (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix hnotices
+      hicmp rfl (by omega) hlnow hnow hsix hnotices hnext
   have dueBound : s.link.due.val ≤ U64.max := by scalar_tac
   have clk : l'.now = clockAfter s.link s.last_now := moved (fun h => by
     have : s.last_now.val < s.link.arp_due.val := h.2

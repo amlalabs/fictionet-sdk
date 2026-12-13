@@ -1,4 +1,6 @@
 import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Lemmas.Nd.Core.InstallEnable
+import LinkLayer.Lemmas.Nd.Core.InstallOwedNd
 
 /-! # `discovery.Link.install`
 
@@ -243,46 +245,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       s2.due.val ≤ s1.due.val ∧ s2.due.val ≤ s2.nd.solicit_at.val ∧
       (s1.nd.enabled = .No → s2.nd.solicit_at.val = activeAt (s2.nd.enabled_at.val + s2.nd.rs_delay.val)) ∧
       LinkEffect.Nd.StreamOk s2.nd.random := by
-    cases hen : s1.nd.enabled with
-    | No =>
-      have h999 : nd.MAX_RTR_SOLICITATION_DELAY_MS - 1#u64 = ok 999#u64 := by
-        simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; rfl
-      obtain ⟨i2, random', hdraw, hrun⟩ := LinkEffect.Nd.draw_spec Mem
-        { s1.nd with enabled := .Yes, enabled_at := s.now } 999#u64 hs1_rand
-      have hi2le := hrun.le (by decide)
-      have hdraw_nd : nd.Nd.draw Mem { s1.nd with enabled := .Yes, enabled_at := s.now } 999#u64 =
-          ok (i2, { s1.nd with enabled := .Yes, enabled_at := s.now, random := random' }) := hdraw
-      have hi2_le999 : i2.val ≤ 999 := by simpa using hi2le
-      obtain ⟨delay, hdelay, hdelayv⟩ := LinkStationSend.ok_of_spec
-        (U64.add_spec (x := 1#u64) (y := i2) (by have := u64_max_nat; have h1 : (1#u64).val = 1 := rfl; omega))
-      have hdelay_val : delay.val = 1 + i2.val := by simpa using hdelayv
-      obtain ⟨sol_at, hsol_at, hsol_atv, _⟩ := active_at_val (core.num.U64.saturating_add s.now delay)
-      have hsol_act : sol_at.val = activeAt (s.now.val + delay.val) := by
-        rw [hsol_atv, Library.u64_saturating_add_val]; unfold activeAt; have := u64_max_nat; omega
-      let nd2 : ArrayNd := { s1.nd with
-        enabled := .Yes, enabled_at := s.now, random := random',
-        solicitations := 0#u8, solicit_at := sol_at, rs_delay := delay, last_rs := When.Never }
-      let s2_pre : ArrayLink := { s1 with medium := .Ethernet, nd := nd2 }
-      have hsch := schedule_spec s2_pre sol_at
-      let s2 : ArrayLink := { s2_pre with due := if sol_at < s2_pre.due then sol_at else s2_pre.due }
-      have hs2_due : s2.due.val = min s1.due.val sol_at.val := by
-        change (if sol_at < s1.due then sol_at else s1.due).val = _
-        by_cases h : sol_at < s1.due
-        · rw [ite_eq_left_of_eq_true _ _ (eq_true h)]; have : sol_at.val < s1.due.val := h; omega
-        · rw [ite_eq_right_of_eq_false _ _ (eq_false h)]; have : s1.due.val ≤ sol_at.val := Nat.not_lt.mp h; omega
-      refine ⟨s2, fun K => ?_, ?_, ⟨rfl, rfl, by dsimp only [s2, s2_pre, nd2]; omega, by dsimp only [s2, s2_pre, nd2]; omega, rfl⟩,
-        by omega, by change s2.due.val ≤ sol_at.val; omega, fun _ => hsol_act, hrun.ok⟩
-      · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, ↓reduceIte, h999, hdraw_nd, hdelay, lift, hsol_at]
-        exact (congrArg (fun r => r >>= K) hsch).trans (by simp [s2, s2_pre, nd2])
-      · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
-    | Yes =>
-      have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad, dfr⟩
-        simp only at hs1_med hen; subst hs1_med
-        cases nds; simp only at hen; subst hen; rfl
-      refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
-      · rw [hs1_med]; simp only [Std.bind_ok, uncurry_apply_pair, Bool.true_and, Bool.false_eq_true, ↓reduceIte, hs1_self]
-      · rw [← hen]
+    exact install_enable s s1 hs1_due_b hs1_med hs1_rand
   obtain ⟨s2, hs2_exec, hs2_eq, hs2_en, hs2_due_le, hs2_due_sol, hs2_sol_act, hs2_rand⟩ := henable_step
   have hs2_now : s2.now = s.now := by rw [hs2_eq]; exact hs1_now
   have hs2_med : s2.medium = .Ethernet := by rw [hs2_eq]; exact hs1_med
@@ -634,180 +597,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
-    obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
-    let p_new : _root_.Link.Calls.Solicited → Bool := fun sol =>
-      own'.any fun o => o.address == sol.target && match o.status with
-        | .assigned _ => true | .tentative _ => false
-    let p_comb : _root_.Link.Calls.Solicited → Bool := fun sol => p_inner sol && p_new sol
-    have hperm_f : q'.nd.owedNa.Perm (dr.filter p_comb ++ lv.filter p_comb) := by
-      dsimp only [q', _root_.Link.Calls.filterAssignedNa]
-      rw [← List.filter_append, List.filter_filter]
-      have h1 := (hp.filter p_inner).filter p_new
-      rw [List.filter_filter, List.filter_filter] at h1
-      have hcomm : (fun a => p_new a && p_inner a) = p_comb := by
-        funext a; exact Bool.and_comm _ _
-      rw [← hcomm]
-      exact h1
-    have hdrop_f : ∀ x ∈ dr.filter p_comb, q'.nd.missedDeadline = true ∨
-        ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
-          (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
-            (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val ∧
-          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none) := by
-      intro x hx
-      obtain ⟨hx_dr, hx_pc⟩ := List.mem_filter.mp hx
-      have hx_p : p_new x = true := (Bool.and_eq_true _ _).mp hx_pc |>.2
-      rcases hd x hx_dr with hmd | ⟨hany, hsrc, hexp⟩
-      · exact Or.inl (hm.mpr (Or.inl hmd))
-      · right; refine ⟨?_, hsrc, by rw [hs'_keep.now]; exact hexp⟩
-        by_cases hxa : x.target = ip6Of address
-        · have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := by
-            by_contra hnd_t
-            have ht : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = true := by
-              cases h : _root_.Link.Nd.Host.NeedsDad c.transmits anycast
-              · exact absurd h hnd_t
-              · rfl
-            obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hx_p
-            dsimp only [own'] at ho; simp only [ht, ↓reduceIte, List.mem_append, List.mem_singleton] at ho
-            rcases ho with ho_w | rfl
-            · obtain ⟨_, hne⟩ := List.mem_filter.mp ho_w
-              simp only [Bool.and_eq_true, beq_iff_eq] at hop
-              rw [hop.1, hxa] at hne; simp only [bne_self_eq_false, Bool.false_eq_true] at hne
-            · simp only [entry_q, Bool.and_false, Bool.false_eq_true] at hop
-          have hany_t : anycast = true := by
-            unfold _root_.Link.Nd.Host.NeedsDad at hnd_f
-            have ht1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-            rw [ht1] at hnd_f; cases anycast <;> simp only [Bool.not_true, Bool.not_false, Bool.and_false, Bool.and_true] at hnd_f ⊢
-            cases hnd_f
-          refine List.any_eq_true.mpr ⟨entry_q (.assigned false), ?_, by simp only [entry_q, hxa, hany_t, beq_self_eq_true, Bool.and_self]⟩
-          dsimp only [q', own']; simp only [hnd_f, Bool.false_eq_true, ↓reduceIte, List.mem_append, List.mem_singleton, or_true]
-        · obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hany
-          simp only [Bool.and_eq_true, beq_iff_eq] at hop
-          refine List.any_eq_true.mpr ⟨o, ?_, by simp [hop]⟩
-          dsimp only [q', own']
-          split_ifs <;> exact List.mem_append_left _ (List.mem_filter.mpr ⟨ho, by simp [hop.1, hxa]⟩)
-    have hl_f : List.Forall₂ (NdNaRel c q' s'.address)
-        (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) (lv.filter p_comb) := by
-      rw [hs'_keep.address, hs'_keep_a.owed, hs'_keep_a.owed_start, hs'_keep_a.owed_len, hs1a_nds]
-      have hgen : ∀ (xs : List ndwire.NdOut) (ys : List _root_.Link.Calls.Solicited),
-          List.Forall₂ (NdNaRel c q s.address) xs ys →
-          List.Forall₂ (NdNaRel c q' s.address)
-            (if keep_na = true then xs else xs.filter (fun out => out.source != address)) (ys.filter p_comb) := by
-        intro xs ys hxy
-        induction hxy with
-        | nil => simp
-        | @cons out sol xs' ys' hrel _ ih =>
-          obtain ⟨tgt, htgt_ip, hhdr, hsrc_eq⟩ := hrel.header_source
-          have hass := hrel.target_assigned
-          by_cases heq : out.source = address
-          · have htarget : sol.target = ip6Of address := by rw [← htgt_ip, ← hsrc_eq, heq]
-            have hblist : (sol.target.toList == bytes16 address) = true := by
-              simp [htarget, ip6Of_toList]
-            cases hk : keep_na with
-            | true =>
-              obtain ⟨hany_t, hq_any⟩ := hkeep_q_iff.mp hk
-              have hnd_f : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = false := by
-                simp [_root_.Link.Nd.Host.NeedsDad, hany_t]
-              have hp_in : p_inner sol = true := by
-                dsimp only [p_inner]; rw [hblist, ite_eq_left rfl, htarget]; exact hq_any
-              have hp_nw : p_new sol = true := by
-                dsimp only [p_new, own']; simp only [hnd_f, Bool.false_eq_true, ↓reduceIte]
-                exact List.any_eq_true.mpr ⟨entry_q (.assigned false), by simp, by simp [entry_q, htarget]⟩
-              have hp_cb : p_comb sol = true := by simp [p_comb, hp_in, hp_nw]
-              have hany_q' : (q'.nd.own.any fun o => o.address == sol.target && o.anycast) = true := by
-                dsimp only [q', own']; simp only [hnd_f, Bool.false_eq_true, ↓reduceIte]
-                exact List.any_eq_true.mpr ⟨entry_q (.assigned false), by simp, by simp [entry_q, htarget, hany_t]⟩
-              have hany_q : (q.nd.own.any fun o => o.address == sol.target && o.anycast) = true := by
-                obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hq_any
-                simp only [Bool.and_eq_true, beq_iff_eq] at hop
-                exact List.any_eq_true.mpr ⟨o, ho, by simp [htarget, hop.1.1, hop.1.2, hany_t]⟩
-              have hany_eq : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := by
-                simp only [ndNaAnycastOf]; rw [hany_q', hany_q]
-              have hrep_eq : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
-                simp only [ndNaReplyOf, hany_eq]
-              simp only [hk, List.filter_cons, hp_cb, ↓reduceIte] at ih ⊢
-              refine .cons ?_ ih
-              exact { hrel with
-                header_source := by rw [hrep_eq]; exact hrel.header_source
-                destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
-                option_eq := by rw [hrep_eq]; exact hrel.option_eq
-                reply_link_ok := by rw [hrep_eq]; exact hrel.reply_link_ok
-                anycast_at_ok := by rw [hany_eq]; exact hrel.anycast_at_ok
-                target_assigned := hp_nw }
-            | false =>
-              have hp_cb : p_comb sol = false := by
-                by_cases hany_t : anycast = true
-                · have hq_any_f : (q.nd.own.any fun o => o.address == ip6Of address && o.anycast == anycast &&
-                      match o.status with | .assigned _ => true | .tentative _ => false) = false := by
-                    cases h : (q.nd.own.any fun o => o.address == ip6Of address && o.anycast == anycast &&
-                        match o.status with | .assigned _ => true | .tentative _ => false)
-                    · rfl
-                    · have hk_t := hkeep_q_iff.mpr ⟨hany_t, h⟩; rw [hk] at hk_t; cases hk_t
-                  have hp_in : p_inner sol = false := by
-                    dsimp only [p_inner]; rw [hblist, ite_eq_left rfl, htarget]; exact hq_any_f
-                  simp [p_comb, hp_in]
-                · have hany_f : anycast = false := Bool.eq_false_iff.mpr hany_t
-                  have hnd_t : _root_.Link.Nd.Host.NeedsDad c.transmits anycast = true := by
-                    unfold _root_.Link.Nd.Host.NeedsDad
-                    have ht1 : c.transmits = 1 := by rw [inv.transmits_eq, inv.dad_one]; rfl
-                    rw [ht1, hany_f]; rfl
-                  have hp_nw : p_new sol = false := by
-                    dsimp only [p_new, own']
-                    simp only [hnd_t, ↓reduceIte, List.any_eq_false, List.mem_append, List.mem_singleton]
-                    intro o ho
-                    rcases ho with ho_w | rfl
-                    · obtain ⟨_, hne⟩ := List.mem_filter.mp ho_w
-                      have hne' : o.address ≠ ip6Of address := by simpa using hne
-                      simp [htarget, hne']
-                    · simp [entry_q]
-                  simp [p_comb, hp_nw]
-              simp only [hk, List.filter_cons, heq, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hp_cb] at ih ⊢
-              exact ih
-          · have hne_ip : sol.target ≠ ip6Of address := fun e => heq (by rw [hsrc_eq]; exact ip6Of_inj (htgt_ip.trans e))
-            have hblist : (sol.target.toList == bytes16 address) = false := by
-              rw [beq_eq_false_iff_ne]; intro e; exact hne_ip ((hbytes_eq_iff sol.target).mp e)
-            have hp_in : p_inner sol = true := by dsimp only [p_inner]; rw [hblist]; rfl
-            have hp_nw : p_new sol = true := by
-              dsimp only [p_new, own']
-              obtain ⟨o, ho, hop⟩ := List.any_eq_true.mp hass
-              simp only [Bool.and_eq_true, beq_iff_eq] at hop
-              refine List.any_eq_true.mpr ⟨o, ?_, by simp only [Bool.and_eq_true, beq_iff_eq]; exact hop⟩
-              split_ifs <;> exact List.mem_append_left _ (List.mem_filter.mpr ⟨ho, by simp [hop.1, hne_ip]⟩)
-            have hp_cb : p_comb sol = true := by simp [p_comb, hp_in, hp_nw]
-            have hany_eq : ndNaAnycastOf q'.nd.own sol = ndNaAnycastOf q.nd.own sol := by
-              simp only [ndNaAnycastOf]
-              rw [Bool.eq_iff_iff]; simp only [List.any_eq_true, Bool.and_eq_true, beq_iff_eq]
-              constructor
-              · rintro ⟨o, ho, h1, h2⟩
-                dsimp only [q', own'] at ho
-                split_ifs at ho
-                all_goals
-                  rcases List.mem_append.mp ho with ho_w | ho_s
-                  · exact ⟨o, (List.mem_filter.mp ho_w).1, h1, h2⟩
-                  · simp only [List.mem_singleton] at ho_s; subst ho_s; exact absurd h1.symm hne_ip
-              · rintro ⟨o, ho, h1, h2⟩
-                refine ⟨o, ?_, h1, h2⟩
-                dsimp only [q', own']
-                split_ifs <;> exact List.mem_append_left _ (List.mem_filter.mpr ⟨ho, by simp [h1, hne_ip]⟩)
-            have hrep_eq : ndNaReplyOf q'.nd.own s.address sol = ndNaReplyOf q.nd.own s.address sol := by
-              simp only [ndNaReplyOf, hany_eq]
-            have hba : (out.source != address) = true := by simp [heq]
-            have hrel' : NdNaRel c q' s.address out sol := { hrel with
-              header_source := by rw [hrep_eq]; exact hrel.header_source
-              destination_eq := by rw [hrep_eq]; exact hrel.destination_eq
-              option_eq := by rw [hrep_eq]; exact hrel.option_eq
-              reply_link_ok := by rw [hrep_eq]; exact hrel.reply_link_ok
-              anycast_at_ok := by rw [hany_eq]; exact hrel.anycast_at_ok
-              target_assigned := hp_nw }
-            cases hk : keep_na with
-            | true =>
-              simp only [hk, List.filter_cons, hp_cb, ↓reduceIte] at ih ⊢
-              exact .cons hrel' ih
-            | false =>
-              simp only [hk, List.filter_cons, hba, hp_cb, Bool.false_eq_true, ↓reduceIte] at ih ⊢
-              exact .cons hrel' ih
-      exact hgen _ _ hl
-    exact ⟨dr.filter p_comb, lv.filter p_comb, hperm_f, hdrop_f, hl_f⟩
+    exact install_owed_nd c s q inv address anycast m hm keep_na hkeep_q_iff s1_a hs1a_nds own_new s' hs'_keep
+        hs'_keep_a hbytes_eq_iff
   have hinv_m := inv.with_missedDeadline m (fun h => hm.mpr (Or.inl h))
   have hrs_post : RsFieldsUnchangedOrCleared s s' ∨
       (s'.nd.solicitations = 0#u8 ∧

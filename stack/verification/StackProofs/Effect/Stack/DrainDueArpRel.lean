@@ -55,6 +55,6 @@ theorem drain_link_up_due_arp_of_rel {U : Type} (UpperInst : Upper U) (upper : U
           w.val = max s'.last_now.val (min (min (s'.link.now.val + 1) (U64.max - 1))
             (IpEffect.identificationWake s.ip.host.ident4_wake))) :=
   drain_link_up_due_arp UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
-    (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
+    (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink) (router_next_lt_of_inv hlink)
 
 end StackDifftest

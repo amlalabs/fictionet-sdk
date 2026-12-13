@@ -586,7 +586,9 @@ theorem timers_loop1_abs_nf_pure (addr : U128) (h0 : addr ≠ 0#u128) :
                     obtain ⟨hroom_c, hfull_c⟩ := hplunr rfl
                     by_cases hroom : x.owed_up_len.val < 32
                     · obtain ⟨dl, _, hslot⟩ := hroom_c hroom
-                      have hup_inc := hup_unr rfl hroom
+                      have hup_inc : x.owed_up_len.val + 1 ≤ xa.owed_up_len.val := by
+                        have grown := hup_unr rfl hroom
+                        split at grown <;> omega
                       rw [hslot, Option.some.injEq] at hnb; subst hnb
                       exact ⟨haddr_ne, fun hup0 => by omega⟩
                     · have hxa_eq := hfull_c hroom; subst hxa_eq

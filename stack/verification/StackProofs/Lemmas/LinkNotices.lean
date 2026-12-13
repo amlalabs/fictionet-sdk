@@ -29,4 +29,14 @@ theorem upward_notices_le_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s
   · have := inv.upward_notices_le; omega
   · have := inv.upward_notices_le; omega
 
+/-- Every state the link's invariant holds of starts its search for a
+router in turn at a place of the two-place Default Router List
+(`router_next`; on a bare IP link it stays at zero), as the drain's router
+retry needs. -/
+theorem router_next_lt_of_inv {s : LinkLayerState.ArrayLink} (h : LinkInvOf s) :
+    s.nd.router_next.val < 2 := by
+  rcases h with ⟨_, _, inv⟩ | ⟨_, _, inv⟩
+  · exact inv.router_next.2
+  · rw [inv.router_next_zero]; decide
+
 end StackDifftest

@@ -90,6 +90,7 @@ def baseLink : ArrayLink :=
         nonces := baseRandom
         generation := 0#u64
         router_told := 0#u128
+        router_next := 0#usize
         dests := Std.Array.repeat 8#usize fictionet_layer_link.nd.NO_DEST6
         enabled := .No
         enabled_at := 0#u64

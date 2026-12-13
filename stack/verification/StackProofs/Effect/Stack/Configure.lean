@@ -77,14 +77,14 @@ theorem configure_eq
     let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
     let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
       i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, i34,
-      a13, e, i35, i36, w3, w4, i37, a14, i38, i39, a15, i40, i41, i42, i43,
-      i44, i45, w5, w6, w7) ←
+      i35, a13, e, i36, i37, w3, w4, i38, a14, i39, i40, a15, i41, i42, i43,
+      i44, i45, i46, w5, w6, w7) ←
       Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
     let host1 ←
       install_routes
         { host with config := { host.config with gateway4 := routing.gateway4 }
         } routing
-    let i46 ←
+    let i47 ←
       fictionet_layer_ip.Ip.configured
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
         R MB) { self.ip with host := host1 }
@@ -92,10 +92,10 @@ theorem configure_eq
       core.array.Array.index (core.ops.index.IndexSlice
         (core.slice.index.SliceIndexRangeToUsizeSlice
         fictionet_layer_ip.Cidr6)) addrs6 { «end» := len6 }
-    let i47 ←
+    let i48 ←
       fictionet_layer_ip.Ip.configure6
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) i46 self.last_now s5 routing.gateway6
+        R MB) i47 self.last_now s5 routing.gateway6
     let self1 ←
       Stack.copied
         {
@@ -135,29 +135,30 @@ theorem configure_eq
                     nonces := s4,
                     generation := i33,
                     router_told := i34,
+                    router_next := i35,
                     dests := a13,
                     enabled := e,
-                    enabled_at := i35,
-                    rs_delay := i36,
+                    enabled_at := i36,
+                    rs_delay := i37,
                     last_rs := w3,
                     ns_unheld := w4,
-                    dest_next := i37
+                    dest_next := i38
                   },
                 owed := a14,
-                owed_start := i38,
-                owed_len := i39,
+                owed_start := i39,
+                owed_len := i40,
                 owed_up := a15,
-                owed_up_start := i40,
-                owed_up_len := i41,
-                upward_notices := i42,
-                now := i43,
-                due := i44,
-                arp_due := i45,
+                owed_up_start := i41,
+                owed_up_len := i42,
+                upward_notices := i43,
+                now := i44,
+                due := i45,
+                arp_due := i46,
                 deferred := w5,
                 last_deferral := w6,
                 prior_deferral := w7
               },
-            ip := i47
+            ip := i48
         }
     let self2 ← Stack.sync_link_due self1
     ok (true, self2)
