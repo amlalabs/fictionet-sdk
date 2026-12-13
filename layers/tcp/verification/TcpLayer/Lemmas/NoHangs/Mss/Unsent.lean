@@ -3,6 +3,8 @@ import TcpLayer.Lemmas.NoHangs.Deferred.PrepareChosen
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Timers.Row.Emit.PreparedSentPostPathMss
+import TcpLayer.Effect.Icmp.LimitSegmentKept
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
@@ -17,7 +19,9 @@ row as `sent` and `refused_after_sent` leave it: its send MSS kept
 four-tuple (`state_step`). A size refusal (`Tcp::too_large_chosen`) runs
 `limit_segment` on the row first, which writes the send MSS only through
 `lower_send_mss` and keeps the state (`limit_segment_frame`); when the send
-MSS falls the row is written back as it left it. -/
+MSS falls the row is written back as it left it; when it is kept,
+`limit_segment` wrote only the path MSS (`limit_segment_kept`) and the
+refusal is `unsent_chosen` on that row. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -87,11 +91,41 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
           (by rw [hrows]; exact newCount.trans hcnt1) hlt hrow
           (by rw [hrows, newRead at_]; simp) (fun j hj => by rw [hrows, newRead j]; simp [hj])
         omega
-      · -- NOT PROVED: the send MSS is kept and the refusal is `unsent_chosen` on the row
-        -- `limit_segment` left (`TcpEffect.limit_segment_kept`: only its path MSS written).
-        -- That `sent` keeps the send MSS of that row (`SentCorePreserved`) needs
-        -- `PreparedRowReady` of it (SMSS2), as in `prepare_emit_burst_lt`.
-        sorry
+      · -- The send MSS is kept, so `limit_segment` wrote only the path MSS
+        -- (`limit_segment_kept`, the SMSS being at most the send MSS): the refusal is
+        -- `unsent_chosen` on the row with that path MSS, and `sent` keeps its send MSS
+        -- (`prepared_sent_post_of_run_path_mss`).
+        simp only [lower, ↓reduceIte] at taken
+        obtain ⟨_, _, rows', _⟩ := nextRel.toRel.witness
+        obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,
+          _, _, _, _, matched, _⟩ := (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).connected ready.live
+        obtain ⟨pathMss, rfl⟩ := TcpEffect.limit_segment_kept limited lower
+          (matched.smss_le_send_mss ready.live)
+        let s₂ : Tcp M Bf Rn Rw Ow :=
+          { s₁ with rows := back (some { c with incarnation.send_cold.path_mss := pathMss }) }
+        have read₂ : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₂.rows at_ =
+            ok (some { c with incarnation.send_cold.path_mss := pathMss }) := by
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) at_ = _
+          rw [newRead at_]; simp
+        have others₂ : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₂.rows j = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s₁.rows j := by
+          intro j other
+          show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) j = _
+          rw [newRead j]; simp [other]
+        obtain ⟨back', c1, hmut', hsent, _, hrows', _, _, _⟩ :=
+          unsent_chosen_row_spec mem laws.rows s₂ s' now at_ _ selected read₂ taken
+        obtain ⟨core, _⟩ := TcpLayerTopTimersRowEmit.prepared_sent_post_of_run_path_mss now hd
+          rel.toRel hprep nextRel.toRel selected ⟨n, hcnt1, hlt, hrow⟩
+          (rows'.slot_wf at_ c ⟨n, hcnt1, hlt, hrow⟩).planning.bounds pathMss hsent
+        let r := unsentAfterSent (planOccupies s₂.built.plan) c1
+        have mss : rowMssBudget r ≤ rowMssBudget c :=
+          rowMssBudget_le_of_step (after := r) (before := c)
+            (congrArg conn.Agreed.send_mss core.agreed_eq) core.state_step
+        obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 s₂.rows at_ _ back' hmut' r
+        have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := r) hcnt1
+          (by rw [hrows']; exact hcntBack.trans (newCount.trans hcnt1)) hlt hrow
+          (by rw [hrows', hread at_]; simp)
+          (fun j hj => by rw [hrows', hread j]; simp only [hj, ↓reduceIte]; exact others₂ j hj)
+        omega
     · have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
         change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
           f = ok s' at hmove
