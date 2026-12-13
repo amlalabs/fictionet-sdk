@@ -36,13 +36,13 @@ variable {X M P R AD : Type} (mem : memory.Memory X M P R AD)
 #rfc_acceptance take_rfc
   (witness := ⟨Unit, Slice Meta, Slice U8, Option Sock, Ads, memOne,
     exLayer, exDg, src4, dst4, sl exBytes, exState, exArrival, 1#usize, ex_ends, ex_bin, ex_bytes,
-    ex_addr, ex_facts, ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
+    ex_addr, ex_facts, (by decide +kernel), ex_del, ex_opt, ex_not_acquiring, lawfulS Meta, lawfulS U8, oneRow_R exLayer.rows, rfl, ex_ports,
     ex_wait, ex_queues, trivial⟩)
   (mutant Udp.take := fun {X M P R AD} _ self d => ok (.Refused (UdpBuild.portUnreachable d), self))
   (refutes := fun claim => by
     obtain ⟨r, self', hr, ctx, -, hm⟩ := claim memOne
       exLayer exDg src4 dst4 (sl exBytes) exState exArrival 1#usize ex_ends ex_bin ex_bytes ex_addr
-      ex_facts ex_del ex_opt ex_not_acquiring (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
+      ex_facts (by decide +kernel) ex_del ex_opt ex_not_acquiring (lawfulS Meta) (lawfulS U8) (oneRow_R exLayer.rows) rfl ex_ports ex_wait
       ex_queues
     rw [Result.ok.injEq, Prod.mk.injEq] at hr
     obtain ⟨rfl, rfl⟩ := hr
