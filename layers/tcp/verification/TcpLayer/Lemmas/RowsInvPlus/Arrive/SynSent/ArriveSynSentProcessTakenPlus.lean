@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -169,7 +170,11 @@ theorem arrive_synSent_synAck_bare_taken_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) :
     TakenArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
-  refine arrive_selected_of_general_step_unicast_taken_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H target ?_
+  refine arrive_selected_of_general_step_unicast_taken_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu) H target ?_ (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
+      (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
+      (fun e => nomatch state.symm.trans e) quiet
+      (by unfold ClosingTimerInactive; rw [state]; simp)
+      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,

@@ -48,9 +48,9 @@ theorem synQuiet_of_slot {s : Tcp M Bf Rn Rw Ow} {now : U64}
       arrive.seg_of decoded' (Slice.len bytes) = ok sg → SynQuiet mem s1 net decoded' sg eff := by
   intro eff s1 decoded' sg clock decode' seg
   have same : decoded' = decoded := by
-    have := decode'.symm.trans decode
-    simp only [ok.injEq, fictionet_proto_tcp.segment.Received.Ok.injEq] at this
-    exact this
+    have := Result.ok_injective (decode'.symm.trans decode)
+    injection this with e
+    exact e
   subst same
   obtain ⟨-, s1Eq⟩ := TcpLayerStepClock.step_clock_ok mem clock
   obtain ⟨-, -, -, dataFits, -⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded' decode
