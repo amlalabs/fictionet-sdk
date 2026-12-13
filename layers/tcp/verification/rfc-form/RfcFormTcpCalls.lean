@@ -1155,7 +1155,8 @@ theorem allowed_droppedReply_at_ceiling {cookies : Option Cookie.Tag} {log : Lis
 theorem form_allowed_nil {cookies : Option Cookie.Tag} :
     (form Message cfgOf secret tolPpm cfg cookies).Allowed [] :=
   ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
-    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
+    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
+    pathLimitOk_of_quiet (by simp)⟩
 
 /-- The empty log is `Finished`. -/
 theorem form_finished_nil {cookies : Option Cookie.Tag} :
@@ -1164,7 +1165,8 @@ theorem form_finished_nil {cookies : Option Cookie.Tag} :
     (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished [])
   exact ⟨⟨cs, hreads, fun _ hm => by simp [toHostLog, names] at hm,
     fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
-    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
+    fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h,
+    pathLimitOk_of_quiet (by simp)⟩
 
 /-- The empty log is `Recoverable` from time 0, matching
 `Machines.Calls.OnTimeAt.start`. -/
@@ -1381,7 +1383,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     (hfin : (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished (toHostLog l))
     (hst : owedState l = some st) (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
-    (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies) (t : Nat) :
+    (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies)
+    (hpath : PathLimitOk cfgOf secret tolPpm cfg l cookies) (t : Nat) :
     (form Message cfgOf secret tolPpm cfg cookies).Recoverable l t := by
   let t' := max t ((form Message cfgOf secret tolPpm cfg cookies).latest l)
   let dr := drainAll (Message := Message) t' st prs
@@ -1394,7 +1397,7 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     cases hta; exact Nat.le_max_left _ _
   have hlog_eq : toHostLog (l ++ dr) = toHostLog l := by
     rw [toHostLog_append, drainAll_toHostLog, List.append_nil]
-  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · obtain ⟨cs, hreads, hack, hlive⟩ := hfin
       rw [hlog_eq]
       refine ⟨cs, hreads, ?_, ?_⟩
@@ -1440,6 +1443,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     · unfold HostChallengeThrottleOk at hch ⊢
       rw [hlog_eq]
       exact hch
+    · exact pathLimitOk_append hpath fun x hx => CallsEv.sizeQuiet_of_below_nil
+        (drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg) t' st prs x hx).1
 
 end Bridge
 
@@ -1784,7 +1789,8 @@ theorem witness_clock_tick_pos (cfg : EndpointConfig) :
     (form Unit testCfgOf () 0 cfg).Allowed [.clockTick 5, .clockTick 10] := by
   refine ⟨⟨rfl, rfl⟩, rfl, rfl, rfl, HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩,
     ⟨[], rfl⟩, ?_, unmatchedIcmpOk_of_none (by simp),
-    hostChallengeThrottleOk_of_none (by simp [toHostLog])⟩
+    hostChallengeThrottleOk_of_none (by simp [toHostLog]),
+    pathLimitOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
   refine List.Pairwise.cons ?_ (List.Pairwise.cons (fun _ h => nomatch h) .nil)
   intro b hb ta tb hta htb
   simp only [List.mem_singleton] at hb
@@ -1812,7 +1818,8 @@ theorem witness_upper_refusal_pos (cfg : EndpointConfig) :
     (form Unit testCfgOf () 0 cfg).Allowed [.upperRefusal 5] := by
   exact ⟨rfl, rfl, rfl, rfl, rfl, HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩,
     List.Pairwise.cons (fun _ h => nomatch h) .nil, unmatchedIcmpOk_of_none (by simp),
-    hostChallengeThrottleOk_of_none (by simp [toHostLog])⟩
+    hostChallengeThrottleOk_of_none (by simp [toHostLog]),
+    pathLimitOk_of_quiet (by simp [CallsEv.sizeQuiet])⟩
 
 /-- Negative witness: `upperRefusal` is NOT an `Own` event (it carries an
 `above` refusal), and a backwards-clock `[.upperRefusal 10, .upperRefusal 5]`

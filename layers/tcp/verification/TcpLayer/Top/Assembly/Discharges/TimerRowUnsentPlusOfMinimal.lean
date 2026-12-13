@@ -136,6 +136,19 @@ theorem timer_row_unsent_plus_of_minimal :
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' f
+  -- A size refusal goes to `too_large_chosen` (the split below); every other
+  -- refusal is `unsent_chosen`.
+  by_cases tooLarge : ∃ limit, f = .TooLarge limit
+  · obtain ⟨limit, rfl⟩ := tooLarge
+    sorry
+  have plain : (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem s' now := by
+    cases f with
+    | TooLarge limit => exact absurd ⟨limit, rfl⟩ tooLarge
+    | _ => rfl
+  have quietReason : ∃ reason, tcpRefusalOf f = .refused reason := by
+    cases f with
+    | TooLarge limit => exact absurd ⟨limit, rfl⟩ tooLarge
+    | _ => exact ⟨_, rfl⟩
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
@@ -189,7 +202,7 @@ theorem timer_row_unsent_plus_of_minimal :
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
-    change Tcp.unsent_chosen mem s' now = ok s''
+    rw [plain]
     rw [heq_unsent]
     simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq mem s_ref now, bind_ok]
@@ -854,7 +867,10 @@ theorem timer_row_unsent_plus_of_minimal :
     have hhost2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed ((l ++ es) ++ [ev]) := by
       refine ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs, hprs'⟩, hnd', ?_,
         TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl,
-      sorry⟩
+      pathLimitOk_append rel'.kept.allowed.2.2.2.2.2.2 (fun x hx => by
+        obtain rfl := List.mem_singleton.mp hx
+        obtain ⟨reason, hreason⟩ := quietReason
+        simp [ev, CallsEv.sizeQuiet, hreason])⟩
       exact unmatchedIcmpOk_append rel'.kept.allowed.2.2.2.2.1
         (fun x hx _ _ => by obtain rfl := List.mem_singleton.mp hx; exact fun hc => nomatch hc)
     refine TcpLayerTopDataKept.kept_step rel'.kept hhost2 ?_ ?_ ?_ ?_
