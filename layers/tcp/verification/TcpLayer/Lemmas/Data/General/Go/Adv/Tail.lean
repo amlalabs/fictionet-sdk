@@ -100,6 +100,7 @@ structure OpenTailSettingsFrame {B E : Type} (c row : conn.Conn B E) : Prop wher
   timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
   user_settings : receiveSettings row = receiveSettings c
   repair : row.congestion.repair = c.congestion.repair
+  mss : row.congestion.mss = c.congestion.mss
   invalid_ack_at : row.incarnation.recv_cold.invalid_ack_at = c.incarnation.recv_cold.invalid_ack_at
 
 private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Prop where
@@ -112,6 +113,7 @@ private structure OpenTailSettingsBase {B E : Type} (c row : conn.Conn B E) : Pr
   timestamp_offset : row.send_cold.ts_offset = c.send_cold.ts_offset
   user_settings : receiveSettings row = receiveSettings c
   repair : row.congestion.repair = c.congestion.repair
+  mss : row.congestion.mss = c.congestion.mss
 
 /-- The receive tail after `arrive_ack_with` answered `Go` with `c2`.
 The retained FIN case takes in-order text whose cap stops before the
@@ -189,7 +191,7 @@ theorem go_tail_keep {B E : Type}
   obtain ⟨hkeep, -, -, userSettings, -⟩ := go_stage_rx_any lwB lwE env hest hgo hkf1 hc3
     hc4a hc4b hc5a hc5b
   obtain ⟨h5recv, -, -, h5st, agreement, generation, ends, -, -, -, -, _, reset, settings, _,
-    ⟨synRetry, -⟩, timestampOffset, stageRing, stageRuns, stageFin, repairMode, -⟩ := hkeep
+    ⟨synRetry, -⟩, timestampOffset, stageRing, stageRuns, stageFin, repairMode, mssMode⟩ := hkeep
   have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
@@ -311,7 +313,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · -- a FIN the run leaves untaken on a row keeping one (`go_text_stage_kept_fin_untaken`)
@@ -322,7 +324,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     rcases hgeometry with hnoKept | ⟨kept, position, textPosition, lifted, textLifted,
@@ -345,7 +347,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
     · have stops : CappedTextBeforeFinRun iR iM eR eM lwB lwE c5 sg textPosition := by
@@ -365,7 +367,7 @@ theorem go_tail_keep {B E : Type}
       rw [timers.shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, timers.idle, timers.retransmit, rfl, rfl, rfl, rfl⟩,
-        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
+        ?_, ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩,
         timers.persist, timers.time_wait, timers.wake⟩
       dsimp only [sender, ackView]
       rw [timers.persist, timers.time_wait]
@@ -378,7 +380,7 @@ theorem go_tail_keep {B E : Type}
           incarnation.cold_mask := cm } := ⟨_, _, _, _, shape⟩
       exact ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, rfl,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩,
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩,
         rfl, rfl, Or.inr rfl⟩
     · -- A retained FIN and text off RCV.NXT: the frame of `arrive_text_open_bytes_marker`.
       obtain ⟨-, -, off⟩ := fourth
@@ -400,7 +402,7 @@ theorem go_tail_keep {B E : Type}
       rw [shape]
       refine ⟨rfl, rfl, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
         rfl, rfl, rfl, idle, rt, rfl, rfl, rfl, rfl⟩, ?_,
-        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode⟩, per, tw, wake⟩
+        ⟨agreement, generation, ends, reset, settings, synRetry, timestampOffset, userSettings, repairMode, mssMode⟩, per, tw, wake⟩
       dsimp only [sender, ackView]
       rw [per, tw]
   obtain ⟨h6st, e6cfg, e6agreed, v56, senderText, rowSettings, h6per, h6tw, h6wake⟩ := textFrame
@@ -452,7 +454,7 @@ theorem go_tail_keep {B E : Type}
     v.user_timeout_ms.trans g_utm, ?_, v.send_cold.trans g_cold, view, karn, stateAfterAck,
     ⟨rowSettings.agreed, rowSettings.generation, rowSettings.ends, rowSettings.reset,
       rowSettings.settings, rowSettings.syn_retry_limit, rowSettings.timestamp_offset,
-      rowSettings.user_settings, rowSettings.repair, hia6⟩, fun hoff => ?_,
+      rowSettings.user_settings, rowSettings.repair, rowSettings.mss, hia6⟩, fun hoff => ?_,
     (fun hon hka hut hnb hiss hos => ?_), hasAckWindow, lastAckWindow⟩
   · show c6.timers.persist = _
     rw [h6per, h54.2.1, h43.2.1]

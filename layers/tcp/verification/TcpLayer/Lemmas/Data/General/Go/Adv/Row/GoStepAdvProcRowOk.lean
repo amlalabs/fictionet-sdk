@@ -91,6 +91,7 @@ import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -806,6 +807,9 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         f.holds deviceMtu (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
       frame_rest
       case orphan_release => exact release
+      case smss_le_send_mss =>
+        exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft) t_agr
+          storageFrame.mss
       case snd_sync =>
         exact hsnd
       case probe_at_sync =>

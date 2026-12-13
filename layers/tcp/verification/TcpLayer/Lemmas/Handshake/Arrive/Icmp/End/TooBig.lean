@@ -85,6 +85,7 @@ import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Armed
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Retry
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Icmp.Specs.PathMtu.SmssLeSendMss
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_too_big_records -/
 
@@ -1732,7 +1733,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     let provedFields : List TcpLayerTopFrame.Fld :=
       [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync,
-        .receive_mss_ok, .device_mss_sync, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
+        .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
         .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
         .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
         .invalid_ack_sync]
@@ -1742,7 +1743,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact agreement
       · intro state
         have four := hft
@@ -1774,6 +1775,14 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           rw [nativeAgreement, shape]; exact smaller
         exact TcpLayerTopFrame.device_mss_sync_frame matchedPath.device_mss_sync
           (by rw [rowShape]; exact id) sendBound (by rw [rowShape]) (by rw [rowShape])
+      · -- the write lowers the SMSS with the send MSS (`PathMtuWrite.smss_le_send_mss`)
+        have reducedLe := TcpLayerTopHandshakeIcmpSpecs.PathMtuWrite.smss_le_send_mss written
+          (matchedPath.smss_le_send_mss hft)
+        obtain ⟨_, _, _, _, _, _, nativeAgreement, _⟩ := nativeEffect
+        intro _
+        show row1.congestion.mss.val ≤ row1.agreed.send_mss.val
+        rw [congestionRead, nativeAgreement]
+        exact reducedLe
       · simp only [TcpLayerTopFrame.Fld.holds]
         rw [rowShape, nextSyns.2.1]
         exact matchedPath.ecn_setup_syn_ack
