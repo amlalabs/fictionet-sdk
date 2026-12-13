@@ -179,12 +179,11 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
             | fictionet_interface_datagrams.DatagramEndpoints.V4 _ _ => ok (e.control_endpoints, false)
             | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ => ok (e.control_endpoints, true) :
               Result (fictionet_interface_datagrams.DatagramEndpoints × Bool)) = ok (e.control_endpoints, v6) := by
-          dsimp only [v6, tcpErroredOf, IcmpError.ipv6]
-          cases e.control_endpoints <;> rfl
+          split <;> rename_i heq <;> simp [v6, tcpErroredOf, IcmpError.ipv6, heq]
         have hb : (match net with
             | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
             | fictionet_proto_tcp.segment.Network.V6 _ _ => ok true : Result Bool) = ok b := by
-          dsimp only [b, net]; cases e.quoted_endpoints <;> rfl
+          split <;> rename_i heq <;> simp [b, heq, quotedNetworkIpv6]
         have hsame : ({ e with control_endpoints := e.control_endpoints } :
             fictionet_interface_datagrams.Errored (Slice U8)) = e := rfl
         by_cases hv6b : v6 != b
