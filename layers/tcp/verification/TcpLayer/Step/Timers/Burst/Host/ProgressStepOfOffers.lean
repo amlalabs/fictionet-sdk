@@ -152,17 +152,19 @@ theorem prepare_unsent_retransmit_armed
         rw [ht, hread_back j]; simp
       split at unsent
       · rename_i lowered
-        obtain ⟨_, _, unsent⟩ := bind_ok_inv unsent
-        rw [step_clock_eq mem] at unsent
+        obtain ⟨w, hw, unsent⟩ := bind_ok_inv unsent
+        rw [step_clock_eq mem] at hw
+        obtain rfl := (ok_inj hw).symm
         obtain rfl := (ok_inj unsent).symm
         left
         refine ⟨_, slotW _ (by unfold stepped; split <;> rfl), lowered, rfl, rfl, rfl, rfl,
           by unfold stepped; split <;> rfl⟩
       · obtain ⟨row, slot, rtt, frontier, armed⟩ :=
           TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
-            (s := { s' with rows := back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)) })
+            (s := { s' with rows := back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)),
+              prepared := .Row j })
             (old := TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
-            (slotW _ rfl) hp ready.rto_ge occupied unsent
+            (slotW _ rfl) rfl ready.rto_ge occupied unsent
         exact Or.inr ⟨row, slot, rtt, frontier, armed⟩
     | _ =>
       exact Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
