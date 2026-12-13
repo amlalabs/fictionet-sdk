@@ -119,11 +119,11 @@ theorem run_mtu_free {s : Tcp M Bf Rn Rw Ow}
   cases run with
   | dropped c decode => exact .dropped c decode
   | ignored c decode seg ignore => exact .ignored c decode seg ignore
-  | kept c decode seg keep found =>
+  | @kept _ _ decoded sg _ _ c decode seg keep found =>
     have sent0 := free _ _ decode seg
     rw [TcpLayerStepClock.step_clock_eq] at c
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Library.ok_inj c)
-    have sent : ConfirmsNone (TcpLayerStepClock.stepped s now) _ := by
+    have sent : ConfirmsNone (TcpLayerStepClock.stepped s now) sg := by
       unfold ConfirmsNone TcpLayerStepClock.stepped; split <;> exact sent0
     exact .kept (TcpLayerStepClock.step_clock_eq mem s now) decode seg keep
       (found_mtu_free mem (noSyn _ _ decode seg) sent found)
