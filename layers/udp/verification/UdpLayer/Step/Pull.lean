@@ -203,23 +203,23 @@ theorem pull_sim
               rcases hsrc with ⟨hne, -⟩ | hb
               · exact absurd hsc hne
               · exact ⟨hb.zero, hb.boot_send, hb.asked⟩
-            set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
+            set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q', wait_v6 := .None }) } with hs2def
             have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n :=
               hsim_pop
             obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree s2.rows at'
             have hr2 := hrowAt.row
             have hrm2 := hrowAt.row_mut
-            have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
-              have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q' }
+            have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q', wait_v6 := .None }) := by
+              have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q', wait_v6 := .None }
               have hrows := hwrit.rows
-              show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
+              show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' = _
               rw [hrows]; simp
             rw [hr2', Result.ok.injEq] at hr2; subst hr2
             obtain ⟨sock'', hck, hsim3⟩ :=
               sim_check_source mem hM hRows hsim2 hatn hr2' hrm2
-            have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q' } s2.source4 s2.source6
+            have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s2.source4 s2.source6
                 s2.addresses = ok sock'' := by
-              show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q' } s1.source4 s1.source6
+              show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s1.source4 s1.source6
                 s2.addresses = ok sock''
               rw [hs4, hs6]; exact hck
             set q_next : Udp.Host.Run := { q with sending := pre ++ post } with hq_next
@@ -417,15 +417,15 @@ theorem pull_sim
             exact not_fits_rfc m.remote m.len s1.size4_max s1.size6_max (by rw [hf0]; simp) _ req
               hfam_dst hdatalen hopt (by rw [← hsp]; scalar_tac) (by rw [← hdp]; scalar_tac) rfl rfl hmms
           -- The socket's sources are checked again after the drop.
-          set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q' }) } with hs2def
+          set s2 : Udp X M P R AD := { s1 with rows := back (some { sock with tx := q', wait_v6 := .None }) } with hs2def
           have hsim2 : Sim mem c s2 { q with sending := pre ++ post } ups n := hsim_pop
           obtain ⟨o2, back2, hrowAt⟩ := hRows.law.agree s2.rows at'
           have hr2 := hrowAt.row
           have hrm2 := hrowAt.row_mut
-          have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q' }) := by
-            have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q' }
+          have hr2' : mem.fictionet_corelayerRowsSelf_RowsSocketInst.row s2.rows at' = ok (some { sock with tx := q', wait_v6 := .None }) := by
+            have hwrit := hRows.law.write s1.rows at' sock back hrm { sock with tx := q', wait_v6 := .None }
             have hrows := hwrit.rows
-            show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q' })) at' = _
+            show mem.fictionet_corelayerRowsSelf_RowsSocketInst.row (back (some { sock with tx := q', wait_v6 := .None })) at' = _
             rw [hrows]; simp
           rw [hr2', Result.ok.injEq] at hr2; subst hr2
           obtain ⟨sock'', hck, hsim3⟩ :=
@@ -434,9 +434,9 @@ theorem pull_sim
             held_source_false_of_unfit _ s1 m c.addrs hA1 hf0
           have haw : Udp.awaits_source mem s1 m = ok false :=
             awaits_source_false _ s1 m hf0
-          have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q' } s2.source4 s2.source6
+          have hck' : Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s2.source4 s2.source6
               s2.addresses = ok sock'' := by
-            show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q' } s1.source4 s1.source6
+            show Socket.check_source mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst mem.AddressListInst { sock with tx := q', wait_v6 := .None } s1.source4 s1.source6
               s2.addresses = ok sock''
             rw [hs4, hs6]; exact hck
           have hun : Udp.unsendable mem s1 at' now =

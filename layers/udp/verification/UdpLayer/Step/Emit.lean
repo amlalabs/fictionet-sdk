@@ -71,10 +71,13 @@ theorem emit_sim
   obtain ⟨q', hpop, hv'⟩ := pop_view mem.coreconvertAsRefSelf_MetaSliceMetaInst mem.coreconvertAsMutSelf_MetaSliceMetaInst mem.coreconvertAsRefSelf_PayloadSliceU8Inst mem.coreconvertAsMutSelf_PayloadSliceU8Inst hv
   obtain ⟨t1, ht1, -⟩ := ok_of_spec (Usize.add_spec (x := at') (y := 1#usize) (by
     have := n.hBounds; scalar_tac))
+  let wait := match m.remote with
+    | .V4 _ => sock.wait_v6
+    | .V6 _ => WaitV6.None
   obtain ⟨tpop, htpop⟩ :=
     sim_tx_pop mem hRows hs hatn hsock hrm hv hv' t1 core.num.Usize.MAX
       s1.send_error s1.send_error_at (q.host.sent + 1) q.errors hs.errs
-      (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error
+      (Nat.le_trans hs.sentBound (Nat.le_succ _)) hs.config.send_error wait
   have hsendOf := htpop.send
   have hsplit := htpop.split
   have hsim2 := htpop.sim
@@ -146,7 +149,7 @@ theorem emit_sim
     rw [hout2_lay, hdgram]
   obtain ⟨ipO, hallow, -, hdown⟩ := hmk (octs bcs.out2.val) hout2_eq
   set s2 : Udp X M P R AD :=
-    { s1 with rows := back (some { sock with tx := q' }), turn := t1, chosen := core.num.Usize.MAX }
+    { s1 with rows := back (some { sock with tx := q', wait_v6 := wait }), turn := t1, chosen := core.num.Usize.MAX }
   have hfirst : Udp.first mem
       ({ s1 with chosen := core.num.Usize.MAX } : Udp X M P R AD) at' = ok (some m) := by
     exact (first_effect mem _ _ _).mpr (.socket hsock hfr)
@@ -170,8 +173,11 @@ theorem emit_sim
     unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
     have hlenout : Slice.len out = hd.len := UScalar.eq_of_val_eq (by rw [slice_len_val, hout])
     rw [hch]
-    simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
-      hpop, ht1]
+    cases hremote : m.remote <;> cases haddr : addrR <;>
+      simp only [hremote, haddr, udp_addresses, bind_ok, Result.ok.injEq, Option.some.injEq] at hx <;>
+      try contradiction
+    all_goals simp [s2, lift, hfb, hloc, hrm, hfr, hadd, hlenout, hent, hx, hbegin, hd_ok, hs2', hcopy, hseal,
+      hpop, ht1, hremote, haddr, wait]
   have hout2_len : bcs.out2.length = hd.len.val := by
     show bcs.out2.val.length = _
     rw [← octs_length, hout2_eq, Udp.layout_eq, List.length_append, Udp.length_headerBytes, hdlen_eq]

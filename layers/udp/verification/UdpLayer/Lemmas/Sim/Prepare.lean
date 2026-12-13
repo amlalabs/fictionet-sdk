@@ -258,9 +258,10 @@ theorem sim_tx_pop
     (turn' chosen' : Usize) (se' : Option Nr) (sea' : Usize)
     (sent' : Nat) (errs' : List StackBoundary.SendRefusal)
     (herrs' : errs' = match se' with | none => [] | some f => [ipSendRefusalOf f])
-    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT) :
+    (hbound' : errs'.length ≤ sent') (hsea' : se' = none ∨ sea' ≠ UNFIT)
+    (wait_v6' : WaitV6 := .None) :
     ∃ o : TxPop, TxPopOut mem c pay m q
-      ({ s with rows := back (some { sock with tx := q' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
+      ({ s with rows := back (some { sock with tx := q', wait_v6 := wait_v6' }), turn := turn', chosen := chosen', send_error := se', send_error_at := sea' } : Udp X M P R AD)
       { q with host := { q.host with sent := sent' }, errors := errs' } ups n o := by
   obtain ⟨g, hg, hgn, hperm⟩ := hs.rows
   have hr0 := hg at' sock hatn hrow
@@ -277,7 +278,7 @@ theorem sim_tx_pop
     rcases p with ⟨req, rep⟩
     obtain ⟨pre, post, hsplit, hperm'⟩ :=
       perm_flatMap_tail g n.val at'.val (req, rep) grest q.sending hatn hgk hperm
-    set sock1 : Socket M P := { sock with tx := q' } with hsock1
+    set sock1 : Socket M P := { sock with tx := q', wait_v6 := wait_v6' } with hsock1
     have hwrit := hRows.law.write s.rows at' sock back hrm sock1
     have hcnt := hwrit.count
     have hrow' := hwrit.rows
