@@ -342,6 +342,16 @@ theorem arrive_row_pick {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
   · next zero => subst zero; rfl
   · rfl
 
+/-- At MTU 0 the row arrival is `arrive_row_with`. -/
+theorem arrive_row_with_mtu_zero {B E : Type} (i1 : core.convert.AsRef B (Slice U8))
+    (i2 : core.convert.AsMut B (Slice U8)) (i3 : core.convert.AsRef E (Slice assemble.Run))
+    (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
+    (key : Std.Array U8 32#usize) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (sg : arrive.Seg) (bytes : Slice U8) (network : fictionet_proto_tcp.segment.Network)
+    (sp dp : U16) (ce twOffers : Bool) (now : U64) :
+    arrive_row_with_mtu i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now 0#u32 =
+      arrive_row_with i1 i2 i3 i4 row key decoded sg bytes network sp dp ce twOffers now := rfl
+
 set_option hygiene false in
 /-- The end of the row arrival: the report flag raised, then the reply owed. -/
 local macro "owe_mpr" curRow:ident : tactic => `(tactic| (

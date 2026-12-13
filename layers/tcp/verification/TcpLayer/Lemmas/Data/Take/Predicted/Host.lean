@@ -274,7 +274,7 @@ theorem take_general_open_run
           obtain ⟨h1, rfl⟩ := Prod.mk.inj (ok_inj (hmut2.symm.trans slot))
           cases h1
           cases finish <;> try contradiction
-          rw [hrw] at arrived
+          rw [TcpLayerTakeGeneral.arrive_row_with_mtu_zero, hrw] at arrived
           refine ⟨reply, row1, arrived, fun hnone => ?_⟩
           subst hnone
           cases owe with
