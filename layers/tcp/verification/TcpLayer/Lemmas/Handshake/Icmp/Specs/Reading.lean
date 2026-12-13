@@ -122,13 +122,11 @@ theorem icmp_reading_explicit_path_feedback
       else none := by
   have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
     obtain ⟨header, packet⟩ := bounds
-    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
-      ⟨by omega, by simpa [Slice.length] using packet⟩
-    unfold tcpErroredOf
+    apply (control_bytes_length e).2
     dsimp only
-    rw [ite_eq_left valid]
-    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
-    exact Nat.le_min.mpr ⟨by omega, by omega⟩
+    rw [ite_eq_left ⟨by omega, packet⟩]
+    simp only [List.slice, List.length_take, List.length_drop]
+    omega
   have wire := icmp_reading_mtu_wire e msg v6 mtu message bounds reading
   obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
   have checkedEq : checked = msg := TcpLayerScoreboard.ok_inj (checkedRun.symm.trans message)
