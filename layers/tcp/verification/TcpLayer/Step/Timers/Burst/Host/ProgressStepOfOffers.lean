@@ -135,21 +135,21 @@ theorem prepare_unsent_retransmit_armed
       change (match s'.prepared with | _ => _) = _ at unsent
       rw [hp] at unsent
       obtain ⟨count, counted, bound, observed⟩ := present
-      obtain ⟨o, back, hread, hmut⟩ := laws.rows.1 s'.rows i
+      obtain ⟨o, back, hread, hmut⟩ := laws.rows.1 s'.rows j
       rw [observed] at hread
       obtain rfl := (ok_inj hread).symm
       simp only [hmut, bind_ok, uncurry_apply_pair] at unsent
       obtain ⟨written, hlim, unsent⟩ := bind_ok_inv unsent
       obtain ⟨sm, cong, pm, ow, rfl, hsm, _, _⟩ :=
         TcpLayerTopTimersBurst.segment_limit_written hlim
-      obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s'.rows i old back hmut
+      obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s'.rows j old back hmut
         (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
       have slotW : ∀ t : Tcp M Bf Rn Rw Ow,
           t.rows = back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)) →
-          SlotSome mem t i (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow) := by
+          SlotSome mem t j (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow) := by
         intro t ht
         refine ⟨count, by rw [ht, hcnt_back, counted], bound, ?_⟩
-        rw [ht, hread_back i]; simp
+        rw [ht, hread_back j]; simp
       split at unsent
       · rename_i lowered
         obtain ⟨_, _, unsent⟩ := bind_ok_inv unsent
