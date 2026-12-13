@@ -40,6 +40,6 @@ theorem take_stash_of_rowQuiet (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
     Tcp.take mem (TcpLayerCookieStash.stash m s) network bytes syns now =
         ok (r, TcpLayerCookieStash.stash m s') ∧
       s'.cookie_ack_mtu = s.cookie_ack_mtu := by
-  TcpLayerCookieStash.take_stash_of_rowQuiet_one mem laws m counted one quiet h
+  exact TcpLayerCookieStash.take_stash_of_rowQuiet_one mem laws m counted one quiet h
 
 end TcpLayerArriveSynMtu
