@@ -52,8 +52,7 @@ theorem offer_reset_mssBudget_le
           hcnt (hc1.trans hcnt) hat hrow0
           (by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _; rw [hread1 at_]; simp)
           (fun j hj => by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj])
-        change sumRows mem (back0 (some row)) rowMssBudget ≤ sumRows mem s.rows rowMssBudget
-        change sumRows mem (back0 (some row)) rowMssBudget + _ = _ + _ at mss
+        change mssBudget mem { s with rows := back0 (some row) } ≤ mssBudget mem s
         omega
       | Owed ends sq tos hop ts_p ts_v ts_e =>
         simp only [hr] at h
