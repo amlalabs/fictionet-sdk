@@ -73,7 +73,10 @@ theorem rowMssLeft_le {laws : TcpStorageLaws mem} {config : memory.Config}
   · rename_i four
     obtain ⟨_, _, hRows, _, _⟩ := rel.toRel.witness
     obtain ⟨_, _, matched, _⟩ := ((hRows.slot_wf i r slot).connected four).matched
-    have fits := matched.device_mss_sync four
+    have fits : r.incarnation.agreed.send_mss.val +
+        (match r.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
+        (TcpEffect.deviceMss r.incarnation.ends.network deviceMtu).val :=
+      matched.device_mss_sync four
     have dm := TcpLayerTopTimersQuiet.deviceMss_le_of_range r.incarnation.ends.network
       rel.toRel.clock_inv.device_mtu_range
     cases hs : r.incarnation.agreed.stamps <;> simp only [hs] at fits <;> omega
