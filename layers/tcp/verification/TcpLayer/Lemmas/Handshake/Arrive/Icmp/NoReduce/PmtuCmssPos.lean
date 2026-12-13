@@ -66,7 +66,7 @@ live path limit (`RowPathCong` / `RowRecords` / `RowsInvPlus`):
    `.pathMtuReduced` wire event is required in the endpoint log and
    `congestion.mss` is unchanged on established rows.
 2. **Legacy IPv4 zero-MTU quiet floor / plateau decision** (`v6 = false ∧ mtu = 0#u32`),
-   covering both the quiet floor (`originalHeader.length < 4`, `quoted_total_len = 0`,
+   covering both the quiet floor (`quoted_total_len = 0`,
    or `currentLimit ≤ 48`) and the non-reducing plateau (`48 < currentLimit` with
    `currentLimit ≤ reported - 20`, which forces `alreadyBelowQuote = true`, i.e.
    `currentLimit + 20 < quotedLength`), where no `.pathMtuReduced` event is logged

@@ -17,10 +17,10 @@ import TcpLayer.Effect.Icmp.Reading
 `Conn::icmp_error_with_quote` is what a connection does with an ICMP or ICMPv6 error
 IP passed up for it (RFC 9293 section 3.9.2.2). The error crosses as IP's
 `IcmpMessage` (its Type, its Code, the four octets after the checksum) and
-whether it came in ICMPv6; `rfc/tcp` reads the same error as the shared
-record `IcmpError` (`StackBoundary.TransportError`), whose Type and Code are
-the message's first two octets (`IcmpError.type`, `IcmpError.code`) and
-whose `ipv6` says it came in ICMPv6. With the error read so, the effect
+whether it came in ICMPv6; `rfc/tcp` reads the same error as its typed
+record `IcmpError`, whose Type and Code are the message's
+(`IcmpError.type`, `IcmpError.code`) and whose `ipv6` says it came in
+ICMPv6. With the error read so, the effect
 meets rfc/tcp's rules:
 
 * "TCP implementations MUST silently discard any received ICMP Source

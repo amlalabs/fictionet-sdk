@@ -35,9 +35,9 @@ namespace TcpLayerTopHandshakeIcmpTrace
 
 theorem icmp_hard_implies_not_soft {M : Type} {ie : IcmpError M}
     (hh : ie.hard = true) : ie.soft = false := by
-  unfold IcmpError.hard IcmpError.ipv6 at hh
-  unfold IcmpError.soft IcmpError.ipv6
-  cases hv : ie.control.ipv6 with
+  unfold IcmpError.hard at hh
+  unfold IcmpError.soft
+  cases hv : ie.ipv6 with
   | false =>
     simp only [hv, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at hh ⊢
     rcases hh with ⟨ht, (hc | hc) | hc⟩ <;> simp [ht, hc]
@@ -47,9 +47,9 @@ theorem icmp_hard_implies_not_soft {M : Type} {ie : IcmpError M}
 
 theorem icmp_hard_implies_not_quench {M : Type} {ie : IcmpError M}
     (hh : ie.hard = true) : ie.sourceQuench = false := by
-  unfold IcmpError.hard IcmpError.ipv6 at hh
-  unfold IcmpError.sourceQuench IcmpError.ipv6
-  cases hv : ie.control.ipv6 <;> simp [hv] at hh ⊢
+  unfold IcmpError.hard at hh
+  unfold IcmpError.sourceQuench
+  cases hv : ie.ipv6 <;> simp [hv] at hh ⊢
   · omega
 
 /-! ## Two-element snoc helpers (`xs ++ [e1, e2]`) -/

@@ -88,13 +88,13 @@ theorem icmp_reading_mtu_wire
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (_bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu)) :
-    mtu.val = if v6 then be32At (tcpErroredOf e).control.bytes 4
-      else be16At (tcpErroredOf e).control.bytes 6 := by
+    mtu.val = if v6 then be32At (tcpErroredOf e).rest 0
+      else be16At (tcpErroredOf e).rest 2 := by
   have octet (i : Nat) (bound : i < 4) :
-      TcpEffect.restAt msg i = byteAt (tcpErroredOf e).control.bytes (4 + i) :=
-    errored_message_rest_spec e msg message bounds i bound
+      TcpEffect.restAt msg i = byteAt (tcpErroredOf e).rest i :=
+    errored_message_rest_spec e msg message i bound
   match (TcpEffect.reading_effect msg v6 (.TooBig mtu)).mp reading with
   | .tooBigV4 .. =>
     simp only [Bool.false_eq_true, ↓reduceIte, TcpEffect.mtuV4_val, octet 2 (by decide),
@@ -110,7 +110,7 @@ theorem icmp_reading_explicit_path_feedback
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (a : Agreed) (pre : List Event) (current : Nat)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -120,33 +120,25 @@ theorem icmp_reading_explicit_path_feedback
       if (if v6 then 1280 else 68) ≤ mtu.val ∧ flooredLimit (mtu.val - (if v6 then 40 else 20)) < current then
         some (.explicit (flooredLimit (mtu.val - (if v6 then 40 else 20))))
       else none := by
-  have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
-    obtain ⟨header, packet⟩ := bounds
-    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
-      ⟨by omega, by simpa [Slice.length] using packet⟩
-    unfold tcpErroredOf
-    dsimp only
-    rw [ite_eq_left valid]
-    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
-    exact Nat.le_min.mpr ⟨by omega, by omega⟩
+  have length : 2 ≤ (tcpErroredOf e).messageLength := bounds
   have wire := icmp_reading_mtu_wire e msg v6 mtu message bounds reading
   obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
   have checkedEq : checked = msg := TcpLayerScoreboard.ok_inj (checkedRun.symm.trans message)
   subst checked
-  obtain ⟨nativeType, nativeCode⟩ := checkedTags ⟨by have := bounds.1; omega, bounds.2⟩
+  obtain ⟨nativeType, nativeCode⟩ := checkedTags
   obtain ⟨said, native, _, _, isMtu⟩ := icmp_reading_spec msg v6
   have kind := isMtu mtu (TcpLayerScoreboard.ok_inj (native.symm.trans reading))
   rcases kind with ⟨rfl, kind⟩ | ⟨rfl, kind, code⟩
   · have kindEq : (tcpErroredOf e).type = 2 := nativeType.symm.trans kind
     have versionEq := version.symm
-    have wireEq : be32At (tcpErroredOf e).control.bytes 4 = mtu.val := wire.symm
+    have wireEq : be32At (tcpErroredOf e).rest 0 = mtu.val := wire.symm
     by_cases supported : 1280 ≤ mtu.val <;> by_cases lowers : flooredLimit (mtu.val - 40) < current <;>
       simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, wireEq,
         guard, Option.bind, supported, lowers]
   · have kindEq : (tcpErroredOf e).type = 3 := nativeType.symm.trans kind
     have codeEq : (tcpErroredOf e).code = 4 := nativeCode.symm.trans code
     have versionEq := version.symm
-    have wireEq : be16At (tcpErroredOf e).control.bytes 6 = mtu.val := wire.symm
+    have wireEq : be16At (tcpErroredOf e).rest 2 = mtu.val := wire.symm
     have positive := nonzero rfl
     by_cases supported : 68 ≤ mtu.val <;> by_cases lowers : flooredLimit (mtu.val - 20) < current <;>
       simp [IcmpError.pathMtuFeedback, protocol, length, flight, versionEq, kindEq, codeEq,
@@ -158,7 +150,7 @@ theorem icmpPathMtuOk_append_explicit_reading {cfg : LocalConfig} {a : Agreed}
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -311,7 +303,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (network : net.version = if v6 then .v6 else .v4)
@@ -349,7 +341,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     obtain ⟨checked, checkedRun, checkedTags⟩ := errored_message_spec e
     have checkedEq : checked = msg := TcpLayerScoreboard.ok_inj (checkedRun.symm.trans message)
     subst checked
-    obtain ⟨nativeType, nativeCode⟩ := checkedTags ⟨by have := bounds.1; omega, bounds.2⟩
+    obtain ⟨nativeType, nativeCode⟩ := checkedTags
     obtain ⟨said, native, _, _, isMtu⟩ := icmp_reading_spec msg v6
     have kind := isMtu mtu (TcpLayerScoreboard.ok_inj (native.symm.trans reading))
     unfold IcmpError.soft
@@ -382,7 +374,7 @@ theorem icmp_reading_not_mtu (msg : fictionet_interface_datagrams.IcmpMessage) (
 theorem icmpPathMtuFeedback_ipv6_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
     (ipv6 : ie.ipv6 = true)
-    (reject : be32At ie.control.bytes 4 < 1280 ∨ limit ≤ flooredLimit (be32At ie.control.bytes 4 - 40)) :
+    (reject : be32At ie.rest 0 < 1280 ∨ limit ≤ flooredLimit (be32At ie.rest 0 - 40)) :
     ie.pathMtuFeedback a pre limit = none := by
   rcases reject with small | unchanged
   · simp [IcmpError.pathMtuFeedback, ipv6, Nat.not_le.mpr small, guard, Option.bind]
@@ -393,8 +385,8 @@ theorem icmpPathMtuFeedback_ipv6_none {M : Type} (ie : IcmpError M)
 /-- An explicit IPv4 report below the floor or at or above the learned limit gives no feedback. -/
 theorem icmpPathMtuFeedback_ipv4_explicit_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
-    (ipv4 : ie.ipv6 = false) (nonzero : be16At ie.control.bytes 6 ≠ 0)
-    (reject : be16At ie.control.bytes 6 < 68 ∨ limit ≤ flooredLimit (be16At ie.control.bytes 6 - 20)) :
+    (ipv4 : ie.ipv6 = false) (nonzero : be16At ie.rest 2 ≠ 0)
+    (reject : be16At ie.rest 2 < 68 ∨ limit ≤ flooredLimit (be16At ie.rest 2 - 20)) :
     ie.pathMtuFeedback a pre limit = none := by
   rcases reject with small | unchanged
   · simp [IcmpError.pathMtuFeedback, ipv4, nonzero, Nat.not_le.mpr small, guard, Option.bind]
@@ -405,13 +397,11 @@ theorem icmpPathMtuFeedback_ipv4_explicit_none {M : Type} (ie : IcmpError M)
 /-- An IPv4 zero report needs a useful quote and a path above the transport floor. -/
 theorem icmpPathMtuFeedback_ipv4_legacy_none {M : Type} (ie : IcmpError M)
     (a : Agreed) (pre : List Event) (limit : Nat)
-    (ipv4 : ie.ipv6 = false) (zero : be16At ie.control.bytes 6 = 0)
-    (reject : ie.originalHeader.length < 4 ∨ be16At ie.originalHeader 2 = 0 ∨
+    (ipv4 : ie.ipv6 = false) (zero : be16At ie.rest 2 = 0)
+    (reject : ie.quotedTotalLength = 0 ∨
       limit ≤ minPathMtu4 - 20) :
     ie.pathMtuFeedback a pre limit = none := by
-  rcases reject with short | empty | floor
-  · simp [IcmpError.pathMtuFeedback, ipv4, zero, Nat.not_le.mpr short, guard, Option.bind]
-    repeat' (first | rfl | split)
+  rcases reject with empty | floor
   · simp [IcmpError.pathMtuFeedback, ipv4, zero, empty, guard, Option.bind]
     repeat' (first | rfl | split)
   · simp [IcmpError.pathMtuFeedback, ipv4, zero, Nat.not_lt.mpr floor, guard, Option.bind]

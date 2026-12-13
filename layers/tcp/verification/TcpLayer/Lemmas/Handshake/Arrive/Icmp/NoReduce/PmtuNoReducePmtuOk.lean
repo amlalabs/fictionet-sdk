@@ -238,7 +238,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)
@@ -294,7 +294,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     intro _ _ h; cases h
 
 /-- A legacy IPv4 zero-MTU report (`v6 = false ∧ mtu = 0#u32`) under `noCut` either
-gives `pathMtuFeedback = none` (when `originalHeader.length < 4`, `quoted_total_len = 0`,
+gives `pathMtuFeedback = none` (when `quoted_total_len = 0`,
 or `currentLimit ≤ 48`) or gives `pathMtuFeedback = some (.legacy currentLimit true)`
 (`alreadyBelowQuote = true`, because the non-reducing plateau `reported` satisfies
 `68 < currentLimit + 20 ≤ reported < legacyPathMtuInput ≤ quotedLength` or `1500 ≤ reported`
@@ -315,18 +315,16 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
-    (totalRead : 4 ≤ (tcpErroredOf e).originalHeader.length →
-      total.val = be16At (tcpErroredOf e).originalHeader 2)
-    (ihlRead : 4 ≤ (tcpErroredOf e).originalHeader.length →
-      ihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16)) :
+    (totalRead : total.val = (tcpErroredOf e).quotedTotalLength)
+    (ihlRead : ihl.val = (tcpErroredOf e).quotedHeaderLength) :
     IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
-  have wire0 : be16At (tcpErroredOf e).control.bytes 6 = 0 :=
+  have wire0 : be16At (tcpErroredOf e).rest 2 = 0 :=
     (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
   have rowFamily : rowIpVersion row = .v4 ∧ rowIpHeader row = 20 := by
     cases family : row.ends.network with
@@ -345,12 +343,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       | some (.explicit limit) => _
       | some (.legacy current alreadyBelowQuote) => _
       | none => _
-    by_cases hguard : 4 ≤ (tcpErroredOf e).originalHeader.length ∧
-        0 < be16At (tcpErroredOf e).originalHeader 2 ∧ minPathMtu4 - 20 < current
-    · obtain ⟨hlen4, htot_pos, hcur48⟩ := hguard
+    by_cases hguard : 0 < (tcpErroredOf e).quotedTotalLength ∧ minPathMtu4 - 20 < current
+    · obtain ⟨htot_pos, hcur48⟩ := hguard
       unfold minPathMtu4 at hcur48
-      have htot_val := totalRead hlen4
-      have hihl_val := ihlRead hlen4
+      have htot_val := totalRead
+      have hihl_val := ihlRead
       have htot_ne : total ≠ 0#u16 := fun h0 => by
         rw [← htot_val, h0] at htot_pos; simp at htot_pos
       obtain ⟨reported, hplat, hfl68, write⟩ :=
@@ -373,7 +370,6 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       have hcur_le_1480 : current ≤ 1480 := by
         have := Nat.min_le_right row.send_cold.path_mss.val 1460
         omega
-      have hihl_le_60 : 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) ≤ 60 := by omega
       have hcast_u16 (u : U16) : (core.convert.num.FromU64U16.from u).val = u.val := by
         change (BitVec.setWidth 64 u.bv).toNat = u.val
         rw [BitVec.toNat_setWidth]
@@ -392,10 +388,10 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       let options := if tsOkNow inc.agreed inc.proto then 12 else 0
       let currentMtu := min current (sendMssNow .v4 inc.agreed inc.proto + 20 + options) + 20
       let quotedLength :=
-        if currentMtu ≤ be16At (tcpErroredOf e).originalHeader 2 then
-          be16At (tcpErroredOf e).originalHeader 2 - 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16)
-        else be16At (tcpErroredOf e).originalHeader 2
-      have hqlen_ge : total.val - 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) ≤ quotedLength := by
+        if currentMtu ≤ (tcpErroredOf e).quotedTotalLength then
+          (tcpErroredOf e).quotedTotalLength - (tcpErroredOf e).quotedHeaderLength
+        else (tcpErroredOf e).quotedTotalLength
+      have hqlen_ge : total.val - (tcpErroredOf e).quotedHeaderLength ≤ quotedLength := by
         dsimp only [quotedLength]
         rw [← htot_val]
         split <;> omega
@@ -411,7 +407,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
             · rw [Nat.min_eq_left hle] at hsync; exact hsync
             · rw [Nat.min_eq_right (by omega)] at this; omega
           have hx_eq : (legacyPathMtuInput row total ihl).val =
-              total.val - 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) := by
+              total.val - (tcpErroredOf e).quotedHeaderLength := by
             let opt64 := match row.agreed.stamps with | .Off => 0#u64 | .On => arrive.TIMESTAMPS_LEN
             let send64 := core.num.U64.saturating_add row.agreed.send_mss opt64
             let raw64 := if row.send_cold.path_mss < send64 then row.send_cold.path_mss else send64
@@ -440,19 +436,11 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
               exact ite_eq_left hcur_le_quot
             rw [hinput_eq, u64_sat_sub_val, hcast_u16, hcast_u16, hihl_val]
           omega
-      have hlen_ctrl : 8 ≤ (tcpErroredOf e).control.bytes.length := by
-        obtain ⟨header, packet⟩ := bounds
-        have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
-          ⟨by omega, by simpa [Slice.length] using packet⟩
-        unfold tcpErroredOf
-        dsimp only
-        rw [ite_eq_left valid]
-        simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
-        exact Nat.le_min.mpr ⟨by omega, by omega⟩
+      have hlen_ctrl : 2 ≤ (tcpErroredOf e).messageLength := bounds
       obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
       have same := ok_inj (observedRun.symm.trans message)
       subst observed
-      obtain ⟨nativeType, nativeCode⟩ := tags ⟨by have := bounds.1; omega, bounds.2⟩
+      obtain ⟨nativeType, nativeCode⟩ := tags
       obtain ⟨said, nativeRead, _, _, isMtu⟩ := icmp_reading_spec msg false
       rcases isMtu _ (ok_inj (nativeRead.symm.trans reading)) with
           ⟨impossible, _⟩ | ⟨_, kind, code⟩
@@ -462,17 +450,14 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
       have hfb : (tcpErroredOf e).pathMtuFeedback inc.agreed inc.proto current =
           some (.legacy current (decide (current + 20 < quotedLength))) := by
         simp [IcmpError.pathMtuFeedback, protocol, hlen_ctrl, flight, ipv4, kindEq, codeEq, wire0,
-          hlen4, htot_pos, hcur48, guard, Option.bind, quotedLength, currentMtu, options, minSendMss, minPathMtu4]
+          htot_pos, hcur48, guard, Option.bind, quotedLength, currentMtu, options, minSendMss, minPathMtu4]
       rw [hfb]
       exact Or.inr ⟨hbelow_true, fun _ _ h => by cases h⟩
-    · have hrej : (tcpErroredOf e).originalHeader.length < 4 ∨
-          be16At (tcpErroredOf e).originalHeader 2 = 0 ∨ current ≤ minPathMtu4 - 20 := by
-        by_cases h1 : (tcpErroredOf e).originalHeader.length < 4
-        · exact Or.inl h1
-        · by_cases h2 : be16At (tcpErroredOf e).originalHeader 2 = 0
-          · exact Or.inr (Or.inl h2)
-          · refine Or.inr (Or.inr ?_)
-            omega
+    · have hrej : (tcpErroredOf e).quotedTotalLength = 0 ∨ current ≤ minPathMtu4 - 20 := by
+        by_cases h2 : (tcpErroredOf e).quotedTotalLength = 0
+        · exact Or.inl h2
+        · refine Or.inr ?_
+          omega
       rw [icmpPathMtuFeedback_ipv4_legacy_none (tcpErroredOf e) inc.agreed inc.proto current ipv4 wire0 hrej]
       intro _ _ h; cases h
 
@@ -493,16 +478,14 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
-    (totalRead : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
-      total.val = be16At (tcpErroredOf e).originalHeader 2)
-    (ihlRead : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
-      ihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16)) :
+    (totalRead : v6 = false → total.val = (tcpErroredOf e).quotedTotalLength)
+    (ihlRead : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength) :
     IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   by_cases hexp : v6 = true ∨ mtu ≠ 0#u32

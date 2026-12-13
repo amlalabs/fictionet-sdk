@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Handshake.Icmp.Specs.Quoted
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # Phase 1 (`Handshake`): Complete `ArriveObl` for ICMP errors (`.Upward (.Error p e)`)
 
@@ -93,28 +94,17 @@ open TcpLayerScoreboard (ok_inj)
 
 theorem icmp_quoted_pair_and_seq
     (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (quoted orig : Slice U8) (_src _dst : fictionet_core.addresses.Address)
+    (quoted : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (v6 : Bool)
     (i7 i13 : U16) (quoted_seq : U32)
-    (hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length)
+    (hcontrol : 2 ≤ (tcpErroredOf e).messageLength)
     (h8 : 8 ≤ quoted.val.length)
     (hq_eq : quoted.val = if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
         e.packet.val.slice e.upper.val e.«end».val else [])
-    (horig_full : 20 ≤ orig.val.length →
-      e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length ∧
-      orig.val = e.packet.val.slice (e.start.val + 8) e.upper.val ∧
-      tcpOcts orig.val = (tcpErroredOf e).originalHeader)
-    (hqe_len : 20 ≤ orig.val.length)
-    (hqe_v4 : ∀ s d, net = .V4 s d →
-      AddressesRoutes.decodeAddress false (((tcpOcts orig.val).drop 12).take 4 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v4 s.bv) ∧
-      AddressesRoutes.decodeAddress false (((tcpOcts orig.val).drop 16).take 4 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v4 d.bv))
-    (hqe_v6 : ∀ s d, net = .V6 s d →
-      40 ≤ orig.val.length ∧
-      AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 8).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 s.bv) ∧
-      AddressesRoutes.decodeAddress true (((tcpOcts orig.val).drop 24).take 16 |>.map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) = some (.v6 d.bv))
+    (hnet : net = TcpEffect.endpointsNetwork e.quoted_endpoints)
     (hv6_eq : v6 = (tcpErroredOf e).ipv6)
     (hv6_net : v6 = quotedNetworkIpv6 net)
-    (hv6_orig : v6 = decide (byteAt (tcpOcts orig.val) 0 / 16 = 6))
+    (hwell : v6 = false → ipv4HeaderLengthOk e.quoted_header_len.val = true)
     (hi7 : i7.val = (quoted.val[0]'(by omega)).val * 256 + (quoted.val[1]'(by omega)).val)
     (hi13 : i13.val = (quoted.val[2]'(by omega)).val * 256 + (quoted.val[3]'(by omega)).val)
     (hqseq : quoted_seq.val =
@@ -131,10 +121,6 @@ theorem icmp_quoted_pair_and_seq
     rw [ite_eq_left ⟨hcond_q.1, by simpa [Slice.length] using hcond_q.2⟩, hq_eq, ite_eq_left hcond_q]
   have hq_len : (tcpErroredOf e).quoted.length = quoted.val.length := by
     rw [hq_tcp]; simp [tcpOcts]
-  have horig_tcp : (tcpErroredOf e).originalHeader = tcpOcts orig.val :=
-    (horig_full hqe_len).2.2.2.symm
-  have horig_len : (tcpErroredOf e).originalHeader.length = orig.val.length := by
-    rw [horig_tcp]; simp [tcpOcts]
   have hbe16_0 : be16At (tcpErroredOf e).quoted 0 = i7.val := by
     unfold be16At; rw [hq_tcp, byteAt_tcpOcts (by omega), byteAt_tcpOcts (by omega)]
     simp only [Nat.zero_add]; omega
@@ -148,18 +134,45 @@ theorem icmp_quoted_pair_and_seq
     change ((quoted.val[4]'(by omega)).val * 256 + (quoted.val[5]'(by omega)).val) * 65536 +
       ((quoted.val[6]'(by omega)).val * 256 + (quoted.val[7]'(by omega)).val) = quoted_seq.val
     omega
+  have hsrc : (tcpErroredOf e).quotedSource = tcpDgSource e.quoted_endpoints := rfl
+  have hdst : (tcpErroredOf e).quotedDestination = tcpDgDestination e.quoted_endpoints := rfl
+  have hhl : (tcpErroredOf e).quotedHeaderLength = e.quoted_header_len.val := rfl
   constructor
   · unfold icmpQuotedPair
-    rw [ite_eq_left ⟨hcontrol, by omega, by rw [← hv6_eq, horig_tcp, hv6_orig]⟩]
-    rw [hbe16_0, hbe16_2, ← hv6_eq, hv6_net, horig_len, horig_tcp]
-    cases net with
+    rw [hbe16_0, hbe16_2, hsrc, hdst, hhl, ← hv6_eq]
+    subst hnet
+    cases hq : e.quoted_endpoints with
     | V4 s d =>
-      obtain ⟨hs, hd⟩ := hqe_v4 s d rfl
-      simp [hqe_len, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, quotedNetworkIpv6]
+      have hv : v6 = false := by rw [hv6_net, hq]; rfl
+      rw [ite_eq_left ⟨hcontrol, by omega, by rw [hv]; rfl, by rw [hv]; rfl,
+        Or.inr (hwell hv)⟩]
+      simp [endsToPair, TcpEffect.endpointsNetwork, tcpDgSource, tcpDgDestination]
     | V6 s d =>
-      obtain ⟨h40, hs, hd⟩ := hqe_v6 s d rfl
-      simp [h40, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, quotedNetworkIpv6]
+      have hv : v6 = true := by rw [hv6_net, hq]; rfl
+      rw [ite_eq_left ⟨hcontrol, by omega, by rw [hv]; rfl, by rw [hv]; rfl, Or.inl hv⟩]
+      simp [endsToPair, TcpEffect.endpointsNetwork, tcpDgSource, tcpDgDestination]
   · unfold IcmpError.quotedSeq
     rw [ite_eq_left (by omega : 8 ≤ (tcpErroredOf e).quoted.length), hbe32_4]
+
+/-- A quote whose family is not the error's, or whose IPv4 header length is
+not IHL x 4 for an IHL of 5 to 15, names no connection. -/
+theorem icmp_quoted_pair_none
+    (e : fictionet_interface_datagrams.Errored (Slice U8)) (v6 : Bool)
+    (hv6_eq : v6 = (tcpErroredOf e).ipv6)
+    (bad : v6 ≠ quotedNetworkIpv6 (TcpEffect.endpointsNetwork e.quoted_endpoints) ∨
+      (v6 = false ∧ ipv4HeaderLengthOk e.quoted_header_len.val = false)) :
+    icmpQuotedPair (tcpErroredOf e) = none := by
+  have hsrc : (tcpErroredOf e).quotedSource = tcpDgSource e.quoted_endpoints := rfl
+  have hhl : (tcpErroredOf e).quotedHeaderLength = e.quoted_header_len.val := rfl
+  unfold icmpQuotedPair
+  rw [hsrc, hhl, ← hv6_eq]
+  refine ite_eq_right (fun ⟨_, _, fam, _, well⟩ => ?_)
+  rcases bad with bad | ⟨hv, ill⟩
+  · apply bad
+    rw [fam]
+    cases e.quoted_endpoints <;> rfl
+  · rcases well with h | h
+    · rw [hv] at h; cases h
+    · rw [ill] at h; cases h
 
 end TcpLayerTopHandshakeArriveIcmp

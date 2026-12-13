@@ -166,8 +166,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     (flightAfter : FlightWf (runsLaw laws) row1.flight row1.send.iss.val row1.send.una.val
       row1.send.max.val (max row.send.una.val (row.send.iss.val + 1) + row.send_buffer.len.val))
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
-      qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
-      qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
+      qtl.val = (tcpErroredOf e).quotedTotalLength ∧
+      qihl.val = (tcpErroredOf e).quotedHeaderLength)
     (selectedIPv4 : (tcpErroredOf e).ipv6 = false → quotedNetworkIpv6 row.ends.network = false)
     (tb : Option fictionet_interface_datagrams.TooBig)
     (hreport : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok
@@ -177,15 +177,14 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       else { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with
         rows := row_mut_back (some row1), too_big := tb }))
     (selectedFamily : quotedNetworkIpv6 row.ends.network = (tcpErroredOf e).ipv6)
-    (originalComplete : 4 ≤ (tcpErroredOf e).originalHeader.length)
-    (controlBounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (controlBounds : 2 ≤ (tcpErroredOf e).messageLength)
     (below : ¬ (if (tcpErroredOf e).ipv6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4)) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   let v6 : Bool := (tcpErroredOf e).ipv6
   have hreading : icmp.reading msg v6 = ok (.TooBig mtu) := hreading
   have legacyQuote (ipv4 : v6 = false) :
-      qtl.val = be16At (tcpErroredOf e).originalHeader 2 ∧
-      qihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16) := legacyQuote ipv4
+      qtl.val = (tcpErroredOf e).quotedTotalLength ∧
+      qihl.val = (tcpErroredOf e).quotedHeaderLength := legacyQuote ipv4
   have selectedIPv4 (ipv4 : v6 = false) : quotedNetworkIpv6 row.ends.network = false := selectedIPv4 ipv4
   have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := selectedFamily
   have below : ¬ (if v6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) := below
@@ -295,7 +294,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       config.receive_bytes key matchedPath pathCong hft livePath networkRead
       (selectedIPv4 ipv4) t e msg qtl qihl (by simpa only [zero] using path)
       (Or.inr cut) trace noPending traceTime hmsg controlBounds
-      (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight originalComplete
+      (by simpa only [ipv4, zero] using hreading) ipv4 hproto6 flight
       (legacyQuote ipv4).1 matchedPath.not_ended matchedPath.not_awaiting_rst
       matchedPath.not_pending_abort lastAckLive timeWaitLive
   have notSynRecv (establishedRow : established incPath.agreed incPath.proto = true) :

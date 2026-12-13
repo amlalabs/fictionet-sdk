@@ -714,15 +714,13 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
     (hv6_eq : v6 = (tcpErroredOf e).ipv6)
     (hv6_net : v6 = quotedNetworkIpv6 row.ends.network)
     (hmsg : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (hbounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (hbounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (hlift : seq.lift_seq row.send.una quoted_seq = ok pos)
     (huna_le : row.send.una ≤ pos)
     (hpos_lt : pos < row.send.max)
-    (htotal_read : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
-      total.val = be16At (tcpErroredOf e).originalHeader 2)
-    (hihl_read : v6 = false → 4 ≤ (tcpErroredOf e).originalHeader.length →
-      ihl.val = 4 * (byteAt (tcpErroredOf e).originalHeader 0 % 16))
+    (htotal_read : v6 = false → total.val = (tcpErroredOf e).quotedTotalLength)
+    (hihl_read : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength)
     (hpmtu_run : icmp.Conn.path_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

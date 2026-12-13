@@ -290,31 +290,22 @@ private theorem legacy_feedback_of_reading
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (a : Agreed) (pre : List Event) (current : Nat)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight a pre = true)
-    (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
-    (lengthPositive : 0 < be16At (tcpErroredOf e).originalHeader 2)
+    (lengthPositive : 0 < (tcpErroredOf e).quotedTotalLength)
     (canReduce : minPathMtu4 - 20 < current) :
     (∃ below, (tcpErroredOf e).pathMtuFeedback a pre current = some (.legacy current below)) ∧
       (tcpErroredOf e).soft = false := by
-  have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
-    obtain ⟨header, packet⟩ := bounds
-    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
-      ⟨by omega, by simpa [Slice.length] using packet⟩
-    unfold tcpErroredOf
-    dsimp only
-    rw [ite_eq_left valid]
-    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
-    exact Nat.le_min.mpr ⟨by omega, by omega⟩
-  have wire : be16At (tcpErroredOf e).control.bytes 6 = 0 :=
+  have length : 2 ≤ (tcpErroredOf e).messageLength := bounds
+  have wire : be16At (tcpErroredOf e).rest 2 = 0 :=
     (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
   obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
   have same := TcpLayerScoreboard.ok_inj (observedRun.symm.trans message)
   subst observed
-  obtain ⟨nativeType, nativeCode⟩ := tags ⟨by have := bounds.1; omega, bounds.2⟩
+  obtain ⟨nativeType, nativeCode⟩ := tags
   obtain ⟨said, nativeRead, _, _, isMtu⟩ := icmp_reading_spec msg false
   rcases isMtu _ (TcpLayerScoreboard.ok_inj (nativeRead.symm.trans reading)) with
       ⟨impossible, _⟩ | ⟨_, kind, code⟩
@@ -323,7 +314,7 @@ private theorem legacy_feedback_of_reading
   have codeEq := nativeCode.symm.trans code
   constructor
   · simp [IcmpError.pathMtuFeedback, protocol, length, flight, ipv4, kindEq, codeEq, wire,
-      header, lengthPositive, canReduce, guard, Option.bind]
+      lengthPositive, canReduce, guard, Option.bind]
   · simp [IcmpError.soft, ipv4, kindEq, codeEq]
 
 /-- Append the selected IPv4 zero-MTU reduction using the actual quote and native plateau write. -/
@@ -349,13 +340,12 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
-    (header : 4 ≤ (tcpErroredOf e).originalHeader.length)
-    (totalRead : total.val = be16At (tcpErroredOf e).originalHeader 2)
+    (totalRead : total.val = (tcpErroredOf e).quotedTotalLength)
     (live : ended inc.proto = false)
     (reset : awaitingRstClose inc.proto = false)
     (abort : pendingAbort inc.agreed inc.proto = false)
@@ -399,11 +389,11 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
   let current := cfgPath rb key .v4 inc.proto
   have minLimit : minPathMtu4 - 20 ≤ flooredLimit (reported.val - 20) := Nat.le_max_right _ _
   have canReduce : minPathMtu4 - 20 < current := Nat.lt_of_le_of_lt minLimit decrease
-  have lengthPositive : 0 < be16At (tcpErroredOf e).originalHeader 2 := by
+  have lengthPositive : 0 < (tcpErroredOf e).quotedTotalLength := by
     rw [← totalRead]
     exact Nat.pos_of_ne_zero (fun h => positive (UScalar.eq_of_val_eq h))
   have ⟨⟨below, feedback⟩, nonsoft⟩ := legacy_feedback_of_reading e msg inc.agreed inc.proto current
-    message bounds reading ipv4 protocol flight header lengthPositive canReduce
+    message bounds reading ipv4 protocol flight lengthPositive canReduce
   have valid := before.2.2.2.2.1
   have openingLimit : current ≤ 1480 := by
     have sync := path.path_sync four liveRow rb key
@@ -489,7 +479,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : 2 ≤ (tcpErroredOf e).messageLength)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (family : net.version = if v6 then .v6 else .v4)
