@@ -222,5 +222,6 @@ theorem arrive_unicast_closed {mem : memory.Memory M Bf Rn Rw Ow}
     Bool.false_eq_true, network, source, lift, kept, datagram]
   have ceRead : decide (d.traffic_class &&& 3#u8 = 3#u8) = ce := (TcpEffect.traffic_ce d).trans readCe
   rw [ceRead, run, bind_ok]
+  rfl
 
 end TcpLayerTop
