@@ -807,7 +807,7 @@ theorem take_eq_take_general_of_rows_due {mem : memory.Memory M Bf Rn Rw Ow}
                 simp only [hfin, bind_ok, uncurry_apply_pair]
                 cases hidl : row.idle <;> (
                   simp only [hidl, bind_ok, uncurry_apply_pair, hb_true, Bool.not_true,
-                    Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+                    not_true_eq_false, decide_false, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
                   rw [← hst, ← hfin, ← hidl]))
             | SynReceived | FinWait1 | CloseWait | Closing | LastAck =>
               obtain ⟨back2, heq2, htf⟩ := hfive_take (by simp [hst])
