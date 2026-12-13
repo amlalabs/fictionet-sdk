@@ -210,7 +210,6 @@ theorem crossing_agreed_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hsm : row'.agreed.send_mss.val ≤
       min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
-    (hsendPos : row'.agreed.send_mss ≠ 0#u64)
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
@@ -280,6 +279,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hsm : row'.agreed.send_mss.val ≤
       min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
+    (hsendPos : row'.agreed.send_mss ≠ 0#u64)
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
     (htsok : a'.tsOk = (match row'.agreed.stamps with | .On => true | .Off => false))
