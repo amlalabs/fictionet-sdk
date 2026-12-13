@@ -106,7 +106,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Turn the selected native listener acceptance into a carried arrival. -/
 theorem listenSynAcceptPlus :
-    ListenSynAcceptPlus mem laws config key cookieKey := by
+    ListenSynAcceptPlus mem laws config key cookieKey deviceMtu := by
   intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
     decode unicast syns admission find selected listens rst ack syn fin usable
   obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
