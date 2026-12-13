@@ -156,8 +156,8 @@ theorem closing_due_unicast_plus
   have notState : ∀ {x : conn.State}, x ≠ .Closing → x ≠ .LastAck → row.incarnation.state ≠ x :=
     fun {_} c la e => by
       rcases state with h0 | h0
-      · exact c ((show row.incarnation.state = _ from h0).symm.trans e)
-      · exact la ((show row.incarnation.state = _ from h0).symm.trans e)
+      · exact c ((show row.incarnation.state = _ from h0).symm.trans e).symm
+      · exact la ((show row.incarnation.state = _ from h0).symm.trans e).symm
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
   · have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
         row.timers.wake.val < seq.FAR.val := due
