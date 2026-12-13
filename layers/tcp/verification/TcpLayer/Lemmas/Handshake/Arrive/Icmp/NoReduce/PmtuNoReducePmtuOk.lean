@@ -238,7 +238,7 @@ theorem explicit_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)
@@ -315,7 +315,7 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -442,10 +442,13 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
           omega
       have hlen_ctrl : 8 ≤ (tcpErroredOf e).control.bytes.length := by
         obtain ⟨header, packet⟩ := bounds
-        apply (TcpLayerTopHandshakeIcmpSpecs.control_bytes_length e).2
-        rw [ite_eq_left ⟨by omega, packet⟩]
-        simp only [List.slice, List.length_take, List.length_drop]
-        omega
+        have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
+          ⟨by omega, by simpa [Slice.length] using packet⟩
+        unfold tcpErroredOf
+        dsimp only
+        rw [ite_eq_left valid]
+        simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
+        exact Nat.le_min.mpr ⟨by omega, by omega⟩
       obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
       have same := ok_inj (observedRun.symm.trans message)
       subst observed
@@ -490,7 +493,7 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     (noCut : ¬ (min reduced.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen)))
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (rowFamily : v6 = quotedNetworkIpv6 row.ends.network)

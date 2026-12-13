@@ -78,50 +78,7 @@ def tcpDgNetwork : fictionet_interface_datagrams.DatagramEndpoints → Network
   | .V4 source destination => .ipv4 destination.bv source.bv
   | .V6 source destination => .ipv6 destination.bv source.bv
 
-/-- The ICMP message as IP parsed it (RFC 792; RFC 4443 section 2.1): its
-octets in place, with the type, the code and the four octets after the
-checksum those IP read. A message too short to hold a type and a code is
-read as it lies. -/
-def tcpControlBytes (e : fictionet_interface_datagrams.Errored (Slice U8)) : Bytes :=
-  let raw : Bytes :=
-    if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
-      tcpOcts (e.packet.val.slice e.start.val e.«end».val)
-    else []
-  if raw.length < 2 then raw
-  else
-    tcpOcts [e.icmp.kind, e.icmp.code] ++ [raw.getD 2 0, raw.getD 3 0] ++
-      tcpOcts e.icmp.rest.val ++ raw.drop 8
-
-/-- The quoted packet's IP header as IP parsed it: the version, the header
-length and, for IPv4, the Total Length IP read (RFC 791 section 3.1; IHL
-counts 4-octet words), the quoted endpoints' addresses (source, then
-destination; RFC 791 section 3.1, RFC 8200 section 3), and the other
-octets of the quote as they lie. An IPv4 header length that is not IHL x 4
-for an IHL of 5 to 15 names no header (RFC 791 section 3.1): the quote then
-has none. -/
-def tcpQuotedHeader (e : fictionet_interface_datagrams.Errored (Slice U8)) : Bytes :=
-  let raw : Bytes :=
-    if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
-      tcpOcts (e.packet.val.slice (e.start.val + 8) e.upper.val)
-    else []
-  match e.quoted_endpoints with
-  | .V4 src dst =>
-    if e.quoted_header_len.val % 4 = 0 ∧ 20 ≤ e.quoted_header_len.val ∧
-        e.quoted_header_len.val ≤ 60 then
-    [UInt8.ofNat (0x40 + e.quoted_header_len.val / 4), raw.getD 1 0,
-      UInt8.ofNat (e.quoted_ip_len.val / 256), UInt8.ofNat (e.quoted_ip_len.val % 256)] ++
-      ((List.range 8).map fun i => raw.getD (4 + i) 0) ++
-      tcpOcts (core.num.U32.to_be_bytes src).val ++ tcpOcts (core.num.U32.to_be_bytes dst).val
-    else []
-  | .V6 src dst =>
-    [UInt8.ofNat (0x60 + (raw.getD 0 0).toNat % 16)] ++
-      ((List.range 7).map fun i => raw.getD (1 + i) 0) ++
-      tcpOcts (core.num.U128.to_be_bytes src).val ++ tcpOcts (core.num.U128.to_be_bytes dst).val
-
-/-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`: the
-facts IP parsed (the endpoints, the message's type, code and data, the
-quoted header's version, lengths and addresses) as IP typed them, the rest
-of the octets as they lie. -/
+/-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`. -/
 def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     IcmpError fictionet_interface_datagrams.IcmpMessage :=
   let (v6, src, dst) := match e.control_endpoints with
@@ -137,6 +94,14 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
   let hdr : Bytes :=
     if e.start.val ≤ e.packet.length then tcpOcts (e.packet.val.slice 0 e.start.val)
     else []
+  let bytes : Bytes :=
+    if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
+      tcpOcts (e.packet.val.slice e.start.val e.«end».val)
+    else []
+  let orig : Bytes :=
+    if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
+      tcpOcts (e.packet.val.slice (e.start.val + 8) e.upper.val)
+    else []
   let quoted : Bytes :=
     if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
       tcpOcts (e.packet.val.slice e.upper.val e.«end».val)
@@ -149,9 +114,9 @@ def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
         fragmentHeader := e.fragment_header
         header := hdr
         specDest := sd
-        bytes := tcpControlBytes e }
+        bytes := bytes }
     protocol := e.protocol.val
-    originalHeader := tcpQuotedHeader e
+    originalHeader := orig
     quoted := quoted
     message := e.icmp }
 

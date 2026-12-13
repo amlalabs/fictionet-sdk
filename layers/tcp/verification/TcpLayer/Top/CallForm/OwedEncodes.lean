@@ -71,7 +71,7 @@ scoped notation:max "erroredN " e:max =>
        octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice 0
          (fictionet_interface_datagrams.Errored.start e).val)
      else []
-   let raw : TcpProtoSpec.Bytes :=
+   let bytes : TcpProtoSpec.Bytes :=
      if (fictionet_interface_datagrams.Errored.start e).val ≤
           (fictionet_interface_datagrams.Errored.end e).val ∧
         (fictionet_interface_datagrams.Errored.end e).val ≤
@@ -80,12 +80,7 @@ scoped notation:max "erroredN " e:max =>
          (fictionet_interface_datagrams.Errored.start e).val
          (fictionet_interface_datagrams.Errored.end e).val)
      else []
-   let bytes : TcpProtoSpec.Bytes :=
-     if raw.length < 2 then raw
-     else
-       octsN [(fictionet_interface_datagrams.Errored.icmp e).kind, (fictionet_interface_datagrams.Errored.icmp e).code] ++ [raw.getD 2 0, raw.getD 3 0] ++
-         octsN (fictionet_interface_datagrams.Errored.icmp e).rest.val ++ raw.drop 8
-   let rawOrig : TcpProtoSpec.Bytes :=
+   let orig : TcpProtoSpec.Bytes :=
      if (fictionet_interface_datagrams.Errored.start e).val + 8 ≤
           (fictionet_interface_datagrams.Errored.upper e).val ∧
         (fictionet_interface_datagrams.Errored.upper e).val ≤
@@ -94,21 +89,6 @@ scoped notation:max "erroredN " e:max =>
          ((fictionet_interface_datagrams.Errored.start e).val + 8)
          (fictionet_interface_datagrams.Errored.upper e).val)
      else []
-   let orig : TcpProtoSpec.Bytes :=
-     match fictionet_interface_datagrams.Errored.quoted_endpoints e with
-     | .V4 src dst =>
-       if (fictionet_interface_datagrams.Errored.quoted_header_len e).val % 4 = 0 ∧ 20 ≤ (fictionet_interface_datagrams.Errored.quoted_header_len e).val ∧
-           (fictionet_interface_datagrams.Errored.quoted_header_len e).val ≤ 60 then
-       [UInt8.ofNat (0x40 + (fictionet_interface_datagrams.Errored.quoted_header_len e).val / 4), rawOrig.getD 1 0,
-         UInt8.ofNat ((fictionet_interface_datagrams.Errored.quoted_ip_len e).val / 256),
-         UInt8.ofNat ((fictionet_interface_datagrams.Errored.quoted_ip_len e).val % 256)] ++
-         ((List.range 8).map fun i => rawOrig.getD (4 + i) 0) ++
-         octsN (core.num.U32.to_be_bytes src).val ++ octsN (core.num.U32.to_be_bytes dst).val
-       else []
-     | .V6 src dst =>
-       [UInt8.ofNat (0x60 + (rawOrig.getD 0 0).toNat % 16)] ++
-         ((List.range 7).map fun i => rawOrig.getD (1 + i) 0) ++
-         octsN (core.num.U128.to_be_bytes src).val ++ octsN (core.num.U128.to_be_bytes dst).val
    let quoted : TcpProtoSpec.Bytes :=
      if (fictionet_interface_datagrams.Errored.upper e).val ≤
           (fictionet_interface_datagrams.Errored.end e).val ∧

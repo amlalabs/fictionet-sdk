@@ -1520,7 +1520,9 @@ fn a_transport_quote_and_typed_facts_identify_the_connection_without_network_hea
 #[test]
 fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
     use fictionet_interface_datagrams::{DatagramEndpoints, Errored, Specific};
-    for header in [0u16, 16, 22, 64, 1000] {
+    // A quoted IPv4 header whose IHL field is 0 or 4, which a peer can
+    // send and a carrier that reads the IHL field hands up as IHL x 4.
+    for header in [0u16, 16] {
         let (mut a, _b) = pair(false, 4096);
         crate::common::row_send(&mut a, 0, &[9; 1000]).unwrap();
         let mut out = [0; 1600];

@@ -128,7 +128,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (hv6_eq : v6 = (tcpErroredOf e).ipv6)
     (hv6_net : v6 = quotedNetworkIpv6 row.ends.network)
     (hmsg : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (hbounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (hbounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (hlift : seq.lift_seq row.send.una quoted_seq = ok pos)
     (huna_le : row.send.una ≤ pos)

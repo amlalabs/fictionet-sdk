@@ -290,7 +290,7 @@ private theorem legacy_feedback_of_reading
     (e : fictionet_interface_datagrams.Errored (Slice U8))
     (msg : fictionet_interface_datagrams.IcmpMessage) (a : Agreed) (pre : List Event) (current : Nat)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -302,10 +302,13 @@ private theorem legacy_feedback_of_reading
       (tcpErroredOf e).soft = false := by
   have length : 8 ≤ (tcpErroredOf e).control.bytes.length := by
     obtain ⟨header, packet⟩ := bounds
-    apply (TcpLayerTopHandshakeIcmpSpecs.control_bytes_length e).2
-    rw [ite_eq_left ⟨by omega, packet⟩]
-    simp only [List.slice, List.length_take, List.length_drop]
-    omega
+    have valid : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
+      ⟨by omega, by simpa [Slice.length] using packet⟩
+    unfold tcpErroredOf
+    dsimp only
+    rw [ite_eq_left valid]
+    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]
+    exact Nat.le_min.mpr ⟨by omega, by omega⟩
   have wire : be16At (tcpErroredOf e).control.bytes 6 = 0 :=
     (icmp_reading_mtu_wire e msg false 0#u32 message bounds reading).symm
   obtain ⟨observed, observedRun, tags⟩ := errored_message_spec e
@@ -346,7 +349,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg false = ok (.TooBig 0#u32))
     (ipv4 : (tcpErroredOf e).ipv6 = false)
     (protocol : (tcpErroredOf e).protocol = 6)
@@ -486,7 +489,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
-    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
+    (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (reading : icmp.reading msg v6 = ok (.TooBig mtu))
     (version : v6 = (tcpErroredOf e).ipv6)
     (family : net.version = if v6 then .v6 else .v4)

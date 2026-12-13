@@ -66,7 +66,7 @@ private theorem beNat_map_tcpOcts (l : List U8) :
       exact Nat.mod_eq_of_lt (by scalar_tac)
   rw [h1, CodecMeaning.fromBEBytes_toNat]
 
-theorem u32_from_be_toNat_eq (a : Std.Array U8 4#usize) :
+private theorem u32_from_be_toNat_eq (a : Std.Array U8 4#usize) :
     (core.num.U32.from_be_bytes a).bv =
       BitVec.ofNat 32 (Wire.beNat ((tcpOcts a.val).map fun b => (⟨b.toBitVec⟩ : Wire.Byte))) := by
   rw [beNat_map_tcpOcts]
@@ -77,7 +77,7 @@ theorem u32_from_be_toNat_eq (a : Std.Array U8 4#usize) :
     exact hlen ▸ (BitVec.fromBEBytes (a.val.map UScalar.bv)).isLt
   rw [h1, BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
-theorem u128_from_be_toNat_eq (a : Std.Array U8 16#usize) :
+private theorem u128_from_be_toNat_eq (a : Std.Array U8 16#usize) :
     (core.num.U128.from_be_bytes a).bv =
       BitVec.ofNat 128 (Wire.beNat ((tcpOcts a.val).map fun b => (⟨b.toBitVec⟩ : Wire.Byte))) := by
   rw [beNat_map_tcpOcts]
