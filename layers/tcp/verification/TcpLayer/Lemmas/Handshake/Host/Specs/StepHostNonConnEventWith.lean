@@ -584,7 +584,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
           (l ++ [.host he]) ++ post.take k := by
         have := tk (l ++ [CallsEv.host he]) post k
         simpa using this
-      rw [h1, toHostLog_append, toHostLog_append, hthl]
+      rw [h1]; simp only [toHostLog_append, hthl]
     have hostPlain : ∀ k, toHostLog ((l ++ post).take (l.length + k)) =
         toHostLog l ++ toHostLog (post.take k) := by
       intro k
