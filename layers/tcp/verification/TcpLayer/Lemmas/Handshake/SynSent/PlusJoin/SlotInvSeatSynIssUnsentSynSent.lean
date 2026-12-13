@@ -252,12 +252,12 @@ theorem synSent_unsent_zeroMss_controlOnly
   have synOn : spec.header.flags.syn = true := wireSyn.trans synSet
   have initSyn : spec.isInitialSyn = true := by
     simp [Segment.isInitialSyn, synOn, ackOff]
-  obtain ⟨⟨m, mssHead, mssSmall⟩, _⟩ :=
-    zeroMss_mss_head_and_noSendRoom row decoded spec pathRoom
+  have noRoom := fun (mmsS : Nat) =>
+    (zeroMss_mss_head_and_noSendRoom (mmsS := mmsS) row decoded spec pathRoom
       (by
         rw [matched.receive_mss_ok four, TcpEffect.deviceMss_zero]
         cases row.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
-      optionsRep zero
+      optionsRep zero).2
   let nm := slotRecordId slot row
   have readers := reads.1 nm matched.in_names
   have currentRow : current (cs nm) (subLog nm (toHostLog l)).length = some (inc, inc.log) := by
@@ -286,7 +286,7 @@ theorem synSent_unsent_zeroMss_controlOnly
   rw [below]
   exact HostCalls.controlOnly_of_synSentSynNeedsReset reads
     ⟨spec, nm, inc, inc.log, inputLocal, accepted, initSyn, rstOff, matched.in_names, currentRow,
-      matched.not_ended, phaseStart, actOpen, pairArrEq, m, mssHead, by rw [tsForNewEq]; exact mssSmall⟩
+      matched.not_ended, phaseStart, actOpen, pairArrEq, by rw [tsForNewEq]; exact noRoom _⟩
 
 /-- `seat_syn_iss` at `row.now` on an unsent `SYN-SENT` row preserves `SlotInv`
 without requiring `row.owes = true`, using `DueInv.active_open_syn_due` with `una = max`. -/
