@@ -598,13 +598,17 @@ theorem dueAck_of_read {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw O
   obtain rfl := Option.some.inj (ok_inj (hread.symm.trans r2))
   exact h
 
-theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
+/-- `take_eq_take_general_of_phase1` from the host's row table alone
+(`RowsInv`): the take reads no other field before the general path, so it
+holds as well on a host the relation does not cover, such as one with a device
+MTU in `cookie_ack_mtu`. -/
+theorem take_eq_take_general_of_rows {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (now : U64)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
-    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
     (hnot_est : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
       SlotSome mem s at_ row → row.state ≠ .Established)
@@ -646,7 +650,6 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         Tcp.take mem s net bytes syns now = Tcp.take_general mem s0 net bytes syns false eff by
       obtain ⟨s0, heq, htk⟩ := h
       exact ⟨eff, s0, hclk, heq, htk⟩
-    obtain ⟨cs, -, hrows, -, -⟩ := hRel.witness
     obtain ⟨n_cnt, hcnt, -⟩ := hrows.count_ok
     have h20_ports : 20 ≤ bytes.length →
         ∃ w0 i2, be32 bytes 0#usize = ok w0 ∧
@@ -817,5 +820,42 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
     · simp only [h20, ↓reduceIte]
       exact ⟨s1, tcpRowsEquiv_refl mem s1, rfl⟩
+
+
+theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
+    (hRel : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
+    (hnot_est : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → row.state ≠ .Established)
+    (hdue_ack : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
+    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (hseg_hdr : seg.header =
+      { srcPort := UInt16.ofNat decoded.fields.source_port.val
+        dstPort := UInt16.ofNat decoded.fields.destination_port.val
+        seq := UInt32.ofNat decoded.fields.sequence.val
+        ack := UInt32.ofNat decoded.fields.acknowledgment.val
+        dataOffset := decoded.fields.data_offset.val
+        reserved := decoded.fields.reserved.val
+        flags := TcpProtoSpec.Flags.ofNat decoded.fields.flags.val
+        window := UInt16.ofNat decoded.fields.window.val
+        checksum := UInt16.ofNat decoded.fields.checksum.val
+        urgent := UInt16.ofNat decoded.fields.urgent.val }) :
+    ∃ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow),
+      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
+      TcpRowsEquiv mem s0 { s with clock := eff } ∧
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) =
+        Tcp.take_general mem s0 net bytes syns ce eff := by
+  obtain ⟨_, -, hrows, -, -⟩ := hRel.witness
+  exact take_eq_take_general_of_rows now net bytes syns ce decoded seg hrows hnot_est hdue_ack
+    hrec_raw hseg_hdr
 
 end TcpLayerTopHandshakeArriveDispatch

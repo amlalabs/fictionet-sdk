@@ -255,7 +255,7 @@ theorem seatFieldsHyp : SeatFieldsHyp := by
       TcpLayerTopDataProcBurst.optCwnd (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg)) y.t :
         List (Entry Msg)) =
       TcpLayerCookieHost2.cookieEs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (cvOf c') := by
-    rw [TcpLayerCookieFinal.seated_no_cut run op sg]
+    rw [TcpLayerCookieFinal.seated_no_cut run sg]
     simp [TcpLayerTopDataGeneralGoAdvCong.headEs, TcpLayerCookieHost2.cookieEs,
       TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd]
   rw [← hes]

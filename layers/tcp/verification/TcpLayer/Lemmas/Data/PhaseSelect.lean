@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -97,7 +98,8 @@ theorem arrive_selected_of_general_step_unicast_taken
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake deviceMtu (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
@@ -137,8 +139,8 @@ theorem arrive_selected_of_general_step_unicast_taken
       TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey deviceMtu s l h now
         (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
-      mem s after now proto dg addr network datagram syns hce ht unicast
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route addr network datagram syns hce ht
+      unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked
   case true =>
@@ -213,9 +215,10 @@ theorem arrive_selected_of_general_step_unicast
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake deviceMtu (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now b :=
-  (arrive_selected_of_general_step_unicast_taken rel target step).toArriveObl
+  (arrive_selected_of_general_step_unicast_taken rel target step route).toArriveObl
 
 #print axioms arrive_selected_of_general_step_unicast
 
