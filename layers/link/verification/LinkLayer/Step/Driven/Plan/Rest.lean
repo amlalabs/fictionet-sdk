@@ -113,21 +113,19 @@ theorem settle_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.L
     · exact .owed owed (prune_rest inv rest)
     · exact .empty owed
 
-/-- `dueBound` reads only `due` and Neighbor Discovery's state. -/
-theorem dueBound_congr {s s' : ArrayLink} (d : U64) (nd : s'.nd = s.nd) :
-    dueBound { s' with due := d } ↔ dueBound { s with due := d } := by
-  unfold dueBound
-  dsimp only
-  rw [nd]
-
-/-- **`next_due` reads only Neighbor Discovery's state.** -/
-theorem next_due_congr {s s' : ArrayLink} {d : U64} (nd : s'.nd = s.nd) (own : s.nd.own_len.val ≤ 4)
+/-- The last reported router does not affect the next deadline. -/
+theorem next_due_congr {s s' : ArrayLink} {d : U64}
+    (nd : s'.nd = { s.nd with router_told := s'.nd.router_told }) (own : s.nd.own_len.val ≤ 4)
     (h : discovery.Link.next_due Mem s = ok d) : discovery.Link.next_due Mem s' = ok d := by
   obtain ⟨d1, hd1, hdb1, hw1⟩ := next_due_spec s' (by rw [nd]; exact own)
   obtain ⟨d2, hd2, hdb2, hw2⟩ := next_due_spec s own
   rw [h, ok.injEq] at hd2
   subst hd2
-  have b1 := (dueBound_congr d1 nd).mp hdb1
+  have b1 : dueBound { s with due := d1 } := by
+    unfold dueBound at hdb1 ⊢
+    dsimp only at hdb1 ⊢
+    rw [nd] at hdb1
+    exact hdb1
   rw [nd] at hw1
   have le1 : d1.val ≤ d.val := by
     rcases hw2 with e | ⟨i, hi, o, ho, htent, e⟩ | ⟨nb, hnb, hnbz, e | ⟨hwn, e⟩⟩ | ⟨r, hr, hnz, e⟩
@@ -160,10 +158,11 @@ theorem liveRowQuiet_of_capacity {s s' : ArrayLink} {n : nd.Neighbour6}
     exact quiet.2.2 (Or.inl ⟨inc, Or.inr (cap.room_for_nd mem pending)⟩)
   · exact quiet.2.2 (Or.inr probe)
 
-/-- Calm timers stay calm while the clock, Neighbor Discovery's state and
-`due` stay, and every live row stays quiet. -/
+/-- Calm timers survive a change to the last reported router when the time,
+deadline and live cache rows stay quiet. -/
 theorem _root_.LinkLayerNdBridge.TimersCalm.frame {s s' : ArrayLink} (calm : TimersCalm s) (now : s'.now = s.now)
-    (nd : s'.nd = s.nd) (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
+    (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
     (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
       LiveRowQuiet s' n) :
     TimersCalm s' where
@@ -201,7 +200,8 @@ theorem AnycastOwedFresh.frame {s s' : ArrayLink} (fresh : AnycastOwedFresh s)
 `due` and the owed ring stay, and the owed-up ring only grows or has room
 reserved for every live resolution. -/
 theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
-    (nd : s'.nd = s.nd) (due : s'.due = s.due) (owed : s'.owed = s.owed)
+    (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
+    (due : s'.due = s.due) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (own : s.nd.own_len.val ≤ 4)
     (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s)
@@ -247,10 +247,11 @@ structure AlmostRest (s : ArrayLink) : Prop where
 theorem AtRest.almost {s : ArrayLink} (rest : AtRest s) : AlmostRest s :=
   ⟨fun due => (rest.calm due).almost, rest.fresh⟩
 
-/-- Almost calm timers stay almost calm while the clock, Neighbor
-Discovery's state and `due` stay, and every live row stays quiet. -/
+/-- Almost calm timers survive a change to the last reported router when
+the time, deadline and live cache rows stay quiet. -/
 theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s'.now = s.now)
-    (nd : s'.nd = s.nd) (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (nd : s'.nd = { s.nd with router_told := s'.nd.router_told })
+    (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
     (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
       LiveRowQuiet s' n) :
     TimersAlmost s' where
@@ -285,7 +286,7 @@ theorem AlmostRest.frame {s s' : ArrayLink} (rest : AlmostRest s) (now : s'.now 
     intro hdue
     have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
     have almost := rest.calm hdue'
-    refine almost.frame now nd due own ?_
+    refine almost.frame now (by rw [nd]) due own ?_
     intro n hn hnz hl hw
     exact liveRowQuiet_mono (almost.quiescent.2.1 n hn hnz hl hw) now (by rw [nd]) (by rw [nd]) up
   fresh := rest.fresh.frame now owed start len last prior

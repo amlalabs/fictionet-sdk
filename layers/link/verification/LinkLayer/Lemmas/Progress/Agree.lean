@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import Link.Facts.NdHost
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
@@ -613,10 +614,24 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at h1 h2
       exact step_agree h hb1 hb2 h1 h2
-  | up u =>
-    obtain ⟨pre₁, post₁, hu1, rfl⟩ := h1
-    obtain ⟨pre₂, post₂, hu2, rfl⟩ := h2
-    exact { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
+  | up u selected =>
+    obtain ⟨pre₁, post₁, hu1, next₁⟩ := h1
+    obtain ⟨pre₂, post₂, hu2, next₂⟩ := h2
+    let popped₁ := { q₁ with nd := { q₁.nd with owedUp := pre₁ ++ post₁ } }
+    let popped₂ := { q₂ with nd := { q₂.nd with owedUp := pre₂ ++ post₂ } }
+    have popped : StateAgree popped₁ popped₂ :=
+      { h with owedUp_perm := perm_remove_middle h.owedUp_perm hu1 hu2 }
+    have len := h.owedUp_perm.length_eq
+    rw [len] at next₁
+    by_cases full : c.bareIp = false ∧ c.maxOwedUp = some q₂.nd.owedUp.length
+    · rw [ite_eq_left full] at next₁ next₂
+      rw [next₁.2, next₂.2, h.routerTold_eq]
+      by_cases same : selected = q₂.nd.routerTold
+      · simpa only [ite_eq_left same] using popped
+      · simpa only [ite_eq_right same] using popped.tell_agree c.maxOwedUp selected
+    · rw [ite_eq_right full] at next₁ next₂
+      rw [next₁, next₂]
+      exact popped
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := h1; obtain ⟨-, rfl, -⟩ := h2; exact h
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
@@ -761,7 +776,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at h
       rw [_root_.Link.Calls.ownRefused_time_eq c _ (fun _ _ h => by cases h)]
       exact step_clock_eq h
-  | up _ => obtain ⟨_, _, -, rfl⟩ := h; rfl
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame h; rfl
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := h; rfl
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0
 

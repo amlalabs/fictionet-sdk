@@ -1693,8 +1693,15 @@ impl<M: Memory> Link<M> {
             return Pulled::Nothing;
         }
         let item = self.owed_up.as_ref()[self.owed_up_start];
+        let was_full = self.owed_up_len == self.upward_notices;
         self.owed_up_start = after(self.owed_up_start, self.up_capacity());
         self.owed_up_len -= 1;
+        if was_full
+            && matches!(self.medium, Medium::Ethernet)
+            && self.nd.default_router() != self.nd.router_told
+        {
+            self.owe_parameters();
+        }
         let record = match item {
             OwedUp::Address(report) => ToIp::Address(report),
             OwedUp::Parameters(params) => ToIp::Parameters(params),

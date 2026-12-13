@@ -228,7 +228,7 @@ theorem silentAt_step_preserves_not_overdue {c : _root_.Link.Calls.Config} {t : 
   | send6 _ _ _ _ _ | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _
   | queryParameters _ | sendRefused _ _ _ =>
     cases hsil.above_nil
-  | up _ =>
+  | up _ _ =>
     cases hsil.up_nil
   | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | dadNs _ _ _ _ _ _ _ | rs _ _ _ _ _ _ | bareIpOut _ =>
     cases hsil.down_nil

@@ -794,6 +794,7 @@ theorem bare_pull_idle {c : _root_.Link.Calls.Config} {s q}
       obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
+      obtain ⟨_, _, run⟩ := LinkLayerReceive.bind_eq_ok_iff run
       have emptyPacket : core.array.Array.index
           (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8))
           EMPTY_PACKET () = ok EMPTY_PACKET.to_slice := rfl

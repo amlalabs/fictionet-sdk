@@ -47,6 +47,7 @@ theorem pull_owed_nothing (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     obtain ⟨i, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨i2, -, h⟩ := Library.bind_ok_inv h
+    obtain ⟨afterPop, -, h⟩ := Library.bind_ok_inv h
     split at h
     · cases (Library.ok_pair_inj h).1
     · cases (Library.ok_pair_inj h).1

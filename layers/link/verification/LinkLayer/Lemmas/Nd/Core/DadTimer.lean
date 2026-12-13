@@ -140,7 +140,7 @@ private theorem silent_step_owedUp_le {c : _root_.Link.Calls.Config} {t : Nat}
     rw [hstep]
   | deviceRefusedOwn _ _ =>
     have h := hsil.down_nil; dsimp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h; cases h
-  | up _ =>
+  | up _ _ =>
     have h := hsil.up_nil; dsimp [_root_.Link.Calls.rfc] at h; cases h
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨_, hq', _⟩ := hstep; rw [hq']

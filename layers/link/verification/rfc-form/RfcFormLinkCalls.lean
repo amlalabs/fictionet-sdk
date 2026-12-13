@@ -846,8 +846,9 @@ inductive Ev where
   /-- The layer below answered "later" at `t` for the frame offered: the
   device can take no frame at `t`. -/
   | deferred (t : Nat)
-  /-- Something owed to IP, handed up. -/
-  | up (u : Up)
+  /-- Something owed to IP, handed up. The selected router is recorded
+  when the pop makes room for a report. -/
+  | up (u : Up) (selected : Option Ip6 := none)
   /-- A packet arriving on a bare IP medium (no Ethernet framing). -/
   | bareIpIn (b : Bytes) (out : Option (StackBoundary.IpInput Bytes))
   /-- A packet sent on a bare IP medium (no Ethernet framing). -/
@@ -1521,8 +1522,13 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
       ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assigned a = true) ∧
       q' = { q.at t with nd := { q.nd.withDeferral t src with missedDeadline := m } }
-  | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
-      q' = { q with nd := { q.nd with owedUp := pre ++ post } }
+  | .up u selected, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
+      let popped := { q.nd with owedUp := pre ++ post }
+      if c.bareIp = false ∧ c.maxOwedUp = some q.nd.owedUp.length then
+        q.nd.DefaultRouter selected ∧
+          q' = { q with nd :=
+            if selected = q.nd.routerTold then popped else popped.tell c.maxOwedUp selected }
+      else q' = { q with nd := popped }
   | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
       out = match b with
         | b0 :: _ =>
@@ -1600,7 +1606,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .queryReport _ rep => [.answerReport rep]
       | .queryParameters p => [.answerParameters p]
       | .sendRefused _ _ f | .deviceRefusedSend _ _ f => [.sendRefused f]
-      | .up u => [u]
+      | .up u _ => [u]
       | _ => [])
     (fun
       | .station (.reply _ w) | .station (.request _ _ _ _ w) | .station (.send _ w) => [.frame w]

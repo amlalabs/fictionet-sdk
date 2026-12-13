@@ -10,6 +10,8 @@ public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.after
 public import FictionetLayerLink.Groups.Link_up_capacity
+public import FictionetLayerLink.Groups.nd_Nd_entry
+public import FictionetLayerLink.Groups.discovery_Link_parameters
 public import FictionetLayerLink.Groups.nd_Verdict
 public import FictionetLayerLink.Groups.ARP_ATTEMPTS
 public import FictionetLayerLink.Groups.EMPTY_PACKET
@@ -156,15 +158,36 @@ def Link.pull_owed
     let i ← Link.up_capacity memoryMemoryInst self3
     let i1 ← after self3.owed_up_start i
     let i2 ← self3.owed_up_len - 1#usize
+    let self4 ←
+      if self3.owed_up_len = self3.upward_notices
+      then
+        do
+        let (m, b) ←
+          match self3.medium with
+          | Medium.Ethernet => ok (Medium.Ethernet, true)
+          | Medium.Ip => ok (Medium.Ip, false)
+        if b
+        then
+          let i3 ← nd.Nd.default_router memoryMemoryInst self3.nd
+          if i3 != self3.nd.router_told
+          then
+            discovery.Link.owe_parameters memoryMemoryInst
+              { self3 with medium := m, owed_up_start := i1, owed_up_len := i2
+              }
+          else
+            ok
+              { self3 with medium := m, owed_up_start := i1, owed_up_len := i2
+              }
+        else
+          ok { self3 with medium := m, owed_up_start := i1, owed_up_len := i2 }
+      else ok { self3 with owed_up_start := i1, owed_up_len := i2 }
     match item with
     | OwedUp.Address report =>
       ok (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_packets.ToIp.Address report),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        (fictionet_interface_packets.ToIp.Address report), self4)
     | OwedUp.Parameters params =>
       ok (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_packets.ToIp.Parameters params),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        (fictionet_interface_packets.ToIp.Parameters params), self4)
     | OwedUp.Unreachable hop =>
       let a ← lift (core.num.U128.to_be_bytes hop)
       let s1 ←
@@ -173,7 +196,7 @@ def Link.pull_owed
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s1 }),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        self4)
     | OwedUp.Unreachable4 hop =>
       let a ← lift (core.num.U32.to_be_bytes hop)
       let s1 ←
@@ -182,6 +205,6 @@ def Link.pull_owed
       ok (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s1 }),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        self4)
 
 end fictionet_layer_link

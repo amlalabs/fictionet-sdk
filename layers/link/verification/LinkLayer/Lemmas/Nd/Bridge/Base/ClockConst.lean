@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -132,7 +133,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
       cases hdt : dropped.time with
       | none => exact hclk
       | some t' => exact hte t' (by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdt)
-  | up _ => obtain ⟨_, _, -, rfl⟩ := hstep; exact hclk
+  | up _ _ => obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep; exact hclk
   | bareIpIn _ _ | bareIpOut _ => obtain ⟨-, rfl, -⟩ := hstep; exact hclk
 
 /-- Any run whose events all have timestamp `none` or `some t` preserves `q.arp.clock = t`. -/

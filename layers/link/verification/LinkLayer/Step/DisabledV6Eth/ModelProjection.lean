@@ -112,6 +112,7 @@ structure NdEmpty (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   own_len_zero : s.nd.own_len = 0#usize
   cache_empty : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128
   routers_empty : ∀ r ∈ s.nd.routers.val, r.address = 0#u128
+  router_told_zero : s.nd.router_told = 0#u128
   enabled_no : s.nd.enabled = .No
   solicit_at_max : s.nd.solicit_at = core.num.U64.MAX
   owed_no_nd : ∀ out, Owed.Nd out ∉ ringElems s.owed.val s.owed_start.val s.owed_len.val 8
@@ -157,6 +158,25 @@ def DisabledV6EthRel (c : _root_.Link.Calls.Config) (s : ArrayLink)
       (_root_.Link.Calls.Step c) l q ∧
     Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading l h ∧
     DisabledV6EthInv c s q
+
+theorem DisabledV6EthInv.router_told_none {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
+    q.nd.routerTold = none := by
+  have read := inv.shadow.router_told
+  change q.nd.routerTold = routerOf s.nd.router_told at read
+  simpa [routerOf, inv.nd_empty.router_told_zero] using read
+
+/-- With no router selected or previously reported, the upward event only
+removes the queue head, including at the ordinary notice limit. -/
+theorem disabled_up_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
+    {item : _root_.Link.Calls.Up} {rest : List _root_.Link.Calls.Up}
+    (empty : ∀ a, q.nd.routers a = none) (told : q.nd.routerTold = none)
+    (head : q.nd.owedUp = item :: rest) :
+    _root_.Link.Calls.Step c q (.up item none) { q with nd := { q.nd with owedUp := rest } } := by
+  refine ⟨[], rest, head, ?_⟩
+  split
+  · exact ⟨empty, by simp only [told, ↓reduceIte, List.nil_append]⟩
+  · rfl
 
 theorem DisabledV6EthInv.solicit_inv {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) :
@@ -494,7 +514,7 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     rcases hbelow_ok with hnil | ⟨_, _, hbe, -⟩
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
     · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
-  | up _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
+  | up _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
   | bareIpIn _ _ => obtain ⟨-, hq', -⟩ := hst; subst hq'; exact ⟨[], by simp⟩
   | bareIpOut _ => obtain ⟨-, hq', -⟩ := hst; subst hq'; exact ⟨[], by simp⟩
 
@@ -867,7 +887,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         rcases he_bel with hnil | ⟨_, _, hbe, -⟩
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
         · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
-      | up _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at he_up
+      | up _ _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at he_up
       | bareIpIn _ _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
       | bareIpOut _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
   exact haux hrun habove hup hbelow_ok hdown_ok howedUp_v4

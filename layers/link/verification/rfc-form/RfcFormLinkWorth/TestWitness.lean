@@ -241,8 +241,8 @@ theorem step_inv (hc : TestCfg c) {q q' : State} {e : Ev} (hi : Inv c q)
     simp [rfc, Rfc.ofSteps] at htime
     obtain ⟨-, -, m, hm, rfl⟩ := hs
     exact Or.inl (latched hm (pre_of hc hi htime))
-  | up u =>
-    obtain ⟨pre, post, -, rfl⟩ := hs
+  | up u _ =>
+    obtain ⟨_, _, rfl⟩ := step_up_frame hs
     exact hi.imp id fun hst =>
       ⟨hst.1, hst.2, hst.3, hst.4, hst.5, hst.6, hst.7, hst.8, hst.9, hst.10⟩
   | _ =>

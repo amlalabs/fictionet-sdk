@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.PullPop
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Top.Deps.Now
@@ -268,15 +269,19 @@ theorem pull_owed_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : Arra
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨item, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨start, -, h⟩ := bind_ok_elim h
+    obtain ⟨used, -, h⟩ := bind_ok_elim h
+    obtain ⟨s4, retry, h⟩ := bind_ok_elim h
+    have kept := LinkEffect.retryAfterPop_fields Mem (before := s3)
+      (popped := { s3 with owed_up_start := start, owed_up_len := used }) rfl retry
+    have coh4 : P s4 := K.unch coh3 (by rw [kept]; exact ⟨rfl, rfl, rfl⟩)
     cases item with
     | Address _ | Parameters _ =>
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh3 ⟨rfl, rfl, rfl⟩
+      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
     | Unreachable _ | Unreachable4 _ =>
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh3 ⟨rfl, rfl, rfl⟩
+      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
 
 theorem pull_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}

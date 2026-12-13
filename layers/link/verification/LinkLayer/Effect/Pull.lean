@@ -5,8 +5,9 @@ import Library
 
 `pull` answers `Nothing` while nothing is owed up and no timer is due, and
 otherwise runs `Link::pull_owed`, which runs the due timers and then hands
-up the head of the owed-up ring: an address report, link parameters or an
-unreachable next hop (`OwedUp`), never a packet. -/
+up the head of the owed-up ring. If a pop makes room, the link can queue
+the current router report. The returned notice is an address report,
+link parameters or an unreachable next hop (`OwedUp`), never a packet. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_link
@@ -38,6 +39,7 @@ theorem pull_owed_up_notice (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
     obtain ⟨i, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨i1, -, h⟩ := Library.bind_ok_inv h
     obtain ⟨i2, -, h⟩ := Library.bind_ok_inv h
+    obtain ⟨s4, -, h⟩ := Library.bind_ok_inv h
     split at h
     · cases (Library.ok_pair_inj h).1
       trivial

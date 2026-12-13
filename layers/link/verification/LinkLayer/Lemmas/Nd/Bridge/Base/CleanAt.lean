@@ -504,7 +504,7 @@ theorem step_no_nd_preserves_not_overdue {c : _root_.Link.Calls.Config}
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hdn
   | address4 _ | request _ _ _ _ | confirm _ _ | queryReport _ _ | queryParameters _ | bareIpOut _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hab
-  | sendRefused _ _ _ | up _ =>
+  | sendRefused _ _ _ | up _ _ =>
     simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hup
   | bareIpIn _ _ =>
     obtain ⟨-, rfl, -⟩ := hstep; exact ⟨hnm, hnod, hmatch⟩

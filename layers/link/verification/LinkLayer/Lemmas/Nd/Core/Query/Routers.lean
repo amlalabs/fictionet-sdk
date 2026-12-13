@@ -516,6 +516,93 @@ theorem owe_parameters_spec (s : ArrayLink)
       simp only [out, ← reported.1, ← reported.2, Bool.false_eq_true, ↓reduceIte]
   · cases accepted <;> exact post.ring
 
+/-- With room, the current router report occupies one place and records the
+router named in that report. -/
+theorem owe_parameters_with_room (s : ArrayLink)
+    (head : s.owed_up_start.val < 32) (limit : s.upward_notices.val ≤ 32)
+    (room : s.owed_up_len.val < s.upward_notices.val) :
+    ∃ out, discovery.Link.owe_parameters Mem s = ok out ∧
+      out.owed_up_len.val = s.owed_up_len.val + 1 ∧
+      out.nd.router_told = selectedRouter s.nd := by
+  obtain ⟨out, run, _, outBound, told, ring⟩ :=
+    owe_parameters_spec s head (by omega) limit
+  have len := congrArg List.length ring
+  have notFull : ¬ s.upward_notices.val ≤ s.owed_up_len.val := by omega
+  simp [_root_.Link.Calls.pushOwedUp, ringElems, notFull] at len
+  exact ⟨out, run, len, by simpa only [ite_eq_left room] using told⟩
+
+private def routerReportWaiting (s : ArrayLink) : Prop :=
+  s.medium = .Ethernet ∧ 0 < s.upward_notices.val ∧
+    s.upward_notices.val ≤ s.owed_up_len.val ∧ selectedRouter s.nd ≠ s.nd.router_told
+
+open Classical in
+/-- Count queued notices and the router report waiting for an ordinary slot. -/
+noncomputable def noticesLeft (s : ArrayLink) : Nat :=
+  s.owed_up_len.val + if routerReportWaiting s then 1 else 0
+
+/-- After the head is removed, retrying preserves the other state and
+consumes one notice even when the retry refills the slot. -/
+theorem retryAfterPop_frame {before popped out : ArrayLink}
+    (pop : popped = { before with
+      owed_up_start := popped.owed_up_start, owed_up_len := popped.owed_up_len })
+    (length : popped.owed_up_len.val + 1 = before.owed_up_len.val)
+    (head : popped.owed_up_start.val < 32) (limit : before.upward_notices.val ≤ 32)
+    (run : LinkEffect.retryAfterPop Mem before popped = ok out) :
+    out = { popped with
+      nd := { popped.nd with router_told := out.nd.router_told },
+      owed_up := out.owed_up, owed_up_len := out.owed_up_len } ∧
+    noticesLeft out + 1 = noticesLeft before := by
+  have media : popped.medium = before.medium := congrArg (·.medium) pop
+  have cap : popped.upward_notices = before.upward_notices := congrArg (·.upward_notices) pop
+  have ndEq : popped.nd = before.nd := congrArg (·.nd) pop
+  have frame := LinkEffect.retryAfterPop_fields Mem media run
+  refine ⟨frame, ?_⟩
+  cases hmed : before.medium with
+  | Ip =>
+    rw [LinkEffect.retryAfterPop_bare Mem hmed media, ok.injEq] at run
+    subst out
+    simpa [noticesLeft, routerReportWaiting, media, hmed] using length
+  | Ethernet =>
+    rw [LinkEffect.retryAfterPop_ethernet Mem hmed media] at run
+    by_cases full : before.owed_up_len = before.upward_notices
+    · rw [ite_eq_left full, default_router_eq, Std.bind_ok] at run
+      by_cases changed : selectedRouter before.nd ≠ before.nd.router_told
+      · have room : popped.owed_up_len.val < popped.upward_notices.val := by
+          rw [cap, ← full]; omega
+        have bound : popped.upward_notices.val ≤ 32 := by simpa only [cap] using limit
+        obtain ⟨written, write, longer, told⟩ := owe_parameters_with_room popped head bound room
+        simp [changed, write] at run
+        subst out
+        have outRouter : selectedRouter written.nd = selectedRouter popped.nd := by
+          rw [frame]
+          rfl
+        have capPos : 0 < before.upward_notices.val := by rw [← full]; omega
+        have wasFull : before.upward_notices.val ≤ before.owed_up_len.val := by rw [full]
+        have waiting : routerReportWaiting before := ⟨hmed, capPos, wasFull, changed⟩
+        have reported : ¬ routerReportWaiting written :=
+          fun pending => pending.2.2.2 (outRouter.trans told.symm)
+        rw [noticesLeft, noticesLeft, ite_eq_right reported, ite_eq_left waiting]
+        omega
+      · have same : selectedRouter before.nd = before.nd.router_told := Classical.not_not.mp changed
+        simp [same] at run
+        subst out
+        simpa [noticesLeft, routerReportWaiting, ndEq, same] using length
+    · rw [ite_eq_right full, ok.injEq] at run
+      subst out
+      have fullVal : before.owed_up_len.val ≠ before.upward_notices.val :=
+        fun same => full (UScalar.eq_of_val_eq same)
+      have capacity : before.upward_notices.val ≤ popped.owed_up_len.val ↔
+          before.upward_notices.val ≤ before.owed_up_len.val := by omega
+      have pending : routerReportWaiting popped ↔ routerReportWaiting before := by
+        unfold routerReportWaiting
+        rw [media, cap, capacity, ndEq]
+      rw [noticesLeft, noticesLeft]
+      by_cases waiting : routerReportWaiting before
+      · rw [ite_eq_left waiting, ite_eq_left (pending.mpr waiting)]
+        omega
+      · rw [ite_eq_right waiting, ite_eq_right (fun h => waiting (pending.mp h))]
+        omega
+
 /-- Updating the router generation succeeds with a well-formed notice ring. -/
 theorem routers_changed_spec (s : ArrayLink) (count : U64)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)
@@ -639,6 +726,36 @@ theorem stateInv_told {c : _root_.Link.Calls.Config} {s₀ s₁ : ArrayLink}
         · rw [ite_eq_right (fun h => eq (sameRouter.mp h)), ite_eq_left eq, ← params]
           unfold _root_.Link.Calls.NdState.tell _root_.Link.Calls.pushOwedUp
           split <;> rfl)
+
+/-- Retry a router report when a pull has made room in the notice queue. -/
+theorem retry_router_report_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : StateInv c s q)
+    (room : s.owed_up_len.val < s.upward_notices.val) :
+    let chosen := selectedRouter s.nd
+    ∃ out, (if chosen != s.nd.router_told then discovery.Link.owe_parameters Mem s else ok s) = ok out ∧
+      out = { s with
+        nd := { s.nd with router_told := chosen },
+        owed_up := out.owed_up, owed_up_len := out.owed_up_len } ∧
+      StateInv c out { q with nd := toldOf c.maxOwedUp q.nd (routerOf chosen) } := by
+  dsimp only
+  by_cases changed : selectedRouter s.nd ≠ s.nd.router_told
+  · obtain ⟨out, run, frame, len, told, ring⟩ :=
+      owe_parameters_spec s inv.owed_up_start_lt inv.owed_up_len_le (by
+        have := inv.upward_notices_le
+        omega)
+    rw [ite_eq_left room] at told
+    refine ⟨out, ?_, by simpa only [told] using frame, ?_⟩
+    · simpa [changed] using run
+    · apply stateInv_told inv (by frame_same [frame]) len
+      · rw [ite_eq_left ⟨changed, room⟩]
+        exact told
+      · simpa only [ite_eq_left changed] using ring
+  · have same : selectedRouter s.nd = s.nd.router_told := Classical.not_not.mp changed
+    rw [same]
+    have named : routerOf s.nd.router_told = q.nd.routerTold := inv.router_told.symm
+    refine ⟨s, by simp, rfl, ?_⟩
+    rw [toldOf, ite_eq_left named]
+    exact inv
 
 /-- A change of the router list keeps the state relation: the RFC state is
 told of the native default router. -/

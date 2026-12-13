@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import Link.Facts.NdHost
 import LinkLayer.Lemmas.Progress.Deadline
 import LinkLayer.Record.Clause.Calls
@@ -740,8 +741,8 @@ private theorem step_dadNonce_bound {c : _root_.Link.Calls.Config}
     | reply _ _ | request _ _ _ _ _ | na _ _ _ _ _ _ _ _ | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_dadNonce_bound hb hstep
-  | up _ =>
-    obtain ⟨_, _, _, rfl⟩ := hstep; exact hb
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep; exact hb
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨_, rfl, _⟩ := hstep; exact hb
 termination_by match e with | .deviceRefusedOwn _ _ => 1 | _ => 0

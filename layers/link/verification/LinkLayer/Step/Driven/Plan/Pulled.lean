@@ -1,5 +1,6 @@
 import LinkLayer.Step.Driven.Plan.Prepared
 import LinkLayer.Step.Driven.Plan.DueReady
+import LinkLayer.Effect.PullPop
 
 /-! # A pull at the plan's instant keeps the plan
 
@@ -28,7 +29,9 @@ theorem pull_rest {y y' : ArrayLink} {now : U64}
     (y' = y ∧ y.owed_up_len = 0#usize) ∨
     ∃ z y2, (if y.now ≥ y.due then discovery.Link.timers Mem y y.now else ok y) = ok z ∧
       (y2 = z ∨ Link.fail_due_arp Mem z y.now = ok y2) ∧
-      y' = { y2 with owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len } := by
+      y' = { y2 with
+        nd := { y2.nd with router_told := y'.nd.router_told },
+        owed_up := y'.owed_up, owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len } := by
   change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
     Mem y now = _ at run
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
@@ -56,19 +59,22 @@ theorem pull_rest {y y' : ArrayLink} {now : U64}
       obtain ⟨i, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨i1, -, run⟩ := Library.bind_ok_inv run
       obtain ⟨i2, -, run⟩ := Library.bind_ok_inv run
-      split at run
-      · obtain ⟨-, e⟩ := Library.ok_pair_inj run
-        rw [← e]
-      · obtain ⟨-, e⟩ := Library.ok_pair_inj run
-        rw [← e]
-      · obtain ⟨a, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨s1, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨-, e⟩ := Library.ok_pair_inj run
-        rw [← e]
-      · obtain ⟨a, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨s1, -, run⟩ := Library.bind_ok_inv run
-        obtain ⟨-, e⟩ := Library.ok_pair_inj run
-        rw [← e]
+      obtain ⟨out, retry, run⟩ := Library.bind_ok_inv run
+      have eq : out = y' := by
+        cases item <;> first
+        | exact (Library.ok_pair_inj run).2
+        | obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+          obtain ⟨_, -, run⟩ := Library.bind_ok_inv run
+          exact (Library.ok_pair_inj run).2
+      subst out
+      have retryRun : LinkEffect.retryAfterPop Mem y2
+          { y2 with owed_up_start := i1, owed_up_len := i2 } = ok y' := by
+        cases medium : y2.medium <;>
+          simpa [LinkEffect.retryAfterPop, medium, Std.bind_ok] using retry
+      have frame := LinkEffect.retryAfterPop_fields Mem (before := y2)
+        (popped := { y2 with owed_up_start := i1, owed_up_len := i2 }) rfl retryRun
+      have start : y'.owed_up_start = i1 := congrArg Link.owed_up_start frame
+      simpa only [start] using frame
 
 /-- Rows that only lose their pending resolutions count no more. -/
 theorem countP_rows_le {α : Type} (p : α → Bool) :
@@ -192,7 +198,9 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (inv : StateInv c z q) (cap : ResolutionCapacity z) (plan : PlanAt AtRest z hd)
     (which : y2 = z ∨ Link.fail_due_arp Mem z z.now = ok y2)
-    (ey : y' = { y2 with owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len }) :
+    (ey : y' = { y2 with
+      nd := { y2.nd with router_told := y'.nd.router_told },
+      owed_up := y'.owed_up, owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len }) :
     PlanAt AtRest y' hd ∧ y'.now = z.now := by
   have f2 : y2 = { z with
       neighbours := y2.neighbours, owed_up := y2.owed_up, owed_up_len := y2.owed_up_len } := by
@@ -200,7 +208,7 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
     · subst e; rfl
     · exact (fail_frame inv.owed_up_start_lt inv.owed_up_len_le f).1
   have ynow : y'.now = z.now := by rw [ey, f2]
-  have ynd : y'.nd = z.nd := by rw [ey, f2]
+  have ynd : y'.nd = { z.nd with router_told := y'.nd.router_told } := by rw [ey, f2]
   have ydue : y'.due = z.due := by rw [ey, f2]
   have yowed : y'.owed = z.owed := by rw [ey, f2]
   have ystart : y'.owed_start = z.owed_start := by rw [ey, f2]
@@ -209,13 +217,17 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
   have ydef : y'.deferred = z.deferred := by rw [ey, f2]
   have rest' := plan.rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le (Or.inr cap)
     (by rw [ey, f2]) (by rw [ey, f2])
+  have ready {len : Usize} (h : discovery.Link.nd_ready_len Mem z z.now = ok len) :
+      discovery.Link.nd_ready_len Mem y' y'.now = ok len := by
+    rw [ynow]
+    exact nd_ready_len_told ynd inv.own_len_le h
   refine ⟨?_, ynow⟩
   cases plan with
   | owed _ hu h0 hs ho hl =>
     exact .owed rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [yowed]; exact hs) (by rw [ystart]; exact ho) hl
   | nd _ hu h0 hdue hlen hpos =>
     exact .nd rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [ynow, ydue]; exact hdue)
-      (by rw [ynow]; exact nd_ready_len_congr ynd inv.own_len_le hlen) hpos
+      (ready hlen) hpos
   | arp _ hu h0 hnd harp hnone hw hc hf =>
     have e2 : y2 = z := by
       rcases which with e | f
@@ -231,7 +243,7 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
       (by rw [wanted]; exact hw) (by rw [count]; exact hc) hf
     · intro h
       obtain ⟨l, e, pos⟩ := hnd (by rw [← ynow, ← ydue]; exact h)
-      exact ⟨l, by rw [ynow]; exact nd_ready_len_congr ynd inv.own_len_le e, pos⟩
+      exact ⟨l, ready e, pos⟩
     · intro row hrow
       rw [yn] at hrow; rw [ynow]; exact hnone row hrow
 

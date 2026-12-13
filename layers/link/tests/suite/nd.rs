@@ -3077,3 +3077,42 @@ fn a_new_default_router_is_handed_up_with_unchanged_parameters() {
         "the router's expiry leaves no default router, handed up"
     );
 }
+
+/// A queued advertisement report must not hide the expiry of its router.
+#[test]
+fn a_full_notice_queue_does_not_hide_router_expiry() {
+    let config = Config {
+        upward_notices: 1,
+        ..Config::DEFAULT
+    };
+    let mut link = Link::new(
+        &config,
+        Arenas::arrays(),
+        Medium::Ethernet,
+        OURS,
+        super::link_sources(7),
+        fictionet_layer_link::MTU,
+    )
+    .expect("one upward notice fits the default array layout");
+    install(&mut link, ME);
+    for now in [0, 1000, 2000] {
+        drain(&mut link, now);
+    }
+    let _ = pull_all(&mut link, 2000);
+
+    let frame = icmp6(
+        group_mac(ALL_NODES),
+        PEER,
+        ROUTER,
+        ALL_NODES,
+        255,
+        &ra(0, 1, 0, 0, Some(PEER), None),
+    );
+    link.arrive(3000, Wire { bytes: &frame });
+    assert_eq!(link.owed_up_len, 1);
+    assert_eq!(link.parameters().router, ROUTER);
+
+    let reports = parameters_pulled(&mut link, 4000);
+    assert!(!link.nd.is_router(ROUTER));
+    assert_eq!(reports.last().map(|report| report.router), Some(0));
+}

@@ -1,5 +1,6 @@
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
+import LinkLayer.Effect.PullPop
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -270,9 +271,9 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       let s2 : ArrayLink := { s1 with owed_up_start := st1, owed_up_len := len1 }
       let q2 : _root_.Link.Calls.State :=
         { q1 with nd := { q1.nd with owedUp := (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp } }
-      have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item)) q2 :=
+      have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item) none) q2 :=
         ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp,
-          by rw [inv1.owed_up_eq, hring_cons]; rfl, rfl⟩
+          by rw [inv1.owed_up_eq, hring_cons]; rfl, by simp [inv1.bareIp_true, q2]⟩
       have inv2 : BareIpInv c s2 q2 :=
         (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]
           (by frame_same [hst1_mod])
@@ -291,19 +292,21 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           let width ← Link.up_capacity Mem s1
           let i1 ← after s1.owed_up_start width
           let i2 ← s1.owed_up_len - 1#usize
+          let popped ← LinkEffect.retryAfterPop Mem s1 { s1 with owed_up_start := i1, owed_up_len := i2 }
           match item0 with
-          | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), { s1 with owed_up_start := i1, owed_up_len := i2 })
-          | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), { s1 with owed_up_start := i1, owed_up_len := i2 })
+          | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), popped)
+          | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), popped)
           | .Unreachable hop => do
               let a ← lift (core.num.U128.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, packet := s_e }), { s1 with owed_up_start := i1, owed_up_len := i2 })
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, packet := s_e }), popped)
           | .Unreachable4 hop => do
               let a ← lift (core.num.U32.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), { s1 with owed_up_start := i1, owed_up_len := i2 })) =
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), popped)) =
           ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
         rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
+        rw [LinkEffect.retryAfterPop_bare Mem (popped := s2) inv1.medium rfl, Std.bind_ok]
         have empty : core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () =
             ok EMPTY_PACKET.to_slice := rfl
         cases item <;> simp [toIp, queuedNotice, s2, lift, Std.bind_ok, empty]
@@ -323,7 +326,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.pulled, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.pulled, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hread_eq])
         (by simp [Machines.Calls.pulled, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      refine ⟨.Up toIp, s2, [.tick now1.val, .up (readOwedUp item)], hexec, ⟨q2, hrun2, hkept2, inv2⟩,
+      refine ⟨.Up toIp, s2, [.tick now1.val, .up (readOwedUp item) none], hexec, ⟨q2, hrun2, hkept2, inv2⟩,
         fun e he => by
           rw [hclk_eq]; simp at he; rcases he with rfl | rfl
           · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1]
