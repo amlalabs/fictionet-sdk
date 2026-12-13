@@ -46,9 +46,9 @@ reads `HostForm.form` for a layer of calls:
   (RFC 9293 §3.7.1; RFC 1122 §3.3.3). When that limit lowers the
   connection's path limit, the connection tracks it (RFC 1191 §6.4, RFC 8201
   §5.4): recorded in `toHostLog` as IP's refusal (`.sizeRefusal`, an input)
-  and then `.pathMtuReduced`, after the segment as `.sent` when it went as a
-  lost segment (`lost`), and without it when the segment is chosen again at
-  the new size, so SND.NXT stays (RFC 9293 §3.8). A size refusal whose limit lowers no path limit is a plain
+  and then `.pathMtuReduced`, followed by the segment as `.sent` when it went
+  as a lost segment (`lost`), and without it when the segment is chosen again
+  at the new size, so SND.NXT stays (RFC 9293 §3.8). A size refusal whose limit lowers no path limit is a plain
   `unsentSeg` (`PathLimitOk`).
 * `deferred`: the layer below answered `Sending::Later` for record `nm` at
   time `t` (`Layer::deferred`); witnesses `AckDeferredBelow` without altering
@@ -176,8 +176,8 @@ inductive CallsEv (Message : Type) where
   tracks it (RFC 1191 §6.4: "The TCP layer must track the PMTU for the
   destination of a connection"; RFC 8201 §5.4), logged as
   IP's refusal `.sizeRefusal t limit`, the input it answers, then
-  `.pathMtuReduced t limit`. With `lost` the segment is logged `.sent` first,
-  lost on the way, as `unsentSeg` logs it; without it the segment is not
+  `.pathMtuReduced t limit`. With `lost` the segment is logged `.sent` after
+  them, lost on the way, as `unsentSeg` logs it; without it the segment is not
   sent: it is chosen again at the new size and SND.NXT stays (RFC 9293
   §3.8). -/
   | pathLimited (nm : Nat) (pair : Lookup.Pair Address) (t : Nat) (limit : Nat) (tx : Tx)
@@ -247,9 +247,10 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .unsentSeg nm pair tx more _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
   | .pathLimited nm pair t limit tx more lost :: rest =>
-      (if lost then [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
       .conn nm ⟨some pair, none, .entry (.sizeRefusal t limit)⟩ ::
-      .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ :: toHostLog rest
+      .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ ::
+      ((if lost then [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
+        toHostLog rest)
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
       .conn nm ⟨none, none, .entry (.report t r)⟩ :: toHostLog rest

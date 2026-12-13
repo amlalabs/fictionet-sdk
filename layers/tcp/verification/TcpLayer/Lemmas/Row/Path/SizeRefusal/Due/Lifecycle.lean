@@ -3,9 +3,9 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Path.Checks
 /-! # The host log of a size refusal's path reduction closes and opens nothing
 
 A size refusal that lowers the connection's path limit logs, for the
-connection, `.sent` of the refused segment when it is lost (`lost = true`),
-the reduction `.pathMtuReduced`, and the congestion record that follows an
-SMSS drop. None of them is a wire close, an active open, or an RTT clear.
+connection IP's refusal `.sizeRefusal`, the reduction `.pathMtuReduced`,
+`.sent` of the refused segment when it is lost (`lost = true`), and the
+congestion record that follows an SMSS drop. None of them is a wire close, an active open, or an RTT clear.
 These are the ICMP lemmas `path_reduction_keeps_lifecycle` and
 `path_reduction_no_rtt_cleared` for that log, which has no `.icmp` entry. -/
 
@@ -23,9 +23,9 @@ namespace TcpLayerSizeRefusal
 /-- The tagged entries of a size refusal's path reduction. -/
 def sizeReductionTags (pair : Lookup.Pair Address) (time limit : Nat) (lost : Bool) (tx : Tx)
     (more : SendMore) (current : Option CongestionVars) : List (Tagged Msg) :=
-  (if lost then [⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
-    [⟨some pair, none, .entry (.sizeRefusal time limit)⟩,
+  [⟨some pair, none, .entry (.sizeRefusal time limit)⟩,
       ⟨some pair, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
+    (if lost then [⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
     (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
 
 theorem size_reduction_keeps_lifecycle (recordId time limit : Nat) (pair : Lookup.Pair Address)
