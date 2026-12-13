@@ -449,11 +449,11 @@ theorem stack_meets_rfc
     have w₃ := m₃.lawfulWithin (firsts g) T
     have w₄ := m₄.lawfulWithin (seconds g) T
     have pw₂ : PadsNothing l₂ (fun t => ∃ h, Within Rel₂ r₂ (middles g) T t h) :=
-      fun s rq hd ⟨h, l, rel, _⟩ e => p₂ s rq hd ⟨l, h, rel⟩ e
+      fun s prepared rq hd ⟨h, l, rel, _⟩ e => p₂ s prepared rq hd ⟨l, h, rel⟩ e
     have pw₃ : PadsNothing u₁ (fun t => ∃ h, Within Rel₃ r₃ (firsts g) T t h) :=
-      fun s rq hd ⟨h, l, rel, _⟩ e => p₃ s rq hd ⟨l, h, rel⟩ e
+      fun s prepared rq hd ⟨h, l, rel, _⟩ e => p₃ s prepared rq hd ⟨l, h, rel⟩ e
     have pw₄ : PadsNothing u₂ (fun t => ∃ h, Within Rel₄ r₄ (seconds g) T t h) :=
-      fun s rq hd ⟨h, l, rel, _⟩ e => p₄ s rq hd ⟨l, h, rel⟩ e
+      fun s prepared rq hd ⟨h, l, rel, _⟩ e => p₄ s prepared rq hd ⟨l, h, rel⟩ e
     have hp := pair_lawful (num := num) w₃ w₄ fwd₃ fwd₄ total
     have hap := pair_answers (num := num) w₃ w₄ (m₃.answersWithin _ T) (m₄.answersWithin _ T) total
     have pp := pair_padsNothing (num := num) pw₃ pw₄
