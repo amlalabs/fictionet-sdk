@@ -139,6 +139,9 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.WrapPlus
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
+import TcpLayer.Lemmas.Handshake.Listen.TakeOutMtu
+import TcpLayer.Lemmas.Handshake.Cookie.ListenMtu
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -298,10 +301,11 @@ theorem finish_open_due_listener_reset_ack_plus
   have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro full; have lengths := congrArg UScalar.val full; rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
+  -- The run at the device MTU: the listener's reset to an ACK reads no MTU.
+  have take := TcpLayerListenTakeMtu.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
     (wr := true) advance decode segment admitted (.moved find tick next) quiet stamps mutate
-    (fun tw => by cases listens.symm.trans tw) readEnds (fun full => (roomNe full).elim)
-    (fun full => (roomNe full).elim)
+    (by rw [show row.incarnation.state = .Listen from listens]; exact conn.State.noConfusion) readEnds
+    (fun full => (roomNe full).elim) (fun full => (roomNe full).elim)
   let ready : conn.Conn Bf Rn := { row with now := clock }
   have answered : arrive_row_with bR bM eR eM row after.key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock =
@@ -322,8 +326,14 @@ theorem finish_open_due_listener_reset_ack_plus
       prior.clock_inv.owed_start_lt room ends (.Reset seg.ack) 0#u8 none present 0#u32 echo
   have marks : TcpLayerTopHandshakeSynRecvTake.ResetMarks bR bM eR eM ready 0#u8 none :=
     ⟨fun _ => ⟨rfl, rfl⟩, fun state => absurd listens state.2⟩
+  have answeredMtu : arrive_row_with_mtu bR bM eR eM row after.key decoded seg bytes net
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row seg) clock
+      deviceMtu = ok (.Reset seg.ack, ready) := by
+    rw [TcpLayerCookieListenMtu.arrive_row_with_mtu_free _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu 0#u32
+      (.inr (.inl (bne_iff_ne.mpr ackSet)))]
+    exact answered
   have run : Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu = ok (.Row index, final) :=
-    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answered marks).2 final
+    (take.2 (fun full => roomNe full.1) (.Reset seg.ack) ready 0#u8 none answeredMtu marks).2 final
       (by intro impossible; cases impossible)
       (by unfold TcpLayerTopCloseSpec.resetTimestampValue
           rw [show ready.incarnation.state = .Listen from listens]
@@ -531,15 +541,13 @@ theorem finish_open_due_listener_zero_mss_plus
   have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock deviceMtu = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
-  have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
-    (wr := false) advance decode segment admitted (.moved find tick next) quiet stampMarks mutate
-    (fun tw => by cases listens.symm.trans tw) readEnds (fun full => (roomNe full).elim)
-    (fun full => (roomNe full).elim)
   obtain ⟨final, listener, answerAck, item, taken, finalRows, _, _, _, _, _, sameReports,
     _, _, cold, _, stored, itemEnds, itemSeq, itemAck, itemFlags, _, _, _, _, resetRun,
     acceptedRow, restored, offset, mask, accepts, restore, shape, clear, enqueue⟩ :=
     take_listener_zero_mss_with_room laws starting after net bytes
-      sy ce startNow clock decoded seg wireSegment index row back ends false present echo take readEnds room
+      sy ce startNow clock decoded seg wireSegment index row back ends present echo
+      (fun _ _ atRow => TcpLayerListenMtu.run_of_lookup_with_mtu mem advance decode segment admitted
+        (.moved find tick next) quiet atRow) stampMarks mutate readEnds room
       prior.clock_inv.owed_cap_ok prior.clock_inv.owed_start_lt localTime wakeFar listens rowOpen
       ordinary rejected stamps wireFlags sequenceWire textWire textBound wireRst wireNoAck wireSyn wireNoFin
   obtain ⟨sf, arrived, obs⟩ := publicRun _ _ taken
