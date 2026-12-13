@@ -155,6 +155,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
         | unsentReply _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentConnReply _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unsentSeg _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
+        | pathLimited _ _ _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unmatchedIcmp _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | unmatchedPath _ _ _ _ _ => have h1 := he_own.1; simp [HostCalls.form, CallsEv.below] at h1
         | hostRefused _ _ _ => have h1 := he_own.2; simp [HostCalls.form, CallsEv.above] at h1

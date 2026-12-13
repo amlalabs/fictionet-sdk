@@ -136,7 +136,7 @@ theorem kept_append_same_host_silent {receiveBytes : Usize} {key : Std.Array U8 
       simp only [List.mem_singleton] at mem
       rw [mem] at eq
       rw [eq] at hbelow
-      cases hbelow
+      cases f <;> simp [tcpRefusalOf, IpRefusal.below] at hbelow
     · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = _
@@ -189,7 +189,7 @@ theorem kept_append_down_unit {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       simp only [List.mem_singleton] at mem
       rw [mem] at eq
       rw [eq] at hbelow
-      cases hbelow
+      cases f <;> simp [tcpRefusalOf, IpRefusal.below] at hbelow
     · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) = tookBelow tcpReading [] h ++ ([] ++ [])
@@ -241,7 +241,7 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
       simp only [List.mem_singleton] at mem
       rw [mem] at eq
       rw [eq] at hbelow
-      cases hbelow
+      cases f <;> simp [tcpRefusalOf, IpRefusal.below] at hbelow
     · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =

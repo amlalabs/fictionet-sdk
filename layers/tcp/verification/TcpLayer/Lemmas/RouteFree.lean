@@ -57,8 +57,10 @@ theorem tcpReading_segment_routeFree {d : List (Item (fictionet_interface_datagr
     (h : tcpReading.below d b = .host (.segment src dst s)) :
     s.facts.returnRoute = none ∧ s.ip.ipOptions = [] := by
   simp only [tcpReading] at h
-  split at h <;> cases h
-  exact ⟨rfl, rfl⟩
+  split at h <;> first
+    | (cases h; done)
+    | (split at h <;> cases h)
+    | (cases h; exact ⟨rfl, rfl⟩)
 
 /-- Every input from below of a run is the reading of one input, for a
 reading that reads no deferral. -/

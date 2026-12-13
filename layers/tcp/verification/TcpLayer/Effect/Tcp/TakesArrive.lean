@@ -40,7 +40,7 @@ theorem Tcp.arrive_with_mtu_eq
         | Multicast | Broadcast =>
           simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
         | Unicast =>
-          rw [Tcp.arrive_slow_eq]
+          simp only [Tcp.arrive_slow_eq]
           obtain ⟨i, hi, -⟩ := Library.ok_of_spec
             (UScalar.ShiftRight_IScalar_spec dst 28#i32 (by decide) (by decide))
           have group : destination_group (.V4 src dst) =
