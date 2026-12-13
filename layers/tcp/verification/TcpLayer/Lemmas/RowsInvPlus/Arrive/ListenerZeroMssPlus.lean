@@ -430,7 +430,7 @@ theorem arrive_listener_zero_mss_full_records
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
@@ -519,7 +519,7 @@ theorem arrive_listener_zero_mss_full_plus
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arriveOblPlus_of_records H fun _ reads rows notBefore due =>

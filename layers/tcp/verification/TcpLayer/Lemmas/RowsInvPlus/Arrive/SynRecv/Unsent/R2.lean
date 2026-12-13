@@ -171,7 +171,7 @@ theorem listen_room_or_rst_taken_plus
   have syEq := ok_inj (synsRead.symm.trans syns)
   subst actualSy
   have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
     fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
       addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast

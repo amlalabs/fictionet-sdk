@@ -218,7 +218,7 @@ theorem arrive_transport_decoded_plus
   have bytesEq := ok_inj (dataRead.symm.trans datagram)
   subst actualNet actualBytes
   have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
     fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
       addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
@@ -331,7 +331,7 @@ theorem arrive_transport_of_decoded_plus
         .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-        Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, s') →
+        Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, s') →
         (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (decoded : ∀ (src dst : fictionet_core.addresses.Address)
@@ -417,7 +417,7 @@ theorem recordsPreserved_arrive_of_leaves
         .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-        Tcp.take_with_mtu mem s net bytes sy ce now deviceMtu = ok (r, s') →
+        Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

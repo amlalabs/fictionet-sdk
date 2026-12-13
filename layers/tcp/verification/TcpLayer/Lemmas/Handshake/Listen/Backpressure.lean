@@ -158,7 +158,7 @@ theorem arrive_listen_reset_full_of_guard_with
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
@@ -186,9 +186,8 @@ theorem arrive_listen_reset_full_of_guard_with
       (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find rowRun (by simp [state])) wire header
   have takeEq (r : Arrived) (final : Tcp M Bf Rn Rw Ow)
       (run : Tcp.take_general_with_mtu mem start net bytes sy ce eff deviceMtu = ok (r, final)) :
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, final) := by
-    rw [← rel.clock_inv.device_mtu_eq]
-    exact route r final run
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, final) :=
+    route r final run
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -399,7 +398,7 @@ theorem arrive_listen_reset_full_of_guard
         (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).controlOnly log
           (.host (.segment (tcpToAddr src) (tcpToAddr dst) input))))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
@@ -439,7 +438,7 @@ theorem arrive_listen_reset_full
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      Tcp.take_with_mtu mem host net bytes sy ce now deviceMtu = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) :=
   arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
