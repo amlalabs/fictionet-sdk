@@ -210,10 +210,11 @@ theorem tcp_no_hangs
         obtain ⟨es, rel₁⟩ := next rel e
         rcases unsent_silent_lt now early rel e rel₁ u with lt | _
         · omega
-        · -- NOT PROVED: a size refusal that lowers a row's send MSS drops the prepared
-          -- segment and keeps `nhSilent` (native run `no_hangs_below_too_large`), so
-          -- `nhSilent` does not bound such silent moves; the measure does not count
-          -- the send MSS a row can still lose.
+        · -- NOT PROVED, false as typed: a size refusal that lowers a row's send MSS drops
+          -- the prepared segment and keeps `nhSilent` (native run `no_hangs_below_too_large`),
+          -- and such refusals one octet at a time run past `tcpTicks` (native run
+          -- `size_refusals_one_octet_at_a_time`: send MSS 1460 -> 48, 1413 silent moves at
+          -- one time, `tcpTicks` 870). `tcpTicks` does not count the send MSS a row can lose.
           sorry
       | deferred e d =>
         have := (defMove early rel e d).2
