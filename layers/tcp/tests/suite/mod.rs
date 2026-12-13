@@ -76,6 +76,7 @@ mod resource_bounds;
 mod retransmission_deadline;
 mod row_rst_tsval;
 mod rst_timestamps_small_device_mtu;
+mod rst_timestamps_small_device_mtu_syn_sent;
 mod row_segment_pulls;
 mod rto_ecn_reduction;
 mod sack_blocks_before_established;

@@ -62,7 +62,7 @@ theorem prepare_retry_flight_spec {mem : memory.Memory M Bf Rn Rw Ow}
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = ok (prepared, s') at hprep
   simp only [TcpEffect.Tcp.layer_prepare_eq] at hprep
   obtain ⟨⟨o, s1⟩, hcl, hprep⟩ := bind_ok_inv hprep; simp only [uncurry_apply_pair] at hprep
-  obtain ⟨flight1, hb1, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws s s1 now n o
+  obtain ⟨flight1, hb1, -, hcnt1, hsome1⟩ := choose_len_retryBurst_le mem laws s s1 now n o
     hcnt hRel.clock_inv.deferred_clock
     (fun _ _ hi hr => TcpLayerTopTimersQuiet.quietRowWf_of_rel hRel ⟨n, hcnt, hi, hr⟩)
     hRel.clock_inv.clock_lt_far hcl

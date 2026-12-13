@@ -75,15 +75,25 @@ fn row_ticks_in_segments(cap: u64, seg: u64) -> u64 {
     3 * (cap + 2).div_ceil(seg) + 93
 }
 
+/// The send MSS a row can lose to size refusals at one time
+/// (`sendMssBudget`): a connected row's send MSS fits the device MSS, at most
+/// 65495 octets.
+const SEND_MSS_BUDGET: u64 = 65495;
+
 /// The bound `tcp_no_hangs` states on silent moves at one time (`tcpTicks`),
-/// from the arenas of the host `Tcp::new` was given: per row its `rowTicks`,
-/// per owed place its reset refused and the head deferred, and one.
+/// from the arenas of the host `Tcp::new` was given: per row its `rowTicks`
+/// and `SEND_MSS_BUDGET`, per owed place its reset refused and the head
+/// deferred, and one.
 fn ticks(h: &Host) -> u64 {
-    let rows: u64 = (0..h.rows.count())
+    rows_ticks(h) + 2 * h.owed.len() as u64 + 1
+}
+
+/// The rows' share of `tcpTicks`.
+fn rows_ticks(h: &Host) -> u64 {
+    (0..h.rows.count())
         .filter_map(|at| h.rows.row(at))
-        .map(|c| row_ticks(c.send_buffer.capacity() as u64))
-        .sum();
-    rows + 2 * h.owed.len() as u64 + 1
+        .map(|c| row_ticks(c.send_buffer.capacity() as u64) + SEND_MSS_BUDGET)
+        .sum()
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
@@ -463,6 +473,9 @@ enum Below {
     Defers,
     /// Refuses every segment (`Sending::Never`).
     Refuses,
+    /// Refuses every segment as too large (`SendRefusal::TooLarge`), with a
+    /// limit at random below or above the row's segment size.
+    TooLarge,
 }
 
 #[derive(Default, Debug)]
@@ -490,6 +503,9 @@ struct Seen {
     repair_silent: u64,
     prepare_raised: Vec<String>,
     move_kept: Vec<String>,
+    /// Size refusals that lowered a row's send MSS: the prepared segment is
+    /// dropped and `nhSilent` kept, `nhWork` falls (`mssBudget`).
+    size_lowered: u64,
 }
 
 const MOVES_CAP: usize = 1_000_000;
@@ -557,7 +573,7 @@ fn poll(
                 let pick = match below {
                     Below::Mixed => rng.below(4),
                     Below::Defers => 3,
-                    Below::Refuses => 2,
+                    Below::Refuses | Below::TooLarge => 2,
                 };
                 match pick {
                     0 | 1 => {
@@ -570,33 +586,56 @@ fn poll(
                         silent_move = false;
                     }
                     2 => {
-                        Layer::unsent(h, now, fictionet_interface_datagrams::SendRefusal::NoRoute);
-                        check_from_prepared(
-                            prepared,
-                            &caps,
-                            &retrying_before,
-                            h,
-                            now,
-                            "unsent",
-                            seen,
-                            tag,
-                        );
+                        let why = match below {
+                            Below::TooLarge => {
+                                fictionet_interface_datagrams::SendRefusal::TooLarge(
+                                    [60u32, 100, 300, 576, 1000, 1500, 65535]
+                                        [rng.below(7) as usize],
+                                )
+                            }
+                            _ => fictionet_interface_datagrams::SendRefusal::NoRoute,
+                        };
+                        let mss_before = send_mss_sum(h);
+                        let silent_mss_prepared = prepared + mss_left(h);
+                        Layer::unsent(h, now, why);
                         check_work(&work_before, h, "unsent", seen, tag, now);
-                        check_silent(
-                            &Before {
-                                silent: silent_before,
-                                parts: &parts_before,
-                                caps: &caps,
-                                retrying: &retrying_before,
-                                repair_caps: &repair_caps,
-                                repair_lows: &repair_lows,
-                            },
-                            h,
-                            now,
-                            "unsent",
-                            seen,
-                            tag,
-                        );
+                        if send_mss_sum(h) < mss_before {
+                            seen.size_lowered += 1;
+                            // `lowered_silentMss_lt`: `nhSilentMss` falls from
+                            // the prepared state.
+                            let after = measure::silent(h, now, &caps) + mss_left(h);
+                            if after >= silent_mss_prepared {
+                                seen.move_kept.push(format!(
+                                    "{tag}: size refusal at {now} lowered a send MSS: nhSilentMss {silent_mss_prepared} -> {after}"
+                                ));
+                            }
+                        } else {
+                            check_from_prepared(
+                                prepared,
+                                &caps,
+                                &retrying_before,
+                                h,
+                                now,
+                                "unsent",
+                                seen,
+                                tag,
+                            );
+                            check_silent(
+                                &Before {
+                                    silent: silent_before,
+                                    parts: &parts_before,
+                                    caps: &caps,
+                                    retrying: &retrying_before,
+                                    repair_caps: &repair_caps,
+                                    repair_lows: &repair_lows,
+                                },
+                                h,
+                                now,
+                                "unsent",
+                                seen,
+                                tag,
+                            );
+                        }
                         silent_move = true;
                     }
                     _ => {
@@ -850,6 +889,25 @@ fn check_from_prepared(
     }
 }
 
+/// The send MSS of every row, summed.
+fn send_mss_sum(h: &Host) -> u64 {
+    (0..h.rows.count())
+        .filter_map(|at| h.rows.row(at))
+        .map(|c| c.incarnation.agreed.send_mss)
+        .sum()
+}
+
+/// `mssLeft`: the send MSS of every row whose state has its four-tuple
+/// (`TcpLayer/Lemmas/NoHangs/MssLeft.lean`).
+fn mss_left(h: &Host) -> u128 {
+    use crate::conn::State;
+    (0..h.rows.count())
+        .filter_map(|at| h.rows.row(at))
+        .filter(|c| !matches!(c.incarnation.state, State::Closed | State::Listen))
+        .map(|c| u128::from(c.incarnation.agreed.send_mss))
+        .sum()
+}
+
 /// A peer that answers as a normal host would: every segment it owes sent.
 fn drain_peer(b: &mut Host, now: u64, wire: &mut VecDeque<Vec<u8>>) {
     let mut out = vec![0u8; 70000];
@@ -1056,6 +1114,10 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
 
 fn report(seen: &Seen) {
     println!(
+        "size refusals that lowered a send MSS: {}",
+        seen.size_lowered
+    );
+    println!(
         "polls {} moves {} rests {} due rests {} due ends {} rank falls {} silent max {} (ratio to ticks {:.4})",
         seen.polls,
         seen.moves,
@@ -1067,8 +1129,12 @@ fn report(seen: &Seen) {
         seen.silent_max_ratio
     );
     println!(
-        "nhSilent max {} (ratio to ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}",
-        seen.silent_measure_max, seen.silent_measure_ratio, seen.work_repair, seen.repair_silent
+        "nhSilent max {} (ratio to ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}; size refusals that lowered a send MSS {}",
+        seen.silent_measure_max,
+        seen.silent_measure_ratio,
+        seen.work_repair,
+        seen.repair_silent,
+        seen.size_lowered
     );
     for (what, v) in [
         ("hangs", &seen.hangs),
@@ -1141,6 +1207,71 @@ fn no_hangs_below_defers() {
 #[test]
 fn no_hangs_below_refuses() {
     check(Below::Refuses, 200);
+}
+
+#[test]
+fn no_hangs_below_too_large() {
+    check(Below::TooLarge, 200);
+}
+
+/// Size refusals one octet below the send MSS at one time. A row with a small
+/// send buffer on a device of IP MTU 9000 (MSS 8960) holds one octet to send;
+/// the layer below refuses every segment as too large, naming a limit that
+/// lowers the send MSS by one octet. Each refusal drops the segment, the row
+/// owes it again, and `prepare` chooses it again: a silent move for each
+/// octet the send MSS falls. Without the send MSS a row can lose
+/// (`SEND_MSS_BUDGET`), `tcpTicks` is below that run.
+#[test]
+fn size_refusals_one_octet_at_a_time() {
+    use crate::common::{Opens, made_rows, row_send, settle};
+    let mut a = made_rows(1, 256, 5);
+    let mut b = made_rows(1, 65536, 6);
+    a.set_device_mtu(9000);
+    b.set_device_mtu(9000);
+    b.listen(0, 80, Bound::Any).unwrap();
+    let ends = Ends {
+        network: A_TO_B,
+        local_port: 10000,
+        remote_port: 80,
+    };
+    a.connect_on_device(0, ends, 1, 9000).unwrap();
+    settle(&mut a, &mut b, 1);
+    assert_eq!(
+        a.rows[0].incarnation.state,
+        fictionet_layer_tcp::State::Established
+    );
+    let start = a.rows[0].incarnation.agreed.send_mss;
+    let options: u64 = match a.rows[0].incarnation.agreed.stamps {
+        fictionet_layer_tcp::Stamps::On => 12,
+        fictionet_layer_tcp::Stamps::Off => 0,
+    };
+    let _ = row_send(&mut a, 0, &[0x5au8]);
+    let ticks = ticks(&a);
+    let now = 2;
+    let mut silent = 0u64;
+    while prepare(&mut a, now).is_some() {
+        let mss = a.rows[0].incarnation.agreed.send_mss;
+        let cap = u32::try_from(mss + options + 20 - 1).unwrap();
+        Layer::unsent(
+            &mut a,
+            now,
+            fictionet_interface_datagrams::SendRefusal::TooLarge(cap),
+        );
+        silent += 1;
+        if a.rows[0].incarnation.agreed.send_mss >= mss {
+            break;
+        }
+    }
+    let without = ticks - a.rows.count() as u64 * SEND_MSS_BUDGET;
+    println!(
+        "send MSS {start} -> {}: {silent} silent moves at {now}; tcpTicks {ticks}, {without} without the send MSS",
+        a.rows[0].incarnation.agreed.send_mss
+    );
+    assert!(
+        silent > without,
+        "the run needs the send MSS a row can lose"
+    );
+    assert!(silent <= ticks, "the size refusals stay within tcpTicks");
 }
 
 /// `rank` at the clock's last value, `FAR - 1`, polled at a small `now`: a

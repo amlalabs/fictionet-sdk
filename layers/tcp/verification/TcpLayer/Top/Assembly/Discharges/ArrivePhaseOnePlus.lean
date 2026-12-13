@@ -506,8 +506,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
     Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
     (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes sy true now
-       else Tcp.take mem s net bytes sy now) = ok (r, s') →
+      Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg))
   listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

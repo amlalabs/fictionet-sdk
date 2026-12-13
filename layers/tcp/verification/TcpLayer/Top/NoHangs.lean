@@ -8,6 +8,7 @@ import TcpLayer.Step.NoHangs.PullNotTaken
 import TcpLayer.Step.NoHangs.Emit
 import TcpLayer.Step.NoHangs.Unsent
 import TcpLayer.Step.NoHangs.Deferred
+import TcpLayer.Step.NoHangs.SilentMss
 import TcpLayer.Step.NoHangs.Pull
 import TcpLayer.Lemmas.NoHangs.Deferred.Ceiling
 import CoreProofs.Lemmas.NoHangs
@@ -21,8 +22,9 @@ word as `tcp_meets_rfc_discharged` states it, and on the states it relates
 (`Lemmas/NoHangs/Defs.lean`).
 
 `tcpTicks mem s₁` is, per row, three times its largest flight (its send
-buffer's capacity and the SYN and the FIN) and 87, and per owed place 2:
-for send buffers of 64 KiB, 196,701 per row; of 1 MiB, 3,145,821 per row.
+buffer's capacity and the SYN and the FIN), 87, and the send MSS it can lose
+to size refusals (`sendMssBudget`, 65495), and per owed place 2:
+for send buffers of 64 KiB, 262,196 per row; of 1 MiB, 3,211,316 per row.
 
 The relation is `TcpTopInvPlus` with the arena counts and the rows' send
 buffer capacities of `s₁` (`Fixed`): every call keeps them (`keeps_fixed`),
@@ -30,9 +32,11 @@ so `MeetsRfc` holds on it (`MeetsRfc.restrict`).
 
 * `silent`: silent moves are `unsent` and `deferred` (`pull` never answers
   `Taken`, `pull_not_taken`, and a rest never leaves a wake that has come,
-  `rest_wake_after`); each lowers `nhSilent now` (`unsent_silent_lt`,
-  `deferred_silent_lt_of_below`), which is within `tcpTicks`
-  (`nhSilent_le_ticks`).
+  `rest_wake_after`); each lowers `nhSilentMss now`, `nhSilent now` and the
+  send MSS of the connected rows (`unsent_silentMss_lt`,
+  `deferred_silentMss_lt_of_below`): a size refusal that lowers a row's send
+  MSS keeps `nhSilent` and lowers the send MSS. It is within `tcpTicks`
+  (`nhSilentMss_le_ticks`).
 * `ends`: every move lowers `nhWork now` (`emit_work_lt`, `unsent_work_lt`,
   `deferred_work_lt_of_below`, `up_work_lt`).
 * `wakes`: the rank is `nhRank` (`rank_step_le`, `rank_rest_le`,
@@ -174,25 +178,25 @@ theorem tcp_no_hangs
       now.val < U64.max / 2 → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁') →
       (tcpTakes mem).LayerInst.deferred s₁' now = ok s' →
-      nhWork mem now s' < nhWork mem now s ∧ nhSilent mem now s' < nhSilent mem now s := by
+      nhWork mem now s' < nhWork mem now s ∧ nhSilentMss mem now s' < nhSilentMss mem now s := by
     intro now s s₁' s' l h hd early rel e d
     by_cases ceil : s₁'.prepared = .Reset ∧ ¬ (effNow s₁' now).val < seq.FAR.val - 1
     · have same := deferred_eq_unsent_ceiling (mem := mem) (now := now)
         fictionet_interface_datagrams.SendRefusal.Arguments ceil.1 ceil.2
       rw [same] at d
       obtain ⟨es, rel₁⟩ := next rel e
-      exact ⟨unsent_work_lt now rel e rel₁ d, unsent_silent_lt now early rel e rel₁ d⟩
+      exact ⟨unsent_work_lt now rel e rel₁ d, unsent_silentMss_lt now early rel e rel₁ d⟩
     · have below : s₁'.prepared = .Reset → (effNow s₁' now).val < seq.FAR.val - 1 :=
         fun hr => by
           by_contra hn
           exact ceil ⟨hr, hn⟩
       exact ⟨deferred_work_lt_of_below now rel e d below,
-        deferred_silent_lt_of_below now early rel e d below⟩
-  -- Silent moves lower `nhSilent now`.
+        deferred_silentMss_lt_of_below now early rel e d below⟩
+  -- Silent moves lower `nhSilentMss now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
       Silent (tcpTakes mem) now s k s' →
       (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
-      k ≤ nhSilent mem now s := by
+      k ≤ nhSilentMss mem now s := by
     intro now s s' k early run
     induction run with
     | nil => intro _; omega
@@ -205,7 +209,7 @@ theorem tcp_no_hangs
       | taken e => exact (pull_not_taken ⟨l, h, rel⟩ e).elim
       | unsent e u =>
         obtain ⟨es, rel₁⟩ := next rel e
-        have := unsent_silent_lt now early rel e rel₁ u
+        have := unsent_silentMss_lt now early rel e rel₁ u
         omega
       | deferred e d =>
         have := (defMove early rel e d).2
@@ -215,7 +219,7 @@ theorem tcp_no_hangs
   · intro now s s' early p run
     have hk := silentLe early run p
     obtain ⟨l, h, rel, fixed⟩ := p
-    have := nhSilent_le_ticks now rel fixed
+    have := nhSilentMss_le_ticks now rel fixed
     omega
   · refine ⟨nhWork mem, ?_, ?_⟩
     · intro now s s' sent early p st

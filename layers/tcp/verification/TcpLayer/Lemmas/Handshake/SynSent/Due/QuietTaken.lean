@@ -674,7 +674,8 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
             baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
         · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
             IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
-            tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+            tests/suite/rst_timestamps_small_device_mtu.rs; SYN-SENT:
+            rst_timestamps_small_device_mtu_syn_sent.rs). Open owner decision on `hpl0`
             (Conn/Rst/Log). -/) rfl
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _

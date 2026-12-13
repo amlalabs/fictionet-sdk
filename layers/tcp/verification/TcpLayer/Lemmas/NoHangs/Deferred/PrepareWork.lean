@@ -80,7 +80,7 @@ theorem choose_rows_cold_loop_work_le
       have hwf_at : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
           BurstRowWf lwE s.clock row := fun row hr =>
         (huv at_ row hat' (by unfold cycDist; simp; omega) hr).burst
-      obtain ⟨_, _, hclk2, hcnt2, hoth2, _⟩ :=
+      obtain ⟨_, _, _, hclk2, hcnt2, hoth2, _⟩ :=
         offer_burst_le mem laws s s2 at_ count now o0 hcnt hat' hwf_at hoff
       have hw2 := offer_work_le mem laws s s2 at_ count now o0 hcnt hat' hwf_at hoff
       have hfr2 := TcpLayerColdWalk.offer_frame mem s at_ _ _ _ hoff
@@ -201,7 +201,7 @@ theorem choose_len_loop0_work_le
     have hwf_at : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) →
         BurstRowWf lwE s.clock row := fun row hr =>
       huv at_ row ha (by unfold cycDist; simp; omega) hr
-    obtain ⟨_, _, hclk2, hcnt2, hoth2, _⟩ :=
+    obtain ⟨_, _, _, hclk2, hcnt2, hoth2, _⟩ :=
       offer_burst_le mem laws s s2 at_ count now o0 hcnt ha hwf_at hoff
     have hw2 := offer_work_le mem laws s s2 at_ count now o0 hcnt ha hwf_at hoff
     cases o0 with

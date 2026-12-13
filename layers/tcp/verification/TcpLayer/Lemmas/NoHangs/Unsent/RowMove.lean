@@ -1,10 +1,12 @@
 import TcpLayer.Lemmas.NoHangs.Unsent.ResetMove
+import TcpLayer.Lemmas.NoHangs.Mss.SizeLowered
 import TcpLayer.Lemmas.NoHangs.Unsent.RowUnsent
 import TcpLayer.Lemmas.NoHangs.Unsent.PrepareRowQuiet
 import TcpLayer.Lemmas.Timers.Row.Deferred.PrepareRowDeferredFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 
 /-! # A refused row segment lowers `nhSilent`
 
@@ -46,17 +48,38 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     (nextRel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s₁ (l ++ es) h)
     (selected : s₁.prepared = .Row at_)
     (hmove : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
-    nhSilent mem now s' < nhSilent mem now s₁ := by
+    nhSilent mem now s' < nhSilent mem now s₁ ∨
+      ∃ limit, f = .TooLarge limit ∧ SizeLowered mem s₁ now limit at_ s' := by
   classical
   obtain ⟨c, slot, ready, _, _, _, heff, hcnow, _⟩ :=
     TcpLayerTopTimersRowEmit.prepare_row_origin_spec now hd at_ rel.toRel hprep selected nextRel.toRel
   obtain ⟨n, hcnt, hlt, hrow⟩ := slot
   by_cases large : ∃ limit, f = .TooLarge limit
-  · -- NOT PROVED: a size refusal on the chosen row runs `Tcp::too_large_chosen` (lib.rs), not
-    -- `unsent_chosen`. `limit_segment` may set the row's `owes` and keeps its flight; when the
-    -- send MSS falls the prepared segment is dropped with the row's timers kept, so that
-    -- `rowSilent` falls there is not shown.
-    sorry
+  · -- A size refusal on the chosen row runs `Tcp::too_large_chosen` (lib.rs):
+    -- `limit_segment` on the row, then the segment dropped if the send MSS fell.
+    obtain ⟨limit, rfl⟩ := large
+    have refused : Tcp.too_large_chosen mem s₁ now (.Segment limit) = ok s' := by
+      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now
+        (.TooLarge limit) = ok s' at hmove
+      rw [TcpEffect.Tcp.layer_unsent_eq] at hmove
+      exact hmove
+    obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s₁.rows at_
+    obtain rfl : found = some c := ok_inj (rowRead.symm.trans hrow)
+    obtain ⟨checked, limited, _, taken⟩ := too_large_chosen_row_readback selected mutRead refused
+    by_cases lower : checked.incarnation.agreed.send_mss < c.incarnation.agreed.send_mss
+    · -- The send MSS fell: the prepared segment is dropped and the clock stepped. Native run
+      -- (`no_hangs_below_too_large`): `nhSilent` is kept there, and `nhWork` falls.
+      simp only [lower, ↓reduceIte] at taken
+      have run : TcpLayerStepClock.stepped
+          { s₁ with rows := back (some checked), prepared := .Nothing } now = s' :=
+        ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
+          Aeneas.Std.uncurry_apply_pair] using taken)
+      exact Or.inr ⟨limit, rfl, c, checked, back, mutRead, limited, lower, run.symm⟩
+    · -- NOT PROVED: the send MSS is kept, and the refusal is `unsent_chosen` on the row
+      -- `limit_segment` left (`TcpEffect.limit_segment_kept`: only its path MSS written). The
+      -- proof below reads the relation after the move from `timer_row_unsent_plus_of_minimal`,
+      -- whose too-large case is not proved, and runs on the row before `limit_segment`.
+      sorry
   have hunsent : Tcp.unsent_chosen mem s₁ now = ok s' := by
     change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s₁ now f =
       ok s' at hmove
@@ -64,6 +87,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     cases f with
     | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
     | Arguments | NoRoute | LocalNetwork => exact hmove
+  refine Or.inl ?_
   obtain ⟨back, c1, hmut, hsent, hclk', hrows', howed', hmask', hat'⟩ :=
     unsent_chosen_row_spec mem laws.rows s₁ s' now at_ c selected hrow hunsent
   have atClock : rowAtClock (effNow s₁ now) c = c := rowAtClock_same (hcnow.trans heff.symm)

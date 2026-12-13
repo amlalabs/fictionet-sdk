@@ -13,6 +13,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Burst.Host.RetransmitTimeoutPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.Host.OfferResetMss
 import TcpLayer.Lemmas.Timers.Burst.Rows.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Burst.Rows.TickIfNotDeferredBurstLe
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
@@ -68,6 +69,7 @@ theorem offerTail_burst_le
     (h : offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back0 = ok (o, s1)) :
     (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s1) ∧
     retryBurst mem s1 ≤ retryBurst mem s ∧
+    mssBudget mem s1 ≤ mssBudget mem s ∧
     s.clock.val ≤ s1.clock.val ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n ∧
     (o = none → ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
@@ -119,9 +121,14 @@ theorem offerTail_burst_le
         have work := sumRows_update mem s.rows s_mid.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
           n at_ row row hcnt hcnt_m hat hrow0 hread_mid_eq hothers_mid
         exact retryBurst_le mem previous (by omega) (by unfold repairBudget; omega)
+      have hmss_rst := offer_reset_mssBudget_le mem hRows s_mid s1 at_ (TcpLayerStepClock.clockAt now)
+        o n hcnt_m hat h
+      have hmss_mid : mssBudget mem s_mid ≤ mssBudget mem s := by
+        have := mssBudget_update mem (s := s) (s' := s_mid) hcnt hcnt_m hat hrow0 hread_mid_eq hothers_mid
+        omega
       refine ⟨fun keep => flightReset laws
         (TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut0 rfl (keep at_ row)),
-        le_trans hb_rst hburst_mid, hc_rst, hcnt_rst.trans hcnt_m,
+        le_trans hb_rst hburst_mid, le_trans hmss_rst hmss_mid, hc_rst, hcnt_rst.trans hcnt_m,
         fun ho j hj => ((hoth_rst ho).2.2.2.2 j hj).trans (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 _) j = _; rw [hread_mid j]; simp [hj]),
         fun len ho => Or.inl (hprep_rst len ho)⟩
     | true =>
@@ -194,13 +201,24 @@ theorem offerTail_burst_le
             (fun row => TcpLayerFlight.flightRetryWork row.flight) n at_ row row4
             hcnt newCount hat hrow0 newRead other
           exact retryBurst_le mem previous (by omega) (by rw [flight_plan.flight] at work; unfold repairBudget; omega)
+      have hmss_row4 : ∀ (s_out : Tcp M Bf Rn Rw Ow), s_out.rows = back0 (some row4) →
+          mssBudget mem s_out ≤ mssBudget mem s := by
+        intro s_out hro
+        have newCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s_out.rows = ok n := by
+          rw [hro]; exact hcnt3.trans hcnt
+        have newRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_out.rows at_ = ok (some row4) := by
+          rw [hro, hread3 at_]; simp
+        have other j (different : j ≠ at_) : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_out.rows j = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+          rw [hro, hread3 j]; simp [different]
+        have mss := mssBudget_update mem (s := s) (s' := s_out) hcnt newCount hat hrow0 newRead other
+        omega
       by_cases hasFrame : finalCode = 1#u8
       · simp only [hasFrame, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at h
         obtain ⟨len1, hlen1, h⟩ := bind_ok_inv h
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
         refine ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep
           hmut0 rfl (flight_plan.preserves_planning_flight ∘ keep at_ row),
-          hburst_row4 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
+          hburst_row4 _ rfl rfl rfl rfl rfl, hmss_row4 _ rfl, hi_ge, hcnt3.trans hcnt,
           (fun hc _ _ => by cases hc), fun len hlo => ?_⟩
         obtain rfl := Option.some.inj hlo
         refine Or.inr ⟨rfl, row4, ?_, ready hasFrame len1 hlen1⟩
@@ -212,7 +230,7 @@ theorem offerTail_burst_le
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
         exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep
           hmut0 rfl (flight_plan.preserves_planning_flight ∘ keep at_ row),
-          hburst_row4 _ rfl rfl rfl rfl rfl, hi_ge, hcnt3.trans hcnt,
+          hburst_row4 _ rfl rfl rfl rfl rfl, hmss_row4 _ rfl, hi_ge, hcnt3.trans hcnt,
           fun _ j hj => by
             change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row4)) j = _
             rw [hread3 j]
@@ -233,8 +251,12 @@ theorem offerTail_burst_le
       have work := sumRows_update mem s.rows (back0 (some row)) (fun row => TcpLayerFlight.flightRetryWork row.flight)
         n at_ row row hcnt (hcnt1.trans hcnt) hat hrow0 newRead other
       exact retryBurst_le mem previous (by omega) (by unfold repairBudget; dsimp; omega)
+    have hm_le : mssBudget mem { s with rows := back0 (some row) } ≤ mssBudget mem s := by
+      have mss := mssBudget_update mem (s := s) (s' := { s with rows := back0 (some row) })
+        hcnt (hcnt1.trans hcnt) hat hrow0 newRead other
+      omega
     exact ⟨fun keep => TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep
-      hmut0 rfl (keep at_ row), hb_le, le_refl _, hcnt1.trans hcnt,
+      hmut0 rfl (keep at_ row), hb_le, hm_le, le_refl _, hcnt1.trans hcnt,
       fun _ j hj => by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj],
       fun _ hc => by cases hc⟩
 
@@ -254,6 +276,7 @@ theorem offer_after_tick_burst_le
     (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (o, s1)) :
     (RowsPlanningFlightWf laws s0 → RowsPlanningFlightWf laws s1) ∧
     retryBurst mem s1 ≤ retryBurst mem s0 ∧
+    mssBudget mem s1 ≤ mssBudget mem s0 ∧
     s0.clock.val ≤ s1.clock.val ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n ∧
     (o = none → ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
@@ -336,8 +359,11 @@ theorem offer_after_tick_burst_le
   rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
   rw [hr2] at hrow2; obtain rfl := ok_inj hrow2
   have hwf2' : BurstRowWf lwE self1.clock row2 := by rw [hclk1]; exact hwf2
-  obtain ⟨keepsFlight, hb, hcl, hcn, hoth, hsome⟩ :=
+  obtain ⟨keepsFlight, hb, hm, hcl, hcn, hoth, hsome⟩ :=
     offerTail_burst_le mem laws self1 s1 at_ n now o row2 back2 hc1 hat hmut2 hwf2' h
+  have hm1 : mssBudget mem self1 ≤ mssBudget mem s0 := by
+    have reads := mssBudget_update mem (s := s0) (s' := self1) hcnt hc1 hat hrow hr2 hoth1
+    omega
   have hb1 : retryBurst mem self1 ≤ retryBurst mem s0 := by
     by_cases hgt : s0.clock.val < eff.val
     · exact Nat.le_of_lt (retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hclk1]; exact hgt)))
@@ -352,7 +378,7 @@ theorem offer_after_tick_burst_le
     exact TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut0 rfl
       (tickFlight ∘ keep at_ row)
   exact ⟨keepsFlight ∘ afterTickFlight,
-    le_trans hb hb1, by rw [hclk1] at hcl; omega, hcn,
+    le_trans hb hb1, le_trans hm hm1, by rw [hclk1] at hcl; omega, hcn,
     fun ho j hj => (hoth ho j hj).trans (hoth1 j hj), hsome⟩
 
 theorem offer_burst_le
@@ -365,6 +391,7 @@ theorem offer_burst_le
     (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (o, s1)) :
     (RowsPlanningFlightWf laws s → RowsPlanningFlightWf laws s1) ∧
     retryBurst mem s1 ≤ retryBurst mem s ∧
+    mssBudget mem s1 ≤ mssBudget mem s ∧
     s.clock.val ≤ s1.clock.val ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n ∧
     (o = none → ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows j =
@@ -387,7 +414,8 @@ theorem offer_burst_le
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj h)
     have hseq : { s with rows := back0 none } = s := by rw [hbn]
     rw [hseq]
-    exact ⟨fun keep => keep, le_refl _, le_refl _, hcnt, fun _ _ _ => rfl, fun _ hc => by cases hc⟩
+    exact ⟨fun keep => keep, le_refl _, le_refl _, le_refl _, hcnt, fun _ _ _ => rfl,
+      fun _ hc => by cases hc⟩
   | some row =>
     have hwf := hwf_at row hrow0
     by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
@@ -416,12 +444,15 @@ theorem offer_burst_le
           have work := sumRows_update mem s.rows s0.rows (fun row => TcpLayerFlight.flightRetryWork row.flight)
             n at_ row row hcnt hcnt0 hat hrow0 hrow_s0 hoth0
           exact retryBurst_le mem previous (by omega) (by unfold repairBudget; omega)
-        obtain ⟨keepsFlight, bound, clock, count, other, chosen⟩ :=
+        have hm0 : mssBudget mem s0 ≤ mssBudget mem s := by
+          have mss := mssBudget_update mem (s := s) (s' := s0) hcnt hcnt0 hat hrow0 hrow_s0 hoth0
+          omega
+        obtain ⟨keepsFlight, bound, mssB, clock, count, other, chosen⟩ :=
           offer_after_tick_burst_le mem laws s0 s1 at_ n now eff o row
             hcnt0 hat hrow_s0 hwf heff_ge hwfar h
         exact ⟨fun keep => keepsFlight
           (TcpLayerTopFrameRows.RowsPlanningFlightWf.write_row_mut keep hmut0 rfl (keep at_ row)),
-          le_trans bound hb0, clock, count, fun ho j hj => (other ho j hj).trans (hoth0 j hj), chosen⟩
+          le_trans bound hb0, le_trans mssB hm0, clock, count, fun ho j hj => (other ho j hj).trans (hoth0 j hj), chosen⟩
       · simp only [hle, ↓reduceIte] at h
         exact offerTail_burst_le mem laws s s1 at_ n now o row back0 hcnt hat hmut0 hwf h
     · simp only [hwfar, ↓reduceIte] at h
