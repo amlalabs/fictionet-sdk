@@ -7,10 +7,10 @@ import TcpLayer.Effect.Output.PlanPathRetry
 derived from it: the path MSS is read only by `send_mss_for` (arrive.rs) and the ICMP path
 code (icmp.rs). A row that differs only in its path MSS plans and builds the same segment.
 
-Most of the functions below are equal on the two rows by unfolding (`rfl`). The ones that
-bind a part of the row through a branch (`outgoing` binds the row with the ACK number,
-`plan_open` binds the resend mark) are split on that branch first, and `plan_path_retry`
-goes through its reading (`TcpEffect.plan_path_retry_path_mss`). -/
+Most of the functions below are equal on the two rows by unfolding (`rfl`). `outgoing`
+binds the row with the ACK number through a branch and is split on it first; `plan_open`
+passes its callees the row with the resend mark it read and is rewritten callee by callee;
+`plan_path_retry` goes through its reading (`TcpEffect.plan_path_retry_path_mss`). -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 
@@ -61,28 +61,65 @@ theorem build_path_mss (c : conn.Conn B E) (p : U64) (plan : output.Plan) :
       Bool.false_eq_true, ↓reduceIte, bind_ok, bind_tc_ok, Std.bind_assoc, bind_assoc_eq, bind_tc_eq]
     rfl
 
+theorem plan_syn_path_mss (c : conn.Conn B E) (p : U64) (flags : U8) :
+    output.Conn.plan_syn iR iM eR eM { c with incarnation.send_cold.path_mss := p } flags =
+      output.Conn.plan_syn iR iM eR eM c flags := by
+  rfl
+
+theorem plan_syn_received_path_mss (c : conn.Conn B E) (p : U64) :
+    output.Conn.plan_syn_received iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
+      output.Conn.plan_syn_received iR iM eR eM c := by
+  rfl
+
+theorem plan_ack_path_mss (c : conn.Conn B E) (p : U64) :
+    output.Conn.plan_ack iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
+      output.Conn.plan_ack iR iM eR eM c := by
+  rfl
+
+/-! `plan_open` passes its callees the row with the resend mark it read. -/
+
+theorem plan_ack_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
+    output.Conn.plan_ack iR iM eR eM
+        { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } =
+      output.Conn.plan_ack iR iM eR eM { c with incarnation.resend := r } := by
+  rfl
+
+theorem plan_new_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
+    output.Conn.plan_new iR iM eR eM
+        { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } =
+      output.Conn.plan_new iR iM eR eM { c with incarnation.resend := r } := by
+  rfl
+
+theorem plan_owed_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
+    output.Conn.plan_owed iR iM eR eM
+        { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } =
+      output.Conn.plan_owed iR iM eR eM { c with incarnation.resend := r } := by
+  rfl
+
+theorem stamp_held_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend)
+    (plan : output.Plan) :
+    output.Conn.stamp_held iR iM eR eM
+        { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } plan =
+      output.Conn.stamp_held iR iM eR eM { c with incarnation.resend := r } plan := by
+  rfl
+
+theorem plan_path_retry_path_mss_resend (c : conn.Conn B E) (p : U64) (r : conn.Resend) :
+    output.Conn.plan_path_retry iR iM eR eM
+        { c with incarnation.send_cold.path_mss := p, incarnation.resend := r } =
+      output.Conn.plan_path_retry iR iM eR eM { c with incarnation.resend := r } :=
+  TcpEffect.plan_path_retry_path_mss iR iM eR eM { c with incarnation.resend := r } p
+
 theorem plan_open_path_mss (c : conn.Conn B E) (p : U64) :
     output.Conn.plan_open iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
       output.Conn.plan_open iR iM eR eM c := by
   unfold output.Conn.plan_open
-  cases resend : c.incarnation.resend
-  all_goals
-    dsimp only
-    simp only [resend, lift, bind_ok, bind_tc_ok, ↓reduceIte, Bool.false_eq_true]
-  · have retry : output.Conn.plan_path_retry iR iM eR eM
-        { c with incarnation.send_cold.path_mss := p, incarnation.resend := .No } =
-        output.Conn.plan_path_retry iR iM eR eM { c with incarnation.resend := .No } :=
-      TcpEffect.plan_path_retry_path_mss iR iM eR eM { c with incarnation.resend := .No } p
-    dsimp only at retry
-    rw [retry]
-    rfl
-  all_goals rfl
+  simp only [plan_syn_path_mss, plan_path_retry_path_mss_resend, plan_new_path_mss_resend,
+    plan_owed_path_mss_resend, stamp_held_path_mss_resend, plan_ack_path_mss_resend]
 
 theorem plan_path_mss (c : conn.Conn B E) (p : U64) :
     output.Conn.plan iR iM eR eM { c with incarnation.send_cold.path_mss := p } =
       output.Conn.plan iR iM eR eM c := by
   unfold output.Conn.plan
-  simp only [plan_open_path_mss]
-  rfl
+  simp only [plan_open_path_mss, plan_syn_path_mss, plan_syn_received_path_mss, plan_ack_path_mss]
 
 end TcpLayerTopTimersBurstHost
