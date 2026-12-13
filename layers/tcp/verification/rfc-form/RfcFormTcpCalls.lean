@@ -953,18 +953,17 @@ theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalCon
   have quietTrue : ∀ x : CallsEv Message, x.sizeQuiet = true →
       ∀ (cs : Nat → List (Inc Message)) (pre : List (HostEv Message)),
       sizeRefusalOk (cfgOf secret) cs pre x := fun x hx cs pre => sizeRefusalOk_of_quiet hx
+  have tk : ∀ (a r : List (CallsEv Message)) (j : Nat), (a ++ r).take (a.length + j) = a ++ r.take j := by
+    intro a r j
+    rw [List.take_append, List.take_of_length_le (by omega), Nat.add_sub_cancel_left]
   have hostAfter : ∀ k, toHostLog ((l ++ [e] ++ m).take (l.length + 1 + k)) =
       toHostLog ((l ++ m).take (l.length + k)) := by
     intro k
-    rw [List.append_assoc, List.take_append, List.take_append,
-      List.take_of_length_le (by simp; omega), List.take_of_length_le (by omega),
-      toHostLog_append, toHostLog_append]
-    simp only [List.length_append, List.length_singleton]
-    rw [show l.length + 1 + k - l.length = k + 1 by omega,
-      show l.length + k - l.length = k by omega,
-      List.take_append, List.take_of_length_le (by simp),
-      toHostLog_append, hostless, List.nil_append, List.length_singleton,
-      show k + 1 - 1 = k by omega]
+    have h1 : (l ++ [e] ++ m).take (l.length + 1 + k) = l ++ ([e] ++ m.take k) := by
+      rw [List.append_assoc, Nat.add_assoc, tk, Nat.add_comm 1 k]
+      congr 1
+      exact tk [e] m k |>.symm ▸ (by rw [show k + 1 = [e].length + k by simp [Nat.add_comm]]; exact tk [e] m k)
+    rw [h1, tk, toHostLog_append, toHostLog_append, toHostLog_append, hostless, List.nil_append]
   constructor
   · intro h i x hi cs hr
     by_cases hlt : i < l.length
