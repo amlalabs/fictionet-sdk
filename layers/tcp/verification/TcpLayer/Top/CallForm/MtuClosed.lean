@@ -4,6 +4,9 @@ import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeWithMtu
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Top.CallForm.ReportClosed
+import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Effect.Tcp.DestinationGroup
 
 /-! # The device MTU on a host whose rows are all CLOSED
 
@@ -189,5 +192,35 @@ theorem take_with_mtu_closed {mem : memory.Memory M Bf Rn Rw Ow}
             exact ⟨r, 0#u32, by simp⟩
     · exact ⟨r, s'.cookie_ack_mtu, by rw [eta]; exact viaGeneral⟩
   · exact ⟨r, s'.cookie_ack_mtu, by rw [eta]; exact viaGeneral⟩
+
+/-- On a host whose rows are all CLOSED, at any device MTU, a segment a
+unicast carrier delivered to a host address ends as `take_with_ce` would,
+but for the stashed cookie MTU. -/
+theorem arrive_unicast_closed {mem : memory.Memory M Bf Rn Rw Ow}
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s : Tcp M Bf Rn Rw Ow) (n : Usize)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
+    (now : U64) (protocol : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (ce : Bool)
+    {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (delivery : d.delivery = .Unicast)
+    (group : TcpEffect.endpointsGroup d.endpoints = false)
+    (network : transport_network d.endpoints = ok net)
+    (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok bytes)
+    (readSyns : syns_of d = ok syns) (readCe : TcpEffect.dgCe d = ce)
+    (taken : Tcp.take_with_ce mem s net bytes syns ce now = ok (r, s')) :
+    ∃ c, Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+      mem s now (.Upward (.Transport protocol d)) = ok (.Done, { s' with cookie_ack_mtu := c }) := by
+  have source : source_syns d.source_class = ok syns := by
+    rw [TcpEffect.syns_of_eq] at readSyns
+    cases hc : d.source_class <;> simp_all [TcpEffect.datagramSyns, source_syns]
+  obtain ⟨r', c, run⟩ := take_with_mtu_closed hRows s n hcl net bytes syns ce now s.device_mtu taken
+  refine ⟨c, ?_⟩
+  have kept : { d with delivery := .Unicast } = d := by rw [← delivery]
+  rw [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
+  simp only [delivery, bind_ok, uncurry_apply_pair, ↓reduceIte, TcpEffect.destination_group_eq, group,
+    Bool.false_eq_true, network, source, lift, kept, datagram]
+  have ceRead : decide (d.traffic_class &&& 3#u8 = 3#u8) = ce := (TcpEffect.traffic_ce d).trans readCe
+  rw [ceRead, run, bind_ok]
 
 end TcpLayerTop
