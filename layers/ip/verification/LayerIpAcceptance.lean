@@ -888,7 +888,7 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
       | _ =>
         simp only [FictionetSpec.Ip.Host.Whole.whole, Machines.Rfc.ofSteps, List.mem_singleton,
           List.not_mem_nil, reduceCtorEq] at hd0_in)
-  (pin := 12323612203230300909)
+  (pin := 10688820401943973012)
 
 /-! ## Static CIDR routing, `any_ip`, RFC 6724 IPv6 source selection, and IPv4 source selection
 
@@ -1275,7 +1275,7 @@ private theorem fixturePath
       change 1 ≤ 28 ∧ (0 : Nat) ≠ 4
       decide
     exact encoded.1 .badVersion bad)
-  (pin := 9286965619024316597)
+  (pin := 11490422086420000832)
 
 /-! ## Positive IPv4 and IPv6 reassembly delivery (`reasm4_delivers_rfc`, `reasm6_delivers_rfc`)
 
@@ -1610,7 +1610,7 @@ private theorem reasmV4_witness :
         hv4 htot htle h20 h60 hhdr hihl hecn hnmix hval hsame
         hf1 hf0 hfm hl1 hlmf hlend hcov hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 980428637723929939)
+  (pin := 11315987372286175454)
 
 private def reasmV6PerFragU8 : List U8 :=
   [0x60#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x00#u8, 0x10#u8, 0x2c#u8, 0x40#u8,
@@ -1846,7 +1846,7 @@ private theorem reasmV6_witness :
         hdm hmod hhold hat hss hbs hcnt hblen hvl hv6 htot hhd htle h40 hhead hhdr hfld hfpos hnxt hpl hecn hnmix
         hf1 hf0 hl1 hlm hls hsame hnoov hle hleq hcov hwin hbm hdel
     dsimp only at hrun; rw [Result.ok.injEq, Prod.mk.injEq] at hrun; cases hrun.1)
-  (pin := 17459543329929253031)
+  (pin := 2455651488022972313)
 
 #rfc_coverage (spec := Ip.Spec.ProtoSpec, Ip.Spec.Routing)
   FictionetSpec.Ip.EcnReassembly => IpLayerReassemble.ecn_rfc
