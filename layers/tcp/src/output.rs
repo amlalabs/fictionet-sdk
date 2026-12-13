@@ -15,8 +15,8 @@ use crate::arrive::{ACK, CWR, ECE, FIN, PSH, SYN, URG};
 use crate::assemble::{Run, Runs};
 use crate::congestion::{self, Algorithm, Repair, Resend};
 use crate::conn::{
-    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, COLD_WAIT_V6, CloseReport, Conn, Ecn, Fin,
-    FirstHandoff, FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
+    Answered, COLD_IW, COLD_LIMITED, COLD_RX, COLD_TX, CloseReport, Conn, Ecn, Fin, FirstHandoff,
+    FirstSynAck, Nagle, PartialAck, Sack, Scaling, SendCold, Stamps, State,
 };
 use crate::flight::Flight;
 use crate::seq::{FAR, max64, min64, reached, sub0, wire};
@@ -1132,11 +1132,12 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         ) as u16
     }
 
-    /// Whether the segment uses the full header builder for SYN options or
-    /// cold send work, including retirement of a neighbour-resolution wait.
+    /// Whether the segment needs the full header builder (SYN options or any
+    /// cold TX feature: SACK blocks, ECN flags, or URG pointer) rather than
+    /// the fast 20/32-byte established header writer.
     #[inline]
     const fn needs_full_header(&self, plan: &Plan) -> bool {
-        ((plan.flags & SYN) != 0) | ((self.incarnation.cold_mask & (COLD_TX | COLD_WAIT_V6)) != 0)
+        ((plan.flags & SYN) != 0) | ((self.incarnation.cold_mask & COLD_TX) != 0)
     }
 
     /// The header of the planned segment with window field `window`,
@@ -1238,7 +1239,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// copied and summed into the checksum in one pass. Answers whether
     /// it was written.
     #[inline]
-    pub(crate) fn write(&mut self, built: &Built, out: &mut [u8]) -> bool {
+    pub(crate) fn write(&self, built: &Built, out: &mut [u8]) -> bool {
         let header = built.header;
         let text = built.plan.text as usize;
         if out.len() != header + text {
@@ -1248,7 +1249,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
             let Some(s) = self.begin_syn(built, &mut out[..header], text) else {
                 return false;
             };
-            self.clear_wait_v6();
             s
         } else {
             let ack = if built.plan.flags & ACK != 0 {
@@ -1284,12 +1284,6 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         }
         segment::seal(&mut out[..header], &sum);
         true
-    }
-
-    /// Retires the wait when the segment is written or refused.
-    pub(crate) const fn clear_wait_v6(&mut self) {
-        self.incarnation.wait_v6 = [0; 16];
-        self.incarnation.cold_mask &= !COLD_WAIT_V6;
     }
 
     /// Writes a SYN or SYN,ACK header (handshake options), out of line.

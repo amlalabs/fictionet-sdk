@@ -441,7 +441,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     pub fn emit_tcp_ip<M: TcpMemory>(&mut self, tcp: &mut Tcp<M>, plan: &IpPlan, out: &mut [u8]) {
         let now = self.last_now;
         if (plan.hdr_len <= plan.total) & (plan.total <= out.len()) {
-            tcp.emit(now, &mut out[plan.hdr_len..plan.total]);
+            tcp.emit_without_neighbour_resolution(now, &mut out[plan.hdr_len..plan.total]);
             self.ip.wrap(now, &plan.request, &mut out[..plan.total]);
         }
         self.turn = Turn::Second;
@@ -536,17 +536,20 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             & (frame_len <= out.len())
         {
             let out = &mut out[..frame_len];
-            tcp.emit(now, &mut out[hdr_len..total]);
-            self.ip
-                .wrap(now, &plan.ip_request, &mut out[link_len..total]);
             let hop = plan.link_request.next_hop;
             match hop {
                 Address::V4(_) => {
+                    tcp.emit_without_neighbour_resolution(now, &mut out[hdr_len..total]);
+                    self.ip
+                        .wrap(now, &plan.ip_request, &mut out[link_len..total]);
                     out[0..6].copy_from_slice(&plan.mac);
                     out[6..12].copy_from_slice(&self.link.address);
                     out[12..14].copy_from_slice(&[0x08, 0x00]);
                 }
                 Address::V6(_) => {
+                    tcp.emit(now, &mut out[hdr_len..total]);
+                    self.ip
+                        .wrap(now, &plan.ip_request, &mut out[link_len..total]);
                     self.link
                         .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
                     self.sync_link_due();
