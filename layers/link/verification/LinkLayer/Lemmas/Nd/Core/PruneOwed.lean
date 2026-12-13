@@ -363,8 +363,8 @@ theorem owed_up_zero_of_pull_nothing {c : _root_.Link.Calls.Config} {s : ArrayLi
     (hpull : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Nothing, s')) :
     s.owed_up_len = 0#usize := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at hpull
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due)
-  · simp only [Bool.and_eq_true, decide_eq_true_eq] at fast; exact fast.1
+  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
+  · simp only [Bool.and_eq_true, decide_eq_true_eq] at fast; exact fast.1.1
   · rw [ite_eq_right_of_eq_false _ _ (eq_false fast)] at hpull
     obtain ⟨swept, read, start, capacity, queue⟩ := pull_timers_read inv
     have empty := pull_nothing_after_timers hle read start capacity hpull
@@ -377,8 +377,8 @@ theorem pull_up_of_owed_up_pos {c : _root_.Link.Calls.Config} {s : ArrayLink}
     ∃ x s', Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = ok (.Up x, s') := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
   have hne : s.owed_up_len ≠ 0#usize := fun h => by rw [h] at hpos; simp at hpos
-  have fast : ((s.owed_up_len = 0#usize) && (now < s.due)) = false := by simp [hne]
-  rw [ite_eq_right_of_eq_false _ _ (eq_false (by rw [fast]; decide))]
+  have fast : ((s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)) = false := by simp [hne]
+  rw [ite_eq_right_of_eq_false _ _ (eq_false (Bool.eq_false_iff.mp fast))]
   unfold Link.pull_owed
   rw [advance_spec, Std.bind_ok]
   have clock : ¬ (callNow now > s.now) := not_callNow_gt hle
