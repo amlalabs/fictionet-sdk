@@ -135,7 +135,7 @@ theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg
     rw [sync] at clamped
     have below := lowers.2
     have opening : 20 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] := by
-      rw [cfgPath_nil]; cases rowIpVersion row <;> decide
+      rw [cfgPath_nil]; exact tcpDeviceMms_ge _ _
     unfold fixedHeaderLen at clamped
     omega
   have maxLimit := valid.2.2.2.2.2.1
