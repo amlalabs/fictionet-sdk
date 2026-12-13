@@ -64,8 +64,9 @@ theorem atRow_keep {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
   | refused => rfl
   | refusedSyn => rfl
   | taken _ _ _ hand arrive =>
-    have k1 : ∀ {h1 pm}, HandOff mem h at_ _ h1 pm → h1.cookie_ack_mtu = h.cookie_ack_mtu := by
-      intro h1 pm ho; cases ho <;> rfl
+    have k1 : ∀ {handed : Option Usize} {h1 : Tcp M Bf Rn Rw Ow} {pm : Option U64},
+        HandOff mem h at_ handed h1 pm → h1.cookie_ack_mtu = h.cookie_ack_mtu := by
+      intro handed h1 pm ho; cases ho <;> rfl
     rw [← k1 hand]
     cases arrive with
     | vacant => rfl
