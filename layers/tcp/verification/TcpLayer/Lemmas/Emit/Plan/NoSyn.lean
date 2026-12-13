@@ -21,6 +21,7 @@ import TcpLayer.Effect.Output.PlanNew
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Inv.TopInv.OfFrame
 
 /-! # A planned segment with text carries no SYN (`plan_text_no_syn`)
 
@@ -39,6 +40,7 @@ namespace TcpLayerTopEmitPlanText
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerSegmentFin (bit1_ack bit1_ack_psh)
+open TcpLayerTopInv (HasFourTuple)
 
 /-- The plan's text, when it has any, goes without the SYN bit. -/
 def NoSynText (pl : output.Plan) : Prop :=
@@ -55,6 +57,7 @@ theorem bit1_or_fin (f : U8) (h : f.val.testBit 1 = false) :
     (f ||| arrive.FIN).val.testBit 1 = false := by
   rw [UScalar.val_or, Nat.testBit_or, h]
   simp [arrive.FIN_eq]
+  decide
 
 theorem bit1_base (t : U64) :
     (if t > 0#u64 then arrive.ACK ||| arrive.PSH else arrive.ACK).val.testBit 1 = false := by

@@ -409,8 +409,9 @@ def RowTickedQuiet {B E : Type}
           row1.incarnation.state = .CloseWait ∨ row1.incarnation.state = .Closing ∨ row1.incarnation.state = .LastAck) ∧
         ∃ u, conn.Conn.unsent bR bM eR eM row1 = ok u ∧ 0 < u.val))) ∧
   (HasFourTuple row1.incarnation.state → 1000 ≤ row1.incarnation.rtt.rto.val) ∧
-  (HasFourTuple row1.incarnation.state → row1.incarnation.state ≠ .SynSent → row1.incarnation.state ≠ .TimeWait →
-    row1.incarnation.agreed.send_mss.val ≤ 1460) ∧
+  (HasFourTuple row1.incarnation.state →
+    row1.incarnation.agreed.send_mss.val +
+      (match row1.incarnation.agreed.stamps with | .On => 12 | .Off => 0) + 20 ≤ 65515) ∧
   (row1.incarnation.state ≠ .Closed → row1.reset = conn.Reset.None) ∧
   row1.incarnation.timers.wake.val =
     min row1.incarnation.timers.retransmit.val
