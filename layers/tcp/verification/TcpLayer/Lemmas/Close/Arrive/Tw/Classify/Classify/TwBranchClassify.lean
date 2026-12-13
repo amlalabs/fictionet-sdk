@@ -411,7 +411,7 @@ theorem tw_branch_classify
   have hmk_recvOk : ∀ act,
       (segSpec.isSyn = false ∨ act ≠ .process) →
       (act = .process → segSpec.header.flags.rst = false) →
-      ActionOk (netSwap (TcpSegmentRfc.netOf net)) (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
       RecvOk net0 (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) := by
@@ -532,7 +532,7 @@ theorem tw_branch_classify
       (act = .dropSilent ∨ act = .replyAck ∨ act = .process) →
       (segSpec.isSyn = false ∨ act ≠ .process) →
       (act = .process → segSpec.header.flags.rst = false) →
-      ActionOk (netSwap (TcpSegmentRfc.netOf net)) (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
       TwStayPre deviceMtu row c' now1 inc (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) →
       (act = .process → (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = true →
@@ -737,7 +737,7 @@ theorem tw_branch_classify
           rw [hc1_pres.recv] at hl; omega
     have hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) act →
-        ActionOk (netSwap (TcpSegmentRfc.netOf net)) (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+        ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
           (twMkRx row row2 now1 inc dg net bytes seg segSpec rs offers act) := by
       intro act hsync
       unfold ActionOk

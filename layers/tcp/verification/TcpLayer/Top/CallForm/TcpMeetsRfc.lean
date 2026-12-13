@@ -397,7 +397,7 @@ theorem tcp_meets_rfc {Secret : Type}
               · exact hnc x hx
               · simp only [ev, TcpProtoSpec.HostCalls.toHostLog, List.mem_singleton] at hx
                 subst hx
-                exact ⟨trivial, rfl, netSwap (netOf net), hnet_pair _ _, hrec⟩
+                exact ⟨trivial, fun _ => ⟨rfl, netSwap (netOf net), hnet_pair _ _, hrec⟩⟩
             have hk' : Kept rfc rd (l ++ [ev]) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
               kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
                 (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
@@ -475,7 +475,7 @@ theorem tcp_meets_rfc {Secret : Type}
                 · exact hnc x hx
                 · simp only [ev, TcpProtoSpec.HostCalls.toHostLog, List.mem_singleton] at hx
                   subst hx
-                  exact ⟨trivial, rfl, hacc, ingress⟩
+                  exact ⟨trivial, fun _ => ⟨rfl, hacc, ingress⟩⟩
               have hk' : Kept rfc rd (l ++ [ev]) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
                 kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
                   (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
