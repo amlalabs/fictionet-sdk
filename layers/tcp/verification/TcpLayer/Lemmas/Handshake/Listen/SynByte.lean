@@ -41,7 +41,8 @@ theorem syn_byte_of_received {net : TcpProtoSpec.Network} {bytes : Slice U8}
     have octet : TcpProtoSpec.byteAt (TcpProtoSpec.HostCalls.tcpOcts bytes.val) 13 = bytes.val[13]!.val :=
       TcpSegmentRfc.byteAt_tb bytes.val 13 (by simp [Slice.length] at long; omega)
     rw [syn, octet] at flags
-    have bit : b.val.testBit 1 = true := by rw [value]; exact flags.symm
+    have bit : b.val.testBit 1 = true := by
+      rw [value]; have h13 := flags.symm; simpa [getElem!_pos, List.getElem!_eq_getElem?_getD] using h13
     intro zero
     have set := (TcpLayerTopHandshakeArriveListenSyn.flag_test_iff b arrive.SYN 1
       (by simp [arrive.SYN_eq]) (by omega)).mpr bit

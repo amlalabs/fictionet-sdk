@@ -430,7 +430,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
     -- nor closes the record
     have hHas : TcpLayerOuter.Has row.bound row.listener_port row' := by
-      refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
+      refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
       exact ⟨rfl, rfl⟩
     have hlistens : listens inc'.log = listens inc.log := by
       show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
