@@ -273,7 +273,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hseg_op := hmatch.options
     have hbs_eq := hmatch.bytes
     have hbs_len : bs.length = (TcpEffect.wireLen o).val := hmatch.reply_bytes_length
-    let ev : CallsEv Msg := .unsentReply (effNow s now).val arr seg bs (tcpIpRefusalOf f)
+    let ev : CallsEv Msg := .unsentReply (effNow s now).val arr seg bs (tcpRefusalOf f)
     have hstep : HostCalls.owedStep ost ev = some { ost with replies := rest } := by
       simp [HostCalls.owedStep, ev, hrep_eq]
     have hnd : NonDecreasing (l ++ [ev]) :=
@@ -343,7 +343,7 @@ theorem unsent_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hdf := hmatch.dont_fragment
     have hect := hmatch.ect
     have hbs_len : tx.bytes.length = (TcpEffect.wireLen o).val := hmatch.conn_bytes_length
-    let ev : CallsEv Msg := .unsentConnReply (effNow s now).val src' dst' tx more (tcpIpRefusalOf f)
+    let ev : CallsEv Msg := .unsentConnReply (effNow s now).val src' dst' tx more (tcpRefusalOf f)
     have hstep : HostCalls.owedStep ost ev = some { ost with replies := rest } := by
       simp [HostCalls.owedStep, ev, hrep_eq]
     have hnd : NonDecreasing (l ++ [ev]) :=

@@ -86,13 +86,14 @@ set_option quotPrecheck false in
 scoped notation:max "ipRefusalN " f:max =>
   (match (generalizing := false) f with
     | fictionet_interface_datagrams.SendRefusal.Arguments =>
-        StackBoundary.SendRefusal.arguments
+        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.arguments
     | fictionet_interface_datagrams.SendRefusal.NoRoute =>
-        StackBoundary.SendRefusal.noRoute
-    | fictionet_interface_datagrams.SendRefusal.TooLarge _ =>
-        StackBoundary.SendRefusal.tooLarge
+        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.noRoute
+    | fictionet_interface_datagrams.SendRefusal.TooLarge limit =>
+        TcpProtoSpec.HostCalls.IpRefusal.tooLarge limit.val
     | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
-        StackBoundary.SendRefusal.localNetwork)
+        TcpProtoSpec.HostCalls.IpRefusal.refused StackBoundary.SendRefusal.localNetwork :
+    TcpProtoSpec.HostCalls.IpRefusal)
 
 set_option quotPrecheck false in
 scoped notation:max "tcpBackN" =>

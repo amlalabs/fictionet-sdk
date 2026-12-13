@@ -40,7 +40,12 @@ reads `HostForm.form` for a layer of calls:
 * `unsentSeg`: IP answered a connection segment's SEND with a refusal
   (RFC 1122 §3.4); records the segment as `.sent` in `toHostLog` (lost on the
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
-  `below = [.sendError reason]`.
+  `below = [reason.below]`.
+* `pathLimited`: IP refused a connection segment's SEND as larger than it
+  may send whole and named the most transport octets it takes; the
+  connection reduces its segment size to that limit (RFC 1191 §6.4, RFC 8201
+  §5.4), recorded as `.pathMtuReduced` in `toHostLog`; the segment is not
+  sent, so SND.NXT stays (RFC 9293 §3.3.1).
 * `deferred`: the layer below answered `Sending::Later` for record `nm` at
   time `t` (`Layer::deferred`); witnesses `AckDeferredBelow` without altering
   `Allowed` or permitting dropped ACKs.
@@ -84,6 +89,23 @@ inductive CallsBelow (Message : Type) where
   | icmp (e : IcmpError Message)
   | pathNotice (source destination : Address) (tos mtu : Nat)
   | sendError (reason : StackBoundary.SendRefusal)
+  /-- IP refused a SEND larger than it may send whole, naming the most
+  transport octets (TCP header and text) it takes for that unit: the path's
+  MTU less the network header (RFC 1191 §6.4, RFC 8201 §5.4). -/
+  | sizeRefusal (limit : Nat)
+
+/-- IP's answer to a refused SEND (RFC 1122 §3.4): a refusal, or for a unit
+too large to send whole the transport limit it names (RFC 1191 §6.4, RFC 8201
+§5.4). -/
+inductive IpRefusal where
+  | refused (reason : StackBoundary.SendRefusal)
+  | tooLarge (limit : Nat)
+deriving DecidableEq
+
+/-- The boundary item an `IpRefusal` crosses as. -/
+def IpRefusal.below {Message : Type} : IpRefusal → CallsBelow Message
+  | .refused reason => .sendError reason
+  | .tooLarge limit => .sizeRefusal limit
 
 /-- Project a `HostForm.Below` item to `CallsBelow`, unifying matched and
 unmatched ICMP errors under `CallsBelow.icmp` to match stateless `tcpReading`. -/
@@ -126,13 +148,13 @@ inductive CallsEv (Message : Type) where
   /-- Dropping the oldest queued CLOSED/LISTEN reset reply after IP refused
   its SEND (RFC 1122 §3.4). -/
   | unsentReply (t : Nat) (a : Arriving) (reply : Segment) (bytes : Bytes)
-      (reason : StackBoundary.SendRefusal)
+      (reason : IpRefusal)
   /-- Emitting the oldest queued connection `<RST>` down to IP. -/
   | sendConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
   /-- Dropping the oldest queued connection `<RST>` after IP refused its SEND
   (RFC 1122 §3.4). -/
   | unsentConnReply (t : Nat) (source destination : Address) (tx : Tx) (more : SendMore)
-      (reason : StackBoundary.SendRefusal)
+      (reason : IpRefusal)
   /-- The oldest queued reply (CLOSED/LISTEN or connection `<RST>`) dropped
   at the clock's ceiling after the layer below answered `Sending::Later` for
   it (`Tcp::deferred_chosen` at `now >= FAR - 1`): no later time comes to
@@ -141,7 +163,14 @@ inductive CallsEv (Message : Type) where
   /-- A connection segment whose SEND IP refused (`Layer::unsent`, RFC 1122 §3.4):
   logged as `.sent` in `toHostLog` so RTO retransmits it. -/
   | unsentSeg (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
-      (reason : StackBoundary.SendRefusal)
+      (reason : IpRefusal)
+  /-- A connection segment whose SEND IP refused as too large, naming the
+  transport limit `limit`, at time `t`: the connection takes the limit as its
+  path's (RFC 1191 §6.4: "the sending host [...] must reduce its assumed PMTU";
+  RFC 8201 §5.4: packetization layers adjust their segment size), logged as
+  `.pathMtuReduced t limit`. The segment is not sent: SND.NXT stays. -/
+  | pathLimited (nm : Nat) (pair : Lookup.Pair Address) (t : Nat) (limit : Nat) (tx : Tx)
+      (more : SendMore)
   /-- The lower layer answered `Sending::Later` for record `nm` at time `t`
   (`Layer::deferred`). -/
   | deferred (t : Nat) (nm : Nat)
@@ -206,6 +235,8 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .droppedReply _ :: rest => toHostLog rest
   | .unsentSeg nm pair tx more _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
+  | .pathLimited nm pair t limit _ _ :: rest =>
+      .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ :: toHostLog rest
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
       .conn nm ⟨none, none, .entry (.report t r)⟩ :: toHostLog rest
@@ -321,6 +352,7 @@ def owedStep (st : OwedState) : CallsEv Message → Option OwedState
       | [] => none
     else none
   | .unsentSeg .. => some st
+  | .pathLimited .. => some st
   | .deferred .. => some st
   | .queueReport .. => some st
   | .negativeAdvice .. => some st
@@ -516,11 +548,12 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .keepAliveAbortOwe .. => []
   | .flushAbort .. => []
   | .sendReply .. => []
-  | .unsentReply _ _ _ _ reason => [.sendError reason]
+  | .unsentReply _ _ _ _ reason => [reason.below]
   | .sendConnReply .. => []
-  | .unsentConnReply _ _ _ _ _ reason => [.sendError reason]
+  | .unsentConnReply _ _ _ _ _ reason => [reason.below]
   | .droppedReply _ => []
-  | .unsentSeg _ _ _ _ reason => [.sendError reason]
+  | .unsentSeg _ _ _ _ reason => [reason.below]
+  | .pathLimited _ _ _ limit _ _ => [.sizeRefusal limit]
   | .deferred .. => []
   | .queueReport .. => []
   | .negativeAdvice .. => []
@@ -563,11 +596,15 @@ def CallsEv.down : CallsEv Message → List Down
   | .unsentSeg _ pair tx more _ =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
+  | .pathLimited _ pair _ _ tx more =>
+      [.conn pair.localSocket.address pair.remoteSocket.address
+        (.segment tx.bytes tx.ect tx.dontFragment more)]
   | _ => []
 
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
   | .unsentSeg _ _ tx _ _ => some tx.t
+  | .pathLimited _ _ t _ _ _ => some t
   | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .droppedReply t | .deferred t ..
@@ -1599,9 +1636,9 @@ theorem witness_deferred_below_ack_pos :
 /-- Positive witness: `unsentSeg` projects to `.sent` in `toHostLog`, emits
 `[.sendError reason]` on `below`, and emits `[.conn ...]` on `down`. -/
 theorem witness_unsent_seg_pos :
-    CallsEv.below (Message := Unit) (.unsentSeg 1 testPair testTx testMore .noRoute) =
+    CallsEv.below (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute)) =
       [.sendError .noRoute] ∧
-    CallsEv.down (Message := Unit) (.unsentSeg 1 testPair testTx testMore .noRoute) =
+    CallsEv.down (Message := Unit) (.unsentSeg 1 testPair testTx testMore (.refused .noRoute)) =
       [.conn (.v4 0) (.v4 0) (.segment testTx.bytes testTx.ect testTx.dontFragment testMore)] :=
   ⟨rfl, rfl⟩
 

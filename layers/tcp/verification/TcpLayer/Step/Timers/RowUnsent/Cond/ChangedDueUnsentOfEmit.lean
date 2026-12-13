@@ -114,7 +114,7 @@ theorem rowMatchesInc_unsent_of_emit {Bf Rn : Type} {occ : Bool}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
-    {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
+    {refusal : IpRefusal} {inc2 : Inc Msg}
     (hm : RowMatchesInc lwB lwE (l' ++ emitCallsEvs nm pair t tx more emitAuxNil) nm after inc2)
     (bounds : after.send.una.val ≤ after.send.next.val ∧ after.send.next.val ≤ after.send.max.val)
     -- a refused segment that occupied sequence space left SND.NXT past ISS; an
@@ -167,7 +167,7 @@ theorem changedRows_unsent_of_emit {occ : Bool}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
-    {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
+    {refusal : IpRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
     (hslot'' : SlotSome mem s'' at_
       (unsentAfterSent occ after))
@@ -235,7 +235,7 @@ theorem changedNotBefore_unsent_of_emit {occ : Bool}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
-    {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
+    {refusal : IpRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
     (hclk_eq : s''.clock = s_emit.clock)
     (hft : HasFourTuple after.state)
@@ -280,7 +280,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     {s_emit s'' : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {_old after : conn.Conn Bf Rn}
     {pair : Pair Address} {t : Nat} {tx : Tx} {more : SendMore}
-    {refusal : StackBoundary.SendRefusal} {inc2 : Inc Msg}
+    {refusal : IpRefusal} {inc2 : Inc Msg}
     (hslot_emit : SlotSome mem s_emit at_ after)
     (hclk_eq : s''.clock = s_emit.clock)
     (hft : HasFourTuple after.state)

@@ -220,7 +220,7 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     {rq : fictionet_interface_datagrams.IpSend U32 Unit} {f : Nr} {d : Down}
     (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hhost : toHostLog [ev] = [])
-    (hbelow : ev.below = [.sendError (tcpIpRefusalOf f)])
+    (hbelow : ev.below = [(tcpRefusalOf f).below])
     (habove : ev.above = [])
     (hup : ev.up = [])
     (hdown : ev.down = [d])
@@ -245,9 +245,9 @@ theorem kept_append_down_unsent {receiveBytes : Usize} {key : Std.Array U8 32#us
     · simpa only [HostChallengeThrottleOk, hostEq] using hKept.allowed.2.2.2.2.2
   · rw [List.flatMap_append, tookBelow_append]
     change l.flatMap CallsEv.below ++ (ev.below ++ []) =
-      tookBelow tcpReading [] h ++ ([] ++ ([CallsBelow.sendError (tcpIpRefusalOf f)] ++ []))
+      tookBelow tcpReading [] h ++ ([] ++ ([(tcpRefusalOf f).below] ++ []))
     rw [hbelow, List.append_nil, List.nil_append]
-    exact congrArg (· ++ [CallsBelow.sendError (tcpIpRefusalOf f)]) hKept.below
+    exact congrArg (· ++ [(tcpRefusalOf f).below]) hKept.below
   · rw [List.flatMap_append, tookAbove_append]
     change l.flatMap CallsEv.above ++ (ev.above ++ []) =
       tookAbove tcpReading [] h ++ ([] ++ ([] ++ []))

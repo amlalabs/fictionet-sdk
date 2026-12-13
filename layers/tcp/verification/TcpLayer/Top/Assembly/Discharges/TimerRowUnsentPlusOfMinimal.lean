@@ -266,7 +266,7 @@ theorem timer_row_unsent_plus_of_minimal :
       dontFragment := true
       loc := loc
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
-  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpIpRefusalOf f)
+  let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair tx more (tcpRefusalOf f)
   set sfx : List (Ev Msg) := [.entry (.sent tx more)]
   set inc2 := Inc.appendOwn inc sfx
   set cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
@@ -318,7 +318,7 @@ theorem timer_row_unsent_plus_of_minimal :
         omega
       · exact flags noFlags
   have hrm_unsent' : RowMatchesInc (bufLaw laws) (runsLaw laws)
-      ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpIpRefusalOf f)])
+      ((l ++ es) ++ [CallsEv.unsentSeg (slotRecordId at_ after) inc.pair tx more (tcpRefusalOf f)])
       (slotRecordId at_ after) row' inc2 :=
     rowMatchesInc_unsent_of_emit hrm_emit' sendBounds cursorPast
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) ((l ++ es) ++ [ev]) nm row' inc2 := by
@@ -337,7 +337,7 @@ theorem timer_row_unsent_plus_of_minimal :
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCNB_e
     have h := changedNotBefore_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
-      (s'' := s'') (refusal := tcpIpRefusalOf f)
+      (s'' := s'') (refusal := tcpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCNB_e'
     simpa only [hrec_id_after] using h
@@ -351,7 +351,7 @@ theorem timer_row_unsent_plus_of_minimal :
         at_ after inc2 := by
       simpa only [hrec_id_after] using hCDue_e
     have h := changedDue_unsent_of_emit (occ := TcpLayerTopTimersBurst.planOccupies s'.built.plan)
-      (s'' := s'') (refusal := tcpIpRefusalOf f)
+      (s'' := s'') (refusal := tcpRefusalOf f)
       (_old := row) hslot_emit hs_emit_clk.symm
       hft_after hgl_after hrm_emit' hCR_e' hCDue_e' cursorPast
     simpa only [hrec_id_after] using h

@@ -48,28 +48,18 @@ open TcpLayerAcceptable (ok_of_spec)
 
 set_option quotPrecheck false in
 scoped notation:max "erroredN " e:max =>
-  (let hdrAt : Nat := if fictionet_interface_datagrams.Errored.start e = 0#u32 then 8 else 0
-   let v6 : Bool :=
-     decide (((fictionet_interface_datagrams.Errored.packet e).val.getD hdrAt 0#u8).val / 16 = 6)
+  (let v6 : Bool :=
+     match fictionet_interface_datagrams.Errored.control_endpoints e with
+     | .V4 _ _ => false
+     | .V6 _ _ => true
    let src : TcpProtoSpec.Bytes :=
-     if v6 then
-       if hdrAt + 24 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
-         octsN (((fictionet_interface_datagrams.Errored.packet e).val.drop (hdrAt + 8)).take 16)
-       else List.replicate 16 0
-     else
-       if hdrAt + 16 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
-         octsN (((fictionet_interface_datagrams.Errored.packet e).val.drop (hdrAt + 12)).take 4)
-       else List.replicate 4 0
+     match fictionet_interface_datagrams.Errored.control_endpoints e with
+     | .V4 x _ => octsN (core.num.U32.to_be_bytes x).val
+     | .V6 x _ => octsN (core.num.U128.to_be_bytes x).val
    let dst : TcpProtoSpec.Bytes :=
-     if fictionet_interface_datagrams.Errored.start e = 0#u32 then src
-     else if v6 then
-       if 40 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
-         octsN (((fictionet_interface_datagrams.Errored.packet e).val.drop 24).take 16)
-       else List.replicate 16 0
-     else
-       if 20 ≤ (fictionet_interface_datagrams.Errored.packet e).length then
-         octsN (((fictionet_interface_datagrams.Errored.packet e).val.drop 16).take 4)
-       else List.replicate 4 0
+     match fictionet_interface_datagrams.Errored.control_endpoints e with
+     | .V4 _ x => octsN (core.num.U32.to_be_bytes x).val
+     | .V6 _ x => octsN (core.num.U128.to_be_bytes x).val
    let sd : Option TcpProtoSpec.Bytes :=
      match fictionet_interface_datagrams.Errored.specific e with
      | .Destination => some dst
@@ -108,20 +98,6 @@ scoped notation:max "erroredN " e:max =>
          (fictionet_interface_datagrams.Errored.upper e).val
          (fictionet_interface_datagrams.Errored.end e).val)
      else []
-   let msg : fictionet_interface_datagrams.IcmpMessage :=
-     { kind := (fictionet_interface_datagrams.Errored.packet e).val.getD
-         (fictionet_interface_datagrams.Errored.start e).val 0#u8
-       code := (fictionet_interface_datagrams.Errored.packet e).val.getD
-         ((fictionet_interface_datagrams.Errored.start e).val + 1) 0#u8
-       rest := Std.Array.make 4#usize [
-         (fictionet_interface_datagrams.Errored.packet e).val.getD
-           ((fictionet_interface_datagrams.Errored.start e).val + 4) 0#u8,
-         (fictionet_interface_datagrams.Errored.packet e).val.getD
-           ((fictionet_interface_datagrams.Errored.start e).val + 5) 0#u8,
-         (fictionet_interface_datagrams.Errored.packet e).val.getD
-           ((fictionet_interface_datagrams.Errored.start e).val + 6) 0#u8,
-         (fictionet_interface_datagrams.Errored.packet e).val.getD
-           ((fictionet_interface_datagrams.Errored.start e).val + 7) 0#u8 ] }
    ({ control :=
         { ipv6 := v6
           source := src
@@ -134,7 +110,7 @@ scoped notation:max "erroredN " e:max =>
       protocol := (fictionet_interface_datagrams.Errored.protocol e).val
       originalHeader := orig
       quoted := quoted
-      message := msg } : TcpProtoSpec.IcmpError fictionet_interface_datagrams.IcmpMessage))
+      message := fictionet_interface_datagrams.Errored.icmp e } : TcpProtoSpec.IcmpError fictionet_interface_datagrams.IcmpMessage))
 
 def netOf : fictionet_proto_tcp.segment.Network → TcpProtoSpec.Network
   | .V4 s d => .ipv4 s.bv d.bv

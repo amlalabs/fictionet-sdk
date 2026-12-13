@@ -52,28 +52,21 @@ set_option quotPrecheck false in
 scoped notation:max "tcpReadingN" =>
   ({ below := fun _ b =>
        match b with
-       | .never f => TcpProtoSpec.HostCalls.CallsBelow.sendError (ipRefusalN f)
+       | .never f => TcpProtoSpec.HostCalls.IpRefusal.below (ipRefusalN f)
        | .record (.Upward (.Transport _ dg)) =>
-           let p : List U8 := (fictionet_interface_datagrams.Datagram.packet dg).val
-           let v6 : Bool := decide ((p.headD 0#u8).val / 16 = 6)
            let src : AddressesRoutes.Address :=
-             if v6 then
-               AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-                 (if 24 ≤ p.length then ((p.drop 8).take 16).map UScalar.bv
-                  else List.replicate 16 0#8)).toNat)
-             else
-               AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-                 (if 16 ≤ p.length then ((p.drop 12).take 4).map UScalar.bv
-                  else List.replicate 4 0#8)).toNat)
+             match fictionet_interface_datagrams.Datagram.endpoints dg with
+             | .V4 x _ => AddressesRoutes.Address.v4 x.bv
+             | .V6 x _ => AddressesRoutes.Address.v6 x.bv
            let dst : AddressesRoutes.Address :=
-             if v6 then
-               AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-                 (if 40 ≤ p.length then ((p.drop 24).take 16).map UScalar.bv
-                  else List.replicate 16 0#8)).toNat)
-             else
-               AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-                 (if 20 ≤ p.length then ((p.drop 16).take 4).map UScalar.bv
-                  else List.replicate 4 0#8)).toNat)
+             match fictionet_interface_datagrams.Datagram.endpoints dg with
+             | .V4 _ x => AddressesRoutes.Address.v4 x.bv
+             | .V6 _ x => AddressesRoutes.Address.v6 x.bv
+           let net : TcpProtoSpec.Network :=
+             match fictionet_interface_datagrams.Datagram.endpoints dg with
+             | .V4 s d => TcpProtoSpec.Network.ipv4 d.bv s.bv
+             | .V6 s d => TcpProtoSpec.Network.ipv6 d.bv s.bv
+           let p : List U8 := (fictionet_interface_datagrams.Datagram.packet dg).val
            let bs : TcpProtoSpec.Bytes :=
              if (fictionet_interface_datagrams.Datagram.start dg).val ≤
                   (fictionet_interface_datagrams.Datagram.end dg).val ∧
@@ -82,27 +75,15 @@ scoped notation:max "tcpReadingN" =>
                  (fictionet_interface_datagrams.Datagram.start dg).val
                  (fictionet_interface_datagrams.Datagram.end dg).val)
              else []
-           let net : TcpProtoSpec.Network :=
-             match src, dst with
-             | .v4 s, .v4 d => TcpProtoSpec.Network.ipv4 d s
-             | .v6 s, .v6 d => TcpProtoSpec.Network.ipv6 d s
-             | _, _ => TcpProtoSpec.Network.ipv4 0#32 0#32
            let bcast : Bool :=
-             fictionet_interface_datagrams.Datagram.directed_broadcast dg ||
-             (match fictionet_interface_datagrams.Datagram.link dg with
+             (match fictionet_interface_datagrams.Datagram.delivery dg with
               | .Unicast => false
               | _ => true) ||
              TcpProtoSpec.Network.localGroup net
            let srcValid : Bool :=
              (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with | .Broadcast | .Anycast => false | _ => true) &&
              !TcpProtoSpec.Network.remoteGroup net
-           let ce : Bool :=
-             if p.length < 2 then false
-             else if (p.getD 0 0#u8).val / 16 = 6 then
-               ((((p.getD 0 0#u8).val % 16 * 16 +
-                 (p.getD 1 0#u8).val / 16) % 4) == 3)
-             else
-               (((p.getD 1 0#u8).val % 4) == 3)
+           let ce : Bool := decide ((fictionet_interface_datagrams.Datagram.traffic_class dg).val % 4 = 3)
            TcpProtoSpec.HostCalls.CallsBelow.host
              (TcpProtoSpec.HostForm.Below.segment src dst
                { bytes := bs

@@ -56,6 +56,13 @@ def tcpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
+/-- Translated IP `SendRefusal` read as the call form's `IpRefusal`: a unit
+too large to send whole carries the transport limit IP names (RFC 1191 §6.4,
+RFC 8201 §5.4). -/
+def tcpRefusalOf : fictionet_interface_datagrams.SendRefusal → IpRefusal
+  | .TooLarge limit => .tooLarge limit.val
+  | f => .refused (tcpIpRefusalOf f)
+
 /-- The source address of a typed datagram's endpoints. -/
 def tcpDgSource : fictionet_interface_datagrams.DatagramEndpoints → AddressesRoutes.Address
   | .V4 source _ => .v4 source.bv
@@ -241,7 +248,7 @@ def tcpReading :
           (fictionet_interface_datagrams.Datagram (Slice U8)))) where
   below := fun _ b =>
     match b with
-    | .never f => .sendError (tcpIpRefusalOf f)
+    | .never f => (tcpRefusalOf f).below
     | .record (.Upward (.Transport _ dg)) =>
         let src := tcpDgSource dg.endpoints
         let dst := tcpDgDestination dg.endpoints

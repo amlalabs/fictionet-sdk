@@ -56,7 +56,7 @@ theorem deferred_crossing_makes_nothing_down
 /-- `Kept` refuses the unsent reply logged after a `.deferred` crossing. -/
 theorem deferred_crossing_refuses_unsentReply
     {l : List (CallsEv Message)} {h : List (Machines.Calls.Ev Bl Ab Rq Ur Rd Rf Q A N)} {t t' : Nat}
-    (a : Arriving) (reply : Segment) (bytes : Bytes) (reason : StackBoundary.SendRefusal)
+    (a : Arriving) (reply : Segment) (bytes : Bytes) (reason : IpRefusal)
     (k : Kept (form Message cfgOf secret tolPpm cfg cookies) rd l h) :
     ¬ Kept (form Message cfgOf secret tolPpm cfg cookies) rd
       (l ++ [.unsentReply t' a reply bytes reason]) (h ++ [Machines.Calls.Ev.deferred t]) := by
