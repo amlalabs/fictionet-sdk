@@ -134,7 +134,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
     (huna_le : row.send.una ≤ pos)
     (hpos_lt : pos < row.send.max)
     (htotal_read : v6 = false → total.val = (tcpErroredOf e).quotedTotalLength)
-    (hihl_read : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength)
+    (hihl_read : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength ∧
+      (tcpErroredOf e).quotedHeaderLength ≤ 60)
     (hpmtu_run : icmp.Conn.path_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst

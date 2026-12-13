@@ -233,10 +233,13 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               dsimp only [qtl, qihl]; cases v6 <;> rfl
             have quotedPathHeader : v6 = false →
                 qtl.val = (tcpErroredOf e).quotedTotalLength ∧
-                qihl.val = (tcpErroredOf e).quotedHeaderLength := by
+                qihl.val = (tcpErroredOf e).quotedHeaderLength ∧
+                (tcpErroredOf e).quotedHeaderLength ≤ 60 := by
               intro hv4
+              have well := hwell hv4
+              simp only [ipv4HeaderLengthOk, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at well
               dsimp only [qtl, qihl]; rw [hv4]
-              exact ⟨rfl, rfl⟩
+              exact ⟨rfl, rfl, well.2⟩
             obtain ⟨b0, hb0, hv0⟩ := ok_of_spec (Slice.index_usize_spec quoted 0#usize (by simp [Slice.length]; omega))
             obtain ⟨b1, hb1, hv1⟩ := ok_of_spec (Slice.index_usize_spec quoted 1#usize (by simp [Slice.length]; omega))
             obtain ⟨b2, hb2, hv2⟩ := ok_of_spec (Slice.index_usize_spec quoted 2#usize (by simp [Slice.length]; omega))
@@ -735,7 +738,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     obtain ⟨effectKept, reduced, path, _, run, frame, flightAfter⟩ := hcases
                     have legacyQuote (ipv4 : v6 = false) :
                         qtl.val = (tcpErroredOf e).quotedTotalLength ∧
-                        qihl.val = (tcpErroredOf e).quotedHeaderLength :=
+                        qihl.val = (tcpErroredOf e).quotedHeaderLength ∧
+                        (tcpErroredOf e).quotedHeaderLength ≤ 60 :=
                       quotedPathHeader ipv4
                     have selectedIPv4 (ipv4 : v6 = false) :
                         quotedNetworkIpv6 row.ends.network = false := by

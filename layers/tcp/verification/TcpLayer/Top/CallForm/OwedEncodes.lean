@@ -48,7 +48,8 @@ open TcpLayerAcceptable (ok_of_spec)
 
 set_option quotPrecheck false in
 scoped notation:max "erroredN " e:max =>
-  ({ ipv6 := (match fictionet_interface_datagrams.Errored.control_endpoints e with
+  ({
+      ipv6 := (match fictionet_interface_datagrams.Errored.control_endpoints e with
         | .V4 _ _ => false
         | .V6 _ _ => true)
       messageLength :=

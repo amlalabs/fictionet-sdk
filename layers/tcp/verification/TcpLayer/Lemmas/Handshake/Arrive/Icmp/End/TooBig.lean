@@ -167,7 +167,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       row1.send.max.val (max row.send.una.val (row.send.iss.val + 1) + row.send_buffer.len.val))
     (legacyQuote : (tcpErroredOf e).ipv6 = false →
       qtl.val = (tcpErroredOf e).quotedTotalLength ∧
-      qihl.val = (tcpErroredOf e).quotedHeaderLength)
+      qihl.val = (tcpErroredOf e).quotedHeaderLength ∧ (tcpErroredOf e).quotedHeaderLength ≤ 60)
     (selectedIPv4 : (tcpErroredOf e).ipv6 = false → quotedNetworkIpv6 row.ends.network = false)
     (tb : Option fictionet_interface_datagrams.TooBig)
     (hreport : Tcp.report mem ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) e = ok
@@ -184,7 +184,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have hreading : icmp.reading msg v6 = ok (.TooBig mtu) := hreading
   have legacyQuote (ipv4 : v6 = false) :
       qtl.val = (tcpErroredOf e).quotedTotalLength ∧
-      qihl.val = (tcpErroredOf e).quotedHeaderLength := legacyQuote ipv4
+      qihl.val = (tcpErroredOf e).quotedHeaderLength ∧ (tcpErroredOf e).quotedHeaderLength ≤ 60 :=
+    legacyQuote ipv4
   have selectedIPv4 (ipv4 : v6 = false) : quotedNetworkIpv6 row.ends.network = false := selectedIPv4 ipv4
   have selectedFamily : quotedNetworkIpv6 row.ends.network = v6 := selectedFamily
   have below : ¬ (if v6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4) := below
@@ -2146,7 +2147,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         msg v6 mtu qseq pos qtl qihl hRel hreadsW hrows hnbW hdueW hrec heff
         (harr_of final reportRun) hslot hft hproto6 hqpair_row hqseq_spec rfl
         selectedFamily.symm hmsg controlBounds hreading hlift huna_le hpos_lt
-        (fun ipv4 _ => (legacyQuote ipv4).1) (fun ipv4 _ => (legacyQuote ipv4).2)
+        (fun ipv4 => (legacyQuote ipv4).1) (fun ipv4 => (legacyQuote ipv4).2)
         path cut noRetry capped (hback_of row1)
     · obtain ⟨init, selected⟩ := List.getLast?_eq_some_iff.mp lastPath
       exact (cut (armed_path_cut pathReads pathRows.1 selectedPath selected matchedPath pathCong hft

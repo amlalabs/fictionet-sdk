@@ -321,7 +321,8 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
     (totalRead : total.val = (tcpErroredOf e).quotedTotalLength)
-    (ihlRead : ihl.val = (tcpErroredOf e).quotedHeaderLength) :
+    (ihlRead : ihl.val = (tcpErroredOf e).quotedHeaderLength ∧
+      (tcpErroredOf e).quotedHeaderLength ≤ 60) :
     IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   have wire0 : be16At (tcpErroredOf e).rest 2 = 0 :=
@@ -347,7 +348,8 @@ theorem legacy_no_reduce_pmtu_ok {Bf Rn : Type}
     · obtain ⟨htot_pos, hcur48⟩ := hguard
       unfold minPathMtu4 at hcur48
       have htot_val := totalRead
-      have hihl_val := ihlRead
+      have hihl_val := ihlRead.1
+      have hihl_le_60 := ihlRead.2
       have htot_ne : total ≠ 0#u16 := fun h0 => by
         rw [← htot_val, h0] at htot_pos; simp at htot_pos
       obtain ⟨reported, hplat, hfl68, write⟩ :=
@@ -485,7 +487,8 @@ theorem pmtu_no_reduce_pmtu_ok {Bf Rn : Type}
     (protocol : (tcpErroredOf e).protocol = 6)
     (flight : (tcpErroredOf e).seqInFlight inc.agreed inc.proto = true)
     (totalRead : v6 = false → total.val = (tcpErroredOf e).quotedTotalLength)
-    (ihlRead : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength) :
+    (ihlRead : v6 = false → ihl.val = (tcpErroredOf e).quotedHeaderLength ∧
+      (tcpErroredOf e).quotedHeaderLength ≤ 60) :
     IcmpPathMtuOk (tcpLocalConfigOf rb key) inc.agreed
       (entries inc.log ++ [.icmp t (tcpErroredOf e)]) := by
   by_cases hexp : v6 = true ∨ mtu ≠ 0#u32
