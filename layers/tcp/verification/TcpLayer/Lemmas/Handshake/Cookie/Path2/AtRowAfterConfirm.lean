@@ -96,7 +96,8 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     | refusedSyn handoff' _ _ _ wouldReset =>
       rw [handoff] at handoff'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (Library.ok_inj handoff')
-      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl, noOpening] at wouldReset
+      rw [show TcpLayerTakeGeneral.handoffSlot none at_ = at_ from rfl,
+        TcpEffect.syn_would_owe_reset_at_zero, noOpening] at wouldReset
       cases Library.ok_inj wouldReset
     | taken handoff' _ _ _ _ =>
       rw [handoff] at handoff'

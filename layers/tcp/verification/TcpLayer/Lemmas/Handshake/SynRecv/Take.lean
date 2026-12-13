@@ -209,13 +209,13 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop)
     (hmarks : StampMarks sg present ecr)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
-    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
+    (r1 = .None → TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none
       { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }) ∧
     (∀ s4, r1 ≠ .None →
       Tcp.owe_with_ts mem
           { h with rows := back (some row'), reports_owed := row'.reports.pending || h.reports_owed }
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none s4) := by
+      TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
   have reported : ((if row'.reports.pending
         then { h with rows := back (some row'), reports_owed := true }
@@ -224,7 +224,7 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
     cases row'.reports.pending <;> rfl
   refine ⟨fun none => ?_, fun s4 replied owe => ?_⟩
   · subst none
-    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none
+    have arrive : TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff 0#u32 twOffers none
         (if row'.reports.pending
           then { h with rows := back (some row'), reports_owed := true }
           else { h with rows := back (some row') }) :=
