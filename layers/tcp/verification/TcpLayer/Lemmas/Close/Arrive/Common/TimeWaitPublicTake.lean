@@ -81,9 +81,12 @@ theorem time_wait_public_take_general
   rw [input]
   exact takes_arrive_of_take_with_ce mem s after now proto dg addresses network datagram syns readCe
     (raw.trans (rerun.trans run)) (unicast _ _ _ _ _ input addresses network)
-    -- NOT PROVED at a nonzero device MTU: `Takes::arrive` reads `take_with_mtu` there, and a
-    -- SYN to a TIME-WAIT row goes through `take_general_with_mtu` (the listener handoff at the
-    -- device MSS). Waits on the arrival chain at any MTU (fork HS).
-    (zero := sorry)
+    -- NOT PROVED at a nonzero device MTU: `Takes::arrive` reads `take_with_mtu` there. A SYN
+    -- to a TIME-WAIT row goes through `take_general_with_mtu` (the listener handoff at the
+    -- device MSS), and an ACK without RST on a host that sent a cookie SYN,ACK goes through
+    -- `take_cookie_ack` (`take` with `cookie_ack_mtu` set): when the tick closes the TIME-WAIT
+    -- row and the second lookup finds a listener, the cookie is seated at the device MSS, not
+    -- the MSS `take_general` at 0 gives. The statement must be restated over the route taken.
+    (route := sorry)
 
 end TcpLayerTopCloseArriveDue

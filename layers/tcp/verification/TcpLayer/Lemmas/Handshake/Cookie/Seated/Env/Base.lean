@@ -65,9 +65,9 @@ theorem Run.stampsOff
     (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
     accepted.agreed.stamps = .Off := by
-  have stamps := TcpLayerTopHandshakeListenSynTrace.accept_syn_stamps _ _ _ _ (bufLaw laws)
+  have stamps := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_stamps _ _ _ _ (bufLaw laws)
     { row with now := eff } accepted (some peerMss) none .No (TcpEffect.rebuiltSynSeg sg) ends eff
-    run.listening run.acceptSyn
+    deviceMtu run.listening run.accept
   simp only [TcpEffect.rebuiltSynSeg, Option.isSome_none, Bool.and_false] at stamps
   cases h : accepted.agreed.stamps
   · rfl

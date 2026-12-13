@@ -137,19 +137,23 @@ theorem too_large_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf
     obtain ⟨⟨entry, restore⟩, hmut, run⟩ := TcpLayerScoreboard.bind_ok_inv run
     cases entry with
     | none =>
-      exact unsent_chosen_fixed laws
-        (p.of_frame (count_back laws hmut none rfl) rfl (ticks_none laws hmut)) run
+      try dsimp only at run
+      refine unsent_chosen_fixed laws ?_ run
+      exact p.of_frame (count_back laws hmut none rfl) rfl (ticks_none laws hmut)
     | some conn =>
       obtain ⟨limited, hlim, run⟩ := TcpLayerScoreboard.bind_ok_inv run
-      have written : Fixed mem s₁ { s with rows := restore (some limited) } :=
-        p.of_frame (count_back laws hmut _ rfl) rfl
-          (ticks_some laws hmut (TcpSendStore.limit_segment_storage hlim))
+      have written : ∀ q : Tcp M Bf Rn Rw Ow, q.rows = restore (some limited) → q.owed = s.owed →
+          Fixed mem s₁ q := fun q rows owed =>
+        p.of_frame (by rw [rows]; exact count_back laws hmut _ rfl) owed
+          (by rw [rows]; exact ticks_some laws hmut (TcpSendStore.limit_segment_storage hlim))
       split at run
       · obtain ⟨⟨_, s2⟩, clock, run⟩ := TcpLayerScoreboard.bind_ok_inv run
         simp only [Aeneas.Std.uncurry_apply_pair] at run
         rw [ok.injEq] at run; subst run
-        exact step_clock_fixed clock (written.of_frame rfl rfl rfl)
-      · exact unsent_chosen_fixed laws written run
+        exact step_clock_fixed clock (written _ rfl rfl)
+      · try dsimp only at run
+        refine unsent_chosen_fixed laws ?_ run
+        exact written _ rfl rfl
 
 /-- **Every call keeps the arena counts.** -/
 theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :

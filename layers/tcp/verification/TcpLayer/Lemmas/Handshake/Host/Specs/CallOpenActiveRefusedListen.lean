@@ -451,9 +451,9 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
 
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool}
-    {cookies : Option TcpProtoSpec.Cookie.Keyed} :
-    HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin cookies ↔
-      HostForm.EvOk cs (pre ++ post) e dropSynFin cookies := by
+    {cookies : Option TcpProtoSpec.Cookie.Keyed} {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    HostForm.EvOk mmsS cs (pre ++ [he] ++ post) e dropSynFin cookies ↔
+      HostForm.EvOk mmsS cs (pre ++ post) e dropSynFin cookies := by
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]

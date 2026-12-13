@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Valid.SynAckSend
 import TcpLayer.Lemmas.Handshake.Cookie.Valid.Agreed
 import TcpLayer.Lemmas.Handshake.Cookie.Valid.AckRecv
 import TcpLayer.Lemmas.IsnKeyedTcp
+import TcpLayer.Lemmas.Cookie.Advertised
 
 /-!
 # The protocol log of a seated cookie open meets the event rules
@@ -23,8 +24,8 @@ composed step builds (`SeatValidHyp`). It is
 * `r`: its octets received as it (`received_synRx`), no SYN IP discards
   (`discardsSyn_synRx`: it arrives as the <ACK> did, from a valid source),
   the cookie's MSS (`sendMss_synRx`), no Timestamps;
-* `s`: `sendOk_synAck` (its MSS the device MSS, at most 1460:
-  `deviceMss_zero_le_1460`), the agreement (`agreedOk_rs`), the ISN clock
+* `s`: `sendOk_synAck` (its MSS the device MSS, which with the header fits
+  MMS_R: `deviceMss_add_twenty_le`), the agreement (`agreedOk_rs`), the ISN clock
   and key rules of `tcpLocalConfigOf` (`isnClockOk_tcp`, `isnKeyedOk_tcp`);
 * `y`: `seat_ack_recvOk`, the agreement (`agreedOk_rsy`), the three on the
   <ACK>'s ports.
@@ -44,7 +45,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 namespace TcpLayerCookieValid
 
 /-- The seated row's receive MSS fits MMS_R: it is the device MSS, at most
-1460 (`accept_syn_with_mtu` at MTU 0). -/
+what the device carries (`accept_syn_with_mtu` at the device MTU). -/
 theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -53,12 +54,13 @@ theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
     {seatedRow : conn.Conn Bf Rn} {sent : U64}
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent) :
-    (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val + 20 ≤ 1480 := by
+    (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val + 20 ≤
+      tcpDeviceMms .v4 deviceMtu.val := by
   obtain ⟨start, -, -, heq⟩ := run.closed
   rw [heq]
-  show accepted.agreed.receive_mss.val + 20 ≤ 1480
+  show accepted.agreed.receive_mss.val + 20 ≤ tcpDeviceMms .v4 deviceMtu.val
   rw [run.acceptedFacts.receiveMss]
-  exact TcpEffect.deviceMss_zero_le_1460 _
+  exact TcpLayerCookieAdvertised.deviceMss_add_twenty_le _ _ run.range
 
 /-- **The protocol log of a seated cookie open meets the event rules.** -/
 theorem seatValidHyp : SeatValidHyp := by
@@ -76,7 +78,7 @@ theorem seatValidHyp : SeatValidHyp := by
       TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp _⟩
     (agreedOk_rs net.version _ _ sh hmss rfl rfl rfl rfl)
     (sendOk_synAck config.receive_bytes key net _ sh rfl rfl (by rw [sh.r_data]; decide)
-      (synAckTx_ack _ _ _ _ _ _)
+      (synAckTx_ack _ _ _ _ _ _) ctx.run.range
       (by
         intro v hv
         rw [synAckTx_mssValues, List.mem_singleton] at hv

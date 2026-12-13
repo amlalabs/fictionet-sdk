@@ -2,6 +2,8 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Accepted
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Opening
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.SendMssPos
+import TcpLayer.Lemmas.Cookie.Advertised
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 
 /-!
@@ -58,7 +60,8 @@ structure SeatedFacts (c : conn.Conn Bf Rn) : Prop where
   congMss : c.congestion.mss = c.agreed.send_mss
   cwnd : c.congestion.cwnd.val = initialWindow c.congestion.mss.val
   ssthresh : c.congestion.ssthresh.val = 65535 * 2 ^ 14
-  mssLe : c.congestion.mss.val ≤ 1460
+  mssLe : c.congestion.mss.val ≤ c.agreed.receive_mss.val
+  receiveMssLt : c.agreed.receive_mss.val < 65536
   mssPos : 0 < c.congestion.mss.val
   earlyFin : c.recv_cold.early_fin = seq.FAR
   recover : c.congestion.recover = c.send.iss
@@ -102,11 +105,11 @@ theorem Run.acceptedCold
       seatedRow sent) :
     accepted.send_cold = conn.SendCold.EMPTY := by
   obtain ⟨c', ⟨hrun, -⟩, -, hcold, -⟩ :=
-    TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } (some peerMss)
-      none fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff
-  obtain rfl := Library.ok_inj (hrun.symm.trans run.acceptSyn)
+      none fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff deviceMtu
+  obtain rfl := Library.ok_inj (hrun.symm.trans run.accept)
   exact hcold
 
 /-- The accepted row agrees a positive send MSS. -/
@@ -116,13 +119,10 @@ theorem Run.sendMssNeZero
     (peerPos : 0 < peerMss.val) :
     accepted.agreed.send_mss ≠ 0#u64 := by
   intro zero
-  obtain ⟨m, hm, small⟩ := TcpLayerDispatch.accept_syn_zero mem.coreconvertAsRefSelf_BufferSliceU8Inst
+  exact accept_syn_with_mtu_ne_zero_unstamped mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-    mem.coreconvertAsMutSelf_RunsSliceRunInst _ _ _ _ _ _ _ _ run.acceptSyn zero
-  cases hm
-  rcases small with z | ⟨-, -, stamped⟩
-  · omega
-  · cases stamped
+    mem.coreconvertAsMutSelf_RunsSliceRunInst _ _ _ _ _ _ _ _ _ run.accept rfl
+    (TcpLayerCookieAdvertised.deviceMss_pos ends.network deviceMtu run.range) zero
 
 /-- The accepted row has ECN off: the rebuilt <SYN> carries no CWR. -/
 theorem Run.ecnOff
@@ -153,10 +153,10 @@ theorem Run.seatedFacts
   obtain ⟨-, timerPersist, -, timerAck, -, -, -, -, -, fromTw, -⟩ := facts.timers
   have peerPos : 0 < peerMss.val := confirms_pos op.confirms
   have mssNe := run.sendMssNeZero peerPos
-  have mssLe : accepted.agreed.send_mss.val ≤ 1460 := by
+  have mssLe : accepted.agreed.send_mss.val ≤ accepted.agreed.receive_mss.val := by
     have h := acc.sendMss
-    rcases hn : ends.network with _ | _ <;> rcases hs : accepted.agreed.stamps with _ | _ <;>
-      simp only [hn, hs] at h <;> omega
+    rw [acc.receiveMss]
+    rcases hs : accepted.agreed.stamps with _ | _ <;> simp only [hs] at h <;> omega
   have mssPos : 0 < accepted.agreed.send_mss.val := by
     rcases Nat.eq_zero_or_pos accepted.agreed.send_mss.val with h0 | h0
     · exact absurd (UScalar.eq_of_val_eq (by rw [h0]; rfl)) mssNe
@@ -191,8 +191,11 @@ theorem Run.seatedFacts
       cwnd := acc.cwnd
       ssthresh := acc.ssthresh
       mssLe := by
-        show accepted.congestion.mss.val ≤ 1460
+        show accepted.congestion.mss.val ≤ accepted.agreed.receive_mss.val
         rw [acc.congestionMss]; exact mssLe
+      receiveMssLt := by
+        show accepted.agreed.receive_mss.val < 65536
+        rw [acc.receiveMss]; exact TcpEffect.deviceMss_lt_65536 _ _
       mssPos := by
         show 0 < accepted.congestion.mss.val
         rw [acc.congestionMss]; exact mssPos
