@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.DeviceMssSync
+import TcpLayer.Lemmas.Frame.SmssLeSendMss
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -440,6 +441,20 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have hrange : TcpEffect.AckInside c ack' :=
       TcpEffect.AckInside.of_out hout (by intro h; cases h)
     exact htk.invalid_ack_at.trans (congrArg (fun rc => rc.invalid_ack_at) (hin2 hrange).recv_cold_kept)
+  -- The ACK stage keeps the SMSS (`arrive_ack_with_probe_answer_spec`) and the FIN tail keeps
+  -- the congestion state.
+  have hmss' : c'.congestion.mss = c.congestion.mss := by
+    have hflight : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
+      rw [UScalarTy.Usize_numBits_eq]
+      have := env.flight_le
+      rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
+    rw [htk.congestion]
+    exact (TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_probe_answer_spec _ _ _ _
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning
+      env.sacked env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
+      env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
+      (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
+      env.cong env.rtt_valid env.rtt_bounded hflight hgo).2.2
   have hrow : ∀ p, p ∉ peerFinChanged → p.Same c c' := by
     intro p hp
     cases p
@@ -484,6 +499,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       exact (hmatch0.orphan_release hft notTw (hfin' ▸ hasFin) (owner ▸ released)).append
         (congrArg (·.fin_timeout_ms) hset')
     case ack_owed_read => exact TcpLayerTopDataGeneralGoAckObs.ackOwedRead_procInc inc x m es hes
+    case smss_le_send_mss =>
+      exact TcpLayerTopFrame.smss_le_send_mss_of_mss hmatch0.smss_le_send_mss (fun _ => hft) hagr' hmss'
     case invalid_ack_sync =>
       intro _ rb' k'
       change match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb' deviceMtu k') inc.agreed
