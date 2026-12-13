@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -665,7 +666,9 @@ theorem finish_synRecv_due_closed_case_of_control
   have hpublic_now : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce now deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
     intro r final htg
-    exact hpublic r final (TcpLayerTakeGeneral.of_same_step mem hs0_clk_now hs0_clk htg)
+    exact hpublic r final (TcpLayerTakeGeneral.of_run_with_mtu mem
+      (TcpLayerArriveSynMtu.run_restep (hs0_clk_now.trans hs0_clk.symm)
+        (TcpLayerTakeGeneral.to_run_with_mtu mem htg)))
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
   have sameOwed : after.owed = s.owed := hframe.owed.trans hs0_owed
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :

@@ -311,7 +311,7 @@ theorem arrive_transport_decoded_plus
     have synSet : ((decoded.fields.flags &&& arrive.SYN) != 0#u8) = true := by
       cases bit : ((decoded.fields.flags &&& arrive.SYN) != 0#u8)
       · rw [TcpEffect.syn_ignored_eq, TcpLayerHas.has_eq, bit] at ignored
-        cases Library.ok_inj ignored
+        simp at ignored
       · rfl
     have synWire : seg.header.flags.syn = true := by
       have test := TcpLayerArrive.has_syn decoded.fields.flags
