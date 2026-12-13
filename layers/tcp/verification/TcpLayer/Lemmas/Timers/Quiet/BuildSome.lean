@@ -223,7 +223,7 @@ private theorem options_nosyn_bound {B E : Type}
         (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
     intro base hb
     cases hb with
-    | no_timestamps => cases c.incarnation.agreed.stamps <;> simp [TcpEffect.optionsAbsent]
+    | no_timestamps => simp [TcpEffect.optionsAbsent]
     | with_timestamps _ hhas _ =>
       unfold TcpEffect.optionsStampsOn TcpEffect.optionsSynOnly at hhas
       rw [hns] at hhas
@@ -297,7 +297,7 @@ largest IPv4 TCP segment (65515 octets). -/
 theorem build_some_of_fits {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (pl : output.Plan)
+    (c : conn.Conn B E) (pl : output.Plan)
     (room : c.incarnation.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c + 20 ≤ 65515)
     (fits : TcpLayerTopEmitPlanText.TextFits iR iM eR eM c pl)
     (noSyn : 0 < pl.text.val → pl.flags.val.testBit 1 = false) :
