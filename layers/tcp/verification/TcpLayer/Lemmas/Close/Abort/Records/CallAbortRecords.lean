@@ -52,6 +52,8 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.DeviceMssSync
+import TcpLayer.Lemmas.Handshake.DeviceMms
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -357,12 +359,15 @@ theorem call_abort_records
               (tcpDeviceMms_ge_32_of_established htr_inc.events_ok hest
                 (by simpa [conn.Conn.agreed, hstmp] using hags.2.2.2.1) (hags.2.2.2.2.2 hest))
               hm.path_room
-          · -- NOT PROVED: a SYN-RECEIVED row (or one that sent its FIN before its SYN was
-            -- acknowledged) with Timestamps on need not have sent a timestamped segment (its
-            -- SYN,ACK may be unsent); 32 ≤ MMS_S then holds natively only through the
-            -- listener's refusal of a SYN with Timestamps when MMS_S ≤ 32 (listen_with_mtu,
-            -- layers/tcp/tests/suite/listen_small_device_mtu.rs), which no invariant clause states.
-            sorry
+          · -- a row with Timestamps agreed has the option's 12 octets within its device MSS
+            -- (`device_mss_sync`): MMS_S = device MSS + 20 holds 32 octets
+            have room := TcpLayerTopFrame.stamps_device_mss hm.device_mss_sync hft hstmp
+            have add := TcpLayerDeviceMms.deviceMss_add_twenty r.ends.network deviceMtu
+            have version : TcpLayerDeviceMms.nativeVersion r.ends.network = net.version := by
+              rw [hnet_eq]
+              cases r.ends.network <;> rfl
+            exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+              (by rw [← version]; omega) hm.path_room
       set es : List (CallsEv Msg) := [.abortOwe t nmId inc.pair tx more]
       set e1 : Ev Msg := .entry (.user t .abort)
       set e2 : Ev Msg := .entry (.sent tx more)
