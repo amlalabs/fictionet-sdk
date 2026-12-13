@@ -163,6 +163,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
   have hF_gen := F.generation
   have hF_ck := F.cookies2
   have hF_am := F.cookie_ack_mtu2
+  have hF_dev := F.device_mtu2
   have H := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel
     (hdrop_ack := fun drop _ _ flag => hsilent drop flag)
     (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival act ceHon

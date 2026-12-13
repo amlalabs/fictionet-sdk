@@ -367,10 +367,19 @@ theorem seat_unsent_synSent_on_base
       simp only [TcpLayerHas.has_eq, bind_ok, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte]
       rfl
-    exact ⟨base, row, ⟨baseRel, rows, notBefore, due, slot, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, fun _ _ => rfl, state, maxIss, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      fun _ _ hv => hv, harrEq, fun _ old => old, hisn, fun _ prior => prior hisn, rfl, rfl⟩⟩
+    exact ⟨base, row, {
+      rel := baseRel, rows := rows, notBefore := notBefore, due := due, slot := slot,
+      clock_eq := rfl, owed_eq := rfl, owed_start_eq := rfl, owed_len_eq := rfl, key_eq := rfl,
+      turn_eq := rfl, reports_owed_eq := rfl, advice_owed_eq := rfl,
+      deferred_mask_eq := rfl, deferred_at_eq := rfl, count_eq := rfl, other_eq := fun _ _ => rfl,
+      state_eq := state, max_iss := maxIss,
+      now_eq := rfl, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
+      recv_cold_eq := rfl, agreed_eq := rfl, ecn_eq := rfl, retrans_eq := rfl, opened_eq := rfl,
+      settings_eq := rfl, tos_eq := rfl, hop_eq := rfl, reports_eq := rfl,
+      ts_bytes_eq := rfl, ts_bytes_at_eq := rfl, path_mss_eq := rfl, active_ts_offer_eq := rfl,
+      rxRcvNxt_eq := rfl, rxRcvWnd_eq := rfl, rxRcvNxt_clk_eq := rfl, rxRcvWnd_clk_eq := rfl,
+      send_mss_eq := fun _ _ hv => hv, arrive_row_eq := harrEq,
+      records := fun _ old => old, isn_seated := hisn, fresh_iss := fun _ prior => prior hisn }⟩
   | Due =>
     obtain ⟨iss1, start, row2, hSeatRun, hStartEq, hStartLo, hStartHi, _, _, hRow2Eq⟩ :=
       TcpLayerTopTimersEmitRow.seat_syn_iss_spec
@@ -531,13 +540,22 @@ theorem seat_unsent_synSent_on_base
       rw [hunsent, bind_ok]
       simp only [TcpLayerHas.has_eq, bind_ok, noAck, noRst, synSet]
       rw [ite_eq_left (by decide), hSeatRun, bind_ok, hRow2AsSeat]
-    exact ⟨baseSeated, rowSeat, ⟨relS, rowsS, nbS, dueS, slotS, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, ecount, hup.other, state, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-      rfl, rfl, rfl, rfl, rfl, rfl, rfl, scEq.1, scEq.2.1, scEq.2.2.1, scEq.2.2.2,
-      by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
-      by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
-      by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
-      by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
-      smssEq, harrEq, records, rfl, fun fresh _ => freshIss fresh, rfl, rfl⟩⟩
+    exact ⟨baseSeated, rowSeat, {
+      rel := relS, rows := rowsS, notBefore := nbS, due := dueS, slot := slotS,
+      clock_eq := rfl, owed_eq := rfl, owed_start_eq := rfl, owed_len_eq := rfl, key_eq := rfl,
+      turn_eq := rfl, reports_owed_eq := rfl, advice_owed_eq := rfl,
+      deferred_mask_eq := rfl, deferred_at_eq := rfl, count_eq := ecount, other_eq := hup.other,
+      state_eq := state, max_iss := rfl,
+      now_eq := rfl, gen_eq := rfl, ends_eq := rfl, timers_eq := rfl, recv_eq := rfl,
+      recv_cold_eq := rfl, agreed_eq := rfl, ecn_eq := rfl, retrans_eq := rfl, opened_eq := rfl,
+      settings_eq := rfl, tos_eq := rfl, hop_eq := rfl, reports_eq := rfl,
+      ts_bytes_eq := scEq.1, ts_bytes_at_eq := scEq.2.1,
+      path_mss_eq := scEq.2.2.1, active_ts_offer_eq := scEq.2.2.2,
+      rxRcvNxt_eq := by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
+      rxRcvWnd_eq := by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
+      rxRcvNxt_clk_eq := by simp [TcpLayerTopDataGeneralRx.rxRcvNxt, rowSeat, state],
+      rxRcvWnd_clk_eq := by simp [TcpLayerTopDataGeneralRx.rxRcvWnd, rowSeat, state],
+      send_mss_eq := smssEq, arrive_row_eq := harrEq,
+      records := records, isn_seated := rfl, fresh_iss := fun fresh _ => freshIss fresh }⟩
 
 end TcpLayerTopHandshakeSynSentPlusJoin
