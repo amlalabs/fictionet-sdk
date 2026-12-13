@@ -630,7 +630,8 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
           reads rows (fun inc matched => offerRead _ _ _ inc matched)
       exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
         TcpLayerTopHandshakeArriveListenSyn.listen_zero_mss_reply_ok row decoded arriving.arrival reply _
-          rejected options offer noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset⟩)
+          rejected options offer noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network)⟩)
     (fun _ _ _ impossible => by simp [he] at impossible)
     (by simp [ev, arriving, CallsEv.below, tookBelow, answer, below])
     (by simp [ev, CallsEv.above, tookAbove, answer])

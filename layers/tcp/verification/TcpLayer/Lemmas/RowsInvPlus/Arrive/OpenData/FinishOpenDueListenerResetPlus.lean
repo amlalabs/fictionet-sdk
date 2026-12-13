@@ -604,7 +604,8 @@ theorem finish_open_due_listener_zero_mss_plus
         listener_timestamp_of_row_readback index row slot listens reads1 rows1 (fun inc m => offerRead _ _ _ inc m)
       exact ⟨inputLocal, accepted, replyOk, awaits, routes, holds,
         listen_zero_mss_reply_ok row decoded arriving.arrival reply _ rejected options offer
-          noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset⟩)
+          noSynDiscard notGroup wireSyn wireRst wireNoFin exactReset
+          (TcpLayerTopHandshakeArriveListenSyn.mmsSAtOpen_of_network _ _ _ network)⟩)
     (fun _ _ _ impossible => by simp [he] at impossible)
     (by simp [ev, arriving, CallsEv.below, tookBelow, answer, below])
     (by simp [ev, CallsEv.above, tookAbove, answer])
