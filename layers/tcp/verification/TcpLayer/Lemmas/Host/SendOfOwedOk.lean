@@ -399,9 +399,9 @@ theorem arrive_take_unicast (s : Tcp M Bf Rn Rw Ow) (now : U64) (protocol : U8)
   cases ce
   · rw [TcpLayerTakeWithCe.take_with_ce_eq]
     simp only [Bool.false_eq_true, ↓reduceIte] at taken ⊢
-    rw [taken]; rfl
+    rw [taken]; simp only [bind_ok, uncurry_apply_pair]
   · simp only [↓reduceIte] at taken
-    rw [taken]; rfl
+    rw [taken]; simp only [bind_ok, uncurry_apply_pair]
 
 theorem length_ok (n : Usize) : ∃ r, fictionet_interface_datagrams.length n = ok r := by
   unfold fictionet_interface_datagrams.length
