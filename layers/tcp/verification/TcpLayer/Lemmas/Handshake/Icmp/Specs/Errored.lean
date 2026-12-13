@@ -115,22 +115,42 @@ private theorem usize_sat_add_val (x y : Usize) :
   change (BitVec.ofNat _ (min Usize.max (x.val + y.val))).toNat = _
   rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt hlt]
 
+/-- The ICMP message's octets as they lie, and how much of it the reading
+holds: none of the parsed fields when it is too short for a type and a code,
+all eight octets of its header otherwise. -/
+theorem control_bytes_length (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    let raw : List U8 := if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
+        e.packet.val.slice e.start.val e.«end».val else []
+    (raw.length < 2 → (tcpErroredOf e).control.bytes.length < 2) ∧
+    (2 ≤ raw.length → 8 ≤ (tcpErroredOf e).control.bytes.length) := by
+  intro raw
+  have hraw : (if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
+      tcpOcts (e.packet.val.slice e.start.val e.«end».val) else []) = tcpOcts raw := by
+    dsimp only [raw]; split <;> simp_all [Slice.length, tcpOcts]
+  have hlen : (tcpOcts raw).length = raw.length := by simp [tcpOcts]
+  unfold tcpErroredOf tcpControlBytes
+  dsimp only
+  rw [hraw]
+  constructor
+  · intro h; rw [if_pos (by omega)]; omega
+  · intro h; rw [if_neg (by omega)]; simp [tcpOcts]
+
 theorem errored_bytes_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ b, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok b ∧
       b.val = (if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
         e.packet.val.slice e.start.val e.«end».val else []) ∧
-      tcpOcts b.val = (tcpErroredOf e).control.bytes ∧
-      (2 ≤ b.val.length → e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length) := by
+      (b.val.length < 2 → (tcpErroredOf e).control.bytes.length < 2) ∧
+      (2 ≤ b.val.length → e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length ∧
+        8 ≤ (tcpErroredOf e).control.bytes.length) := by
   let b := DatagramsEffect.withinSlice e.packet (UScalar.cast .Usize e.start) (UScalar.cast .Usize e.«end»)
   have hbv : b.val = (if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length then
       e.packet.val.slice e.start.val e.«end».val else []) := by
     dsimp only [b]
     rw [DatagramsInterface.withinSlice_val, cast_u32_usize_val, cast_u32_usize_val]
-  refine ⟨b, DatagramsEffect.errored_bytes_eq e, hbv, ?_, ?_⟩
-  · unfold tcpErroredOf; dsimp only; rw [hbv]
-    by_cases hc : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length <;> simp [hc, tcpOcts, Slice.length]
-  · intro hlen
-    by_cases hc : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length
+  obtain ⟨short, long⟩ := control_bytes_length e
+  refine ⟨b, DatagramsEffect.errored_bytes_eq e, hbv, fun h => short (hbv ▸ h), fun hlen => ?_⟩
+  refine ⟨?_, ?_, long (hbv ▸ hlen)⟩ <;>
+  · by_cases hc : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length
     · rw [hbv, ite_eq_left hc] at hlen
       simp only [List.slice, List.length_take, List.length_drop] at hlen
       omega
@@ -204,90 +224,44 @@ theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usiz
   obtain ⟨rfl, rfl⟩ := CallsEv.unmatchedIcmp.inj (Option.some.inj member)
   simpa using unmatched protocol pair quote cs (by simpa using reads)
 
-theorem errored_original_header_spec_full (e : fictionet_interface_datagrams.Errored (Slice U8)) :
-    ∃ orig, fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig ∧
-      tcpOcts orig.val = (tcpErroredOf e).originalHeader ∧
-      (20 ≤ orig.val.length →
-        e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length ∧
-        orig.val = e.packet.val.slice (e.start.val + 8) e.upper.val ∧
-        tcpOcts orig.val = (tcpErroredOf e).originalHeader) := by
-  let i1 := core.num.Usize.saturating_add (UScalar.cast .Usize e.start) 8#usize
-  let orig := DatagramsEffect.withinSlice e.packet i1 (UScalar.cast .Usize e.upper)
-  have horig : fictionet_interface_datagrams.ErroredSharedASliceU8.original_header e = ok orig :=
-    DatagramsEffect.errored_original_header_eq e
-  have hv : orig.val = if i1.val ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length then
-      e.packet.val.slice i1.val e.upper.val else [] := by
-    dsimp only [orig]
-    rw [DatagramsInterface.withinSlice_val, cast_u32_usize_val]
-  have hi1_val : i1.val = min Usize.max (e.start.val + 8) := by
-    dsimp only [i1]
-    rw [usize_sat_add_val, cast_u32_usize_val]; rfl
-  have hup_le_max : e.upper.val ≤ Usize.max := u32_val_le_usize_max e.upper
-  have hread : tcpOcts orig.val = (tcpErroredOf e).originalHeader := by
-    unfold tcpErroredOf
-    dsimp only
-    rw [hv, hi1_val, Slice.length]
-    by_cases hfit : e.start.val + 8 ≤ Usize.max
-    · rw [Nat.min_eq_right hfit]
-      split <;> rfl
-    · rw [Nat.min_eq_left (by omega)]
-      rw [ite_eq_right (by omega :
-        ¬ (e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length))]
-      split
-      · rename_i hbound
-        have heq : e.upper.val = Usize.max := by omega
-        simp [heq, List.slice, tcpOcts]
-      · rfl
-  refine ⟨orig, horig, hread, fun h20 => ?_⟩
-  by_cases hc : i1.val ≤ e.upper.val ∧ e.upper.val ≤ e.packet.val.length
-  · rw [ite_eq_left hc] at hv
-    have hlen : (e.packet.val.slice i1.val e.upper.val).length = e.upper.val - i1.val := by
-      simp only [List.slice, List.length_take, List.length_drop]; omega
-    rw [hv, hlen] at h20
-    have hno_sat : e.start.val + 8 ≤ Usize.max := by omega
-    have hi1_eq : i1.val = e.start.val + 8 := by rw [hi1_val]; omega
-    rw [hi1_eq] at hv hc
-    exact ⟨hc.1, hc.2, hv, hread⟩
-  · rw [ite_eq_right hc] at hv; rw [hv] at h20; simp at h20
-
 theorem errored_ipv6_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e = ok (tcpErroredOf e).ipv6 := by
   rw [DatagramsEffect.errored_ipv6_eq]
-  unfold DatagramsEffect.erroredIsIpv6 DatagramsEffect.erroredHeaderAt IcmpError.ipv6 tcpErroredOf
+  unfold DatagramsEffect.erroredIsIpv6 IcmpError.ipv6 tcpErroredOf
+  cases e.control_endpoints <;> rfl
+
+/-- The control octets the reading holds past a type and a code: the parsed
+type, code and four data octets, at their places. -/
+theorem control_bytes_fields (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (bounds : e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length) :
+    ∃ mid, (tcpErroredOf e).control.bytes =
+      tcpOcts [e.icmp.kind, e.icmp.code] ++ mid ++ tcpOcts e.icmp.rest.val ++
+        (tcpErroredOf e).control.bytes.drop 8 ∧ mid.length = 2 := by
+  have hcond : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length :=
+    ⟨by omega, by simpa [Slice.length] using bounds.2⟩
+  have hlen : 2 ≤ (tcpOcts (e.packet.val.slice e.start.val e.«end».val)).length := by
+    simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]; omega
+  unfold tcpErroredOf tcpControlBytes
   dsimp only
-  by_cases h0 : e.start = 0#u32 <;> simp only [h0, ↓reduceIte] <;> rfl
+  rw [ite_eq_left hcond, if_neg (by omega)]
+  refine ⟨_, ?_, rfl⟩
+  have hrest : (tcpOcts e.icmp.rest.val).length = 4 := by simp [tcpOcts]
+  simp only [List.append_assoc]
+  congr 2
+  simp only [List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
+  rw [List.drop_append_of_le_length (by omega), List.drop_eq_nil_of_le (by omega), List.nil_append]
 
 theorem errored_message_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ msg, fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg ∧
       (e.start.val + 2 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length →
         msg.kind.val = (tcpErroredOf e).type ∧ msg.code.val = (tcpErroredOf e).code) := by
-  refine ⟨DatagramsEffect.erroredMessageOf e, DatagramsEffect.errored_message_eq e, fun ⟨h2, hle⟩ => ?_⟩
-  dsimp only [DatagramsEffect.erroredMessageOf]
-  have hcs := cast_u32_usize_val e.start
-  have hmax : e.«end».val ≤ Usize.max := u32_val_le_usize_max e.«end»
-  have hsat1 : (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) 1#usize).val = e.start.val + 1 := by
-    rw [usize_sat_add_val, cast_u32_usize_val]
-    have h1 : (1#usize).val = 1 := rfl
-    rw [h1]; omega
-  have hget : ∀ k, k < 2 →
-      ((tcpErroredOf e).control.bytes.getD k 0).toNat = (e.packet.val.getD (e.start.val + k) 0#u8).val := by
-    intro k hk
-    unfold tcpErroredOf; dsimp only
-    have hcond : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length := ⟨by omega, by simpa [Slice.length] using hle⟩
-    rw [ite_eq_left hcond]
-    have hsl_len : (e.packet.val.slice e.start.val e.«end».val).length = e.«end».val - e.start.val := by
-      simp only [List.slice, List.length_take, List.length_drop]; omega
-    have hk_sl : k < (e.packet.val.slice e.start.val e.«end».val).length := by omega
-    have hk_p : e.start.val + k < e.packet.val.length := by omega
-    simp only [tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem hk_sl,
-      List.getElem?_eq_getElem hk_p, Option.map_some, Option.getD_some]
-    simp only [List.slice, List.getElem_take, List.getElem_drop, UInt8.toNat_ofNat]
-    exact Nat.mod_eq_of_lt (by scalar_tac)
-  refine ⟨?_, ?_⟩
-  · unfold IcmpError.type
-    rw [hget 0 (by omega), hcs, Nat.add_zero]
-  · unfold IcmpError.code
-    rw [hget 1 (by omega), hsat1]
+  refine ⟨DatagramsEffect.erroredMessageOf e, DatagramsEffect.errored_message_eq e, fun bounds => ?_⟩
+  obtain ⟨mid, hbytes, -⟩ := control_bytes_fields e bounds
+  unfold IcmpError.type IcmpError.code
+  rw [hbytes]
+  simp only [DatagramsEffect.erroredMessageOf, tcpOcts, List.map_cons, List.map_nil,
+    List.cons_append, List.nil_append, List.getD_cons_zero, List.getD_cons_succ, UInt8.toNat_ofNat]
+  exact ⟨(Nat.mod_eq_of_lt (by scalar_tac)).symm, (Nat.mod_eq_of_lt (by scalar_tac)).symm⟩
 
 /-- The four native ICMP data octets agree with the RFC control-message bytes. -/
 theorem errored_message_rest_spec
@@ -299,40 +273,17 @@ theorem errored_message_rest_spec
     (msg.rest.val.getD i 0#u8).val = byteAt (tcpErroredOf e).control.bytes (4 + i) := by
   rw [DatagramsEffect.errored_message_eq] at run
   obtain rfl := (TcpLayerScoreboard.ok_inj run).symm
-  dsimp only [DatagramsEffect.erroredMessageOf]
-  obtain ⟨hlen, hend⟩ := bounds
-  have endianByte (j : Usize) (inHeader : j.val < 8) :
-      (e.packet.val.getD
-        (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) j).val 0#u8).val =
-      byteAt (tcpErroredOf e).control.bytes j.val := by
-    have indexRead : (core.num.Usize.saturating_add (UScalar.cast .Usize e.start) j).val =
-        e.start.val + j.val := by
-      rw [usize_sat_add_val, cast_u32_usize_val]
-      have hmax := u32_val_le_usize_max e.«end»
-      omega
-    rw [indexRead]
-    unfold byteAt tcpErroredOf
-    dsimp only
-    have packet : e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length := by
-      exact ⟨by omega, by simpa [Slice.length] using hend⟩
-    rw [ite_eq_left packet]
-    have length : (e.packet.val.slice e.start.val e.«end».val).length =
-        e.«end».val - e.start.val := by
-      simp only [List.slice, List.length_take, List.length_drop]
-      omega
-    have inSlice : j.val < (e.packet.val.slice e.start.val e.«end».val).length := by omega
-    have inPacket : e.start.val + j.val < e.packet.val.length := by omega
-    simp only [tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem inSlice,
-      List.getElem?_eq_getElem inPacket, Option.map_some, Option.getD_some]
-    simp only [List.slice, List.getElem_take, List.getElem_drop]
-    let selected : U8 := e.packet.val[e.start.val + j.val]'inPacket
-    change selected.val = selected.val % 256
-    exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
-  have readings : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-  rcases readings with rfl | rfl | rfl | rfl
-  · exact endianByte 4#usize (by decide)
-  · exact endianByte 5#usize (by decide)
-  · exact endianByte 6#usize (by decide)
-  · exact endianByte 7#usize (by decide)
+  obtain ⟨mid, hbytes, hmid⟩ := control_bytes_fields e ⟨by omega, bounds.2⟩
+  rw [hbytes]
+  have hrest : e.icmp.rest.val.length = 4 := e.icmp.rest.property
+  have hfront : (tcpOcts [e.icmp.kind, e.icmp.code] ++ mid).length = 4 := by
+    simp [tcpOcts, hmid]
+  unfold byteAt
+  rw [List.append_assoc, List.append_assoc, ← List.append_assoc (tcpOcts _) mid,
+    List.getD_append_right _ _ _ _ (by omega), List.getD_append _ _ _ _ (by simp [tcpOcts, hrest]; omega)]
+  simp only [DatagramsEffect.erroredMessageOf, hfront, Nat.add_sub_cancel_left, tcpOcts,
+    List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem (by omega : i < e.icmp.rest.val.length),
+    Option.map_some, Option.getD_some, UInt8.toNat_ofNat]
+  exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
 
 end TcpLayerTopHandshakeIcmpSpecs
