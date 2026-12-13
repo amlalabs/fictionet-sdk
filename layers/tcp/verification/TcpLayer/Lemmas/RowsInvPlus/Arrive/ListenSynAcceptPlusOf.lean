@@ -44,7 +44,7 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
+    (facts : ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded) :
     RecordsStep mem laws config key cookieKey deviceMtu s cs s' (l ++ es) := by
   obtain ⟨reads', rows', nb', due'⟩ := witness
   refine ⟨cs', reads', rows', nb', due', fun records => ?_⟩
@@ -65,7 +65,7 @@ theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
+    (facts : ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded) :
     TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h' :=
   TcpTopInvPlus.of_step rel (recordsStep_of_listenSynAccept rows.1 selected listens witness facts) rows.2
 

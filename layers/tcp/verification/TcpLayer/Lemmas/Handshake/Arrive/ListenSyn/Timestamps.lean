@@ -98,6 +98,23 @@ theorem listen_again_timestamp_from_history {B E : Type}
   rw [listenCarried_read _ agreed history, frame]
   exact offer
 
+theorem accept_listener_timestamp_with_receive_with_mtu {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (laws : PoolProofs.Lawful bR bM) (row accepted : conn.Conn B E)
+    (mss : Option U16) (scale : Option U8) (sack : fictionet_proto_tcp.segment.Permitted)
+    (sg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
+    (history : List (Entry Msg)) (rx : Rx) (more : RecvMore)
+    (listens : row.state = .Listen)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM row mss scale sack sg ends now mtu = ok accepted)
+    (offer : row.settings.offer_timestamps = (Settings.read {} history).timestamps) :
+    accepted.settings.offer_timestamps = (Settings.read {} (history ++ [.received rx more])).timestamps := by
+  obtain ⟨_, _, settings, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
+    bR bM eR eM laws row accepted mss scale sack sg ends now mtu listens run
+  rw [settings, TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser {}
+    history (.received rx more) (fun _ _ h => nomatch h)]
+  exact offer
+
 theorem accept_listener_timestamp_with_receive {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -108,11 +125,7 @@ theorem accept_listener_timestamp_with_receive {B E : Type}
     (listens : row.state = .Listen)
     (run : user.Conn.accept_syn bR bM eR eM row mss scale sack sg ends now = ok accepted)
     (offer : row.settings.offer_timestamps = (Settings.read {} history).timestamps) :
-    accepted.settings.offer_timestamps = (Settings.read {} (history ++ [.received rx more])).timestamps := by
-  obtain ⟨_, _, settings, _⟩ := TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
-    bR bM eR eM laws row accepted mss scale sack sg ends now listens run
-  rw [settings, TcpLayerTopHandshakeTickTrace.settings_read_snoc_nonUser {}
-    history (.received rx more) (fun _ _ h => nomatch h)]
-  exact offer
+    accepted.settings.offer_timestamps = (Settings.read {} (history ++ [.received rx more])).timestamps :=
+  accept_listener_timestamp_with_receive_with_mtu (mtu := 0#u32) bR bM eR eM laws row accepted mss scale sack sg ends now history rx more listens run offer
 
 end TcpLayerTopHandshakeArriveListenSyn
