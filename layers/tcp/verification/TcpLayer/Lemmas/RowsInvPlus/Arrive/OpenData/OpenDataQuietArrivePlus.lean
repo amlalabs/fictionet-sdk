@@ -209,11 +209,23 @@ theorem openData_quiet_arrive_plus
     (goRecords : (OpenGoRowRecords cookieKey deviceMtu)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
+  -- The clock step lands on `arrivalClock s now`, where no timer of the row is due.
+  have stepped : ∀ eff s1, Tcp.step_clock mem s now = ok (eff, s1) → eff = arrivalClock s now := by
+    intro eff s1 c
+    rw [TcpLayerStepClock.step_clock_eq] at c
+    rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
+    exact (Prod.mk.inj (ok_inj c)).1.symm
+  have notDue := fun d => quiet (TcpEffect.tickWakeDue_iff.mpr d)
+  have notState : ∀ {x : conn.State}, ¬ IsOpenDataState x → row.incarnation.state ≠ x :=
+    fun {_} no e => no (by dsimp only [conn.Conn.state] at openRow; rw [e] at openRow; exact openRow)
+  have route : TcpLayerArriveSynMtu.CeRoute mem s now b :=
+    TcpLayerArriveSynMtu.ceRoute_of_slot laws H.toRel.clock_inv.cookie_ack_mtu_zero target
+      (notState id) (notState id) (notState id)
+      (fun eff s1 c d => notDue (.inl (stepped eff s1 c ▸ d)))
+      (fun eff s1 c d => notDue (.inr (stepped eff s1 c ▸ d)))
   have hrecObl : ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
     refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records
-      H.toRel reads rows notBefore due target ?_ (sorry /- NOT PROVED: the arrival at the device MTU of a segment without SYN whose
-      flags are ACK without RST, on a host that sent a cookie SYN,ACK: take with the
-      MTU in cookie_ack_mtu is take with it at 0 (COOKIE3 step 3). -/)
+      H.toRel reads rows notBefore due target ?_ route
     intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd hunicast hsy hce hroute
       baseRel baseReads baseRows baseNb baseDue baseRec baseClock baseTarget
     let L0 : List (CallsEv Msg) := l ++ prelude

@@ -10,9 +10,10 @@ The general path reads the device MTU in four places: `confirm_cookie`, which
 seats a cookie only for an ACK without SYN and RST; `time_wait_handoff`, which
 hands a SYN on a TIME-WAIT row to a listener; `syn_would_owe_reset`, which
 reads it for a listener; and `arrive_row_with_mtu`, which reads it only in
-LISTEN. A segment with SYN whose row is found, is neither LISTEN, TIME-WAIT nor
-CLOSED, and has no timer due takes the same run at every MTU
-(`run_syn_quiet`).
+LISTEN; `confirm_cookie` returns on a row that is not LISTEN before it reads
+the MTU. A segment whose row is found, is neither LISTEN, TIME-WAIT nor
+CLOSED, and has no timer due takes the same run at every MTU, whatever its
+flags (`run_row_quiet`; for a SYN, `run_syn_quiet`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -75,6 +76,25 @@ def SynQuiet (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
     row.incarnation.state ≠ .Closed ∧
     ¬ (row.incarnation.timers.wake.val ≤ eff.val ∧ row.incarnation.timers.wake.val < seq.FAR.val) ∧
     ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)
+
+/-- What makes a segment read no MTU on the host `s1` at `eff`, whatever its
+flags: its row is found, is neither LISTEN, TIME-WAIT nor CLOSED, and no timer
+of it is due. `confirm_cookie` returns on a row that is not LISTEN before it
+reads the MTU (`open_cookie_listener`). -/
+def RowQuiet (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (eff : U64) : Prop :=
+  ∃ (at_ : Usize) (row : conn.Conn Bf Rn),
+    Tcp.find_for mem s1 network decoded.fields.source_port decoded.fields.destination_port =
+      ok (some at_) ∧
+    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
+    row.incarnation.state ≠ .Listen ∧ row.incarnation.state ≠ .TimeWait ∧
+    row.incarnation.state ≠ .Closed ∧
+    ¬ (row.incarnation.timers.wake.val ≤ eff.val ∧ row.incarnation.timers.wake.val < seq.FAR.val) ∧
+    ¬ (eff = seq.FAR ∧ row.incarnation.tw_at_far = true)
+
+theorem rowQuiet_of_synQuiet {s1 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {eff : U64}
+    (h : SynQuiet mem s1 network decoded sg eff) : RowQuiet mem s1 network decoded eff := h.2
 
 /-- `time_wait_handoff` on a row that is not TIME-WAIT hands nothing off, at every MTU. -/
 theorem time_wait_handoff_quiet {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
@@ -181,21 +201,21 @@ theorem atRow_syn_quiet (laws : TcpStorageLaws mem) {h : Tcp M Bf Rn Rw Ow} {at_
         rw [arrive_row_with_mtu_quiet _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ mtu' mtu noTick nl]
         exact arrived
 
-/-- **A SYN whose row reads no MTU takes the same general path at every
-device MTU.** -/
-theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
+/-- **A segment whose row reads no MTU takes the same general path at every
+device MTU**, whatever its flags. -/
+theorem run_row_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
     {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
     {now : U64} {mtu mtu' : U32} {r : Arrived} {t : Tcp M Bf Rn Rw Ow}
     (quiet : ∀ eff s1 decoded sg, Tcp.step_clock mem s now = ok (eff, s1) →
       fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) →
-      arrive.seg_of decoded (Slice.len bytes) = ok sg → SynQuiet mem s1 network decoded sg eff)
+      arrive.seg_of decoded (Slice.len bytes) = ok sg → RowQuiet mem s1 network decoded eff)
     (run : Run mem s network bytes syns ce now mtu r t) :
     Run mem s network bytes syns ce now mtu' r t := by
   cases run with
   | dropped c decode => exact .dropped c decode
   | ignored c decode seg ignore => exact .ignored c decode seg ignore
   | @kept eff s1 decoded sg _ _ c decode seg keep found =>
-    obtain ⟨syn, at0, row, find0, rowAt, nl, ntw, ncl, notDue, notFar⟩ := quiet _ _ _ _ c decode seg
+    obtain ⟨at0, row, find0, rowAt, nl, ntw, ncl, notDue, notFar⟩ := quiet _ _ _ _ c decode seg
     refine .kept c decode seg keep ?_
     -- The tick at `at0` runs nothing and leaves the row open.
     have ticked : ∀ {b : Bool} {s2 : Tcp M Bf Rn Rw Ow},
@@ -234,23 +254,28 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
         · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) at0 = _
           rw [((laws.rows.2.1 s1.rows at0 row' back slot _).2 at0)]
           simp
-    have confirmed : ∀ {s2 s3 : Tcp M Bf Rn Rw Ow} {a : Usize},
+    -- `confirm_cookie` on a row that is not LISTEN returns before it reads the MTU.
+    have confirmed : ∀ {s2 s3 : Tcp M Bf Rn Rw Ow} {a : Usize} {row1 : conn.Conn Bf Rn},
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows a = ok (some row1) →
+        row1.incarnation.state ≠ .Listen →
         cookie.Tcp.confirm_cookie mem s2 a network decoded sg syns eff mtu = ok s3 →
         s3 = s2 ∧ cookie.Tcp.confirm_cookie mem s2 a network decoded sg syns eff mtu' = ok s2 := by
-      intro s2 s3 a h
-      have bits := confirmBits_ne_of_syn syn
+      intro s2 s3 a row1 rowAt1 nl1 h
       have back := fun run =>
         (TcpEffect.open_cookie_listener_effect mem s2 a network decoded sg syns eff mtu' s2).mpr run
+      have same : ∀ {x : conn.Conn Bf Rn},
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows a = ok (some x) →
+          x = row1 := fun e => Option.some.inj (Library.ok_inj (e.symm.trans rowAt1))
       cases (TcpEffect.open_cookie_listener_effect mem s2 a network decoded sg syns eff mtu s3).mp h with
       | noKey k => exact ⟨rfl, back (.noKey k)⟩
       | flags k b => exact ⟨rfl, back (.flags k b)⟩
-      | noRow k b => exact absurd b bits
-      | notListen k b => exact absurd b bits
-      | noCookie k b => exact absurd b bits
-      | noRoute k b => exact absurd b bits
-      | synIgnored k b => exact absurd b bits
-      | vacant k b => exact absurd b bits
-      | seated k b => exact absurd b bits
+      | noRow k b sl => exact absurd (Library.ok_inj (sl.symm.trans rowAt1)) (by simp)
+      | notListen k b sl st => exact ⟨rfl, back (.notListen k b sl st)⟩
+      | noCookie k b sl st => exact absurd (same sl ▸ st) nl1
+      | noRoute k b sl st => exact absurd (same sl ▸ st) nl1
+      | synIgnored k b sl st => exact absurd (same sl ▸ st) nl1
+      | vacant k b sl st => exact absurd (same sl ▸ st) nl1
+      | seated k b sl st => exact absurd (same sl ▸ st) nl1
     have noTickAt : seq.reached row.incarnation.timers.wake eff = ok false := by
       rw [TcpLayerTier1.reached_eq_le_lt]
       congr 1
@@ -266,7 +291,7 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
       rw [find0] at find
       obtain rfl := Option.some.inj (Library.ok_inj find).symm
       obtain ⟨-, row1, rowAt1, st1, wake1⟩ := ticked tick
-      obtain ⟨rfl, confirm'⟩ := confirmed confirm
+      obtain ⟨rfl, confirm'⟩ := confirmed rowAt1 (by rw [st1]; exact nl) confirm
       refine .row find0 tick confirm' ?_
       exact atRow_syn_quiet laws rowAt1 (by rw [st1]; exact nl) (by rw [st1]; exact ntw)
         (by rw [wake1]; exact noTickAt) atRow
@@ -286,5 +311,18 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
       rw [find0] at find
       obtain rfl := Option.some.inj (Library.ok_inj find).symm
       cases (ticked tick).1
+
+/-- **A SYN whose row reads no MTU takes the same general path at every
+device MTU.** -/
+theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {now : U64} {mtu mtu' : U32} {r : Arrived} {t : Tcp M Bf Rn Rw Ow}
+    (quiet : ∀ eff s1 decoded sg, Tcp.step_clock mem s now = ok (eff, s1) →
+      fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) →
+      arrive.seg_of decoded (Slice.len bytes) = ok sg → SynQuiet mem s1 network decoded sg eff)
+    (run : Run mem s network bytes syns ce now mtu r t) :
+    Run mem s network bytes syns ce now mtu' r t := by
+  exact run_row_quiet laws (fun eff s1 decoded sg c decode seg =>
+    rowQuiet_of_synQuiet mem (quiet eff s1 decoded sg c decode seg)) run
 
 end TcpLayerArriveSynMtu

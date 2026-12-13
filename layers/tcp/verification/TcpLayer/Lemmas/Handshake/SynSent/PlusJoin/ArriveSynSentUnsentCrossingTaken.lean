@@ -461,8 +461,7 @@ theorem arrive_synSent_unsent_crossing_taken
     H target (TcpLayerTopRowsInvPlusArriveSynSent.general_step_of_ticked ?_) (TcpLayerArriveSynMtu.ceRoute_of_row H.toRel target
       (fun e => nomatch state.symm.trans e) (fun e => nomatch state.symm.trans e)
       (fun e => nomatch state.symm.trans e) quiet
-      (by unfold ClosingTimerInactive; rw [state]; simp)
-      (fun hb ha hn hd hdec => Or.inl (controls hb ha hn hd hdec).2.2.1))
+      (by unfold ClosingTimerInactive; rw [state]; simp))
   intro proto dg src dst net bytes sy ce base effective cs _ t prelude hb addresses netRead datagram
     unicast synsRead _ _ baseRel reads rows notBefore due baseRecords clock selected
   obtain ⟨_, packet, _, _, _, _, decoded, _,

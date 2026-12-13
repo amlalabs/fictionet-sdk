@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Cookie.Seated.Match.Ctx
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 

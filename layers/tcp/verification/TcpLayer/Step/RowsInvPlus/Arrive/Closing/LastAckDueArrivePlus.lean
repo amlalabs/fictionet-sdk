@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.Phase3PublicTakeFlows
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynSlotRoute
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -148,12 +149,25 @@ theorem closing_due_unicast_plus
     fun _ _ _ _ hm => hm.settings_reads.1
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
-    startTarget, publicRun⟩ :=
+    startTarget, publicRunMtu⟩ :=
     phase3_public_take_flows now b rel reads rowsPlus notBefore dueBefore selected.target unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
+  have notState : ∀ {x : conn.State}, x ≠ .Closing → x ≠ .LastAck → row.incarnation.state ≠ x :=
+    fun {_} c la e => by
+      rcases state with h0 | h0
+      · exact c ((show row.incarnation.state = _ from h0).symm.trans e)
+      · exact la ((show row.incarnation.state = _ from h0).symm.trans e)
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
-  · have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
+  · -- NOT PROVED at a nonzero device MTU: the timer is due, so the arrival is the general
+    -- path at the device MTU (`phase3_public_take_flows`; the tick may close the row and a
+    -- SYN then reaches a listener that seats it at the device MSS,
+    -- tests/suite/due_close_syn_device_mtu.rs), and what follows reads it at MTU 0 through
+    -- after-tick lemmas stated at MTU 0.
+    have publicRun := fun r after
+        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
+      publicRunMtu r after (by sorry)
+    have hwakeStart : row.timers.wake.val ≤ (effNow start now).val ∧
         row.timers.wake.val < seq.FAR.val := due
     obtain ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, stateOf,
       keptPlus, keptReads, keptRowsPlus, keptNb, keptDue, _, _, atTime, onTime⟩ :=
@@ -267,6 +281,19 @@ theorem closing_due_unicast_plus
     have rec1 : RecordsInv deviceMtu laws after1 cs :=
       TcpLayerTopDataArriveQuietInputs.recordsInv_of_now_bump steppedRec steppedSlot hle
         hup.count hup.other hup.at_row
+    -- No timer is due: the row reads no MTU, so the general path is the same at MTU 0.
+    have quietRow := TcpLayerArriveSynMtu.rowQuiet_of_slot (s := start) (now := now) dec0 startFind
+      startSlot (notState (by decide) (by decide)) (notState (by decide) (by decide))
+      (notState (by decide) (by decide))
+      (fun eff s1 c d => due (by
+        rw [TcpLayerStepClock.step_clock_eq] at c
+        obtain ⟨rfl, -⟩ := Prod.mk.inj (Library.ok_inj c)
+        exact d))
+      (fun _ _ _ ⟨_, f⟩ => by rw [htwA] at f; cases f)
+    have publicRun := fun r after
+        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
+      publicRunMtu r after (TcpLayerTakeGeneral.of_run_with_mtu mem
+        (TcpLayerArriveSynMtu.run_row_quiet laws quietRow (TcpLayerTakeGeneral.to_run mem run0)))
     exact (closing_due_kept_plus now b state unicast startRel observed startTarget publicRun
       step htick frame curSlot rfl rel1 steppedReads ⟨rows1, rec1⟩ nb1 due1
       atClock onTimeClock closeGoInputs)
