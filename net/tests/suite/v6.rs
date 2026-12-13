@@ -419,6 +419,57 @@ fn is_ns_from_a_for(frame: &[u8], target: u128) -> bool {
 }
 
 #[test]
+fn exhausted_neighbour_resolution_reports_the_waiting_udp_datagram() {
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    let socket = |port| {
+        let buffer = || udp::PacketBuffer::new(vec![udp::PacketMetadata::EMPTY; 4], vec![0; 1024]);
+        let mut socket = udp::Socket::new(buffer(), buffer());
+        socket.bind(port).unwrap();
+        socket
+    };
+    let silent = B + 1;
+    let mut waiting = socket(5000);
+    waiting.send_slice(b"waiting", (v6(silent), 5002)).unwrap();
+    let waiting = w.sa.add(waiting);
+    let mut unrelated = socket(5001);
+    unrelated.send_slice(b"reachable", (v6(B), 5002)).unwrap();
+    let unrelated = w.sa.add(unrelated);
+    let receiver = w.sb.add(socket(5002));
+    w.log.borrow_mut().clear();
+
+    w.settle();
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(waiting)
+            .take_icmp_error()
+            .is_none()
+    );
+    w.run(6000, 100);
+
+    assert_eq!(
+        w.log
+            .borrow()
+            .iter()
+            .filter(|f| is_ns_from_a_for(f, silent))
+            .count(),
+        3,
+        "the silent neighbour used all three solicitations"
+    );
+    let (data, _) = w.sb.get_mut::<udp::Socket<'_>>(receiver).recv().unwrap();
+    assert_eq!(data, b"reachable");
+    assert!(
+        w.sa.get_mut::<udp::Socket<'_>>(unrelated)
+            .take_icmp_error()
+            .is_none()
+    );
+    let waiting = w.sa.get_mut::<udp::Socket<'_>>(waiting);
+    let error = waiting
+        .take_icmp_error()
+        .expect("the waiting datagram gets an ICMPv6 error");
+    assert_eq!((error.kind, error.code), (1, 3));
+}
+
+#[test]
 fn same_ms_sync6_unblocks_deferred_tcp_and_udp_sockets() {
     // 1. TCP deferred at t=0 during DAD: at t=1000 ms, drain_link completes DAD,
     //    sync6() -> sync_sockets_slow() -> link_resolved_cold() updates ip.host.v6
