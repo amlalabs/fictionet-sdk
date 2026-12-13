@@ -429,6 +429,8 @@ theorem synRecv_go_rowPathCong_any
         TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q1,
         TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ q2])
     (sm := by rw [k.agreed])
+    (ss := fun h => by
+      rcases k.state with (e | e | e) | ⟨-, e | e⟩ <;> rw [e] at h <;> cases h)
 
 /-- `RowPathCong` reads the log only through its protocol events. -/
 theorem rowPathCong_of_proto {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
