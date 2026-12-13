@@ -34,7 +34,10 @@ theorem flags_octet {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U
   simp only [TcpSegmentRfc.hdrOf, TcpProtoSpec.parseHeader] at flags
   have octet : TcpProtoSpec.byteAt (tcpOcts bytes.val) 13 = bytes.val[13]!.val :=
     TcpSegmentRfc.byteAt_tb bytes.val 13 (by simp [Slice.length] at h20; omega)
-  have bval : b.val = bytes.val[13]!.val := by rw [value]
+  have bval : b.val = bytes.val[13]!.val := by
+    rw [value]
+    have lt : 13 < bytes.val.length := by simp [Slice.length] at h20; omega
+    simp [List.getElem!_eq_getElem?_getD, List.getElem?_eq_getElem lt]
   rw [octet, ← bval] at flags
   simp only [TcpProtoSpec.Flags.ofNat, TcpProtoSpec.Flags.mk.injEq] at flags
   obtain ⟨c7, c6, c5, c4, c3, c2, c1, c0⟩ := flags
@@ -43,15 +46,17 @@ theorem flags_octet {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U
   intro i
   by_cases small : i < 8
   · interval_cases i <;> simp_all
-  · have lb : b.val < 2 ^ i :=
-      lt_of_lt_of_le (by have := b.hBounds; simpa [U8.size] using this)
-        (Nat.pow_le_pow_right (by decide) (by omega))
-    have lf : decoded.fields.flags.val < 2 ^ i :=
-      lt_of_lt_of_le (by have := decoded.fields.flags.hBounds; simpa [U8.size] using this)
-        (Nat.pow_le_pow_right (by decide) (by omega))
+  · have big : (256 : Nat) ≤ 2 ^ i :=
+      calc (256 : Nat) = 2 ^ 8 := by norm_num
+        _ ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (by omega)
+    have b8 : b.val < 256 := by have := b.hBounds; simpa [U8.size] using this
+    have f8 : decoded.fields.flags.val < 256 := by
+      have := decoded.fields.flags.hBounds; simpa [U8.size] using this
+    have lb : b.val < 2 ^ i := lt_of_lt_of_le b8 big
+    have lf : decoded.fields.flags.val < 2 ^ i := lt_of_lt_of_le f8 big
     rw [Nat.testBit_lt_two_pow lb, Nat.testBit_lt_two_pow lf]
 
-private theorem ack_only_nat : ∀ x < 256, x &&& 22 = 16 → x &&& 20 = 16 := by decide
+private theorem ack_only_nat : ∀ x < 256, x &&& 22 = 16 → x &&& 20 = 16 := by decide +kernel
 
 /-- Flags whose SYN, ACK and RST bits are ACK only have ACK and no RST. -/
 theorem ack_only_of_confirmBits {f : U8} (bits : TcpEffect.confirmBits f = arrive.ACK) :
