@@ -577,7 +577,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       apply postTime b _ tb htb
       rw [← List.take_append_drop k post, toHostLog_append]
       exact List.mem_append_left _ hb
-    have hostIns : ∀ k, toHostLog (((l ++ [.host he]) ++ post).take (l.length + 1 + k)) =
+    have hostIns : ∀ k, toHostLog (((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k)) =
         toHostLog l ++ [he] ++ toHostLog (post.take k) := by
       intro k
       have h1 : ((l ++ [CallsEv.host he]) ++ post).take (l.length + 1 + k) =
