@@ -436,7 +436,7 @@ theorem crossing_path_sack {row after : conn.Conn Bf Rn} {inc : Inc Msg} {a' : A
   have hcmss_after : after.congestion.mss = v := by
     rw [afterShape]; exact agreeKeep.2.2.2.1
   have hsm_after : after.agreed.send_mss = v := by
-    rw [afterShape]; exact agreeKeep.2.2.2.2
+    rw [afterShape]; dsimp only; split <;> exact agreeKeep.2.2.2.2
   have hsacked_after : after.sacked = row.sacked := by
     rw [afterShape]; exact agreeKeep.2.1.trans heardParts.2.1
   refine ⟨?_, ?_⟩
