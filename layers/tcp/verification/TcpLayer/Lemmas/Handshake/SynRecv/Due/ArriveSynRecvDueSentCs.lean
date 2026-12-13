@@ -738,11 +738,7 @@ theorem finish_synRecv_due_closed_case_of_control
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now eff proto dg haddr hnet
         hbytes hdec hsy hce hign hunicast unmatched hafter_clk heff_clk hRel_after
-        hAt hOT (fun r next run => hpublic r next (hrestart.trans
-          -- Not proved: `finish_after_tick_no_row` resumes the closed-port run at MTU 0; at the
-          -- device MTU `cookie_overflow` reads the MTU, so the resume must move to
-          -- `take_general_with_mtu … deviceMtu` (AfterTickNoRow.lean).
-          sorry)) fun full => ?_
+        hAt hOT (fun r next run => hpublic r next (hrestart.trans run)) fun full => ?_
       have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
       refine ⟨hprepare ?_, hcontrol resetFlag⟩
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos

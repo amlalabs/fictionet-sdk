@@ -167,13 +167,6 @@ theorem closing_due_unicast_plus
         hwakeStart deferred
     cases closed with
     | true =>
-      -- NOT PROVED at a nonzero device MTU: the tick closes the row, so the arrival is the
-      -- general path at the device MTU (`phase3_public_take_flows`), and a SYN then reaches
-      -- a listener that seats it at the device MSS (tests/suite/due_close_syn_device_mtu.rs);
-      -- `finish_open_after_closing_tick_plus` reads that path at MTU 0.
-      have publicRun := fun r after
-          (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
-        publicRunMtu r after (by sorry)
       have currentClosed : current.state = .Closed := isClosed.mp rfl
       obtain ⟨_, sameRows, _, _, steppedRel, _, _, _, _, _, _⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now startRel reads startRowsPlus.1
@@ -190,7 +183,7 @@ theorem closing_due_unicast_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
           startRel (TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv) observed
-          startTarget publicRun
+          startTarget publicRunMtu
           step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
         intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
         obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes
