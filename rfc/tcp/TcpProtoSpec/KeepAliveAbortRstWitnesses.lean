@@ -90,17 +90,16 @@ private def kaAbortRst : Tx := mkTx 12002 1001 0 fRst
 private def peerKaAck : Rx := mkRx 11500 5001 1001 fAck 5001
 
 private def softIcmp : IcmpError Unit :=
-  { control :=
-      { ipv6 := false
-        source := [10, 0, 0, 2]
-        destination := [10, 0, 0, 1]
-        hopLimit := 64
-        fragmentHeader := false
-        header := []
-        specDest := none
-        bytes := [3, 1, 0, 0, 0, 0, 0, 0] }
+  { ipv6 := false
+    messageLength := 36
+    type := 3
+    code := 1
+    rest := [0, 0, 0, 0]
     protocol := 6
-    originalHeader := [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2]
+    quotedSource := (.v4 0x0A000001)
+    quotedDestination := (.v4 0x0A000002)
+    quotedTotalLength := 40
+    quotedHeaderLength := 20
     quoted := [0x30, 0x39, 0, 80, 0, 0, 0x03, 0xe9]
     message := () }
 

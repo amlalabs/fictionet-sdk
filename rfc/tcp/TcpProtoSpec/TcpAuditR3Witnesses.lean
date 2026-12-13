@@ -117,16 +117,23 @@ def mkRx (t : Nat) (seq ack : UInt32) (flags : Nat) (rcvNxt : UInt32)
         invalidate := false, verdict := verdict, action := action,
         ceHonored := ceHonored, queued := queued, rttSampleTicks := rttSampleTicks } }
 
+/-- An ICMP error of type `typ` and code `code` quoting a TCP header whose
+sequence number is `quotedSeq` (no quote when `none`), with a 20-octet IPv4
+or 40-octet IPv6 quoted header between hosts 1 and 2. -/
 def mkIcmp (ipv6 : Bool) (typ code : Nat) (quotedSeq : Option UInt32) : IcmpError Unit :=
-  { control :=
-      { ipv6 := ipv6, source := [], destination := [], hopLimit := 64,
-        fragmentHeader := false, header := [], specDest := none,
-        bytes := [UInt8.ofNat typ, UInt8.ofNat code, 0, 0, 0, 0, 0, 0] },
-    protocol := 6,
-    originalHeader := [],
+  { ipv6 := ipv6
+    messageLength := 8
+    type := typ
+    code := code
+    rest := [0, 0, 0, 0]
+    protocol := 6
+    quotedSource := if ipv6 then .v6 1 else .v4 0x0A000001
+    quotedDestination := if ipv6 then .v6 2 else .v4 0x0A000002
+    quotedTotalLength := if ipv6 then 0 else 40
+    quotedHeaderLength := if ipv6 then 0 else 20
     quoted := match quotedSeq with
       | some sq => [0, 0, 0, 0] ++ beBytes 4 sq.toNat
-      | none => [],
+      | none => []
     message := () }
 
 private theorem inRange32_some {lo : UInt32} {n : Nat} {y : UInt32}
@@ -1106,9 +1113,7 @@ theorem r3_m3_neg :
 /-! ## `IcmpError.seqInFlight`, `IcmpOk`, `IcmpRecommendedOk` -/
 
 def r3m4SoftOof : IcmpError Unit := mkIcmp false 3 1 (some 9999)
-def r3m4FragNeeded : IcmpError Unit :=
-  { mkIcmp false 3 4 (some 1000) with
-    originalHeader := [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
+def r3m4FragNeeded : IcmpError Unit := mkIcmp false 3 4 (some 1000)
 def r3m4HardSpoof : IcmpError Unit := mkIcmp false 3 3 (some 0)
 
 def r3m4PosSoftTr : List (Entry Unit) :=
@@ -4851,8 +4856,8 @@ private def pathFeedbackFlight : List (Entry Unit) :=
 private def pathFeedbackNotice : IcmpError Unit :=
   let notice := mkIcmp false 3 4 (some 1001)
   { notice with
-    control := { notice.control with bytes := [3, 4, 0, 0, 0, 0, 2, 8] }
-    originalHeader := [0x45, 0, 2, 64, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
+    rest := [0, 0, 2, 8]
+    quotedTotalLength := 576 }
 
 /-- The notice reports an MTU of 520, below 552: the recorded limit is 532
 (`flooredLimit`; rfc/ip/DEVIATIONS.md, "IPv4 path MTU floor of 552"). -/
@@ -4900,8 +4905,7 @@ theorem fragmentation_needed_old_limit_rejected :
 
 private def pathNoticeWithMtu (mtu : Nat) : IcmpError Unit :=
   { pathFeedbackNotice with
-    control := { pathFeedbackNotice.control with
-      bytes := [3, 4, 0, 0, 0, 0, UInt8.ofNat (mtu / 256), UInt8.ofNat mtu] } }
+    rest := [0, 0, UInt8.ofNat (mtu / 256), UInt8.ofNat mtu] }
 
 private theorem pathNoticeIndex (notice : IcmpError Unit) (answer : Entry Unit)
     (other : ∀ t e, answer ≠ .icmp t e) {i t : Nat} {e : IcmpError Unit}

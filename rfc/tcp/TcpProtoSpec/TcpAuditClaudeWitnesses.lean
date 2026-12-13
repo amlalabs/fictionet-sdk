@@ -1003,9 +1003,7 @@ theorem claude_m11_neg :
 
 /-! ## `IcmpRecommendedOk` PMTUD check (not PAWS) and `reportsOn` guard -/
 
-def m12FragDf : IcmpError Unit :=
-  { mkIcmp false 3 4 (some 1000) with
-    originalHeader := [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0, 10, 0, 0, 1, 10, 0, 0, 2] }
+def m12FragDf : IcmpError Unit := mkIcmp false 3 4 (some 1000)
 def m12FragNoDf : IcmpError Unit := mkIcmp false 3 4 (some 1000)
 def m12SoftInFlight : IcmpError Unit := mkIcmp false 3 1 (some 1000)
 
@@ -1013,7 +1011,7 @@ def m12PosNoPawsTr : List (Entry Unit) :=
   [.sent openSyn (sMore), .icmp 5 m12FragDf, .user 6 .status]
 
 def m12NegNoPmtudTr : List (Entry Unit) :=
-  [.sent openSyn (sMore), .icmp 5 m12FragNoDf, .user 6 .status]
+  [.sent { openSyn with dontFragment := false } (sMore), .icmp 5 m12FragNoDf, .user 6 .status]
 
 def m3PosReportsOffTr : List (Entry Unit) :=
   [.user 0 (.setReports false), .sent openSyn (sMore), .icmp 5 m12SoftInFlight, .user 6 .status]
@@ -1024,11 +1022,11 @@ def m3NegReportsOnTr : List (Entry Unit) :=
 def agreedNoPaws : Agreed := { agreed with pawsEnabled := false }
 
 /-- **Positive:** With PAWS OFF (`agreedNoPaws.pawsEnabled = false`), IPv4 Type 3
-Code 4 with DF=1 in the quoted IPv4 header (`pmtudActive = true`) is treated as
+Code 4 quoting a segment sent asking for path MTU discovery (`pmtudActive = true`) is treated as
 a soft error and does NOT force abort under `IcmpRecommendedOk`. -/
 theorem claude_m12_pos :
     agreedNoPaws.pawsEnabled = false ∧
-    pmtudActive (m12PosNoPawsTr.take 1) m12FragDf = true ∧
+    pmtudActive agreedNoPaws (m12PosNoPawsTr.take 1) m12FragDf = true ∧
     IcmpRecommendedOk ecfg agreedNoPaws m12PosNoPawsTr := by
   refine ⟨rfl, by decide +kernel, ?_⟩
   intro i t e hi _ _
@@ -1036,7 +1034,8 @@ theorem claude_m12_pos :
   rcases (show i = 0 ∨ i = 1 ∨ i = 2 by omega) with rfl | rfl | rfl <;> try cases hi
   exact ⟨fun hs _ => absurd hs (by decide +kernel), fun _ hn => absurd hn (by decide +kernel)⟩
 
-/-- **Negative:** When PMTUD is NOT active (`pmtudActive = false`, even with
+/-- **Negative:** When PMTUD is NOT active (`pmtudActive = false`: the quoted
+segment went without asking for path MTU discovery, even with
 `agreedTs.pawsEnabled = true`), failing to abort on IPv4 Type 3 Code 4 violates
 `IcmpRecommendedOk`. -/
 theorem claude_m12_neg :

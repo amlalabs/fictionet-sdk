@@ -78,46 +78,32 @@ def tcpDgNetwork : fictionet_interface_datagrams.DatagramEndpoints → Network
   | .V4 source destination => .ipv4 destination.bv source.bv
   | .V6 source destination => .ipv6 destination.bv source.bv
 
-/-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`. -/
+/-- Translated `Errored` ICMP packet read as `TcpProtoSpec.IcmpError`: the
+typed facts the carrier hands up with it (the family of its control
+endpoints, the parsed ICMP message, the quoted packet's protocol, endpoints,
+Total Length and header length), the length of the message as it lies in the
+packet, and the quoted transport octets as they lie. -/
 def tcpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     IcmpError fictionet_interface_datagrams.IcmpMessage :=
-  let (v6, src, dst) := match e.control_endpoints with
-    | .V4 src dst =>
-      (false, tcpOcts (core.num.U32.to_be_bytes src).val, tcpOcts (core.num.U32.to_be_bytes dst).val)
-    | .V6 src dst =>
-      (true, tcpOcts (core.num.U128.to_be_bytes src).val, tcpOcts (core.num.U128.to_be_bytes dst).val)
-  let sd : Option Bytes :=
-    match e.specific with
-    | .Destination => some dst
-    | .Own4 a => some (tcpOcts a.val)
-    | .Unknown | .Acquiring => none
-  let hdr : Bytes :=
-    if e.start.val ≤ e.packet.length then tcpOcts (e.packet.val.slice 0 e.start.val)
-    else []
-  let bytes : Bytes :=
-    if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
-      tcpOcts (e.packet.val.slice e.start.val e.«end».val)
-    else []
-  let orig : Bytes :=
-    if e.start.val + 8 ≤ e.upper.val ∧ e.upper.val ≤ e.packet.length then
-      tcpOcts (e.packet.val.slice (e.start.val + 8) e.upper.val)
-    else []
-  let quoted : Bytes :=
-    if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
-      tcpOcts (e.packet.val.slice e.upper.val e.«end».val)
-    else []
-  { control :=
-      { ipv6 := v6
-        source := src
-        destination := dst
-        hopLimit := e.hop_limit.val
-        fragmentHeader := e.fragment_header
-        header := hdr
-        specDest := sd
-        bytes := bytes }
+  { ipv6 := match e.control_endpoints with
+      | .V4 _ _ => false
+      | .V6 _ _ => true
+    messageLength :=
+      if e.start.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
+        e.«end».val - e.start.val
+      else 0
+    type := e.icmp.kind.val
+    code := e.icmp.code.val
+    rest := tcpOcts e.icmp.rest.val
     protocol := e.protocol.val
-    originalHeader := orig
-    quoted := quoted
+    quotedSource := tcpDgSource e.quoted_endpoints
+    quotedDestination := tcpDgDestination e.quoted_endpoints
+    quotedTotalLength := e.quoted_ip_len.val
+    quotedHeaderLength := e.quoted_header_len.val
+    quoted :=
+      if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
+        tcpOcts (e.packet.val.slice e.upper.val e.«end».val)
+      else []
     message := e.icmp }
 
 /-- Row-ordered injective encoding of a `(row, generation)` local connection

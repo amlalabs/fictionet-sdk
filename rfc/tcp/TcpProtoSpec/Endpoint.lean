@@ -148,26 +148,47 @@ inductive Threshold where
   | both (a b : Threshold)
 deriving DecidableEq, Repr
 
-/-- An ICMP or ICMPv6 error passed up by IP for this connection (RFC 9293
-§3.9.2.2): the shared boundary record `StackBoundary.TransportError`.
-`Message` is the semantic ICMP type, which the ICMP protocol owns; TCP's
-rules read the message octets (`control.bytes`). -/
-abbrev IcmpError (Message : Type) := StackBoundary.TransportError Message
+/-- An ICMP or ICMPv6 error passed up by the carrier for a segment TCP sent
+(RFC 9293 §3.9.2.2), as the facts the carrier hands up with it: the family
+it came in, the message's type, code and the four octets after its checksum
+(RFC 792; RFC 4443 §2.1), how many octets the message held, the quoted
+packet's protocol, addresses, Total Length and header length (RFC 1122
+§3.2.2: the error returns the datagram's IP header; RFC 791 §3.1), and the
+quoted transport octets after that header (RFC 792: "the first 64 bits of
+the original datagram's data"; RFC 4443 §2.4 (c)). `Message` is the
+semantic ICMP type, which the ICMP protocol owns. -/
+structure IcmpError (Message : Type) where
+  /-- The error came in ICMPv6 (RFC 4443) rather than ICMP (RFC 792). -/
+  ipv6 : Bool
+  /-- The octets of the ICMP message. -/
+  messageLength : Nat
+  /-- The Type field (RFC 792; RFC 4443 §2.1). -/
+  type : Nat
+  /-- The Code field (RFC 792; RFC 4443 §2.1). -/
+  code : Nat
+  /-- The four octets after the checksum: unused, a pointer, or a next-hop
+  MTU (RFC 1191 §4; RFC 4443 §3.2). -/
+  rest : List UInt8
+  /-- The quoted packet's protocol (RFC 1122 §3.2.2). -/
+  protocol : Nat
+  /-- The quoted packet's source and destination addresses. -/
+  quotedSource : AddressesRoutes.Address
+  quotedDestination : AddressesRoutes.Address
+  /-- The quoted IPv4 Total Length and header length in octets (RFC 791
+  §3.1; RFC 1191 §5); IPv6 quotes leave them unread. -/
+  quotedTotalLength : Nat
+  quotedHeaderLength : Nat
+  /-- The quoted transport octets. -/
+  quoted : List UInt8
+  message : Message
 
-section Icmp
+/-- An IPv4 header length IHL x 4 for an IHL of 5 to 15 (RFC 791 §3.1). -/
+def ipv4HeaderLengthOk (n : Nat) : Bool := n % 4 == 0 && 20 ≤ n && n ≤ 60
 
-variable {Message : Type}
-
-/-- The error came in ICMPv6 (RFC 4443) rather than ICMP (RFC 792). -/
-def IcmpError.ipv6 (e : IcmpError Message) : Bool := e.control.ipv6
-
-/-- The Type field, the message's first octet (RFC 792; RFC 4443 2.1). -/
-def IcmpError.type (e : IcmpError Message) : Nat := (e.control.bytes.getD 0 0).toNat
-
-/-- The Code field, the message's second octet (RFC 792; RFC 4443 2.1). -/
-def IcmpError.code (e : IcmpError Message) : Nat := (e.control.bytes.getD 1 0).toNat
-
-end Icmp
+/-- An address of the IPv6 family. -/
+def addressIpv6 : AddressesRoutes.Address → Bool
+  | .v4 _ => false
+  | .v6 _ => true
 
 /- RFC 9293 §3.9.2.2, verbatim:
 
@@ -265,12 +286,6 @@ def IcmpError.seqInFlight {Message : Type} (a : Agreed) (p : List Event)
       PMTUD.
 -/
 
-/-- Whether the quoted IPv4 header in an ICMP error had the Don't Fragment
-(DF) bit set (byte 6, bit 0x40; RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.2). -/
-def IcmpError.quotedDf {Message : Type} (e : IcmpError Message) : Bool :=
-  !e.ipv6 && decide (7 ≤ e.originalHeader.length) &&
-    decide (((e.originalHeader.getD 6 0).toNat &&& 0x40) ≠ 0)
-
 /-- An explicit next-hop MTU determines a transport limit. A legacy zero
 report leaves the search policy free to choose a lower estimate. -/
 inductive PathMtuFeedback where
@@ -286,30 +301,28 @@ algorithm (RFC 1191 §§3, 5, 6.4), and count only while the limit is above
 that floor (see `rfc/tcp/DEVIATIONS.md` under Send MSS floor of 48). -/
 def IcmpError.pathMtuFeedback {Message : Type} (e : IcmpError Message)
     (a : Agreed) (p : List Event) (currentLimit : Nat) : Option PathMtuFeedback := do
-  guard (e.protocol == 6 && decide (8 ≤ e.control.bytes.length) && e.seqInFlight a p)
+  guard (e.protocol == 6 && decide (2 ≤ e.messageLength) && e.seqInFlight a p)
   let explicitFeedback := fun limit => do
     guard (decide (limit < currentLimit))
     pure (PathMtuFeedback.explicit limit)
   if e.ipv6 then
     guard (e.type == 2)
-    let mtu := be32At e.control.bytes 4
+    let mtu := be32At e.rest 0
     guard (decide (1280 ≤ mtu))
     explicitFeedback (flooredLimit (mtu - 40))
   else
     guard (e.type == 3 && e.code == 4)
-    let mtu := be16At e.control.bytes 6
+    let mtu := be16At e.rest 2
     if mtu ≠ 0 then
       guard (decide (68 ≤ mtu))
       explicitFeedback (flooredLimit (mtu - 20))
     else
-      let h := e.originalHeader
-      guard (decide (4 ≤ h.length))
-      let total := be16At h 2
+      let total := e.quotedTotalLength
       guard (decide (0 < total))
       guard (decide (minPathMtu4 - 20 < currentLimit))
       let options := if tsOkNow a p then 12 else 0
       let currentMtu := min currentLimit (sendMssNow .v4 a p + 20 + options) + 20
-      let quotedLength := if currentMtu ≤ total then total - 4 * (byteAt h 0 % 16) else total
+      let quotedLength := if currentMtu ≤ total then total - e.quotedHeaderLength else total
       pure (.legacy currentLimit (decide (currentLimit + 20 < quotedLength)))
 
 /- RFC 9293 §3.9.1.1, verbatim:
@@ -9881,11 +9894,23 @@ def IpFieldsRecommendedOk (cfg : EndpointConfig) (tr : List (Entry Message)) : P
   (SHLD-20).
 -/
 
+/-- Whether the quoted IPv4 segment went out with the Don't Fragment (DF)
+bit set (RFC 791 §3.1, RFC 1191 §3, RFC 5927 §5.2): read from this
+connection's own last transmission of the quoted sequence number, since the
+carrier hands up no DF fact. -/
+def IcmpError.quotedDf {Message : Type} (a : Agreed) (pre : List (Entry Message))
+    (e : IcmpError Message) : Bool :=
+  !e.ipv6 && match e.quotedSeq with
+    | some y => match lastTxOf a pre y with
+      | some s => s.dontFragment
+      | none => false
+    | none => false
+
 /-- Whether Path MTU Discovery (RFC 1191 / RFC 4821) is active on the
 connection at prefix `pre` or on the quoted segment `e` (DF bit set on the
 quoted IPv4 datagram, or any prior path MTU event on the connection). -/
-def pmtudActive {Message : Type} (pre : List (Entry Message)) (e : IcmpError Message) : Bool :=
-  e.quotedDf || (proj pre).any fun ev => match ev with
+def pmtudActive {Message : Type} (a : Agreed) (pre : List (Entry Message)) (e : IcmpError Message) : Bool :=
+  e.quotedDf a pre || (proj pre).any fun ev => match ev with
     | .pathMtuReduced _ _ | .pathMtuConfirmed _ _ | .pathProbeRequested _ _ _ => true
     | _ => false
 
@@ -9904,7 +9929,7 @@ def IcmpRecommendedOk (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Mess
     e.seqInFlight a (proj (tr.take i)) = true →
     (e.soft = true → reportsOn cfg (tr.take i) = true →
       ∃ t', tr[i + 1]? = some (.report t' (.icmp e.ipv6 e.type e.code))) ∧
-    (e.hard = true → !(pmtudActive (tr.take i) e && !e.ipv6 && e.type == 3 && e.code == 4) = true →
+    (e.hard = true → !(pmtudActive a (tr.take i) e && !e.ipv6 && e.type == 3 && e.code == 4) = true →
       if established a (proj (tr.take i)) = false then
         (∃ t', tr[i + 1]? = some (.wire (.closed t' .abort))) ∨
         (∃ t' passive, tr[i + 1]? = some (.wire (.closed t' (.hardIcmp passive))) ∧

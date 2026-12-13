@@ -815,32 +815,19 @@ noncomputable def hostHandedOff (log : List (HostEv Message))
 
 /-- The 4-tuple `<local socket, remote socket>` of the outgoing TCP segment
 quoted inside an ICMP error message (RFC 9293 §3.9.2.2 MUST-54): source and
-destination IP addresses from the quoted original IP header (`e.originalHeader`:
-bytes 12..19 for IPv4 per RFC 791 §3.1, bytes 8..39 for IPv6 per RFC 8200 §3),
-and source and destination TCP ports from the quoted TCP header (`e.quoted`:
-bytes 0..3 per RFC 9293 §3.1). Demultiplexing requires the ICMP type and code,
-the quoted TCP ports and sequence number, and matching outer and quoted IP families. -/
+destination IP addresses of the quoted IP header (`e.quotedSource`,
+`e.quotedDestination`, RFC 1122 §3.2.2), and source and destination TCP
+ports from the quoted TCP header (`e.quoted`: bytes 0..3 per RFC 9293 §3.1).
+Demultiplexing requires the ICMP type and code, the quoted TCP ports and
+sequence number, a quoted IP family matching the error's, and for IPv4 a
+quoted header length IHL x 4 for an IHL of 5 to 15 (RFC 791 §3.1); a quote
+naming another length holds no header. -/
 def icmpQuotedPair (e : IcmpError Message) : Option (Pair Address) :=
-  if 2 ≤ e.control.bytes.length ∧ 8 ≤ e.quoted.length ∧
-      e.ipv6 = decide (byteAt e.originalHeader 0 / 16 = 6) then
-    let srcPort := UInt16.ofNat (be16At e.quoted 0)
-    let dstPort := UInt16.ofNat (be16At e.quoted 2)
-    let addrs? : Option (Address × Address) :=
-      if e.ipv6 then
-        if 40 ≤ e.originalHeader.length then
-          match AddressesRoutes.decodeAddress true (((e.originalHeader.drop 8).take 16).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)),
-                AddressesRoutes.decodeAddress true (((e.originalHeader.drop 24).take 16).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) with
-          | some src, some dst => some (src, dst)
-          | _, _ => none
-        else none
-      else
-        if 20 ≤ e.originalHeader.length then
-          match AddressesRoutes.decodeAddress false (((e.originalHeader.drop 12).take 4).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)),
-                AddressesRoutes.decodeAddress false (((e.originalHeader.drop 16).take 4).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) with
-          | some src, some dst => some (src, dst)
-          | _, _ => none
-        else none
-    addrs?.map fun (src, dst) => ⟨⟨src, srcPort⟩, ⟨dst, dstPort⟩⟩
+  if 2 ≤ e.messageLength ∧ 8 ≤ e.quoted.length ∧
+      e.ipv6 = addressIpv6 e.quotedSource ∧ e.ipv6 = addressIpv6 e.quotedDestination ∧
+      (e.ipv6 = true ∨ ipv4HeaderLengthOk e.quotedHeaderLength = true) then
+    some ⟨⟨e.quotedSource, UInt16.ofNat (be16At e.quoted 0)⟩,
+      ⟨e.quotedDestination, UInt16.ofNat (be16At e.quoted 2)⟩⟩
   else none
 
 /-- Ending a connection on a hard ICMP error requires the actual preceding

@@ -89,8 +89,7 @@ private def flight : List (Entry Unit) :=
 /-- A Fragmentation Needed quoting 1001, with Next-Hop MTU `mtu`. -/
 private def notice (mtu : Nat) : IcmpError Unit :=
   let n := TcpProtoSpec.TcpAuditR3Witnesses.mkIcmp false 3 4 (some 1001)
-  { n with control := { n.control with
-      bytes := [3, 4, 0, 0, 0, 0, UInt8.ofNat (mtu / 256), UInt8.ofNat mtu] } }
+  { n with rest := [0, 0, UInt8.ofNat (mtu / 256), UInt8.ofNat mtu] }
 
 /-- The agreement of `flight`. -/
 private def agreed : Agreed := TcpProtoSpec.TcpAuditR3Witnesses.agreed

@@ -10,36 +10,32 @@ open HostForm
 
 /-! ## RFC 9293 §3.9.2.2 MUST-54 ICMP demultiplexing in `HostForm.EvOk` -/
 
-private def mkOrigIpv4Header (srcBytes dstBytes : Bytes) : Bytes :=
-  [0x45, 0, 0, 40, 0, 0, 0x40, 0, 64, 6, 0, 0] ++ srcBytes ++ dstBytes
-
-private def mkIcmpError4 (proto : Nat) (srcIp dstIp : Bytes)
+private def mkIcmpError4 (proto : Nat) (srcIp dstIp : BitVec 32)
     (srcPort dstPort : UInt16) (seq : UInt32) : IcmpError Unit :=
-  { control :=
-      { ipv6 := false
-        source := [10, 0, 0, 2]
-        destination := [10, 0, 0, 1]
-        hopLimit := 64
-        fragmentHeader := false
-        header := []
-        specDest := none
-        bytes := [3, 1, 0, 0, 0, 0, 0, 0] }
+  { ipv6 := false
+    messageLength := 8
+    type := 3
+    code := 1
+    rest := [0, 0, 0, 0]
     protocol := proto
-    originalHeader := mkOrigIpv4Header srcIp dstIp
+    quotedSource := .v4 srcIp
+    quotedDestination := .v4 dstIp
+    quotedTotalLength := 40
+    quotedHeaderLength := 20
     quoted := beBytes 2 srcPort.toNat ++ beBytes 2 dstPort.toNat ++ beBytes 4 seq.toNat
     message := () }
 
 private def icmpForP1 : IcmpError Unit :=
-  mkIcmpError4 6 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 1000
+  mkIcmpError4 6 0x0A000001 0x0A000002 12345 80 1000
 
 private def icmpForP2 : IcmpError Unit :=
-  mkIcmpError4 6 [10, 0, 0, 1] [10, 0, 0, 2] 12346 80 1000
+  mkIcmpError4 6 0x0A000001 0x0A000002 12346 80 1000
 
 private def icmpWrongIp : IcmpError Unit :=
-  mkIcmpError4 6 [10, 0, 0, 2] [10, 0, 0, 1] 12345 80 1000
+  mkIcmpError4 6 0x0A000002 0x0A000001 12345 80 1000
 
 private def icmpWrongProto : IcmpError Unit :=
-  mkIcmpError4 17 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 1000
+  mkIcmpError4 17 0x0A000001 0x0A000002 12345 80 1000
 
 theorem truncated_tcp_icmp_quote_has_no_pair (n : Nat) (h : n < 8) :
     icmpQuotedPair { icmpForP1 with quoted := icmpForP1.quoted.take n } = none := by
@@ -47,18 +43,19 @@ theorem truncated_tcp_icmp_quote_has_no_pair (n : Nat) (h : n < 8) :
 
 theorem family_inconsistent_tcp_icmp_quote_has_no_pair :
     icmpQuotedPair
-      { icmpForP1 with originalHeader := 0x60 :: icmpForP1.originalHeader.drop 1 } = none := by
+      { icmpForP1 with quotedSource := .v6 1, quotedDestination := .v6 2 } = none := by
   decide +kernel
 
 theorem incomplete_icmp_control_has_no_pair :
     icmpQuotedPair
-      { icmpForP1 with control := { icmpForP1.control with bytes := [3] } } = none := by
+      { icmpForP1 with messageLength := 1 } = none := by
   decide +kernel
 
 theorem complete_ipv6_tcp_icmp_quote_has_pair :
     let e := { icmpForP1 with
-      control := { icmpForP1.control with ipv6 := true }
-      originalHeader := [0x60] ++ List.replicate 22 0 ++ [1] ++ List.replicate 15 0 ++ [2] }
+      ipv6 := true
+      quotedSource := .v6 1
+      quotedDestination := .v6 2 }
     icmpQuotedPair e = some ⟨⟨.v6 1, 12345⟩, ⟨.v6 2, 80⟩⟩ := by
   decide +kernel
 
@@ -74,8 +71,8 @@ theorem m6_pos_icmp_demux_evOk :
   exact r3c9Pos_recordAt_1_after_2
 
 private def hardIcmpForP1 : IcmpError Unit :=
-  mkIcmpError4 6 [10, 0, 0, 1] [10, 0, 0, 2] 12345 80 syn1Tx.seg.header.seq |>
-    fun e => { e with control := { e.control with bytes := [3, 3, 0, 0, 0, 0, 0, 0] } }
+  mkIcmpError4 6 0x0A000001 0x0A000002 12345 80 syn1Tx.seg.header.seq |>
+    fun e => { e with code := 3 }
 
 private def hardIcmpTag : Tagged Unit := ⟨some p1, none, .entry (.icmp 5 hardIcmpForP1)⟩
 

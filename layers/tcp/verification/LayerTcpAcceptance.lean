@@ -866,20 +866,17 @@ def toGroup : fictionet_proto_tcp.segment.Network := .V4 1#u32 3758096385#u32
 def quenchMsg : fictionet_interface_datagrams.IcmpMessage :=
   { kind := 4#u8, code := 0#u8, rest := Std.Array.repeat 4#usize 0#u8 }
 
-def quenchControl : StackBoundary.Control where
-  ipv6 := false
-  source := []
-  destination := []
-  hopLimit := 64
-  fragmentHeader := false
-  header := []
-  specDest := none
-  bytes := [4, 0, 0, 0]
-
 def quenchErr : TcpProtoSpec.IcmpError Unit where
-  control := quenchControl
+  ipv6 := false
+  messageLength := 8
+  type := 4
+  code := 0
+  rest := [0, 0, 0, 0]
   protocol := 6
-  originalHeader := []
+  quotedSource := .v4 0
+  quotedDestination := .v4 0
+  quotedTotalLength := 0
+  quotedHeaderLength := 20
   quoted := []
   message := ()
 
@@ -2760,12 +2757,8 @@ theorem note_urgent_row_wit (rep : conn.Reports) :
 def softIcmpMsg : fictionet_interface_datagrams.IcmpMessage :=
   { kind := 3#u8, code := 0#u8, rest := Std.Array.repeat 4#usize 0#u8 }
 
-def softIcmpErr : TcpProtoSpec.IcmpError Unit where
-  control := { quenchControl with bytes := [3, 0, 0, 0] }
-  protocol := 6
-  originalHeader := []
-  quoted := []
-  message := ()
+def softIcmpErr : TcpProtoSpec.IcmpError Unit :=
+  { quenchErr with type := 3 }
 
 def icmpWindowRow : conn.Conn (Slice U8) (Slice assemble.Run) :=
   { row with

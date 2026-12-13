@@ -48,68 +48,31 @@ open TcpLayerAcceptable (ok_of_spec)
 
 set_option quotPrecheck false in
 scoped notation:max "erroredN " e:max =>
-  (let v6 : Bool :=
-     match fictionet_interface_datagrams.Errored.control_endpoints e with
-     | .V4 _ _ => false
-     | .V6 _ _ => true
-   let src : TcpProtoSpec.Bytes :=
-     match fictionet_interface_datagrams.Errored.control_endpoints e with
-     | .V4 x _ => octsN (core.num.U32.to_be_bytes x).val
-     | .V6 x _ => octsN (core.num.U128.to_be_bytes x).val
-   let dst : TcpProtoSpec.Bytes :=
-     match fictionet_interface_datagrams.Errored.control_endpoints e with
-     | .V4 _ x => octsN (core.num.U32.to_be_bytes x).val
-     | .V6 _ x => octsN (core.num.U128.to_be_bytes x).val
-   let sd : Option TcpProtoSpec.Bytes :=
-     match fictionet_interface_datagrams.Errored.specific e with
-     | .Destination => some dst
-     | .Own4 a => some (octsN a.val)
-     | .Unknown | .Acquiring => none
-   let hdr : TcpProtoSpec.Bytes :=
-     if (fictionet_interface_datagrams.Errored.start e).val ≤
-         (fictionet_interface_datagrams.Errored.packet e).length then
-       octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice 0
-         (fictionet_interface_datagrams.Errored.start e).val)
-     else []
-   let bytes : TcpProtoSpec.Bytes :=
-     if (fictionet_interface_datagrams.Errored.start e).val ≤
-          (fictionet_interface_datagrams.Errored.end e).val ∧
-        (fictionet_interface_datagrams.Errored.end e).val ≤
-          (fictionet_interface_datagrams.Errored.packet e).length then
-       octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice
-         (fictionet_interface_datagrams.Errored.start e).val
-         (fictionet_interface_datagrams.Errored.end e).val)
-     else []
-   let orig : TcpProtoSpec.Bytes :=
-     if (fictionet_interface_datagrams.Errored.start e).val + 8 ≤
-          (fictionet_interface_datagrams.Errored.upper e).val ∧
-        (fictionet_interface_datagrams.Errored.upper e).val ≤
-          (fictionet_interface_datagrams.Errored.packet e).length then
-       octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice
-         ((fictionet_interface_datagrams.Errored.start e).val + 8)
-         (fictionet_interface_datagrams.Errored.upper e).val)
-     else []
-   let quoted : TcpProtoSpec.Bytes :=
-     if (fictionet_interface_datagrams.Errored.upper e).val ≤
-          (fictionet_interface_datagrams.Errored.end e).val ∧
-        (fictionet_interface_datagrams.Errored.end e).val ≤
-          (fictionet_interface_datagrams.Errored.packet e).length then
-       octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice
-         (fictionet_interface_datagrams.Errored.upper e).val
-         (fictionet_interface_datagrams.Errored.end e).val)
-     else []
-   ({ control :=
-        { ipv6 := v6
-          source := src
-          destination := dst
-          hopLimit := (fictionet_interface_datagrams.Errored.hop_limit e).val
-          fragmentHeader := fictionet_interface_datagrams.Errored.fragment_header e
-          header := hdr
-          specDest := sd
-          bytes := bytes }
+  ({ ipv6 := match fictionet_interface_datagrams.Errored.control_endpoints e with
+        | .V4 _ _ => false
+        | .V6 _ _ => true
+      messageLength :=
+        if (fictionet_interface_datagrams.Errored.start e).val ≤ (fictionet_interface_datagrams.Errored.end e).val ∧
+            (fictionet_interface_datagrams.Errored.end e).val ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+          (fictionet_interface_datagrams.Errored.end e).val - (fictionet_interface_datagrams.Errored.start e).val
+        else 0
+      type := (fictionet_interface_datagrams.Errored.icmp e).kind.val
+      code := (fictionet_interface_datagrams.Errored.icmp e).code.val
+      rest := octsN (fictionet_interface_datagrams.Errored.icmp e).rest.val
       protocol := (fictionet_interface_datagrams.Errored.protocol e).val
-      originalHeader := orig
-      quoted := quoted
+      quotedSource := match fictionet_interface_datagrams.Errored.quoted_endpoints e with
+        | .V4 x _ => AddressesRoutes.Address.v4 x.bv
+        | .V6 x _ => AddressesRoutes.Address.v6 x.bv
+      quotedDestination := match fictionet_interface_datagrams.Errored.quoted_endpoints e with
+        | .V4 _ x => AddressesRoutes.Address.v4 x.bv
+        | .V6 _ x => AddressesRoutes.Address.v6 x.bv
+      quotedTotalLength := (fictionet_interface_datagrams.Errored.quoted_ip_len e).val
+      quotedHeaderLength := (fictionet_interface_datagrams.Errored.quoted_header_len e).val
+      quoted :=
+        if (fictionet_interface_datagrams.Errored.upper e).val ≤ (fictionet_interface_datagrams.Errored.end e).val ∧
+            (fictionet_interface_datagrams.Errored.end e).val ≤ (fictionet_interface_datagrams.Errored.packet e).length then
+          octsN ((fictionet_interface_datagrams.Errored.packet e).val.slice (fictionet_interface_datagrams.Errored.upper e).val (fictionet_interface_datagrams.Errored.end e).val)
+        else []
       message := fictionet_interface_datagrams.Errored.icmp e } : TcpProtoSpec.IcmpError fictionet_interface_datagrams.IcmpMessage))
 
 def netOf : fictionet_proto_tcp.segment.Network → TcpProtoSpec.Network
