@@ -246,7 +246,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
   hmk_recvOk : ∀ act,
     (segSpec.isSyn = false ∨ act ≠ .process) →
     (act = .process → segSpec.header.flags.rst = false) →
-    ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    ActionOk (netSwap (TcpSegmentRfc.netOf net)) (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
     RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key)
       inc.agreed inc.proto (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act)
@@ -264,7 +264,7 @@ structure TwBranchEnv (deviceMtu : Aeneas.Std.U32)
     (act = .dropSilent ∨ act = .replyAck ∨ act = .process) →
     (segSpec.isSyn = false ∨ act ≠ .process) →
     (act = .process → segSpec.header.flags.rst = false) →
-    ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    ActionOk (netSwap (TcpSegmentRfc.netOf net)) (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
     TwStayPre deviceMtu row c2 now1 inc (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) →
     (act = .process → (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act).d.ceHonored = true →

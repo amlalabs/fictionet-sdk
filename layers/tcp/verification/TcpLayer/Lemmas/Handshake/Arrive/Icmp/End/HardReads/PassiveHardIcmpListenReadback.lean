@@ -212,6 +212,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
   have finalRecord : final nm = (init ++ [cE]) ++ [] := by
     simp [final, TcpLayerTopTimersTickReads.csAppend, tagsEv, cE]
   have readEvents := opening_hard_icmp_batch_entry_ok
+    (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen)
     (dropSynFin := (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin) final (toHostLog l) nm t
     init [] inc ie false reported count finalRecord matched.not_ended phaseOpen
     tcp quote hard notTooBig flight role
@@ -388,6 +389,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
   let final := csEnd cs nm init cE [d]
   have recordFinal : final nm = (init ++ [cE]) ++ [d] := by simp [final, csEnd]
   have readEvents := passive_hard_icmp_batch_entry_ok
+    (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen)
     (dropSynFin := (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin) final (toHostLog l) nm t
     init [d] inc ie reported (passiveHardIcmpAbandon row) count recordFinal matched.not_ended
     (Or.inr phaseOpen) tcp quote hard notTooBig flight role
