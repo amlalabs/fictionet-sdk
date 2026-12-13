@@ -318,6 +318,17 @@ structure RowMatchesInc {Bf Rn : Type}
       (r = .synAck ∧ row.send.next = row.send.iss)
   receive_mss_ok    : HasFourTuple row.state →
     row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu
+  /-- In SYN-SENT the send MSS is at most the device MSS: OPEN sets it to the default MSS
+  capped at the device MSS (user.rs `open_active_with_mtu`, RFC 9293 section 3.7.1) and an
+  ICMP report only lowers it. Timestamps are agreed only on a device whose MSS exceeds the
+  option's 12 octets, so MMS_S = device MSS + 20 holds a timestamped header: the listener
+  and SYN-SENT refuse a SYN whose Eff.snd.MSS leaves no room (lib.rs `syn_would_owe_reset`,
+  arrive.rs `send_mss_for`; layers/tcp/tests/suite/device_mss_clauses.rs). -/
+  device_mss_sync   : HasFourTuple row.state →
+    (row.state = .SynSent →
+      row.agreed.send_mss.val ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val) ∧
+    (row.agreed.stamps = conn.Stamps.On →
+      12 < (TcpEffect.deviceMss row.ends.network deviceMtu).val)
   path_room         : ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n
