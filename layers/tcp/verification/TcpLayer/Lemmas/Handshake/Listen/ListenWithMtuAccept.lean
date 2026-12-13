@@ -82,4 +82,31 @@ theorem syn_would_owe_reset_listen_room (mem : memory.Memory M Bf Rn Rw Ow)
     simp only [bind_ok, ok.injEq, decide_eq_false_iff_not]
     scalar_tac
 
+/-- On a LISTEN row, at a nonzero device MTU whose MSS does not exceed the
+SYN,ACK's option overhead, a SYN without RST or FIN owes the reset (RFC 9293
+section 3.7.1; layers/tcp/tests/suite/listen_small_device_mtu.rs). -/
+theorem syn_would_owe_reset_listen_no_room (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) {at_ : Usize} {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (listen : row.incarnation.state = .Listen)
+    (sg : arrive.Seg) (mss : Option U16) (net : fictionet_proto_tcp.segment.Network) (mtu : U32)
+    (syn : ((sg.flags &&& arrive.SYN) != 0#u8) = true)
+    (noRst : (sg.flags &&& arrive.RST) = 0#u8) (noFin : (sg.flags &&& arrive.FIN) = 0#u8)
+    (device : mtu ≠ 0#u32)
+    (full : (TcpEffect.deviceMss net mtu).val ≤
+      (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0)) :
+    Tcp.syn_would_owe_reset mem s at_ sg mss net mtu = ok true := by
+  have hhas : ∀ f : U8, arrive.has sg.flags f = ok ((sg.flags &&& f) != 0#u8) := fun f =>
+    TcpLayerHas.has_eq _ _
+  have tsLen : arrive.TIMESTAMPS_LEN.val = 12 := by
+    simp [arrive.TIMESTAMPS_LEN]
+  unfold Tcp.syn_would_owe_reset
+  simp only [hhas, bind_ok, read, listen, TcpEffect.device_mss_eq, syn, noRst, noFin, device,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte]
+  cases offer : row.settings.offer_timestamps <;> cases stamps : sg.stamps <;>
+    simp only [offer, stamps, core.option.Option.is_some, Option.isSome_none, Option.isSome_some,
+      Bool.and_false, Bool.and_true, Bool.false_eq_true, ↓reduceIte, bind_ok, ok.injEq,
+      decide_eq_true_eq] at full ⊢ <;>
+    scalar_tac
+
 end TcpLayerListenMtu
