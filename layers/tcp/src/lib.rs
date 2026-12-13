@@ -510,6 +510,20 @@ const fn source_syns(source: DatagramSource) -> Syns {
     }
 }
 
+/// Whether the destination is a broadcast or multicast address. TCP
+/// silently discards every segment addressed to one, whatever class the
+/// carrier gave the delivery (RFC 1122 section 4.2.3.14, "Silently discard
+/// seg to bcast/mcast addr"; RFC 9293 section 3.9.2.3).
+#[inline]
+const fn destination_group(endpoints: DatagramEndpoints) -> bool {
+    match endpoints {
+        DatagramEndpoints::V4 { destination, .. } => {
+            (destination >> 28 == 14) | (destination == u32::MAX)
+        }
+        DatagramEndpoints::V6 { destination, .. } => destination >> 120 == 0xff,
+    }
+}
+
 /// The logical pair used for connection lookup and the segment checksum.
 #[inline]
 const fn transport_network(endpoints: DatagramEndpoints) -> Network {
@@ -3685,6 +3699,8 @@ impl<M: Memory> Tcp<M> {
                     destination,
                 } = d.endpoints
                     && matches!(d.delivery, DatagramDelivery::Unicast)
+                    && (destination >> 28 != 14)
+                    && (destination != u32::MAX)
                     && d.traffic_class & 3 != 3
                 {
                     let network = Network::V4 {
@@ -3701,7 +3717,8 @@ impl<M: Memory> Tcp<M> {
         }
     }
 
-    /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast,
+    /// Out-of-line slow arrival path for IPv6, ECN CE, multicast/broadcast
+    /// delivery or destination,
     /// ICMP errors, and probe notifications.
     #[cold]
     #[inline(never)]
@@ -3717,7 +3734,9 @@ impl<M: Memory> Tcp<M> {
     ) -> Arrival<ToUser, PortUnreachable<Datagram<&'a [u8]>>> {
         match below {
             Up::Upward(Upward::Transport { d, .. }) => {
-                if matches!(d.delivery, DatagramDelivery::Unicast) {
+                if matches!(d.delivery, DatagramDelivery::Unicast)
+                    && !destination_group(d.endpoints)
+                {
                     let network = transport_network(d.endpoints);
                     let syns = source_syns(d.source_class);
                     let ce = d.traffic_class & 3 == 3;
