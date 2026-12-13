@@ -145,6 +145,5 @@ theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   rw [this]
   have e : cap - 20 + 20 = cap := by omega
   rw [e]
-  split_ifs <;> omega
 
 end TcpLayerSizeRefusal
