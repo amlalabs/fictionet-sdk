@@ -220,7 +220,7 @@ theorem openData_quiet_arrive_plus
     fun {_} no e => no (by dsimp only [conn.Conn.state] at openRow; rw [e] at openRow; exact openRow)
   have route : TcpLayerArriveSynMtu.CeRoute mem s now b :=
     TcpLayerArriveSynMtu.ceRoute_of_slot laws H.toRel.clock_inv.cookie_ack_mtu_zero target
-      (notState id) (notState id) (notState id)
+      (TcpLayerFlow.oneConnection_of_topRel H.toRel) (notState id) (notState id) (notState id)
       (fun eff s1 c d => notDue (.inl (stepped eff s1 c ▸ d)))
       (fun eff s1 c d => notDue (.inr (stepped eff s1 c ▸ d)))
   have hrecObl : ArriveOblRecords mem laws config key cookieKey deviceMtu s cs l h now b := by
