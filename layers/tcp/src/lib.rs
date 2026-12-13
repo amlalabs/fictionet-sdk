@@ -3066,6 +3066,17 @@ impl<M: Memory> Tcp<M> {
                         opening
                     );
                 }
+                // Lean `RowPathCong.cong_send`: on a live row the congestion
+                // SMSS is the send MSS (RFC 5681 section 2: SMSS).
+                if live {
+                    assert!(
+                        inc.congestion.mss == inc.agreed.send_mss,
+                        "cong_send: congestion mss {} != send_mss {} in {:?}",
+                        inc.congestion.mss,
+                        inc.agreed.send_mss,
+                        inc.state
+                    );
+                }
                 if live && inc.send_cold.path_mss != FAR {
                     assert!(
                         inc.agreed.send_mss + options <= inc.send_cold.path_mss,
