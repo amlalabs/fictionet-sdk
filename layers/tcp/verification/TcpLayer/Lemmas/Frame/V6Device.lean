@@ -30,24 +30,24 @@ variable {deviceMtu : Aeneas.Std.U32} {Bf Rn : Type}
 
 /-- `v6_device` after a step that makes a row live only where it was live and keeps its
 network. -/
-theorem v6_device_frame (h : Fld.v6_device.holds deviceMtu lwB lwE l nm row inc)
+theorem v6_device_frame (h : HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
     (network : row'.ends.network = row.ends.network) :
-    Fld.v6_device.holds deviceMtu lwB' lwE' l' nm' row' inc' := by
+    HasFourTuple row'.state → TcpEffect.V6Device row'.ends.network deviceMtu := by
   intro hft
   show TcpEffect.V6Device row'.ends.network deviceMtu
   rw [network]
   exact h (four hft)
 
 /-- `v6_device` after a step that keeps the row's state and ends. -/
-theorem v6_device_kept (h : Fld.v6_device.holds deviceMtu lwB lwE l nm row inc)
+theorem v6_device_kept (h : HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu)
     (state : row'.state = row.state) (ends : row'.ends = row.ends) :
-    Fld.v6_device.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
+    HasFourTuple row'.state → TcpEffect.V6Device row'.ends.network deviceMtu :=
   v6_device_frame h (by rw [state]; exact id) (by rw [ends])
 
 /-- `v6_device` of a row on a network the device carries. -/
 theorem v6_device_of_device (h : TcpEffect.V6Device row'.ends.network deviceMtu) :
-    Fld.v6_device.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
+    HasFourTuple row'.state → TcpEffect.V6Device row'.ends.network deviceMtu :=
   fun _ => h
 
 /-- A pair's IPv6 network on a device that carries the pair's ends runs at a device MTU of
