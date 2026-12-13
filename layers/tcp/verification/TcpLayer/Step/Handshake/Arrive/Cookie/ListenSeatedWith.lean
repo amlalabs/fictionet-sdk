@@ -197,7 +197,7 @@ theorem seatFront_of_listen_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : Tcp
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg} {cs : Nat → List (Inc Msg)}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row)
-    (R : ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg)
+    (R : ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -242,7 +242,7 @@ theorem taken_of_seatOut {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       eff.val eff.val)
-    (publicRun : ∀ r final, Tcp.take_general mem s0 net bytes syns ce eff = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes syns ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     TcpLayerTopRowsInvPlusArrive.TakenOver mem config key cookieKey deviceMtu
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey deviceMtu s' l' h' ∧
@@ -292,8 +292,8 @@ theorem listen_seated_taken_of_datagram {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some at_))
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2))
-    (seated : SeatedRun mem s2 at_ net decoded sg sy eff)
-    (publicRun : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (seated : SeatedRun mem s2 at_ net decoded sg sy eff deviceMtu)
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -329,8 +329,8 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg} {cs : Nat → List (Inc Msg)}
     (F : ListenFront mem laws config key cookieKey deviceMtu s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row)
-    (R : ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg)
-    (seated : SeatedRun mem s2 at_ net decoded sg syns eff)
+    (R : ListenRun mem deviceMtu s now net bytes syns ce decoded at_ eff s0 s2 sg)
+    (seated : SeatedRun mem s2 at_ net decoded sg syns eff deviceMtu)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
@@ -345,6 +345,6 @@ theorem listen_seated_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
     TcpLayerTopRowsInvPlusArrive.recordsStep_of_rowBump bump
   exact taken_of_seatOut
     (TcpLayerCookieCompose.cookieSeatStep (ce := ce) front reads' rows' notBefore' due' seated)
-    kept clockBefore priorAt priorOnTime (fun r final run => F.take_arr r final (by rw [R.take]; exact run))
+    kept clockBefore priorAt priorOnTime (fun r final run => F.take_arr r final (R.take r final run))
 
 end TcpLayerCookieListenSplit
