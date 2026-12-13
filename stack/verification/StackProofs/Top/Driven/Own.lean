@@ -3,10 +3,10 @@ import RfcRefines
 
 /-! # The driven stack's own facts: `Own` and its frame
 
-`Own` is what the stack and its upper keep that no layer's relation
-states: the stack's link deadline, the link's clock on Ethernet, the
-upper's device MTU, on a bare IP link the link's MTU, and IP's clock
-(`stack/src/own_tests.rs` checks each after every call `net` makes).
+`Own` is what the stack keeps that no layer's relation states: the
+stack's link deadline, the link's clock, on a bare IP link the link's MTU,
+and IP's clock (`stack/src/own_tests.rs` checks each after every call
+`net` makes).
 
 The frame: `OwnFld` names each field, with `holds` (its statement, word for
 word) and `reads` (the parts of the state it reads, `OwnPart`). A step that
@@ -33,14 +33,13 @@ variable {R MB : Usize}
 variable {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 
 /-- **The stack's own facts.** The stack's link deadline is the link's
-earliest; on Ethernet the link's clock is the stack's; the upper's device
-MTU is IP's; on a bare IP link the link's MTU for either family is IP's
-(IP's MTU check is the link's); IP's clock is never past the
-stack's. -/
+earliest; the link's clock is never past the stack's (it moves when the
+link is called, as in core's join); on a bare IP link the link's MTU for
+either family is IP's (IP's MTU check is the link's); IP's clock is never
+past the stack's. -/
 structure Own (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
   link_due : s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
-  link_clock : s.stack.link.medium = .Ethernet → s.stack.link.now.val = callTime s.stack.last_now
-  device_mtu : s.up.device_ip_mtu.val = s.stack.ip.host.config.mtu.val
+  link_clock : s.stack.link.now.val ≤ callTime s.stack.last_now
   ip_fits_link : s.stack.link.medium = .Ip →
     s.stack.link.device_mtu.val = s.stack.ip.host.config.mtu.val ∧
       s.stack.link.nd.link_mtu.val = s.stack.ip.host.config.mtu.val
@@ -50,7 +49,7 @@ structure Own (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop where
 
 /-- A part of the driven state that a field of `Own` reads. -/
 inductive OwnPart where
-  | linkDue | linkTimers | medium | linkNow | lastNow | linkMtus | ipMtu | deviceIpMtu | ipNow
+  | linkDue | linkTimers | medium | linkNow | lastNow | linkMtus | ipMtu | ipNow
   deriving DecidableEq, Repr
 
 /-- Part `p` is the same in `s` and `s'`. -/
@@ -63,21 +62,19 @@ def OwnPart.Same (s s' : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : OwnPart →
   | .linkMtus =>
     s'.stack.link.device_mtu = s.stack.link.device_mtu ∧ s'.stack.link.nd.link_mtu = s.stack.link.nd.link_mtu
   | .ipMtu => s'.stack.ip.host.config.mtu = s.stack.ip.host.config.mtu
-  | .deviceIpMtu => s'.up.device_ip_mtu = s.up.device_ip_mtu
   | .ipNow => s'.stack.ip.host.now = s.stack.ip.host.now
 
 /-! ## The fields -/
 
 /-- One field of `Own`. -/
 inductive OwnFld where
-  | link_due | link_clock | device_mtu | ip_fits_link | ip_clock
+  | link_due | link_clock | ip_fits_link | ip_clock
   deriving DecidableEq, Repr
 
 /-- The parts each field reads. -/
 def OwnFld.reads : OwnFld → List OwnPart
   | .link_due => [.linkDue, .linkTimers]
-  | .link_clock => [.medium, .linkNow, .lastNow]
-  | .device_mtu => [.deviceIpMtu, .ipMtu]
+  | .link_clock => [.linkNow, .lastNow]
   | .ip_fits_link => [.medium, .linkMtus, .ipMtu]
   | .ip_clock => [.ipNow, .lastNow]
 
@@ -85,8 +82,7 @@ def OwnFld.reads : OwnFld → List OwnPart
 def OwnFld.holds (f : OwnFld) (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : Prop :=
   match f with
   | .link_due => s.stack.link_due.val = min s.stack.link.due.val s.stack.link.arp_due.val
-  | .link_clock => s.stack.link.medium = .Ethernet → s.stack.link.now.val = callTime s.stack.last_now
-  | .device_mtu => s.up.device_ip_mtu.val = s.stack.ip.host.config.mtu.val
+  | .link_clock => s.stack.link.now.val ≤ callTime s.stack.last_now
   | .ip_fits_link => s.stack.link.medium = .Ip →
     s.stack.link.device_mtu.val = s.stack.ip.host.config.mtu.val ∧
       s.stack.link.nd.link_mtu.val = s.stack.ip.host.config.mtu.val
@@ -95,13 +91,12 @@ def OwnFld.holds (f : OwnFld) (s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD) : P
 theorem Own.field {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : Own s) : ∀ f : OwnFld, f.holds s
   | .link_due => h.link_due
   | .link_clock => h.link_clock
-  | .device_mtu => h.device_mtu
   | .ip_fits_link => h.ip_fits_link
   | .ip_clock => h.ip_clock
 
 theorem Own.ofFields {s : State R MB M Bf Rn Rw Ow UX UM UP UR UAD} (h : ∀ f : OwnFld, f.holds s) :
     Own s :=
-  ⟨h .link_due, h .link_clock, h .device_mtu, h .ip_fits_link, h .ip_clock⟩
+  ⟨h .link_due, h .link_clock, h .ip_fits_link, h .ip_clock⟩
 
 /-- Field `f` reads a part in `changed`. -/
 def OwnFld.Touched (f : OwnFld) (changed : List OwnPart) : Bool :=
@@ -129,15 +124,9 @@ theorem OwnFld.frame (f : OwnFld) (hs : ∀ p ∈ f.reads, OwnPart.Same s s' p) 
     rw [e1, e2.1, e2.2]
     exact h
   case link_clock =>
-    have e1 : s'.stack.link.medium = s.stack.link.medium := hs .medium (by decide)
     have e2 : s'.stack.link.now = s.stack.link.now := hs .linkNow (by decide)
     have e3 : s'.stack.last_now = s.stack.last_now := hs .lastNow (by decide)
-    rw [e1, e2, e3]
-    exact h
-  case device_mtu =>
-    have e1 : s'.up.device_ip_mtu = s.up.device_ip_mtu := hs .deviceIpMtu (by decide)
-    have e2 : s'.stack.ip.host.config.mtu = s.stack.ip.host.config.mtu := hs .ipMtu (by decide)
-    rw [e1, e2]
+    rw [e2, e3]
     exact h
   case ip_fits_link =>
     have e1 : s'.stack.link.medium = s.stack.link.medium := hs .medium (by decide)
