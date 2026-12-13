@@ -71,8 +71,9 @@ theorem find_filed_stash {s : Tcp M Bf Rn Rw Ow} (m : U32) {net : fictionet_prot
   cases (TcpEffect.find_filed_effect mem s net sp dp).mp h with
   | first count read nonempty answer => exact .first count read nonempty answer
   | table count _ read other lookup =>
-    exact .table count _ read other ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mpr
-      ((TcpEffect.find_in_flows_effect mem _ _ _ _ _ _).mp lookup))
+    exact .table count _ read other
+      ((TcpEffect.find_in_flows_effect mem (stash m s) count net sp dp _).mpr
+        ((TcpEffect.find_in_flows_effect mem s count net sp dp _).mp lookup))
 
 theorem afterPredicted_stash {self1 self2 self3 : Tcp M Bf Rn Rw Ow} (m : U32)
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {at_ : Usize} {taken : Arrived}
@@ -144,10 +145,8 @@ theorem scanPredicted_stash (laws : TcpStorageLaws mem) {s1 : Tcp M Bf Rn Rw Ow}
     (try dsimp only at h); (try dsimp only at hg)
     obtain ⟨⟨o1, s2⟩, taken, h⟩ := Library.bind_ok_inv h
     rw [take_predicted_stash mem m taken, bind_ok] at hg
-    (try dsimp only at h); (try dsimp only at hg)
     cases o1 with
     | none =>
-      (try dsimp only at h); (try dsimp only at hg)
       obtain ⟨kept, count, rows⟩ := TcpLayerTakePredictedDeclined.take_predicted_declined_rows mem
         laws.rows s1 at1 bytes seq_wire ack_wire w3 w4 data_offset header_len flags window now1 s2 taken
       have clock2 : s2.clock = now1 := by
@@ -157,7 +156,6 @@ theorem scanPredicted_stash (laws : TcpStorageLaws mem) {s1 : Tcp M Bf Rn Rw Ow}
       exact take_general_stash mem laws m (quiet_at_clock mem clock2 (fun decoded sg d seg =>
         rowQuiet_of_rows mem count rows (quiet decoded sg d seg))) h
     | some arrived =>
-      (try dsimp only at h); (try dsimp only at hg)
       obtain ⟨s3, after, h⟩ := Library.bind_ok_inv h
       obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
       rw [← hg]
