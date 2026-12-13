@@ -242,8 +242,9 @@ theorem stack_wrap_sends_broadcast_readback (s : Stack R MB) (now : U64)
     (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.link.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (prepared : LinkLayerState.ArrayLink)
     (answered : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      LinkMem s.link rq = ok (.Now hd))
+      LinkMem s.link rq = ok (.Now hd, prepared))
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ 1514)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.link.address.val.map Link.ofWire)
     (individual : (s.link.address.val.getD 0 0#u8).val % 2 = 0)
@@ -278,7 +279,7 @@ theorem stack_wrap_sends_broadcast_readback (s : Stack R MB) (now : U64)
   exact ⟨hbcast, hmax, by
     simpa only [Std.Array.val_to_slice] using
       LinkStationSend.wrap_sends LinkMem s.link s.link.neighbours.to_slice rfl
-        s.link.ipv4_broadcasts.to_slice hbcast now rq a out st tbl hd eth hop answered
+        s.link.ipv4_broadcasts.to_slice hbcast now rq a out st tbl hd eth hop prepared answered
         room fits hrd hw individual cache hint_ok⟩
 
 /-- Broadcast arena readback derived through `netStackNew`: a freshly initialized

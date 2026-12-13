@@ -36,19 +36,19 @@ theorem prepare_ip_eq (s : Stack R MB) :
       match offered with
       | none => ok (none, {s with ip})
       | some unit =>
-        let sending ← linkHeader s.link unit.requested
+        let (sending, headed) ← linkHeader s.link unit.requested
         let (link, ip, result) ← match sending with
           | .Now header => do
             let total ← header.len + unit.len
             let frameLen ← if total < header.least then ok header.least else ok total
-            ok (s.link, ip, tx.IpStep.Emit
+            ok (headed, ip, tx.IpStep.Emit
               { link_len := header.len, total, frame_len := frameLen, request := unit.requested })
           | .Later => do
-            let (retry, link) ← linkWantRetry s.link s.last_now unit.requested
+            let (retry, link) ← linkWantRetry headed s.last_now unit.requested
             ok (link, ip, tx.IpStep.DrainLink retry)
           | .Never why => do
             let ip ← ipUnsent R MB ip s.last_now why
-            ok (s.link, ip, tx.IpStep.DrainLink none)
+            ok (headed, ip, tx.IpStep.DrainLink none)
         let next ← Stack.sync_link_due {s with link, ip}
         ok (some result, next)) := rfl
 
@@ -64,7 +64,7 @@ theorem prepare_ip_later (s : Stack R MB) (ip : _)
     (unit : layer.Header (fictionet_interface_packets.Frame U32)) (link : _)
     (retry : Option layer.Retry)
     (prepared : ipPrepare R MB s.ip s.last_now = ok (some unit, ip))
-    (resolved : linkHeader s.link unit.requested = ok .Later)
+    (resolved : linkHeader s.link unit.requested = ok (.Later, s.link))
     (wait : linkWantRetry s.link s.last_now unit.requested = ok (retry, link)) :
     tx.Stack.prepare_ip s = (do
       let next ← Stack.sync_link_due { s with link, ip }
@@ -77,7 +77,7 @@ theorem prepare_ip_never (s : Stack R MB) (offeredIp nextIp : _)
     (unit : layer.Header (fictionet_interface_packets.Frame U32))
     (why : fictionet_interface_datagrams.SendRefusal)
     (prepared : ipPrepare R MB s.ip s.last_now = ok (some unit, offeredIp))
-    (resolved : linkHeader s.link unit.requested = ok (.Never why))
+    (resolved : linkHeader s.link unit.requested = ok (.Never why, s.link))
     (returned : ipUnsent R MB offeredIp s.last_now why = ok nextIp) :
     tx.Stack.prepare_ip s = (do
       let next ← Stack.sync_link_due { s with ip := nextIp }
@@ -106,21 +106,22 @@ theorem prepare_ip_ready_from_current_header (s : Stack R MB)
     (prepared : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
       s.ip s.last_now = ok (some ipHeader, ip))
+    (link : _)
     (resolved : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
-      LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader))
+      LinkLayerState.Mem s.link ipHeader.requested = ok (.Now linkHeader, link))
     (sumFits : linkHeader.len.val + ipHeader.len.val ≤ Usize.max) :
     ∃ plan next, tx.Stack.prepare_ip s = ok (some (.Emit plan), next) ∧
       plan.request = ipHeader.requested ∧ plan.link_len = linkHeader.len ∧
       plan.total.val = linkHeader.len.val + ipHeader.len.val ∧
       plan.frame_len.val = max plan.total.val linkHeader.least.val ∧
-      next.ip = ip ∧ next.link = s.link ∧ next.last_now = s.last_now := by
+      next.ip = ip ∧ next.link = link ∧ next.last_now = s.last_now := by
   obtain ⟨total, added, totalVal⟩ := Library.ok_of_spec
     (Usize.add_spec (x := linkHeader.len) (y := ipHeader.len) (by scalar_tac))
   let frameLen := if total < linkHeader.least then linkHeader.least else total
   let plan : tx.IpOnlyPlan :=
     { link_len := linkHeader.len, total, frame_len := frameLen, request := ipHeader.requested }
   let next : Stack R MB :=
-    { s with ip, link_due := if s.link.due < s.link.arp_due then s.link.due else s.link.arp_due }
+    { s with ip, link, link_due := if link.due < link.arp_due then link.due else link.arp_due }
   have length : frameLen.val = max total.val linkHeader.least.val := by
     by_cases pad : total < linkHeader.least
     · rw [show frameLen = linkHeader.least from ite_eq_left pad, Nat.max_eq_right (by scalar_tac)]
@@ -133,8 +134,8 @@ theorem prepare_ip_ready_from_current_header (s : Stack R MB)
     StackEffect.Tx.linkMem s.link ipHeader.requested = _ at resolved
   simp only [prepared, resolved, added, Std.bind_ok, uncurry_apply_pair]
   by_cases pad : total < linkHeader.least <;>
-    by_cases due : s.link.due.val < s.link.arp_due.val <;>
+    by_cases due : link.due.val < link.arp_due.val <;>
     simp [pad, due, plan, frameLen, next, StackEffect.sync_link_due_eq,
-      show (s.link.due < s.link.arp_due) ↔ s.link.due.val < s.link.arp_due.val from Iff.rfl]
+      show (link.due < link.arp_due) ↔ link.due.val < link.arp_due.val from Iff.rfl]
 
 end StackDifftest

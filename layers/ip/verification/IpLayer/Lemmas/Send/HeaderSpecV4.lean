@@ -92,13 +92,10 @@ theorem header_ipv4_path_oversize
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (probe : U32) (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s { rq with payload := probe } = ok (.Now hd))
+    (route : Host.header_for mem s.host { rq with payload := probe } = ok (.Now hd))
     (most4 : U32) (cap : Host.payload_max4 mem s.host (core.num.U32.from_be_bytes da) = ok most4)
     (oversize : rq.payload > most4) :
-    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s rq = ok (.Never (.TooLarge most4)) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route ⊢
+    Host.header_for mem s.host rq = ok (.Never (.TooLarge most4)) := by
   refine (IpEffect.header_for_effect mem _ _ _).mpr ?_
   cases (IpEffect.header_for_effect mem _ _ _).mp route with
   | unspecified destination source ttl sourceTop zero initialization route =>
@@ -127,10 +124,8 @@ theorem header_ipv4_ready
     (rq : fictionet_interface_datagrams.IpSend U32 Unit) (sa da : Std.Array U8 4#usize)
     (hsrc : rq.source = .V4 sa) (hdst : rq.destination = .V4 da)
     (hd : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
-    (accepted : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s rq = ok (.Now hd)) :
+    (accepted : Host.header_for mem s.host rq = ok (.Now hd)) :
     IpEffect.Ready4 mem s.host rq (core.num.U32.from_be_bytes sa) (core.num.U32.from_be_bytes da) := by
-  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at accepted
   cases (IpEffect.header_for_effect mem _ _ _).mp accepted with
   | unspecified destination source _ _ _ _ route | held destination source _ _ _ _ route =>
     obtain rfl := v4_same destination hdst

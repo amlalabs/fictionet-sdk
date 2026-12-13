@@ -825,10 +825,10 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
 theorem later_v4_guards {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 4#usize)
-    (hop : rq.next_hop = .V4 a) (later : linkLayer.header s rq = ok .Later) :
+    (hop : rq.next_hop = .V4 a) (later : LinkEffect.headerAnswer Mem s rq = ok .Later) :
     Link.arp_group4 Mem s (core.num.U32.from_be_bytes a) = ok false ∧
       Link.failed4 Mem s s.now (core.num.U32.from_be_bytes a) = ok false := by
-  change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok .Later at later
+  change LinkEffect.headerAnswer Mem s rq = ok .Later at later
   have hused_le : s.neighbours_used.val ≤ s.neighbours.to_slice.length := by
     simp only [Slice.length, Array.val_to_slice, s.neighbours.property]
     exact inv.nb_used_bound.1

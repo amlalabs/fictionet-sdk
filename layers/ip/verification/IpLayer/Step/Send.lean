@@ -494,12 +494,12 @@ theorem ipv4_send_current_path_rfc
       (core.num.U32.from_be_bytes src, core.num.U32.from_be_bytes dst, rq.tos) = ok sizes)
     (probe : U32) (hprobe : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
     (route : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      mem s { rq with payload := probe } = ok (.Now hprobe)) :
+      mem s { rq with payload := probe } = ok (.Now hprobe, s)) :
     (rq.payload.val > sizes.2.val →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
-        ok (.Never (.TooLarge sizes.2))) ∧
+        ok (.Never (.TooLarge sizes.2), s)) ∧
     (∀ hd, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-        mem s rq = ok (.Now hd) →
+        mem s rq = ok (.Now hd, s) →
       ∀ (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (out sent : Slice U8),
         out.length = 20 + rq.payload.val →
         Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
@@ -521,18 +521,33 @@ theorem ipv4_send_current_path_rfc
               clock lifetime = ok (some id, s'.host.ident4) ∧
             d.header.identification.toNat = id.val)) := by
   have capRun := IpLayerPmtu.max_sizes4_send_result query
-  have refuses := header_ipv4_path_oversize mem s rq src dst source destination probe hprobe
-    route sizes.2 capRun
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at route
+  have routeRead : Host.header_for mem s.host { rq with payload := probe } = ok (.Now hprobe) := by
+    obtain ⟨_, read, answer⟩ := Library.bind_ok_inv route
+    cases Result.ok_injective answer
+    exact read
+  have refused := header_ipv4_path_oversize mem s rq src dst source destination probe hprobe
+    routeRead sizes.2 capRun
+  have refuses (large : rq.payload > sizes.2) :
+      Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq =
+        ok (.Never (.TooLarge sizes.2), s) := by
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+    rw [refused large, bind_ok]
   refine ⟨refuses, ?_⟩
   intro hd accepted s' out sent outLength wrapped
   have payloadFits : rq.payload.val ≤ sizes.2.val := by
     by_contra large
     have rejected := refuses (Nat.lt_of_not_ge large)
-    simp only [accepted, Result.ok.injEq] at rejected
-    cases rejected
+    simp only [accepted, Result.ok.injEq, Prod.mk.injEq] at rejected
+    cases rejected.1
   have capFitsLink := IpLayerPmtu.payload_max4_le capRun
   rw [linkPayload] at capFitsLink
-  have ready := header_ipv4_ready mem s rq src dst source destination hd accepted
+  have acceptedRead : Host.header_for mem s.host rq = ok (.Now hd) := by
+    unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header at accepted
+    obtain ⟨_, read, answer⟩ := Library.bind_ok_inv accepted
+    cases Result.ok_injective answer
+    exact read
+  have ready := header_ipv4_ready mem s rq src dst source destination hd acceptedRead
   obtain ⟨d, encoded, total, mf, offset, selected, set, clear⟩ :=
     wrap_ipv4_admitted mem s s' rq now src dst out sent source destination ready
       (by omega) (by omega) wrapped

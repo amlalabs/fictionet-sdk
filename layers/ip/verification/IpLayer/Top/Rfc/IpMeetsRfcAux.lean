@@ -610,7 +610,10 @@ theorem ip_meets_rfc_aux
     have hnow_case := hhs.now
     have hlater_case := hhs.later
     have hnever_case := hhs.never
-    refine ⟨o, ho_ok, ?_, ?_, ?_⟩
+    have header : m.LayerInst.header s rq = ok (o, s) := by
+      simp only [m, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header,
+        ho_ok, bind_ok]
+    refine ⟨o, s, header, ⟨c, e6, hc, q, hrq⟩, header, ?_, ?_, ?_⟩
     · intro hd ho_eq
       obtain ⟨hlen_mtu, hleast0, hbytes_eq, hwrap_spec, hunsent_spec⟩ := hnow_case hd ho_eq
       have hmtu_le : c.mtu.val ≤ 65535 := hinv.cfgOk.mtu_le

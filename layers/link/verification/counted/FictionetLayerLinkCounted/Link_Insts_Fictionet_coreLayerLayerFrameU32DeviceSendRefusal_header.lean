@@ -24,18 +24,21 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  C (fictionet_core.layer.Sending fictionet_interface_frames.Device
-    fictionet_interface_datagrams.SendRefusal)
+  C ((fictionet_core.layer.Sending fictionet_interface_frames.Device
+    fictionet_interface_datagrams.SendRefusal) × (Link M Clause0_Addresses
+    Clause0_Neighbours Clause0_Own Clause0_Neighbours6 Clause0_Routers6
+    Clause0_Destinations6 Clause0_Owed Clause0_OwedUp))
   := counted_do
   _root_.Counted.tick.{0}
-  let s ← Link.decide memoryMemoryInst self request
+  let (s, self1) ← Link.prepare_header memoryMemoryInst self request
   match s with
   | fictionet_core.layer.Sending.Now header =>
     _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
-      { len := header.len, requested := (), least := header.least })
-  | fictionet_core.layer.Sending.Later => _root_.Counted.C.pure fictionet_core.layer.Sending.Later
+      { len := header.len, requested := (), least := header.least }, self1)
+  | fictionet_core.layer.Sending.Later =>
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Later, self1)
   | fictionet_core.layer.Sending.Never why =>
-    _root_.Counted.C.pure (fictionet_core.layer.Sending.Never why)
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Never why, self1)
 
 theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -48,7 +51,7 @@ theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.up
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
     Up (fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header memoryMemoryInst self request) (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header memoryMemoryInst self request) := by
-  have := @fictionet_layer_link.Counted.Link.decide.up
+  have := @fictionet_layer_link.Counted.Link.prepare_header.up
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   count_walk
 
@@ -63,7 +66,7 @@ theorem Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header.down
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32)  :
     Down (fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header memoryMemoryInst self request) (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header memoryMemoryInst self request) := by
-  have := @fictionet_layer_link.Counted.Link.decide.down
+  have := @fictionet_layer_link.Counted.Link.prepare_header.down
   unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
   count_walk
 

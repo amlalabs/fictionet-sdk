@@ -1,3 +1,4 @@
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Step.DisabledV6Eth.Output
 
 
@@ -438,9 +439,9 @@ private theorem destination_for_send_v4_withMtu (mtu : U32) (s : ArrayLink) (a :
     rw [ok.injEq, Prod.mk.injEq] at h; rcases h with ⟨rfl, rfl⟩; rfl
 
 /-- `MeetsRfc.header` for `DisabledV6EthRel`. -/
-theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
+private theorem disabled_header_answer {c : _root_.Link.Calls.Config} {s l h}
     (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthRel c s l h) :
-    ∃ o, linkLayer.header s rq = ok o ∧
+    ∃ o, LinkEffect.headerAnswer Mem s rq = ok o ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           out.length - hd.len.val = rq.bytes.val →
@@ -460,7 +461,7 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
       (o = .Later → ∀ (now : U64) s', linkLayer.want s now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ linkLayer.header s' rq = ok .Later) →
+        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer Mem s' rq = ok .Later) →
         Machines.Calls.Busy linkTakes s' now ∧
         ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
           ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
@@ -496,7 +497,7 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
   | V6 a =>
     have hdis : LinkEffect.v6DisabledHop s rq.next_hop :=
       ⟨⟨a, hhop⟩, by change s.device_mtu.val < nd.MIN_LINK_MTU.val; simp [nd.MIN_LINK_MTU]; exact inv.device_mtu_lt⟩
-    have ho : linkLayer.header s rq = ok (.Never .LocalNetwork) :=
+    have ho : LinkEffect.headerAnswer Mem s rq = ok (.Never .LocalNetwork) :=
       (LinkEffect.header_effect Mem s rq _).mpr (.disabledV6 hdis)
     refine ⟨.Never .LocalNetwork, ho, (fun _ hc => by cases hc), (fun hc => by cases hc), fun f hf now => ?_⟩
     cases hf
@@ -505,7 +506,7 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
     have hnot_dis : ¬ LinkEffect.v6DisabledHop s rq.next_hop := by
       rintro ⟨⟨_, h'⟩, -⟩; rw [hhop] at h'; cases h'
     by_cases hbig : rq.bytes > s.device_mtu
-    · have ho : linkLayer.header s rq = ok (.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop))) :=
+    · have ho : LinkEffect.headerAnswer Mem s rq = ok (.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop))) :=
         (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge hnot_dis (by rw [hhop]; exact hbig))
       refine ⟨.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop)), ho, (fun _ hc => by cases hc), (fun hc => by cases hc), fun f hf now => ?_⟩
       cases hf
@@ -517,8 +518,7 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
         rw [hhop]; intro hgt; have : 1500 < rq.bytes.val := hgt; have := inv.device_mtu_lt; omega
       obtain ⟨o, post_h4⟩ := header_v4_spec inv.shadow rq a hhop
       have ho_sh := post_h4.run
-      have ho_real : linkLayer.header s rq = ok o := by
-        change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok o
+      have ho_real : LinkEffect.headerAnswer Mem s rq = ok o := by
         cases (LinkEffect.header_effect Mem (shadowLink s) rq o).mp ho_sh with
         | disabledV6 dis => obtain ⟨⟨_, h'⟩, -⟩ := dis; rw [hhop] at h'; cases h'
         | tooLarge _ big => exact absurd big hnot_big_sh
@@ -908,5 +908,77 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
             · simp at h2; subst h2; cases ht'),
           disabled_onTime hrun' inv1 _ _⟩
 
+
+theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
+    (rq : fictionet_interface_packets.Frame U32) (hrel : DisabledV6EthRel c s l h) :
+    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ DisabledV6EthRel c prepared l h ∧
+      linkLayer.header prepared rq = ok (o, prepared) ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
+        (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+          out.length - hd.len.val = rq.bytes.val →
+          ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
+            out'.length = out.length ∧
+            out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
+            DisabledV6EthRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
+              .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
+            (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+            Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+              ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
+        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal prepared f = ok g ∧ ∀ now : U64,
+          ∃ es, DisabledV6EthRel c prepared (l ++ es)
+              (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+            (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+            Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+              ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
+      (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
+        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
+        Machines.Calls.Busy linkTakes s' now ∧
+        ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
+          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+      (∀ f, o = .Never f → ∀ now : U64, ∃ es,
+        DisabledV6EthRel c prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+        (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+        Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+          ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
+  obtain ⟨answer, readAnswer, _⟩ := disabled_header_answer rq hrel
+  have read := (LinkEffect.header_effect Mem s rq answer).mp readAnswer
+  obtain ⟨q, runs, kept, inv⟩ := hrel
+  have shadowCoherent := LinkLayerArp.LinkCoherent.of_stateInv inv.shadow
+  have initial : LinkLayerArp.LinkCoherent s :=
+    ⟨shadowCoherent.used_le, shadowCoherent.tail_empty, shadowCoherent.hint_valid⟩
+  obtain ⟨prepared, actual, repeated, frame, coh⟩ :=
+    LinkLayerArp.header_from_run_stable s rq initial answer read
+  have related : DisabledV6EthRel c prepared l h := by
+    refine ⟨q, runs, kept, ?_⟩
+    have shadowFrame : shadowLink prepared =
+        { shadowLink s with neighbour_hint := prepared.neighbour_hint } := by
+      conv_lhs => rw [frame]
+      rfl
+    have shadowCoherent' : LinkLayerArp.LinkCoherent (shadowLink prepared) :=
+      ⟨coh.used_le, coh.tail_empty, coh.hint_valid⟩
+    have shadow : StateInv (shadowCfg c) (shadowLink prepared) (shadowState q) := by
+      rw [shadowFrame]
+      exact LinkLayerArp.stateInv_with_hint inv.shadow _ (by rwa [← shadowFrame])
+    rw [frame] at shadow ⊢
+    refine { inv with shadow, nd_empty := ?_ }
+    cases inv.nd_empty
+    constructor <;> assumption
+  obtain ⟨answer', returned, nowCase, laterCase, neverCase⟩ := disabled_header_answer rq related
+  have same := LinkEffect.header_answer_of_ok Mem prepared prepared rq answer repeated
+  rw [same, ok.injEq] at returned
+  subst answer'
+  refine ⟨answer, prepared, actual, related, repeated, nowCase, ?_, neverCase⟩
+  intro later now wanted want condition
+  have leave := LinkEffect.header_without_destination Mem s rq answer read (by
+    intro hd h
+    rw [later] at h
+    cases h)
+  rw [leave, ok.injEq, Prod.mk.injEq] at actual
+  obtain ⟨-, rfl⟩ := actual
+  apply laterCase later now wanted want
+  rcases condition with empty | ⟨waiting, checked⟩
+  · exact Or.inl empty
+  · exact Or.inr (LinkEffect.header_answer_of_ok Mem wanted waiting rq .Later checked)
 
 end LinkLayerDisabledV6Eth

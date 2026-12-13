@@ -922,7 +922,7 @@ structure HeaderSpecFor
     (rq : fictionet_interface_datagrams.IpSend U32 Unit)
     (o : fictionet_core.layer.Sending (fictionet_interface_packets.Frame U32)
       fictionet_interface_datagrams.SendRefusal) : Prop where
-  header_eq : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header mem s rq = ok o
+  header_eq : Host.header_for mem s.host rq = ok o
   /-- `Sending.Now hd`: the header fits the link, and the wrapped request is sent or refused as the spec does. -/
   now : ∀ hd, o = .Now hd →
       hd.len.val ≤ c.mtu.val ∧ hd.least.val = 0 ∧

@@ -27,7 +27,7 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
     (P H W U : Nat)
     (prepareCost : Bounded (prepare RA MB self.ip self.last_now) P)
     (headerCost : ∀ request, Bounded (header self.link request) H)
-    (wantCost : ∀ request, Bounded (wantRetry self.link self.last_now request) W)
+    (wantCost : ∀ link request, Bounded (wantRetry link self.last_now request) W)
     (unsentCost : ∀ (ip : StackEffect.StackIp RA MB) why,
       Bounded (unsent RA MB ip self.last_now why) U) :
     Bounded (tx.Stack.prepare_ip self)
@@ -40,7 +40,7 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
   | none => exact Bounded.pure_le _ _
   | some unit =>
     apply Bounded.bind (headerCost unit.requested)
-    intro sending
+    rintro ⟨sending, headed⟩
     apply Bounded.bind (K₁ := max W U) (K₂ := Stack.sync_link_due.cost)
     · cases sending with
       | Now hdr =>
@@ -51,7 +51,7 @@ theorem tx.Stack.prepare_ip_work {RA MB : Usize} (self : Stack RA MB)
           (fun _ => Bounded.pure _)).mono
         omega
       | Later =>
-        apply (Bounded.bind (K₂ := 0) (wantCost unit.requested)
+        apply (Bounded.bind (K₂ := 0) (wantCost headed unit.requested)
           (fun pair => by rcases pair with ⟨_, _⟩; exact Bounded.pure _)).mono
         omega
       | Never why =>

@@ -56,7 +56,7 @@ theorem pads_nothing
     PadsNothing
       (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
         mem) Pr :=
-  fun _ rq _ _ _ => nomatch rq
+  fun _ _ rq _ _ _ => nomatch rq
 
 #print axioms pads_nothing
 

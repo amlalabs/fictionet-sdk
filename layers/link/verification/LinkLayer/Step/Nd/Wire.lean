@@ -692,7 +692,7 @@ theorem wrap_v6_eth_spec
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
     (s1 : ArrayLink) (qa q1 : _root_.Link.Calls.State) (m : Bool)

@@ -19,11 +19,12 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (_request : fictionet_core.layer.NoUnit) :
-  C (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
-    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
+  C ((fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
+    Std.U32 Unit) fictionet_interface_datagrams.SendRefusal) × (Tcp M
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))
   := counted_do
   _root_.Counted.tick.{0}
-  _root_.Counted.C.pure fictionet_core.layer.Sending.Later
+  _root_.Counted.C.pure (fictionet_core.layer.Sending.Later, self)
 
 theorem Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header.up
   {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows

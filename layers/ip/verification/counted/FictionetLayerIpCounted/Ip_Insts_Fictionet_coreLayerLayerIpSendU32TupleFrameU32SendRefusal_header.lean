@@ -27,11 +27,15 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (request : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
-  C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
-    Std.U32) fictionet_interface_datagrams.SendRefusal)
+  C ((fictionet_core.layer.Sending (fictionet_interface_packets.Frame
+    Std.U32) fictionet_interface_datagrams.SendRefusal) × (Ip M
+    Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+    Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
+    Clause0_PathMtu4 Clause0_PathMtu6))
   := counted_do
   _root_.Counted.tick.{0}
-  Host.header_for memoryMemoryInst self.host request
+  let s ← Host.header_for memoryMemoryInst self.host request
+  _root_.Counted.C.pure (s, self)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

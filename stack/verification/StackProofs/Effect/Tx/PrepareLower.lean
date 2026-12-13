@@ -55,14 +55,15 @@ theorem prepare_lower_ip_now (s : Stack R MB)
     (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, l))
     (due : tx.Stack.needs_ip_drain {s with link := l, link_due := if l.due < l.arp_due then l.due else l.arp_due} = ok true)
     (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
-    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header))
+    (headed : _)
+    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header, headed))
     (added : header.len + unit.len = ok total) :
     let len := if total < header.least then header.least else total
     tx.Stack.prepare_lower s =
       ok (some (.Ip {link_len := header.len, total, frame_len := len, request := unit.requested}),
-          {s with link := l, ip := ip, link_due := if l.due < l.arp_due then l.due else l.arp_due}) ∧
+          {s with link := headed, ip := ip, link_due := if headed.due < headed.arp_due then headed.due else headed.arp_due}) ∧
     chainPrepare R MB ⟨s.link,s.ip,pending⟩ s.last_now =
-      ok (some {header with len := len, least := 0#usize}, ⟨l,ip,.Upper header.len unit.requested total⟩) := by
+      ok (some {header with len := len, least := 0#usize}, ⟨headed,ip,.Upper header.len unit.requested total⟩) := by
   dsimp only
   constructor
   · unfold tx.Stack.prepare_lower
@@ -78,8 +79,8 @@ theorem prepare_lower_ip_now (s : Stack R MB)
     rw [idle, Std.bind_ok, uncurry_apply_pair]
     unfold linkMem at idle resolved
     unfold ipMem at prepared
-    by_cases timer : l.due < l.arp_due <;> by_cases padding : total < header.least <;>
-      simp only [Stack.sync_link_due, timer, padding, ↓reduceIte, Std.bind_ok, uncurry_apply_pair,
+    by_cases timer : l.due < l.arp_due <;> by_cases cached : headed.due < headed.arp_due <;> by_cases padding : total < header.least <;>
+      simp only [Stack.sync_link_due, timer, cached, padding, ↓reduceIte, Std.bind_ok, uncurry_apply_pair,
         tx.Stack.prepare_lower_ip, tx.Stack.prepare_ip, prepared, resolved, added] at due ⊢ <;>
       simp only [due, Std.bind_ok, ↓reduceIte]
   · unfold chainPrepare layer.Chain.Insts.Fictionet_coreLayerLayer.prepare layer.prepare_through

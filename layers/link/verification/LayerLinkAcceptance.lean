@@ -115,10 +115,7 @@ def buffer : Slice U8 := Slice.from (List.replicate 60 0#u8) (by simp only [List
 def xStation : Link.Arp.Station := ⟨Link.Arp.hrdEthernet, xMac.toList, [(Link.Eth.etherTypeIPv4, xIp)]⟩
 
 theorem x_header : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem x toAll =
-    ok (.Now ⟨HEADER, (), MIN_FRAME⟩) :=
-  (LinkEffect.header_effect Mem x toAll _).mpr (.v4 (by simp [toAll, LinkEffect.sendMtu, x]) rfl rfl
-    (.resolved (LinkStationSend.destination_broadcast _ _ _ rfl (Or.inl (by unfold x NeighbourHint.EMPTY; rfl)))
-      (LinkEffect.stale_v4 Mem x allOnes)))
+    ok (.Now ⟨HEADER, (), MIN_FRAME⟩, x) := rfl
 
 theorem x_cache : ∀ n ∈ xCache.val, n.kept = .Resolved → x.now.val < n.until.val →
     ∀ b : Std.Array U8 4#usize, core.num.U32.from_be_bytes b = n.address →
@@ -139,13 +136,13 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
 #rfc_acceptance LinkStationSend.wrap_sends
   (witness := ⟨memory.Arrays, _, _, _, _, _, _, _, _, Mem, x, xCache, x_cache_view,
     xBroadcasts, x_broadcasts_view, 0#u64, toAll, allOnes,
-    buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x_header,
+    buffer, xStation, [], ⟨HEADER, (), MIN_FRAME⟩, rfl, rfl, x, x_header,
     by simp [buffer, HEADER], by simp [buffer], rfl, rfl, by decide, x_cache, x_hint_ok, trivial⟩)
   (mutant Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap :=
     fun {M A N O N6 R6 D6 W OU} _ s _ _ out => ok (s, out))
   (refutes := fun claim => by
     obtain ⟨s', out', written, -, -, -, -, -, frame⟩ :=
-      claim Mem x xCache x_cache_view xBroadcasts x_broadcasts_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x_header
+      claim Mem x xCache x_cache_view xBroadcasts x_broadcasts_view 0#u64 toAll allOnes buffer xStation [] ⟨HEADER, (), MIN_FRAME⟩ rfl rfl x x_header
         (by simp [buffer, HEADER]) (by simp [buffer]) rfl rfl (by decide) x_cache x_hint_ok
     simp only [ok.injEq, Prod.mk.injEq] at written
     obtain ⟨-, hOut⟩ := written

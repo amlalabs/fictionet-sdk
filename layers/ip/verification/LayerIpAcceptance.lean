@@ -658,7 +658,7 @@ private theorem testRq_header
     (start : Ip.build testMem hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 =
       ok (some s₀)) :
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header testMem s₀ testRq =
-      ok (.Now fixtureHeader) := by
+      ok (.Now fixtureHeader, s₀) := by
   obtain ⟨_, _, built⟩ := IpLayerBuild.ip_build_spec testMem testMem_laws hostCfg hostLimits
     hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ start
   have hinv0 := built.inv
@@ -768,9 +768,9 @@ private theorem testRq_header
         rw [built.ident4_empty, built.now_zero]
         exact IpLayerId4.wait_new _⟩))
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-  exact (IpEffect.header_for_effect testMem _ _ _).mpr
+  rw [(IpEffect.header_for_effect testMem _ _ _).mpr
     (.held (d := fixtureDestination) (s := fixtureSource) rfl rfl httl (by rw [hsrc]; exact hs24) h192
-      (by rw [hsrc]; exact hholds) route)
+      (by rw [hsrc]; exact hholds) route), bind_ok]
 
 
 private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → E → Q → Prop}
@@ -809,10 +809,10 @@ private theorem runs_step_of_mem {Q E : Type} {init : Q → Prop} {step : Q → 
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful testMem_slice_lawful
         hostCfg hostLimits hostArenas hostAddrs4 hostAddrs6 emptyG4 emptyG6 s₀ hs₀
-    obtain ⟨o, ho, hnow, _, _⟩ := hmeets.header testRq hrel0
+    obtain ⟨o, prepared, ho, _, _, hnow, _, _⟩ := hmeets.header testRq hrel0
     dsimp only at ho
-    rw [testRq_header s₀ hs₀, ok.injEq] at ho
-    subst ho
+    rw [testRq_header s₀ hs₀, ok.injEq, Prod.mk.injEq] at ho
+    obtain ⟨rfl, rfl⟩ := ho
     unfold fixtureHeader at hnow
     obtain ⟨_, _, hwrap, _⟩ := hnow _ rfl
     obtain ⟨s', out', es, hweq, _, _, _, hrel', _, _⟩ :=

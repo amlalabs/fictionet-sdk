@@ -69,19 +69,20 @@ theorem iface_ip_ready (s : Stack R MB)
     (idle : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, l))
     (due : tx.Stack.needs_ip_drain {s with link := l, link_due := if l.due < l.arp_due then l.due else l.arp_due} = ok true)
     (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
-    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header))
+    (headed : _)
+    (resolved : linkTakes.LayerInst.header l unit.requested = ok (.Now header, headed))
     (added : header.len + unit.len = ok total) :
     let len := if total < header.least then header.least else total
     tx.Stack.prepare_lower s =
       ok (some (.Ip {link_len := header.len, total, frame_len := len, request := unit.requested}),
-          {s with link := l, ip := ip, link_due := if l.due < l.arp_due then l.due else l.arp_due}) ∧
+          {s with link := headed, ip := ip, link_due := if headed.due < headed.arp_due then headed.due else headed.arp_due}) ∧
     ifacePrepare tcp udp R MB
       ⟨⟨s.link, s.ip, pending⟩, ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩, outer⟩
       s.last_now =
     ok (some {header with len := len, least := 0#usize},
-      ⟨⟨l, ip, .Upper header.len unit.requested total⟩,
+      ⟨⟨headed, ip, .Upper header.len unit.requested total⟩,
        ⟨t, fictionet_layer_tcp.PROTOCOL, u, fictionet_layer_udp.PROTOCOL, s.turn, holder⟩, .Lower⟩) := by
-  obtain ⟨fast, lower⟩ := prepare_lower_ip_now s unit header l ip pending total drain idle due prepared resolved added
+  obtain ⟨fast, lower⟩ := prepare_lower_ip_now s unit header l ip pending total drain idle due prepared headed resolved added
   exact ⟨fast, prepare_network_first tcp udp R MB _ _ _ outer _ _ lower⟩
 
 end StackDriven.Prepare

@@ -57,9 +57,9 @@ theorem tx.Stack.prepare_ip_configured_work {R MB : Usize} (self : Stack R MB) (
     (headerCost : ∀ request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         LinkLayerState.Mem self.link request) H)
-    (wantCost : ∀ request, Bounded
+    (wantCost : ∀ link request, Bounded
       (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want_retry
-        LinkLayerState.Mem self.link self.last_now request) W) :
+        LinkLayerState.Mem link self.last_now request) W) :
     Bounded (tx.Stack.prepare_ip self)
       (1 + (configured_ip_prepare_bound self.ip + (H + (max W
         fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent.cost +

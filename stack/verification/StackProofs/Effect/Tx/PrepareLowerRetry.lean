@@ -61,7 +61,7 @@ theorem prepare_lower_ip_refused (s : Stack R MB) (link linkNext ip ipNext : _)
     (empty : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
     (due : tx.Stack.needs_ip_drain {s with link, link_due := if link.due < link.arp_due then link.due else link.arp_due} = ok true)
     (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
-    (resolved : linkTakes.LayerInst.header link unit.requested = ok (.Never why))
+    (resolved : linkTakes.LayerInst.header link unit.requested = ok (.Never why, link))
     (refused : (ipLayer R MB).unsent ip s.last_now why = ok ipNext)
     (second : linkTakes.LayerInst.prepare link s.last_now = ok (next, linkNext)) :
     tx.Stack.prepare_lower s =
@@ -117,7 +117,7 @@ theorem prepare_lower_ip_deferred (s : Stack R MB) (link waiting linkNext : _) (
     (empty : linkTakes.LayerInst.prepare s.link s.last_now = ok (none, link))
     (due : tx.Stack.needs_ip_drain {s with link, link_due := if link.due < link.arp_due then link.due else link.arp_due} = ok true)
     (prepared : (ipLayer R MB).prepare s.ip s.last_now = ok (some unit, ip))
-    (resolved : linkTakes.LayerInst.header link unit.requested = ok .Later)
+    (resolved : linkTakes.LayerInst.header link unit.requested = ok (.Later, link))
     (requested : linkTakes.LayerInst.want_retry link s.last_now unit.requested = ok (some retry, waiting))
     (second : linkTakes.LayerInst.prepare waiting s.last_now = ok (next, linkNext))
     (wakes : linkTakes.LayerInst.wake linkNext = ok wake)

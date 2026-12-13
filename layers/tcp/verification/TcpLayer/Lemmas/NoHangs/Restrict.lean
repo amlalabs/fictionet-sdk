@@ -35,6 +35,7 @@ structure Keeps (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (R P
   refused : ∀ {s s' now why}, R s → P s → m.refused s now why = ok s' → P s'
   call : ∀ {s s' now q x}, R s → P s → api.call s now q = ok (x, s') → P s'
   pull : ∀ {s s' now p}, R s → P s → m.pull s now = ok (p, s') → P s'
+  header : ∀ {s s' rq answer}, R s → P s → m.LayerInst.header s rq = ok (answer, s') → P s'
   wrap : ∀ {s s' now rq out out'}, R s → P s → m.LayerInst.wrap s now rq out = ok (s', out') →
     P s'
   want : ∀ {s s' now rq}, R s → P s → m.LayerInst.want s now rq = ok s' → P s'
@@ -85,16 +86,19 @@ theorem MeetsRfc.restrict {P : S → Prop}
     exact ⟨s'', es', e₂, ⟨rel₂, kp.refused ⟨_, _, rel'⟩ p' e₂⟩, at₂, on₂⟩
   header := by
     intro s l h rq ⟨rel, p⟩
-    obtain ⟨o, e, now', later, never⟩ := hm.header rq rel
-    refine ⟨o, e, fun hd ho => ?_, later, fun f hf now => ?_⟩
-    · obtain ⟨b1, b2, wraps, unsends⟩ := now' hd ho
-      refine ⟨b1, b2, fun now out le sz => ?_, fun now f => ?_⟩
+    obtain ⟨o, prepared, e, related, stable, ready, later, never⟩ := hm.header rq rel
+    have keeps := kp.header ⟨l, h, rel⟩ p e
+    refine ⟨o, prepared, e, ⟨related, keeps⟩, stable, fun hd ho => ?_, later, fun f hf now => ?_⟩
+    · obtain ⟨b1, b2, wraps, unsends⟩ := ready hd ho
+      refine ⟨b1, b2, fun now out le sz => ?_, fun f => ?_⟩
       · obtain ⟨s', out', es, ew, len, drop, szd, rel', at_, on⟩ := wraps now out le sz
-        exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap ⟨l, h, rel⟩ p ew⟩, at_, on⟩
-      · obtain ⟨es, rel', at_, on⟩ := unsends now f
-        exact ⟨es, ⟨rel', p⟩, at_, on⟩
+        exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap ⟨l, h, related⟩ keeps ew⟩, at_, on⟩
+      · obtain ⟨g, forwarded, unsent⟩ := unsends f
+        refine ⟨g, forwarded, fun now => ?_⟩
+        obtain ⟨es, rel', at_, on⟩ := unsent now
+        exact ⟨es, ⟨rel', keeps⟩, at_, on⟩
     · obtain ⟨es, rel', at_, on⟩ := never f hf now
-      exact ⟨es, ⟨rel', p⟩, at_, on⟩
+      exact ⟨es, ⟨rel', keeps⟩, at_, on⟩
   want := by
     intro s l h now rq ⟨rel, p⟩
     obtain ⟨s', es, e, rel', at_, on⟩ := hm.want now rq rel
