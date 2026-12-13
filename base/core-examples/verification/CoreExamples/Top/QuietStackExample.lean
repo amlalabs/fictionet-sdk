@@ -314,12 +314,28 @@ theorem top_meets (back : layer.NoUnit → quiet_stack.Packet → Prop)
 
 /-! ## The stack -/
 
+abbrev QuietState :=
+  StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top
+    quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
+    layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit Unit Unit
+
+abbrev middleTell := quiet_stack.Middle.Insts.Fictionet_coreLayerToldNoLesson
+abbrev discardTell := discard.Discard.Insts.Fictionet_coreLayerToldNoLesson
+
+abbrev topRead := quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson
+abbrev upperPair := pairT num topOf topOf
+
+abbrev pairRead :=
+  layer.Pair.Insts.Fictionet_coreLayerLearns topOf topOf.LayerInst topOf num topRead topRead
+
+abbrev middleRead :=
+  layer.Chain.Insts.Fictionet_coreLayerLearns
+    quiet_stack.Middle.Insts.Fictionet_coreLayerLearnsNoLesson upperPair upperPair.LayerInst middleOf
+    middleTell pairRead
+
 /-- What the constructor built: the Discard service it started on `port`
 at the bottom, and the other three layers with nothing taken. -/
-theorem new_parts {port : U16} {s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top
-      quiet_stack.Top (Slice U8) layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit layer.NoUnit layer.NoUnit Unit Unit Unit Unit}
+theorem new_parts {port : U16} {s₀ : QuietState}
     (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
     discard.Discard.new DiscardExample.ports port = ok (some s₀.lower) ∧
       s₀.upper.lower.taken = 0#u64 ∧ s₀.upper.upper.first.taken = 0#u64 ∧
@@ -338,28 +354,71 @@ theorem new_parts {port : U16} {s₀ : StackState discard.Discard quiet_stack.Mi
     · contradiction
     · rfl
 
-/-- **The quiet stack meets the stack form.** The translated stack, from
-the state its constructor builds with RFC 6335's ports, on every port the
-constructor accepts, meets `StackMeetsRfc` for every record, call and time:
-one hypothesis, the constructor's answer. -/
-theorem quiet_stack_meets_rfc (port : U16)
-    (s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top (Slice U8)
-      layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit Unit Unit Unit Unit)
-    (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
+private theorem no_lessons
+    {L S Bl Ab Ab' Rf Ur Ur' Rq Rq' Rd N KL KS Q A Q' A' : Type}
+    {lower : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
+    {upper : layer.Takes S Ab Ab' Ur Ur' Rq' Rq N KS}
+    {tell : layer.Told L layer.NoLesson} {read : layer.Learns S layer.NoLesson}
+    {I₁ : L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+    {I₂ : S → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
+    {back : Ur → Ab → Prop} {backUp : Ur' → Ab' → Prop} {clock : U64 → Prop}
+    (stutter : ∀ s, read.learned s = ok (none, s)) :
+    JoinLessons lower upper tell read I₁ I₂ back backUp clock (fun _ => False) where
+  learned := fun {s h} kept => ⟨none, s, stutter s, kept, by simp⟩
+  told := fun _ _ impossible => False.elim impossible
+  release := fun _ _ _ _ impossible => False.elim impossible
+  held := fun {s h now} _ held => ⟨none, s, stutter s, held, by simp⟩
+  compat := by
+    intro s s' v o h now why _ learned answer kept
+    rw [stutter] at learned
+    obtain ⟨_, rfl⟩ := Prod.mk.inj (Result.ok_injective learned)
+    exact ⟨v, answer, kept⟩
+
+theorem quiet_stack_with_upper_refusal (port : U16) (s₀ : QuietState)
+    (start : quiet_stack.new DiscardExample.ports port = ok (some s₀))
+    (backUp : layer.NoUnit → layer.NoUnit → Prop) :
     ∃ Rel, Rel s₀ [] [] ∧
-      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf DiscardExample.discardApi
-        middleApi topApi topApi DiscardExample.discardRfc
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf middleTell pairRead discardTell middleRead
+        DiscardExample.discardApi middleApi topApi topApi DiscardExample.discardRfc
         (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
         (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
         (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
-        (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) Rel := by
+        (fun _ _ => True) backUp (fun _ _ => True) Rel := by
   obtain ⟨d, m, t₁, t₂⟩ := new_parts start
-  refine stack_meets_rfc (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
+  refine stack_meets_rfc (valid₁ := fun _ => False) (valid₂ := fun _ => False)
+    ?_ ?_ ?_ ?_ (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
     (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq)
-    (fun x => ⟨x.protocol, rfl⟩) (by simp) (DiscardExample.rel_start d)
+    (fun x => ⟨x.protocol, rfl⟩) (by simp) (fun _ _ => rfl) (fun _ _ => rfl)
+    (DiscardExample.rel_start d)
     ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩
+  · intro g T
+    apply no_lessons
+    intro s
+    cases s
+    simp [layer.Pair.Insts.Fictionet_coreLayerLearns.learned,
+      quiet_stack.Top.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+  · intro g T
+    apply no_lessons
+    intro s
+    cases s
+    simp [layer.Chain.Insts.Fictionet_coreLayerLearns.learned,
+      quiet_stack.Middle.Insts.Fictionet_coreLayerLearnsNoLesson.learned]
+  · intro g T
+    exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
+  · intro g T
+    exact JoinCalls.defaults (fun _ _ _ => rfl) (fun _ _ _ => rfl) (fun _ => rfl)
+
+/-- The translated stack meets the stack form from every state accepted by its constructor. -/
+theorem quiet_stack_meets_rfc (port : U16) (s₀ : QuietState)
+    (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
+    ∃ Rel, Rel s₀ [] [] ∧
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf middleTell pairRead discardTell middleRead
+        DiscardExample.discardApi middleApi topApi topApi DiscardExample.discardRfc
+        (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
+        (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
+        (fun _ _ => True) (fun _ _ => True) (fun _ _ => True) Rel :=
+  quiet_stack_with_upper_refusal port s₀ start (fun _ _ => True)
 
 /-- The constructor's answer on RFC 863's port, 9. -/
 theorem quiet_starts_port9 : ∃ s, quiet_stack.new DiscardExample.ports 9#u16 = ok (some s) := by

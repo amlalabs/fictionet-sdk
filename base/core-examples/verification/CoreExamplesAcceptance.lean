@@ -427,23 +427,17 @@ starts: QuietStackExample.quiet_starts_port9
 
 /-- C4: a refusal from above the first upper layer ruled out. -/
 theorem upper_ruled_out (port : U16)
-    (s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top (Slice U8)
-      layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit Unit Unit Unit Unit)
+    (s₀ : QuietState)
     (start : quiet_stack.new DiscardExample.ports port = ok (some s₀)) :
     ∃ Rel, Rel s₀ [] [] ∧
-      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf DiscardExample.discardApi
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf middleTell pairRead discardTell middleRead
+        DiscardExample.discardApi
         middleApi topApi topApi DiscardExample.discardRfc
         (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
         (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc
         (Reading.id (B _) (U _) (W _) (D _ _)) 0 0 0 0 (fun _ _ => True) (fun _ _ => True)
-        (fun _ _ => True) (fun _ _ => False) (fun _ _ => True) Rel := by
-  obtain ⟨d, m, t₁, t₂⟩ := new_parts start
-  exact stack_meets_rfc (DiscardExample.meets _ _) (middle_meets _ _) (top_meets _ _) (top_meets _ _)
-    (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq) (fun _ rq _ _ _ => by cases rq)
-    (fun x => ⟨x.protocol, rfl⟩) (by simp) (DiscardExample.rel_start d)
-    ⟨rfl, allowed_nil, by simp [m]⟩ ⟨rfl, allowed_nil, by simp [t₁]⟩ ⟨rfl, allowed_nil, by simp [t₂]⟩
+        (fun _ _ => True) (fun _ _ => False) (fun _ _ => True) Rel :=
+  quiet_stack_with_upper_refusal port s₀ start (fun _ _ => False)
 
 /--
 error: #stack_shape QuietStackAcceptance.upper_ruled_out refused:
@@ -454,13 +448,11 @@ C4 (nothing ruled out): the form's relation u₃ holds of nothing: fun x x_1 => 
 
 /-- B3: the stack on one port, a number. -/
 theorem one_port
-    (s₀ : StackState discard.Discard quiet_stack.Middle quiet_stack.Top quiet_stack.Top (Slice U8)
-      layer.NoUnit quiet_stack.Packet layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit layer.NoUnit
-      layer.NoUnit Unit Unit Unit Unit)
+    (s₀ : QuietState)
     (start : quiet_stack.new DiscardExample.ports 9#u16 = ok (some s₀)) :
     ∃ Rel, Rel s₀ [] [] ∧
-      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf DiscardExample.discardApi
+      StackMeetsRfc num DiscardExample.layerOf middleOf topOf topOf middleTell pairRead discardTell middleRead
+        DiscardExample.discardApi
         middleApi topApi topApi DiscardExample.discardRfc
         (Reading.id DiscardExample.B DiscardExample.U DiscardExample.W DiscardExample.D) middleRfc
         (Reading.id (B _) (U _) (W _) (D _ _)) topRfc (Reading.id (B _) (U _) (W _) (D _ _)) topRfc

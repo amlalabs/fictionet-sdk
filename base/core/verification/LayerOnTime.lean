@@ -243,12 +243,14 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     obtain ⟨o, e, k, -, kn⟩ := hm.header rq rel
     refine ⟨o, e, fun hd ho => ?_, fun f ho now hn => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
-      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun now hn f => ?_⟩
+      refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f => ?_⟩
       · subst hn
         obtain ⟨s', out', es, ew, l', d', sd', r', at', on⟩ := k now out hl' hsz
         exact ⟨s', out', ew, l', d', sd', Within.grow hl r' at' on⟩
-      · subst hn
-        obtain ⟨es, r', at', on⟩ := ku now f
+      · obtain ⟨g, eg, kg⟩ := ku f
+        refine ⟨g, eg, fun now hn => ?_⟩
+        subst hn
+        obtain ⟨es, r', at', on⟩ := kg now
         exact Within.grow hl r' at' on
     · subst hn
       obtain ⟨es, r', at', on⟩ := kn f ho now
@@ -332,6 +334,7 @@ section Joins
 
 variable {L U Bl Ab Ab' Rq Rq' Rd Rf Ur Ur' Q A Q' A' N KL KU : Type}
   {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
+  {Lesson : Type} {tells : layer.Told L Lesson} {learns : layer.Learns U Lesson}
   {I₁ : Nat → L → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {I₂ : Nat → U → List (Ev Ab Ab' Rq' Ur' Rq Ur Q' A' N) → Prop}
 
@@ -341,7 +344,7 @@ to the chain's. -/
 theorem chain_wait (w₁ : Waits lo I₁) (w₂ : Waits up I₂)
     (k₁ : ∀ {T s h}, I₁ T s h → ∃ w, lo.LayerInst.wake s = ok w)
     (k₂ : ∀ {T s h}, I₂ T s h → ∃ w, up.LayerInst.wake s = ok w) :
-    Waits (chainT up lo) (fun T => ChainInv lo up (I₁ T) (I₂ T)) := by
+    Waits (chainT up lo tells learns) (fun T => ChainInv lo up (I₁ T) (I₂ T)) := by
   rintro T T' s H w ⟨h₁, h₂, i₁, i₂, rest⟩ ew le before
   obtain ⟨v₁, e₁⟩ := k₁ i₁
   obtain ⟨v₂, e₂⟩ := k₂ i₂
@@ -357,9 +360,9 @@ theorem chain_wait (w₁ : Waits lo I₁) (w₂ : Waits up I₂)
 theorem chain_wake_of
     (k₁ : ∀ {T s h}, I₁ T s h → ∃ w, lo.LayerInst.wake s = ok w)
     (k₂ : ∀ {T s h}, I₂ T s h → ∃ w, up.LayerInst.wake s = ok w) {T : Nat}
-    {s : layer.Chain L U Bl Ab Rf Ur Rq Rd N KL Ab' Ur' Rq' Rq N KU Rq'}
+    {s : layer.Chain L U Rq' Rq N}
     {H : List (Ev Bl Ab' Rq' Ur' Rd Rf Q' A' N)} (inv : ChainInv lo up (I₁ T) (I₂ T) s H) :
-    ∃ w, (chainT up lo).LayerInst.wake s = ok w := by
+    ∃ w, (chainT up lo tells learns).LayerInst.wake s = ok w := by
   obtain ⟨h₁, h₂, i₁, i₂, -⟩ := inv
   obtain ⟨v₁, e₁⟩ := k₁ i₁
   obtain ⟨v₂, e₂⟩ := k₂ i₂
