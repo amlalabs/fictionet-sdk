@@ -1,4 +1,5 @@
 import RfcAcceptance
+import IpLayer.Lemmas.SpecFields.WireFacts
 import UdpLayer.Top.CallForm
 import UdpLayer.Top.Rfc.Send
 import UdpLayer.Top.Rfc.Take
@@ -145,7 +146,10 @@ theorem net_default_8192_meets_rfc :
     -- Step 2: deliver the worked datagram; the mutant silently drops it.
     let b2 : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
         (fictionet_interface_datagrams.Errored (Slice U8)) := .Upward (.Transport 17#u8 exDg)
-    obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1
+    have carrier : Udp.Host.udpArrivalEvidence b2 := by
+      intro _
+      exact ⟨IpLayerWireFacts.delivery4_unicast_below _ _ (by decide), fun _ => rfl⟩
+    obtain ⟨a2, s2, harr2, -, hor2⟩ := hMeets.arrive 0#u64 b2 hRel1 carrier
     rw [Result.ok.injEq, Prod.mk.injEq] at harr2
     obtain ⟨rfl, rfl⟩ := harr2
     rcases hor2 with ⟨es2, hRel2, -, -, -, -⟩ | ⟨-, hOwes, -⟩

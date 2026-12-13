@@ -97,7 +97,8 @@ theorem udp_meets_rfc_with_relation
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        (fun s l h => ∃ q, CallRel mem c facts n s l h q) := by
+        (fun s l h => ∃ q, CallRel mem c facts n s l h q)
+        (arrivalEvidence := some Udp.Host.udpArrivalEvidence) := by
   have captured := new_configures_bootstrap mem config host arenas s₀ start
   rcases mem with mem
   set b := s₀.bootstrap.mode
@@ -174,9 +175,9 @@ theorem udp_meets_rfc_with_relation
         wake := ?_
         progress := ?_ }
     · -- arrive
-      intro s l h now b ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
+      intro s l h now b ⟨q, { run := hrun, kept := hk, sim := hsim }⟩ received
       obtain ⟨a, s', hres⟩ :=
-        arrive_sim mem hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp
+        arrive_sim mem hM' hP' hRows' hcfg hsim now b facts hf_set hf_hosts hf_tp received
       have harr := hres.arrive
       have hneHeld := hres.not_held
       have hhands := hres.hands
@@ -866,7 +867,7 @@ theorem udp_meets_rfc_sim
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        Rel ∧
+        Rel (arrivalEvidence := some Udp.Host.udpArrivalEvidence) ∧
       ∃ (c : Cfg) (n : Usize) (facts : Udp.Host.Facts),
         facts.sendFacts = sendFactsOf c ∧
         c.slotCount = Udp.Host.udpSlotCount mem.fictionet_corelayerRowsSelf_RowsSocketInst arenas.rows ∧
@@ -919,7 +920,7 @@ theorem udp_meets_rfc
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        Rel := by
+        Rel (arrivalEvidence := some Udp.Host.udpArrivalEvidence) := by
   intro v4 v6 s4
   obtain ⟨Rel, h0, hm, -⟩ := udp_meets_rfc_sim mem hM hP hRows config host arenas s₀ start
   exact ⟨Rel, h0, hm⟩

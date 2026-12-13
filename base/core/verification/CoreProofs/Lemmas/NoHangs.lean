@@ -40,10 +40,11 @@ variable {S Bl Ab Rq Rd Rf Ur N K E B U W D Q A : Type}
   {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
   {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
   {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop} {allow : Bool}
+  {arrivalEvidence : Option (Bl → Prop)}
 
 /-- Every `Step` keeps the states `MeetsRfc` relates. -/
 theorem keepsStep_of_meetsRfc
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow arrivalEvidence)
     {now : U64} {s s' : S} {sent : Bool} (p : ∃ l h, Rel s l h)
     (st : Step m now s sent s') : ∃ l h, Rel s' l h := by
   obtain ⟨l, h, rel⟩ := p
@@ -95,7 +96,7 @@ theorem keepsStep_of_meetsRfc
 
 /-- Every `Rest` keeps the states `MeetsRfc` relates. -/
 theorem keepsRest_of_meetsRfc
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow arrivalEvidence)
     {now : U64} {s s' : S} (p : ∃ l h, Rel s l h)
     (rest : Rest m now s s') : ∃ l h, Rel s' l h := by
   obtain ⟨l, h, rel⟩ := p
@@ -135,7 +136,7 @@ theorem step_lowers {now : U64} (P : S → Prop) (work : S → Nat)
 raise is not raised by a `Rest`. The premises are the second and third
 clauses of `MeetsRfc.progress`. -/
 theorem rest_rank_le
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow) (rank : S → Nat)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow arrivalEvidence) (rank : S → Nat)
     (pullNothing : ∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') →
       rank s' ≤ rank s)
     (prepareNone : ∀ {s l h} (now : U64) s', Rel s l h →
@@ -210,7 +211,7 @@ theorem NoHangs.of_measure {P : S → Prop} {ticks : Nat}
 relation relates: the moves are kept by `MeetsRfc`, and the rest is
 `NoHangs.of_measure`'s. -/
 theorem NoHangs.of_meetsRfc {ticks : Nat}
-    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow)
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown allow arrivalEvidence)
     (work : U64 → S → Nat)
     (bounded : ∀ {now : U64} {s : S}, now.val < U64.max / 2 → (∃ l h, Rel s l h) →
       work now s ≤ ticks)

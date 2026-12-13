@@ -1,5 +1,6 @@
 import RfcFormUdp
 import LayerRfc
+import RfcFormIpReading
 import FictionetInterfaceDatagrams
 import FictionetInterfaceDatagramsWithPorts
 
@@ -76,6 +77,17 @@ def udpIpPair (s d : fictionet_core.addresses.Address) : Udp.IpAddrs :=
 def udpEndpointIsV6 : fictionet_interface_datagrams.DatagramEndpoints → Bool
   | .V4 _ _ => false
   | .V6 _ _ => true
+
+/-- Facts the lower layer provides about the record it hands to UDP. -/
+def udpArrivalEvidence (b : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) : Prop :=
+  match b with
+  | .Upward (.Transport _ dg) => dg.specific ≠ .Acquiring →
+      dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery ∧
+        (Udp.Host.udpEndpointIsV6 dg.endpoints = true → dg.directed_broadcast = false)
+  | .Upward (.Error _ e) => RfcFormIpReading.ipCoherentError e
+  | .ProbeDue _ _ => True
 
 /-- The IP options / extension headers slice of an arriving datagram packet. -/
 def udpOptionsOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Bytes :=

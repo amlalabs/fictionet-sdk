@@ -1,3 +1,4 @@
+import IpLayer.Lemmas.SpecFields.Coherent
 import UdpLayer.Lemmas.Sim.Rel
 import UdpLayer.Lemmas.Sim.Report
 import UdpLayer.Lemmas.Sim.Small
@@ -70,13 +71,9 @@ theorem arrive_sim
     (facts : Udp.Host.Facts) (hset : facts.settings = { receiveBuffer := some c.cap })
     (hhosts : facts.hostAddresses = hostAddressesOf c)
     (htp : facts.sendTunnelPorts = Udp.noTunnelPorts)
-    (received : match b with
-      | .Upward (.Transport _ dg) => dg.specific ≠ .Acquiring →
-        dg.endpoints.delivery dg.link dg.directed_broadcast = ok dg.delivery ∧
-          (Udp.Host.udpEndpointIsV6 dg.endpoints = true → dg.directed_broadcast = false)
-      | .Upward (.Error _ e) => DatagramsEffect.CoherentError e
-      | .ProbeDue _ _ => True) :
+    (received : Udp.Host.udpArrivalEvidence b) :
     ∃ a s', ArriveOut mem s now b a s' (∃ ev q', ArriveStep mem facts q b a c s' ups n ev q') := by
+  unfold Udp.Host.udpArrivalEvidence at received
   cases b with
   | Upward u =>
     cases u with
@@ -146,7 +143,7 @@ theorem arrive_sim
         | Up _ => exact False.elim hmatch
         | Held => exact False.elim hmatch
     | Error proto te =>
-      obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te received
+      obtain ⟨a, hro⟩ := report_sim mem hRows hcfg hs te (IpLayerCoherent.coherent_of_reading received)
       have hrep := hro.report
       obtain ⟨r, hrun⟩ := hro.run
       have hstep := hrun.step

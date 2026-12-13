@@ -804,6 +804,13 @@ structure HeldThen {E B U W D : Type} (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) 
         Rel s' (l ++ es) (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)
 
+/-- Require the boundary evidence for this record when the layer declares it. -/
+abbrev withArrivalEvidence (check : Option (Bl → Prop)) (b : Bl) (result : Prop) :
+    Prop :=
+  match check with
+  | none => result
+  | some evidence => evidence b → result
+
 /-- The translated layer `m`, with its API `api`, meets the RFC spec `r`,
 its items read by `rd`, on the states `Rel` relates to an RFC log and to
 what crossed, answering lengths of at most `bound`; its refusals hold the
@@ -814,7 +821,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
     (bound : Nat) (back : Rf → Bl → Prop) (backUp : Ur → Ab → Prop)
     (Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop)
     (sized : Rq → Nat → Prop := fun _ _ => True)
-    (sizedDown : Rd → Nat → Prop := fun _ _ => True) (allowLowerWait : Bool := false) : Prop where
+    (sizedDown : Rd → Nat → Prop := fun _ _ => True) (allowLowerWait : Bool := false)
+    (arrivalEvidence : Option (Bl → Prop) := none) : Prop where
   /-- Allowed and given, in every related state. -/
   kept : ∀ {s l h}, Rel s l h → Kept r rd l h
   /-- An arrival is taken by events at the call; a refusal holds the record
@@ -824,9 +832,11 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   by the layer below) AND the arrival is control-only
   (`r.controlOnly`) may the layer leave the record untaken: it answers `Done`,
   and its events take nothing. Upper-layer and open-connection data is always
-  taken. -/
+  taken. When `arrivalEvidence` is set, the caller supplies it for the same
+  record passed to the translated arrival. -/
   arrive : ∀ {s l h} (now : U64) (b : Bl), Rel s l h →
-    ∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
+    withArrivalEvidence arrivalEvidence b
+    (∃ a s', m.arrive s now b = ok (a, s') ∧ Hands back b a ∧
       ((∃ es, (a ≠ .Held → Rel s' (l ++ es) (h ++ .below b :: answer a)) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
         (a = .Held → HeldThen m r backUp Rel s' (l ++ es) (h ++ [.below b]) now) ∧
@@ -837,7 +847,7 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
        (a = .Done ∧ (OwesPrepare m s now ∨ HeldBack m s now) ∧
         r.controlOnly l (rd.below (downs h) (.record b)) ∧
         ∃ es, Rel s' (l ++ es) (h ++ [.offered b]) ∧
-        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)))
+        r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))))
   /-- A call of the API the layer admits is taken by events at the call,
   which hand its answer up. -/
   call : ∀ {s l h} (now : U64) (q : Q), api.admits s q → Rel s l h →
