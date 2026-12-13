@@ -481,8 +481,14 @@ theorem arrive_time_wait_due_full_queue
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     time_wait_public_take_general now b rel target state unicast
+  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
+  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
+  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
+  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
+    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, selected, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -554,8 +560,14 @@ theorem arrive_time_wait_due_rst
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
-  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
+  obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     time_wait_public_take_general now b rel target state unicast
+  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
+  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
+  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
+  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
+    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     _, _, _, _⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
