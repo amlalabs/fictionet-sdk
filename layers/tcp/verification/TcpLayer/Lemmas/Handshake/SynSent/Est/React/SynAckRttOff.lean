@@ -252,19 +252,15 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
   have hsync := hp.path_sync four live rb key
   have hnil := TcpLayerTopRowPath.cfgPath_nil (deviceMtu := deviceMtu) rb key (TcpLayerTopRowPath.rowIpVersion c)
   unfold TcpLayerTopRowPath.cfgPath at hsync hnil
-  have hown : TcpLayerTier1.ownMss c.ends.network + 20 =
-        pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] ∧
-      20 < pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] := by
-    rw [hnil]
-    unfold TcpLayerTopRowPath.rowIpVersion
-    cases c.ends.network
-    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V4_eq]; rfl, show (20 : Nat) < 1480 by decide⟩
-    · exact ⟨by simp only [TcpLayerTier1.ownMss, conn.MSS_V6_eq]; rfl, show (20 : Nat) < 1240 by decide⟩
-  have hrm : c.incarnation.agreed.receive_mss.val = TcpLayerTier1.ownMss c.ends.network := by
-    rw [hm.receive_mss_ok four, TcpEffect.deviceMss_zero]
-    cases c.incarnation.ends.network <;> simp [TcpLayerTier1.ownMss]
+  have hown : (TcpEffect.deviceMss c.ends.network deviceMtu).val + 20 =
+        pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion (TcpLayerTopRowPath.rowIpVersion c)) [] := by
+    rw [hnil, TcpLayerTopRowPath.deviceMss_val_mms c deviceMtu]
+    have := tcpDeviceMms_ge (TcpLayerTopRowPath.rowIpVersion c) deviceMtu.val
+    omega
+  have hrm : c.incarnation.agreed.receive_mss.val = (TcpEffect.deviceMss c.ends.network deviceMtu).val := by
+    rw [hm.receive_mss_ok four]; rfl
   have hval' : smss.val = min (min (TcpLayerTier1.peerSendMss c.ends.network mss)
-      (TcpLayerTier1.ownMss c.ends.network)) c.send_cold.path_mss.val -
+      (TcpEffect.deviceMss c.ends.network deviceMtu).val) c.send_cold.path_mss.val -
       (if TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome then 12 else 0) := by
     rw [← hrm]
     exact hval
@@ -284,7 +280,7 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
     at hts ⊢
   generalize pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version) inc.proto = L at hsync ⊢
   generalize pathLimit ((tcpLocalConfigOf rb deviceMtu key).pathVersion net.version) [] = L0 at hsync hown
-  generalize TcpLayerTier1.ownMss c.ends.network = own at hown ⊢
+  generalize (TcpEffect.deviceMss c.ends.network deviceMtu).val = own at hown ⊢
   generalize TcpLayerTier1.peerSendMss c.ends.network mss = P
   generalize c.send_cold.path_mss.val = pm at hsync ⊢
   omega

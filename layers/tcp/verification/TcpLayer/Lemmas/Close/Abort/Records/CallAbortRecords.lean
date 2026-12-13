@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Close.Abort.Helpers
 import TcpLayer.Lemmas.Close.Abort.NoSends
 import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
+import TcpLayer.Lemmas.Close.Abort.Records.StampedSentFits
 import TcpLayer.Lemmas.Close.Abort.TwExpired
 import TcpLayer.Lemmas.Close.Frame
 import TcpLayer.Lemmas.Close.Helpers.OnTimeOfCloseAbortStep
@@ -342,13 +343,17 @@ theorem call_abort_records
       have hpl_ts : ts_opt.isSome = true →
           32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
             (proj tr1) := by
-        intro _
+        intro hsome
         rw [TcpLayerTopCloseUserRfc.proj_snoc_user (hnc := by decide)]
-        exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
-          (tcpDeviceMms_ge_32_of_range net.version hc.device_mtu_range
-            (fun _ => sorry /- NOT PROVED: an IPv6 connection on a device of IP MTU 68 to 71 carries
-              28 to 31 octets, less than an RST with Timestamps (32); the IPv6 minimum link MTU
-              (1280, RFC 8200 section 5) is not a premise the TCP layer has -/)) hm.path_room
+        cases hstmp : r.agreed.stamps with
+        | Off => simp [ts_opt, hstmp] at hsome
+        | On =>
+          -- the row sent a timestamped segment, which fit MMS_S
+          have hne_ss : r.state ≠ .SynSent := by
+            intro h0; rw [h0] at habS; exact habS
+          exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+            (tcpDeviceMms_ge_32_of_tsState htr_inc.events_ok ((hm.ts_sync hft hstmp).1 hne_ss))
+            hm.path_room
       set es : List (CallsEv Msg) := [.abortOwe t nmId inc.pair tx more]
       set e1 : Ev Msg := .entry (.user t .abort)
       set e2 : Ev Msg := .entry (.sent tx more)
