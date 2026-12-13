@@ -958,7 +958,7 @@ impl<M: Memory> Tcp<M> {
         // An IPv4 header is IHL x 4 octets, IHL 5 to 15 (RFC 791 section
         // 3.1): a quote naming another length is not a header, and is ignored.
         let header = e.quoted_header_len;
-        if !v6 && ((header & 3 != 0) | (header < 20) | (header > 60)) {
+        if !v6 & ((header & 3 != 0) | (header < 20) | (header > 60)) {
             return;
         }
         let (quoted_total_len, quoted_ihl_bytes) = if v6 {

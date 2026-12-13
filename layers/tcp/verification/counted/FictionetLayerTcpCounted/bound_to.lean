@@ -167,41 +167,44 @@ def Tcp.report
         if v6 != b
         then _root_.Counted.C.pure { self with too_big := none }
         else
-          if v6
-          then
+          let i2 ← _root_.Counted.lift (lift (e.quoted_header_len &&& 3#u16))
+          if (¬ v6) && (((i2 != 0#u16) || (e.quoted_header_len < 20#u16)) ||
+            (e.quoted_header_len > 60#u16))
+          then _root_.Counted.C.pure { self with too_big := none }
+          else
             let (quoted_total_len, quoted_ihl_bytes) ←
               if v6
               then _root_.Counted.C.pure (0#u16, 0#u16)
               else _root_.Counted.C.pure (e.quoted_ip_len, e.quoted_header_len)
-            let i2 ← _root_.Counted.lift (Slice.index_usize quoted 0#usize)
-            let i3 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i2))
-            let i4 ← _root_.Counted.lift (i3 <<< 8#i32)
-            let i5 ← _root_.Counted.lift (Slice.index_usize quoted 1#usize)
-            let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i5))
-            let i7 ← _root_.Counted.lift (lift (i4 ||| i6))
-            let i8 ← _root_.Counted.lift (Slice.index_usize quoted 2#usize)
-            let i9 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i8))
-            let i10 ← _root_.Counted.lift (i9 <<< 8#i32)
-            let i11 ← _root_.Counted.lift (Slice.index_usize quoted 3#usize)
-            let i12 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i11))
-            let i13 ← _root_.Counted.lift (lift (i10 ||| i12))
-            let i14 ← _root_.Counted.lift (Slice.index_usize quoted 4#usize)
-            let i15 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i14))
-            let i16 ← _root_.Counted.lift (i15 <<< 24#i32)
-            let i17 ← _root_.Counted.lift (Slice.index_usize quoted 5#usize)
-            let i18 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i17))
-            let i19 ← _root_.Counted.lift (i18 <<< 16#i32)
-            let i20 ← _root_.Counted.lift (lift (i16 ||| i19))
-            let i21 ← _root_.Counted.lift (Slice.index_usize quoted 6#usize)
-            let i22 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i21))
-            let i23 ← _root_.Counted.lift (i22 <<< 8#i32)
-            let i24 ← _root_.Counted.lift (lift (i20 ||| i23))
-            let i25 ← _root_.Counted.lift (Slice.index_usize quoted 7#usize)
-            let i26 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i25))
-            let quoted_seq ← _root_.Counted.lift (lift (i24 ||| i26))
+            let i3 ← _root_.Counted.lift (Slice.index_usize quoted 0#usize)
+            let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i3))
+            let i5 ← _root_.Counted.lift (i4 <<< 8#i32)
+            let i6 ← _root_.Counted.lift (Slice.index_usize quoted 1#usize)
+            let i7 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i6))
+            let i8 ← _root_.Counted.lift (lift (i5 ||| i7))
+            let i9 ← _root_.Counted.lift (Slice.index_usize quoted 2#usize)
+            let i10 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i9))
+            let i11 ← _root_.Counted.lift (i10 <<< 8#i32)
+            let i12 ← _root_.Counted.lift (Slice.index_usize quoted 3#usize)
+            let i13 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i12))
+            let i14 ← _root_.Counted.lift (lift (i11 ||| i13))
+            let i15 ← _root_.Counted.lift (Slice.index_usize quoted 4#usize)
+            let i16 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i15))
+            let i17 ← _root_.Counted.lift (i16 <<< 24#i32)
+            let i18 ← _root_.Counted.lift (Slice.index_usize quoted 5#usize)
+            let i19 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i18))
+            let i20 ← _root_.Counted.lift (i19 <<< 16#i32)
+            let i21 ← _root_.Counted.lift (lift (i17 ||| i20))
+            let i22 ← _root_.Counted.lift (Slice.index_usize quoted 6#usize)
+            let i23 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i22))
+            let i24 ← _root_.Counted.lift (i23 <<< 8#i32)
+            let i25 ← _root_.Counted.lift (lift (i21 ||| i24))
+            let i26 ← _root_.Counted.lift (Slice.index_usize quoted 7#usize)
+            let i27 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i26))
+            let quoted_seq ← _root_.Counted.lift (lift (i25 ||| i27))
             let o ←
               Tcp.connection memoryMemoryInst { self with too_big := none }
-                { network, local_port := i7, remote_port := i13 }
+                { network, local_port := i8, remote_port := i14 }
             match o with
             | none => _root_.Counted.C.pure { self with too_big := none }
             | some «at» =>
@@ -261,109 +264,6 @@ def Tcp.report
                 else
                   let t := row_mut_back (some row2)
                   _root_.Counted.C.pure { self with rows := t, too_big := o2 }
-          else
-            let i2 ← _root_.Counted.lift (lift (e.quoted_header_len &&& 3#u16))
-            if ((i2 != 0#u16) || (e.quoted_header_len < 20#u16)) ||
-              (e.quoted_header_len > 60#u16)
-            then _root_.Counted.C.pure { self with too_big := none }
-            else
-              let (quoted_total_len, quoted_ihl_bytes) ←
-                if v6
-                then _root_.Counted.C.pure (0#u16, 0#u16)
-                else _root_.Counted.C.pure (e.quoted_ip_len, e.quoted_header_len)
-              let i3 ← _root_.Counted.lift (Slice.index_usize quoted 0#usize)
-              let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i3))
-              let i5 ← _root_.Counted.lift (i4 <<< 8#i32)
-              let i6 ← _root_.Counted.lift (Slice.index_usize quoted 1#usize)
-              let i7 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i6))
-              let i8 ← _root_.Counted.lift (lift (i5 ||| i7))
-              let i9 ← _root_.Counted.lift (Slice.index_usize quoted 2#usize)
-              let i10 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i9))
-              let i11 ← _root_.Counted.lift (i10 <<< 8#i32)
-              let i12 ← _root_.Counted.lift (Slice.index_usize quoted 3#usize)
-              let i13 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i12))
-              let i14 ← _root_.Counted.lift (lift (i11 ||| i13))
-              let i15 ← _root_.Counted.lift (Slice.index_usize quoted 4#usize)
-              let i16 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i15))
-              let i17 ← _root_.Counted.lift (i16 <<< 24#i32)
-              let i18 ← _root_.Counted.lift (Slice.index_usize quoted 5#usize)
-              let i19 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i18))
-              let i20 ← _root_.Counted.lift (i19 <<< 16#i32)
-              let i21 ← _root_.Counted.lift (lift (i17 ||| i20))
-              let i22 ← _root_.Counted.lift (Slice.index_usize quoted 6#usize)
-              let i23 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i22))
-              let i24 ← _root_.Counted.lift (i23 <<< 8#i32)
-              let i25 ← _root_.Counted.lift (lift (i21 ||| i24))
-              let i26 ← _root_.Counted.lift (Slice.index_usize quoted 7#usize)
-              let i27 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i26))
-              let quoted_seq ← _root_.Counted.lift (lift (i25 ||| i27))
-              let o ←
-                Tcp.connection memoryMemoryInst { self with too_big := none }
-                  { network, local_port := i8, remote_port := i14 }
-              match o with
-              | none => _root_.Counted.C.pure { self with too_big := none }
-              | some «at» =>
-                let message ←
-                  fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.message
-                    { e with control_endpoints := de }
-                let (o1, row_mut_back) ←
-                  _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                    self.rows «at»)
-                match o1 with
-                | none =>
-                  let t := row_mut_back none
-                  _root_.Counted.C.pure { self with rows := t, too_big := none }
-                | some row =>
-                  let b1 ←
-                    fictionet_interface_datagrams.Counted.IcmpMessage.too_big message
-                      v6
-                  let b2 ←
-                    icmp.Conn.sent_unacknowledged
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row quoted_seq
-                  let o2 ←
-                    if b1 && b2
-                    then
-                      fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.too_big
-                        { e with control_endpoints := de }
-                    else _root_.Counted.C.pure none
-                  let (effect, row1) ←
-                    icmp.Conn.icmp_error_with_quote
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row message v6 quoted_seq quoted_total_len
-                      quoted_ihl_bytes
-                  let b3 ←
-                    match effect with
-                    | icmp.Effect.Kept => _root_.Counted.C.pure false
-                    | icmp.Effect.Abort => _root_.Counted.C.pure true
-                  let row2 ←
-                    if b3
-                    then
-                      icmp.Conn.hard_icmp_close
-                        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                        row1
-                    else _root_.Counted.C.pure row1
-                  if row2.reports.pending
-                  then
-                    let t := row_mut_back (some row2)
-                    _root_.Counted.C.pure
-                      {
-                        self
-                          with
-                          rows := t, reports_owed := true, too_big := o2
-                      }
-                  else
-                    let t := row_mut_back (some row2)
-                    _root_.Counted.C.pure { self with rows := t, too_big := o2 }
 
 theorem bound_to.up
   (bound : conn.Bound) (network : fictionet_proto_tcp.segment.Network)  :
