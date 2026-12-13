@@ -110,6 +110,7 @@ theorem time_wait_public_take_general
     rw [input]
     exact takes_arrive_of_take_with_mtu mem s after now proto dg addresses network datagram syns
       readCe (run r after taken) uni
+  have one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection
   have octet := TcpLayerTimeWaitRoute.flags_octet decode
   obtain ⟨h20, _, _, headerSize, _⟩ := decode_received_ok_hdr_facts decode
   obtain ⟨seg, segRead, _⟩ := seg_of_spec decoded bytes headerSize
@@ -142,7 +143,7 @@ theorem time_wait_public_take_general
       take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin
         closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
     refine ⟨rows, same, fun r after taken => ?_⟩
-    have zeroRun := toZero _ r after rfl (TcpLayerTakeGeneral.to_run_with_mtu mem taken)
+    have zeroRun := toZero { s with rows := rows } r after rfl (TcpLayerTakeGeneral.to_run_with_mtu mem taken)
     have rerun : Tcp.take_general mem { s with clock := effNow s now, rows := rows } net bytes sy ce
         (effNow s now) = Tcp.take_general mem { s with rows := rows } net bytes sy ce now :=
       (TcpLayerTakeGeneral.take_general_step mem { s with rows := rows } net bytes sy ce now).symm
@@ -170,13 +171,11 @@ theorem time_wait_public_take_general
       intro decoded' sg' decode' seg'
       rw [segOf decoded' sg' decode' seg']
       unfold TcpLayerTimeWaitRoute.ConfirmsNone; rw [sentEq]; exact sent
-    cases cookie : s.cookie_sent_at with
-    | none =>
-      exact viaCe'
+    by_cases cookie : s.cookie_sent_at = none
+    · exact viaCe'
         (TcpEffect.Tcp.take_with_mtu_no_cookie mem s net bytes sy ce now _ long octet synClear cookie)
         (mtuFree (.inl cookie))
-    | some sentAt =>
-      have sent : s.cookie_sent_at.isSome := by rw [cookie]; rfl
+    · have sent : s.cookie_sent_at.isSome := Option.ne_none_iff_isSome.mp cookie
       by_cases ack : (decoded.fields.flags &&& (arrive.ACK ||| arrive.RST)) = arrive.ACK
       · cases ce with
         | true =>
@@ -189,7 +188,7 @@ theorem time_wait_public_take_general
           obtain ⟨rows, same, raw⟩ :=
             take_with_ce_phase3_to_general_received mem laws stashed net bytes sy false now decode
               ((TcpLayerCookieStash.find_for_stash mem s deviceMtu net _ _).trans find) slot fin
-              closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
+              closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h) one
           refine pack rows same fun r after taken => ?_
           have run0 := TcpLayerTakeGeneral.to_run_with_mtu mem taken
           have keepZero : after.cookie_ack_mtu = 0#u32 :=
