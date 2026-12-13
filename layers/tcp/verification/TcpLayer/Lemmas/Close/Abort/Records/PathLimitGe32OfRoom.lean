@@ -66,6 +66,19 @@ theorem tsClockOk_of_ts_sync (receiveBytes : Usize) (key : Std.Array U8 32#usize
     fun t1 t2 h => by dsimp only [tcpLocalConfigOf, id]; exact hstep_le t1 t2 h,
     fun t1 t2 _ hmsl => by dsimp only [tcpLocalConfigOf, id, mslMs] at hmsl ⊢; omega⟩
 
+/-- A device MTU in the relation's range (`ClockInv.device_mtu_range`) carries
+32 octets for IPv4; for IPv6 it does from an MTU of 72 on. -/
+theorem tcpDeviceMms_ge_32_of_range (v : IpVersion)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535))
+    (v6 : v = .v6 → deviceMtu = 0#u32 ∨ 72 ≤ deviceMtu.val) :
+    32 ≤ tcpDeviceMms v deviceMtu.val := by
+  have zero : deviceMtu = 0#u32 ↔ deviceMtu.val = 0 :=
+    ⟨fun h => by rw [h]; rfl, fun h => UScalar.eq_of_val_eq (by simpa using h)⟩
+  cases v
+  · simp only [tcpDeviceMms]; split <;> rcases range with r | r <;> simp_all <;> omega
+  · have w := v6 rfl
+    simp only [tcpDeviceMms]; split <;> rcases w with r | r <;> simp_all <;> omega
+
 /-- The path limit stays at least 32 when the device carries 32 octets (a
 device MTU of 0 or at least 52 for IPv4, 72 for IPv6) and every path MTU event
 of the log leaves room for the fixed header and the timestamp option

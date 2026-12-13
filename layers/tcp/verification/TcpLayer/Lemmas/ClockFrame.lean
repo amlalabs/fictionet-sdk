@@ -57,7 +57,7 @@ inductive ClockFld where
   | key_eq | non_decreasing | clock_eq | host_time_le
   | owed_cap_pos | owed_cap_ok | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
-  | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero | device_mtu_eq
+  | clock_lt_far | cookie_key_sync | cookie_ack_mtu_zero | device_mtu_eq | device_mtu_range
   deriving DecidableEq
 
 section
@@ -102,6 +102,7 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .cookie_key_sync => [.cookies]
   | .cookie_ack_mtu_zero => [.cookieAckMtu]
   | .device_mtu_eq => [.deviceMtu]
+  | .device_mtu_range => []
 
 variable (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
   (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
@@ -126,6 +127,7 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .cookie_key_sync => s.cookies = tcpCodecs cookieKey
   | .cookie_ack_mtu_zero => s.cookie_ack_mtu = 0#u32
   | .device_mtu_eq => s.device_mtu = deviceMtu
+  | .device_mtu_range => deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)
 
 end
 
@@ -159,6 +161,7 @@ theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey deviceM
   | .cookie_key_sync => h.cookie_key_sync
   | .cookie_ack_mtu_zero => h.cookie_ack_mtu_zero
   | .device_mtu_eq => h.device_mtu_eq
+  | .device_mtu_range => h.device_mtu_range
 
 theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey deviceMtu s l) :
     ClockInv mem laws receiveBytes key cookieKey deviceMtu s l where
@@ -179,6 +182,7 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes k
   cookie_key_sync := h .cookie_key_sync
   cookie_ack_mtu_zero := h .cookie_ack_mtu_zero
   device_mtu_eq := h .device_mtu_eq
+  device_mtu_range := h .device_mtu_range
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s' l')
@@ -214,6 +218,7 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
   case cookie_key_sync => rw [hs]; exact h
   case cookie_ack_mtu_zero => rw [hs]; exact h
   case device_mtu_eq => rw [hs]; exact h
+  case device_mtu_range => exact h
 
 /-- The frame theorem: a step that changes only the parts in `changed` keeps
 every field of `ClockInv` that reads none of them; the step proves the

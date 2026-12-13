@@ -196,6 +196,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   the host was put on: only `set_device_mtu` writes it, once, before any call
   of the host form. -/
   device_mtu_eq : s.device_mtu = deviceMtu
+  /-- The device MTU is 0 (TCP standalone) or one a link carries: 68 to 65535
+  octets, what `Link::new` accepts (`MIN_DEVICE_MTU`, RFC 791 section 3.2's
+  68 octets every module forwards; `MAX_DEVICE_MTU`, the 16-bit length). -/
+  device_mtu_range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
