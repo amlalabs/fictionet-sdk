@@ -152,7 +152,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hactOk : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -830,7 +830,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hactOk : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -976,7 +976,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
     (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
     (hverd : rxVerd c arv.segment = .accept ∨ rxVerd c arv.segment = .outsideWindow)
-    (hactOk : ∀ ceHon q samp, ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    (hactOk : ∀ ceHon q samp, ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
       (openRx c c.now.val bts arv .process ceHon q samp))
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

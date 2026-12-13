@@ -291,7 +291,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
           rw [F.rel.host_queue.reports_owed_sound hro at_ row F.slot]
           simp
         | true => simp)
-      rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
+      rfl rfl rfl rfl rfl rfl hs2_cnt hs2_ne hs2_at hgen
       (by rw [hostF.clock, show c.now = clock from now0, F.clock_after])
       (by rw [show c'.state = .Established from hest]; intro h0; cases h0)
       (by rw [hostF.deferred, hseat]; exact rowFacts.notDeferred)

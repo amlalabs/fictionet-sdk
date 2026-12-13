@@ -100,19 +100,6 @@ theorem agree_spec {B E : Type}
   obtain ⟨c', facts, _⟩ := agree_full_spec bR bM eR eM c mss ws stamps sack_perm offered_shift hof
   exact ⟨c', facts⟩
 
-/-- An active open starts in partial ACK repair before negotiation. -/
-theorem open_active_repair_partial {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
-    (href : user.Conn.open_active_refusal c ends = ok none)
-    (run : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
-    c'.congestion.repair = .Partial := by
-  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now generation href
-  obtain same := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans facts.1))).2
-  rw [same]
-  exact repair
-
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -192,6 +179,60 @@ theorem open_active_full_spec {B E : Type}
 
 #print axioms open_active_full_spec
 
+theorem accept_syn_with_mtu_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) :
+    ∃ c' : conn.Conn B E,
+      user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack_perm seg ends now mtu = ok c' ∧
+      c'.state = .SynReceived ∧
+      c'.generation = c.generation ∧
+      c'.ends = ends ∧
+      c'.bound = c.bound ∧
+      c'.now = now ∧
+      c'.owes = true ∧
+      c'.changed = true ∧
+      TxChecksumAndMtuOk c' ∧
+      c'.ack_owed = false ∧
+      c'.isn = .Due ∧
+      c'.reset = c.reset ∧
+      c'.reports = c.reports ∧
+      c'.send.iss = seq.CYCLE ∧
+      c'.send.una = seq.CYCLE ∧
+      c'.send.next = seq.CYCLE ∧
+      c'.send.max = seq.CYCLE ∧
+      c'.send.window.val = seg.window.val ∧
+      c'.send.fin = .None ∧
+      c'.send_buffer.storage = c.send_buffer.storage ∧
+      c'.send_buffer.start = 0#usize ∧
+      c'.send_buffer.len = 0#usize ∧
+      c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      c'.recv.next.val ≤ c'.recv.edge.val ∧
+      c'.recv_buffer.storage = c.recv_buffer.storage ∧
+      c'.recv_buffer.start = 0#usize ∧
+      c'.recv_buffer.len = 0#usize ∧
+      c'.early.rows = c.early.rows ∧
+      c'.early.len = 0#usize ∧
+      c'.recv.fin = false ∧
+      c'.sacked.rows = c.sacked.rows ∧
+      c'.sacked.len = 0#usize ∧
+      c'.agreed.send_shift.val ≤ 14 ∧
+      c'.agreed.receive_shift.val ≤ 14 ∧
+      c'.timers.retransmit = seq.FAR ∧
+      c'.timers.persist = seq.FAR ∧
+      c'.timers.time_wait = seq.FAR ∧
+      c'.timers.ack = seq.FAR ∧
+      c'.timers.wake.val =
+        min c'.timers.retransmit.val (min c'.timers.persist.val
+          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+  obtain ⟨c', facts, _⟩ := accept_syn_with_mtu_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now mtu
+  exact ⟨c', facts⟩
+
 theorem accept_syn_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -242,12 +283,27 @@ theorem accept_syn_spec {B E : Type}
       c'.timers.wake.val =
         min c'.timers.retransmit.val (min c'.timers.persist.val
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
-      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
-  obtain ⟨c', facts, _⟩ := accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
-  exact ⟨c', facts⟩
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 :=
+  accept_syn_with_mtu_spec (mtu := 0#u32) bR bM eR eM lw c mss ws sack_perm seg ends now
 
 /-- `accept_syn` takes SND.WND and the largest window from the SYN, and seats SND.WL1 at IRS
 and SND.WL2 at ISS (user.rs `accept_syn`, `start_sending`). -/
+theorem accept_syn_with_mtu_send_sync {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack_perm seg ends now mtu = ok c') :
+    c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
+      c'.send.wl2 = c'.send.iss := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, f1, f2, f3, -⟩ :=
+    accept_syn_with_mtu_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now mtu
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact ⟨f1, f2, f3⟩
+
 theorem accept_syn_send_sync {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -257,14 +313,25 @@ theorem accept_syn_send_sync {B E : Type}
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
     c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
-      c'.send.wl2 = c'.send.iss := by
-  obtain ⟨actual, ⟨selected, -⟩, -, -, f1, f2, f3, -⟩ :=
-    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
-  rw [run] at selected
-  obtain rfl := Result.ok_injective selected
-  exact ⟨f1, f2, f3⟩
+      c'.send.wl2 = c'.send.iss :=
+  accept_syn_with_mtu_send_sync (mtu := 0#u32) bR bM eR eM lw c c' mss ws sack_perm seg ends now run
 
 /-- The fresh row retains the initialized advice field. -/
+theorem accept_syn_with_mtu_advice_false {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack_perm seg ends now mtu = ok c') :
+    c'.retrans.negative_advice_owed = false := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, -, -, -, advice⟩ :=
+    accept_syn_with_mtu_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now mtu
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact advice
+
 theorem accept_syn_advice_false {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -273,14 +340,25 @@ theorem accept_syn_advice_false {B E : Type}
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
-    c'.retrans.negative_advice_owed = false := by
-  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, -, -, -, advice⟩ :=
-    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
-  rw [run] at selected
-  obtain rfl := Result.ok_injective selected
-  exact advice
+    c'.retrans.negative_advice_owed = false :=
+  accept_syn_with_mtu_advice_false (mtu := 0#u32) bR bM eR eM lw c c' mss ws sack_perm seg ends now run
 
 /-- `accept_syn` keeps how the row was opened (the LISTEN row's passive OPEN). -/
+theorem accept_syn_with_mtu_opened {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack_perm seg ends now mtu = ok c') :
+    c'.opened = c.opened := by
+  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop, -⟩ :=
+    accept_syn_with_mtu_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now mtu
+  rw [run] at selected
+  obtain rfl := Result.ok_injective selected
+  exact hop
+
 theorem accept_syn_opened {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -289,12 +367,8 @@ theorem accept_syn_opened {B E : Type}
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (run : user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c') :
-    c'.opened = c.opened := by
-  obtain ⟨actual, ⟨selected, -⟩, -, -, -, -, -, hop, -⟩ :=
-    accept_syn_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now
-  rw [run] at selected
-  obtain rfl := Result.ok_injective selected
-  exact hop
+    c'.opened = c.opened :=
+  accept_syn_with_mtu_opened (mtu := 0#u32) bR bM eR eM lw c c' mss ws sack_perm seg ends now run
 
 #print axioms accept_syn_opened
 end TcpLayerTopHandshakeConnOps

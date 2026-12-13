@@ -701,7 +701,7 @@ theorem wit_receiveData : ReceiveDataOk agreed wit := by
   unfold ReceiveDataOk
   wit_prefix_rule
 
-theorem wit_abortClose : AbortCloseOk exNet agreed wit := by
+theorem wit_abortClose : AbortCloseOk exNet TcpProtoSpec.exWireConfig agreed wit := by
   intro i t h
   wit_at i h
 
@@ -893,7 +893,7 @@ TIME-WAIT be deleted as by ABORT at any time (§3.10.5, `CloseOk`), since
 the application may call ABORT whenever it likes; the endpoint rules ask
 for the cause (`AbortCloseOk`), and an abort deletion with none, not even
 resource management's request, is rejected. -/
-theorem spontaneous_rejected : ¬AbortCloseOk exNet agreed spontaneous := by
+theorem spontaneous_rejected : ¬AbortCloseOk exNet TcpProtoSpec.exWireConfig agreed spontaneous := by
   intro h
   rcases h 19 60 rfl with ⟨j, hj, t', hjt⟩ | ⟨j, hj, t', bs, e, hjt, _⟩ | ⟨j, hj, t', e, hjt, _⟩ |
       ⟨j, hj, t', hjt, hlost⟩ | ⟨j, hj, t', hjt⟩ | ⟨j, hres, x, m, hjt, hab⟩ | ⟨_, hnone, _⟩

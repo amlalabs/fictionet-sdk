@@ -110,8 +110,8 @@ theorem syncedActionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed}
             Bool.false_eq_true, ↓reduceIte] at h
           exact ackAction_ne_process_of_eq _ _ _ _ _ _ (by rw [hph]; rfl) (by rw [hst]; rfl) h.symm
 
-theorem actionOk_synAck_unsent_ne_process {cfg : LocalConfig} {a : Agreed} {p : List Event}
-    {x : Rx} (hok : ActionOk cfg a p x) (hph : phase a p = .start ∨ phase a p = .synReceived)
+theorem actionOk_synAck_unsent_ne_process {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed} {p : List Event}
+    {x : Rx} (hok : ActionOk net cfg a p x) (hph : phase a p = .start ∨ phase a p = .synReceived)
     (hsyns : ourSyns p = []) (hsa : x.seg.isSynAck = true) : x.d.action ≠ .process := by
   have hsyn : x.seg.header.flags.syn = true := by
     unfold Segment.isSynAck at hsa; exact (Bool.and_eq_true _ _ |>.mp hsa).1

@@ -220,7 +220,7 @@ theorem tw_branch_rej
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       nr1 seg.flags seg.seq seg.text hnr_rx_lim env.htext_le
     rw [htw_ag] at htw_t; obtain rfl := Result.ok_injective htw_t
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,
@@ -377,7 +377,7 @@ theorem tw_branch_rej
         (hsync_nr1 hel_oob)
   · -- CASE 1b: `pawsBool = true, rst = false` → `.replyAck` (or `.dropSilent` when paced)
     have hc2_eq : c2 = nr1 := h1_paws hpaws
-    have hact_ok : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actRej) := by
       unfold ActionOk
       simp only [twMkRx, Rx.seg, dgArrival, env.hph_sync, hrst_s, Bool.and_false, Bool.false_and,

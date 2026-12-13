@@ -114,8 +114,8 @@ theorem syncedActionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Even
     effectiveRcvWnd_agreed a a' h, synInWindow_agreed a a' h,
     ackReach_agreed_noProc cfg a a' h, invalidAckPaced_agreed cfg a a' h]
 
-theorem actionOk_agreed (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
-    (h : NoProc p) (x : Rx) : ActionOk cfg a p x = ActionOk cfg a' p x := by
+theorem actionOk_agreed {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a a' : Agreed) {p : List Event}
+    (h : NoProc p) (x : Rx) : ActionOk net cfg a p x = ActionOk net cfg a' p x := by
   unfold ActionOk
   simp only [sndState_agreed_noProc a a' p h, phase_agreed a a' h,
     TcpLayerTopDataAgreedIndep.passiveSynRetry_agreed_indep a a' p x,

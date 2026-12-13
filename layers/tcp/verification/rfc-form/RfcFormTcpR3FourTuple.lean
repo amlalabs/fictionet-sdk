@@ -410,8 +410,8 @@ private def r3c9NegOpenNoneCs : Nat → List (Inc Unit)
 
 /-- `m1` negative witness (1): tagging record `2`'s `.openActive` with `x.pair = none`
 no longer bypasses `HostForm.HostRules` when `cs 2` is for `p1`. -/
-theorem r3c9_m1_neg_openActive_pair_none_violates_hostRules :
-    ¬ HostRules r3c9NegOpenNoneLog r3c9NegOpenNoneCs := by
+theorem r3c9_m1_neg_openActive_pair_none_violates_hostRules {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    ¬ HostRules mmsS r3c9NegOpenNoneLog r3c9NegOpenNoneCs := by
   intro h
   have hlive : p1 ∈ (recordAt r3c9NegOpenNoneCs (r3c9NegOpenNoneLog.take 2) 1).tcbs := by
     have hsub : (subLog 1 (r3c9NegOpenNoneLog.take 2)).length = 2 := rfl

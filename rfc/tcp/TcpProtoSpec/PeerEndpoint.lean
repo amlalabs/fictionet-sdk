@@ -385,7 +385,7 @@ theorem peerWit_abortCall : AbortCallOk peerWit := by
   unfold AbortCallOk
   peer_rule
 
-theorem peerWit_abortClose : AbortCloseOk peerNet peerAgreed peerWit := by
+theorem peerWit_abortClose {lcfg : TcpProtoSpec.LocalConfig} : AbortCloseOk peerNet lcfg peerAgreed peerWit := by
   intro i t h
   peer_at i h
 

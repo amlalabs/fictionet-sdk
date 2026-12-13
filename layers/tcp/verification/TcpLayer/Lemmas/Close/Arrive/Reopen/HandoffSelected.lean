@@ -162,7 +162,7 @@ theorem public_handoff_of_selected_decoded
     simp [pairOf, rx, Rx.seg, arriving, HostForm.Arriving.arrival, header, TcpSegmentRfc.hdrOf]
   have admittedWire : Lookup.discardsIngress rx.arrival = false := by
     exact Bool.or_eq_false_iff.mpr ⟨broadcast, admitted⟩
-  have logged : ListenLogged (tsForNewAt cs (toHostLog (l ++ beforeEvents)) (slotRecordId listener next))
+  have logged : ListenLogged
       rx (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin :=
     ⟨rfl, admitted, broadcast, noRst, noAck, syn, Or.inr noFin⟩
   have fresh := handoff_fresh_of_native reads donorActive timeWait run
@@ -280,7 +280,7 @@ theorem public_time_wait_handoff_or_donor
     keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl, rfl, rfl⟩
   obtain ⟨startState, startTiming, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.witness_of_rowsEquiv observedHost rows timing due
   have startActive : ActiveRowInc deviceMtu mem laws start cs l i row inc :=

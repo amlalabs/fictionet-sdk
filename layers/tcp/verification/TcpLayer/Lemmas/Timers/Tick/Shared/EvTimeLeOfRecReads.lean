@@ -449,8 +449,8 @@ theorem mem_names_of_listening {cs : Nat → List (Inc Msg)} {L : List (HostEv M
   simp at haw
 
 /-- RFC 9293 section 3.10.7.4: a segment that reopens the connection arrives past `Phase.start`. -/
-theorem phase_ne_start_of_reopen {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
-    (h : ActionOk cfg a p x) (hre : x.d.action = .reopen) : phase a p ≠ .start := by
+theorem phase_ne_start_of_reopen {net : TcpProtoSpec.Network} {cfg : LocalConfig} {a : Agreed} {p : List Event} {x : Rx}
+    (h : ActionOk net cfg a p x) (hre : x.d.action = .reopen) : phase a p ≠ .start := by
   intro hph
   unfold ActionOk at h
   simp only [hph, bne_self_eq_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte] at h

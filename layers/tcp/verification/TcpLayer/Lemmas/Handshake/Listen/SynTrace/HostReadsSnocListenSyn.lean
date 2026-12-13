@@ -135,7 +135,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
       let records := fun n => if n = nm then init ++ [inc'] else cs n
       HandOffsOk log records →
         HandOffsOk (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩]) records)
-    (hev : EvOk cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
+    (hev : EvOk (cfgOf secret).mmsSAtOpen cs log (.conn nm ⟨some pair', none, .entry (.received rx more)⟩) (cfgOf secret).dropListenSynFin)
     (htime : ∀ a ∈ log, ∀ ta, a.time = some ta → ta ≤ rx.t)
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
@@ -234,7 +234,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
           simp [start]
     · simp [cs', hn]
   have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} {ck : Option Cookie.Keyed} :
-      EvOk cs (log.take k) e d ck → EvOk cs' (log.take k) e d ck :=
+      EvOk (cfgOf secret).mmsSAtOpen cs (log.take k) e d ck → EvOk (cfgOf secret).mmsSAtOpen cs' (log.take k) e d ck :=
     evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k) (hkept_pre k)
   have donorFrame : ∀ i n tag t, log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) →
@@ -454,7 +454,7 @@ theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
       simp only [Nat.sub_self, List.getElem?_cons_zero, Option.some.injEq] at hi
       subst hi
       rw [List.take_append_of_le_length (Nat.le_refl _), List.take_length]
-      have old : EvOk cs (log.take log.length) (.conn nm x) (cfgOf secret).dropListenSynFin := by
+      have old : EvOk (cfgOf secret).mmsSAtOpen cs (log.take log.length) (.conn nm x) (cfgOf secret).dropListenSynFin := by
         simpa only [List.take_length, x] using hev
       have this := hEv_pre log.length old
       simp only [List.take_length] at this ⊢

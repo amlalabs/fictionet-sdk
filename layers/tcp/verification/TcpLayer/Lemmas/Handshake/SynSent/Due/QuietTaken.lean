@@ -402,7 +402,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     rw [← bad_ack_iff _ _ cycle wireBound, ← value, ← maxEq]
     simp only [Bool.or_eq_true, decide_eq_true_eq]
     exact Iff.rfl
-  have action : ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+  have action : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
     have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
       inc.agreed inc.proto x
@@ -491,7 +491,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found

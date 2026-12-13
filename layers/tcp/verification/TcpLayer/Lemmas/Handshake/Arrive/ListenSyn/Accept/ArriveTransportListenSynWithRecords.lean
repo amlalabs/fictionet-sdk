@@ -138,11 +138,12 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hher : ends.remote_port = decoded.fields.source_port)
     (hhen : ends.network = swapNet net)
     (htsOffset : ts_offset s.key ends = ok ts_off)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok row')
+      sg ends eff deviceMtu = ok row')
+    (positive : row'.agreed.send_mss ≠ 0#u64)
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len)
     (finalKey : s2.key = s.key) (finalTurn : s2.turn = s.turn)
@@ -225,7 +226,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [heff, hRel.clock_inv.clock_eq]
     show max (callTime now) (r.latest l) = max (r.latest l) (callTime now); exact Nat.max_comm _ _
   have rowFacts :=
-    @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf _ _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   let rx := listenSynRx t arr.arrival bytes decoded false
@@ -537,12 +538,12 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       finalClock hclk_le finalReports
       (by
         obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
-          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
             (bufLaw laws) { row with now := eff } decoded.options.mss
-            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+            decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
         rw [hacc] at accepted
         have same : row' = actual := ok_inj accepted
         change row'.send.una = row'.send.max
@@ -557,8 +558,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨row', sg, ends, eff, ts_off, init, inc, inc', rx, more, hacc, finalCount, finalOther,
     finalSelected, hcs_nm, by simp [cs', nm], ?_, hent_ok, hclean.1, ?_, hproto',
     ⟨Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) hclk_le, rowFacts.now_eq⟩,
-    accept_syn_send_mss_ne_zero _ _ _ _ _ _ _ _ _ sg ends eff hacc
-      (by rw [hsg_stamps, Option.isSome_map]; exact usableMss)⟩
+    positive⟩
   · intro n different named
     simp [cs', nm, different, named]
   · show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
@@ -618,8 +618,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (usableMss : ListenSynMssUsable row decoded)
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      Tcp.take_with_mtu mem s net bytes syns ce now s.device_mtu = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
@@ -628,7 +627,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,
-      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu⟩ :=
+      finalOther, finalGeneration, finalCookies, finalAckMtu, finalDeviceMtu, positive⟩ :=
     arrive_listen_syn_step now proto dg net bytes syns ce decoded seg at_ row hRel hdec hign hfind hslot hlis
       hrst hack hsyn hfin hrec_raw hseg_hdr usableMss htake_arr
   obtain ⟨es, cs', rest⟩ := listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded
@@ -636,7 +635,7 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
     (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind) hslot hlis
     hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc hts_oc hsp_oc hsegIn_bytes hsegIn_loc hsegIn_opts
     hsourceMatch hsegIn_ret hdisc_false hnotGroup hloc_grp_false hbelow_eq usableMss eff ts_off s2
-    row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc finalOwed
+    row' sg ends heff hsg_seq hsg_flags hsg_window hsg_stamps hhel hher hhen htsOffset hacc positive finalOwed
     finalOwedStart finalOwedLen finalKey finalTurn finalReports finalAdvice finalDeferred finalDeferredAt
     finalClock finalCount finalSelected finalOther finalGeneration pre
   exact ⟨s2, es, cs', harr, rest⟩

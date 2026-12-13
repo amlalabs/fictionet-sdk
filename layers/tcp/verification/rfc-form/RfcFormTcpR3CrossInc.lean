@@ -163,8 +163,8 @@ private theorem rstArriving_accepted (reportedLocal : AddressesRoutes.Address) :
 
 /-- Positive witness (`.closed` event): `a.s.ip.localAddress = a.destination`
 satisfies `HostForm.EvOk`. -/
-theorem r3m5_pos_closed_localAddress_evOk :
-    EvOk (fun _ => ([] : List (Inc Unit))) []
+theorem r3m5_pos_closed_localAddress_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    EvOk mmsS (fun _ => ([] : List (Inc Unit))) []
       (.closed 10 (mkRstArriving addr1) none) := by
   refine ⟨rfl, rstArriving_accepted addr1, trivial, ?_⟩
   refine ⟨by simp [held, names], by simp [held, names], ?_⟩
@@ -173,8 +173,8 @@ theorem r3m5_pos_closed_localAddress_evOk :
 
 /-- Positive witness (`.discarded` event): `s.ip.localAddress = dst`
 satisfies `HostForm.EvOk`. -/
-theorem r3m5_pos_discarded_localAddress_evOk :
-    EvOk (fun _ => ([] : List (Inc Unit))) []
+theorem r3m5_pos_discarded_localAddress_evOk {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    EvOk mmsS (fun _ => ([] : List (Inc Unit))) []
       (.discarded 20 addr2 addr1 (mkDiscardSegIn addr1) .tooShort) := by
   refine ⟨rfl, net12, rfl, ?_⟩
   change ([] : Bytes).length < fixedHeaderLen
@@ -187,14 +187,14 @@ private def r3m5PosHostLog : List (HostEv Unit) :=
 /-- Positive witness (whole host): non-decreasing timestamps (`10 ≤ 20`) across
 host events together with matching `localAddress = destination` / `dst` satisfy full
 `HostForm.HostRules`. -/
-theorem r3m5_pos_hostRules_monotonic_and_localAddress :
-    HostRules r3m5PosHostLog (fun _ => []) := by
+theorem r3m5_pos_hostRules_monotonic_and_localAddress {mmsS : TcpProtoSpec.IpVersion → Nat} :
+    HostRules mmsS r3m5PosHostLog (fun _ => []) := by
   refine ⟨?evok, ⟨?passive, ?refused⟩, ?uniq, ?openActive, ?toListen, ?times, ?handOff,
       ?cookieOpens⟩
   · intro i e hi
     match i with
-    | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk
-    | 1 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_discarded_localAddress_evOk
+    | 0 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_closed_localAddress_evOk (mmsS := mmsS)
+    | 1 => simp [r3m5PosHostLog] at hi; subst hi; exact r3m5_pos_discarded_localAddress_evOk (mmsS := mmsS)
     | i + 2 => simp [r3m5PosHostLog] at hi
   · intro i _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
   · intro i _ _ _ hi; match i with | 0 | 1 | i + 2 => simp [r3m5PosHostLog] at hi
@@ -217,17 +217,17 @@ theorem r3m5_pos_hostRules_monotonic_and_localAddress :
 
 /-- Negative witness (`.closed` mismatch): `a.s.ip.localAddress ≠ a.destination`
 violates `HostForm.EvOk`. -/
-theorem r3m5_neg_closed_localAddress_mismatch_violates_evOk
+theorem r3m5_neg_closed_localAddress_mismatch_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat}
     (cs : Nat → List (Inc Unit)) (pre : List (HostEv Unit)) :
-    ¬ EvOk cs pre (.closed 10 (mkRstArriving addr2) none) := by
+    ¬ EvOk mmsS cs pre (.closed 10 (mkRstArriving addr2) none) := by
   intro h
   exact addr1_ne_addr2 h.1.symm
 
 /-- Negative witness (`.discarded` mismatch): `s.ip.localAddress ≠ dst`
 violates `HostForm.EvOk`. -/
-theorem r3m5_neg_discarded_localAddress_mismatch_violates_evOk
+theorem r3m5_neg_discarded_localAddress_mismatch_violates_evOk {mmsS : TcpProtoSpec.IpVersion → Nat}
     (cs : Nat → List (Inc Unit)) (pre : List (HostEv Unit)) :
-    ¬ EvOk cs pre (.discarded 20 addr2 addr1 (mkDiscardSegIn addr2) .tooShort) := by
+    ¬ EvOk mmsS cs pre (.discarded 20 addr2 addr1 (mkDiscardSegIn addr2) .tooShort) := by
   intro h
   exact addr1_ne_addr2 h.1.symm
 

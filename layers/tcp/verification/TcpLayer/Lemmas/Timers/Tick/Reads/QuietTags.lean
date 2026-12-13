@@ -48,7 +48,7 @@ theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {
     (hEl : ∀ t0, Entry.wire (.closed t0 .toListenTimeout) ∉ E)
     (hpair : ∀ x ∈ xs, TagOk c.pair x)
     (hevok : ∀ x ∈ xs, ∀ (cs₀ : Nat → List (Inc Message)) P,
-      EvOk cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
+      EvOk (cfgOf secret).mmsSAtOpen cs₀ P (HostEv.conn nm x) (cfgOf secret).dropListenSynFin)
     (hnext : ended (extendMany c (E.map Ev.entry)).toConn.proto = true →
       nextStart (extendMany c (E.map Ev.entry)).toConn = .fresh)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)

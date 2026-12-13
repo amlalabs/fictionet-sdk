@@ -181,7 +181,7 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {cookies : Option TcpPr
     (hfol : Follows (pre.getLast?.map Inc.toConn) (endIncWith c E last).toConn c_new.toConn)
     (hchoice : nextStart (endIncWith c E last).toConn = .listen → c_new.start = .listen)
     (entryOk : ∀ j x, ((E ++ [last]).map (tickTag p))[j]? = some x →
-      EvOk (csEnd cs nm pre (endIncWith c E last) [c_new])
+      EvOk (cfgOf secret).mmsSAtOpen (csEnd cs nm pre (endIncWith c E last) [c_new])
         (L ++ (((E ++ [last]).map (tickTag p)).take j).map (HostEv.conn nm))
         (.conn nm x) (cfgOf secret).dropListenSynFin)
     (htcb : ∀ q, q ∈ (stateOf (pre ++ [endIncWith c E last, c_new])

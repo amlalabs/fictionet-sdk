@@ -3,7 +3,7 @@ import TcpWork.Calls.TcpHostCallWithMtu
 
 /-! # The work of `Tcp.host_call`
 
-One step and `Tcp.host_call_with_mtu` with no MTU. -/
+One step and `Tcp.host_call_with_mtu` at the device MTU (`self.device_mtu`). -/
 
 open Aeneas Aeneas.Std Result
 

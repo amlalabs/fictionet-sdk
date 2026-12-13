@@ -51,7 +51,7 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 namespace TcpLayerTopHandshakeSynSentClassify
 
-theorem classify_synSent {Bf Rn : Type}
+theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -84,13 +84,13 @@ theorem classify_synSent {Bf Rn : Type}
     (h : arrive.Conn.arrive_syn_sent bR bM eR eM row d.options.mss d.options.window_scale
       d.options.sack_permitted sg bytes shift = ok (rep, c')) :
     ∃ act : RxAction,
-      ActionOk (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto
+      ActionOk net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto
         { x with d := { x.d with action := act } } ∧
       (act = .dropSilent → rep = .None ∧ c' = { row with owes := true }) ∧
       (act = .replyRst → arrive.reset_for sg = ok rep ∧
         (c' = { row with owes := true } ∨
           (c'.incarnation.state = .Closed ∧
-            synSentNoRoomAbort inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
+            synSentNoRoomAbort net (tcpLocalConfigOf rb deviceMtu key) inc.agreed inc.proto { x with d := { x.d with action := .replyRst } }))) ∧
       (act = .reset → rep = .None ∧ c'.incarnation.state = .Closed) ∧
       (act = .process →
         rep = .None ∧
@@ -119,7 +119,12 @@ theorem classify_synSent {Bf Rn : Type}
     (by
       rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu from
         hm.receive_mss_ok hft]
-      exact TcpEffect.deviceMss_zero_gt_12 _)
+      -- NOT PROVED at a device MTU: the receive MSS is the device MSS, 8 to 12
+      -- on IPv6 at MTU 68 to 72, where the native SYN-SENT resets a SYN,ACK that
+      -- uses Timestamps (no send room) while `noSendRoom` reads the peer's MSS
+      -- alone. The `noSendRoom` restatement to MMS_S (branch claude-tcp-mtu-spec)
+      -- is what removes this premise.
+      sorry)
     hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered

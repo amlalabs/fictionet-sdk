@@ -31,7 +31,7 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerAcceptable (ok_of_spec)
 open TcpLayerTopInv TcpLayerTopAssembly
-open TcpLayerTopFrameHostDue (ChangedNotBefore deviceMtu ChangedDue)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue)
 open TcpLayerTopHandshakeSpecs
 open TcpLayerTopHandshakeRowSpecs
 open TcpLayerTopHandshakeConnSpecs
@@ -235,16 +235,16 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     · exact Or.inr hs_old
 
 /-- The selected listener's native acceptance and the exact record replacement. -/
-def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
+def ListenSynAcceptFacts (deviceMtu : Aeneas.Std.U32) (mem : memory.Memory M Bf Rn Rw Ow)
     (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (at_ : Usize) (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ∃ (row' : conn.Conn Bf Rn) (sg : arrive.Seg) (ends : conn.Ends) (eff : U64) (tsOff : U32)
     (init : List (Inc Msg)) (inc inc' : Inc Msg) (rx : Rx) (more : RecvMore),
-    user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff }
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff =
-      ok row' ∧
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+      deviceMtu = ok row' ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -274,7 +274,7 @@ def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
     (HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es)) ∧
-    ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
+    ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded
 
 /-- `ListenSynAcceptResult` at the reached state `s'`, without the run that reaches it:
 the step's events, its relation and its exact post-step witness. -/
@@ -289,6 +289,6 @@ def ListenSynAcceptAt (mem : memory.Memory M Bf Rn Rw Ow)
     (HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es) ∧
       NotBeforeInv deviceMtu mem laws s' cs' (l ++ es) ∧ DueInv deviceMtu mem laws s' cs' (l ++ es)) ∧
-    ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
+    ListenSynAcceptFacts deviceMtu mem s s' cs cs' l at_ row decoded
 
 end TcpLayerTopHandshakeArriveListenSyn

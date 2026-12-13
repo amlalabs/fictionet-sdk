@@ -84,10 +84,10 @@ theorem oowReplyActionOf_passive_retry (rb : Usize) (key : Std.Array U8 32#usize
 
 /-- In SYN-RECEIVED or a synchronized state other than TIME-WAIT, `ActionOk` is
 the cascade of the first checks (`ActionOk` reads both phases in one branch). -/
-theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_sync_iff {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized ∨ phase a p = .synReceived) (htw : timeWait a p = false) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x ↔
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x ↔
       (if x.d.verdict = .rejectSendAck then x.d.action = oowReplyActionOf deviceMtu rb key a p x
        else if x.d.verdict = .dropMissingTs then x.d.action = .dropSilent
        else if x.seg.header.flags.rst = true ∧ (tcpLocalConfigOf rb deviceMtu key).rfc5961Rst = true then SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action
@@ -108,25 +108,25 @@ theorem actionOk_sync_iff (rb : Usize) (key : Std.Array U8 32#usize)
     simp only [hph, hecho, htw, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
       false_and, false_or]
 
-theorem actionOk_reject (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_reject {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv : x.d.verdict = .rejectSendAck) (hact : x.d.action = oowReplyActionOf deviceMtu rb key a p x) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, ↓reduceIte, hact]
 
-theorem actionOk_missing (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_missing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv : x.d.verdict = .dropMissingTs) (hact : x.d.action = .dropSilent) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv, reduceCtorEq, ↓reduceIte, hact]
 
 /-- Not acceptable, not an <RST>, and no zero-window allowance: an ACK is owed
 unless paced. -/
-theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_outside {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
@@ -134,7 +134,7 @@ theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
     (hzw : ¬ (x.d.rcvWnd = 0 ∧ x.seg.header.flags.syn = false ∧
       x.seg.header.seq = x.d.rcvNxt ∧ x.seg.header.flags.urg = true))
     (hact : x.d.action = oowReplyActionOf deviceMtu rb key a p x) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   simp only [hv1, hv2, hrst, hin, ↓reduceIte, Bool.false_eq_true, false_and, false_or]
   simp only [hzw, ↓reduceIte]
@@ -142,7 +142,7 @@ theorem actionOk_outside (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-- An <RST>, an acceptable segment, or one let through by the zero-window
 allowance: `SyncedActionOk` decides. -/
-theorem actionOk_synced (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_synced {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     (a : Agreed) (p : List Event) (x : Rx)
     (hph : phase a p = .synchronized) (htw : timeWait a p = false)
     (hv1 : x.d.verdict ≠ .rejectSendAck) (hv2 : x.d.verdict ≠ .dropMissingTs)
@@ -151,7 +151,7 @@ theorem actionOk_synced (rb : Usize) (key : Std.Array U8 32#usize)
         (x.seg.header.seq = x.d.rcvNxt ∨
           (x.seg.header.flags.ack = true ∧ x.seg.header.seq = x.d.rcvNxt + 1))))
     (hs : SyncedActionOk (tcpLocalConfigOf rb deviceMtu key) a p x x.d.action) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p x := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p x := by
   rw [actionOk_sync_iff rb key a p x (Or.inl hph) htw]
   have h5961 : (tcpLocalConfigOf rb deviceMtu key).rfc5961Rst = true := rfl
   simp only [hv1, hv2, ↓reduceIte, h5961, and_true]

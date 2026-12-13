@@ -242,7 +242,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
         simp only [List.singleton_append, List.map_cons, List.getElem?_cons_zero, Option.some.injEq] at atTag
         subst tag
         simp only [List.take_zero, List.map_nil, List.append_nil]
-        change EvOk final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
+        change EvOk (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen final (toHostLog l) (.conn nm (tickTag inc.pair (.received x m)))
           (tcpLocalConfigOf config.receive_bytes deviceMtu key).dropListenSynFin
         simp only [EvOk, tickTag]
         rw [heldBefore, pair]

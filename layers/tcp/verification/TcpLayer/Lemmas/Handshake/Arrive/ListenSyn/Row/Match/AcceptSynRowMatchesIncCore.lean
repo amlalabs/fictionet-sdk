@@ -94,11 +94,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hsg_flags : sg.flags = decoded.fields.flags)
     (hsg_stamps : sg.stamps = (decoded.options.timestamps.map fun ts => (ts.value, ts.echo)))
     (hsg_window : sg.window = decoded.fields.window)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok row')
+      sg ends eff deviceMtu = ok row')
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (hinc_ok : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig staleOffer handedOff)
     (hnot_reop : inc.start ≠ .reopened)
@@ -151,20 +151,20 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨r1, hacc1, h1_st, -, h1_ends, h1_bound, h1_now, -, -, -, h1_ack_ow, -, -, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, -, -, h1_sbl,
       h1_irs, h1_rnxt, -, -, -, h1_rbl, -, h1_el, h1_rfin, -, -, -, -, h1_tr, -, -, h1_ta, -, -⟩ :=
-    accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted sg ends eff
+      decoded.options.sack_permitted sg ends eff deviceMtu
   rw [hacc] at hacc1; obtain rfl := ok_inj hacc1
   obtain ⟨-, -, -, -, -, -, -, -, h2_edge, -, h2_kaf, -, -, h2_lh, -, -, -, -, h2_prb,
       h2_op, -, h2_nag, -, -, h2_ka, h2_ut, h2_r2, h2_tos, h2_hop, -, h2_alg,
       h2_ece, h2_cwr, h2_th, h2_red, h2_karn, h2_urg, h2_las, h2_smss, h2_stamps, -,
       -, -, -, -, h2_pa, h2_hraw, h2_unack, -, h2_rto, h2_sst, h2_tsb, h2_tsba, h2_urga,
       h2_rurg, h2_scaling, h2_r1, h2_rmss, h2_ecn_flags, -, -, h2_sack⟩ :=
-    accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    accept_syn_with_mtu_listen_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
-      decoded.options.sack_permitted sg ends eff hlis hacc
+      decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc
   obtain ⟨hproto0, hno_addr, hent_ok, -⟩ := hclean
   have hlog' : entries inc'.log = entries inc.log ++ [.received rx more] := by
     show entries (inc.carried ++ (inc.own ++ [.entry (.received rx more)])) = _
@@ -310,10 +310,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨oldNagle, oldCubic, oldR2, oldTimeout, oldKeepOn, oldKeepMs, oldReports, oldClass, oldHop, oldOpened⟩ :=
     hrm.settings_sync
   have readback :=
-    accept_syn_with_estimator_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    accept_syn_with_mtu_estimator_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hlis hacc
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc
   have keepSettings : row'.settings = row.settings := readback.2.2.1
   have marker : row'.recv_cold.early_fin = seq.FAR := readback.2.2.2.2.1
   have epoch : row'.cc.cubic.epoch_active = false := readback.2.2.2.2.2.2.2
@@ -430,7 +430,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     -- the accepted row keeps the LISTEN row's binding, and the received SYN neither opens
     -- nor closes the record
     have hHas : TcpLayerOuter.Has row.bound row.listener_port row' := by
-      refine (TcpLayerOuter.user_Conn_accept_syn_out _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
+      refine (TcpLayerOuter.user_Conn_accept_syn_with_mtu_out _ _ _ _ _ _ _ _ _ _ _ _ ?_).run _ hacc
       exact ⟨rfl, rfl⟩
     have hlistens : listens inc'.log = listens inc.log := by
       show listens (inc.carried ++ (inc.own ++ [Ev.entry (.received rx more)])) = _
@@ -502,10 +502,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hproto', peerSyns_single]
         refine ⟨by rw [h2_scaling, hws_iff, TcpLayerTopPeerWsOffered.peerWsOffered_singleton]; simp,
           fun hon => ?_, fun hst_on => ?_⟩
-        · obtain ⟨sh, hsh, hval⟩ := accept_syn_shift_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        · obtain ⟨sh, hsh, hval⟩ := accept_syn_with_mtu_shift_on mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
-            decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+            decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
             hlis hacc hon
           rw [hsh] at hws_oc
           refine ⟨seg, List.mem_singleton_self _, sh.val, hws_oc, ?_⟩
@@ -537,9 +537,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         cases decoded.options.sack_permitted <;> simp [TcpSegmentRfc.isYes]
   case repair_sack_sync =>
     exact fun _ =>
-        (accept_syn_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
+        (accept_syn_with_mtu_retrans_and_repair _ _ _ _ (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff hlis hacc).2.2.2
+          sg ends eff deviceMtu hlis hacc).2.2.2
   case live_sync =>
     exact fun _ =>
         ⟨by
@@ -579,10 +579,10 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         have hps : peerSyn inc'.proto = some rx := by
           rw [hproto']
           simp [peerSyn, rxs, Event.rx?, List.find?_cons, hsyn_rx, rx]
-        have hsend_sync := accept_syn_send_sync mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        have hsend_sync := accept_syn_with_mtu_send_sync mem.coreconvertAsRefSelf_BufferSliceU8Inst
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) { row with now := eff } row'
-          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff hacc
+          decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu hacc
         rw [hps]
         refine ⟨by rw [hproto']; rfl, ?_, ?_⟩
         · show row'.send.max_window.val = peerWindow rx.seg 0
@@ -692,9 +692,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
           refine synTaken_find_snoc_of_proj_nil hproto0 ?_
           simp only [synTakenPe, hseg, harr_arr.1, Segment.isInitialSyn, hsyn, hack]
           rfl
-        · have hs := accept_syn_stamps mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        · have hs := accept_syn_with_mtu_stamps mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) _ _ _ _ _ _ _ _ hlis hacc
+            mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) _ _ _ _ _ _ _ _ _ hlis hacc
           have hoff : row.settings.offer_timestamps =
               tsOfferSetting inc'.agreed (entries inc.log) inc'.start.isReopened := by
             rw [hrm.settings_reads.1]; rfl
@@ -805,11 +805,11 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
   case receive_mss_ok =>
     intro _
     rw [h1_ends]
-    exact (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ 0#u32 hacc).2.1
+    exact (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu hacc).2.1
   case invalid_ack_sync =>
     intro _ rb k
     rw [hproto', TcpLayerTopInv.invalidAckAt_singleton_received _ _ _]
-    exact accept_syn_invalid_ack_at _ _ _ _ _ row' _ _ _ _ _ _ hacc
+    exact accept_syn_with_mtu_invalid_ack_at _ _ _ _ _ row' _ _ _ _ _ _ _ hacc
   case early_fin_below_edge =>
     exact fun _ _ => Or.inl marker
   case syn_ack_ts_stamps =>
@@ -885,9 +885,9 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
         exact settingsReads_of_append (by simp [Entry.setting]) (keepSettings) hrm.settings_reads
   case probe_at_sync =>
     exact TcpLayerTopFrame.probeAt_far (by
-        rw [accept_syn_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
+        rw [accept_syn_with_mtu_probe_at _ _ _ _ (bufLaw laws) { row with now := eff } row'
           decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-          sg ends eff hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
+          sg ends eff deviceMtu hlis hacc (TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)]
         exact TcpLayerTopFrame.probeAt_listen_far hrm.probe_at_sync hlis)
   case retrans_sync =>
     exact fun _ hlt => by rw [h1_una, h1_max] at hlt; omega

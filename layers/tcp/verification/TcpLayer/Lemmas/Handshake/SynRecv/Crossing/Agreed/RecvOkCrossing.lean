@@ -566,7 +566,7 @@ theorem rxEffect_fst_tsVal (a : Agreed) (st : Option TsConn) (p : List Event) (x
 /-- `ActionOk` of the crossing decision (RFC 9293 section 3.10.7.4, RFC 5961
 sections 4.2 and 7): outside the window, an ACK; in the window, the SYN
 check's challenge ACK on an actively opened row. -/
-theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
+theorem actionOk_crossing {net : TcpProtoSpec.Network} (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}
     (env : SynRecvEnv deviceMtu lwB lwE c a p rs) (t : Nat) (bts : Bytes) (arv : Arrival)
@@ -574,7 +574,7 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
     (hpo : passiveOpen p = false)
     (hv1 : rxVerd c arv.segment ≠ .rejectSendAck) (hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
     (hanswered : rxVerd c arv.segment = .outsideWindow ∨ rxInWin c arv.segment = true) :
-    ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
+    ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
   rcases hanswered with hv | hin
   · have hin : rxInWin c arv.segment = false := by
       cases h : rxInWin c arv.segment
@@ -615,7 +615,7 @@ theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usiz
     (hhs : isHandshakeSyn p (crossingDecision c t bts arv rs.queued) = true)
     (hrst : arv.segment.header.flags.rst = false)
     (_hv2 : rxVerd c arv.segment ≠ .dropMissingTs)
-    (hact : ActionOk (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued)) :
+    (hact : ActionOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued)) :
     RecvOk net (tcpLocalConfigOf rb deviceMtu key) a p (crossingDecision c t bts arv rs.queued) := by
   have hsy : synced a p = true := TcpLayerTopHandshakeSynRecvClassifyRfc.synced_of_sr a p env.phase
   have hps := TcpLayerTopHandshakeSynRecvClassifyRfc.peerSyn_of_sr a p env.phase

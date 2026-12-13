@@ -133,7 +133,7 @@ instance (x : Rx) : Decidable (twReopenOk x) := by
   unfold twReopenOk
   infer_instance
 
-instance (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Decidable (ActionOk cfg a p x) := by
+instance {net : TcpProtoSpec.Network} (cfg : LocalConfig) (a : Agreed) (p : List Event) (x : Rx) : Decidable (ActionOk net cfg a p x) := by
   unfold ActionOk
   split <;> (try split) <;> infer_instance
 

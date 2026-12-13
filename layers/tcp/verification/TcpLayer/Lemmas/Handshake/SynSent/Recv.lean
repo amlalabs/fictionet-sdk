@@ -113,7 +113,7 @@ theorem recvOk_preSync_np (net : Network) (cfg : LocalConfig) (a : Agreed) (p : 
     (hrtt : x.d.rttSampleTicks = none)
     (hact : if discardsSyn x.arrival || (x.seg.header.flags.syn && net.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk cfg a p x)
+      else ActionOk net cfg a p x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn) :
     RecvOk net cfg a p x := by
   have hsy := synced_false_of_peerSyn_none (a := a) hps

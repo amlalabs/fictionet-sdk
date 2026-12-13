@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFlight
+import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuFlight
 import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the new row's well-formedness and NotBeforeInv -/
@@ -206,23 +207,23 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := eff } mss ws sack_perm sg ends eff = ok row') :
+      { row with now := eff } mss ws sack_perm sg ends eff deviceMtu = ok row') :
     AcceptedSynRowFacts laws config row row' ends eff := by
   obtain ⟨r1, hacc1, h1_st, h1_gen, h1_ends, -, h1_now, h1_owes, -, h1_tx, -, h1_isn, h1_rst, h1_rep,
       h1_iss, h1_una, h1_nxt, h1_max, -, h1_fin, h1_sbs, h1_sbst, h1_sbl,
       h1_irs, h1_rnxt, h1_red, h1_rbs, h1_rbst, h1_rbl, h1_er, h1_el, -, h1_sr, h1_sl, h1_ss, h1_rs,
       h1_tr, h1_tp, h1_ttw, h1_ta, h1_tw, h1_cd⟩ :=
-    accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+    accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff
+      (bufLaw laws) { row with now := eff } mss ws sack_perm sg ends eff deviceMtu
   rw [hacc] at hacc1; obtain rfl := ok_inj hacc1
-  obtain ⟨acceptedFacts, _, keepSettings, keepFar, _⟩ := accept_syn_with_estimator_spec
+  obtain ⟨acceptedFacts, _, keepSettings, keepFar, _⟩ := accept_syn_with_mtu_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) { row with now := eff } row' mss ws sack_perm sg ends eff hlis hacc
+    (bufLaw laws) { row with now := eff } row' mss ws sack_perm sg ends eff deviceMtu hlis hacc
   obtain ⟨hcms, hrtt_v, hrtt_b, hrto_lo, hrto_hi, hcg_wf, hmw, hwnd, hed_diff, hed_lim,
       hka_fr, huna_s, hout_s, hlh, hidle_f, hka_at, hut_at, hka_ow, hprb,
       hopened, hro_eq, -, hid_eq, had_eq, hka_eq, hut_eq, _, -, -, hch_eq, -,
@@ -312,11 +313,11 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {ts_off : U32} {last : Option (Inc Msg)} {recordId : Nat}
     (hrows : RowsInv mem laws config key cookieKey deviceMtu s cs l) (hnb : NotBeforeInv deviceMtu mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok row')
+      sg ends eff deviceMtu = ok row')
     (offsetRun : ts_offset key ends = ok ts_off)
     (latest : last = some inc') :
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
@@ -324,7 +325,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     RowClauses laws config key finalRow ∧ RowSlotWf deviceMtu laws config last finalLog recordId finalRow := by
   intro finalRow matchedFinalRow
   have rowFacts :=
-    @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf _ _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   obtain ⟨_, _, _, _, hgen_pos⟩ := (hrows.slot_wf at_ row hslot).listener hlis
@@ -340,7 +341,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
   constructor
   · have sameNextRtt : finalRow.next_rtt_config = row.next_rtt_config := by
       change row'.next_rtt_config = ({ row with now := eff }).next_rtt_config
-      exact TcpLayerTopHandshakeListenSynTrace.accept_syn_next_rtt_config _ _ _ _ hacc
+      exact TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_next_rtt_config _ _ _ _ hacc
     exact
       (hrows.rows at_ row hslot).frame [.coldMask, .coldTx, .coldRx, .state, .reset,
           .closeReport, .sendFin, .sendUna, .sendIss, .sendMax, .sendLen, .recvFin,
@@ -375,7 +376,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
                 have hon : row'.incarnation.agreed.stamps = .On := hmay.stamps (by
                   show row'.incarnation.state ≠ .SynSent
                   rw [show row'.incarnation.state = .SynReceived from rowFacts.state]; nofun)
-                have hoffer := TcpLayerTopHandshakeConnOps.accept_syn_offer_of_stamps _ _ _ _ (bufLaw laws) hlis hacc hon
+                have hoffer := TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_offer_of_stamps _ _ _ _ (bufLaw laws) hlis hacc hon
                 dsimp only [finalRow]
                 rw [rowFacts.ends_eq, show TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off = ts_off by
                   simp [TcpLayerTopHandshakeConnSpecs.listenOffset, hoffer]]
@@ -394,11 +395,11 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
   · have noClosed : finalRow.state ≠ .Closed := fun closed => by rw [rowFacts.state] at closed; cases closed
     have noListen : finalRow.state ≠ .Listen := fun listen => by rw [rowFacts.state] at listen; cases listen
     have hr'_set : row'.settings = row.settings :=
-      (accept_syn_with_estimator_spec
+      (accept_syn_with_mtu_estimator_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         (bufLaw laws) { row with now := eff } row' decoded.options.mss decoded.options.window_scale
-        decoded.options.sack_permitted sg ends eff hlis hacc).2.2.1
+        decoded.options.sack_permitted sg ends eff deviceMtu hlis hacc).2.2.1
     refine ⟨rowFacts.recvRing, rowFacts.sendRing, rowFacts.receiveCapacity, rowFacts.sendCapacity, rowFacts.earlyCapacity, rowFacts.sackedCapacity, rowFacts.sackBoard, rowFacts.earlyRuns,
       rowFacts.ackDelay, rowFacts.challengeBound, rowFacts.keepAliveBound, rowFacts.userTimeoutBound,
       by simpa [finalRow, hr'_set] using (hrows.slot_wf at_ row hslot).keep_alive_intvl_ms_ok,
@@ -406,7 +407,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       rowFacts.idlePolicy,
       fun hcl => (noClosed hcl).elim, fun hl => (noListen hl).elim, fun _ => ?_,
       by
-        have cleared := TcpLayerTopHandshakeConnOps.accept_syn_flight hacc
+        have cleared := TcpLayerListenMtu.accept_syn_with_mtu_flight hacc
         exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared⟩
     obtain ⟨a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18,
         a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29⟩ := rowFacts.liveBounds

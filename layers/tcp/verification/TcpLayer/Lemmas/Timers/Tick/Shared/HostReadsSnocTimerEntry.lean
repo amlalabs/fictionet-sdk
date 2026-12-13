@@ -89,7 +89,7 @@ theorem hostReads_snoc_timer_entry {cookies : Option TcpProtoSpec.Cookie.Tag} {S
     ⟨hpair_opt, (fun h => by dsimp only at h; rw [he_naddr] at h; cases h),
      (fun _ _ _ h => by dsimp only at h; rw [he_nends] at h; cases h),
      (by dsimp only; rw [he_ncall]; trivial)⟩
-  have hevok : ∀ cs0 P, EvOk cs0 P (.conn nm ⟨optPair, none, .entry e⟩) (cfgOf secret).dropListenSynFin := by
+  have hevok : ∀ cs0 P, EvOk (cfgOf secret).mmsSAtOpen cs0 P (.conn nm ⟨optPair, none, .entry e⟩) (cfgOf secret).dropListenSynFin := by
     intro cs0 P
     unfold EvOk
     cases he : e with

@@ -245,7 +245,7 @@ theorem closing_due_kept_plus
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
   have hce_eq : ce = dgCeBit dg :=
-    Result.ok_injective (hce.symm.trans (ce_of_eq_dgCeBit haddr hnet))
+    hce.symm.trans (ce_of_eq_dgCeBit haddr hnet)
   subst hce_eq
   -- Extract `cT0.now = now1`, `cT0.ends = row.ends`, and `rowTick cT0 now1 = ok cT0`
   have slotC : SlotSome mem (stepped start now) i row := by rw [hstepped]; exact hslot
