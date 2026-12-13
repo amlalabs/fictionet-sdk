@@ -42,10 +42,11 @@ reads `HostForm.form` for a layer of calls:
   way so RTO retransmits it) while emitting `down = [.conn ...]` and
   `below = [reason.below]`.
 * `pathLimited`: IP refused a connection segment's SEND as larger than it
-  may send whole and named the most transport octets it takes; the
-  connection reduces its segment size to that limit (RFC 1191 §6.4, RFC 8201
-  §5.4), recorded as `.pathMtuReduced` in `toHostLog`; the segment is not
-  sent, so SND.NXT stays (RFC 9293 §3.3.1).
+  may send whole, naming the most transport octets it takes, and that limit
+  lowers the connection's segment size (RFC 1191 §6.4, RFC 8201 §5.4):
+  recorded as `.pathMtuReduced` in `toHostLog`. The refused segment is not
+  recorded as sent, so SND.NXT stays (RFC 9293 §3.8). A size refusal whose
+  limit does not lower the segment size is a plain `unsentSeg`.
 * `deferred`: the layer below answered `Sending::Later` for record `nm` at
   time `t` (`Layer::deferred`); witnesses `AckDeferredBelow` without altering
   `Allowed` or permitting dropped ACKs.
@@ -164,16 +165,16 @@ inductive CallsEv (Message : Type) where
   logged as `.sent` in `toHostLog` so RTO retransmits it. -/
   | unsentSeg (nm : Nat) (pair : Lookup.Pair Address) (tx : Tx) (more : SendMore)
       (reason : IpRefusal)
-  /-- A connection segment whose SEND IP refused as too large, naming the
-  transport limit `limit`, at time `t`: the connection takes the limit as its
-  path's (RFC 1191 §6.4: "the sending host [...] must reduce its assumed PMTU";
-  RFC 8201 §5.4: packetization layers adjust their segment size), logged as
-  `.pathMtuReduced t limit`. When the limit lowers the segment size the
-  segment is chosen again at the new size and is not sent, so SND.NXT stays
-  (RFC 9293 §3.3.1); otherwise (`lost`) it is logged `.sent` first, lost on
-  the way, as `unsentSeg` logs it. -/
+  /-- A connection segment `tx`, the SEND IP refused as too large, naming the
+  transport limit `limit`, at time `t`, when that limit lowers the
+  connection's segment size: the connection takes the limit as its path's
+  (RFC 1191 §6.4: the TCP layer "must track the PMTU"; RFC 8201 §5.4: the
+  packetization layer reduces its segment size), logged as
+  `.pathMtuReduced t limit`. The segment is not sent: it is not logged as
+  sent and SND.NXT stays (RFC 9293 §3.8); it is chosen again at the new
+  size. -/
   | pathLimited (nm : Nat) (pair : Lookup.Pair Address) (t : Nat) (limit : Nat) (tx : Tx)
-      (more : SendMore) (lost : Bool)
+      (more : SendMore)
   /-- The lower layer answered `Sending::Later` for record `nm` at time `t`
   (`Layer::deferred`). -/
   | deferred (t : Nat) (nm : Nat)
@@ -238,8 +239,7 @@ def toHostLog : List (CallsEv Message) → List (HostEv Message)
   | .droppedReply _ :: rest => toHostLog rest
   | .unsentSeg nm pair tx more _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.sent tx more)⟩ :: toHostLog rest
-  | .pathLimited nm pair t limit tx more lost :: rest =>
-      (if lost then [.conn nm ⟨some pair, none, .entry (.sent tx more)⟩] else []) ++
+  | .pathLimited nm pair t limit _ _ :: rest =>
       .conn nm ⟨some pair, none, .entry (.wire (.pathMtuReduced t limit))⟩ :: toHostLog rest
   | .deferred .. :: rest => toHostLog rest
   | .queueReport nm t r :: rest =>
@@ -557,7 +557,7 @@ def CallsEv.below : CallsEv Message → List (CallsBelow Message)
   | .unsentConnReply _ _ _ _ _ reason => [reason.below]
   | .droppedReply _ => []
   | .unsentSeg _ _ _ _ reason => [reason.below]
-  | .pathLimited _ _ _ limit _ _ _ => [.sizeRefusal limit]
+  | .pathLimited _ _ _ limit _ _ => [.sizeRefusal limit]
   | .deferred .. => []
   | .queueReport .. => []
   | .negativeAdvice .. => []
@@ -600,7 +600,7 @@ def CallsEv.down : CallsEv Message → List Down
   | .unsentSeg _ pair tx more _ =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
-  | .pathLimited _ pair _ _ tx more _ =>
+  | .pathLimited _ pair _ _ tx more =>
       [.conn pair.localSocket.address pair.remoteSocket.address
         (.segment tx.bytes tx.ect tx.dontFragment more)]
   | _ => []
@@ -608,7 +608,7 @@ def CallsEv.down : CallsEv Message → List Down
 def CallsEv.time : CallsEv Message → Option Nat
   | .host e => e.time
   | .unsentSeg _ _ tx _ _ => some tx.t
-  | .pathLimited _ _ t _ _ _ _ => some t
+  | .pathLimited _ _ t _ _ _ => some t
   | .closedOwe t .. | .listenOwe t .. | .cookieOwe t .. | .connRstOwe t .. | .abortOwe t .. | .keepAliveAbortOwe t ..
   | .flushAbort t .. | .sendReply t .. | .unsentReply t ..
   | .sendConnReply t .. | .unsentConnReply t .. | .droppedReply t | .deferred t ..

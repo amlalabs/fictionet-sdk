@@ -421,7 +421,7 @@ theorem unacked_needsAck_deadline_of_recoverable {Secret Message : Type}
               rcases h1 with h1 | h1 | h1 <;> (cases h1; simp [Ev.time, Entry.time] at hxt; rw [← hxt]; exact hce_fr t_q rfl)
             | unsentSeg _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
-            | pathLimited _ _ _ _ _ _ _ =>
+            | pathLimited _ _ _ _ _ _ =>
               have hb := hce_own.1; simp [HostCalls.form, CallsEv.below] at hb
             | queueReport nm' t_q r_q =>
               simp only [toHostLog, List.mem_singleton] at h1
