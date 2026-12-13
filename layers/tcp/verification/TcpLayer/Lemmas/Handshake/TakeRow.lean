@@ -138,7 +138,7 @@ theorem takeOut_of_reach (mem : memory.Memory M Bf Rn Rw Ow)
     {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {row2 : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw} {ends : conn.Ends} {wr : Bool}
     {present : Bool} {ecr : U32}
-    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
+    (reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 0#u32 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s'))
     (hmarks : StampMarks sg present ecr)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
@@ -301,7 +301,7 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends
       (wr || opening) present ecr := by
-  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
+  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 0#u32 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := fun _ _ atRow =>
     TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next (TcpLayerCookieQuiet.open_cookie_listener_quiet mem
         (selected_row_read mem laws s2 at_ row2 back hmut) (quiet.after_tick mem hclk htick)) atRow))

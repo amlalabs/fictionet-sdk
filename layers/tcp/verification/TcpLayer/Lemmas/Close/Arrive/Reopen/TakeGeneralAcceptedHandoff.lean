@@ -42,7 +42,7 @@ structure AcceptedHandoff (host final : Tcp M B E R O) (donor listener : Usize)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg)
     (ce : Bool) (clock : U64) (previous next closed prepared accepted : conn.Conn B E) : Prop where
-  native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock (.Row listener) final
+  native : TcpLayerTakeGeneral.AtRow mem host donor net bytes decoded seg ce clock 0#u32 (.Row listener) final
   distinct : listener ≠ donor
   donor_before : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row host.rows donor =
     ok (some previous)

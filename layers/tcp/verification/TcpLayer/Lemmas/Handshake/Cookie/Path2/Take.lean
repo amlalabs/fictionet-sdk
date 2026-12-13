@@ -33,7 +33,7 @@ theorem run_of_lookup (mem : memory.Memory M Bf Rn Rw Ow)
     (ign : syn_ignored sg.flags sy net = ok false)
     (lookup : ListenLookup mem clocked after net decoded clock at_)
     (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net decoded sg sy clock 0#u32 = ok s3)
-    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce clock r s') :
+    (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce clock 0#u32 r s') :
     Tcp.take_general mem start net bytes sy ce startNow = ok (r, s') := by
   cases lookup with
   | kept find tick =>
@@ -98,7 +98,7 @@ theorem takeOut_gates_of_lookup (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpS
       TcpEffect.synResetWithoutDevice mem after at_ sg decoded.options.mss = ok opening) :
     TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce startNow clock decoded sg at_
       after row back ends (wr || opening) present ecr := by
-  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem after at_ net bytes decoded sg ce clock r s' →
+  have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem after at_ net bytes decoded sg ce clock 0#u32 r s' →
       Tcp.take_general mem start net bytes sy ce startNow = ok (r, s') := fun _ _ atRow =>
     run_of_lookup mem advance dec seg ign lookup quiet atRow
   cases opening
