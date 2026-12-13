@@ -84,24 +84,26 @@ theorem RowPathCong.of_write {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc in
         min (cfgPath rb key (rowIpVersion row) inc.proto)
           (flooredLimit (room - rowIpHeader row))) :
     RowPathCong row' inc' := by
-  obtain ⟨pmss, smss, cmss, owes, hp, -, hc, -, -, -, -, -, _, shape⟩ := w
+  obtain ⟨pmss, smss, cmss, owes, hp, hs, hc, -, -, -, -, -, _, shape⟩ := w
   have hst : row'.state = row.state := by rw [shape]
   have hen : row'.ends.network = row.ends.network := by rw [shape]
   have hag : row'.agreed.stamps = row.agreed.stamps := by rw [shape]
   have hpm : row'.send_cold.path_mss = pmss := by rw [shape]
   have hcm : row'.congestion.mss = cmss := by rw [shape]
+  have hsm : row'.agreed.send_mss = smss := by rw [shape]
   have hip : rowIpHeader row ≤ 40 := by unfold rowIpHeader; split <;> decide
   have core : HasFourTuple row'.state → row'.state ≠ .TimeWait → RowPathCong row' inc' := by
     intro four live
     have fl := floor four live
     rw [hpm, hp] at fl
     exact h.of_cut (max (room - rowIpHeader row - 20) 512) (by omega) (RowPathCong.same_state hst)
-      hen hag (by rw [hpm, hp]) (by rw [hcm, hc]) floor (fun rb key => by
+      hen hag (by rw [hpm, hp]) (by rw [hcm, hc]) (by rw [hsm, hs]) floor (fun rb key => by
         rw [pl rb key]; unfold fixedHeaderLen flooredLimit minPathMtu4; congr 1; omega)
   exact {
     path_sync := fun four live => (core four live).path_sync four live
     mss_path := fun four live => (core four live).mss_path four live
-    path_floor := floor }
+    path_floor := floor
+    send_path := fun four live => (core four live).send_path four live }
 
 /-- The native path MTU run on a live row, for the ICMP dispatcher: either
 the row is unchanged, or it is the write for a report `reported` (the MTU
