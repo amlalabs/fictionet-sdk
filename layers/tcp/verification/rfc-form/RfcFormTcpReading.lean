@@ -57,6 +57,7 @@ def tcpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- Translated IP `SendRefusal` read as the call form's `IpRefusal`: a unit
 too large to send whole carries the transport limit IP names (RFC 1191 §6.4,

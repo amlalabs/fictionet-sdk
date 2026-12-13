@@ -44,7 +44,8 @@ theorem ip_new_eq
               route_limits := (need.routes4, need.routes6) }
             reasm
             deferred_at := core.num.U64.MAX
-            retry := none })
+            retry := none
+            failed_v6 := 0#u128 })
         else ok none
       else ok none) := by
   unfold Ip.new

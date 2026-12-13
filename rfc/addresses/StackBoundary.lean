@@ -417,6 +417,10 @@ inductive SendRefusal where
   | noRoute
   | tooLarge
   | localNetwork
+  /-- IPv6 neighbour resolution exhausted its solicitations for this
+  waiting datagram. The originating transport receives ICMPv6
+  Destination Unreachable, code 3 (RFC 4861 7.2.2, RFC 4443 3.1). -/
+  | addressUnreachable6
   deriving DecidableEq, Repr
 
 /-- The result of a SEND, handed back to the transport that made it, one for
