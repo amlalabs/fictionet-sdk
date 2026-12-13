@@ -617,9 +617,9 @@ theorem tcp_meets_rfc {Secret : Type}
                     · exact hnc x hx
                     · simp only [ev, TcpProtoSpec.HostCalls.toHostLog, List.mem_singleton] at hx
                       subst hx
-                      exact ⟨trivial, rfl, hacc, trivial,
+                      exact ⟨trivial, fun _ => ⟨rfl, hacc, trivial,
                         ⟨by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names],
-                         by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names], hcl_ok⟩⟩
+                         by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names], hcl_ok⟩⟩⟩
                   have hk' : Kept rfc rd (l ++ [ev]) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
                     kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
@@ -678,9 +678,9 @@ theorem tcp_meets_rfc {Secret : Type}
                     · exact hnc x hx
                     · simp only [ev, TcpProtoSpec.HostCalls.toHostLog, List.mem_singleton] at hx
                       subst hx
-                      exact ⟨trivial, rfl, hacc, hrep_ok,
+                      exact ⟨trivial, fun _ => ⟨rfl, hacc, hrep_ok,
                         ⟨by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names],
-                         by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names], hcl_ok⟩⟩
+                         by simp [TcpProtoSpec.HostForm.held, TcpProtoSpec.HostForm.names], hcl_ok⟩⟩⟩
                   have hk' : Kept rfc rd (l ++ [ev]) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
                     kept_step cfgOf secret tolPpm cfg hk (allowedOf hnc' hoq' hprs' hnd')
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.below, tookBelow, answer,
