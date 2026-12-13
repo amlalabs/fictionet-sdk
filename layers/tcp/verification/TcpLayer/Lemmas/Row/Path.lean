@@ -310,7 +310,7 @@ theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
 /-- The same row against an incarnation whose path limit for the row's IP
 version reads the same. -/
 theorem RowPathCong.of_cfgPath {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
-    (h : RowPathCong row inc)
+    (h : RowPathCong deviceMtu row inc)
     (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
       cfgPath deviceMtu rb key (rowIpVersion row) inc'.proto = cfgPath deviceMtu rb key (rowIpVersion row) inc.proto) :
     RowPathCong deviceMtu row inc' where

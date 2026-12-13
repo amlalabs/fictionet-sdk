@@ -167,7 +167,7 @@ theorem size_record_step_of {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg
   -- IP's refusal, then the reduction
   let refusedLog : List (Entry Msg) := entries inc.log ++ [.sizeRefusal t cap]
   obtain ⟨refusedTrace, -⟩ := endpointTraceUntimed_and_noPending_snoc_size_input
-    (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
+    (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened t cap trace matched.no_pending_obl traceTime
   obtain ⟨reducedTrace, reducedPending⟩ := endpointTrace_snoc_size_reduction
     (tcpLocalConfigOf rb deviceMtu) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)

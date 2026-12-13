@@ -678,10 +678,10 @@ theorem finAcked_una_eq_max_of_wf {l : List (CallsEv Msg)} {nm : Nat}
 theorem finWait2_una_eq_max_of_wf {l : List (CallsEv Msg)} {nm : Nat}
     {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {offer : Nat → List (Option Bool)} {handedOff : Bool}
-    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer handedOff)
+    (record : inc.Ok (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig offer handedOff)
     {matchSlot : Prop} (slot : RowSlotWfWith laws config matchSlot c)
     (clauses : RowClauses laws config key c)
-    (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hmatch0 : RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfw2 : c.state = .FinWait2) :
     c.send.una = c.send.max ∧ c.send_buffer.len = 0#usize ∧
     ∃ at' : U64, c.send.fin = .Sent at' ∧ at'.val < c.send.una.val :=

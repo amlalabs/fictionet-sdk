@@ -164,30 +164,30 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
-    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
-    (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey deviceMtu s cs l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey deviceMtu s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
-    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config key cookieKey deviceMtu s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
-    (hact0 : ActiveRowInc mem laws s cs l nmRow r inc)
+    (hact0 : ActiveRowInc deviceMtu mem laws s cs l nmRow r inc)
     (hcs_eq : cs (slotRecordId nmRow r) = pre ++ [inc])
     (hcs'_nm : cs' (slotRecordId nmRow r) = pre ++ [inc'])
     (hcs'_ne : ∀ n, n ≠ slotRecordId nmRow r → cs' n = cs n)
     (hnames_sub : ∀ n, n ∈ names (toHostLog (l ++ es)) → n ∈ names (toHostLog l))
     (hagree_eq : inc'.agreed = inc.agreed)
-    (hactBack : ∀ j r' c, ActiveRowInc mem laws s' cs' (l ++ es) j r' c →
+    (hactBack : ∀ j r' c, ActiveRowInc deviceMtu mem laws s' cs' (l ++ es) j r' c →
       (j = nmRow ∧ c = inc' ∧
         (∃ ext, inc'.proto = inc.proto ++ ext ∧ (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx)) ∧
         slotRecordId j r' = slotRecordId nmRow r) ∨
-      (j ≠ nmRow ∧ slotRecordId j r' ≠ slotRecordId nmRow r ∧ ActiveRowInc mem laws s cs l j r' c))
+      (j ≠ nmRow ∧ slotRecordId j r' ≠ slotRecordId nmRow r ∧ ActiveRowInc deviceMtu mem laws s cs l j r' c))
     (hself_proto :
       ((∃ ext, inc'.proto = inc.proto ++ ext ∧
           (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
           (∀ e ∈ ext, e.time = t)) ∧
-        ActiveRowOwns mem laws s' (l ++ es) (slotRecordId nmRow r) inc') ∨
+        ActiveRowOwns deviceMtu mem laws s' (l ++ es) (slotRecordId nmRow r) inc') ∨
       (∃ ext, inc'.proto = inc.proto ++ ext ∧
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))

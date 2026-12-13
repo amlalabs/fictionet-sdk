@@ -428,7 +428,7 @@ theorem path_reduction_queue
     {init : List (Inc Msg)} {incPath next : Inc Msg}
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (oldQueue : HostQueueInv mem laws s l)
-    (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
+    (step : TcpLayerTopFrameHost.SlotStep deviceMtu mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
     (hslot : SlotSome mem s at_ row) (newSlot : SlotSome mem final at_ row1)
     (clockSlot : ∀ j c, SlotSome mem sClock j c ↔ SlotSome mem s j c)
