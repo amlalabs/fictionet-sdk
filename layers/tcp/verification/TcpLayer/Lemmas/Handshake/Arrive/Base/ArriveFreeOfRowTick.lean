@@ -30,10 +30,10 @@ theorem arriveFree_of_rowTick {row row1 : conn.Conn Bf Rn} {now : U64}
   have hi : (if now > row.now then ok now else ok row.now) =
       (ok (if now > row.now then now else row.now) : Result U64) := by
     by_cases h : now > row.now <;> simp only [h, ↓reduceIte]
-  rw [hi, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok]
+  rw [hi, bind_ok, bind_ok, TcpLayerTier1.reached_eq_le_lt, bind_ok, bind_ok]
   unfold TcpLayerTopDataGeneralRowWith.rowTick at tick
   dsimp only at tick
-  rw [tick, bind_ok]
+  rw [tick, bind_ok, bind_ok]
   cases hs : row1.incarnation.state <;> simp only [hs] <;> first | rfl | exact absurd hs nl
 
 end TcpLayerArriveSynMtu
