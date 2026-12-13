@@ -292,6 +292,10 @@ theorem segSize_of_ctx
   unfold fixedHeaderLen at hsync
   have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
   have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
+  have hmax : tcpDeviceMms (rowIpVersion row) deviceMtu.val ≤ 65535 := by
+    cases rowIpVersion row
+    · exact (TcpLayerDeviceMms.v4_le _).trans (by decide)
+    · exact TcpLayerDeviceMms.v6_le _
   have hdev : row.agreed.send_mss.val + rowOptions row ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
   generalize hPL : cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
@@ -300,11 +304,11 @@ theorem segSize_of_ctx
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hmms hge hdev hpl20 <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hmms hge hdev hpl20 hmax <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm hmms hge hdev hpl20 <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hL' hcm hmms hge hdev hpl20 hmax <;> omega
 
 /-- SendMSS is at most SMSS once the row is past SYN-SENT: established, the congestion clause
 says so (`cong_sync`); before that, with our SYN unacknowledged in SYN-RECEIVED, FIN-WAIT-1 or
@@ -352,6 +356,10 @@ theorem send_fits_path
   unfold fixedHeaderLen at hsync
   have hmms := TcpLayerTopRowPath.deviceMss_val_mms row deviceMtu
   have hge := TcpLayerDeviceMms.ge_twenty (rowIpVersion row) deviceMtu.val
+  have hmax : tcpDeviceMms (rowIpVersion row) deviceMtu.val ≤ 65535 := by
+    cases rowIpVersion row
+    · exact (TcpLayerDeviceMms.v4_le _).trans (by decide)
+    · exact TcpLayerDeviceMms.v6_le _
   have hdev : row.agreed.send_mss.val + rowOptions row ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val := C.hrm0.device_mss_sync hft
   generalize cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto = PL at hsync hpl20 ⊢
@@ -360,11 +368,11 @@ theorem send_fits_path
       rw [hfar, seq.FAR_val]
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hmms hge hdev hpl20 <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hmms hge hdev hpl20 hmax <;> omega
   · have hcm := hmp hfar
     rcases hnet : row.ends.network with ⟨a1, a2⟩ | ⟨a1, a2⟩ <;>
       rcases hst : row.agreed.stamps <;>
-      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm hmms hge hdev hpl20 <;> omega
+      simp only [rowIpVersion, rowOptions, hnet, hst] at hsync hag hb hcm hmms hge hdev hpl20 hmax <;> omega
 
 /-- **The octets of the row's segment fit the path limit** (RFC 9293 section 3.7.1, MMS_S;
 RFC 7323 section 5.7). A segment with text, or without text and without SYN, of a live row past
