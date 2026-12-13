@@ -1,3 +1,5 @@
+import TcpLayer.Lemmas.Close.Arrive.Tw.Leaves.DispatchListenerAfterTimeout
+import TcpLayer.Lemmas.Handshake.Arrive.Base.SynRoute
 import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
@@ -474,6 +476,9 @@ theorem arriveObl_of_open_tick_taken
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
+      -- Not proved: the open SYN-RECEIVED row's arrival at the device MTU routes as
+      -- `take_with_ce` (no `take_route` case covers a SYN at a nonzero MTU here).
+      (route := sorry)
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
     cases hro : after.reports_owed with
@@ -494,7 +499,9 @@ theorem arriveObl_of_open_tick_taken
     take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
-  have harr_s := hpublic res final_s0 htg_s0
+  -- Not proved: `take_general_obsEq_of_open_tick` gives the run at MTU 0; the public run is
+  -- `take_general_with_mtu … deviceMtu` (the row step reads the MTU only for a SYN).
+  have harr_s := hpublic res final_s0 sorry
   have hRel_s := tcpTopRel_of_rowsEquiv (rowsEquiv_trans' hobs_final hfinA) hRel_final
   have hclkAfter : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
@@ -567,6 +574,9 @@ theorem arriveObl_of_open_tick_owed_pos
   obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
+      -- Not proved: the open SYN-RECEIVED row's arrival at the device MTU routes as
+      -- `take_with_ce` (no `take_route` case covers a SYN at a nonzero MTU here).
+      (route := sorry)
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
     cases hro : after.reports_owed with
@@ -587,7 +597,9 @@ theorem arriveObl_of_open_tick_owed_pos
     take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
-  have harr_s := hpublic res final_s0 htg_s0
+  -- Not proved: `take_general_obsEq_of_open_tick` gives the run at MTU 0; the public run is
+  -- `take_general_with_mtu … deviceMtu` (the row step reads the MTU only for a SYN).
+  have harr_s := hpublic res final_s0 sorry
   have hclkAfter : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
     rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
@@ -625,7 +637,7 @@ theorem finish_synRecv_due_closed_case_of_control
     {slot : Usize} {row current : conn.Conn Bf Rn}
     (hRel_s : TcpTopRel mem laws config key cookieKey deviceMtu s l h)
     (hprepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
-    (_offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead deviceMtu laws)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -665,7 +677,9 @@ theorem finish_synRecv_due_closed_case_of_control
   have hpublic_now : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce now deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
     intro r final htg
-    exact hpublic r final (TcpLayerTakeGeneral.of_same_step mem hs0_clk_now hs0_clk htg)
+    exact hpublic r final (TcpLayerTakeGeneral.of_run_with_mtu mem
+      (TcpLayerArriveSynMtu.run_restep (hs0_clk_now.trans hs0_clk.symm)
+        (TcpLayerTakeGeneral.to_run_with_mtu mem htg)))
   have sameLen : after.owed_len = s.owed_len := hframe.owed_len.trans hs0_owed_len
   have sameOwed : after.owed = s.owed := hframe.owed.trans hs0_owed
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
@@ -683,98 +697,59 @@ theorem finish_synRecv_due_closed_case_of_control
     have hfour : HasFourTuple row.state := by rw [hsr]; trivial
     obtain ⟨_, listening⟩ := synRecv_next_listener hs0_rows hframe hslot_s0 hfour hslot_after
       hclosed listenerSlot hfind_s0 found
-    by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
-        (seg.flags &&& arrive.ACK) = 0#u8 ∧
-        ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
-    · exact TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now eff proto dg
+    have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
+        ok (some listener) := by obtain ⟨_, _, _, r⟩ := listenerSlot; exact r
+    -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
+    -- host as it was.
+    rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
+        (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
+    rotate_left
+    · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec
+        hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
+        (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
+        hafter_clk hRel_after heff_clk hAt hOT hpublic seated
+    exact TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (deviceMtu := deviceMtu) now eff sy ce
+      hs0_clk_now hdec hseg hign_seg hfind_s0 htick found listenerSlot listening
+      hRel_after.clock_inv.owed_len_le
+      (fun ignore => TcpLayerTopCloseArriveDue.finish_time_wait_due_listener_ignored now eff proto dg
         haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-        listenerSlot listening ignore hafter_clk heff_clk hRel_after hAt hOT hpublic_now
-    · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := not_not.mp (fun h0 => ignore (.inl h0))
-      have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
-          ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
-        by_contra hnone
-        simp only [not_or, not_and, not_not] at hnone
-        by_cases hsyn : (seg.flags &&& arrive.SYN) = 0#u8
-        · exact ignore (.inr ⟨noRst, hnone.1, .inl hsyn⟩)
-        · exact ignore (.inr ⟨noRst, hnone.1, .inr (hnone.2 hsyn)⟩)
-      have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
-          ok (some listener) := by obtain ⟨_, _, _, r⟩ := listenerSlot; exact r
-      have wouldReset : Tcp.row_would_owe_reset mem after index seg =
-          ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
-        TcpLayerRowWouldOweReset.listen_eq mem readRow listening noRst
-      have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
-        decoded.options.mss readRow listening
-      let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-        decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-          TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
-        !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-      by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
-          (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
-      · obtain ⟨ends, readEnds, _, _, _⟩ :=
-          TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port
-            decoded.fields.destination_port
-        obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
-        rw [readRow] at readAgain
-        obtain rfl := Result.ok_injective readAgain
-        -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
-        -- host as it was.
-        rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
-            (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
-        rotate_left
-        · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec
-            hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
-            (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
-            hafter_clk hRel_after heff_clk hAt hOT hpublic seated
-        have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
-          hs0_clk hdec hseg hign_seg (.moved hfind_s0 htick found) quiet stamps mutate
-          (fun tw => by cases listening.symm.trans tw) readEnds
-          ((seg.flags &&& arrive.ACK) != 0#u8) open_
-          (fun _ => wouldReset) (fun _ => opening)).1 offered
-        have control := hcontrol (by simp [noRst])
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
-          (fullBefore offered.1) hprepare control (hpublic _ _ take) hRel_after hAt' hOT'
-      · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
-            after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := hRel_after.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same
-            apply offered
-            refine ⟨UScalar.eq_of_val_eq ?_, owes⟩
-            rw [Slice.len_val]; exact same
-          omega
-        by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
-        · exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now eff proto dg
-            haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-            listenerSlot listening noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
-            hafter_clk heff_clk hRel_after hAt hOT hpublic_now
-        · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-          have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
-            rcases flagged with h1 | h2
-            · exact absurd h1 ackSet
-            · exact h2
-          exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now eff proto dg
-            haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
-            listenerSlot listening noRst noAck synSet noFin (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded) hafter_clk heff_clk hRel_after
-            hAt hOT hpublic_now
+        listenerSlot listening ignore hafter_clk heff_clk hRel_after hAt hOT hpublic_now)
+      (fun noRst full take => TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ hRel_s
+        (fullBefore full) hprepare (hcontrol (by simp [noRst])) (hpublic_now _ _ take) hRel_after
+        hAt' hOT')
+      (fun noRst ackSet room => TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now eff proto dg
+        haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
+        listenerSlot listening noRst ackSet room hafter_clk heff_clk hRel_after hAt hOT hpublic_now)
+      (fun noRst noAck synSet noFin usable => TcpLayerTopCloseArriveTwListener.finish_listener_accept now
+        eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0 htick found
+        listenerSlot listening noRst noAck synSet noFin usable hafter_clk heff_clk hRel_after
+        hAt hOT hpublic_now)
+      (fun noRst noAck synSet noFin rejected room => TcpLayerTopCloseArriveTwListener.finish_listener_zero_mss
+        offerRead now eff proto dg haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk_now hfind_s0
+        htick found listenerSlot listening noRst noAck synSet noFin rejected room hafter_clk heff_clk
+        hRel_after hAt hOT hpublic_now)
+      quiet
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
         TcpLayerStepClock.step_clock_at_clock mem hafter_clk
       have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk stepAfter hdec hseg
+        s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now eff proto dg haddr hnet
         hbytes hdec hsy hce hign hunicast unmatched hafter_clk heff_clk hRel_after
-        hAt hOT (fun r next run => hpublic r next (hrestart.trans run)) fun full => ?_
+        hAt hOT (fun r next run => hpublic r next (hrestart.trans
+          -- Not proved: `finish_after_tick_no_row` resumes the closed-port run at MTU 0; at the
+          -- device MTU `cookie_overflow` reads the MTU, so the resume must move to
+          -- `take_general_with_mtu … deviceMtu` (AfterTickNoRow.lean).
+          sorry)) fun full => ?_
       have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
       refine ⟨hprepare ?_, hcontrol resetFlag⟩
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
           mem laws
-          s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
