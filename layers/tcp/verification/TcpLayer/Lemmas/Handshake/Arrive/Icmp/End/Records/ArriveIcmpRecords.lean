@@ -92,6 +92,23 @@ open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- The malformed-quote check of `Tcp.report`: an IPv4 error whose quoted
+header length is not IHL x 4 for an IHL of 5 to 15. -/
+theorem malformed_header_iff (v6 : Bool) (x : U16) :
+    ((¬ v6) && (((x &&& 3#u16) != 0#u16 || x < 20#u16) || x > 60#u16)) = true ↔
+      (v6 = false ∧ ¬ WellFormedHeaderLen x.val) := by
+  have hmask : (x &&& 3#u16).val = x.val % 4 := by
+    rw [UScalar.val_and]
+    change (x.val &&& (2 ^ 2 - 1)) = _
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+  have hA : (x &&& 3#u16) = 0#u16 ↔ x.val % 4 = 0 :=
+    ⟨fun h => by rw [← hmask, h]; rfl, fun h => UScalar.eq_of_val_eq (by rw [hmask, h]; rfl)⟩
+  have hB : x < 20#u16 ↔ x.val < 20 := by constructor <;> intro h <;> scalar_tac
+  have hC : x > 60#u16 ↔ 60 < x.val := by constructor <;> intro h <;> scalar_tac
+  cases v6 <;>
+    by_cases h1 : x.val % 4 = 0 <;> by_cases h2 : x.val < 20 <;> by_cases h3 : 60 < x.val <;>
+    simp_all [WellFormedHeaderLen] <;> omega
+
 theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -180,58 +197,34 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
         by_cases hv6b : v6 != b
         · refine hnoop (by
             simp only [TcpEffect.Tcp.report_eq]
+            clear hnetE
             cases net <;>
               simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok,
                 hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b ⊢
             all_goals rw [ite_eq_left hv6b]) ?_
           intro _ _ pair
-          rw [icmp_quoted_pair_none e v6 rfl (Or.inl (by simpa using hv6b))] at pair
+          rw [icmp_quoted_pair_none e v6 rfl (Or.inl (by rw [← hnetE]; simpa using hv6b))] at pair
           cases pair
         · have hv6_eq_b : v6 = b := by simpa using hv6b
           by_cases hmal : ((¬ v6) && (((e.quoted_header_len &&& 3#u16) != 0#u16 ||
               e.quoted_header_len < 20#u16) || e.quoted_header_len > 60#u16)) = true
           · refine hnoop (by
               simp only [TcpEffect.Tcp.report_eq]
+              clear hnetE
               cases net <;>
                 simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok,
                   hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b ⊢
               all_goals simp only [hv6b, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
               all_goals rw [ite_eq_left hmal]) ?_
             intro _ _ pair
-            have hmask : (e.quoted_header_len &&& 3#u16).val = e.quoted_header_len.val % 4 := by
-              rw [UScalar.val_and]
-              change (e.quoted_header_len.val &&& (2 ^ 2 - 1)) = _
-              rw [Nat.and_two_pow_sub_one_eq_mod]
-            have hv4 : v6 = false := by cases hv : v6 <;> simp_all
-            have notWell : ¬ WellFormedHeaderLen e.quoted_header_len.val := by
-              rintro ⟨w0, w1, w2⟩
-              simp only [hv4, Bool.not_false, Bool.true_and, Bool.or_eq_true, bne_iff_ne, ne_eq,
-                decide_eq_true_eq] at hmal
-              rcases hmal with (h | h) | h
-              · exact h (UScalar.eq_of_val_eq (by rw [hmask, w0]; rfl))
-              · have : e.quoted_header_len.val < 20 := h
-                omega
-              · have : 60 < e.quoted_header_len.val := h
-                omega
+            obtain ⟨hv4, notWell⟩ := (malformed_header_iff v6 e.quoted_header_len).mp hmal
             rw [icmp_quoted_pair_none e v6 rfl (Or.inr ⟨hv4, notWell⟩)] at pair
             cases pair
           · have hmal' : ((¬ v6) && (((e.quoted_header_len &&& 3#u16) != 0#u16 ||
-                e.quoted_header_len < 20#u16) || e.quoted_header_len > 60#u16)) = false := by
-              simpa using hmal
-            have hwell : v6 = false → WellFormedHeaderLen e.quoted_header_len.val := by
-              intro hv4
-              have hmask : (e.quoted_header_len &&& 3#u16).val = e.quoted_header_len.val % 4 := by
-                rw [UScalar.val_and]
-                change (e.quoted_header_len.val &&& (2 ^ 2 - 1)) = _
-                rw [Nat.and_two_pow_sub_one_eq_mod]
-              simp only [hv4, Bool.not_false, Bool.true_and, Bool.or_eq_false_iff, bne_eq_false_iff_eq,
-                decide_eq_false_iff_not] at hmal'
-              obtain ⟨⟨h0, h1⟩, h2⟩ := hmal'
-              have h0' := congrArg UScalar.val h0
-              rw [hmask] at h0'
-              have h1' : ¬ e.quoted_header_len.val < 20 := h1
-              have h2' : ¬ 60 < e.quoted_header_len.val := h2
-              exact ⟨h0', by omega, by omega⟩
+                e.quoted_header_len < 20#u16) || e.quoted_header_len > 60#u16)) = false :=
+              Bool.eq_false_iff.mpr hmal
+            have hwell : v6 = false → WellFormedHeaderLen e.quoted_header_len.val := fun hv4 =>
+              Classical.byContradiction fun bad => hmal ((malformed_header_iff v6 _).mpr ⟨hv4, bad⟩)
             let qtl : U16 := if v6 then 0#u16 else e.quoted_ip_len
             let qihl : U16 := if v6 then 0#u16 else e.quoted_header_len
             have hqt_eq : (if v6 then ok (0#u16, 0#u16) else ok (e.quoted_ip_len, e.quoted_header_len) :
@@ -243,7 +236,9 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               intro hv4
               have hnet4 : quotedNetworkIpv6 net = false := hv6_eq_b.symm.trans hv4
               cases hq : e.quoted_endpoints with
-              | V6 s d => simp [net, hq, quotedNetworkIpv6, TcpEffect.endpointsNetwork] at hnet4
+              | V6 s d =>
+                rw [hnetE, hq] at hnet4
+                simp [quotedNetworkIpv6, TcpEffect.endpointsNetwork] at hnet4
               | V4 s d =>
                 obtain ⟨-, -, hihl, htot, -⟩ := quoted_header_v4 e hq (hwell hv4)
                 dsimp only [qtl, qihl]; rw [hv4]
@@ -310,6 +305,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               obtain ⟨v4', h4, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
               obtain ⟨v5, h5, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
               obtain rfl := ok_inj hqseq_eq
+              clear hnetE
               cases net <;>
               · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs,
                   bind_ok, hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b hconn' ⊢
@@ -319,7 +315,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
             have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length :=
               Nat.le_trans (by decide) (hbs_bounds hbs_ge2).2.2
             obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted net v6 i7 i13 qseq
-              hcontrol hq_ge8 hq_val rfl rfl hv6_eq_b hwell
+              hcontrol hq_ge8 hq_val hnetE rfl hv6_eq_b hwell
               (by rw [hi7_val, hv0, hv1]; rfl) (by rw [hi13_val, hv2, hv3]; rfl)
               (by rw [hqseq_val, hv4, hv5, hv6_, hv7]; rfl)
             cases o2 with
