@@ -535,6 +535,7 @@ theorem rowRecords_synRecv_rto_backoff
     old.2.2.1.of_append (RowPathCong.same_state hstate)
       (congrArg (·.network) (keptParts .ends (by decide)))
       hpath_mss hcong.1 (congrArg (·.stamps) (keptParts .agreed (by decide)))
+      (sm := congrArg (·.send_mss) (keptParts .agreed (by decide))) (ss := fun h => by rwa [hstate] at h)
       hentries
       (fun e found t n => by
         rcases mem_backoff found with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;>

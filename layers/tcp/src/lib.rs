@@ -3039,6 +3039,43 @@ impl<M: Memory> Tcp<M> {
                     send.max <= low || row.incarnation.rto_max <= low,
                     "a position above recover was sent before the last timeout"
                 );
+                // Lean `RowPathCong.send_path`: once a path MSS is learned, the
+                // send MSS with its options fits it.
+                let inc = &row.incarnation;
+                let live = !matches!(
+                    inc.state,
+                    State::Closed | State::Listen | State::TimeWait
+                );
+                let options = match inc.agreed.stamps {
+                    Stamps::On => arrive::TIMESTAMPS_LEN,
+                    Stamps::Off => 0,
+                };
+                // Lean `RowPathCong.syn_sent_open`: in SYN-SENT the send MSS
+                // with its options fits the opening MMS_S (RFC 9293 section
+                // 3.7.1), the default path less the IP and TCP headers.
+                if matches!(inc.state, State::SynSent) {
+                    let opening = match inc.ends.network {
+                        Network::V4 { .. } => conn::MSS_V4,
+                        Network::V6 { .. } => conn::MSS_V6,
+                    };
+                    assert!(
+                        inc.agreed.send_mss + options <= opening,
+                        "syn_sent_open: send_mss {} + options {} > opening {}",
+                        inc.agreed.send_mss,
+                        options,
+                        opening
+                    );
+                }
+                if live && inc.send_cold.path_mss != FAR {
+                    assert!(
+                        inc.agreed.send_mss + options <= inc.send_cold.path_mss,
+                        "send_path: send_mss {} + options {} > path_mss {} in {:?}",
+                        inc.agreed.send_mss,
+                        options,
+                        inc.send_cold.path_mss,
+                        inc.state
+                    );
+                }
             }
             at += 1;
         }

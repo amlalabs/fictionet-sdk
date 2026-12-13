@@ -617,23 +617,10 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       case rto_armed =>
         exact TcpLayerTopRowReads.rtoArmed_of_una_eq_max
           (by show marked.send.una = marked.send.max; rw [hmarked_send]; exact unaMax)
-    have hPath_after : RowPathCong marked inc2 := by
-      have hp0 := hRec0.2.2.1
-      have hv : TcpLayerTopRowPath.rowIpVersion marked = TcpLayerTopRowPath.rowIpVersion row := by
-        unfold TcpLayerTopRowPath.rowIpVersion; rw [hmarked_ends]
-      have ho : TcpLayerTopRowPath.rowOptions marked = TcpLayerTopRowPath.rowOptions row := by
-        unfold TcpLayerTopRowPath.rowOptions; rw [m_ag]
-      exact
-        { path_sync := fun hf hntw rb k => by
-            rw [hproto', hv, m_sc]
-            exact hp0.path_sync (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) rb k
-          mss_path := fun hf hntw hfar => by
-            rw [ho, m_cong, m_sc]
-            rw [m_sc] at hfar
-            exact hp0.mss_path (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) hfar
-          path_floor := fun hf hntw => by
-            rw [m_sc]
-            exact hp0.path_floor (hmarked_state ▸ hf) (fun htw => hntw (hmarked_state.trans htw)) }
+    have hPath_after : RowPathCong marked inc2 :=
+      hRec0.2.2.1.of_same (fun f t => ⟨hmarked_state ▸ f, fun htw => t (hmarked_state.trans htw)⟩)
+        (by rw [hmarked_ends]) (by rw [m_sc]) (by rw [m_cong]) (by rw [m_ag]) (fun _ => by rw [hproto'])
+        (sm := by rw [m_ag]) (ss := fun h => hmarked_state.symm.trans h)
     have m_send : marked.send = row.send := by
       rcases harm_unch with rfl | ⟨_, _, _, ha, _⟩ <;> [rfl; (dsimp only [marked, deferRow]; rw [ha])]
     have m_rxt : marked.send_cold.rxt = row.send_cold.rxt := by
