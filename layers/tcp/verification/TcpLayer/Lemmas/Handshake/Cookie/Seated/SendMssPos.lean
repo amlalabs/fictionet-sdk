@@ -55,14 +55,16 @@ theorem accept_syn_with_mtu_ne_zero_unstamped (row row1 : conn.Conn B E) (m : U1
   have hpath := TcpLayerListenMtu.start_sending_path_far iR iM eR eM _ _ hs1
   rw [noStamps] at hmss
   have hv := TcpEffect.send_mss_for_val iR iM eR eM _ _ _ _ hmss
-  have peer : 48 ≤ (TcpEffect.sendMssPeer ends.network (some m)).val := by
+  have peer : ∀ n, 48 ≤ (TcpEffect.sendMssPeer n (some m)).val := by
+    intro n
     show 48 ≤ (TcpEffect.flooredSendMss _).val
     rw [TcpEffect.flooredSendMss_val]; omega
-  have opts : (TcpEffect.sendMssOptions _ (none : Option (U32 × U32)).isSome).val = 0 := by
-    simp [TcpEffect.sendMssOptions]
+  simp only [TcpEffect.sendMssOptions, Option.isSome_none, Bool.and_false, Bool.false_eq_true,
+    ↓reduceIte] at hv
   have zero : s2.agreed.send_mss.val = 0 := by rw [← ha_mss, hzero]; rfl
-  simp only [opts] at hv
-  rw [zero] at hv
-  sorry
+  have key : ∀ x y z w : Nat, 48 ≤ x → 0 < y → 0 < z → w = 0 → min (min x y) z - w ≠ 0 := by
+    intro x y z w hx hy hz hw; omega
+  exact key _ _ _ _ (peer _) room
+    (by show 0 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega) rfl (hv.symm.trans zero)
 
 end TcpLayerCookieSeatedPremises
