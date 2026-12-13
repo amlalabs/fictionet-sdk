@@ -7,7 +7,7 @@ For a live row whose path facts hold (`RowPathCong`), these lemmas read a
 size refusal `TooLarge(cap)` (RFC 9293 section 3.7.1: IP's MMS_S) against
 the path limit of the row's log, `cfgPath`:
 
-* `send_mss_options_le_path`: once established, the send MSS and the
+* `send_mss_options_le_path`: past SYN-SENT, the send MSS and the
   options every segment carries fit the path limit less the TCP header.
 * `lowers_of_send_lowered`: a limit that lowers the send MSS lowers the
   path limit.
@@ -37,18 +37,11 @@ theorem options_read {Bf Rn : Type} (row : conn.Conn Bf Rn) :
     (match row.agreed.stamps with | .On => 12 | .Off => 0) = rowOptions row := by
   unfold rowOptions; cases row.agreed.stamps <;> rfl
 
-/-- The arithmetic of `send_mss_options_le_path`. -/
-theorem send_bound_arith (sm cm pm o lim snd L : Nat) (hsm : sm ≤ cm) (hcap : cm ≤ min snd lim - o)
-    (path : pm = 2 ^ 64 - 1 ∨ cm + o ≤ pm) (hsync : min pm lim = L) (ho : o ≤ 12) (hlim : 12 ≤ lim)
-    (hlimFar : lim < 2 ^ 64 - 1) :
-    sm + o ≤ L := by
-  subst hsync
-  simp only [Nat.min_def] at hcap ⊢
-  rcases path with path | path <;> split_ifs at hcap ⊢ <;> omega
-
-/-- An established live row's send MSS and options fit the path limit of
-its log less the TCP header (RFC 9293 section 3.7.1: Eff.snd.MSS =
-min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize). -/
+/-- A live row past SYN-SENT has its send MSS and options inside the path
+limit of its log less the TCP header (RFC 9293 section 3.7.1: Eff.snd.MSS =
+min(SendMSS+20, MMS_S) - TCPhdrsize - IPoptionsize): the agreement keeps it
+within the opening MMS_S (`agreed_sync`) and a learned path MSS holds it
+(`send_path`). -/
 theorem send_mss_options_le_path {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -56,33 +49,28 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (hest : established inc.agreed inc.proto = true)
+    (synced : row.state ≠ .SynSent)
     (rb : Usize) (key : Std.Array U8 32#usize) :
     row.agreed.send_mss.val + rowOptions row ≤
       cfgPath rb key (rowIpVersion row) inc.proto - fixedHeaderLen := by
-  obtain ⟨-, hsm, hcap, -⟩ := rmi.cong_sync four hest
+  obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
   have hsync := hp.path_sync four live rb key
-  have hcap' : row.congestion.mss.val ≤
-      min inc.agreed.sendMss (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) - rowOptions row := by
-    unfold rowOptions
+  have hopen : row.agreed.send_mss.val + rowOptions row ≤
+      cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
     rw [cfgPath_nil]
-    unfold rowIpVersion fixedHeaderLen
+    unfold rowOptions rowIpVersion fixedHeaderLen
     cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
-      simp only [hn, hs] at hcap ⊢ <;> omega
-  have path : row.send_cold.path_mss.val = 2 ^ 64 - 1 ∨
-      row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val := by
-    by_cases far : row.send_cold.path_mss = seq.FAR
-    · left; rw [far, seq.FAR_val]; rfl
-    · right; exact hp.mss_path four live far
-  have ho : rowOptions row ≤ 12 := by unfold rowOptions; split <;> omega
-  have hlim : 12 ≤ cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen := by
-    rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
+      simp only [hn, hs] at hsm ⊢ <;> omega
   have hlimFar : cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
     rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
-  exact send_bound_arith _ _ _ _ _ _ _ hsm hcap' path hsync ho hlim hlimFar
+  by_cases far : row.send_cold.path_mss = seq.FAR
+  · rw [far, seq.FAR_val] at hsync
+    omega
+  · have hpath := hp.send_path four live far
+    omega
 
 /-- A limit `cap` that lowers the send MSS (`cap - 20` less the options is
-below it) lowers the path limit of an established live row's log. -/
+below it) lowers the path limit of a live row's log past SYN-SENT. -/
 theorem lowers_of_send_lowered {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -90,12 +78,12 @@ theorem lowers_of_send_lowered {Bf Rn : Type}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (rmi : RowMatchesInc lwB lwE l nm row inc) (hp : RowPathCong row inc)
     (four : HasFourTuple row.state) (live : row.state ≠ .TimeWait)
-    (hest : established inc.agreed inc.proto = true)
+    (synced : row.state ≠ .SynSent)
     (rb : Usize) (key : Std.Array U8 32#usize) (cap : Nat)
     (atLeast : 48 ≤ cap - 20)
     (lowered : cap - 20 - rowOptions row < row.agreed.send_mss.val) :
     fixedHeaderLen + minSendMss ≤ cap ∧ cap < cfgPath rb key (rowIpVersion row) inc.proto := by
-  have bound := send_mss_options_le_path rmi hp four live hest rb key
+  have bound := send_mss_options_le_path rmi hp four live synced rb key
   unfold fixedHeaderLen minSendMss at *
   constructor <;> omega
 
