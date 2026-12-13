@@ -240,8 +240,8 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     exact ⟨x, s', e, Within.grow hl r' at' on⟩
   header := by
     rintro s h rq ⟨l, rel, hl⟩
-    obtain ⟨o, e, k, -, kn⟩ := hm.header rq rel
-    refine ⟨o, e, fun hd ho => ?_, fun f ho now hn => ?_⟩
+    obtain ⟨o, prepared, e, related, stable, k, -, kn⟩ := hm.header rq rel
+    refine ⟨o, prepared, e, ⟨l, related, hl⟩, stable, fun hd ho => ?_, fun f ho now hn => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
       refine ⟨bd, bl, fun now hn out hl' hsz => ?_, fun f => ?_⟩
       · subst hn

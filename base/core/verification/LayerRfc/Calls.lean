@@ -102,10 +102,10 @@ inductive Reach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
   | deferred {s s' s'' : S} {now : U64} {hd : layer.Header Rd} :
       Reach m api backUp s₀ sized s → m.LayerInst.prepare s now = ok (some hd, s') →
       m.LayerInst.deferred s' now = ok s'' → Reach m api backUp s₀ sized s''
-  | wrap {s s' : S} {now : U64} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
-      Reach m api backUp s₀ sized s → m.LayerInst.header s rq = ok (.Now hd) →
+  | wrap {s prepared s' : S} {now : U64} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
+      Reach m api backUp s₀ sized s → m.LayerInst.header s rq = ok (.Now hd, prepared) →
       hd.len.val ≤ out.length → sized rq (out.length - hd.len.val) →
-      m.LayerInst.wrap s now rq out = ok (s', out') →
+      m.LayerInst.wrap prepared now rq out = ok (s', out') →
       Reach m api backUp s₀ sized s'
 
 /-- What a call does about deferrals: nothing (`plain`); calls `prepare`,
@@ -152,9 +152,9 @@ inductive OneCall (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
   | deferred {s s' s'' : S} {hd : layer.Header Rd} :
       m.LayerInst.prepare s now = ok (some hd, s') → m.LayerInst.deferred s' now = ok s'' →
       OneCall m api backUp sized now s s'' .defers
-  | wrap {s s' : S} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
-      m.LayerInst.header s rq = ok (.Now hd) → hd.len.val ≤ out.length →
-      sized rq (out.length - hd.len.val) → m.LayerInst.wrap s now rq out = ok (s', out') →
+  | wrap {s prepared s' : S} {rq : Rq} {hd : layer.Header Rd} {out out' : Slice U8} :
+      m.LayerInst.header s rq = ok (.Now hd, prepared) → hd.len.val ≤ out.length →
+      sized rq (out.length - hd.len.val) → m.LayerInst.wrap prepared now rq out = ok (s', out') →
       OneCall m api backUp sized now s s' .plain
 
 /-- A property every call keeps holds in every state the calls reach: each
@@ -336,10 +336,10 @@ theorem MeetsRfc.reach (hm : MeetsRfc m api r rd bound back backUp Rel sized siz
     rw [List.append_assoc]; exact List.prefix_append _ _
   | wrap _ eh hl hsz ew ih =>
     obtain ⟨l₁, h₁, r₁, pl, ph⟩ := ih
-    obtain ⟨o, eh', k, -⟩ := hm.header _ r₁
+    obtain ⟨o, prepared, eh', _, _, k, -⟩ := hm.header _ r₁
     rw [eh] at eh'
-    simp only [ok.injEq] at eh'
-    subst eh'
+    simp only [ok.injEq, Prod.mk.injEq] at eh'
+    obtain ⟨rfl, rfl⟩ := eh'
     obtain ⟨-, -, k, -⟩ := k _ rfl
     obtain ⟨s', out', es, ew', -, -, -, r', -⟩ := k _ _ hl hsz
     rw [ew] at ew'
@@ -415,7 +415,7 @@ variable {S Bl Ab Rq Rd Rf Ur N K : Type}
 `wrap` leave the buffer as it is, and the wake is `wake`. -/
 def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf Ur Rq Rd N Unit where
   LayerInst := {
-    header := fun _ _ => ok .Later
+    header := fun s _ => ok (.Later, s)
     want := fun s _ _ => ok s
     prepare := fun s _ => ok (none, s)
     emit := fun s _ out => ok (s, out)
@@ -451,10 +451,10 @@ theorem nothing_fails [Nonempty Rq] (api : Api S Q A) (r : Rfc E B U W D)
     ¬ MeetsRfc (nothing S Bl Ab Rf Ur Rq Rd N wake) api r rd bound back backUp Rel sized sizedDown := by
   intro hm
   obtain ⟨rq⟩ := ‹Nonempty Rq›
-  obtain ⟨o, e, -, busy, -⟩ := hm.header rq rel
-  simp only [nothing, ok.injEq] at e
-  subst e
-  rcases (busy rfl 0#u64 s rfl (Or.inr rfl)).1 with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
+  obtain ⟨o, prepared, e, -, -, -, busy, -⟩ := hm.header rq rel
+  simp only [nothing, ok.injEq, Prod.mk.injEq] at e
+  obtain ⟨rfl, rfl⟩ := e
+  rcases (busy rfl 0#u64 s rfl (Or.inr ⟨s, rfl⟩)).1 with ⟨w, ew, hw⟩ | ⟨hd, s', ep⟩
   · simp only [nothing, ok.injEq] at ew
     subst ew
     exact hw never

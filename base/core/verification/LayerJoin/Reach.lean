@@ -192,10 +192,10 @@ theorem Lawful.oneCall {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q 
     subst ed'
     exact ⟨_, g.grown.isPrefix.trans (List.prefix_append _ _), made_defers g, j⟩
   | wrap eh hl hsz ew =>
-    obtain ⟨o, eh', k, -⟩ := hm.header _ i
+    obtain ⟨o, prepared, eh', _, _, k, -⟩ := hm.header _ i
     rw [eh] at eh'
-    simp only [ok.injEq] at eh'
-    subst eh'
+    simp only [ok.injEq, Prod.mk.injEq] at eh'
+    obtain ⟨rfl, rfl⟩ := eh'
     obtain ⟨-, -, k, -⟩ := k _ rfl
     obtain ⟨s', out', ew', -, -, -, j⟩ := k now hn _ hl hsz
     rw [ew] at ew'
@@ -223,7 +223,7 @@ theorem PadsNothing.ofRel {E : Type} {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K}
     {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
     (p : PadsNothing m (fun t => ∃ l h, Rel t l h)) :
     PadsNothing m (fun t => ∃ h, ∃ l, Rel t l h) :=
-  fun s rq hd ⟨h, l, r⟩ e => p s rq hd ⟨l, h, r⟩ e
+  fun s prepared rq hd ⟨h, l, r⟩ e => p s prepared rq hd ⟨l, h, r⟩ e
 
 end ReachJoin
 
@@ -939,7 +939,7 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     (hpull : (chainT up lo t rx).pull s' now = ok (.Nothing, s''))
     (hnoNever : ∀ s₁ unit s₂, lo.LayerInst.prepare s.lower now = ok (none, s₁) →
       up.LayerInst.prepare s.upper now = ok (some unit, s₂) →
-      ∀ f, lo.LayerInst.header s₁ unit.requested ≠ ok (.Never f)) :
+      ∀ f prepared, lo.LayerInst.header s₁ unit.requested ≠ ok (.Never f, prepared)) :
     ∃ es₁ es₂, Rel₁ s'.lower (l₁ ++ es₁) h₁ ∧ Rel₂ s'.upper (l₂ ++ es₂) h₂ ∧
       (r₁.Recoverable (l₁ ++ es₁) (r₁.latest (l₁ ++ es₁)) → r₁.Finished (l₁ ++ es₁)) ∧
       (r₂.Recoverable (l₂ ++ es₂) (r₂.latest (l₂ ++ es₂)) → r₂.Finished (l₂ ++ es₂)) := by
@@ -954,7 +954,7 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
     cases o₂ with
     | some unit =>
       obtain ⟨-, hszU, -, -, -, t₂d, es₂d, ed₂, r₂d, -, -⟩ := hs₂ unit rfl
-      obtain ⟨so, ehd, -, hlater, -⟩ := m₁.header unit.requested r₁'
+      obtain ⟨so, prepared₁, ehd, r₁p, _, -, hlater, -⟩ := m₁.header unit.requested r₁'
       cases so with
       | Now outer =>
         simp [ehd] at hprep
@@ -962,9 +962,9 @@ theorem chain_quiet_finished {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL}
         | ret en => simp [hadd] at hprep; split at hprep <;> simp at hprep
         | vis _ _ => simp [hadd] at hprep
         | div => simp [hadd] at hprep
-      | Never f => exact absurd ehd (hnoNever t₁ unit t₂ ep₁ ep₂ f)
+      | Never f => exact absurd ehd (hnoNever t₁ unit t₂ ep₁ ep₂ f prepared₁)
       | Later =>
-        obtain ⟨t₁w, esw, ewant, r₁w, -, -⟩ := m₁.want now unit.requested r₁'
+        obtain ⟨t₁w, esw, ewant, r₁w, -, -⟩ := m₁.want now unit.requested r₁p
         obtain ⟨o₁', t₁', es₁', ep₁', r₁'', -, -, -⟩ := m₁.prepare now r₁w
         obtain ⟨w₀, we₀, -⟩ := m₁.wake r₁w
         obtain ⟨_, er⟩ := retries.want ewant we₀

@@ -776,7 +776,7 @@ least length beyond its own: the join pads nothing behind it. A layer that
 is the upper layer of a chain is one of these (an IP layer, a transport);
 the medium's layer, whose header asks a minimum frame, is the lowest. -/
 def PadsNothing (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) : Prop :=
-  ∀ s rq hd, P s → m.LayerInst.header s rq = ok (.Now hd) → hd.least.val ≤ hd.len.val
+  ∀ s s' rq hd, P s → m.LayerInst.header s rq = ok (.Now hd, s') → hd.least.val ≤ hd.len.val
 
 /-- After `arrive` answered `Held`, the layer holds, in its own memory, a
 unit it gathered from several arrivals, and the layer is in `s`, related to
@@ -867,7 +867,8 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)
-  /-- `header` changes nothing. With `Now hd`, `wrap` writes the header in
+  /-- `header` keeps the same RFC log and history and repeats its answer
+  on the resulting state. With `Now hd`, `wrap` writes the header in
   front of the unit, leaves the unit as it is, and its events take the unit
   from above and make the buffer, padded to `hd.least`, an output down; and
   if the layer below can never send what this layer asks of it, the error it
@@ -876,27 +877,30 @@ structure MeetsRfc (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (
   `want` (and a finite wake if `prepare` returns `none`). With `Never f`,
   events at any time take the SEND from above and hand up its error `f`
   (RFC 1122 3.4), the state as it is. -/
-  header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o, m.LayerInst.header s rq = ok o ∧
+  header : ∀ {s l h} (rq : Rq), Rel s l h → ∃ o prepared,
+    m.LayerInst.header s rq = ok (o, prepared) ∧ Rel prepared l h ∧
+    m.LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
         sized rq (out.length - hd.len.val) →
-        ∃ s' out' es, m.LayerInst.wrap s now rq out = ok (s', out') ∧
+        ∃ s' out' es, m.LayerInst.wrap prepared now rq out = ok (s', out') ∧
           out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Rel s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))]) ∧
           r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-      ∀ f : N, ∃ g, m.LayerInst.forward_refusal s f = ok g ∧ ∀ now : U64, ∃ es,
-        Rel s (l ++ es) (h ++ [.above (.request rq),
+      ∀ f : N, ∃ g, m.LayerInst.forward_refusal prepared f = ok g ∧ ∀ now : U64, ∃ es,
+        Rel prepared (l ++ es) (h ++ [.above (.request rq),
           .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
         r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now)) ∧
-    (o = .Later → ∀ (now : U64) s', m.LayerInst.want s now rq = ok s' →
-      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨ m.LayerInst.header s' rq = ok .Later) →
+    (o = .Later → ∀ (now : U64) s', m.LayerInst.want prepared now rq = ok s' →
+      ((∃ s₀, m.LayerInst.prepare s₀ now = ok (none, s)) ∨
+        ∃ waiting, m.LayerInst.header s' rq = ok (.Later, waiting)) →
       Busy m s' now ∧ ∀ s'', m.LayerInst.prepare s' now = ok (none, s'') →
         ∃ w, m.LayerInst.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
     (∀ f, o = .Never f → ∀ now : U64, ∃ es,
-      Rel s (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+      Rel prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now))
   /-- `want` returns; its events take nothing. -/
   want : ∀ {s l h} (now : U64) (rq : Rq), Rel s l h → ∃ s' es,

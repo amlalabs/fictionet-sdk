@@ -148,20 +148,22 @@ structure Lawful (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (bo
     ∃ p s', m.pull s now = ok (p, s') ∧ Inv s' (h ++ pulled p)
   call : ∀ {s h} (now : U64), okT now → ∀ (q : Q), api.admits s q → Inv s h →
     ∃ x s', api.call s now q = ok (x, s') ∧ Inv s' (h ++ [.above (.call q), .up (.answer x)])
-  header : ∀ {s h} (rq : Rq), Inv s h → ∃ o, m.LayerInst.header s rq = ok o ∧
+  header : ∀ {s h} (rq : Rq), Inv s h → ∃ o prepared,
+    m.LayerInst.header s rq = ok (o, prepared) ∧ Inv prepared h ∧
+    m.LayerInst.header prepared rq = ok (o, prepared) ∧
     (∀ hd, o = .Now hd → hd.len.val ≤ bound ∧ hd.least.val ≤ bound ∧
       (∀ (now : U64), okT now → ∀ (out : Slice U8), hd.len.val ≤ out.length →
         sized rq (out.length - hd.len.val) →
-        ∃ s' out', m.LayerInst.wrap s now rq out = ok (s', out') ∧ out'.length = out.length ∧
+        ∃ s' out', m.LayerInst.wrap prepared now rq out = ok (s', out') ∧ out'.length = out.length ∧
           out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
           sizedDown hd.requested (pad hd.least.val out'.val).length ∧
           Inv s' (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
             .down (.unit hd.requested (pad hd.least.val out'.val))])) ∧
-      ∀ f : N, ∃ g, m.LayerInst.forward_refusal s f = ok g ∧ ∀ (now : U64), okT now →
-        Inv s (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f,
+      ∀ f : N, ∃ g, m.LayerInst.forward_refusal prepared f = ok g ∧ ∀ (now : U64), okT now →
+        Inv prepared (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f,
           .up (.never g)])) ∧
     ∀ f, o = .Never f → ∀ (now : U64), okT now →
-      Inv s (h ++ [.above (.request rq), .up (.never f)])
+      Inv prepared (h ++ [.above (.request rq), .up (.never f)])
   want : ∀ {s h} (now : U64), okT now → ∀ (rq : Rq), Inv s h →
     ∃ s', m.LayerInst.want s now rq = ok s' ∧ Inv s' h
   prepare : ∀ {s h} (now : U64), okT now → Inv s h → ∃ o s' h',
@@ -239,8 +241,8 @@ theorem MeetsRfc.lawful {al : Bool} {ev : Option (Bl → Prop)}
     exact ⟨x, s', e, _, r'⟩
   header := by
     rintro s h rq ⟨l, rel⟩
-    obtain ⟨o, e, k, -, kn⟩ := hm.header rq rel
-    refine ⟨o, e, fun hd ho => ?_, fun f ho now _ => ?_⟩
+    obtain ⟨o, prepared, e, relPrepared, stable, k, -, kn⟩ := hm.header rq rel
+    refine ⟨o, prepared, e, ⟨l, relPrepared⟩, stable, fun hd ho => ?_, fun f ho now _ => ?_⟩
     · obtain ⟨bd, bl, k, ku⟩ := k hd ho
       refine ⟨bd, bl, fun now _ out hl hsz => ?_, fun f => ?_⟩
       · obtain ⟨s', out', es, ew, l', d', sd', r', -⟩ := k now out hl hsz
@@ -483,8 +485,8 @@ def ChainInside (lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
     (s : layer.Chain L U Rq' Rq N) (now : U64) : Prop :=
   dL s.lower now ∨ ∃ l₁, lo.LayerInst.prepare s.lower now = ok (none, l₁) ∧
     (dU s.upper now ∨ ∃ hd u₁, up.LayerInst.prepare s.upper now = ok (some hd, u₁) ∧
-      (lo.LayerInst.header l₁ hd.requested = ok .Later ∨
-        ∃ f, lo.LayerInst.header l₁ hd.requested = ok (.Never f) ∧ dL l₁ now))
+      ((∃ l₂, lo.LayerInst.header l₁ hd.requested = ok (.Later, l₂)) ∨
+        ∃ f l₂, lo.LayerInst.header l₁ hd.requested = ok (.Never f, l₂) ∧ dL l₂ now))
 
 variable {lo : layer.Takes L Bl Ab Rf Ur Rq Rd N KL} {up : layer.Takes U Ab Ab' Ur Ur' Rq' Rq N KU}
   {api₁ : Api L Q A} {api₂ : Api U Q' A'} {b₁ b₂ : Nat} {back : Rf → Bl → Prop}
