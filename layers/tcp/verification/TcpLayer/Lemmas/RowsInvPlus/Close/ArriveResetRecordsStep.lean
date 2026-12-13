@@ -498,14 +498,9 @@ theorem arrive_time_wait_due_records
           afterClock kept reads rows nb due seated
       exact finish_time_wait_due_listener_records clockBefore recs atTime onTime
         ⟨final, suffix, publicTransport r final run, related, atSuffix, onSuffix, records⟩
-    -- NOT PROVED at a nonzero device MTU: `dispatch_listener_after_timeout` (LISTEN2) reads the
-    -- confirm hook at MTU 0. The hook can stay quiet at the device MTU and seat at MTU 0 (its
-    -- `noRoute` case: the device MSS is 0 for IPv6 at an IP MTU of 68 to 71).
-    have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy
-        clock 0#u32 = ok after := by sorry
     refine TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (laws := laws)
       now clock sy ce step decode segment keepSegment findBefore tick foundNext listenerSlot
-      listening kept.clock_inv.owed_len_le ?_ ?_ ?_ ?_ ?_ quiet
+      listening kept.clock_inv.owed_len_le ?_ ?_ ?_ ?_ ?_ quietMtu
     · intro ignore
       exact finish_time_wait_due_listener_ignored_records now clock proto dg addresses network data
         syns decode segment keepSegment broadcastFree step findBefore tick foundNext listenerSlot

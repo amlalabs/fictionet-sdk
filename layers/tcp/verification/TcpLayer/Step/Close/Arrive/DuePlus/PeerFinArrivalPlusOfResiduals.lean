@@ -151,7 +151,7 @@ uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCoun
 `unaIssCrossingOffers`, and the `RowRecords` premise of `PeerFinGoPlusStep` directly. -/
 theorem peerFinKeptPlus_of_goPlus
     (goPlus : (PeerFinGoPlusStep cookieKey deviceMtu)) :
-    PeerFinKeptPlusArm mem laws config key cookieKey := by
+    PeerFinKeptPlusArm mem laws config key cookieKey deviceMtu := by
   intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1 mtu
     _ selected openRow unicast relS observed targetS publicRun
     hstep htick frame curSlot curState relPlus1 reads1 rowsPlus1 nb1 due1 at1 on1
@@ -697,7 +697,7 @@ theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual cookieKey deviceMtu)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey deviceMtu))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey deviceMtu)) :
-    PeerFinKeptPlusArm mem laws config key cookieKey :=
+    PeerFinKeptPlusArm mem laws config key cookieKey deviceMtu :=
   (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
