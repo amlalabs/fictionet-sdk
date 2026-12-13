@@ -143,7 +143,7 @@ theorem public_handoff_of_selected_decoded
       windowRead listenerRun.accept waitingOk ordinaryStart starts eventTimes localBound
       ⟨rfl, returnRoute⟩ (pair.trans donorPair) received header mssChoice shiftChoice stampChoice sack
       admitted unicast noRst noAck syn rfl (rows.next_rtt_default listener next listenerSlot)
-      (timestampOffer := next.settings.offer_timestamps)
+      (timestampOffer := next.settings.offer_timestamps) (room := listenerRun.hasSendRoom)
   dsimp only at accepted
   rw [pair] at accepted
   obtain ⟨_, openedOk, ordinaryMatch⟩ := accepted
