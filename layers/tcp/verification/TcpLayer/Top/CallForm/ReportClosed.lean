@@ -393,7 +393,7 @@ theorem choose_len_closed_owed_held {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
-private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M Bf Rn Rw Ow) (n : Usize)
     (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
