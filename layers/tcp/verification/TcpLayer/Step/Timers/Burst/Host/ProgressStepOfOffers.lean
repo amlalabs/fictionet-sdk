@@ -124,7 +124,7 @@ theorem prepare_unsent_retransmit_armed
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
     refine ⟨old, present, ?_⟩
-    rw [TcpEffect.Tcp.layer_unsent_eq] at unsent
+    replace unsent := (TcpEffect.Tcp.layer_unsent_eq mem s' now why).symm.trans unsent
     cases why with
     | TooLarge limit =>
       -- A size refusal: the row takes the limit (`limit_segment`); a lowered
