@@ -10,7 +10,9 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Effect.Tcp.TransportNetwork
 import TcpLayer.Effect.Tcp.TakeWithMtu
-import TcpLayer.Lemmas.Handshake.Cookie.Stash.TakeAck
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Inv
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Keep
+import TcpLayer.Lemmas.Handshake.Cookie.TakeCookieAck
 import TcpLayer.Lemmas.Handshake.Cookie.Stash.Unstash
 import TcpLayer.Lemmas.Close.Arrive.Common.RunMtuFree
 import TcpLayer.Lemmas.Close.Arrive.Common.FlagsOctet
@@ -248,10 +250,13 @@ theorem phase3_public_take_flows
         rw [show ({ s with cookie_ack_mtu := deviceMtu } : Tcp M Bf Rn Rw Ow) =
           TcpLayerCookieStash.stash deviceMtu s from rfl, taken0, bind_ok]
         rfl
-      · have e := TcpLayerCookieStash.obsEq_stash 0#u32 obs
+      · have e : TcpObsEq mem (TcpLayerCookieStash.stash 0#u32 { sf with flows := after.flows })
+            (TcpLayerCookieStash.stash 0#u32 (TcpLayerCookieStash.stash deviceMtu after)) :=
+          ⟨congrArg (TcpLayerCookieStash.stash 0#u32) obs.1, obs.2.1, obs.2.2⟩
         have back : TcpLayerCookieStash.stash 0#u32 (TcpLayerCookieStash.stash deviceMtu after) =
             after := by
-          rw [TcpLayerCookieStash.stash_stash, ← keepZero]; rfl
+          show TcpLayerCookieStash.stash 0#u32 after = after
+          rw [← keepZero]
         rw [back] at e
         exact e
   · exact direct (by

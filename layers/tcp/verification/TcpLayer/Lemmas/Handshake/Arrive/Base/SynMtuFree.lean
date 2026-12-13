@@ -269,7 +269,7 @@ theorem run_row_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
       cases (TcpEffect.open_cookie_listener_effect mem s2 a network decoded sg syns eff mtu s3).mp h with
       | noKey k => exact ⟨rfl, back (.noKey k)⟩
       | flags k b => exact ⟨rfl, back (.flags k b)⟩
-      | noRow k b sl => rw [rowAt1] at sl; cases sl
+      | noRow k b sl => exact absurd (Library.ok_inj (sl.symm.trans rowAt1)) (by simp)
       | notListen k b sl st => exact ⟨rfl, back (.notListen k b sl st)⟩
       | noCookie k b sl st => exact absurd (same sl ▸ st) nl1
       | noRoute k b sl st => exact absurd (same sl ▸ st) nl1

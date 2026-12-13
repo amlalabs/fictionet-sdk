@@ -610,7 +610,7 @@ theorem phase3_public_take_general_plus
       (∀ r after, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now
           deviceMtu = ok (r, after) →
         Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, after)) →
-  ∃ net bytes sy ce rows,
+      ∃ net bytes sy ce rows,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
         TcpTopRel mem laws config key cookieKey deviceMtu start l h ∧
         RowsInvPlus mem laws config key cookieKey deviceMtu start cs l ∧
@@ -626,7 +626,8 @@ theorem phase3_public_take_general_plus
           Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
             ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
         TargetsRow mem start b i row hasFin ∧
-        ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, after) → := by
+        ∀ r after, Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (r, after) →
+          (tcpTakes mem).arrive s now b = ok (.Done, after) := by
     intro rows same run
     let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
     have hobs : TcpObsEq mem start s := ⟨rfl, same.1, same.2⟩
