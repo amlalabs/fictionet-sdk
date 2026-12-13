@@ -175,7 +175,8 @@ passive OPENs (recorded in TCBs) with the same local socket"):
   the other rows hold, rows that listen on the same port and an overlapping
   address included (which listener a segment goes to is
   `TcpLayerDispatch.find_for_lowest_listener_rfc`);
-- an active OPEN (`Tcp.host_open_active`) on an existing row refuses with
+- an active OPEN (`Tcp.host_open_active`), at any device MTU `mtu`, on an
+  existing row refuses with
   `ConnectionAlreadyExists`
   (`TcpProtoSpec.CallError.connectionAlreadyExists`) whenever another live
   (non-`Closed`, non-`Listen`) row holds the exact same 4-tuple `ends`. -/
@@ -208,8 +209,9 @@ theorem host_open_collision_rfc
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) ∧
           r.incarnation.state ≠ .Closed ∧ r.incarnation.state ≠ .Listen ∧ r.incarnation.ends = ends) →
       Tcp.connect_conflicts mem s atIdx ends = ok true ∧
-      Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) 0#u32 =
-        ok (.Refused .ConnectionAlreadyExists, s) ∧
+      (∀ mtu : U32,
+        Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
+          ok (.Refused .ConnectionAlreadyExists, s)) ∧
       (TcpProtoSpec.CallError.connectionAlreadyExists =
         TcpProtoSpec.CallError.connectionAlreadyExists)) := by
   refine ⟨?_, ?_⟩
@@ -227,8 +229,10 @@ theorem host_open_collision_rfc
         obtain ⟨j, hjc, hjs, r, hr, h1, h2, h3⟩ := hex
         exact ⟨j, Nat.zero_le _, hjc, hjs, r, hr, h1, h2, h3⟩
       rw [hb, hbt]
-    have hconn : Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) 0#u32 =
-        ok (.Refused .ConnectionAlreadyExists, s) := by
+    have hconn : ∀ mtu : U32,
+        Tcp.host_open_active mem s now atIdx (la, ends.local_port) (ra, ends.remote_port) mtu =
+          ok (.Refused .ConnectionAlreadyExists, s) := by
+      intro mtu
       simp only [TcpEffect.Tcp.host_open_active_eq]
       rw [hnet, bind_ok]
       simp only
