@@ -45,7 +45,7 @@ theorem Tcp.arrive_with_mtu_eq
             (UScalar.ShiftRight_IScalar_spec dst 28#i32 (by decide) (by decide))
           have group : destination_group (.V4 src dst) =
               ok ((i = 14#u32) || (dst = core.num.U32.MAX)) := by
-            unfold destination_group; rw [hi, bind_ok]
+            simp only [destination_group, hi, bind_ok]
           simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, hi, group, lift]
           by_cases g14 : i = 14#u32
           · simp [g14]

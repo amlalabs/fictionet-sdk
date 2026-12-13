@@ -123,6 +123,8 @@ theorem own_ext_no_received {Secret Message : Type}
         rcases hy with hy | hy | hy <;> cases hy <;> rfl
       | unsentSeg _ _ _ _ _ =>
         have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
+      | pathLimited _ _ _ _ _ _ =>
+        have hb := ho.1; simp [HostCalls.form, CallsEv.below] at hb
       | queueReport nm' t' r' =>
         simp only [toHostLog, List.mem_singleton] at hy
         cases hy
