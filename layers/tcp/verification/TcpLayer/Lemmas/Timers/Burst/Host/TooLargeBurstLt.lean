@@ -245,7 +245,9 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
             have untouched : stored = old.flight := by
               cases repairRun with
               | repaired cond _ _ =>
-                simp [TcpEffect.sentRepairCond, noText] at cond
+                unfold TcpEffect.sentRepairCond at cond
+                rw [Bool.and_eq_true, Bool.and_eq_true] at cond
+                exact (noText (of_decide_eq_true cond.1.2)).elim
               | retransmitted _ hasText _ _ _ _ => exact (noText hasText).elim
               | skip _ => rfl
             subst untouched
