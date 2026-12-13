@@ -40,6 +40,25 @@ theorem stamps_isSome_of_rep {decoded : fictionet_proto_tcp.segment.Decoded} {se
   rw [same]
   cases (seg.options.filterMap fun | .timestamps v e => some (v, e) | _ => none) <;> rfl
 
+/-- A SYN failing the listener's MSS check leaves no send room at MMS_S =
+device MSS + 20 (RFC 9293 section 3.7.1). -/
+theorem noSendRoom_of_rejected {mmsS : Nat} {B E : Type} {deviceMtu : U32}
+    {net : fictionet_proto_tcp.segment.Network}
+    (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (seg : Segment)
+    {offer : Bool}
+    (rejected : ¬ ListenSynMssUsable deviceMtu net row decoded)
+    (options : TcpSegmentRfc.Rep decoded.options seg.options)
+    (offerRead : row.settings.offer_timestamps = offer)
+    (mms : mmsS = (TcpEffect.deviceMss net deviceMtu).val + 20) :
+    noSendRoom mmsS (tsUsedWith offer seg) seg = true := by
+  rw [noSendRoom_iff, mms]
+  unfold ListenSynMssUsable at rejected
+  rw [offerRead, stamps_isSome_of_rep options] at rejected
+  unfold tsUsedWith synHdrSize
+  revert rejected
+  generalize (offer && !seg.tsValues.isEmpty) = used
+  cases used <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+
 /-- A listener resetting a SYN that fails its MSS check: the SYN leaves no
 send room at MMS_S = device MSS + 20, so the reset is the reply `ListenOk`
 allows. -/

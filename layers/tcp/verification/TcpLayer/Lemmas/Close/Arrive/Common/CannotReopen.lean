@@ -734,8 +734,8 @@ theorem arrive_row_with_time_wait_reduce (row live : conn.Conn B E)
     arrive_row_with iR iM eR eM row key decoded seg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce twOffers now =
       arrive.Conn.arrive_open_with iR iM eR eM live decoded seg bytes ce twOffers :=
-  arrive_row_with_mtu_time_wait_reduce row live key decoded seg bytes net ce twOffers now 0#u32
-    time state notDue tick
+  arrive_row_with_mtu_time_wait_reduce iR iM eR eM row live key decoded seg bytes net ce twOffers now
+    0#u32 time state notDue tick
 
 end liveTw
 /-- An eligible donor has no protocol reply left in its queue. -/

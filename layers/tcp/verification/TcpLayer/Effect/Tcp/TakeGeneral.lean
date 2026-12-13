@@ -1060,7 +1060,7 @@ local macro "row_eq_owe" : tactic => `(tactic| (
     cases pending : row'.reports.pending <;> cases repOwed : s3.reports_owed <;> cases reply <;>
       simp only [written, pending, repOwed, stampEcr, bind_ok, Bool.false_eq_true, ↓reduceIte,
         Option.isSome_none, Option.isSome_some] <;>
-      rfl))
+      first | rfl | exact absurd rfl replied))
 
 set_option hygiene false in
 /-- The row arrival's tail in `take_general_row_eq`, after the reset-ring check. -/

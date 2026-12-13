@@ -104,10 +104,9 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
     have floored : flooredMss m + 20 ≤
         synHdrSize (tsUsedWith (tsForNewAt cs (toHostLog log) nm) incoming.seg) := by
       simpa [mss, Option.any] using enabledMss.2
-    have raised : m ≤ flooredMss m := by
-      unfold flooredMss
-      exact Nat.le_max_left _ _
-    exact ⟨m, rfl, Nat.le_trans (Nat.add_le_add_right raised 20) floored⟩
+    rw [noSendRoom, Bool.or_eq_true]
+    exact Or.inl (List.any_eq_true.mpr
+      ⟨m, List.mem_of_head? mss, decide_eq_true floored⟩)
 
 private theorem listener_would_reset
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
