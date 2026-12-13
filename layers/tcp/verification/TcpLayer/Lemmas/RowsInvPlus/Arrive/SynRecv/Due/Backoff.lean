@@ -564,7 +564,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
          else Tcp.take mem after net bytes sy (effNow s now)) = ok (r, s') →
         (tcpTakes mem).arrive after (effNow s now) (.Upward (.Transport proto dg)) = ok (.Done, s') := by
       intro r s' ht
-      refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem after s'
+      refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) (r := r) mem after s'
         (effNow s now) proto dg haddr hnet hbytes hsy ceRead ?_ hunicast
       rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
     obtain ⟨inc', hgl', hm', -⟩ :=
