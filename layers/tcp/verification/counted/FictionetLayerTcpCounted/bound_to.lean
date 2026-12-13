@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.bound_to
 public import FictionetInterfaceDatagramsCounted.ErroredSharedASliceU8_bytes
+public import FictionetInterfaceDatagramsCounted.ErroredSharedASliceU8_ipv6
 public import FictionetInterfaceDatagramsCounted.ErroredSharedASliceU8_message
 public import FictionetInterfaceDatagramsCounted.ErroredSharedASliceU8_quoted
 public import FictionetInterfaceDatagramsCounted.IcmpMessage_too_big
@@ -154,12 +155,7 @@ def Tcp.report
       then _root_.Counted.C.pure { self with too_big := none }
       else
         let network ← transport_network e.quoted_endpoints
-        let (de, v6) ←
-          match e.control_endpoints with
-          | fictionet_interface_datagrams.DatagramEndpoints.V4 _ _ =>
-            _root_.Counted.C.pure (e.control_endpoints, false)
-          | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ =>
-            _root_.Counted.C.pure (e.control_endpoints, true)
+        let v6 ← fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.ipv6 e
         let b ←
           match network with
           | fictionet_proto_tcp.segment.Network.V4 _ _ => _root_.Counted.C.pure false
@@ -209,8 +205,7 @@ def Tcp.report
             | none => _root_.Counted.C.pure { self with too_big := none }
             | some «at» =>
               let message ←
-                fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.message
-                  { e with control_endpoints := de }
+                fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.message e
               let (o1, row_mut_back) ←
                 _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                   self.rows «at»)
@@ -232,7 +227,7 @@ def Tcp.report
                   if b1 && b2
                   then
                     fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.too_big
-                      { e with control_endpoints := de }
+                      e
                   else _root_.Counted.C.pure none
                 let (effect, row1) ←
                   icmp.Conn.icmp_error_with_quote
@@ -394,6 +389,7 @@ theorem Tcp.report.up
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.bytes.up
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.quoted.up
   have := @fictionet_layer_tcp.Counted.transport_network.up
+  have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.ipv6.up
   have := @fictionet_layer_tcp.Counted.Tcp.connection.up
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.message.up
   have := @fictionet_interface_datagrams.Counted.IcmpMessage.too_big.up
@@ -414,6 +410,7 @@ theorem Tcp.report.down
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.bytes.down
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.quoted.down
   have := @fictionet_layer_tcp.Counted.transport_network.down
+  have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.ipv6.down
   have := @fictionet_layer_tcp.Counted.Tcp.connection.down
   have := @fictionet_interface_datagrams.Counted.ErroredSharedASliceU8.message.down
   have := @fictionet_interface_datagrams.Counted.IcmpMessage.too_big.down

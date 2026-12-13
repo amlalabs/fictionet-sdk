@@ -951,7 +951,7 @@ impl<M: Memory> Tcp<M> {
             return;
         }
         let network = transport_network(e.quoted_endpoints);
-        let v6 = matches!(e.control_endpoints, DatagramEndpoints::V6 { .. });
+        let v6 = e.ipv6();
         if v6 != matches!(network, Network::V6 { .. }) {
             return;
         }

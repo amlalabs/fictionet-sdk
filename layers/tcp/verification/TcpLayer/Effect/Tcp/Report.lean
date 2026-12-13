@@ -40,12 +40,7 @@ theorem Tcp.report_eq
           then ok { self with too_big := none }
           else
             let network ← transport_network e.quoted_endpoints
-            let (de, v6) ←
-              match e.control_endpoints with
-              | fictionet_interface_datagrams.DatagramEndpoints.V4 _ _ =>
-                ok (e.control_endpoints, false)
-              | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ =>
-                ok (e.control_endpoints, true)
+            let v6 ← fictionet_interface_datagrams.ErroredSharedASliceU8.ipv6 e
             let b ←
               match network with
               | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
@@ -95,8 +90,7 @@ theorem Tcp.report_eq
                 | none => ok { self with too_big := none }
                 | some «at» =>
                   let message ←
-                    fictionet_interface_datagrams.ErroredSharedASliceU8.message
-                      { e with control_endpoints := de }
+                    fictionet_interface_datagrams.ErroredSharedASliceU8.message e
                   let (o1, row_mut_back) ←
                     memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
                       self.rows «at»
@@ -118,7 +112,7 @@ theorem Tcp.report_eq
                       if b1 && b2
                       then
                         fictionet_interface_datagrams.ErroredSharedASliceU8.too_big
-                          { e with control_endpoints := de }
+                          e
                       else ok none
                     let (effect, row1) ←
                       icmp.Conn.icmp_error_with_quote

@@ -171,29 +171,19 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
       · have hq_ge8 : 8 ≤ quoted.val.length := by
           have : ¬ (Slice.len quoted).val < (8#usize).val := hlen8
           rw [Slice.len_val, Slice.length] at this; simp at this; omega
-        let net : fictionet_proto_tcp.segment.Network := TcpEffect.endpointsNetwork e.quoted_endpoints
-        have hnet : transport_network e.quoted_endpoints = ok net := TcpEffect.transport_network_eq _
+        obtain ⟨net, hnet, hnetE⟩ : ∃ net, transport_network e.quoted_endpoints = ok net ∧
+            net = TcpEffect.endpointsNetwork e.quoted_endpoints :=
+          ⟨_, TcpEffect.transport_network_eq _, rfl⟩
+        have hv6_res := errored_ipv6_spec e
         let v6 : Bool := (tcpErroredOf e).ipv6
         let b : Bool := quotedNetworkIpv6 net
-        have hde : (match e.control_endpoints with
-            | fictionet_interface_datagrams.DatagramEndpoints.V4 _ _ => ok (e.control_endpoints, false)
-            | fictionet_interface_datagrams.DatagramEndpoints.V6 _ _ => ok (e.control_endpoints, true) :
-              Result (fictionet_interface_datagrams.DatagramEndpoints × Bool)) = ok (e.control_endpoints, v6) := by
-          have hv : DatagramsEffect.erroredIsIpv6 e = v6 :=
-            ok_inj ((DatagramsEffect.errored_ipv6_eq e).symm.trans (errored_ipv6_spec e))
-          rw [← hv]; unfold DatagramsEffect.erroredIsIpv6; split <;> rfl
-        have hbGen : ∀ n : fictionet_proto_tcp.segment.Network, (match n with
-            | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
-            | fictionet_proto_tcp.segment.Network.V6 _ _ => ok true : Result Bool) = ok (quotedNetworkIpv6 n) := by
-          intro n; cases n <;> rfl
-        have hb := hbGen net
-        have hsame : ({ e with control_endpoints := e.control_endpoints } :
-            fictionet_interface_datagrams.Errored (Slice U8)) = e := rfl
         by_cases hv6b : v6 != b
         · refine hnoop (by
             simp only [TcpEffect.Tcp.report_eq]
-            simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
-              hnet, hde, hb, uncurry_apply_pair, hv6b]) ?_
+            cases net <;>
+              simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok,
+                hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b ⊢
+            all_goals rw [ite_eq_left hv6b]) ?_
           intro _ _ pair
           rw [icmp_quoted_pair_none e v6 rfl (Or.inl (by simpa using hv6b))] at pair
           cases pair
@@ -202,8 +192,11 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               e.quoted_header_len < 20#u16) || e.quoted_header_len > 60#u16)) = true
           · refine hnoop (by
               simp only [TcpEffect.Tcp.report_eq]
-              simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
-                hnet, hde, hb, uncurry_apply_pair, hv6b, lift, hmal]) ?_
+              cases net <;>
+                simp only [v6, b, quotedNetworkIpv6, hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok,
+                  hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b ⊢
+              all_goals simp only [hv6b, Bool.false_eq_true, ↓reduceIte, lift, bind_ok]
+              all_goals rw [ite_eq_left hmal]) ?_
             intro _ _ pair
             have hmask : (e.quoted_header_len &&& 3#u16).val = e.quoted_header_len.val % 4 := by
               rw [UScalar.val_and]
@@ -317,10 +310,12 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               obtain ⟨v4', h4, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
               obtain ⟨v5, h5, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
               obtain rfl := ok_inj hqseq_eq
-              simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2, hquoted, hlen8,
-                hnet, hde, hb, uncurry_apply_pair, hv6b, lift, hmal', hqt_eq,
-                hb0, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn', hsame]
-              cases o2 <;> rfl
+              cases net <;>
+              · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs,
+                  bind_ok, hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b hconn' ⊢
+                simp only [hv6b, Bool.false_eq_true, ↓reduceIte, lift, bind_ok, hmal', hqt_eq,
+                  uncurry_apply_pair, hb0, h1, hb1, hb2, h2, hb3, hb4, h3, hb5, h4, hb6, h5, hb7, hconn']
+                cases o2 <;> rfl
             have hcontrol : 2 ≤ (tcpErroredOf e).control.bytes.length :=
               Nat.le_trans (by decide) (hbs_bounds hbs_ge2).2.2
             obtain ⟨hqpair, hqseq_spec⟩ := icmp_quoted_pair_and_seq e quoted net v6 i7 i13 qseq
