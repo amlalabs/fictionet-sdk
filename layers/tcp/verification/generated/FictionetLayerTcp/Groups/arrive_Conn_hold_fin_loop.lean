@@ -64,12 +64,12 @@ def arrive.Conn.hold_fin_loop
   (i4 : Std.U64) (i5 : Std.U64) (e : conn.Ends) (i6 : Std.U64) (i7 : Std.Usize)
   (a : conn.Agreed) (t : conn.Timers) (s1 : conn.Sending) (next : Std.U64)
   (i8 : Std.U64) (i9 : Std.U64) (i10 : Std.U64) (i11 : Std.U8) (b2 : Bool)
-  (c : congestion.Congestion) (t1 : fictionet_core.rtt.Tcp)
+  (c : congestion.Congestion) (i12 : Std.U64) (t1 : fictionet_core.rtt.Tcp)
   (o : Option Std.U64) (tc : fictionet_core.rtt.TcpConfig) (o1 : conn.Opened)
-  (i12 : conn.Isn) (i13 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
-  (i14 : Std.U64) (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64)
-  (i18 : Std.U64) (i19 : Std.U64)
-  (o2 : Option fictionet_interface_datagrams.IcmpMessage) (i20 : Std.U128)
+  (i13 : conn.Isn) (i14 : Std.U8) (a1 : conn.Answered) (b3 : Bool)
+  (i15 : Std.U64) (i16 : Std.U64) (i17 : Std.U64) (i18 : Std.U64)
+  (i19 : Std.U64) (i20 : Std.U64)
+  (o2 : Option fictionet_interface_datagrams.IcmpMessage)
   (rl : conn.RetransLimits) (kr : conn.KarnRtt) (cl : conn.ChallengeLimit)
   (es : conn.EcnState) (sc : conn.SendCold) (i21 : Std.U64) (b4 : Bool)
   (i22 : Std.Usize) (i23 : Std.U64) (a2 : Array Std.U64 4#usize)
@@ -127,22 +127,22 @@ def arrive.Conn.hold_fin_loop
                     fin := b2
                   },
                 congestion := c,
+                wait_v6 := i12,
                 rtt := t1,
                 min_rtt_sample := o,
                 rtt_config := tc,
                 opened := o1,
-                isn := i12,
-                probes_unanswered := i13,
+                isn := i13,
+                probes_unanswered := i14,
                 probe_answered := a1,
                 tw_at_far := b3,
-                last_heard := i14,
-                keep_alive_from := i15,
-                last_keep_alive := i16,
-                outstanding_since := i17,
-                keep_alive_at := i18,
-                user_timeout_at := i19,
+                last_heard := i15,
+                keep_alive_from := i16,
+                last_keep_alive := i17,
+                outstanding_since := i18,
+                keep_alive_at := i19,
+                user_timeout_at := i20,
                 soft_error := o2,
-                wait_v6 := i20,
                 retrans := rl,
                 karn := kr,
                 challenge := cl,
@@ -215,22 +215,22 @@ def arrive.Conn.hold_fin_loop
                     fin := b2
                   },
                 congestion := c,
+                wait_v6 := i12,
                 rtt := t1,
                 min_rtt_sample := o,
                 rtt_config := tc,
                 opened := o1,
-                isn := i12,
-                probes_unanswered := i13,
+                isn := i13,
+                probes_unanswered := i14,
                 probe_answered := a1,
                 tw_at_far := b3,
-                last_heard := i14,
-                keep_alive_from := i15,
-                last_keep_alive := i16,
-                outstanding_since := i17,
-                keep_alive_at := i18,
-                user_timeout_at := i19,
+                last_heard := i15,
+                keep_alive_from := i16,
+                last_keep_alive := i17,
+                outstanding_since := i18,
+                keep_alive_at := i19,
+                user_timeout_at := i20,
                 soft_error := o2,
-                wait_v6 := i20,
                 retrans := rl,
                 karn := kr,
                 challenge := cl,
@@ -274,8 +274,8 @@ def arrive.Conn.hold_fin_loop
       arrive.Conn.hold_fin_loop coreconvertAsRefBSliceU8Inst
         coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
         coreconvertAsMutESliceRunInst s b i r ka i1 i2 b1 i3 i4 i5 e i6 i7 a t
-        s1 next i8 i9 i10 i11 b2 c t1 o tc o1 i12 i13 a1 b3 i14 i15 i16 i17 i18
-        i19 o2 i20 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o3 s2
+        s1 next i8 i9 i10 i11 b2 c i12 t1 o tc o1 i13 i14 a1 b3 i15 i16 i17 i18
+        i19 i20 o2 rl kr cl es sc i21 b4 i22 i23 a2 i24 kept i25 c1 i26 o3 s2
         tc1 b5 b6 b7 i27 b8 o4 r1 i28 r2 rs r3 f r4 r5 r6 «at» i30
   else
     ok
@@ -309,22 +309,22 @@ def arrive.Conn.hold_fin_loop
                 fin := b2
               },
             congestion := c,
+            wait_v6 := i12,
             rtt := t1,
             min_rtt_sample := o,
             rtt_config := tc,
             opened := o1,
-            isn := i12,
-            probes_unanswered := i13,
+            isn := i13,
+            probes_unanswered := i14,
             probe_answered := a1,
             tw_at_far := b3,
-            last_heard := i14,
-            keep_alive_from := i15,
-            last_keep_alive := i16,
-            outstanding_since := i17,
-            keep_alive_at := i18,
-            user_timeout_at := i19,
+            last_heard := i15,
+            keep_alive_from := i16,
+            last_keep_alive := i17,
+            outstanding_since := i18,
+            keep_alive_at := i19,
+            user_timeout_at := i20,
             soft_error := o2,
-            wait_v6 := i20,
             retrans := rl,
             karn := kr,
             challenge := cl,
@@ -394,7 +394,7 @@ def arrive.Conn.hold_fin
       self.incarnation.recv.next self.incarnation.recv.edge
       self.incarnation.recv.irs self.incarnation.recv.urgent
       self.incarnation.recv.unacknowledged self.incarnation.recv.fin
-      self.incarnation.congestion self.incarnation.rtt
+      self.incarnation.congestion self.incarnation.wait_v6 self.incarnation.rtt
       self.incarnation.min_rtt_sample self.incarnation.rtt_config
       self.incarnation.opened self.incarnation.isn
       self.incarnation.probes_unanswered self.incarnation.probe_answered
@@ -402,9 +402,9 @@ def arrive.Conn.hold_fin
       self.incarnation.keep_alive_from self.incarnation.last_keep_alive
       self.incarnation.outstanding_since self.incarnation.keep_alive_at
       self.incarnation.user_timeout_at self.incarnation.soft_error
-      self.incarnation.wait_v6 self.incarnation.retrans self.incarnation.karn
-      self.incarnation.challenge self.incarnation.ecn
-      self.incarnation.send_cold self.incarnation.recv_cold.consumed
+      self.incarnation.retrans self.incarnation.karn self.incarnation.challenge
+      self.incarnation.ecn self.incarnation.send_cold
+      self.incarnation.recv_cold.consumed
       self.incarnation.recv_cold.urgent_signaled
       self.incarnation.recv_cold.early_last
       self.incarnation.recv_cold.ts_recent_at

@@ -23,6 +23,6 @@ namespace fictionet_layer_link
     Source: 'layers/link/src/lib.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def NOTHING_UP : OwedUp := OwedUp.Unreachable 0#u128
+def NOTHING_UP : OwedUp := OwedUp.Unreachable 0#u128 0#u64
 
 end fictionet_layer_link

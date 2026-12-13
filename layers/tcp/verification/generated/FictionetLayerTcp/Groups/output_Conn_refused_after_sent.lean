@@ -188,7 +188,7 @@ def Tcp.unsent_chosen
             {
               conn
                 with
-                incarnation := { conn.incarnation with wait_v6 := 0#u128 },
+                incarnation := { conn.incarnation with wait_v6 := 0#u64 },
                 now := i
             } self1.built now1
         let conn2 ←

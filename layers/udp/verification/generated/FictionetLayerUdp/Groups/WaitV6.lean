@@ -37,7 +37,7 @@ namespace fictionet_layer_udp
 @[discriminant isize]
 inductive WaitV6 where
 | None : WaitV6
-| Resolving : Array Std.U8 16#usize → WaitV6
+| Resolving : Std.U64 → WaitV6
 | Failed : WaitV6
 
 /-- [fictionet_layer_udp::Socket]

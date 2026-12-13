@@ -149,7 +149,7 @@ def Ip.new
           reasm := r,
           deferred_at := core.num.U64.MAX,
           retry := none,
-          failed_v6 := 0#u128
+          failed_v6 := 0#u64
         })
     else ok none
   else ok none

@@ -37,7 +37,7 @@ def upper.Transports.Insts.Fictionet_stackUpper.failed_v6
   Clause1_Rows Clause1_Addresses)
   (self : upper.Transports TM UM Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed Clause1_Meta Clause1_Payload Clause1_Rows Clause1_Addresses)
-  (now : Std.U64) (hop : Std.U128) :
+  (now : Std.U64) (hop : Std.U64) :
   Result (upper.Transports TM UM Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed Clause1_Meta Clause1_Payload Clause1_Rows Clause1_Addresses)
   := do

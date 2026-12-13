@@ -47,7 +47,7 @@ def
   Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Above
   Clause0_UpperRefusal Clause0_Clause0_Request Clause0_Clause0_Requested
   Clause0_Clause0_Unsendable Clause0_Clause1_Answer Clause1_Request)
-  (now : Std.U64) (hop : Std.U128) :
+  (now : Std.U64) (hop : Std.U64) :
   Result (layer.Pair A B Clause2_Below Clause2_Above Clause2_Refusal
     Clause2_UpperRefusal Clause2_Clause0_Request Clause2_Clause0_Requested
     Clause2_Clause0_Unsendable Clause2_Clause1_Answer Clause0_Above

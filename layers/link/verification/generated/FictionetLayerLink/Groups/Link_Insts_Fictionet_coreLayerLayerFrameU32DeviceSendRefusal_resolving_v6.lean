@@ -3,10 +3,10 @@ module
 public import Aeneas
 public import FictionetCore.Groups.addresses_Address
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerLink.Groups.nd_Reach
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
-public import FictionetLayerLink.Groups.Link_resolution_failed_closure
-public import FictionetLayerLink.Groups.Link_resolving
+public import FictionetLayerLink.Groups.nd_Nd_place_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -37,21 +37,39 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.resolving_v6
   (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
   Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
   Clause0_OwedUp) (request : fictionet_interface_packets.Frame Std.U32) :
-  Result ((Option Std.U128) × (Link M Clause0_Addresses Clause0_Neighbours
+  Result ((Option Std.U64) × (Link M Clause0_Addresses Clause0_Neighbours
     Clause0_Own Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6
     Clause0_Owed Clause0_OwedUp))
   := do
   match request.next_hop with
   | fictionet_core.addresses.Address.V4 _ => ok (none, self)
   | fictionet_core.addresses.Address.V6 a =>
-    let b ← Link.resolving memoryMemoryInst self request.next_hop
-    if b
-    then
-      let b1 ← Link.resolution_failed memoryMemoryInst self request.next_hop
-      if b1
+    let i ← lift (core.num.U128.from_be_bytes a)
+    let «at» ← nd.Nd.place memoryMemoryInst self.nd i
+    let s ←
+      memoryMemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
+        self.nd.cache
+    let o ←
+      core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice
+        nd.Neighbour6) s «at»
+    match o with
+    | none => ok (none, self)
+    | some n =>
+      if n.failed
       then ok (none, self)
-      else let i ← lift (core.num.U128.from_be_bytes a)
-           ok (some i, self)
-    else ok (none, self)
+      else
+        let b ←
+          match n.entry.reach with
+          | nd.Reach.Incomplete => ok true
+          | nd.Reach.Reachable => ok false
+          | nd.Reach.Stale => ok false
+          | nd.Reach.Delay => ok false
+          | nd.Reach.Probe => ok false
+        if b
+        then
+          if n.resolution != 0#u64
+          then ok (some n.resolution, self)
+          else ok (none, self)
+        else ok (none, self)
 
 end fictionet_layer_link

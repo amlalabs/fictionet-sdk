@@ -24,7 +24,7 @@ namespace fictionet_stack
     Visibility: public -/
 @[trait_default]
 def Upper.failed_v6.default
-  {Self : Type _} (self : Self) (_now : Std.U64) (_hop : Std.U128) :
+  {Self : Type _} (self : Self) (_now : Std.U64) (_hop : Std.U64) :
   Result Self
   := do
   ok self
