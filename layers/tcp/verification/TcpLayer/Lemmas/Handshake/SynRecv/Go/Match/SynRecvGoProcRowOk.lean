@@ -3261,6 +3261,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
   | ecn_sync => exact named.ecn_sync
   | owed_sync => exact named.owed_sync
   | receive_mss_ok => exact logf.receive_mss_ok
+  | device_mss_sync => exact logf.device_mss_sync
   | path_room => exact logf.path_room
   | syn_unacked_no_text => exact logf.syn_unacked_no_text
   | early_fin_below_edge => exact hefin

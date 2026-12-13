@@ -189,7 +189,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
     rw [hackw, hs.una, hackv, ofNat_succ]
   have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
     (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
-  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
+  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (deviceMtu := deviceMtu) (nm := nm) (l := l)
     (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
     (Or.inr hac) hoff
   have hirsM : mid.recv.irs = irs := by
@@ -269,6 +269,7 @@ theorem synAck_finUrg_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalCon
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact frs _ (by decide) (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
+  · exact frs _ (by decide) (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
   · exact frs _ (by decide) (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read
@@ -531,7 +532,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
     rw [hackw, hs.una, hackv, ofNat_succ]
   have hoff := TcpLayerTopHandshakeSynSentEstKept.ackedStreamOffset_synAck (a' := a') hnp hact hackf
     (by rw [hs.iss, hs.una]) hs.synAcked (by rw [hs.nxt, hs.una]) hak
-  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (nm := nm) (l := l)
+  have hkept := TcpLayerTopHandshakeSynSentEstKept.synAck_fieldKept (deviceMtu := deviceMtu) (nm := nm) (l := l)
     (es := es) (m := m) (rtt := rtt) (cg := cg) (urg := urg) hnp hact hlisten hfin0
     (Or.inl hpf) hoff
   have hirsA : after.recv.irs = irs := by
@@ -611,6 +612,7 @@ theorem synAck_plainOff_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalC
         (hsame .sendMax (by decide)) (hsame .sendIss (by decide)) (hsame .resend (by decide))
         (synAck_send_arm h good hsent hmax1 hres0 hnext0))
   · exact fr _ (by decide) (synAck_receive_mss_ok h (hm.receive_mss_ok hft))
+  · exact fr _ (by decide) (synAck_device_mss_sync h (hm.receive_mss_ok hft))
   · exact fr _ (by decide) (hnine _ (by simp [synAckNine]))
   · exact synAck_text_ack_allowance_sync hunack'
   · exact synAck_ack_owed_read

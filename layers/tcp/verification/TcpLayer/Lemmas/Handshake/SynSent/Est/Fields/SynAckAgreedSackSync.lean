@@ -162,6 +162,23 @@ theorem synAck_receive_mss_ok {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
   rw [h.agreed, synAckAgreed_receive_mss, receive_mss_bound h.receive_mss, h.ends]
   exact hrm
 
+/-- `device_mss_sync` of the row `SynAckRowFacts` describes. -/
+theorem synAck_device_mss_sync {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+    {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
+    {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {shift : U8}
+    {ack irs nxt ours smss : U64} {cg : congestion.Congestion}
+    {rtt : fictionet_core.rtt.Tcp} {kact : Bool} {row : conn.Conn Bf Rn}
+    (h : TcpLayerTopHandshakeSynSentEstFacts.SynAckRowFacts bR bM eR eM c mss ws sack seg shift ack
+      irs nxt ours smss cg rtt kact row)
+    (hrm : c.incarnation.agreed.receive_mss = TcpEffect.deviceMss c.incarnation.ends.network deviceMtu) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE l' nm row inc' := by
+  -- NOT PROVED: Eff.snd.MSS with Timestamps is min(...) - 12 truncated at 0, so it fits the
+  -- device MSS only when it is nonzero: the SYN-SENT send-room check (arrive.rs
+  -- `arrive_syn_sent`, `send_mss_for == 0` resets) that SynAckTaken holds as `pos` and
+  -- Est/Arrive.lean as `room` has to reach `SynAckRowFacts` (as `smss ≠ 0`).
+  sorry
+
 /-- `sent_before`: no octet past SND.MAX = SND.UNA has been sent. -/
 theorem synAck_sent_before {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat}

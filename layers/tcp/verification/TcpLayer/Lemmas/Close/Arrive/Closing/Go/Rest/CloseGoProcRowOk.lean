@@ -793,6 +793,7 @@ theorem close_go_rowMatchesInc (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   case ecn_sync => exact named.ecn_sync
   case owed_sync => exact named.owed_sync
   case receive_mss_ok => exact lf.receive_mss_ok
+  case device_mss_sync => exact lf.device_mss_sync
   case path_room => exact lf.path_room
   case syn_unacked_no_text => exact lf.syn_unacked_no_text
   case early_fin_below_edge => exact lf.early_fin_below_edge

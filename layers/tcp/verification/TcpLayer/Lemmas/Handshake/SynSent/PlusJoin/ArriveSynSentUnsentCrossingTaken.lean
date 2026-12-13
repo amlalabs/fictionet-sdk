@@ -327,6 +327,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
       cases hd
       exact Or.inr (Or.inr ⟨rfl, hnext⟩)
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_receive_mss_ok hmss
+  · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_device_mss_sync hmss
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_syn_ack_peer_sync hnp hsyn hact
       (by rw [hrnext, TcpLayerTopHandshakeSynSentEstFields.ofNat_succ, hirs])
   · exact TcpLayerTopHandshakeSynSentCrossingFields.crossing_ecn_setup_syn_ack hnp hinit hact hecn

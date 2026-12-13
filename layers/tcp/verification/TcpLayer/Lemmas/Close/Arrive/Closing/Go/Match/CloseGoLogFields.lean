@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -157,7 +158,10 @@ theorem close_go_log_fields (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       k.keep_alive_ms (by rw [k.settings]) k.tos k.hop_limit k.opened (by rw [k.agreed]) k.fin
   have hrfin' : c'.recv.fin = true := by rw [k.recv]; exact hrfin
   refine
-    { in_names := ?_, pair_eq := ?_, receive_mss_ok := ?_, sent_le_now := ?_,
+    { in_names := ?_, pair_eq := ?_, receive_mss_ok := ?_,
+      device_mss_sync := TcpLayerTopFrame.device_mss_sync_kept hm.device_mss_sync (fun _ => hft)
+        k.agreed k.ends,
+      sent_le_now := ?_,
       fin_sent_iff := ?_, no_abort_call := g_abort, fin_called_iff := fun _ => g_closecall,
       settings_sync := g_settings, path_room := ?_, our_syns_ws := ?_, syn_unacked_syn_acks := ?_,
       not_ended := ?_,

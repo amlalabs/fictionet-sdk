@@ -218,6 +218,7 @@ theorem synAck_bare_rowMatchesInc {Secret : Type} {cfgOf : Secret → LocalConfi
   · exact synAck_owed_sync hnp hact hph hnoOwed hackf h.ack_owed
       (synAck_send_arm h good hsent hmax1 hres0 hnext0)
   · exact synAck_receive_mss_ok h (hm.receive_mss_ok hft)
+  · exact synAck_device_mss_sync h (hm.receive_mss_ok hft)
   · exact hten _ (by simp [synAckTen])
   · exact synAck_ack_allowance_sync
       (by show row.incarnation.recv.unacknowledged = 0#u8; rw [hrecv]; exact hunack)
