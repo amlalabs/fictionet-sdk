@@ -111,7 +111,7 @@ private theorem u16_be_shift (hi lo : U8) :
     for ARP (`0x0806`), iff `Link.Arp.decode` succeeds with positive `ar$hln`
     and `ar$pln`; for IPv6 (`0x86DD`), rejecting `payload_len == 0` when
     `next_header != 59` (RFC 8200 §4.7 / RFC 2675). -/
-theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
+theorem complete_short_pad_sound_and_runt_rejected (frame : Slice U8) :
     (complete_short frame = ok true →
       14 ≤ frame.val.length ∧ frame.val.length < Link.Eth.minFrameNoFcs) ∧
     (14 ≤ frame.val.length →
@@ -288,16 +288,16 @@ theorem short_eth_pad_sound_and_runt_rejected_rfc (frame : Slice U8) :
       hpsh, hpay_eq, hcast0, h54_0,
       show ¬ (0#usize > 0#usize) by decide, hnh_ne, decide_false, Bool.false_or, Bool.false_and]
 
-/-- Corollary of `short_eth_pad_sound_and_runt_rejected_rfc` for untagged
+/-- Corollary of `complete_short_pad_sound_and_runt_rejected` for untagged
     short Ethernet ARP frames (`0x0806`), used to witness both acceptance of
     complete 42-byte ARP frames and rejection of truncated ARP frames. -/
-theorem short_eth_accepts_complete_arp_rfc (frame : Slice U8)
+theorem complete_short_accepts_complete_arp (frame : Slice U8)
     (hge : 14 ≤ frame.val.length)
     (hlt : frame.val.length < Link.Eth.minFrameNoFcs)
     (harp : Link.be16At (frame.val.map Link.ofWire) 12 = Link.Eth.etherTypeArp) :
     complete_short frame = ok true ↔
       ∃ pkt, Link.Arp.decode ((frame.val.drop 14).map Link.ofWire) = .ok pkt ∧
         0 < pkt.sha.length ∧ 0 < pkt.spa.length :=
-  (short_eth_pad_sound_and_runt_rejected_rfc frame).2.1 hge hlt harp
+  (complete_short_pad_sound_and_runt_rejected frame).2.1 hge hlt harp
 
 end StackDifftest
