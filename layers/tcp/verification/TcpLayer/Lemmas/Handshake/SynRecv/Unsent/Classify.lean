@@ -289,7 +289,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           refine synced_rst_drop rb key a p _ _ hrs hq ?_ rfl
           rw [heff]; exact hw
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_drop rb' k' a p
+          have hel := invalidAckPaceEligible_rst_drop (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
             hrs (by rw [heff]; exact hw)
           rw [hel]; simp
@@ -533,7 +533,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           · rw [hak] at ha1; cases ha1
           · simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hu1]
           · rw [hak] at ha1; cases ha1
-      have hel := invalidAckPaceEligible_no_ack rb' k' a p
+      have hel := invalidAckPaceEligible_no_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle (offRow c) t bts arv .dropSilent false rs.queued none false)
         env.time_wait hrs hv1 hv2 hpass_zw hss hak
       rw [hel]; simp

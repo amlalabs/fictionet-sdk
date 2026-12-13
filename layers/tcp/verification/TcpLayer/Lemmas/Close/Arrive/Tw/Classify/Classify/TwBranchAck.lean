@@ -89,7 +89,7 @@ theorem tw_branch_ack
     (env : TwBranchEnv deviceMtu mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) act →
-      ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →
       finSeqOf segSpec ≠ UInt32.ofNat row.recv.next.val - 1)
@@ -164,7 +164,7 @@ theorem tw_branch_ack
     · -- `rst = false, syn = false, ack = false` → `.dropSilent`
       have hack_s : segSpec.header.flags.ack = false := by rw [env.hfl_ack, hack_f]
       have hc2_eq : c2 = c1 := h2_noack hsyn_f hack_f
-      have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
           (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .dropSilent) := by
         apply hgate
         unfold SyncedActionOk
@@ -263,7 +263,7 @@ theorem tw_branch_ack
     have hact_in : actCh = .dropSilent ∨ actCh = .replyAck ∨ actCh = .process := by
       dsimp only [actCh]; cases sent <;> simp
     have hact_ne_proc : actCh ≠ .process := by dsimp only [actCh]; cases sent <;> decide
-    have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actCh) := by
       apply hgate
       unfold SyncedActionOk ChallengeOk
