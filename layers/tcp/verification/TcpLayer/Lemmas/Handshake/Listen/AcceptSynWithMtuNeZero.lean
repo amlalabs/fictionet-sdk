@@ -5,7 +5,9 @@ import TcpLayer.Effect.User.AcceptSyn
 
 `accept_syn_with_mtu` agrees Eff.snd.MSS (RFC 9293 section 3.7.1) from the
 peer's MSS option (at least 48) and the device MSS. When the device MSS
-exceeds the twelve octets of the Timestamps option the send MSS is positive.
+exceeds the SYN,ACK's option overhead (the twelve octets of the Timestamps
+option when the listener offers them and the SYN carries them, else none) the
+send MSS is positive.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -33,14 +35,60 @@ theorem start_sending_path_far (x d : conn.Conn B E)
     rw [← ok_inj settleRun]
     simp [conn.Conn.send_cold, conn.SendCold.EMPTY_eq, TcpEffect.initializedSendRow]
 
-/-- At a device MTU whose MSS exceeds the Timestamps option, the row
+/-- `seat_iss` leaves the Timestamps setting. -/
+theorem seat_iss_offer (x d : conn.Conn B E) (iss : U32)
+    (h : user.Conn.seat_iss iR iM eR eM x iss = ok d) : d.offer_timestamps = x.offer_timestamps := by
+  cases (TcpEffect.seat_iss_effect iR iM eR eM x iss d).mp h <;> rfl
+
+/-- `start_sending` binds the SYN's Timestamps offer to the row's setting:
+it resets the prior active offer to `Current` and leaves the setting. -/
+theorem start_sending_ts_offer (x d : conn.Conn B E)
+    (h : user.Conn.start_sending iR iM eR eM x = ok d) :
+    TcpLayerUser.connSynTimestampOffer d = x.offer_timestamps := by
+  match (TcpEffect.start_sending_effect iR iM eR eM x d).mp h with
+  | .started (seatIss := seatRun) (settleIdle := settleRun) (startIdle := startRun)
+      (refreshColdMask := refreshRun) .. =>
+    obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result iR iM eR eM _ d refreshRun
+    rw [TcpEffect.start_idle_arm, TcpEffect.arm_idle_eq] at startRun
+    rw [← ok_inj startRun]
+    rw [TcpLayerSettleIdle.settle_idle_eq] at settleRun
+    have unchanged := seat_iss_offer iR iM eR eM _ _ _ seatRun
+    rw [← ok_inj settleRun]
+    simp [TcpLayerUser.connSynTimestampOffer, conn.Conn.send_cold, conn.SendCold.EMPTY_eq,
+      TcpEffect.initializedSendRow]
+    exact unchanged
+
+/-- RFC 9293 section 3.7.1 on `send_mss_for`: Eff.snd.MSS is positive when the
+local MSS exceeds the option overhead and the path MSS exceeds twelve, since
+the peer's MSS option counts at least `MIN_SEND_MSS` (48) and the default is
+536 or 1220. -/
+theorem send_mss_for_pos (c : conn.Conn B E) (mss : Option U16) (b : Bool) (v : U64)
+    (h : arrive.Conn.send_mss_for iR iM eR eM c mss b = ok v)
+    (hrecv : (if TcpLayerUser.connSynTimestampOffer c && b then 12 else 0) <
+      c.incarnation.agreed.receive_mss.val)
+    (hpath : 12 < c.incarnation.send_cold.path_mss.val) : v.val ≠ 0 := by
+  have hv := TcpLayerTier1.send_mss_for_val iR iM eR eM c mss b v h
+  have hpeer : 12 < TcpLayerTier1.peerSendMss c.incarnation.ends.network mss := by
+    cases mss with
+    | none =>
+      cases c.incarnation.ends.network <;>
+        simp [TcpLayerTier1.peerSendMss, conn.DEFAULT_MSS_V4_eq, conn.DEFAULT_MSS_V6_eq]
+    | some m =>
+      have hm : TcpLayerTier1.peerSendMss c.incarnation.ends.network (some m) = max m.val 48 := rfl
+      rw [hm]; omega
+  revert hv hrecv
+  generalize (TcpLayerUser.connSynTimestampOffer c && b) = t
+  cases t <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> omega
+
+/-- At a device MTU whose MSS exceeds the SYN,ACK's option overhead, the row
 `accept_syn_with_mtu` makes has a positive send MSS. -/
 theorem accept_syn_with_mtu_ne_zero (row row1 : conn.Conn B E) (mss : Option U16)
     (window_scale : Option U8) (sack_permitted : fictionet_proto_tcp.segment.Permitted)
     (sg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32)
     (h : user.Conn.accept_syn_with_mtu iR iM eR eM row mss window_scale sack_permitted sg ends now
       mtu = ok row1)
-    (room : 12 < (TcpEffect.deviceMss ends.network mtu).val) :
+    (room : (if row.settings.offer_timestamps && sg.stamps.isSome then 12 else 0) <
+      (TcpEffect.deviceMss ends.network mtu).val) :
     row1.agreed.send_mss ≠ 0#u64 := by
   intro hzero
   simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu,
@@ -63,7 +111,12 @@ theorem accept_syn_with_mtu_ne_zero (row row1 : conn.Conn B E) (mss : Option U16
     simp only [seq.FAR_eq, core.num.U64.MAX, UScalar.val]; decide
   have hmss := (TcpLayerTier1.agree_parts iR iM eR eM _ _ _ _ _ _ s2 hs2).1
   have hpath := start_sending_path_far iR iM eR eM _ _ hs1
-  exact TcpLayerDispatch.send_mss_for_ne_zero iR iM eR eM _ mss _ _ hmss room
+  have hoffer := start_sending_ts_offer iR iM eR eM _ _ hs1
+  exact send_mss_for_pos iR iM eR eM _ mss _ _ hmss
+    (by
+      show (if TcpLayerUser.connSynTimestampOffer s1 && sg.stamps.isSome then 12 else 0) <
+        (TcpEffect.deviceMss ends.network mtu).val
+      rw [hoffer]; exact room)
     (by show 12 < s1.send_cold.path_mss.val; rw [hpath, hfar]; omega)
     (by have hz : (0#u64 : U64).val = 0 := rfl; rw [← ha_mss, ← hz, ← hzero])
 

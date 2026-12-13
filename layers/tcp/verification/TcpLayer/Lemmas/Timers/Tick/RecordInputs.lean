@@ -587,7 +587,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i r) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs i r clk := by
+    TickRecordInputsCs deviceMtu laws config key cookieKey cs i r clk := by
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
     ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
@@ -644,7 +644,7 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey deviceMtu s cs l)
     (slot : SlotSome mem s i row) :
-    TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs i row (TcpLayerStepClock.effNow s now) :=
+    TickRecordInputsCs deviceMtu laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) :=
   tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus

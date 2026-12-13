@@ -252,7 +252,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
     intro h0 hh0
     rw [TcpLayerTopHandshakeConnRstHost.toHostLog_connRst, List.mem_cons, List.mem_singleton] at hh0
     rcases hh0 with rfl | rfl <;> exact ⟨_, rfl, rfl⟩
-  have hk := TcpLayerTopFrame.rxTx_kept (nm := nm) (l := l) (mx := m) (mt := more) hrx htxq hev
+  have hk := TcpLayerTopFrame.rxTx_kept (deviceMtu := deviceMtu) (nm := nm) (l := l) (mx := m) (mt := more) hrx htxq hev
   have hE : ({ inc with own := (inc.own ++ [.entry (.received x m)]) ++ [.entry (.sent tx more)] } : Inc Msg) =
       TcpLayerTopFrame.Inc.appendOwn inc [.entry (.received x m), .entry (.sent tx more)] := by
     simp [TcpLayerTopFrame.Inc.appendOwn, List.append_assoc]
