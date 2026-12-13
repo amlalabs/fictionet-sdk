@@ -202,8 +202,6 @@ theorem handoff_recipient_dispatch
     change (recordAt after afterClose listener).listening = [waiting]
     rw [other listener different]
     exact listenerHolds
-  have offers : tsForNewAt after afterClose listener = tsForNewAt cs log listener := by
-    simp only [tsForNewAt, after, afterClose, csSnoc, different, ↓reduceIte, subLog_snoc_ne (Ne.symm different)]
   refine ⟨⟨.listen waiting, ?_, listening, fun _ _ => logged⟩, noTuple⟩
   rw [pair]
   refine ⟨admitted, ?_, ?_, takes⟩
