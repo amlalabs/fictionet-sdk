@@ -51,7 +51,7 @@ def irsRowMtu (started : conn.Conn B E) (receiveMss irs next : U64) : conn.Conn 
 
 /-- The standalone (`mtu = 0`) row `agree` gets on `ends.network`. -/
 def irsRow (started : conn.Conn B E) (irs next : U64) : conn.Conn B E :=
-  irsRowMtu started (deviceMss started.incarnation.ends.network deviceMtu) irs next
+  irsRowMtu started (deviceMss started.incarnation.ends.network 0#u32) irs next
 
 /-- Whether ECN is enabled. -/
 def synEcnEnabled : conn.Ecn → Bool
@@ -163,7 +163,7 @@ theorem accept_syn_eq (row : conn.Conn B E) (mss : Option U16) (scaling : Option
         let irs ← seq.CYCLE + seqno
         let next ← irs + 1#u64
         let agreed ← arrive.Conn.agree iR iM eR eM
-          (irsRowMtu started (deviceMss ends.network deviceMtu) irs next)
+          (irsRowMtu started (deviceMss ends.network 0#u32) irs next)
           mss scaling seg.stamps sack shift
         let ecn ← match agreed.incarnation.ecn.enabled with
           | .Off => ok false
