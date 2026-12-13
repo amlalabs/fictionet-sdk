@@ -39,15 +39,16 @@ theorem tcp_set_cookie_key_inv
     (start : Tcp.new mem config arenas key = ok (some s₀))
     (ck : fictionet_core.entropy.CookieKey) :
     Tcp.set_cookie_key mem s₀ ck = ok (TcpEffect.keyed s₀ ck) ∧
-      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key (some ck.seed)
+      TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key (some ck.seed) 0#u32
         (TcpEffect.keyed s₀ ck) [] [] := by
-  obtain ⟨host, -, -, noSent⟩ :=
+  obtain ⟨host, -, -, noSent, zeroMtu⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
-      (some ck.seed)
+      (some ck.seed) 0#u32 (Or.inl rfl)
   refine ⟨TcpEffect.set_cookie_key_eq mem s₀ ck, ?_⟩
-  have same : TcpEffect.keyed s₀ ck = { s₀ with cookies := tcpCodecs (some ck.seed) } := by
+  have same : TcpEffect.keyed s₀ ck =
+      { s₀ with cookies := tcpCodecs (some ck.seed), device_mtu := 0#u32 } := by
     unfold TcpEffect.keyed
-    rw [← noSent]
+    rw [← noSent, ← zeroMtu]
     rfl
   rw [same]
   exact host

@@ -62,10 +62,11 @@ variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **TCP does not hang.** From the host `Tcp.new`
-built and `s₁` with the cookie key installed, for every lawful storage
-instance: a relation `s₁` is related by, TCP meeting its RFC spec on it (as
+built, `s₁` with the cookie key installed and `s₂` that host put on a device
+of IP MTU `deviceMtu`, for every lawful storage
+instance: a relation `s₂` is related by, TCP meeting its RFC spec on it (as
 `tcp_meets_rfc_discharged`), and on the related states
-`Machines.Calls.NoHangs` with `tcpTicks mem s₁` silent moves. -/
+`Machines.Calls.NoHangs` with `tcpTicks mem s₂` silent moves. -/
 theorem tcp_no_hangs
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -82,9 +83,12 @@ theorem tcp_no_hangs
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey) :
+    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
+    (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
+    (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     ∃ Rel,
-      Rel s₁ [] [] ∧
+      Rel s₂ [] [] ∧
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -92,12 +96,12 @@ theorem tcp_no_hangs
              match q.1 with
              | .SendWritten nm _ urgent => do
                let (room, back) ← stream.Tcp.send_room mem s nm
-               let s₁ := match room with
+               let s₂ := match room with
                  | none => back none
                  | some (a, b) =>
                    back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
                      TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
-               let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
+               let (ans, s') ← Tcp.host_call mem s₂ now (.SendWritten nm (Slice.len q.2) urgent)
                ok ((ans, []), s')
              | .ReceiveRead nm count => do
                let (a, b) ← stream.Tcp.readable mem s nm
@@ -119,17 +123,17 @@ theorem tcp_no_hangs
       Machines.Calls.NoHangs
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
-        (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₁) := by
+        (fun s => ∃ l h, Rel s l h) (tcpTicks mem s₂) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus (cookieKey := cookieKey) (deviceMtu := deviceMtu)
     mem hBuf hRuns hRows hOwed config key
-  have hm := hm0.restrict (keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₁)
-  refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s,
+  have hm := hm0.restrict (keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) (deviceMtu := deviceMtu) s₂)
+  refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s,
     ⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
-      start cookieKey deviceMtu installed, rfl, rfl, rfl⟩, hm, ?_⟩
+      start cookieKey deviceMtu installed s₂ onDevice range, rfl, rfl, rfl⟩, hm, ?_⟩
   -- The states TCP's own lemmas read.
   have toP : ∀ {s : Tcp M Bf Rn Rw Ow},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s) →
+      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
       ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h :=
     fun ⟨l, h, rel, _⟩ => ⟨l, h, rel⟩
   -- The related state `prepare` leaves.
@@ -144,18 +148,18 @@ theorem tcp_no_hangs
     obtain ⟨rfl, rfl⟩ := e'
     exact ⟨es, rel'⟩
   have keepS : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {sent : Bool},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s) →
+      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
       Machines.Calls.Step (tcpTakes mem) now s sent s' →
-      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₁ s' :=
+      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₂ s' :=
     fun p st => keepsStep_of_meetsRfc hm p st
   have keepR : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow},
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s) →
+      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
       Rest (tcpTakes mem) now s s' →
-      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₁ s' :=
+      ∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s' l h ∧ Fixed mem s₂ s' :=
     fun p re => keepsRest_of_meetsRfc hm p re
   -- A poll that finds nothing leaves no wake that has come.
   have noRest : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {w : U64}, now.val < U64.max / 2 →
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s) →
+      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
       Rest (tcpTakes mem) now s s' → (tcpTakes mem).LayerInst.wake s' = ok w →
       w.val ≤ now.val → w.val ≠ U64.max → False := by
     intro now s s' w early p re ew le ne
@@ -187,7 +191,7 @@ theorem tcp_no_hangs
   -- Silent moves lower `nhSilent now`.
   have silentLe : ∀ {now : U64} {s s' : Tcp M Bf Rn Rw Ow} {k : Nat}, now.val < U64.max / 2 →
       Silent (tcpTakes mem) now s k s' →
-      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₁ s) →
+      (∃ l h, TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h ∧ Fixed mem s₂ s) →
       k ≤ nhSilent mem now s := by
     intro now s s' k early run
     induction run with

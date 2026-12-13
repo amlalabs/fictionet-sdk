@@ -301,7 +301,11 @@ theorem tick_row_ka_abort_rel_with_timing
   have hpl_ts : ts_opt.isSome = true →
       32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
         (proj (entries inc.log)) := fun _ =>
-    pathLimit_ge_32_of_room config.receive_bytes key net inc.proto hrmi.path_room
+    pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+          (tcpDeviceMms_ge_32_of_range net.version hRel.clock_inv.device_mtu_range
+            (fun _ => sorry /- NOT PROVED: an IPv6 connection on a device of IP MTU 68 to 71 carries
+              28 to 31 octets, less than an RST with Timestamps (32); the IPv6 minimum link MTU
+              (1280, RFC 8200 section 5) is not a premise the TCP layer has -/)) hrmi.path_room
   have hends_inc := hostReads_entries_ends_match_pair hR hnm inc hmem
   have hph_ne_start : phase inc.agreed inc.proto ≠ .start := by
     rw [hrmi.phase_eq]

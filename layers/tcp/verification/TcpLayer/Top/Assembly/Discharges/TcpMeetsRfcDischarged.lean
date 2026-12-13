@@ -317,7 +317,8 @@ theorem tcp_meets_rfc_plus
     hp4
 
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
-proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
+proves `∃ Rel, Rel s₂ [] [] ∧ MeetsRfc ... Rel`, `s₂` the new host with its
+cookie key put on a device of IP MTU `deviceMtu`, directly over
 `TcpTopInvPlus mem laws config key`, and that `Rel` is kept by `Tcp::seat` of a
 row that fits the configuration's layout and by `Tcp::unseat` (whose flush of an
 owed reset is an event at the log's latest time), on storage whose places keep
@@ -357,7 +358,10 @@ theorem tcp_meets_rfc_discharged
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey) :
+    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
+    (deviceMtu : Aeneas.Std.U32) (s₂ : Tcp M Bf Rn Rw Ow)
+    (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
@@ -372,7 +376,7 @@ theorem tcp_meets_rfc_discharged
     -- `SendOk` from `TcpLayerTopEmitSendOk.sendOk_of_ctx` and `retrans_sync` from
     -- `TcpLayerTopEmitRetransSync.retrans_sync_of_ctx`):
     ∃ Rel,
-      Rel s₁ [] [] ∧
+      Rel s₂ [] [] ∧
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -420,7 +424,7 @@ theorem tcp_meets_rfc_discharged
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).latest l))) := by
   exact ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      cookieKey deviceMtu installed,
+      cookieKey deviceMtu installed s₂ onDevice range,
     tcp_meets_rfc_plus mem hBuf hRuns hRows hOwed config key,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩

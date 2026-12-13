@@ -458,7 +458,7 @@ theorem rowMatchesInc_after_idleRestart     {mem : memory.Memory M Bf Rn Rw Ow} 
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     row restarted now mssBound hrun
   have unchanged := idleRestart_unchanged hframe
-  have kept := idleRestart_log_kept nm l inc now.val cv hstarted hno'
+  have kept := idleRestart_log_kept (deviceMtu := deviceMtu) nm l inc now.val cv hstarted hno'
   have bounds := rowBounds_of_rowsInv hRows hslot
   refine rowMatchesInc_frame hrm bounds idleRestartChangedParts unchanged idleRestartKept kept ?_
   frame_rest

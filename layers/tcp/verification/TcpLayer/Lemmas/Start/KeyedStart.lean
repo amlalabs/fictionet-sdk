@@ -38,7 +38,7 @@ def InstallsCookieKey (mem : memory.Memory M Bf Rn Rw Ow) (s₀ s₁ : Tcp M Bf 
 /-- The host `InstallsCookieKey` names is `s₀` with the key's codec, once `s₀`
 has none sent and no key. -/
 theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn Rw Ow}
-    {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32} (h : InstallsCookieKey mem s₀ s₁ cookieKey)
+    {cookieKey : Option TcpCookieKey} (h : InstallsCookieKey mem s₀ s₁ cookieKey)
     (noKey : s₀.cookies = none) (noSent : s₀.cookieSentAt = none) :
     s₁ = { s₀ with cookies := tcpCodecs cookieKey } := by
   cases cookieKey with
@@ -57,8 +57,10 @@ theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn
     rw [← noSent]
     rfl
 
-/-- **The start, carried, at any key.** After `Tcp::new` and the key's
-installation, the carried relation holds of the empty log at that key. -/
+/-- **The start, carried, at any key and device MTU.** After `Tcp::new`, the
+key's installation and `Tcp::set_device_mtu` (the stack puts TCP on its
+device before any call), the carried relation holds of the empty log at that
+key and device MTU. -/
 theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -74,12 +76,17 @@ theorem tcp_new_inv_plus_keyed (mem : memory.Memory M Bf Rn Rw Ow)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ s₁ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (installed : InstallsCookieKey mem s₀ s₁ cookieKey) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s₁ [] [] := by
-  obtain ⟨H, -, noKey, noSent⟩ :=
+    (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32) (installed : InstallsCookieKey mem s₀ s₁ cookieKey)
+    (s₂ : Tcp M Bf Rn Rw Ow) (onDevice : Tcp.set_device_mtu mem s₁ deviceMtu = ok s₂)
+    (range : deviceMtu = 0#u32 ∨ (68 ≤ deviceMtu.val ∧ deviceMtu.val ≤ 65535)) :
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey deviceMtu s₂ [] [] := by
+  obtain ⟨H, -, noKey, noSent, -⟩ :=
     tcp_new_inv_keyed_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
-      cookieKey deviceMtu
-  rw [installs_eq installed noKey noSent]
+      cookieKey deviceMtu range
+  have put : s₂ = { s₁ with device_mtu := deviceMtu } := by
+    unfold Tcp.set_device_mtu at onDevice
+    exact (Library.ok_inj onDevice).symm
+  rw [put, installs_eq installed noKey noSent]
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
     ⟨cs, reads, ⟨rows, recordsInv_of_empty rows⟩, notBefore, due⟩, H.no_wire_close,
