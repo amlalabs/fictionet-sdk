@@ -95,6 +95,7 @@ theorem seated_groups
     (hs'_da : s'.deferred_at = s.deferred_at)
     (hs'_ck : s'.cookies = s.cookies)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu)
+    (hs'_dev : s'.device_mtu = s.device_mtu)
     (hs'_cnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hs'_other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =

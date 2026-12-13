@@ -273,6 +273,8 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
   have hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by
     obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact ham0
+  have hs2_dev : s2.device_mtu = s.device_mtu := by
+    obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hdev0
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Closed, s2) := by

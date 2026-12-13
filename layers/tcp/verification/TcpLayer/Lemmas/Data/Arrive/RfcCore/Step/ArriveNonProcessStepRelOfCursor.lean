@@ -219,6 +219,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (horphaned : row'.orphaned = row.orphaned := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption)
     (hlport : row'.listener_port = row.listener_port := by first | rfl | assumption)
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by

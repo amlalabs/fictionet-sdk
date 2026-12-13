@@ -1107,6 +1107,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         case count => rw [step.count, clockRows]
         case cookies => dsimp only [final]; split <;> rfl
         case cookieAckMtu => dsimp only [final]; split <;> rfl
+        case deviceMtu => dsimp only [final]; split <;> rfl
         case cookieSentAt => dsimp only [final]; split <;> rfl
       · clock_rest
         case clock_lt_far => rw [clockRead, heff]; exact hRel.clock_inv.max_call_lt_far now

@@ -135,7 +135,8 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   let _ := pos
   let row' : conn.Conn Bf Rn :=

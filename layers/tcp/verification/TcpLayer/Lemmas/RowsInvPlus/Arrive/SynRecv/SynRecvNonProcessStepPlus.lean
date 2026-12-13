@@ -155,7 +155,8 @@ theorem synRecv_nonProcess_step_plus
       | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -178,7 +179,7 @@ theorem synRecv_nonProcess_step_plus
       (flag : ak = true) : row.ack_owed = true :=
     ((flagSource (fun eq => by rw [eq] at sent; exact Nat.lt_irrefl _ sent)).resolve_left
       (by rw [drop]; nofun)).2 flag
-  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am)
+  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hs'_dev := hs'_dev)
     (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag)
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits

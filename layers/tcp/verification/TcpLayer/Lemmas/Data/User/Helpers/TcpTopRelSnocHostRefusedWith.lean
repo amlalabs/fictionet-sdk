@@ -76,7 +76,8 @@ theorem tcpTopRel_snoc_hostRefused_with
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (hs'_dev : s'.device_mtu = s.device_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why

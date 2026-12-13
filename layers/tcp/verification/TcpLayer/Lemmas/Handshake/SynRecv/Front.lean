@@ -133,7 +133,9 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
   cookies0 : s0.cookies = s.cookies
   cookies2 : s2.cookies = s.cookies
   cookie_ack_mtu0 : s0.cookie_ack_mtu = s.cookie_ack_mtu
+  device_mtu0 : s0.device_mtu = s.device_mtu
   cookie_ack_mtu2 : s2.cookie_ack_mtu = s.cookie_ack_mtu
+  device_mtu2 : s2.device_mtu = s.device_mtu
   clock2 : s2.clock = eff
   count2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows

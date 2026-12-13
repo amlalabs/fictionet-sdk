@@ -434,7 +434,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   obtain ⟨related, atTime, onTime, recStep⟩ := TcpLayerTopRowsInvPlusArriveSynSent.connRst_step_records_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (hs'_gen := by rw [frame]; exact sb.host_generation.symm)
-    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm) (hs'_am := by rw [frame]; exact sb.host_cookie_ack_mtu.symm)
+    (hs'_ck := by rw [frame]; exact sb.host_cookies.symm) (hs'_am := by rw [frame]; exact sb.host_cookie_ack_mtu.symm) (hs'_dev := by rw [frame]; exact sb.host_device_mtu.symm)
     (more := rstMore inc x m) (item := item) (ow := true)
     sb.rel reads sb.rows sb.notBefore sb.due sb.slot sb.state_eq listSeat matchedSeat
     openTcb pairNetwork rfl (fun _ _ => tsOfferSeat) stampEcho

@@ -263,6 +263,7 @@ theorem tcp_host_receive_spec
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
       s'.cookies = s.cookies ∧
       s'.cookie_ack_mtu = s.cookie_ack_mtu ∧
+      s'.device_mtu = s.device_mtu ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ i, i ≠ nm.row →
@@ -464,6 +465,7 @@ theorem tcp_host_send_spec
       s'.deferred_mask = s.deferred_mask ∧ s'.deferred_at = s.deferred_at ∧
       s'.cookies = s.cookies ∧
       s'.cookie_ack_mtu = s.cookie_ack_mtu ∧
+      s'.device_mtu = s.device_mtu ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ i, i ≠ nm.row →

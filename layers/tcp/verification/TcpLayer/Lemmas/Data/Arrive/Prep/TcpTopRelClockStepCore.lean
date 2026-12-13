@@ -135,6 +135,7 @@ theorem tcpTopRel_clock_step_core_with
       case count => rw [hsClk_rows]
       case cookies => simp only [sClk, TcpLayerStepClock.stepped_eq]
       case cookieAckMtu => simp only [sClk, TcpLayerStepClock.stepped_eq]
+      case deviceMtu => simp only [sClk, TcpLayerStepClock.stepped_eq]
     · clock_rest
       case clock_lt_far => rw [hsClk_val]; exact hclk.call_lt_far now
       case non_decreasing => exact hnd'

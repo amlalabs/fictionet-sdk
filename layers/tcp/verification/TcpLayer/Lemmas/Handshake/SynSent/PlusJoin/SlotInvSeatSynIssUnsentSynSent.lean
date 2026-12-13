@@ -600,6 +600,7 @@ structure SeatedUnsentBase
       rowSeat.incarnation.isn_chosen_at.val ≤ nativeClock.val
   host_cookies : baseSeated.cookies = base.cookies := by first | rfl | assumption
   host_cookie_ack_mtu : baseSeated.cookie_ack_mtu = base.cookie_ack_mtu := by first | rfl | assumption
+  host_device_mtu : baseSeated.device_mtu = base.device_mtu := by first | rfl | assumption
 
 theorem take_general_synSent_unsent_crossing
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

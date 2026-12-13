@@ -205,7 +205,7 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
   have hRel2 :=
     TcpLayerTopHandshakeArriveDispatch.replace_listen_row_now_rel (s := s)
       (s_a := { s0 with rows := back (some row1) }) (s_b := { s with clock := eff })
-      (hs'_gen := hgen0) (hs'_ck := hck0) (hs'_am := ham0)
+      (hs'_gen := hgen0) (hs'_ck := hck0) (hs'_am := ham0) (hs'_dev := hdev0)
       at_ eff row hlis ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       (hcnt_b1.trans hcnt0) rfl
       (fun j hne => by dsimp only; rw [hrow_b1 j]; simp [hne, hrow0_eq j])

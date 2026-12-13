@@ -137,6 +137,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
           case cookies => exact heq0.cookies
           case cookieAckMtu => exact heq0.cookie_ack_mtu
+          case deviceMtu => exact heq0.device_mtu
         · clock_rest
           case row_now_le =>
             intro i r hs; rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)

@@ -155,7 +155,7 @@ theorem listenTick_with {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ :=
     TcpLayerTopRowsInvPlusArrive.replace_listen_row_now_with (s := s)
       (s_a := { s0 with rows := back (some row1) }) (s_b := { s with clock := eff })
-      (hs'_gen := hgen0) (hs'_ck := hck0) (hs'_am := ham0)
+      (hs'_gen := hgen0) (hs'_ck := hck0) (hs'_am := ham0) (hs'_dev := hdev0)
       at_ eff row hlis ho0 hos0 hol0 hk0 ht0 hrep0 hadv0 hdm0 hda0 hclk0_eq rfl
       (hcnt_b1.trans hcnt0) rfl hother hrow2 hslot hRel1 hR1 hRows1 hnb1 hdue1
   have hslot2 : SlotSome mem { s0 with rows := back (some row1) } at_ row1 := by

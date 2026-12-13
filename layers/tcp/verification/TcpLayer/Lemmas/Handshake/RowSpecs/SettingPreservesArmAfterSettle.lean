@@ -240,7 +240,8 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
   (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
   s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookieSentAt = s.cookieSentAt ∧
-  s0.cookie_ack_mtu = s.cookie_ack_mtu
+  s0.cookie_ack_mtu = s.cookie_ack_mtu ∧
+  s0.device_mtu = s.device_mtu
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
@@ -277,6 +278,10 @@ theorem TcpRowsEquiv.cookieSentAt {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tc
 
 theorem TcpRowsEquiv.cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.cookie_ack_mtu = s.cookie_ack_mtu :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+
+theorem TcpRowsEquiv.device_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.device_mtu = s.device_mtu :=
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}

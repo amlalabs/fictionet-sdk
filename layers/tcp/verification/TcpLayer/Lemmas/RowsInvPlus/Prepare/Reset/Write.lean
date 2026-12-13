@@ -165,7 +165,8 @@ theorem pop_owed_host_queue_and_clock
     (hev_host : toHostLog [ev] = [])
     (hev_rep : ∀ prs, reportsStep prs ev = some prs)
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption)
-    (hs''_am : s''.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
+    (hs''_am : s''.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption)
+    (hs''_dev : s''.device_mtu = s.device_mtu := by first | rfl | assumption) :
     ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
   have hci := hRel.clock_inv

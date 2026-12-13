@@ -440,6 +440,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       s''.prepared = .Nothing ∧
       s''.cookies = s'.cookies ∧
       s''.cookie_ack_mtu = s'.cookie_ack_mtu ∧
+      s''.device_mtu = s'.device_mtu ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=

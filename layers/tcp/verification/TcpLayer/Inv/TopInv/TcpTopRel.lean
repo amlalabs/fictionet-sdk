@@ -190,6 +190,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   `Tcp::new` sets 0, and only `take_cookie_ack` writes it, around its call to
   `take`, putting 0 back before it returns. -/
   cookie_ack_mtu_zero : s.cookie_ack_mtu = 0#u32
+  /-- The device MTU TCP reads segments at is 0, the standalone defaults:
+  `Tcp::new` sets 0 and only `set_device_mtu` writes it, which is not a call
+  of the host form. -/
+  device_mtu_zero : s.device_mtu = 0#u32
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
