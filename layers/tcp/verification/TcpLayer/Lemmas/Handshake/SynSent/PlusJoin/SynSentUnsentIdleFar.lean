@@ -176,7 +176,7 @@ theorem unsent_ts_offer_eq_setting {Bf Rn : Type}
     exact matched.settings_reads.1
   exact ⟨heq, heq⟩
 
-theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
+theorem zeroMss_mss_head_and_noSendRoom {mmsS : Nat} {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (row : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded) (spec : Segment)
@@ -187,7 +187,7 @@ theorem zeroMss_mss_head_and_noSendRoom {B E : Type}
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
     (∃ m, spec.mssValues.head? = some m ∧
       m + 20 ≤ synHdrSize (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec)) ∧
-    noSendRoom (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) spec = true := by
+    noSendRoom mmsS (tsUsedWith (TcpLayerUser.connSynTimestampOffer row) spec) spec = true := by
   exfalso
   have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM row decoded.options.mss
     (core.option.Option.is_some decoded.options.timestamps) 0#u64 zero

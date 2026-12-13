@@ -307,7 +307,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have hnb := hnot_bad ack_status
     have hnu := hnot_unsent ack_status
     have hcl := reset_closes iR iM eR eM { c with owes := true } c' hst reset_ok
-    have hroom : TcpProtoSpec.noSendRoom
+    have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
         len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec
@@ -336,7 +336,7 @@ theorem arrive_syn_sent_rfc {net : TcpProtoSpec.Network} {B E : Type} (iR : core
     have hsyn := syn_flag_true hf is_syn
     have hnb := hnot_bad ack_status
     have hnu := hnot_unsent ack_status
-    have hroom : TcpProtoSpec.noSendRoom
+    have hroom : TcpProtoSpec.noSendRoom (TcpProtoSpec.pathLimit (cfg.pathVersion net.version) p)
         (TcpProtoSpec.tsUsedWith (TcpProtoSpec.ourTsOffered p) x.seg) x.seg = true :=
       TcpLayerDispatch.noSendRoom_of_send_mss_zero iR iM eR eM { c with owes := true } d x.seg
         len sg _ _ hrep hsg (by rwa [← Library.option_is_some]) hrecv hpath rfl hoursSpec

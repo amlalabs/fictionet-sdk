@@ -449,8 +449,8 @@ theorem tw_noSendRoom_non_handoff_branch :
     let incDrop := twDropInc false true synDrop
     let logDrop := twHostLog (some true) none false true synDrop
     let csDrop := twHostCs (some true) none false true synDrop
-    noSendRoom true synAck.seg = false ∧
-    noSendRoom false synAck.seg = false ∧
+    noSendRoom (cfg5961.mmsSAtOpen .v4) true synAck.seg = false ∧
+    noSendRoom (cfg5961.mmsSAtOpen .v4) false synAck.seg = false ∧
     TimestampOfferOkWith (hostStaleOffer logAck csAck 1 incAck) TcpAuditR3Witnesses.agreedTs (entries incAck.log) false ∧
     ActionOk TcpProtoSpec.exNet cfg5961 TcpAuditR3Witnesses.agreedTs
       (proj R1R2TimeWaitWitnesses.tsTwTr)
@@ -460,8 +460,8 @@ theorem tw_noSendRoom_non_handoff_branch :
       (proj R1R2TimeWaitWitnesses.tsTwTr)
       { withOffer synDrop true with d := { (withOffer synDrop true).d with throttled := true } } := by
   intro cfg5961 synAck synDrop incAck logAck csAck incDrop logDrop csDrop
-  have hns_t : noSendRoom true synAck.seg = false := by decide +kernel
-  have hns_f : noSendRoom false synAck.seg = false := by decide +kernel
+  have hns_t : noSendRoom (cfg5961.mmsSAtOpen .v4) true synAck.seg = false := by decide +kernel
+  have hns_f : noSendRoom (cfg5961.mmsSAtOpen .v4) false synAck.seg = false := by decide +kernel
   have hpre_names : (names (logDrop.take 10)).eraseDups = [0, 1] := by
     simp [logDrop, twHostLog, twDropInc, R1R2TimeWaitWitnesses.tsTwTr, names]
     decide +kernel

@@ -189,8 +189,8 @@ two unanswered keep-alive probes, keep-alives enabled, nothing outstanding, no u
 timeout in force, at least one RTO elapsed since the second probe, and an active
 `<SEQ=SND.NXT><CTL=RST>` in the same response, `AbortCloseOk` allows closing
 with `.abort`. -/
-theorem keep_alive_probe_limit_abort_pos {lcfg : TcpProtoSpec.LocalConfig} :
-    AbortCloseOk net lcfg agreed kaTwoProbesTr (some ecfg) := by
+theorem keep_alive_probe_limit_abort_pos :
+    AbortCloseOk net exWireConfig agreed kaTwoProbesTr (some ecfg) := by
   intro i t hi
   have hlen : i < 10 := by
     simpa [kaTwoProbesTr, estPrefix, kaAbortTail] using (List.getElem?_eq_some_iff.mp hi).1
@@ -218,9 +218,9 @@ theorem keep_alive_probe_limit_abort_pos {lcfg : TcpProtoSpec.LocalConfig} :
 
 /-- Both canonical `TimerManagedOk` and `AbortCloseOk` hold together on `kaTwoProbesTr`
 when `keepAliveAbortCfg = some ecfg`. -/
-theorem keep_alive_probe_limit_timer_managed_and_abort_ok {lcfg : TcpProtoSpec.LocalConfig} :
+theorem keep_alive_probe_limit_timer_managed_and_abort_ok :
     TimerManagedOk ecfg.rto agreed kaTwoProbesTr ∧
-    AbortCloseOk net lcfg agreed kaTwoProbesTr (some ecfg) := by
+    AbortCloseOk net exWireConfig agreed kaTwoProbesTr (some ecfg) := by
   refine ⟨⟨?_, ?_⟩, keep_alive_probe_limit_abort_pos⟩
   · intro i t hi
     have hlen : i < 10 := by
@@ -239,10 +239,10 @@ theorem keep_alive_probe_limit_timer_managed_and_abort_ok {lcfg : TcpProtoSpec.L
 `TimerManagedOk`, and `AbortCloseOk` all hold together when a soft ICMP error is
 reported and later an independent `.keepAliveExpired` timer triggers the active
 `<RST>` abort. -/
-theorem soft_icmp_then_keep_alive_abort_ok {lcfg : TcpProtoSpec.LocalConfig} :
+theorem soft_icmp_then_keep_alive_abort_ok :
     IcmpOk ecfg agreed kaSoftIcmpThenAbortTr ∧
     TimerManagedOk ecfg.rto agreed kaSoftIcmpThenAbortTr ∧
-    AbortCloseOk net lcfg agreed kaSoftIcmpThenAbortTr (some ecfg) := by
+    AbortCloseOk net exWireConfig agreed kaSoftIcmpThenAbortTr (some ecfg) := by
   refine ⟨⟨?_, ?_⟩, ⟨?_, ?_⟩, ?_⟩
   · intro i t c hi
     have hlen : i < 12 := by
@@ -316,8 +316,8 @@ theorem soft_icmp_then_keep_alive_abort_ok {lcfg : TcpProtoSpec.LocalConfig} :
 /-- **Negative (default canonical profile `none`):** when the keep-alive abort-RST
 profile is disabled, even the valid keep-alive probe-limit abort is rejected by
 `AbortCloseOk`. -/
-theorem keep_alive_probe_limit_canonical_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaTwoProbesTr := by
+theorem keep_alive_probe_limit_canonical_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaTwoProbesTr := by
   intro hab
   obtain ⟨_, hnone, -⟩ := abort_only_timer_keepAlive kaTwoProbesTr 8 12002 rfl
     (by
@@ -340,9 +340,9 @@ theorem keep_alive_probe_limit_canonical_neg {lcfg : TcpProtoSpec.LocalConfig} :
 /-- **Negative (spurious reset after soft ICMP without `.keepAliveExpired`):** even
 with the native profile enabled, sending an active `<RST>` and closing directly after a
 soft ICMP report without `.keepAliveExpired` fails BOTH `IcmpOk` and `AbortCloseOk`. -/
-theorem spurious_reset_after_icmp_neg {lcfg : TcpProtoSpec.LocalConfig} :
+theorem spurious_reset_after_icmp_neg :
     ¬ IcmpOk ecfg agreed kaSpuriousAfterIcmpTr ∧
-    ¬ AbortCloseOk net lcfg agreed kaSpuriousAfterIcmpTr (some ecfg) := by
+    ¬ AbortCloseOk net exWireConfig agreed kaSpuriousAfterIcmpTr (some ecfg) := by
   refine ⟨?_, ?_⟩
   · intro ⟨_, hicmp⟩
     have h8 := (hicmp 6 11500 softIcmp rfl (by decide)).2 (by decide) 8 (by decide)
@@ -378,8 +378,8 @@ theorem spurious_reset_after_icmp_neg {lcfg : TcpProtoSpec.LocalConfig} :
 
 /-- **Negative (fabricated early timer deadline):** `.keepAliveExpired 11500` before
 `lastKeepAliveTime + RTO` (`11002 + 1000 = 12002`) is rejected by `AbortCloseOk`. -/
-theorem fabricated_early_timer_deadline_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaEarlyDeadlineTr (some ecfg) := by
+theorem fabricated_early_timer_deadline_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaEarlyDeadlineTr (some ecfg) := by
   intro hab
   obtain ⟨cfg', hcfg', j, te, hres, hjt, _, _, _, _, hdl, _⟩ :=
     abort_only_timer_keepAlive kaEarlyDeadlineTr 8 11500 rfl
@@ -411,8 +411,8 @@ theorem fabricated_early_timer_deadline_neg {lcfg : TcpProtoSpec.LocalConfig} :
 
 /-- **Negative (wrong `<RST>` sequence number in response):** a `.keepAliveExpired`
 followed by a `<RST>` whose `SEG.SEQ ≠ SND.NXT` is rejected by `AbortCloseOk`. -/
-theorem bad_rst_seq_keep_alive_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaBadSeqRstTr (some ecfg) := by
+theorem bad_rst_seq_keep_alive_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaBadSeqRstTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, _, _, k, x, m, hjk, hki, _, hkx, _, _, _, _, hseq⟩ :=
     abort_only_timer_keepAlive kaBadSeqRstTr 8 12002 rfl
@@ -443,8 +443,8 @@ theorem bad_rst_seq_keep_alive_neg {lcfg : TcpProtoSpec.LocalConfig} :
 
 /-- **Negative (single unanswered probe, MUST-29):** even with the profile enabled,
 one unanswered probe (`keepAlivesUnanswered = 1 < 2`) is rejected by `AbortCloseOk`. -/
-theorem keep_alive_one_probe_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaOneProbeTr (some ecfg) := by
+theorem keep_alive_one_probe_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaOneProbeTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, hcnt, _⟩ :=
     abort_only_timer_keepAlive kaOneProbeTr 7 11002 rfl
@@ -471,8 +471,8 @@ theorem keep_alive_one_probe_neg {lcfg : TcpProtoSpec.LocalConfig} :
 /-- **Negative (answered probe):** when a processed peer ACK resets
 `keepAlivesUnanswered` back to `0`, `AbortCloseOk` rejects the abort even with
 the profile enabled. -/
-theorem keep_alive_answered_probe_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaAnsweredProbeTr (some ecfg) := by
+theorem keep_alive_answered_probe_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaAnsweredProbeTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, _, hcnt, _⟩ :=
     abort_only_timer_keepAlive kaAnsweredProbeTr 9 12002 rfl
@@ -498,8 +498,8 @@ theorem keep_alive_answered_probe_neg {lcfg : TcpProtoSpec.LocalConfig} :
 /-- **Negative (finite user timeout precedence):** when a finite user timeout is in
 force (`userTimeoutNow = some 60000 ≠ none`), keep-alive probe-limit abort with
 active `<RST>` is suppressed and rejected by `AbortCloseOk`. -/
-theorem keep_alive_user_timeout_precedence_neg {lcfg : TcpProtoSpec.LocalConfig} :
-    ¬ AbortCloseOk net lcfg agreed kaWithUserTimeoutTr (some ecfg) := by
+theorem keep_alive_user_timeout_precedence_neg :
+    ¬ AbortCloseOk net exWireConfig agreed kaWithUserTimeoutTr (some ecfg) := by
   intro hab
   obtain ⟨_, _, j, te, hres, hjt, _, _, hut, _⟩ :=
     abort_only_timer_keepAlive kaWithUserTimeoutTr 9 12002 rfl

@@ -1169,9 +1169,9 @@ theorem r3_m4_pos_frag_needed :
 
 /-- **Negative:** In `LISTEN` (`st.iss = none`), `IcmpError.seqInFlight = false`, and
 aborting on a spoofed hard ICMP error in `LISTEN` violates `AbortCloseOk`. -/
-theorem r3_m4_neg {lcfg : TcpProtoSpec.LocalConfig} :
+theorem r3_m4_neg :
     r3m4HardSpoof.seqInFlight agreed (proj r3m4ListenTr) = false ∧
-    ¬ AbortCloseOk net lcfg agreed r3m4NegAbortTr := by
+    ¬ AbortCloseOk net exWireConfig agreed r3m4NegAbortTr := by
   refine ⟨by decide +kernel, fun h => ?_⟩
   rcases h 2 6 rfl with
     ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, e, hjt, _, hinf⟩ |
@@ -4321,17 +4321,51 @@ theorem synSent_reset_neg :
     ActionOk TcpProtoSpec.exNet exWireConfig agreed [.sent openSyn] (synAckRx 8 .process true) := by
   decide +kernel
 
+/-- **MMS_S (RFC 9293 §3.7.1):** a listener whose MMS_S at OPEN is at most
+TCPhdrsize may answer a <SYN> with a reset, and one with more room may not,
+whatever the MSS option: MMS_S 20 (an IPv4 device of MTU 40) leaves no room,
+21 leaves one octet; with Timestamps used MMS_S 32 (an IPv6 device of MTU 72)
+leaves none and 33 one. A listener that does not offer Timestamps counts
+twenty at MMS_S 32. -/
+theorem listen_reset_mms :
+    ListenOk 20 false (listenSyn 1460) (.reply listenRst) ∧
+    ¬ ListenOk 21 false (listenSyn 1460) (.reply listenRst) ∧
+    ListenOk 32 true (listenSyn 1460 true) (.reply listenRst) ∧
+    ¬ ListenOk 33 true (listenSyn 1460 true) (.reply listenRst) ∧
+    ¬ ListenOk 32 false (listenSyn 1460 true) (.reply listenRst) := by
+  simp only [ListenOk]
+  decide +kernel
+
+/-- An IPv6 connection's network. -/
+def net6 : Network := .ipv6 1#128 2#128
+
+/-- **MMS_S (RFC 9293 §3.7.1):** in SYN-SENT a <SYN,ACK> with MSS 536 may be
+answered with a reset when MMS_S is twenty (no room past the header), and
+not at 21. MMS_S is the path limit of the connection's IP version: with an
+IPv6 limit of 20 and an IPv4 one of 1500, an IPv6 connection may reset and
+an IPv4 one may not. -/
+theorem synSent_reset_mms :
+    ActionOk net { exWireConfig with initialPathLimit := 20 } agreed [.sent openSyn]
+      (synAckRx 536 .replyRst) ∧
+    ¬ ActionOk net { exWireConfig with initialPathLimit := 21 } agreed [.sent openSyn]
+      (synAckRx 536 .replyRst) ∧
+    ActionOk net6 { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
+      (synAckRx 536 .replyRst) ∧
+    ¬ ActionOk net { exWireConfig with initialIpv6PathLimit := some 20 } agreed [.sent openSyn]
+      (synAckRx 536 .replyRst) := by
+  decide +kernel
+
 /-- SYN-SENT, the <SYN,ACK> with MSS `m` (and ACK `ack`) answered with a
 reset, then the connection deleted as by ABORT. -/
 def synSentAbortTr (m : UInt16) (ack : UInt32 := 1001) : List (Entry Unit) :=
   [.sent openSyn sMore, .received (synAckRx m .replyRst (ack := ack)) rMore, .wire (.closed 11 .abort)]
 
 /-- No cause but the zero-room one can hold in these logs. -/
-theorem abort_only_noRoom {lcfg : TcpProtoSpec.LocalConfig} (tr : List (Entry Unit)) (h : AbortCloseOk net lcfg agreed tr)
+theorem abort_only_noRoom (tr : List (Entry Unit)) (h : AbortCloseOk net exWireConfig agreed tr)
     (i t : Nat) (hi : tr[i]? = some (.wire (.closed t .abort)))
     (hno : ∀ j < i, ∀ e, tr[j]? = some e → (∃ x m, e = .sent x m) ∨ (∃ x m, e = .received x m)) :
     ∃ j, inResponse tr j i = true ∧ ∃ x m, tr[j]? = some (.received x m) ∧
-      synSentNoRoomAbort net lcfg agreed (proj (tr.take j)) x := by
+      synSentNoRoomAbort net exWireConfig agreed (proj (tr.take j)) x := by
   rcases h i t hi with ⟨j, hj, _, hjt⟩ | ⟨j, hj, _, _, _, hjt, _⟩ | ⟨j, hj, _, _, hjt, _⟩ |
     ⟨j, hj, _, hjt, _⟩ | ⟨j, hj, _, hjt⟩ | hc | ⟨_, hnone, _⟩
   all_goals first
@@ -4339,8 +4373,8 @@ theorem abort_only_noRoom {lcfg : TcpProtoSpec.LocalConfig} (tr : List (Entry Un
     | cases hnone
     | (rcases hno j hj _ hjt with ⟨_, _, h⟩ | ⟨_, _, h⟩ <;> cases h)
 
-private theorem abort_with_mss_rejected {lcfg : TcpProtoSpec.LocalConfig} (m : UInt16) (ack : UInt32) :
-    ¬ AbortCloseOk net lcfg agreed (synSentAbortTr m ack) := by
+private theorem abort_with_mss_rejected (m : UInt16) (ack : UInt32) :
+    ¬ AbortCloseOk net exWireConfig agreed (synSentAbortTr m ack) := by
   intro h
   obtain ⟨_, _, _, _, _, hab⟩ := abort_only_noRoom _ h 2 11 rfl (by
     intro j hj e he
@@ -4348,25 +4382,25 @@ private theorem abort_with_mss_rejected {lcfg : TcpProtoSpec.LocalConfig} (m : U
     · exact Or.inl ⟨_, _, rfl⟩
     · exact Or.inr ⟨_, _, rfl⟩)
   obtain ⟨_, _, _, _, _, _, room, _⟩ := hab
-  rw [noSendRoom_false] at room
+  rw [noSendRoom_false _ _ _ (by decide +kernel)] at room
   cases room
 
 /-- **Negative (the floor):** a <SYN,ACK> with MSS 0 and an acceptable ACK
 leaves room (MSS 0 counts as `minSendMss`): answering it with a reset is no
 cause for the abort in response to it. -/
-theorem abort_cause_floor {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 0) :=
+theorem abort_cause_floor : ¬ AbortCloseOk net exWireConfig agreed (synSentAbortTr 0) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative:** with MSS 536 there is no cause, and the abort violates
 `AbortCloseOk`. -/
-theorem abort_cause_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 536) :=
+theorem abort_cause_neg : ¬ AbortCloseOk net exWireConfig agreed (synSentAbortTr 536) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative (spoofed <SYN,ACK>):** in SYN-SENT a <SYN,ACK> with MSS 0
 whose ACK is not acceptable (SEG.ACK = 2000 > SND.NXT = 1001) gets a reset
 and is discarded, the connection staying in SYN-SENT (RFC 9293 §3.10.7.3);
 it is no cause for an abort. -/
-theorem abort_spoofed_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed (synSentAbortTr 0 (ack := 2000)) :=
+theorem abort_spoofed_neg : ¬ AbortCloseOk net exWireConfig agreed (synSentAbortTr 0 (ack := 2000)) :=
   abort_with_mss_rejected _ _
 
 /-- **Negative (a later abort):** the zero-room <SYN,ACK> answered with a
@@ -4376,7 +4410,7 @@ def lateAbortTr : List (Entry Unit) :=
   [.sent openSyn sMore, .received (synAckRx 0 .replyRst) rMore,
     .received (synAckRx 536 .process) rMore, .wire (.closed 12 .abort)]
 
-theorem abort_late_neg {lcfg : TcpProtoSpec.LocalConfig} : ¬ AbortCloseOk net lcfg agreed lateAbortTr := by
+theorem abort_late_neg : ¬ AbortCloseOk net exWireConfig agreed lateAbortTr := by
   intro h
   obtain ⟨j, hres, x, m, hjt, hab⟩ := abort_only_noRoom _ h 3 12 rfl (by
     intro j hj e he

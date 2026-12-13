@@ -286,7 +286,8 @@ theorem actionOk_synSent_bare {net : TcpProtoSpec.Network} (cfg : LocalConfig) (
     (hrst : x.seg.header.flags.rst = false) (hsyn : x.seg.header.flags.syn = true) :
     ActionOk net cfg a p x ↔
       (x.d.action = .process ∨
-        (noSendRoom (tsUsedWith (ourTsOffered p) x.seg) x.seg = true ∧ x.d.action = .replyRst)) := by
+        (noSendRoom (pathLimit (cfg.pathVersion net.version) p) (tsUsedWith (ourTsOffered p) x.seg) x.seg =
+          true ∧ x.d.action = .replyRst)) := by
   unfold ActionOk
   simp [hph, hack, hrst, hsyn]
 
@@ -508,7 +509,8 @@ theorem arrive_synSent_zeroMss_bare_taken
     (by omega) (by rw [cycleValue]; exact cycle) (by have := maxLimit; rw [limit] at this ⊢; omega)
     una clean.1 clean.2.2.2.2 hseqX hackX hflagX textEq textBound (Slice.len bytes) optionsRep segment
     hpath hours (fun h => by rw [ackOff] at h; cases h) nativeArrive
-  have noRoom : noSendRoom (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
+  have noRoom : noSendRoom (pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
+      inc.proto) (tsUsedWith (ourTsOffered inc.proto) x.seg) x.seg = true := by
     rcases (actionOk_synSent_bare _ inc.agreed inc.proto { x with d := { x.d with action := act } }
       phaseSent ackOff rstOff synOn).mp actOk with
       proc | ⟨room, -⟩
