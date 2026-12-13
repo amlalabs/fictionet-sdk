@@ -223,7 +223,7 @@ theorem finish_open_due_listener_accept_plus
     (slot : SlotSome mem after index row) (listens : row.state = .Listen)
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (noAck : (seg.flags &&& arrive.ACK) = 0#u8)
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
-    (usable : ListenSynMssUsable row decoded)
+    (usable : ListenSynMssUsable deviceMtu net row decoded)
     (clockAfter : after.clock = clock)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)

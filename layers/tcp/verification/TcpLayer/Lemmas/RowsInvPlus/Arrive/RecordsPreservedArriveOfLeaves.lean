@@ -93,7 +93,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
     (Flags.ofNat decoded.fields.flags.val).ack = false →
     (Flags.ofNat decoded.fields.flags.val).syn = true →
     (Flags.ofNat decoded.fields.flags.val).fin = false →
-    ListenSynMssUsable row decoded →
+    ListenSynMssUsable deviceMtu net row decoded →
     ∃ s' es,
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es)
@@ -142,7 +142,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
-    (usable : ListenSynMssUsable row decoded) :
+    (usable : ListenSynMssUsable deviceMtu net row decoded) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
     listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
@@ -181,7 +181,7 @@ theorem arrive_transport_decoded_plus
       (Flags.ofNat decoded.fields.flags.val).ack = false →
       (Flags.ofNat decoded.fields.flags.val).syn = true →
       (Flags.ofNat decoded.fields.flags.val).fin = false →
-      ListenSynMssUsable row decoded →
+      ListenSynMssUsable deviceMtu net row decoded →
       ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (synSent : ∀ (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn),
       syns_of dg = ok sy →
@@ -247,7 +247,7 @@ theorem arrive_transport_decoded_plus
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false
-      · by_cases usable : ListenSynMssUsable row decoded
+      · by_cases usable : ListenSynMssUsable deviceMtu net row decoded
         · exact listenSynUsable sy slot row synsRead ignored find selected state pure.1 pure.2.1 pure.2.2.1 pure.2.2.2 usable
         · by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
           · have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected state reads rows).1
@@ -439,7 +439,7 @@ theorem recordsPreserved_arrive_of_leaves
       (Flags.ofNat decoded.fields.flags.val).ack = false →
       (Flags.ofNat decoded.fields.flags.val).syn = true →
       (Flags.ofNat decoded.fields.flags.val).fin = false →
-      ListenSynMssUsable row decoded →
+      ListenSynMssUsable deviceMtu net row decoded →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (synSent : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
