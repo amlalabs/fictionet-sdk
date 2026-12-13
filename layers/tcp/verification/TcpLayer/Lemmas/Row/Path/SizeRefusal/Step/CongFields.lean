@@ -54,9 +54,9 @@ theorem size_cong_fields (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawfu
     (nativeRecord : ∀ record, current = some record →
       record.cwnd = congestionWindow.val ∧ record.ssthresh = row.congestion.ssthresh.val ∧
         record.smss = congestionMss.val) :
-    TcpLayerTopFrame.Fld.cong_sync.holds lwB lwE l' nm w (sizeNext inc t L current) ∧
-    TcpLayerTopFrame.Fld.cubic_sync.holds lwB lwE l' nm w (sizeNext inc t L current) ∧
-    TcpLayerTopFrame.Fld.stream_closed.holds lwB lwE l' nm w (sizeNext inc t L current) := by
+    TcpLayerTopFrame.Fld.cong_sync.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) ∧
+    TcpLayerTopFrame.Fld.cubic_sync.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) ∧
+    TcpLayerTopFrame.Fld.stream_closed.holds deviceMtu lwB lwE l' nm w (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
   let pathEvent : Event := .pathMtuReduced t L
   have pathQuiet : TcpProtoSpec.Progress.Quiet pathEvent := ⟨rfl, rfl⟩

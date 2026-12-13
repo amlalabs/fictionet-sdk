@@ -32,7 +32,7 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopRowsInvPlusPrepare (TimerRowUnsentPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
-open TcpLayerTopRowPath (RowPathCong deviceMtu cfgPath deviceMtu rowIpVersion rowOptions)
+open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
 open TcpLayerScoreboard (ok_inj ok_of_spec)
 
 set_option autoImplicit false

@@ -403,7 +403,7 @@ theorem rowRecords_of_size_cut {Bf Rn : Type}
       (by xparts_by [ha_shape])
       TcpLayerTopRowReads.RObs.all
       (fun o ho => by
-        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (ev := ev) hag' hproto' hq_ev
+        have hq := TcpLayerTopRowReads.RObs.kept_of_quietEv (deviceMtu := deviceMtu) (ev := ev) hag' hproto' hq_ev
           (fun _ _ h => by rw [show ev = Event.pathMtuReduced t n from rfl] at h; cases h)
         cases o
         case challenge => exact TcpLayerTopRowReads.RObs.challenge_of_append hag' _ hent'

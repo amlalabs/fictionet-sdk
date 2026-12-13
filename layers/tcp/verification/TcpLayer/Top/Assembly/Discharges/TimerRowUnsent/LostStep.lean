@@ -36,13 +36,13 @@ open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
 open TcpLayerTopFrame (Inc.appendOwn appendOwn_entries appendOwn_proto)
-open TcpLayerTopFrameHost (SlotStep deviceMtu ChangedPairs active_after active_before slot_after slot_before
+open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot_after slot_before
   recordId_eq other_id_ne names_after)
 open TcpLayerTopFrameHostRows (ChangedRows)
-open TcpLayerTopFrameHostDue (ChangedNotBefore deviceMtu ChangedDue deviceMtu notBefore_after due_after)
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu RecordsInv deviceMtu RowsInvPlus TcpTopInvPlus)
+open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus)
 open TcpLayerTopTimersRowEmit (SentCorePreserved prepare_row_origin_spec changedPairs_of_fourTuple)
-open TcpLayerTopRowPath (RowPathCong deviceMtu cfgPath deviceMtu rowIpVersion rowOptions)
+open TcpLayerTopRowPath (RowPathCong cfgPath rowIpVersion rowOptions)
 open TcpLayerTopHandshakeIcmpSpecs (PathMtuWindow)
 open TcpLayerScoreboard (ok_inj)
 

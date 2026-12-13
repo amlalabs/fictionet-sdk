@@ -16,7 +16,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
-open TcpLayerTopFrameHost (SlotStep deviceMtu active_after active_before other_id_ne names_after recordId_eq)
+open TcpLayerTopFrameHost (SlotStep active_after active_before other_id_ne names_after recordId_eq)
 open TcpLayerTopRowsInvPlus (RowsInvPlus TcpTopInvPlus)
 open TcpLayerTopTimersRowEmit (prepare_row_origin_spec)
 open TcpLayerScoreboard (ok_inj)

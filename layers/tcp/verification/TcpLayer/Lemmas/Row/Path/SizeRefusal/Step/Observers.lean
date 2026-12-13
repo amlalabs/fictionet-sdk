@@ -54,7 +54,7 @@ theorem size_observers_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp M Bf R
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
     (member : observer ∈ sizeObservers) :
-    observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
+    observer.KeptTo deviceMtu (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
   let next := sizeNext inc t L current
   let pathEvent : Event := .pathMtuReduced t L
   have pathQuiet : TcpProtoSpec.Progress.Quiet pathEvent := ⟨rfl, rfl⟩
@@ -380,7 +380,7 @@ theorem size_observers_start_kept {observer : TcpLayerTopFrame.Obs} {s s' : Tcp 
       (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
         fixedHeaderLen + 12 ≤ limit)
     (member : observer ∈ sizeObserversStart) :
-    observer.KeptTo (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
+    observer.KeptTo deviceMtu (slotRecordId at_ row) l inc (l ++ evs) (sizeNext inc t L current) := by
   have inFull : observer ∈ sizeObservers := by
     simp only [sizeObserversStart, List.mem_cons, List.not_mem_nil, or_false] at member
     simp only [sizeObservers, List.mem_cons, List.not_mem_nil, or_false]

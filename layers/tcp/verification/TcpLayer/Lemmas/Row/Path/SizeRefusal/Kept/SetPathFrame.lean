@@ -15,7 +15,7 @@ open fictionet_layer_tcp
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv
-open TcpLayerTopRowsInvPlus (RowRecords deviceMtu RecordsInv)
+open TcpLayerTopRowsInvPlus (RowRecords RecordsInv)
 open TcpLayerSentFrame (setPath)
 
 set_option autoImplicit false

@@ -197,10 +197,10 @@ theorem open_active_records_fields {B E : Type}
       hmss_ss, f13, f14, ?_, ?_⟩
     · unfold TcpLayerTopRowPath.rowOptions TcpLayerTopRowPath.openingMss TcpLayerTopRowPath.rowIpVersion
       show smss.val + (match s1.agreed.stamps with | .On => 12 | .Off => 0) ≤
-        tcpDeviceMms (match s1.ends.network with | .V4 _ _ => .v4 | .V6 _ _ => .v6) (0#u32 : U32).val - 20
+        tcpDeviceMms (match s1.ends.network with | .V4 _ _ => .v4 | .V6 _ _ => .v6) 0 - 20
       rw [f15, f16]
       revert hopen
-      cases ends.network <;> intro hopen <;> simp only [tcpDeviceMms, UScalar.ofNat_val_eq] at hopen ⊢ <;> omega
+      cases ends.network <;> intro hopen <;> simp [tcpDeviceMms] at hopen ⊢ <;> omega
     · show cg1.mss = smss
       rw [hceq]
       exact hcgo_mss

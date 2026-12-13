@@ -477,10 +477,10 @@ theorem rowPathCong_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn
     change row'.send_cold.path_mss = seq.FAR
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]
   obtain ⟨-, -, -, -, -, -, ⟨congMss, -⟩, -⟩ :=
-    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_estimator_spec
+    TcpLayerTopHandshakeListenSynTrace.accept_syn_with_mtu_estimator_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' mss ws sack_perm sg ends eff hlis hacc
+      (bufLaw laws) row row' mss ws sack_perm sg ends eff deviceMtu hlis hacc
   exact TcpLayerTopRowPath.RowPathCong.fresh (csend := fun _ _ => congMss) (csendTw := fun _ => congMss) (opening := fun syn => by change row'.state = _ at syn; rw [hstSR] at syn; cases syn) hfar (fun cfg => by
     rw [hproto']
     simpa using TcpLayerTopRowPath.pathLimit_append_quiet cfg [] [.received rx]

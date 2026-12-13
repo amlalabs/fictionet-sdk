@@ -59,11 +59,14 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     · have h := hp.syn_sent_open synced
       rw [← opening_room row rb key]
       exact h
+    -- past SYN-SENT the send MSS with its options is within the device MSS
+    -- (`agreed_sync`), the opening MMS_S less the TCP header (`deviceMss_val_mms`)
     obtain ⟨hsm, -⟩ := rmi.agreed_sync four synced
     rw [cfgPath_nil]
-    unfold rowOptions rowIpVersion fixedHeaderLen
-    cases hn : row.ends.network <;> cases hs : row.agreed.stamps <;>
-      simp only [hn, hs] at hsm ⊢ <;> omega
+    have dm := deviceMss_val_mms row deviceMtu
+    have floor := hp.path_floor four
+    unfold rowOptions fixedHeaderLen
+    cases hs : row.agreed.stamps <;> simp only [hs] at hsm ⊢ <;> omega
   have hlimFar : cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
     rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
   by_cases far : row.send_cold.path_mss = seq.FAR

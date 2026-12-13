@@ -168,7 +168,7 @@ theorem size_row_matches {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc 
       by rw [List.take_append_of_le_length (Nat.le_of_lt before)]; exact reached,
       by rwa [List.getElem?_append_left before]⟩
   have proveField (field : TcpLayerTopFrame.Fld) (member : field ∈ sizeProvedFields) :
-      field.holds (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
+      field.holds deviceMtu (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row) w next := by
     simp only [sizeProvedFields, List.mem_cons, List.not_mem_nil, or_false] at member
     rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
       rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
