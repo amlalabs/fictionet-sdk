@@ -306,8 +306,12 @@ theorem rowRecords_of_open_active_mtu {Bf Rn : Type}
         (by change row'.send.una = row'.send.max; rw [hr'_una, hr'_max])
   have hpath : TcpLayerTopRowPath.RowPathCong deviceMtu row_ts inc :=
     TcpLayerTopRowPath.RowPathCong.fresh
-      (csend := fun _ _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)
-      (csendTw := fun _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa)
+      (csend := fun _ _ => by
+        have e := TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa
+        exact e)
+      (csendTw := fun _ => by
+        have e := TcpLayerTopHandshakeOpenMtu.open_active_mtu_congestion_mss hoa
+        exact e)
       (opening := fun _ => by
         -- `open_active_with_mtu`: the send MSS is at most the device MSS, the opening MMS_S
         -- less the TCP header, and SYN-SENT carries no Timestamps option
