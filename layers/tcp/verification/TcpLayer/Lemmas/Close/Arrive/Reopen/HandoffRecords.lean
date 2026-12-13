@@ -136,7 +136,7 @@ theorem handoff_host_reads
     (takes : address.takes priorDonor.pair)
     (pair : pairOf priorDonor.pair rx = priorDonor.pair)
     (admitted : Lookup.discardsIngress rx.arrival = false)
-    (logged : ListenLogged (tsForNewAt cs (toHostLog l) (slotRecordId listener next))
+    (logged : ListenLogged
       rx (tcpLocalConfigOf config.receive_bytes deviceMtu tcpKey).dropListenSynFin)
     (clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l (slotRecordId listener next) bound waiting)
     (passive : listens waiting.log = true)

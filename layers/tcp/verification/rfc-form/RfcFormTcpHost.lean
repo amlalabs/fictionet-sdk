@@ -138,14 +138,14 @@ open Lookup
 `AddressesRoutes.Address`). -/
 abbrev Address := AddressesRoutes.Address
 
-/-- The IP layer of a socket pair: its local address is the `Network`'s
-source (`Network.localAddress`), its remote address the destination. None
-when the two addresses are of different IP versions. -/
 /-- The IP version of an address. -/
 def addressVersion : Address → IpVersion
   | .v4 _ => .v4
   | .v6 _ => .v6
 
+/-- The IP layer of a socket pair: its local address is the `Network`'s
+source (`Network.localAddress`), its remote address the destination. None
+when the two addresses are of different IP versions. -/
 def network (p : Pair Address) : Option Network :=
   match p.localSocket.address, p.remoteSocket.address with
   | .v4 l, .v4 r => some (.ipv4 l r)
@@ -643,7 +643,7 @@ ignores or answers with a reset is no connection's (RFC 9293 §3.4.1: "A
 connection is defined by a pair of sockets"; the pair is filled in by the
 SYN it takes, §3.10.7.2) and is the host's `listen` event, and a SYN the
 address rules silence is the host's `ignored` event (MUST-57, MUST-63). -/
-def ListenLogged (tsForNew : Bool) (x : Rx) (dropSynFin : Bool := false) : Prop :=
+def ListenLogged (x : Rx) (dropSynFin : Bool := false) : Prop :=
   x.d.action = .process ∧ ListenOpens x.arrival dropSynFin
 
 /-- The listener setting of the record `nm` after the events `pre`: whether
@@ -872,7 +872,7 @@ def EvOk (mmsS : IpVersion → Nat) (cs : Nat → List (Inc Message)) (pre : Lis
     match x.ev, x.pair with
     | .entry (.received r _), some p =>
       ∃ w, Dispatch (held cs pre) (pairOf p r) r.arrival w ∧ Holds cs pre nm w ∧
-        ∀ l, w = .listen l → ListenLogged (tsForNewAt cs pre nm) r dropSynFin
+        ∀ l, w = .listen l → ListenLogged r dropSynFin
     | .entry (.icmp _ e), _ =>
       ∃ p, e.protocol = 6 ∧ icmpQuotedPair e = some p ∧ Holds cs pre nm (.tcb p) ∧
         (∀ q, x.pair = some q → q = p)
