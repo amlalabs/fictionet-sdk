@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -533,8 +534,14 @@ theorem arrive_synSent_quiet_taken_plus
       reads matched.in_names list pairNetwork hostTimes rfl matched.not_ended
       matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
       matched.no_pending_obl openTcb flightBound matched.path_room
-      (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
-        netSwap, TcpSegmentRfc.netOf]) rfl
+      (by
+        cases net <;> simp only [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+          fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
+        · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+            baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
+        · sorry /- NOT PROVED: `connRst_hostReads*_of_tcb` asks 32 ≤ MMS_S (`hpl0`), false
+            for IPv6 at a device MTU of 68 to 71 (MMS 28 to 31); the stamp-free RST here
+            fits. Waits on INVAR's restatement of `hpl0` (Conn/Rst/Log). -/) rfl
       challenge receive rfl (fun _ hs => by simp [Segment.isInitialSyn, ackTrue] at hs) stampEcho
       (fun _ => Or.inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _ noPeer⟩)
       (fun _ nonzero => (nonzero rfl).elim) notCrossing ports returnRoute dispatch (rstHeld_ok _ _) rfl ip rows.handOffs_complete
