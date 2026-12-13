@@ -375,7 +375,7 @@ theorem pull_preserves_resolution_capacity {c : _root_.Link.Calls.Config} {s s' 
     (run : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
       Mem s now = ok (output, s')) : ResolutionCapacity s' := by
   unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
-  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due)
+  by_cases fast : (s.owed_up_len = 0#usize) && (now < s.due) && (now < s.arp_due)
   · rw [ite_eq_left_of_eq_true _ _ (eq_true fast), ok.injEq, Prod.mk.injEq] at run
     rw [← run.2]
     exact cap

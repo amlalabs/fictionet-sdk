@@ -113,10 +113,31 @@ private theorem apply6_pre_nd {s s1 : ArrayLink} {address : U128} {b : Bool}
   cases b with
   | true =>
     simp only [↓reduceIte] at hs1
-    obtain ⟨sr, remove_router_post⟩ := remove_router_spec s address
-    have hsr := remove_router_post.run
-    have hsr_eq := remove_router_post.frame
-    rw [hsr, ok.injEq] at hs1; subst hs1; rw [hsr_eq]; exact ⟨rfl, rfl, rfl, rfl⟩
+    unfold discovery.Link.remove_router at hs1
+    split at hs1
+    · rw [ok.injEq] at hs1
+      subst s1
+      exact ⟨rfl, rfl, rfl, rfl⟩
+    · obtain ⟨⟨_, _⟩, -, hs1⟩ := result_bind_eq_ok hs1
+      obtain ⟨⟨_, _⟩, -, hs1⟩ := result_bind_eq_ok hs1
+      obtain ⟨nd', drop, hs1⟩ := result_bind_eq_ok hs1
+      unfold discovery.Link.routers_changed at hs1
+      simp only [lift, Std.bind_ok] at hs1
+      obtain ⟨_, -, hs1⟩ := result_bind_eq_ok hs1
+      obtain ⟨nd'', spec⟩ := drop_router_spec _ address
+      rw [spec.run, ok.injEq] at drop
+      subst nd'
+      split at hs1
+      · unfold discovery.Link.owe_parameters at hs1
+        obtain ⟨_, -, hs1⟩ := result_bind_eq_ok hs1
+        obtain ⟨⟨_, _⟩, up, hs1⟩ := result_bind_eq_ok hs1
+        have kept := owe_up_preserves_nd_now up
+        simp only [uncurry_apply_pair] at hs1
+        split at hs1 <;> rw [ok.injEq] at hs1 <;> rw [← hs1] <;>
+          exact ⟨by rw [kept.1, spec.frame], by rw [kept.1, spec.frame], kept.2.1, kept.2.2⟩
+      · rw [ok.injEq] at hs1
+        rw [← hs1, spec.frame]
+        exact ⟨rfl, rfl, rfl, rfl⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, ok.injEq] at hs1; subst hs1; exact ⟨rfl, rfl, rfl, rfl⟩
 

@@ -20,7 +20,7 @@ set_option autoImplicit false
 namespace LinkDriven
 
 /-- What a `pull` at a time not past the link's clock does: nothing while
-nothing is owed up and the call is before `due`, else the due timers, the
+nothing is owed up and the call is before either timer is due, else the due timers, the
 due ARP failure pass, and a pop of the owed-up ring or none. -/
 theorem pull_rest {y y' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
@@ -37,7 +37,7 @@ theorem pull_rest {y y' : ArrayLink} {now : U64}
     obtain ⟨-, e⟩ := Library.ok_pair_inj run
     left
     simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
-    exact ⟨e.symm, cond.1⟩
+    exact ⟨e.symm, cond.1.1⟩
   · right
     unfold Link.pull_owed at run
     rw [advance_noop y le, Std.bind_ok] at run
