@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Datagram.TypedAddresses
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -137,100 +138,9 @@ def dgArrival (dg : fictionet_interface_datagrams.Datagram (Slice U8))
 theorem ce_of_eq_dgCeBit {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
-    (hnet : network_of src dst = ok (some net)) :
-    TcpEffect.dgCe dg = (dgCeBit dg) := by
-  obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, _, hfam⟩ := dg_addresses_ok dg
-  rw [haddr] at haddr0
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective haddr0)
-  rw [hnet] at hnet0
-  obtain rfl := Option.some.inj (Result.ok_injective hnet0)
-  simp only [TcpEffect.ce_of_eq, dgCeBit]
-  by_cases hlt : Slice.len dg.packet < 2#usize
-  · have hltv : dg.packet.val.length < 2 := by
-      have : (Slice.len dg.packet).val < 2 := hlt
-      rw [Slice.len_val] at this; simpa [Slice.length] using this
-    simp only [hlt, hltv, ↓reduceIte]
-  · have hge : 2 ≤ dg.packet.val.length := by
-      have : ¬ (Slice.len dg.packet).val < 2 := hlt
-      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    have hnot_lt : ¬ dg.packet.val.length < 2 := by omega
-    simp only [hlt, hnot_lt, ↓reduceIte]
-    have h0_lt : 0 < dg.packet.val.length := by omega
-    have h1_lt : 1 < dg.packet.val.length := by omega
-    have hg0 : dg.packet.val.getD 0 0#u8 = dg.packet.val[0]'h0_lt := by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h0_lt]
-    have hg1 : dg.packet.val.getD 1 0#u8 = dg.packet.val[1]'h1_lt := by
-      simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h1_lt]
-    have hhd0 : dg.packet.val.headD 0#u8 = dg.packet.val[0]'h0_lt := by
-      rw [List.headD_eq_head?, List.head?_eq_getElem?, List.getElem?_eq_getElem h0_lt]; rfl
-    rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩
-    · have hndiv6 : (dg.packet.val.getD 0 0#u8).val / 16 ≠ 6 := by
-        rw [hg0, ← hhd0]
-        intro hdiv6
-        simp only [toAddr, hdiv6, decide_true, ↓reduceIte] at hsrc0
-        cases hsrc0
-      simp only [hndiv6, ↓reduceIte]
-      obtain ⟨tos, htos, htosv⟩ := TcpLayerScoreboard.ok_of_spec
-        (Slice.index_usize_spec dg.packet 1#usize (by simpa [Slice.length] using h1_lt))
-      simp only [UScalar.ofNatCore_val_eq] at htosv
-      rw [htos, bind_ok]; simp only [lift, bind_ok, ok.injEq, hg1, ← htosv]
-      have hand : (tos &&& 3#u8).val = tos.val % 4 := by
-        rw [UScalar.val_and]; change (tos.val &&& 3) = tos.val % 4
-        have : (3 : Nat) = 2 ^ 2 - 1 := rfl
-        rw [this, Nat.and_two_pow_sub_one_eq_mod]
-      by_cases h3 : (tos &&& 3#u8) = 3#u8
-      · have heq : tos.val % 4 = 3 := by rw [← hand, h3]; rfl
-        simp [h3, heq]
-      · have hne : tos.val % 4 ≠ 3 := fun heq => h3 (UScalar.eq_of_val_eq (by rw [hand, heq]; rfl))
-        have hbf2 : (tos.val % 4 == 3) = false := beq_eq_false_iff_ne.mpr hne
-        simp [h3, hbf2]
-    · have hdiv6 : (dg.packet.val.getD 0 0#u8).val / 16 = 6 := by
-        rw [hg0, ← hhd0]
-        by_contra hndiv6
-        simp only [toAddr, hndiv6, decide_false, Bool.false_eq_true, ↓reduceIte] at hsrc0
-        cases hsrc0
-      simp only [hdiv6, ↓reduceIte]
-      obtain ⟨i1, hi1, hi1v⟩ := TcpLayerScoreboard.ok_of_spec
-        (Slice.index_usize_spec dg.packet 0#usize (by simpa [Slice.length] using h0_lt))
-      obtain ⟨i3, hi3, hi3v, _⟩ := TcpLayerScoreboard.ok_of_spec
-        (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
-      obtain ⟨i4, hi4, hi4v⟩ := TcpLayerScoreboard.ok_of_spec
-        (Slice.index_usize_spec dg.packet 1#usize (by simpa [Slice.length] using h1_lt))
-      obtain ⟨i5, hi5, hi5v, _⟩ := TcpLayerScoreboard.ok_of_spec
-        (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
-      simp only [UScalar.ofNatCore_val_eq] at hi1v hi4v
-      rw [hi1, bind_ok]; simp only [lift, bind_ok]
-      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok, ok.injEq, hg0, hg1, ← hi1v, ← hi4v]
-      have h15 : (i1 &&& 15#u8).val = i1.val % 16 := by
-        rw [UScalar.val_and]; change (i1.val &&& 15) = i1.val % 16
-        have : (15 : Nat) = 2 ^ 4 - 1 := rfl
-        rw [this, Nat.and_two_pow_sub_one_eq_mod]
-      have hi3_val : i3.val = i1.val % 16 * 16 := by
-        rw [hi3v, h15, Nat.shiftLeft_eq]
-        have hmod := Nat.mod_lt i1.val (by decide : 0 < 16)
-        have h4 : (4#i32).toNat = 4 := by decide
-        have h256 : U8.size = 256 := by rw [U8.size_def, U8.numBits_def]; rfl
-        rw [h4, h256, Nat.mod_eq_of_lt (by omega)]
-      have hi5_val : i5.val = i4.val / 16 := by
-        rw [hi5v, Nat.shiftRight_eq_div_pow]; rfl
-      have hor_val : (i3 ||| i5).val = i1.val % 16 * 16 + i4.val / 16 := by
-        rw [UScalar.val_or, hi3_val, hi5_val]
-        have h5lt : i4.val / 16 < 16 := by have := i4.hBounds; change i4.val < 256 at this; omega
-        have hmul : i1.val % 16 * 16 = (i1.val % 16) <<< 4 := by rw [Nat.shiftLeft_eq]
-        rw [hmul, Nat.shiftLeft_add_eq_or_of_lt h5lt]
-      have hand : ((i3 ||| i5) &&& 3#u8).val = (i1.val % 16 * 16 + i4.val / 16) % 4 := by
-        rw [UScalar.val_and, hor_val]
-        have : (3 : Nat) = 2 ^ 2 - 1 := rfl
-        change ((i1.val % 16 * 16 + i4.val / 16) &&& (2 ^ 2 - 1)) = _
-        rw [Nat.and_two_pow_sub_one_eq_mod]
-      by_cases heq : ((i3 ||| i5) &&& 3#u8) = 3#u8
-      · have hv3 : (i1.val % 16 * 16 + i4.val / 16) % 4 = 3 := by rw [← hand, heq]; rfl
-        simp [heq, hv3]
-      · have hne3 : (i1.val % 16 * 16 + i4.val / 16) % 4 ≠ 3 := fun h =>
-          heq (UScalar.eq_of_val_eq (by rw [hand, h]; rfl))
-        have hbf : ((i1.val % 16 * 16 + i4.val / 16) % 4 == 3) = false := beq_eq_false_iff_ne.mpr hne3
-        simp [heq, hbf]
+    (_haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
+    (_hnet : network_of src dst = ok (some net)) :
+    TcpEffect.dgCe dg = (dgCeBit dg) := rfl
 
 /-- Exact `tcpReading.below` equality for an incoming `Transport` datagram,
 matching `Rx.input` with `dgArrival` and `{ localAddress := toAddr dst, ipOptions := [] }`. -/
@@ -259,7 +169,8 @@ theorem below_transport_exact (h : List LayerEv) (proto : U8)
     tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (toAddr src) (toAddr dst) segIn) := by
   intro segIn
-  obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, hdst0, hfam⟩ := dg_addresses_ok dg
+  obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, hdst0, hnetE, -⟩ :=
+    TcpLayerDatagram.dg_typed_addresses dg
   rw [haddr] at haddr0
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective haddr0)
   rw [hnet] at hnet0
@@ -267,17 +178,17 @@ theorem below_transport_exact (h : List LayerEv) (proto : U8)
   obtain ⟨bytes0, hbytes0, hbytes_val⟩ := dg_datagram_ok dg
   rw [hbytes] at hbytes0
   obtain rfl := Result.ok_injective hbytes0
-  unfold tcpReading
-  dsimp only [segIn, dgCeBit]
-  simp only [← hsrc0, ← hdst0, hbytes_val]
-  have hbv32 : ∀ x : U32, BitVec.ofNat 32 x.val = x.bv := fun x =>
-    BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.hBounds)
-  have hbv128 : ∀ x : U128, BitVec.ofNat 128 x.val = x.bv := fun x =>
-    BitVec.eq_of_toNat_eq (by rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt x.hBounds)
-  by_cases hc : dg.start.val ≤ dg.end.val ∧ dg.end.val ≤ dg.packet.val.length <;>
-    simp only [hc, ↓reduceIte, tcpOcts] <;>
-    (rcases hfam with ⟨a, b, rfl, rfl, rfl⟩ | ⟨a, b, rfl, rfl, rfl⟩ <;>
-      (simp [toAddr, netSwap, TcpSegmentRfc.netOf, hbv32, hbv128]; try rfl))
+  have hnetDg : tcpDgNetwork dg.endpoints = netSwap (TcpSegmentRfc.netOf net) := by
+    subst hnetE; cases dg.endpoints <;> rfl
+  have hbytes_b :
+      (if dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length then
+        tcpOcts (List.slice dg.start.val dg.«end».val dg.packet.val) else []) =
+      tcpOcts bytes.val := by
+    rw [hbytes_val]
+    by_cases hc : dg.start.val ≤ dg.«end».val ∧ dg.«end».val ≤ dg.packet.val.length <;>
+      simp [hc, tcpOcts]
+  simp only [tcpReading, segIn, ← hsrc0, ← hdst0, hnetDg, hbytes_b]
+  rfl
 
 /-- `syn_ignored = ok false` implies `discardsSyn (dgArrival dg net segSpec) = false`
 and `(segSpec.header.flags.syn && (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false`. -/
