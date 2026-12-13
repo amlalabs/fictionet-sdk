@@ -2,6 +2,7 @@ import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Effect.Arrive.Constants
 
 /-! # A SYN to a row that reads no device MTU
 
@@ -17,8 +18,12 @@ CLOSED, and has no timer due takes the same run at every MTU
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTakeGeneral
+open TcpLayerTopInv (TcpStorageLaws)
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
+set_option linter.unnecessarySeqFocus false
 
 namespace TcpLayerArriveSynMtu
 
@@ -86,8 +91,7 @@ theorem time_wait_handoff_quiet {h : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     rw [TcpEffect.time_wait_handoff_eq]
     split
     · next syn =>
-      simp only [rowAt, bind_ok, syn, ↓reduceIte]
-      cases hs : row.incarnation.state <;> simp only [hs] <;> first | rfl | exact absurd hs ntw
+      simp only [rowAt, bind_ok]
     · next syn => simp only [syn, Bool.false_eq_true, ↓reduceIte]
   exact ⟨_, one mtu, fun m => one m⟩
 
@@ -125,11 +129,11 @@ variable {mem}
 theorem row_of_mut {laws : TcpStorageLaws mem} {t : Rw} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (rowAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t at_ = ok (some row))
-    (mut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t at_ = ok (some row', back)) :
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t at_ = ok (some row', back)) :
     row' = row := by
   obtain ⟨o, back', ho, hm⟩ := laws.rows.1 t at_
   rw [rowAt] at ho
-  rw [mut] at hm
+  rw [hmut] at hm
   have e := Prod.mk.inj (Library.ok_inj hm)
   have e2 := Library.ok_inj ho
   rw [← e2] at e
@@ -215,13 +219,16 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
         have quietRun : row1 = { row' with now := if eff > row'.now then eff else row'.now } := by
           unfold TcpLayerTickRowForTake.TickRun at runT
           simp only at runT
-          rw [if_neg (by
+          have off : ¬ ((row'.incarnation.timers.wake.val ≤ eff.val ∧
+              row'.incarnation.timers.wake.val < seq.FAR.val) ∨
+              (eff = seq.FAR ∧ row'.incarnation.tw_at_far = true)) := by
             rintro (due | far)
             · exact notDue due
-            · exact notFar far)] at runT
+            · exact notFar far
+          simp only [off, ↓reduceIte] at runT
           exact runT
         subst quietRun
-        refine ⟨?_, _, ?_, rfl, rfl⟩
+        refine ⟨?_, { row' with now := if eff > row'.now then eff else row'.now }, ?_, rfl, rfl⟩
         · show TcpLayerTickRowForTake.stateClosed row'.incarnation.state = false
           cases hs : row'.incarnation.state <;> first | rfl | exact absurd hs ncl
         · show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some _)) at0 = _
@@ -252,9 +259,9 @@ theorem run_syn_quiet (laws : TcpStorageLaws mem) {s : Tcp M Bf Rn Rw Ow}
       · right; intro lt; exact notDue ⟨due, lt⟩
       · left; exact due
     cases found with
-    | untaken find => rw [find0] at find; cases Option.noConfusion (Library.ok_inj find)
-    | closed find => rw [find0] at find; cases Option.noConfusion (Library.ok_inj find)
-    | cookie find => rw [find0] at find; cases Option.noConfusion (Library.ok_inj find)
+    | untaken find => rw [find0] at find; exact absurd find (by simp)
+    | closed find => rw [find0] at find; exact absurd find (by simp)
+    | cookie find => rw [find0] at find; exact absurd find (by simp)
     | row find tick confirm atRow =>
       rw [find0] at find
       obtain rfl := Option.some.inj (Library.ok_inj find).symm
