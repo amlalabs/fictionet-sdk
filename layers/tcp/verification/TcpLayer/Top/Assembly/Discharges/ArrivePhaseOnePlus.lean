@@ -397,10 +397,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem prepareStepPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu) :
-    PrepareStepPlus mem laws config key cookieKey := by
-  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey :=
+    PrepareStepPlus mem laws config key cookieKey deviceMtu := by
+  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey deviceMtu :=
     dueOfferPlus_of_plus_inputs tickDeferred
-  let rowEmitPlus : RowEmitPlusResidual mem laws config key cookieKey := rowEmitPlusResidual_of_minimal
+  let rowEmitPlus : RowEmitPlusResidual mem laws config key cookieKey deviceMtu := rowEmitPlusResidual_of_minimal
   intro s l h now H
   have rel := H.toRel
   by_cases hcase : s.owed_len.val > 0 ∧
@@ -464,7 +464,7 @@ theorem prepareStepPlus_of_minimal
 theorem phaseFourTimersPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu) :
-    Phase4TimersPlus mem laws config key cookieKey :=
+    Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
   phase_four_timers_plus
     (prepareStepPlus_of_minimal tickDeferred idleRestart)
 
@@ -651,7 +651,7 @@ theorem arriveMatchedLeaves_of_producers
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey deviceMtu) :
-    ArriveMatchedLeaves mem laws config key cookieKey := by
+    ArriveMatchedLeaves mem laws config key cookieKey deviceMtu := by
   exact
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=

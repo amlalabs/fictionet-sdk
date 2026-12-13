@@ -129,7 +129,7 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
 theorem PrepareStepPlus.toPrepareStep
     (hprep : PrepareStepPlus mem laws config key cookieKey deviceMtu)
     (hplus : ∀ {s l h}, TcpTopRel mem laws config key cookieKey deviceMtu s l h → TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h) :
-    TcpLayerTopPhases.PrepareStep mem laws config key cookieKey := by
+    TcpLayerTopPhases.PrepareStep mem laws config key cookieKey deviceMtu := by
   intro s l h now rel
   obtain ⟨o, s', es, hrun, hP', hat, hsome, hnone⟩ := hprep now (hplus rel)
   refine ⟨o, s', es, hrun, hP'.toRel, hat, fun hd ho => ?_, hnone⟩
@@ -177,7 +177,7 @@ theorem progress_step_of_prepare_step_plus
       TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopInvPlus mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
-    TimerProgressPlus mem laws config key cookieKey := by
+    TimerProgressPlus mem laws config key cookieKey deviceMtu := by
   refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
@@ -249,8 +249,8 @@ theorem prepareStepPlus_of_plus_inputs
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey deviceMtu)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey deviceMtu) :
-    PrepareStepPlus mem laws config key cookieKey := by
-  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey :=
+    PrepareStepPlus mem laws config key cookieKey deviceMtu := by
+  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey deviceMtu :=
     dueOfferPlus_of_plus_inputs tickDeferred
   intro s l h now H
   have rel := H.toRel
@@ -317,7 +317,7 @@ theorem phaseFourTimersPlus_of_plus_inputs
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey deviceMtu)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey deviceMtu) :
-    Phase4TimersPlus mem laws config key cookieKey :=
+    Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
   phase_four_timers_plus
     (prepareStepPlus_of_plus_inputs tickDeferred idleRestart
       rowEmitResidual timerRowUnsent)
@@ -325,7 +325,7 @@ theorem phaseFourTimersPlus_of_plus_inputs
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, & `MeetsRfc`) -/
 
 /-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
-theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key cookieKey := by
+theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key cookieKey deviceMtu := by
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut

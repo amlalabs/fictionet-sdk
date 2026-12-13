@@ -13,6 +13,8 @@ import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.LayerUnsent
+import TcpLayer.Effect.Icmp.LimitSegmentFrame
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowCongestionHistory
 import TcpLayer.Inv.TopInv.RowsInv
@@ -122,9 +124,45 @@ theorem prepare_unsent_retransmit_armed
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
-    change Tcp.unsent_chosen mem s' now = ok s'' at unsent
-    exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
-      (old := old) present hp ready.rto_ge occupied unsent)⟩
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now why =
+      ok s'' at unsent
+    rw [TcpEffect.Tcp.layer_unsent_eq] at unsent
+    cases why with
+    | Arguments | NoRoute | LocalNetwork =>
+      exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
+        (old := old) present hp ready.rto_ge occupied unsent)⟩
+    | TooLarge limit =>
+      -- `too_large_chosen` (lib.rs): the carrier's segment budget runs `limit_segment` on the
+      -- chosen row, which writes only `owes`, the send MSS, the path MSS and the congestion state.
+      have refused : Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' := unsent
+      have keepSlot := present
+      obtain ⟨n, counted, index, entry⟩ := present
+      obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s'.rows j
+      obtain rfl : found = some old := ok_inj (rowRead.symm.trans entry)
+      obtain ⟨checked, limited, _, taken⟩ := too_large_chosen_row_readback hp mutRead refused
+      obtain ⟨_, _, _, _, frame⟩ := TcpEffect.limit_segment_frame limited
+      obtain ⟨newCount, newRead⟩ := laws.rows.2.1 s'.rows j old back mutRead checked
+      have slot : ∀ t : Tcp M Bf Rn Rw Ow, t.rows = back (some checked) → SlotSome mem t j checked :=
+        fun t rows => ⟨n, by rw [rows]; exact newCount.trans counted, index,
+          by rw [rows, newRead j]; simp⟩
+      refine ⟨old, keepSlot, ?_⟩
+      by_cases lower : checked.incarnation.agreed.send_mss < old.incarnation.agreed.send_mss
+      · -- The send MSS falls: the prepared segment is dropped and the clock stepped.
+        simp only [lower, ↓reduceIte] at taken
+        have run : stepped { s' with rows := back (some checked), prepared := .Nothing } now = s'' :=
+          ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
+            Aeneas.Std.uncurry_apply_pair] using taken)
+        subst run
+        refine Or.inl ⟨checked, slot _ (by rw [stepped_eq]), lower, ?_, ?_, ?_, ?_, by rw [stepped_eq]⟩ <;>
+          rw [frame]
+      · -- The send MSS is kept: the refusal is `unsent_chosen` on the checked row.
+        simp only [lower, ↓reduceIte] at taken
+        obtain ⟨row, present', rtt, frontier, timer⟩ :=
+          TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
+            (s := { s' with rows := back (some checked) }) (old := checked) (slot _ rfl) hp
+            (by rw [frame]; exact ready.rto_ge) occupied taken
+        subst frame
+        exact Or.inr ⟨row, present', rtt, frontier, timer⟩
 
 #print axioms prepare_emit_retransmit_armed
 #print axioms prepare_unsent_retransmit_armed
@@ -333,7 +371,7 @@ theorem progress_step_of_prepare_step
       TcpTopRel mem laws config key cookieKey deviceMtu s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopRel mem laws config key cookieKey deviceMtu s' (l ++ es) h) :
-    TimerProgress mem laws config key cookieKey := by
+    TimerProgress mem laws config key cookieKey deviceMtu := by
   refine ⟨rank, retryBurst mem,
     fun now _ hRel hpull => progress_clause1 now hRel hpull,
     fun now _ hRel hpull => progress_clause2 now hRel hpull,
@@ -380,7 +418,7 @@ theorem progress_step_of_offers
         OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) (l ++ prior) events
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)
           ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now)) :
-    TimerProgress mem laws config key cookieKey :=
+    TimerProgress mem laws config key cookieKey deviceMtu :=
   progress_step_of_prepare_step mem laws config key (by
     intro s l h now rel
     obtain ⟨_, _, rows, _, _⟩ := rel.witness

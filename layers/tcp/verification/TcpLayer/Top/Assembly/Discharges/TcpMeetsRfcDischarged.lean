@@ -275,7 +275,7 @@ theorem tcp_meets_rfc_plus
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key cookieKey :=
+  have hp4 : Phase4TimersPlus mem laws config key cookieKey deviceMtu :=
     phaseFourTimersPlus_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
