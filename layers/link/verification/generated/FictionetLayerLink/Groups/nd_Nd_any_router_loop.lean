@@ -26,15 +26,22 @@ namespace fictionet_layer_link
     Visibility: public -/
 @[rust_loop]
 def nd.Nd.any_router_loop
-  (routers : Slice nd.Router6) («at» : Std.Usize) : Result Std.U128 := do
-  let i := Slice.len routers
-  if «at» < i
+  (i : Std.Usize) (routers : Slice nd.Router6) (count : Std.Usize)
+  (step : Std.Usize) :
+  Result Std.U128
+  := do
+  if step < count
   then
-    let r ← Slice.index_usize routers «at»
+    let «at» ← i + step
+    let at1 ← if «at» >= count
+                then «at» - count
+                else ok «at»
+    let r ← Slice.index_usize routers at1
     if r.address != 0#u128
     then ok r.address
-    else let at1 ← «at» + 1#usize
-         nd.Nd.any_router_loop routers at1
+    else
+      let step1 ← step + 1#usize
+      nd.Nd.any_router_loop i routers count step1
   else ok 0#u128
 partial_fixpoint
 
@@ -56,6 +63,7 @@ def nd.Nd.any_router
   let routers ←
     memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
       self.routers
-  nd.Nd.any_router_loop routers 0#usize
+  let count := Slice.len routers
+  nd.Nd.any_router_loop self.router_next routers count 0#usize
 
 end fictionet_layer_link

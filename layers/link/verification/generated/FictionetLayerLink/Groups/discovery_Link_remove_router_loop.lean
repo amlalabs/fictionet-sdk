@@ -22,10 +22,10 @@ public import FictionetLayerLink.Groups.nd_NO_NEIGHBOUR6
 public import FictionetLayerLink.Groups.discovery_same_reach
 public import FictionetLayerLink.Groups.when_latest
 public import FictionetLayerLink.Groups.discovery_Link_resolve_owed_na_loop
-public import FictionetLayerLink.Groups.discovery_Link_drop_owed_na_to_loop
+public import FictionetLayerLink.Groups.discovery_Link_parameters
+public import FictionetLayerLink.Groups.discovery_Link_router_place_loop
 public import FictionetLayerLink.Groups.discovery_Link_give_up_place
 public import FictionetLayerLink.Groups.discovery_Link_claim_of
-public import FictionetLayerLink.Groups.discovery_Link_parameters
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false

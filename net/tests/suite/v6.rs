@@ -975,3 +975,57 @@ fn icmpv6_errors_waiting_for_nd_do_not_busy_poll() {
         "nothing left to do at once"
     );
 }
+
+/// A Router Advertisement from `router` (link address `mac`) with Router
+/// Lifetime `seconds` and no Source Link-Layer Address option, so it makes
+/// no Neighbor Cache entry for the router (RFC 4861 section 6.3.4).
+fn router_advertisement_from(router: u128, mac: [u8; 6], seconds: u16) -> Vec<u8> {
+    let mut ra = vec![134, 0, 0, 0, 64, 0];
+    ra.extend_from_slice(&seconds.to_be_bytes());
+    ra.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0]);
+    let all_nodes: u128 = 0xff02_0000_0000_0000_0000_0000_0000_0001;
+    eth_icmpv6([0x33, 0x33, 0, 0, 0, 1], mac, router, all_nodes, ra)
+}
+
+/// RFC 4861 section 6.3.6: with two routers advertised and neither known
+/// reachable or probably reachable, "routers should be selected in a
+/// round-robin fashion". Each new off-link destination is a Destination
+/// Cache miss; neither router answers its solicitations, so each
+/// resolution fails. The second router must be tried, not the first one
+/// for every destination.
+#[test]
+fn routers_not_known_reachable_are_selected_round_robin() {
+    let first: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00f1;
+    let second: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00f2;
+    let mut w = World::new(Medium::Ethernet);
+    w.run(2000, 100);
+    for (router, last) in [(first, 0xf1), (second, 0xf2)] {
+        let ra = router_advertisement_from(router, [2, 0, 0, 0, 0, last], 1800);
+        w.da.rx.borrow_mut().push_back(ra);
+    }
+    w.now += 1;
+    w.settle();
+    let meta = || vec![udp::PacketMetadata::EMPTY; 8];
+    let mut u = udp::Socket::new(
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+        udp::PacketBuffer::new(meta(), vec![0; 1024]),
+    );
+    u.bind(5000).unwrap();
+    let uh = w.sa.add(u);
+    w.log.borrow_mut().clear();
+    for n in 1..=6u128 {
+        let far = v6(0x2001_0db8_0000_0000_0000_0000_0000_0000 | n);
+        w.sa.get_mut::<udp::Socket<'_>>(uh)
+            .send_slice(b"far", (far, 9))
+            .unwrap();
+        let until = w.now + 5000;
+        w.run(until, 100);
+    }
+    let log = w.log.borrow();
+    let to_first = log.iter().filter(|f| is_ns_from_a_for(f, first)).count();
+    let to_second = log.iter().filter(|f| is_ns_from_a_for(f, second)).count();
+    assert!(
+        to_first > 0 && to_second > 0,
+        "both routers are tried: {to_first} solicitations for the first, {to_second} for the second"
+    );
+}

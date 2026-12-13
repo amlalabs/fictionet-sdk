@@ -3,7 +3,6 @@ module
 public import Aeneas
 public import FictionetLayerLink.Groups.When
 public import FictionetLayerLink.Groups.nd_Enabled
-public import FictionetLayerLink.Groups.OwedUp
 public import FictionetLayerLink.Groups.ArpOut
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.nd_ALL_NODES
@@ -11,11 +10,6 @@ public import FictionetLayerLink.Groups.NeighbourHint
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.ring_at
 public import FictionetLayerLink.Groups.after
-public import FictionetLayerLink.Groups.nd_Nd_cache_len
-public import FictionetLayerLink.Groups.discovery_active_at
-public import FictionetLayerLink.Groups.nd_Nd_place_loop
-public import FictionetLayerLink.Groups.Link_schedule
-public import FictionetLayerLink.Groups.Link_up_capacity
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -141,44 +135,5 @@ def discovery.Link.drop_owed_na_to
       last_deferral := w1,
       prior_deferral := w2
     }
-
-/-- [fictionet_layer_link::discovery::{fictionet_layer_link::Link<M, Clause0_Addresses, Clause0_Neighbours, Clause0_Own, Clause0_Neighbours6, Clause0_Routers6, Clause0_Destinations6, Clause0_Owed, Clause0_OwedUp>}::fail_resolution6]:
-    Source: 'layers/link/src/discovery.rs' -/
-def discovery.Link.fail_resolution6
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) (now : Std.U64) (address : Std.U128) :
-  Result (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-    Clause0_OwedUp)
-  := do
-  let i ← Link.up_capacity memoryMemoryInst self
-  let (b, self1) ←
-    Link.queue_up memoryMemoryInst self (OwedUp.Unreachable address) i
-  if b
-  then
-    let self2 ← discovery.Link.drop_owed_na_to memoryMemoryInst self1 address
-    let «at» ← nd.Nd.place memoryMemoryInst self2.nd address
-    let i1 ← nd.Nd.cache_len memoryMemoryInst self2.nd
-    if «at» < i1
-    then
-      let i2 ← lift (core.num.U64.saturating_add now self2.unreachable_ms)
-      let deadline ← discovery.active_at i2
-      let (s, as_mut_back) ←
-        memoryMemoryInst.coreconvertAsMutSelf_Neighbours6SliceNeighbour6Inst.as_mut
-          self2.nd.cache
-      let (failed, index_mut_back) ← Slice.index_mut_usize s «at»
-      let s1 := index_mut_back { failed with deadline, failed := true }
-      let t := as_mut_back s1
-      Link.schedule memoryMemoryInst
-        { self2 with nd := { self2.nd with cache := t } } deadline
-    else ok self2
-  else ok self1
 
 end fictionet_layer_link

@@ -52,6 +52,7 @@ structure nd.Nd (M : Type _) (Clause0_Addresses : Type _) (Clause0_Neighbours :
   nonces : fictionet_core.entropy.Stream fictionet_core.entropy.ChaCha20
   generation : Std.U64
   router_told : Std.U128
+  router_next : Std.Usize
   dests : Clause0_Destinations6
   enabled : nd.Enabled
   enabled_at : Std.U64

@@ -206,37 +206,37 @@ def discovery.Link.router_advertised
       else _root_.Counted.C.pure self1.nd.cur_hop_limit
     let reachable ←
       discovery.clamp_ms reachable_time nd.MAX_REACHABLE_TIME_MS
-    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, told, t3,
-      e, i11, i12, w, w1, i13) ←
+    let (t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, s, s1, i10, told, i11,
+      t3, e, i12, i13, w, w1, i14) ←
       if (reachable != 0#u64) && (reachable != self1.nd.base_reachable_ms)
       then
         counted_do
-        let (i14, n) ←
+        let (i15, n) ←
           nd.Nd.sample_reachable memoryMemoryInst
             { self1.nd with base_reachable_ms := reachable, cur_hop_limit := i
             } reachable
-        _root_.Counted.C.pure (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i14,
+        _root_.Counted.C.pure (n.own, n.own_len, n.cache, n.routers, n.base_reachable_ms, i15,
           n.retrans_ms, n.cur_hop_limit, n.link_mtu, n.dad_transmits,
           n.solicitations, n.solicit_at, n.random, n.nonces, n.generation,
-          n.router_told, n.dests, n.enabled, n.enabled_at, n.rs_delay,
-          n.last_rs, n.ns_unheld, n.dest_next)
+          n.router_told, n.router_next, n.dests, n.enabled, n.enabled_at,
+          n.rs_delay, n.last_rs, n.ns_unheld, n.dest_next)
       else
         _root_.Counted.C.pure (self1.nd.own, self1.nd.own_len, self1.nd.cache, self1.nd.routers,
           self1.nd.base_reachable_ms, self1.nd.reachable_ms,
           self1.nd.retrans_ms, i, self1.nd.link_mtu, self1.nd.dad_transmits,
           self1.nd.solicitations, self1.nd.solicit_at, self1.nd.random,
           self1.nd.nonces, self1.nd.generation, self1.nd.router_told,
-          self1.nd.dests, self1.nd.enabled, self1.nd.enabled_at,
-          self1.nd.rs_delay, self1.nd.last_rs, self1.nd.ns_unheld,
-          self1.nd.dest_next)
-    let i14 ←
+          self1.nd.router_next, self1.nd.dests, self1.nd.enabled,
+          self1.nd.enabled_at, self1.nd.rs_delay, self1.nd.last_rs,
+          self1.nd.ns_unheld, self1.nd.dest_next)
+    let i15 ←
       if retrans_timer != 0#u32
       then
         counted_do
-        let i15 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from core.num.U32.MAX))
-        discovery.clamp_ms retrans_timer i15
+        let i16 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from core.num.U32.MAX))
+        discovery.clamp_ms retrans_timer i16
       else _root_.Counted.C.pure i4
-    let i15 ← if read.mtu != 0#u32
+    let i16 ← if read.mtu != 0#u32
                 then _root_.Counted.C.pure read.mtu
                 else _root_.Counted.C.pure i6
     let self2 ←
@@ -252,9 +252,9 @@ def discovery.Link.router_advertised
                 routers := t2,
                 base_reachable_ms := i2,
                 reachable_ms := i3,
-                retrans_ms := i14,
+                retrans_ms := i15,
                 cur_hop_limit := i5,
-                link_mtu := i15,
+                link_mtu := i16,
                 dad_transmits := i7,
                 solicitations := i8,
                 solicit_at := i9,
@@ -262,13 +262,14 @@ def discovery.Link.router_advertised
                 nonces := s1,
                 generation := i10,
                 router_told := told,
+                router_next := i11,
                 dests := t3,
                 enabled := e,
-                enabled_at := i11,
-                rs_delay := i12,
+                enabled_at := i12,
+                rs_delay := i13,
                 last_rs := w,
                 ns_unheld := w1,
-                dest_next := i13
+                dest_next := i14
               }
         } now envelope.source router_lifetime
     let self3 ←
@@ -287,8 +288,8 @@ def discovery.Link.router_advertised
       (retrans_timer != 0#u32)
     then
       let self5 ← discovery.Link.refresh_deadlines memoryMemoryInst self4
-      let i16 ← discovery.Link.next_due memoryMemoryInst self5
-      _root_.Counted.C.pure { self5 with due := i16 }
+      let i17 ← discovery.Link.next_due memoryMemoryInst self5
+      _root_.Counted.C.pure { self5 with due := i17 }
     else _root_.Counted.C.pure self4
   | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => _root_.Counted.C.pure self
   | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ _ => _root_.Counted.C.pure self

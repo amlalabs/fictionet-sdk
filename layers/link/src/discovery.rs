@@ -574,6 +574,20 @@ impl<M: Memory> Link<M> {
             failed.deadline = deadline;
             self.schedule(deadline);
         }
+        self.pass_router(address);
+    }
+
+    /// A router whose resolution failed is passed over: the choice among
+    /// routers not known reachable starts after it, and IP is told the
+    /// default router again if it changed (RFC 4861 section 6.3.6).
+    fn pass_router(&mut self, router: u128) {
+        let count = self.nd.routers_len();
+        let place = self.router_place(router);
+        if (router == 0) | (place >= count) {
+            return;
+        }
+        self.nd.router_next = if place + 1 == count { 0 } else { place + 1 };
+        self.routers_changed(1);
     }
 
     /// Commits `place` into `self.nd.cache[at]`, schedules its timers, and

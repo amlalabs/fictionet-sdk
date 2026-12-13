@@ -1010,6 +1010,10 @@ pub struct Nd<M: Memory> {
     /// The default router last queued for IP in
     /// [`LinkParameters`](fictionet_interface_packets::LinkParameters), zero for none.
     pub router_told: u128,
+    /// The Default Router List place the choice among routers not known
+    /// reachable starts at, so they are chosen in turn (RFC 4861 section
+    /// 6.3.6: "in a round-robin fashion").
+    pub router_next: usize,
     /// The Destination Cache.
     pub dests: M::Destinations6,
     /// Whether the interface was enabled.
@@ -1146,6 +1150,7 @@ impl<M: Memory> Nd<M> {
             nonces: dad.into_stream(),
             generation: 0,
             router_told: 0,
+            router_next: 0,
         };
         nd.own.as_mut().fill(NO_OWN);
         nd.cache.as_mut().fill(NO_NEIGHBOUR6);
@@ -1419,17 +1424,23 @@ impl<M: Memory> Nd<M> {
         0
     }
 
-    /// Any router, or zero.
+    /// Any router, the first from place `router_next` on, wrapping; zero
+    /// for none.
     #[must_use]
     pub fn any_router(&self) -> u128 {
         let routers = self.routers.as_ref();
-        let mut at = 0;
-        while at < routers.len() {
+        let count = routers.len();
+        let mut step = 0;
+        while step < count {
+            let mut at = self.router_next + step;
+            if at >= count {
+                at -= count;
+            }
             let r = routers[at].address;
             if r != 0 {
                 return r;
             }
-            at += 1;
+            step += 1;
         }
         0
     }
