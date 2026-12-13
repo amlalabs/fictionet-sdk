@@ -1,4 +1,5 @@
 import IpLayer.Lemmas.SpecFields.Coherent
+import IpLayer.Lemmas.SpecFields.WireFacts
 import IpLayer.Lemmas.SpecFields.QuotedCarrier
 import DatagramsInterface.Effect.ErroredMessage
 import IpLayer.Lemmas.V4.Base.V4Send
@@ -140,7 +141,8 @@ theorem acquired_spec
         List.any_eq_true, List.mem_map, beq_iff_eq]
       exact ⟨fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩, fun ⟨e, he, ha⟩ => ⟨e, he, ha.symm⟩⟩
     obtain ⟨dg, dgRun, dgPkt, dgRead⟩ := datagram_acquiring_readback mem host cfg h link pkt w
-      interfaces hw pktWire headerLen totalLen (by simp [dstB, notZero]) srcB
+      interfaces hw pktWire headerLen totalLen src dst header.tos_eq gate.unicast gate.src_unicast
+      gate.dst_unicast (by simp [dstB, notZero]) srcB
     have upper : cfg.upper4 17 = true := rfl
     let received := { received4 cfg w (castOf link) none interfaces with replyAllowed := false }
     refine ⟨.Up (.Upward (.Transport h.protocol dg)), .transport 17 received, {
@@ -272,6 +274,7 @@ theorem datagram_spec
     (hpkt : wire pkt.val = datagram4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
     (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
+    (htos : h.tos.val = v4Tos w)
     (hcast_ne : cast ≠ .Not) (hcast_acq : cast ≠ .Acquiring)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link))
     (hours : cast = .Ours ↔ Addressed4 (hostOf c e4 e6 g4 g6) w (castOf link) ∧ IsLocal4 e4 h.destination ∧ link ≠ .Broadcast)
@@ -577,7 +580,26 @@ theorem datagram_spec
       from_outside_eq := by unfold received4; simp only [dg]
       source_anycast_eq := by unfold received4; simp only [dg]
       endpoints := ⟨_, _, rfl⟩
-      classified := fun _ => classified }
+      classified := fun _ => classified
+      wire := by
+        have hvs := validSource4_fields haddr.valid_source
+        have hsrc_nb := (IpLayerWireFacts.source4_natBytes w hw.fields.len_ge_20 h.source hsrc).symm
+        have notGroup : ¬ h.source.val / 268435456 = 14 := fun e => by
+          have m := (multicast4_natBytes h.source).mpr e
+          rw [← hsrc_nb, hvs.not_multicast] at m
+          cases m
+        have notE : ¬ 15 ≤ h.source.val / 268435456 := fun e => by
+          have m := (classE4_natBytes h.source).mpr e
+          rw [← hsrc_nb, hvs.not_class_e] at m
+          cases m
+        have below : h.source.val / 2 ^ 28 < 14 := by
+          rw [show (2 : Nat) ^ 28 = 268435456 by norm_num]
+          omega
+        have notAcquiring := IpLayerWireFacts.specific4_not_acquiring mem host _ sp hsp
+        refine ⟨IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos, classified,
+          ?_, fun acquiring => absurd acquiring notAcquiring⟩
+        rw [IpLayerWireFacts.source_class4_below h.source h.destination below]
+        rfl }
 
 /-! ## `v4.quoted` -/
 
@@ -607,7 +629,7 @@ theorem quoted_spec
     (w : List UInt8) (hw_eq : w = wire d.val)
     (hw : WellFormed4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
-    (httl : h.ttl.val = v4Ttl w) (hdst : h.destination.val = v4Dst w)
+    (httl : h.ttl.val = v4Ttl w) (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
     (h8 : 8 ≤ (payload4 w).length)
     (hcast_ne : arrived.cast ≠ .Not)
     (haddr : Addressed4 (hostOf c e4 e6 g4 g6) w (castOf arrived.link))
@@ -860,8 +882,8 @@ theorem quoted_spec
   obtain ⟨q17, read17, q17_value⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 17#usize (by scalar_tac))
   obtain ⟨q18, read18, q18_value⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 18#usize (by scalar_tac))
   obtain ⟨q19, read19, q19_value⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 19#usize (by scalar_tac))
-  obtain ⟨q2, read2, _⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 2#usize (by scalar_tac))
-  obtain ⟨q3, read3, _⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 3#usize (by scalar_tac))
+  obtain ⟨q2, read2, q2_value⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 2#usize (by scalar_tac))
+  obtain ⟨q3, read3, q3_value⟩ := Library.ok_of_spec (Slice.index_usize_spec qs 3#usize (by scalar_tac))
   obtain ⟨im, readIm⟩ := DatagramsEffect.icmp_message_fields_readable d h.header_len
   have hfinish : ∀ sp' : fictionet_interface_datagrams.Specific, sp' = sp →
       deliveredQuotedProtocol4 ((payload4 w).drop 8) = some proto.val →
@@ -895,7 +917,55 @@ theorem quoted_spec
       version_4 := ?_, not_ipv6 := ?_, source_eq := ?_, destination_eq := ?_,
       hop_limit_eq := ?_, fragment_header_eq := ?_, header_eq := ?_, spec_dest_eq := ?_,
       bytes_eq := ?_, protocol_eq := ?_, original_header_eq := ?_, quoted_eq := ?_,
-      message_eq := ?_, coherent := ?carrierProof }
+      message_eq := ?_, coherent := ?carrierProof, wire := ?wireProof }
+    case wireProof =>
+      have len20 : 20 ≤ w.length := hw.fields.len_ge_20
+      have qeq : (wire hs_pkt.val).drop (h.header_len.val + 8) = wire qs.val := by
+        rw [hqs_w, ← hpay_drop, List.drop_drop]
+      have fits : h.header_len.val + 8 ≤ d.length := by omega
+      obtain ⟨kind, code, rest⟩ := IpLayerWireFacts.icmp_read_fields_wire d h.header_len im readIm fits
+      have dWire : wire hs_pkt.val = (wire d.val).take h.total_len.val := by rw [hpkt_w, hw_eq]
+      unfold RfcFormIpReading.ipErroredWire
+      simp only [IpLayerWireFacts.ipWire_eq, hi1_v, hi3_v, hi4_v, qeq]
+      have total : 0 < h.total_len.val := by omega
+      refine ⟨?_, ?_, ?_, hpkt_wlen.symm, hb0_w', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      · rw [kind, dWire, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]
+      · rw [code, dWire, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]
+      · rw [rest, dWire, IpLayerWireFacts.slice_take _ _ _ _ (by omega)]
+      · rw [hhl]
+        unfold v4HeaderLen v4Ihl
+        rw [hpkt_w, IpLayerWireFacts.byteAt_take _ _ _ total]
+      · rw [hsrc_w']
+        exact IpLayerWireFacts.source4_natBytes w len20 h.source hsrc
+      · rw [hdst_w']
+        exact IpLayerWireFacts.destination4_natBytes w len20 h.destination hdst
+      · have quoteLength : 20 ≤ qs.val.length := hq20
+        unfold source4
+        rw [u32_from_be_bytes_wire]
+        unfold slice
+        rw [← wire_drop, ← wire_take, IpLayerWireFacts.take4_drop qs.val 12 (by omega),
+          q12_value, q13_value, q14_value, q15_value]
+        rfl
+      · have quoteLength : 20 ≤ qs.val.length := hq20
+        unfold destination4
+        rw [u32_from_be_bytes_wire]
+        unfold slice
+        rw [← wire_drop, ← wire_take, IpLayerWireFacts.take4_drop qs.val 16 (by omega),
+          q16_value, q17_value, q18_value, q19_value]
+        rfl
+      · have quoteLength : 20 ≤ qs.val.length := hq20
+        unfold v4TotalLength
+        rw [q2_value, q3_value]
+        exact IpLayerWireFacts.u16_octets_val qs 2 (by omega)
+      · rw [hqs_w, UScalar.cast_val_eq, hraw_eq]
+        unfold v4HeaderLen
+        have small : v4Ihl ((payload4 w).drop 8) < 16 := by unfold v4Ihl; omega
+        have room : (64 : Nat) ≤ 2 ^ UScalarTy.U16.numBits := by decide
+        exact Nat.mod_eq_of_lt (by omega)
+      · rw [hqs_w]
+        exact hproto_w.symm
+      · rw [hqs_w, hi2_v, hi8, hhdr_v]
+        rfl
     case carrierProof =>
       apply IpLayerCoherent.reading_of_coherent
       apply DatagramsEffect.coherent_error_from_frame _ d qs

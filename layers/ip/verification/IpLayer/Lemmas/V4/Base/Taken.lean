@@ -53,7 +53,8 @@ def ReadDatagram4 (d : fictionet_interface_datagrams.Datagram (Slice U8))
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
   (∃ source destination, d.endpoints = .V4 source destination) ∧
-  (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery)
+  (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery) ∧
+  RfcFormIpReading.ipDatagramWire d
 
 /-- How an IPv4 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ReadError4 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -77,7 +78,8 @@ def ReadError4 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = .v4 (icmp4Message bytes) ∧
-  RfcFormIpReading.ipCoherentError e
+  RfcFormIpReading.ipCoherentError e ∧
+  RfcFormIpReading.ipErroredWire e
 
 theorem slice_idx_ok (s : Slice U8) (k : Usize) (n : Nat) (hkn : k.val = n) (hk : n < s.length) :
     ∃ b, Slice.index_usize s k = ok b ∧ b = s.val[n]'(by simpa [Slice.length] using hk) := by

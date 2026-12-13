@@ -64,7 +64,8 @@ def ReadDatagram6 (d : fictionet_interface_datagrams.Datagram (Slice U8))
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
   d.directed_broadcast = false ∧
-  d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
+  d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery ∧
+  RfcFormIpReading.ipDatagramWire d
 
 /-- How an IPv6 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -88,7 +89,8 @@ def ReadError6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = .v6 (icmp6Message bytes) ∧
-  RfcFormIpReading.ipCoherentError e
+  RfcFormIpReading.ipCoherentError e ∧
+  RfcFormIpReading.ipErroredWire e
 
 /-- `ReadDatagram6 d r`, by name. -/
 structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -107,13 +109,14 @@ structure ReadDatagram6Fields (d : fictionet_interface_datagrams.Datagram (Slice
   source_anycast_eq : r.sourceAnycast = d.source_anycast
   no_directed_broadcast : d.directed_broadcast = false
   classified : d.endpoints.delivery d.link d.directed_broadcast = ok d.delivery
+  wire : RfcFormIpReading.ipDatagramWire d
 
 theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {r : FictionetSpec.Ip.Host.Received}
     (h : ReadDatagram6 d r) : ReadDatagram6Fields d r := by
   obtain ⟨x_source_eq, x_destination_eq, x_specific_eq, x_bytes_eq, x_options_eq, x_tos_eq,
       x_reply_allowed_eq, x_directed_broadcast_eq, x_link_eq, x_source_directed_broadcast_eq,
-      x_from_outside_eq, x_source_anycast_eq, x_no_directed_broadcast, x_classified⟩ := h
+      x_from_outside_eq, x_source_anycast_eq, x_no_directed_broadcast, x_classified, x_wire⟩ := h
   exact { source_eq := x_source_eq,
           destination_eq := x_destination_eq,
           specific_eq := x_specific_eq,
@@ -127,14 +130,15 @@ theorem ReadDatagram6.fields {d : fictionet_interface_datagrams.Datagram (Slice 
           from_outside_eq := x_from_outside_eq,
           source_anycast_eq := x_source_anycast_eq
           no_directed_broadcast := x_no_directed_broadcast
-          classified := x_classified }
+          classified := x_classified
+          wire := x_wire }
 
 theorem ReadDatagram6Fields.spec {d : fictionet_interface_datagrams.Datagram (Slice U8)}
     {r : FictionetSpec.Ip.Host.Received}
     (h : ReadDatagram6Fields d r) : ReadDatagram6 d r :=
   ⟨h.source_eq, h.destination_eq, h.specific_eq, h.bytes_eq, h.options_eq, h.tos_eq,
       h.reply_allowed_eq, h.directed_broadcast_eq, h.link_eq, h.source_directed_broadcast_eq,
-      h.from_outside_eq, h.source_anycast_eq, h.no_directed_broadcast, h.classified⟩
+      h.from_outside_eq, h.source_anycast_eq, h.no_directed_broadcast, h.classified, h.wire⟩
 
 /-- `ReadError6 e r`, by name. -/
 structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -157,13 +161,14 @@ structure ReadError6Fields (e : fictionet_interface_datagrams.Errored (Slice U8)
   quoted_eq : r.quoted = slice (wire e.packet.val) e.upper.val (e.end.val - e.upper.val)
   message_eq : r.message = .v6 (icmp6Message (slice (wire e.packet.val) e.start.val (e.end.val - e.start.val)))
   coherent : RfcFormIpReading.ipCoherentError e
+  wire : RfcFormIpReading.ipErroredWire e
 
 theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
     {r : FictionetSpec.Ip.Host.Error}
     (h : ReadError6 e r) : ReadError6Fields e r := by
   obtain ⟨x_start_ge_40, x_upper_ge, x_upper_le_end, x_end_eq, x_version_6, x_ipv6_eq, x_source_eq,
       x_destination_eq, x_hop_limit_eq, x_fragment_header_eq, x_header_eq, x_spec_dest_eq,
-      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq, x_coherent⟩ := h
+      x_bytes_eq, x_protocol_eq, x_original_header_eq, x_quoted_eq, x_message_eq, x_coherent, x_wire⟩ := h
   exact { start_ge_40 := x_start_ge_40,
           upper_ge := x_upper_ge,
           upper_le_end := x_upper_le_end,
@@ -181,14 +186,15 @@ theorem ReadError6.fields {e : fictionet_interface_datagrams.Errored (Slice U8)}
           original_header_eq := x_original_header_eq,
           quoted_eq := x_quoted_eq,
           message_eq := x_message_eq
-          coherent := x_coherent }
+          coherent := x_coherent
+          wire := x_wire }
 
 theorem ReadError6Fields.spec {e : fictionet_interface_datagrams.Errored (Slice U8)}
     {r : FictionetSpec.Ip.Host.Error}
     (h : ReadError6Fields e r) : ReadError6 e r :=
   ⟨h.start_ge_40, h.upper_ge, h.upper_le_end, h.end_eq, h.version_6, h.ipv6_eq, h.source_eq,
       h.destination_eq, h.hop_limit_eq, h.fragment_header_eq, h.header_eq, h.spec_dest_eq,
-      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq, h.coherent⟩
+      h.bytes_eq, h.protocol_eq, h.original_header_eq, h.quoted_eq, h.message_eq, h.coherent, h.wire⟩
 
 /-- How an IPv6 `Up` record stands for `Whole.Up`. -/
 def ReadUp6 :

@@ -4,3 +4,4 @@ mod ip;
 mod multicast_and_rfc;
 mod no_hangs;
 mod pmtu6;
+mod wire_facts;

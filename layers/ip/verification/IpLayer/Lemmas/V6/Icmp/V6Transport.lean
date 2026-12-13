@@ -1,5 +1,7 @@
 import IpLayer.Lemmas.V6.Field.DecodeFragmentProps
 import IpLayer.Lemmas.SpecFields.Recv6
+import IpLayer.Lemmas.SpecFields.WireFacts
+import IpLayer.Effect.DatagramTraffic
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -41,6 +43,32 @@ theorem transport_delivery_class (h : fictionet_proto_ip.ipv6.Packet) (protocol 
   rcases rest with ⟨_, rfl⟩
   exact ⟨classified, rfl⟩
 
+
+/-- A successful IPv6 transport delivery publishes the source class the
+datagrams interface gives its recorded endpoints and verdicts. -/
+theorem transport_source_class (h : fictionet_proto_ip.ipv6.Packet) (protocol : U8)
+    (offset : Usize) (link : fictionet_interface_packets.LinkCast) (packet : Slice U8)
+    (p : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
+    (returned : v6.transport h protocol offset link packet = ok (.Upward (.Transport p dg))) :
+    dg.endpoints.source_class dg.source_directed_broadcast dg.source_anycast =
+      ok dg.source_class := by
+  unfold v6.transport at returned
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv returned
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨source, classified, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  obtain ⟨_, _, rest⟩ := Library.bind_ok_inv rest
+  simp only [Result.ok.injEq, fictionet_interface_datagrams.Up.Upward.injEq, fictionet_interface_datagrams.Upward.Transport.injEq] at rest
+  rcases rest with ⟨_, rfl⟩
+  exact classified
 
 /-- The datagram `d` that `v6.transport` passes up for protocol `pr'`: the packet `p` up to its
 limit, as accepted. -/
@@ -220,7 +248,26 @@ theorem v6_transport_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 :
         tos_eq := ?_, reply_allowed_eq := ?_, directed_broadcast_eq := rfl, link_eq := ?_,
         source_directed_broadcast_eq := rfl, from_outside_eq := rfl, source_anycast_eq := rfl
         no_directed_broadcast := rfl
-        classified := (transport_delivery_class h pr at_ link p pr _ htr_ok).1 }⟩
+        classified := (transport_delivery_class h pr at_ link p pr _ htr_ok).1
+        wire := ?wireFact }⟩
+    case wireFact =>
+      have len40 : 40 ≤ (wire p.val).length := by rw [wire_length]; exact h40
+      have lim40 : 40 ≤ limit6 (wire p.val) := by unfold limit6; omega
+      unfold RfcFormIpReading.ipDatagramWire
+      simp only [IpLayerWireFacts.ipWire_eq]
+      refine ⟨⟨?_, ?_, ?_, IpLayer.datagram6_traffic_class_wire h pr at_ link p pr _ htr_ok⟩,
+        (transport_delivery_class h pr at_ link p pr _ htr_ok).1,
+        transport_source_class h pr at_ link p pr _ htr_ok, nofun⟩
+      · rw [hpkt_w, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]
+        exact hv6
+      · rw [hpkt_w]
+        unfold source6
+        rw [IpLayerWireFacts.slice_take _ _ _ _ (by omega)]
+        exact IpLayerWireFacts.source6_natBytes _ len40 h.source hsrc
+      · rw [hpkt_w]
+        unfold destination6
+        rw [IpLayerWireFacts.slice_take _ _ _ _ (by omega)]
+        exact IpLayerWireFacts.destination6_natBytes _ len40 h.destination hdst
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold source6 slice; rw [List.drop_take, List.take_take]
       simp [show min 16 (limit6 (wire p.val) - 8) = 16 by omega]
     · unfold rec6 received6; dsimp only; rw [hpkt_w]; unfold destination6 slice; rw [List.drop_take, List.take_take]

@@ -86,8 +86,13 @@ fn heap(limits: &Limits) -> Arenas<Heap> {
 /// The layer for an MTU of 1500, reassembling 1504 data octets: this
 /// host at `ME`/24 and `ME6`/64.
 fn layer() -> Ip<Heap> {
+    layer_with(Config::new(1500))
+}
+
+/// The layer `layer` makes, on the configuration `config` its user gives.
+fn layer_with(config: Config) -> Ip<Heap> {
     let limits = Limits::new(1500, 1504);
-    let mut l = Ip::new(Config::new(1500), &limits, heap(&limits)).expect("the arenas fit");
+    let mut l = Ip::new(config, &limits, heap(&limits)).expect("the arenas fit");
     assert!(l.host.add4(Cidr4 {
         address: ME,
         prefix: 24,
@@ -266,11 +271,13 @@ fn own_ipv4_sources_are_allowed_only_on_a_loopback_link() {
     l.set_acquiring4(true);
     let acquisition = v4(17, ME, YOU, &[1; 8]);
     assert!(matches!(arrive4(&mut l, &acquisition), Arrival::Done));
-    l.set_acquiring4(false);
-    l.host.config.loopback = true;
-    assert!(matches!(arrive4(&mut l, &unicast), Arrival::Up(_)));
+    let mut looped = layer_with(Config {
+        loopback: true,
+        ..Config::new(1500)
+    });
+    assert!(matches!(arrive4(&mut looped, &unicast), Arrival::Up(_)));
     assert!(matches!(
-        arrive4_as(&mut l, LinkCast::Broadcast, &broadcast),
+        arrive4_as(&mut looped, LinkCast::Broadcast, &broadcast),
         Arrival::Up(_)
     ));
 }
@@ -522,11 +529,29 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
     let remote = 0x2001_0db8_0002_0000_0000_0000_0000_0001;
     let old_router = YOU6;
     let new_router = YOU6 + 1;
-    assert!(l.host.add6(Cidr6 {
-        address: source,
-        prefix: 64
-    }));
-    l.host.config.gateway6 = old_router;
+    let link = |router| {
+        ToIp::Parameters(fictionet_interface_packets::LinkParameters {
+            link_mtu: 1500,
+            cur_hop_limit: 64,
+            router,
+        })
+    };
+    l.configure6(
+        0,
+        &[Cidr6 {
+            address: source,
+            prefix: 64,
+        }],
+        0,
+    );
+    assert!(matches!(
+        l.arrive(
+            0,
+            ToIp::Address(fictionet_interface_packets::AddressReport::Assigned(source))
+        ),
+        Arrival::Done
+    ));
+    assert!(matches!(l.arrive(0, link(old_router)), Arrival::Done));
     let packet = v6(17, remote, source, &[0, 1, 0, 2, 0, 8, 0, 0]);
     let Up::Upward(Upward::Transport { d, .. }) = handed(arrive6(&mut l, &packet)) else {
         panic!("a datagram");
@@ -538,8 +563,7 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
     );
     let before = l.host.icmp.first_bytes().to_vec();
 
-    l.host.config.gateway6 = new_router;
-    l.host.revalidate_owed6(0);
+    assert!(matches!(l.arrive(0, link(new_router)), Arrival::Done));
 
     let ready = l.prepare(0).expect("the error is still owed");
     assert_eq!(ready.requested.next_hop, Address::v6(new_router));
@@ -551,7 +575,17 @@ fn revalidating_owed_ipv6_updates_the_hop_without_changing_octets() {
 #[test]
 fn revalidating_owed_ipv6_keeps_an_unspecified_source_mld_report() {
     let mut l = ip();
-    l.host.v6_len = 0;
+    // The address is configured and its uniqueness not yet reported (RFC
+    // 4862 5.4): IP holds no IPv6 address.
+    l.configure6(
+        0,
+        &[Cidr6 {
+            address: ME6,
+            prefix: 64,
+        }],
+        0,
+    );
+    assert!(l.host.addresses6().is_empty());
     assert!(
         l.host
             .emit_mld_report(0xff02_0000_0000_0000_0000_0000_0000_0003, true)
@@ -591,10 +625,12 @@ fn headers_are_written_for_the_transports() {
         matches!(l.header(&far), Sending::Never(SendRefusal::NoRoute)),
         "no route without a gateway"
     );
-    l.host.config.gateway4 = 0x0a00_00fe;
-    l.configured();
+    let routed = layer_with(Config {
+        gateway4: 0x0a00_00fe,
+        ..Config::new(1500)
+    });
     assert_eq!(
-        now(l.header(&far)).requested.next_hop,
+        now(routed.header(&far)).requested.next_hop,
         Address::v4(0x0a00_00fe)
     );
 }
@@ -1602,11 +1638,13 @@ fn the_icmp_ring_is_its_arenas_size() {
 
 #[test]
 fn static_routes4_lpm_and_expiry() {
-    let mut l = ip();
     let gw_default = 0x0a00_00fe;
     let gw_16 = 0x0a00_0010;
     let gw_24 = 0x0a00_0024;
-    l.host.config.gateway4 = gw_default;
+    let mut l = layer_with(Config {
+        gateway4: gw_default,
+        ..Config::new(1500)
+    });
     assert!(l.host.add_route4(Route4 {
         prefix: 0xc0a8_0000,
         prefix_len: 16,
@@ -1668,12 +1706,14 @@ fn static_routes6_lpm_and_expiry() {
 
 #[test]
 fn any_ip_accepts_routed_unicast_v4_and_v6() {
-    let mut l = ip();
     let remote_v4 = 0xc633_6405;
     let pkt4 = v4(17, YOU, remote_v4, b"hello");
     // Without any_ip, non-local destination is dropped.
-    assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
-    l.host.config.any_ip = true;
+    assert!(matches!(arrive4(&mut ip(), &pkt4), Arrival::Done));
+    let mut l = layer_with(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
     // Still dropped without a route pointing to our own address.
     assert!(matches!(arrive4(&mut l, &pkt4), Arrival::Done));
     assert!(l.host.add_route4(Route4 {
@@ -1714,33 +1754,39 @@ fn any_ip_accepts_routed_unicast_v4_and_v6() {
 /// refused, as a source not assigned to the host (RFC 1122 3.2.1.3).
 #[test]
 fn any_ip_answers_from_the_address_it_took() {
-    let mut l = ip();
     let site = 0xc633_6405;
     let site6 = 0x2001_0db8_9999_0000_0000_0000_0000_0007;
     let reply = send(site, YOU);
     let mut reply6 = send(site, YOU);
     reply6.source = Address::v6(site6);
     reply6.destination = Address::v6(YOU6);
-    assert!(l.host.add_route4(Route4 {
-        prefix: 0xc633_6400,
-        prefix_len: 24,
-        gateway: ME,
-        expires_at: u64::MAX,
-    }));
-    assert!(l.host.add_route6(Route6 {
-        prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
-        prefix_len: 48,
-        gateway: ME6,
-        expires_at: u64::MAX,
-    }));
+    let routed = |config| {
+        let mut l = layer_with(config);
+        assert!(l.host.add_route4(Route4 {
+            prefix: 0xc633_6400,
+            prefix_len: 24,
+            gateway: ME,
+            expires_at: u64::MAX,
+        }));
+        assert!(l.host.add_route6(Route6 {
+            prefix: 0x2001_0db8_9999_0000_0000_0000_0000_0000,
+            prefix_len: 48,
+            gateway: ME6,
+            expires_at: u64::MAX,
+        }));
+        l
+    };
+    let l = routed(Config::new(1500));
     assert!(matches!(
         l.header(&reply),
         Sending::Never(SendRefusal::Arguments)
     ));
     assert!(matches!(l.header(&reply6), Sending::Later));
 
-    l.host.config.any_ip = true;
-    l.configured();
+    let mut l = routed(Config {
+        any_ip: true,
+        ..Config::new(1500)
+    });
     assert!(matches!(
         arrive4(&mut l, &v4(6, YOU, site, &[0; 20])),
         Arrival::Up(_)

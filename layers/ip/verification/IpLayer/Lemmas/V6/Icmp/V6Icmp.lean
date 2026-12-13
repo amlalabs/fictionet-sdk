@@ -176,7 +176,7 @@ theorem v6_icmp_spec
       intro x post hx hxq hact hpost hbody_eq
       have hmsg_eq : icmp6Message m = x := icmp6Message_eq_of_meaning m x hx
       obtain ⟨h1, paths1, hpost_ok, hcore1, hlim1, htb1, hinv1⟩ := hpost
-      obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ false p h40 hv6 h40_at hle hend_le hend32 hlim
+      obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ false p h40 hv6 h40_at hle hend_le hend32 hlim hsrc hdst
       rw [hou_ok, bind_ok, hpost_ok, bind_ok] at hbody_eq
       cases ou with
       | none =>

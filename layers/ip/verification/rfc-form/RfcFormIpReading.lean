@@ -127,10 +127,24 @@ def ipHostAt (gateway4 : U32) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
   rejectOwnSource4 := !loopback
 
 /-- The IPv6 addresses and default router of the IP layer's configuration at
-the start: the addresses it was built with, held from the start, the first
-eight of them configured (`fictionet_layer_ip::CONFIGURED6`), each counted
-unique until the link reports otherwise, and the configured gateway; no
-router named by the link yet. -/
+the start, as `Ip::build` (`held6`) sets them: the addresses it was built
+with, held from the start, the first eight of them configured
+(`fictionet_layer_ip::CONFIGURED6`), each marked assigned, and the configured
+gateway; no router named by the link yet.
+
+Marking them assigned is the stated Duplicate Address Detection exception of
+RFC 4862 5.4 for the addresses a host is built with: they are installed as
+for an interface whose `DupAddrDetectTransmits` is zero (RFC 4862 5.1: no
+DAD on its tentative addresses), so they are never tentative. A later report
+of the link still marks one a duplicate or invalid (`Six.report`). This is
+not the configuration path `Ip::configure6` (`configured6_of`) takes: that
+path starts every entry unassigned and holds none until the link reports it
+unique (RFC 4862 5.4).
+
+Every held address past the eighth is held without being configured. A
+build with more than eight IPv6 addresses (`Limits::addresses6` above eight)
+holds them all while the configured table holds eight, and the first link
+report drops the rest; the native layer does not refuse such a build. -/
 def ipSixOf (gateway6 : U128) (e6 : List (U128 × U8)) : Whole.Six where
   configured := (e6.take 8).map fun e => ((natBytes 16 e.1.val, e.2.val), true)
   held := e6.map fun e => (natBytes 16 e.1.val, e.2.val)
@@ -253,6 +267,79 @@ def ipSpecOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Opt
   | .Unknown => none
   | .Acquiring => none
 
+/-- A datagram taken for an address being acquired (RFC 2131 4.1; RFC 1122
+3.2.2), `Specific::Acquiring`: it came in a link-layer unicast, it is a
+unicast delivery, its destination is no directed broadcast, and no ICMP
+error may answer it. -/
+def ipAcquiringWire (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop :=
+  d.specific = .Acquiring →
+    d.link = .Unicast ∧ d.delivery = .Unicast ∧ d.directed_broadcast = false ∧
+      d.reply_allowed = false
+
+/-- The typed facts of a datagram IP hands a transport are those of its own
+octets `w` (RFC 1122 3.4: RECV's src, dst and TOS; RFC 8200 3, 7): the
+version of its header names the endpoints' family, the endpoints are the
+header's source and destination, the traffic class is the IPv4 TOS octet or
+the IPv6 Traffic Class, and the delivery and source classes are those the
+carrier's classifiers give for those endpoints, the link's cast and IP's
+broadcast and anycast verdicts. A datagram taken while acquiring an address
+is the separately stated case `ipAcquiringWire`. -/
+def ipDatagramWire (d : fictionet_interface_datagrams.Datagram (Slice U8)) : Prop :=
+  let w := ipWire d.packet.val
+  (match d.endpoints with
+   | .V4 source destination =>
+       byteAt w 0 / 16 = 4 ∧ natBytes 4 source.val = source4 w ∧
+         natBytes 4 destination.val = destination4 w ∧ d.traffic_class.val = v4Tos w
+   | .V6 source destination =>
+       byteAt w 0 / 16 = 6 ∧ natBytes 16 source.val = source6 w ∧
+         natBytes 16 destination.val = destination6 w ∧
+         d.traffic_class.val = trafficClass6 w) ∧
+  d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery ∧
+  d.endpoints.source_class d.source_directed_broadcast d.source_anycast =
+    Aeneas.Std.Result.ok d.source_class ∧
+  ipAcquiringWire d
+
+/-- The typed facts of an ICMP error IP hands a transport are those of its own
+octets `w` (RFC 1122 3.2.2; RFC 4443 2.4; RFC 792; RFC 4443 2.1): its ICMP
+type, code and four type-specific octets are the message's first, second and
+fifth to eighth octets at `start`; the message ends the packet; the quote `q`
+starts eight octets into the message. For IPv4 the error's header is `start`
+octets long and the quote is an IPv4 header whose addresses, Total Length and
+header length the record carries, its protocol the quote's Protocol, the
+quoted transport octets starting after
+that header (or at the end of a quote cut inside it). For IPv6 the quote is
+an IPv6 header whose addresses the record carries, with no IPv4 length, and
+the quoted transport octets start at `upper`, the upper-layer header its chain
+of extension headers reaches for the record's protocol. The record's 16-bit
+quoted header length is that header's offset in the quote, modulo 2^16: the
+offset itself for every quote shorter than 65536 octets, which is every quote
+in a packet that is not an RFC 2675 jumbogram. -/
+def ipErroredWire (e : fictionet_interface_datagrams.Errored (Slice U8)) : Prop :=
+  let w := ipWire e.packet.val
+  let q := w.drop (e.start.val + 8)
+  e.icmp.kind.val = byteAt w e.start.val ∧
+  e.icmp.code.val = byteAt w (e.start.val + 1) ∧
+  ipWire e.icmp.rest.val = slice w (e.start.val + 4) 4 ∧
+  e.end.val = w.length ∧
+  match e.control_endpoints, e.quoted_endpoints with
+  | .V4 source destination, .V4 quotedSource quotedDestination =>
+      byteAt w 0 / 16 = 4 ∧ e.start.val = v4HeaderLen w ∧
+        natBytes 4 source.val = source4 w ∧ natBytes 4 destination.val = destination4 w ∧
+        natBytes 4 quotedSource.val = source4 q ∧
+        natBytes 4 quotedDestination.val = destination4 q ∧
+        e.quoted_ip_len.val = v4TotalLength q ∧ e.quoted_header_len.val = v4HeaderLen q ∧
+        e.protocol.val = v4Protocol q ∧ e.upper.val = e.start.val + 8 + min (v4HeaderLen q) q.length
+  | .V6 source destination, .V6 quotedSource quotedDestination =>
+      byteAt w 0 / 16 = 6 ∧
+        natBytes 16 source.val = source6 w ∧ natBytes 16 destination.val = destination6 w ∧
+        natBytes 16 quotedSource.val = source6 q ∧
+        natBytes 16 quotedDestination.val = destination6 q ∧
+        e.quoted_ip_len.val = 0 ∧ e.start.val + 8 + 40 ≤ e.upper.val ∧
+        e.quoted_header_len.val = (e.upper.val - (e.start.val + 8)) % 65536 ∧
+        chainUpperAt (v6NextHeader q) 0 (q.drop 40) =
+          some (e.protocol.val, e.upper.val - (e.start.val + 8) - 40)
+  | _, _ => False
+
 /-- How an IPv4 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
   let w := ipWire d.packet.val
@@ -269,7 +356,8 @@ def ipReadDg4 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
   (∃ source destination, d.endpoints = .V4 source destination) ∧
-  (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery)
+  (d.specific ≠ .Acquiring → d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery) ∧
+  ipDatagramWire d
 
 /-- The quoted endpoints a typed ICMP error records sit at the header offsets
 of the original header it quotes: octets 12 to 20 of an IPv4 header (RFC 791
@@ -315,7 +403,8 @@ def ipReadErr4 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = FictionetSpec.Ip.Host.IcmpMessage.v4 (icmp4Message bytes) ∧
-  ipCoherentError e
+  ipCoherentError e ∧
+  ipErroredWire e
 
 /-- How an IPv6 `Datagram (Slice U8)` stands for `rfc/ip`'s `Received`. -/
 def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Received) : Prop :=
@@ -333,7 +422,8 @@ def ipReadDg6 (d : fictionet_interface_datagrams.Datagram (Slice U8)) (r : Recei
   r.fromOutside = d.from_outside ∧
   r.sourceAnycast = d.source_anycast ∧
   d.directed_broadcast = false ∧
-  d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery
+  d.endpoints.delivery d.link d.directed_broadcast = Aeneas.Std.Result.ok d.delivery ∧
+  ipDatagramWire d
 
 /-- How an IPv6 `Errored (Slice U8)` stands for `rfc/ip`'s `Error`. -/
 def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -357,7 +447,8 @@ def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   r.originalHeader = slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8)) ∧
   r.quoted = slice w e.upper.val (e.end.val - e.upper.val) ∧
   r.message = FictionetSpec.Ip.Host.IcmpMessage.v6 (icmp6Message bytes) ∧
-  ipCoherentError e
+  ipCoherentError e ∧
+  ipErroredWire e
 
 
 /-- Shared `Machines.Reading` relating `layers/ip`'s translated boundary items
@@ -448,12 +539,70 @@ theorem ipReading_transport_delivery
     | transport protocol' received =>
       change protocol.val = protocol' ∧ (ipReadDg4 dg received ∨ ipReadDg6 dg received) at read
       rcases read.2 with v4 | v6
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨s, d, endpoints⟩, classified⟩ := v4
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, ⟨s, d, endpoints⟩, classified, _⟩ := v4
         refine ⟨classified ordinary, fun _ _ ipv6 => ?_⟩
         rw [endpoints] at ipv6
         cases ipv6
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, directed, classified⟩ := v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, directed, classified, _⟩ := v6
         exact ⟨classified, fun _ _ _ => directed⟩
+    | _ => exact False.elim read
+  | _ => exact False.elim read
+
+/-- Every transport datagram IP hands up through the reading, IPv4 or IPv6,
+whole or completed by reassembly, has typed endpoints, traffic class,
+delivery and source class equal to the facts of its own octets
+(`ipDatagramWire`; RFC 1122 3.4, RFC 8200 3). -/
+theorem ipReading_transport_wire
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (protocol : U8)
+    (observed : Whole.Up)
+    (read : ipReading.up (.record (.Upward (.Transport protocol dg))) observed) :
+    ipDatagramWire dg := by
+  cases observed with
+  | upward observed =>
+    cases observed with
+    | transport protocol' received =>
+      change protocol.val = protocol' ∧ (ipReadDg4 dg received ∨ ipReadDg6 dg received) at read
+      rcases read.2 with v4 | v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v4
+        exact wire
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v6
+        exact wire
+    | _ => exact False.elim read
+  | _ => exact False.elim read
+
+/-- A datagram IP hands up for an address being acquired (`Specific::Acquiring`,
+RFC 2131 4.1; RFC 1122 3.2.2), the case stated apart: it came in a link-layer
+unicast, it is a unicast delivery to no directed broadcast, and no ICMP error
+may answer it. Its endpoints, traffic class, delivery and source class are its
+octets' like every other's (`ipReading_transport_wire`). -/
+theorem ipReading_transport_acquiring
+    (dg : fictionet_interface_datagrams.Datagram (Slice U8)) (protocol : U8)
+    (observed : Whole.Up)
+    (read : ipReading.up (.record (.Upward (.Transport protocol dg))) observed)
+    (acquiring : dg.specific = .Acquiring) :
+    dg.link = .Unicast ∧ dg.delivery = .Unicast ∧ dg.directed_broadcast = false ∧
+      dg.reply_allowed = false :=
+  (ipReading_transport_wire dg protocol observed read).2.2.2 acquiring
+
+/-- Every ICMP error IP hands a transport through the reading, IPv4 or IPv6,
+has typed endpoints, quoted endpoints, quoted lengths, ICMP type, code and
+type-specific octets, and quote and quoted-transport bounds equal to the facts
+of its own octets (`ipErroredWire`; RFC 1122 3.2.2, RFC 4443 2.4). -/
+theorem ipReading_error_wire
+    (e : fictionet_interface_datagrams.Errored (Slice U8)) (protocol : U8)
+    (observed : Whole.Up)
+    (read : ipReading.up (.record (.Upward (.Error protocol e))) observed) :
+    ipErroredWire e := by
+  cases observed with
+  | upward observed =>
+    cases observed with
+    | error protocol' received =>
+      change protocol.val = protocol' ∧ (ipReadErr4 e received ∨ ipReadErr6 e received) at read
+      rcases read.2 with v4 | v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v4
+        exact wire
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, wire⟩ := v6
+        exact wire
     | _ => exact False.elim read
   | _ => exact False.elim read
 

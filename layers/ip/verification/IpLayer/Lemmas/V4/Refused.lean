@@ -230,7 +230,7 @@ theorem v4_held_spec
           rcases hkerr with rfl | rfl | rfl <;> decide
         obtain ⟨ou, hou, hq_out⟩ := ok_of_spec
           (quoted_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h
-            { cast := ac, link := cast } unit (wire unit.val) rfl hwf hhl htl httl hdst
+            { cast := ac, link := cast } unit (wire unit.val) rfl hwf hhl htl httl hsrc hdst
             h8 hac_not haddr hours hbc)
         cases ou with
         | none =>
@@ -309,7 +309,7 @@ theorem v4_held_spec
         rw [hpkt_eq, htl]; unfold datagram4; simp [List.slice, wire_take]
       obtain ⟨dg, hdgp⟩ :=
         datagram_spec mem c e4 e6 g4 g6 hok host s4 hs4 hs4le hs4eq h ac cast pkt
-          (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst hac_not hac_acq haddr hours hbc
+          (wire unit.val) hwf hwh hp1v hpkt_w hhl htl hsrc hdst htk.tos_eq hac_not hac_acq haddr hours hbc
       have hdg := hdgp.run
       have hdg_pkt := hdgp.packet_eq
       have hdg_link := hdgp.link_eq

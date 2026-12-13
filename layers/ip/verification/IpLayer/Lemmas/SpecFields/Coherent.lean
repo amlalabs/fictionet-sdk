@@ -57,9 +57,9 @@ theorem ipReading_transport_error
     | error protocol' received =>
       change protocol.val = protocol' ∧ (ipReadErr4 e received ∨ ipReadErr6 e received) at read
       rcases read.2 with v4 | v6
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v4
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent, _⟩ := v4
         exact coherent_of_reading coherent
-      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent⟩ := v6
+      · obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, coherent, _⟩ := v6
         exact coherent_of_reading coherent
     | _ => exact False.elim read
   | _ => exact False.elim read

@@ -5,6 +5,7 @@ import IcmpWrite
 import Ipv6Upper
 import IpLayer.Lemmas.V6.Base.WalkChainEqWalkAux
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
+import IpLayer.Lemmas.SpecFields.WireFacts
 
 /-! # IPv6 ICMPv6 handling and transport refusal (`v6.message_of`, `v6.quoted`, `v6.echo`, `v6.echo_whole`, `v6.icmp`, `v6.refused`)
 
@@ -144,7 +145,8 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
     (h40_at : 40 ≤ at_.val)
     (hle : at_.val ≤ h.end.val) (hend : h.end.val ≤ d.length)
     (hend32 : h.end.val ≤ U32.max)
-    (hlim : h.end.val = limit6 (wire d.val)) :
+    (hlim : h.end.val = limit6 (wire d.val))
+    (hsrc : h.source.val = v6Src (wire d.val)) (hdst : h.destination.val = v6Dst (wire d.val)) :
     let m := slice (wire d.val) at_.val (limit6 (wire d.val) - at_.val)
     let q := m.drop 8
     let hadFrag := if fragments then true else hasFragmentHeader6 (wire d.val)
@@ -444,6 +446,40 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
                 congr 1
                 · omega
                 · congr 1; omega
+              have wireFacts : RfcFormIpReading.ipErroredWire errored := by
+                have len40 : 40 ≤ (wire d.val).length := by rw [wire_length]; exact h40
+                have fits : at_.val + 8 ≤ d.length := by omega
+                obtain ⟨kind, code, rest⟩ :=
+                  IpLayerWireFacts.icmp_read_fields_wire d at_ im readIm fits
+                have qeq : (wire pkt.val).drop (at_.val + 8) = wire qsl.val := by
+                  rw [hqsl_w, hpkt_w]
+                  simp only [q, m, slice, List.drop_take, List.drop_drop]
+                  congr 1
+                have castU : (UScalar.cast .U16 up_u : U16).val = up_u.val % 65536 := by
+                  rw [UScalar.cast_val_eq]
+                  rfl
+                unfold RfcFormIpReading.ipErroredWire
+                simp only [IpLayerWireFacts.ipWire_eq, errored, hi3_v, hi5_v, hi6_v, qeq]
+                refine ⟨?_, ?_, ?_, ?_, hb0_w', ?_, ?_, ?_, ?_, rfl, ?_, ?_, ?_⟩
+                · rw [kind, hpkt_w, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]
+                · rw [code, hpkt_w, IpLayerWireFacts.byteAt_take _ _ _ (by omega)]
+                · rw [rest, hpkt_w, IpLayerWireFacts.slice_take _ _ _ _ (by omega)]
+                · rw [wire_length]
+                  exact hpkt_l.symm
+                · rw [hsrc_w']
+                  exact IpLayerWireFacts.source6_natBytes _ len40 h.source hsrc
+                · rw [hdst_w']
+                  exact IpLayerWireFacts.destination6_natBytes _ len40 h.destination hdst
+                · rw [hqsl_w]
+                  exact IpLayerWireFacts.source6_natBytes q hq40 orig.source hfx.source_eq
+                · rw [hqsl_w]
+                  exact IpLayerWireFacts.destination6_natBytes q hq40 orig.destination hfx.destination_eq
+                · rw [hi4_v, hat8_val]
+                  omega
+                · rw [castU, hi4_v, hat8_val]
+                  omega
+                · rw [hqsl_w, hi4_v, hat8_val, show at_.val + 8 + up_u.val - (at_.val + 8) - 40 = up_u.val - 40 by omega]
+                  exact hcu0
               refine ⟨some u, by rw [hq_eq, v6_if_t qualified], pr_u.val, up_u.val - 40,
                 { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,
                   not_icmp := hne_pr.1, not_esp := hne_pr.2.1, not_ah := hne_pr.2.2, eligible := qualified,
@@ -452,7 +488,7 @@ theorem v6_quoted_spec (h : fictionet_proto_ip.ipv6.Packet) (at_ : Usize)
               dsimp only [u]
               rw [hi3_v, hi5_v, hi6_v, hpkt_l, hsrc_w', hdst_w', hhdr_w', hbytes_w', hoh_w', hqd_w']
               exact ⟨h40_at, by omega, by omega, rfl, hb0_w', rfl, rfl, rfl, hdhl.symm, rfl,
-                rfl, rfl, rfl, rfl, rfl, rfl, rfl, IpLayerCoherent.reading_of_coherent carrier⟩
+                rfl, rfl, rfl, rfl, rfl, rfl, rfl, IpLayerCoherent.reading_of_coherent carrier, wireFacts⟩
             · exact ⟨none, by rw [hq_eq, v6_if_f qualified], Or.inr
                 ⟨pr_u.val, up_u.val - 40,
                   { len_ge_40 := hq40, version_6 := hqv6, chain_upper := hcu0, invoking := hinv_s,
