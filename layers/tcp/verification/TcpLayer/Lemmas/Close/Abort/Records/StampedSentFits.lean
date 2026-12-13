@@ -1,14 +1,15 @@
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 
 /-! # A timestamped segment sent puts MMS_S at 32 octets or more
 
 A segment carrying the Timestamps option is at least 32 octets
 (`encodes_timestamps_len`: the 20-octet header and the 10-octet option), and
 every segment sent fits the MMS_S of its moment (`SendOk`), which is at most
-the configuration's initial path limit (`mmsSFor_le_initial`). A log whose
-Timestamps state is set sent such a segment (`tsState_isSome_exists_sent_ts`),
-so the device of the TCP layer carries at least 32 octets
-(`tcpDeviceMms_ge_32_of_tsState`, RFC 9293 section 3.7.1, RFC 7323 section 3).
+the configuration's initial path limit (`mmsSFor_le_initial`). An established
+connection that agreed Timestamps sent such a segment
+(`agreedOk_tsOk_exists_sent_ts`), so the device of the TCP layer carries at least 32 octets
+(`tcpDeviceMms_ge_32_of_established`, RFC 9293 section 3.7.1, RFC 7323 section 3).
 -/
 
 open Aeneas Aeneas.Std
@@ -258,7 +259,7 @@ theorem agreedOk_tsOk_exists_sent_ts {v : IpVersion} {r : Nat} {a : Agreed}
     exact (Bool.and_eq_true _ _ |>.mp hest).2
   have hours_ne : TcpProtoSpec.ourSyns p ≠ [] := by
     intro hnil
-    have hst := sndState_init_of_ourSyns_nil a p hnil
+    have hst := TcpLayerTopCloseHelpers.sndState_init_of_ourSyns_nil a p hnil
     rw [hst] at hsyn_ack
     exact Bool.noConfusion hsyn_ack
   have hseen : TcpProtoSpec.handshakeSeen p = true := by
@@ -306,72 +307,6 @@ theorem agreedOk_tsOk_exists_sent_ts {v : IpVersion} {r : Nat} {a : Agreed}
   rw [hp_eq]
   exact mem_withPrefix_of_split p1 (.sent x) suf1
 
-/-- A log whose Timestamps state is set sent a segment carrying Timestamps:
-the Timestamps state starts at an arrival after our SYN offered them. -/
-theorem tsState_isSome_exists_sent_ts {a : Agreed} {p : List TcpProtoSpec.Event}
-    (hs : (TcpProtoSpec.tsState a p).isSome = true) :
-    ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ TcpProtoSpec.withPrefix p ∧ !x.seg.tsValues.isEmpty = true := by
-  have hstep : ∃ pe ∈ TcpProtoSpec.withPrefix p, (TcpProtoSpec.tsStep a none pe).isSome = true := by
-    unfold TcpProtoSpec.tsState at hs
-    suffices h : ∀ (L : List (List TcpProtoSpec.Event × TcpProtoSpec.Event)),
-        (L.foldl (TcpProtoSpec.tsStep a) none).isSome = true →
-        ∃ pe ∈ L, (TcpProtoSpec.tsStep a none pe).isSome = true from h _ hs
-    intro L
-    induction L with
-    | nil => intro h; simp at h
-    | cons pe rest ih =>
-      intro h
-      cases h0 : TcpProtoSpec.tsStep a none pe with
-      | some c => exact ⟨pe, List.mem_cons_self, by rw [h0]; rfl⟩
-      | none =>
-        simp only [List.foldl_cons, h0] at h
-        obtain ⟨pe', hmem', hok'⟩ := ih h
-        exact ⟨pe', List.mem_cons_of_mem _ hmem', hok'⟩
-  obtain ⟨⟨p0, ev⟩, hmem0, hsome0⟩ := hstep
-  cases ev with
-  | received r =>
-    unfold TcpProtoSpec.tsStep TcpProtoSpec.rxEffect at hsome0
-    dsimp only at hsome0
-    have hts_ok : TcpProtoSpec.tsOkNow a (p0 ++ [.received r]) = true := by
-      by_cases hcond : TcpProtoSpec.tsOkNow a (p0 ++ [.received r]) = true
-      · exact hcond
-      · simp [hcond] at hsome0
-    unfold TcpProtoSpec.tsOkNow at hts_ok
-    have hours : (TcpProtoSpec.ourSyns (p0 ++ [.received r])).any (fun s => !s.tsValues.isEmpty) = true := by
-      simp only [Bool.and_eq_true] at hts_ok
-      exact hts_ok.2
-    obtain ⟨seg, hseg_mem, hseg_ts⟩ := List.any_eq_true.mp hours
-    unfold TcpProtoSpec.ourSyns at hseg_mem
-    have hseg_tx := (List.mem_filter.mp hseg_mem).1
-    obtain ⟨x, hx_mem, hx_eq⟩ := List.mem_map.mp hseg_tx
-    subst hx_eq
-    unfold TcpProtoSpec.txs at hx_mem
-    obtain ⟨ev', hev'_mem, hev'_eq⟩ := List.mem_filterMap.mp hx_mem
-    have hx_ev : TcpProtoSpec.Event.sent x ∈ p0 := by
-      cases ev' with
-      | sent y =>
-        simp only [Option.some.injEq] at hev'_eq
-        subst hev'_eq
-        rcases List.mem_append.mp hev'_mem with hin | hin
-        · exact hin
-        · simp at hin
-      | _ => simp at hev'_eq
-    obtain ⟨suf, hsuf⟩ := withPrefixAux_split [] p p0 (.received r) hmem0
-    simp only [List.nil_append] at hsuf
-    obtain ⟨p1, suf1, hp0⟩ := List.append_of_mem hx_ev
-    refine ⟨p1, x, ?_, hseg_ts⟩
-    have hp_eq : p = p1 ++ TcpProtoSpec.Event.sent x :: (suf1 ++ TcpProtoSpec.Event.received r :: suf) := by
-      rw [hsuf, hp0]; simp [List.append_assoc]
-    rw [hp_eq]
-    exact mem_withPrefix_of_split p1 (.sent x) _
-  | sent _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | cwndReduced _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | closeRequested _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathMtuReduced _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathMtuConfirmed _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathProbeRequested _ _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | closed _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-
 theorem mmsSFor_le_initial {net : Network} {cfg : TcpProtoSpec.LocalConfig} {a : Agreed}
     {p p1 : List TcpProtoSpec.Event} {x : Tx}
     (hOk : ∀ pe ∈ TcpProtoSpec.withPrefix p, TcpProtoSpec.EventOk net cfg a pe)
@@ -405,15 +340,15 @@ theorem mmsSFor_le_initial {net : Network} {cfg : TcpProtoSpec.LocalConfig} {a :
     · simp only [hauth, Bool.false_eq_true, ↓reduceIte]
       exact pathLimit_le_initial _ _
 
-/-- A log whose Timestamps state is set, every event of it correct at the TCP
-layer's configuration, sent a timestamped segment of at least 32 octets within
+/-- A segment carrying Timestamps that the log sent, every event of the log
+correct at the TCP layer's configuration: it is at least 32 octets and fit
 MMS_S, so the device carries at least 32 octets. -/
-theorem tcpDeviceMms_ge_32_of_tsState {deviceMtu : U32} {rb : Usize} {key : Std.Array U8 32#usize}
-    {net : Network} {a : Agreed} {p : List TcpProtoSpec.Event}
+theorem tcpDeviceMms_ge_32_of_sent_ts {deviceMtu : U32} {rb : Usize} {key : Std.Array U8 32#usize}
+    {net : Network} {a : Agreed} {p p1 : List TcpProtoSpec.Event} {x1 : Tx}
     (hOk : ∀ pe ∈ TcpProtoSpec.withPrefix p, TcpProtoSpec.EventOk net (tcpLocalConfigOf rb deviceMtu key) a pe)
-    (hts : (TcpProtoSpec.tsState a p).isSome = true) :
+    (hx1_mem : (p1, TcpProtoSpec.Event.sent x1) ∈ TcpProtoSpec.withPrefix p)
+    (hx1_ts : !x1.seg.tsValues.isEmpty = true) :
     32 ≤ tcpDeviceMms net.version deviceMtu.val := by
-  obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := tsState_isSome_exists_sent_ts hts
   have hSendOk : TcpProtoSpec.SendOk net (tcpLocalConfigOf rb deviceMtu key) a p1 x1 :=
     (hOk (p1, .sent x1) hx1_mem).2.2.2.2.2.2
   have h32 : 32 ≤ x1.bytes.length := encodes_timestamps_len hSendOk.1 hx1_ts
@@ -430,6 +365,19 @@ theorem tcpDeviceMms_ge_32_of_tsState {deviceMtu : U32} {rb : Usize} {key : Std.
     have h1 := hpl.2; simp only [TcpProtoSpec.pathLimit, List.foldl_nil] at h1
     rw [hv] at hmms_le hinit_le; omega
 
+/-- An established connection that agreed Timestamps sent a segment carrying
+them (`agreedOk_tsOk_exists_sent_ts`), so the device carries at least 32
+octets. -/
+theorem tcpDeviceMms_ge_32_of_established {deviceMtu : U32} {rb : Usize} {key : Std.Array U8 32#usize}
+    {net : Network} {a : Agreed} {p : List TcpProtoSpec.Event}
+    (hOk : ∀ pe ∈ TcpProtoSpec.withPrefix p, TcpProtoSpec.EventOk net (tcpLocalConfigOf rb deviceMtu key) a pe)
+    (hest : TcpProtoSpec.established a p = true) (hts : a.tsOk = true)
+    (hcross : TcpProtoSpec.crossingSyns p = true → TcpProtoSpec.crossingOptionsSettled p = true) :
+    32 ≤ tcpDeviceMms net.version deviceMtu.val := by
+  obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ :=
+    agreedOk_tsOk_exists_sent_ts (fun pe hpe => (hOk pe hpe).1) hest hts hcross
+  exact tcpDeviceMms_ge_32_of_sent_ts hOk hx1_mem hx1_ts
+
 end TcpLayerTopCloseAbort
 
-#print axioms TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_tsState
+#print axioms TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_established

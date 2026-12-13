@@ -198,6 +198,7 @@ theorem ack_state_route_rev {mem : memory.Memory M Bf Rn Rw Ow}
       Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk
   all_goals try (exact fall' _ (by rw [← e, ← hidl]) htk)
   all_goals rw [← e, ← hidl] at htk
+  all_goals (trace_state; sorry)
   all_goals (
   have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
   split at htk

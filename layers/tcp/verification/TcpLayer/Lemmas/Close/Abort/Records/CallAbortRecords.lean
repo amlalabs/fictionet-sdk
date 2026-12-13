@@ -348,12 +348,21 @@ theorem call_abort_records
         cases hstmp : r.agreed.stamps with
         | Off => simp [ts_opt, hstmp] at hsome
         | On =>
-          -- the row sent a timestamped segment, which fit MMS_S
           have hne_ss : r.state ≠ .SynSent := by
             intro h0; rw [h0] at habS; exact habS
-          exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
-            (tcpDeviceMms_ge_32_of_tsState htr_inc.events_ok ((hm.ts_sync hft hstmp).1 hne_ss))
-            hm.path_room
+          have hags := hm.agreed_sync hft hne_ss
+          by_cases hest : established inc.agreed inc.proto = true
+          · -- an established row with Timestamps on sent a timestamped segment, which fit MMS_S
+            exact pathLimit_ge_32_of_room config.receive_bytes key net inc.proto
+              (tcpDeviceMms_ge_32_of_established htr_inc.events_ok hest
+                (by simpa [conn.Conn.agreed, hstmp] using hags.2.2.2.1) (hags.2.2.2.2.2 hest))
+              hm.path_room
+          · -- NOT PROVED: a SYN-RECEIVED row (or one that sent its FIN before its SYN was
+            -- acknowledged) with Timestamps on need not have sent a timestamped segment (its
+            -- SYN,ACK may be unsent); 32 ≤ MMS_S then holds natively only through the
+            -- listener's refusal of a SYN with Timestamps when MMS_S ≤ 32 (listen_with_mtu,
+            -- layers/tcp/tests/suite/listen_small_device_mtu.rs), which no invariant clause states.
+            sorry
       set es : List (CallsEv Msg) := [.abortOwe t nmId inc.pair tx more]
       set e1 : Ev Msg := .entry (.user t .abort)
       set e2 : Ev Msg := .entry (.sent tx more)
