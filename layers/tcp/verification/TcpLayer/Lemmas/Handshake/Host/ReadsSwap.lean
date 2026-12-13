@@ -236,7 +236,7 @@ theorem evOk_of_readings {mmsS : TcpProtoSpec.IpVersion → Nat} {cs1 cs2 : Nat 
         | none => exact hev
         | some p =>
           obtain ⟨w, hdisp, hhold, hlis⟩ := hev
-          refine ⟨w, by rwa [← hheld], ?_, by rw [← hts n]; exact hlis⟩
+          refine ⟨w, by rwa [← hheld], ?_, hlis⟩
           cases w with
           | tcb q => unfold Holds at hhold ⊢; rwa [← hr]
           | listen l => unfold Holds at hhold ⊢; rwa [← hr]

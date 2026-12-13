@@ -179,7 +179,7 @@ theorem synRecv_go_owed_sync
     (hnxt : x.d.rcvNxt = UInt32.ofNat c.recv.next.val)
     (hes : ∀ e ∈ es, ReactEntry e)
     (hkeep : c.ack_owed = true → c'.ack_owed = true) :
-    Fld.owed_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
+    Fld.owed_sync.holds deviceMtu (bufLaw laws) (runsLaw laws) l' nm' c' (procInc inc (.received x m :: es)) := by
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin

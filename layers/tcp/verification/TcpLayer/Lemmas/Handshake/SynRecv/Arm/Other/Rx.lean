@@ -271,7 +271,7 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
 def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey) (deviceMtu : Aeneas.Std.U32)
     (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
-      memory.Config → Std.Array U8 32#usize → Option TcpCookieKey → Tcp M Bf Rn Rw Ow →
+      memory.Config → Std.Array U8 32#usize → Option TcpCookieKey → Aeneas.Std.U32 → Tcp M Bf Rn Rw Ow →
       List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

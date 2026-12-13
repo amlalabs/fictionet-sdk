@@ -169,7 +169,7 @@ structure SynSentDuePlusInputs
     HostReads (tcpLocalConfigOf config.receive_bytes deviceMtu) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
     RowsInvPlus mem laws config key cookieKey deviceMtu s cs l →
     SlotSome mem s slot row → row.state = .SynSent →
-    TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row (effNow s now)
+    TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs slot row (effNow s now)
   /-- `Layer.prepare` totality for `0 < owed_len` on the ticked host `after`. -/
   prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
     TcpTopInvPlus mem laws config key cookieKey deviceMtu after l' h →

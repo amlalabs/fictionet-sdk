@@ -160,7 +160,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
     (hslot : SlotSome mem s0 slot row)
     (hco : IsCloseOrOpenState row.state)
     (wake : TcpEffect.tickWakeDue row eff = true)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs slot row eff)
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs slot row eff)
     (hdeferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey deviceMtu) :
     ∃ closed after current events cs',
@@ -677,7 +677,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     (present : SlotSome mem s i row)
     (hco : IsCloseOrOpenState row.state)
     (wake : TcpEffect.tickWakeDue row (effNow s now) = true)
-    (inputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey deviceMtu cs i row (effNow s now))
+    (inputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs deviceMtu laws config key cookieKey cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey deviceMtu) :
     let eff := effNow s now

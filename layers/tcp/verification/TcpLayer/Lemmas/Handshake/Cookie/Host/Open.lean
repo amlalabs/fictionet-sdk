@@ -216,7 +216,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
         TcpLayerCookieTrace.rebuiltSynAck_dstPort, synAckAddr, localNet]
       exact ⟨fits.1, fits.2, rfl⟩
     · exact TagOk.received fits.1 fits.2 (ackAddr.trans localNet)
-    · exact (reactTag_ok (hes e he).1).1
+    · exact (reactTag_ok (mmsS := fun _ => 0) (hes e he).1).1
   · -- no OPEN
     intro x hx
     simp only [xs, openTags, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -225,7 +225,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
     · rfl
     · rfl
     · rfl
-    · exact (reactTag_ok (p := p) (hes e he).1).2.2.1
+    · exact (reactTag_ok (mmsS := fun _ => 0) (p := p) (hes e he).1).2.2.1
   · -- no hand-off close
     intro x hx u
     simp only [xs, openTags, List.mem_append, List.mem_cons, List.not_mem_nil, or_false,
@@ -289,7 +289,7 @@ theorem hostReads_cookie_open {rb : Usize} {key : Std.Array U8 32#usize}
       simp only [xs, openTags, List.cons_append, List.getElem?_cons_succ, List.nil_append,
         List.getElem?_map, Option.map_eq_some_iff] at hj
       obtain ⟨e, he, rfl⟩ := hj
-      exact (reactTag_ok (p := p) (hes e (List.mem_of_getElem? he)).1).2.2.2 _ _ nm _
+      exact (reactTag_ok (mmsS := (tcpLocalConfigOf rb deviceMtu key).mmsSAtOpen) (p := p) (hes e (List.mem_of_getElem? he)).1).2.2.2 _ _ nm _
   · -- the opened log has not ended
     have hproto' : c'.proto = [Event.received r, .sent s] ++ proj (Entry.received y ym :: es) := by
       show proj (entries c'.log) = _

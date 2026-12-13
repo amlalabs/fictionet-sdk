@@ -378,7 +378,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
     now eff event rel effVal hostTime
     (fun _ _ hc => by simp [event] at hc) rfl rfl
-    (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving localAddress accepted group)
+    (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs (toHostLog l) t arriving localAddress accepted group)
     (fun _ _ _ hc => by simp [event] at hc)
     (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
     (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])

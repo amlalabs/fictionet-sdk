@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Host
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Log
 import TcpLayer.Lemmas.Handshake.Conn.Rst.Step.AckDeadlinesSnocRst
 import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Obs
@@ -206,7 +207,14 @@ theorem connRst_step_rel_rstTx_of_tcb
     hR hmatch0.in_names hcs_nm hnet htime_L hxt' hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl tcb hflt
     hmatch0.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
+    (by
+      have h32 := TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range net.version
+        hrel.clock_inv.device_mtu_range
+        (fun _ => sorry /- NOT PROVED: an IPv6 connection on a device of IP MTU 68 to 71 carries
+          28 to 31 octets, less than an RST with Timestamps (32); the IPv6 minimum link MTU
+          (1280, RFC 8200 section 5) is not a premise the TCP layer has -/)
+      cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen] at h32 ⊢ <;>
+        omega) rfl
     hchallenge hrecv hact htsStart hstamp htsval htsClock hnc hfits hretRoute hdispatch hhold hmore_loc hipf
     hRows.handOffs_complete
   set inc2 := rstInc inc x m tx more with hinc2_def
