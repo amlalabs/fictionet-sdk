@@ -95,6 +95,9 @@ private theorem cast_u32_usize_val (x : U32) : (UScalar.cast .Usize x).val = x.v
   have hx := x.hBounds
   rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
 
+theorem u8_ofNat_toNat (x : U8) : (UInt8.ofNat x.val).toNat = x.val := by
+  rw [UInt8.toNat_ofNat]; exact Nat.mod_eq_of_lt (by scalar_tac)
+
 theorem usize_max_eq : UScalar.max .Usize = Usize.max := by
   rw [Usize.max_def]; simp only [UScalar.max]
   rcases System.Platform.numBits_eq with h | h <;> simp [UScalarTy.numBits, Usize.numBits, h]
@@ -132,8 +135,8 @@ theorem control_bytes_length (e : fictionet_interface_datagrams.Errored (Slice U
   dsimp only
   rw [hraw]
   constructor
-  · intro h; rw [if_pos (by omega)]; omega
-  · intro h; rw [if_neg (by omega)]; simp [tcpOcts]
+  · intro h; rw [ite_eq_left (by omega)]; omega
+  · intro h; rw [ite_eq_right (by omega)]; simp [tcpOcts]
 
 theorem errored_bytes_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ b, fictionet_interface_datagrams.ErroredSharedASliceU8.bytes e = ok b ∧
@@ -243,13 +246,14 @@ theorem control_bytes_fields (e : fictionet_interface_datagrams.Errored (Slice U
     simp only [tcpOcts, List.length_map, List.slice, List.length_take, List.length_drop]; omega
   unfold tcpErroredOf tcpControlBytes
   dsimp only
-  rw [ite_eq_left hcond, if_neg (by omega)]
-  refine ⟨_, ?_, rfl⟩
-  have hrest : (tcpOcts e.icmp.rest.val).length = 4 := by simp [tcpOcts]
-  simp only [List.append_assoc]
-  congr 2
-  simp only [List.cons_append, List.nil_append, List.drop_succ_cons, List.drop_zero]
-  rw [List.drop_append_of_le_length (by omega), List.drop_eq_nil_of_le (by omega), List.nil_append]
+  rw [ite_eq_left hcond, ite_eq_right (by omega)]
+  generalize tcpOcts (e.packet.val.slice e.start.val e.«end».val) = raw at hlen ⊢
+  refine ⟨[raw.getD 2 0, raw.getD 3 0], ?_, rfl⟩
+  have hrest : (tcpOcts e.icmp.rest.val).length = 4 := by simp [tcpOcts, e.icmp.rest.property]
+  simp only [tcpOcts, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
+    List.drop_succ_cons, List.drop_zero, List.append_assoc]
+  rw [List.drop_append_of_le_length (by simp [e.icmp.rest.property]), List.drop_eq_nil_of_le (by simp [e.icmp.rest.property]),
+    List.nil_append]
 
 theorem errored_message_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ msg, fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg ∧
@@ -260,8 +264,8 @@ theorem errored_message_spec (e : fictionet_interface_datagrams.Errored (Slice U
   unfold IcmpError.type IcmpError.code
   rw [hbytes]
   simp only [DatagramsEffect.erroredMessageOf, tcpOcts, List.map_cons, List.map_nil,
-    List.cons_append, List.nil_append, List.getD_cons_zero, List.getD_cons_succ, UInt8.toNat_ofNat]
-  exact ⟨(Nat.mod_eq_of_lt (by scalar_tac)).symm, (Nat.mod_eq_of_lt (by scalar_tac)).symm⟩
+    List.cons_append, List.nil_append, List.getD_cons_zero, List.getD_cons_succ, u8_ofNat_toNat,
+    and_self]
 
 /-- The four native ICMP data octets agree with the RFC control-message bytes. -/
 theorem errored_message_rest_spec
@@ -278,12 +282,17 @@ theorem errored_message_rest_spec
   have hrest : e.icmp.rest.val.length = 4 := e.icmp.rest.property
   have hfront : (tcpOcts [e.icmp.kind, e.icmp.code] ++ mid).length = 4 := by
     simp [tcpOcts, hmid]
+  have hsplit : tcpOcts [e.icmp.kind, e.icmp.code] ++ mid ++ tcpOcts e.icmp.rest.val ++
+      (tcpErroredOf e).control.bytes.drop 8 =
+      (tcpOcts [e.icmp.kind, e.icmp.code] ++ mid) ++
+        (tcpOcts e.icmp.rest.val ++ (tcpErroredOf e).control.bytes.drop 8) := by
+    simp only [List.append_assoc]
   unfold byteAt
-  rw [List.append_assoc, List.append_assoc, ← List.append_assoc (tcpOcts _) mid,
-    List.getD_append_right _ _ _ _ (by omega), List.getD_append _ _ _ _ (by simp [tcpOcts, hrest]; omega)]
-  simp only [DatagramsEffect.erroredMessageOf, hfront, Nat.add_sub_cancel_left, tcpOcts,
-    List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem (by omega : i < e.icmp.rest.val.length),
-    Option.map_some, Option.getD_some, UInt8.toNat_ofNat]
-  exact (Nat.mod_eq_of_lt (by scalar_tac)).symm
+  rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hfront,
+    show 4 + i - 4 = i by omega,
+    List.getElem?_append_left (by simp [tcpOcts, hrest]; omega)]
+  simp only [DatagramsEffect.erroredMessageOf, tcpOcts, List.getElem?_map,
+    List.getElem?_eq_getElem (by omega : i < e.icmp.rest.val.length), Option.map_some,
+    Option.getD_some, List.getD_eq_getElem?_getD, u8_ofNat_toNat]
 
 end TcpLayerTopHandshakeIcmpSpecs
