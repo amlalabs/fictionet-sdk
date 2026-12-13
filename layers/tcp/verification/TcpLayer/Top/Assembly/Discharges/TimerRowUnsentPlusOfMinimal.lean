@@ -145,6 +145,11 @@ theorem timer_row_unsent_plus_of_minimal :
     -- either drops the prepared segment and steps the clock (send MSS fell) or takes the refusal
     -- as `unsent_chosen` on the lowered row. `TcpTopInvPlus` after either branch, with the
     -- refusal's history entry, is not proved here.
+    -- With the send MSS kept, `limit_segment` can still lower the path MSS (native run
+    -- `size_refusal_above_send_mss_lowers_the_path_mss_only`, icmp_paths.rs: peer MSS 536,
+    -- `TooLarge 1000`, path MSS FAR → 980, SND.MAX past the segment). A plain `unsentSeg`
+    -- leaves the log's path limit at 1480, so `RowPathCong.path_sync` after the move reads
+    -- min 980 1460 = 1460: false. That branch needs a path-MTU entry in its history.
     sorry
   have rel := H.toRel
   have rel' := H'.toRel

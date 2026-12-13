@@ -1555,3 +1555,38 @@ fn a_quote_whose_ipv4_header_length_is_not_four_times_an_ihl_is_ignored() {
         assert_eq!(a.rows[0].incarnation.agreed.send_mss, mss, "header length {header}");
     }
 }
+
+/// A size refusal whose limit is below the path MSS but not below the send
+/// MSS (the peer's MSS option holds the send MSS lower): `limit_segment`
+/// lowers the path MSS while the send MSS stays, and the refusal is then
+/// taken as sent (`unsent_chosen`): SND.MAX moves past the refused segment.
+#[test]
+fn size_refusal_above_send_mss_lowers_the_path_mss_only() {
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_datagrams::SendRefusal;
+    let mut a = made(16384, 1000);
+    let mut b = made(16384, 900_000);
+    b.rows[0]
+        .open_passive(80, fictionet_layer_tcp::Bound::Any, 1)
+        .unwrap();
+    a.connect(0, ends(false), 1).unwrap();
+    let mut out = vec![0u8; 70_000];
+    // The peer's device carries 576 octets: its <SYN,ACK> offers MSS 536.
+    let (n, _) = crate::common::pull(&mut a, &mut out, 1).unwrap();
+    let _ = b.take_with_mtu(&net(false, true), &out[..n], Syns::Taken, false, 1, 576);
+    let _ = settle(&mut a, &mut b, false, 1);
+    assert_eq!(a.rows[0].incarnation.state, State::Established);
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
+    let path_before = a.rows[0].incarnation.send_cold.path_mss;
+    crate::common::row_send(&mut a, 0, &[5; 536]).unwrap();
+    let max = a.rows[0].incarnation.send.max;
+    let (len, _) = crate::common::prepare(&mut a, 2).unwrap();
+    assert_eq!(len, 20 + 536);
+    a.unsent(2, SendRefusal::TooLarge(1000));
+    let path_after = a.rows[0].incarnation.send_cold.path_mss;
+    eprintln!("path_mss before {path_before} after {path_after}");
+    assert_eq!(a.rows[0].incarnation.agreed.send_mss, 536);
+    assert_eq!(path_after, 980);
+    assert!(path_before > 980);
+    assert_eq!(a.rows[0].incarnation.send.max, max + 536);
+}
