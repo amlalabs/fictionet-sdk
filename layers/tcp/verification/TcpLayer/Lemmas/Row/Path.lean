@@ -234,6 +234,18 @@ theorem RowPathCong.of_append {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc i
     rw [hent]
     exact pathLimit_proj_append_quiet cfg _ _ hq) sm
 
+/-- The same row against an incarnation whose path limit for the row's IP
+version reads the same. -/
+theorem RowPathCong.of_cfgPath {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
+    (h : RowPathCong row inc)
+    (pl : ∀ (rb : Usize) (key : Std.Array U8 32#usize),
+      cfgPath rb key (rowIpVersion row) inc'.proto = cfgPath rb key (rowIpVersion row) inc.proto) :
+    RowPathCong row inc' where
+  path_sync := fun four live rb key => by rw [pl rb key]; exact h.path_sync four live rb key
+  mss_path := h.mss_path
+  path_floor := h.path_floor
+  send_path := h.send_path
+
 /-- A row without a four-tuple, or in TIME-WAIT, has no path facts to keep. -/
 theorem RowPathCong.of_idle {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (h : HasFourTuple row.state → row.state = .TimeWait) : RowPathCong row inc where
