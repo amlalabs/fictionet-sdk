@@ -1,4 +1,5 @@
-import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.Schedule
 
 /-! # `discovery.Link.install`: enabling IPv6 on the first address
 

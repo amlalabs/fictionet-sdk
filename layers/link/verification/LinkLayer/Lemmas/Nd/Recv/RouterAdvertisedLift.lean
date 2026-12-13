@@ -1,19 +1,7 @@
-import LinkLayer.Inv.State.FrameTactic
-import LinkLayer.Inv.State.Invariant
-import LinkLayer.Inv.State.Memory
-import LinkLayer.Inv.State.NewTick
-import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.Nd.Core.NextDue
-import LinkLayer.Lemmas.Nd.Recv.Advertised
+import LinkLayer.Effect.Discovery.ClampMs
+import LinkLayer.Lemmas.Nd.Core.RemoveRouter
 import LinkLayer.Lemmas.Nd.Recv.Deps
 import LinkLayer.Lemmas.Nd.Recv.Lift
-import LinkLayer.Lemmas.Nd.Recv.OweNd
-import LinkLayer.Lemmas.Nd.Recv.SilentAt
-import LinkLayer.Record.Clause.Calls
-import LinkLayer.Effect.Nd.NoActions
-import LinkLayer.Effect.Discovery.RouterAdvertised
-import LinkLayer.Lemmas.Nd.Recv.AdvertisedTime
-import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # The RFC run of a Router Advertisement before its deadlines
 

@@ -1,4 +1,4 @@
-import LinkLayer.Lemmas.Nd.Core.DropOwed
+import LinkLayer.Lemmas.Nd.Core.WithDest
 
 /-! # `discovery.Link.install`: the owed Neighbor Advertisements
 

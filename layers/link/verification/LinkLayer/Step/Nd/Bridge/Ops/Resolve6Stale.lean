@@ -1,34 +1,6 @@
-import LinkLayer.Effect.Prepare
-import LinkLayer.Inv.State.Invariant
-import LinkLayer.Inv.State.Memory
-import LinkLayer.Inv.State.Ring
-import LinkLayer.Lemmas.Arp.Request
-import LinkLayer.Lemmas.Arp.Ring
-import LinkLayer.Lemmas.Nd.Bridge.Base.CleanAt
-import LinkLayer.Lemmas.Nd.Bridge.Results
-import LinkLayer.Lemmas.Nd.Bridge.Base.LiveRow
-import LinkLayer.Lemmas.Nd.Bridge.Base.NdRecvDeps
-import LinkLayer.Lemmas.Nd.Bridge.Base.Quiescent
-import LinkLayer.Lemmas.Nd.Bridge.Ops.Apply6
-import LinkLayer.Lemmas.Nd.Bridge.Ops.PruneOwed
-import LinkLayer.Lemmas.Nd.Bridge.Ops.Request
+import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 import LinkLayer.Lemmas.Nd.Bridge.Ops.Timers
-import LinkLayer.Lemmas.Nd.Core.Apply6
-import LinkLayer.Lemmas.Nd.Core.Apply6Repair
-import LinkLayer.Lemmas.Nd.Core.Lengths
-import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
-import LinkLayer.Lemmas.Nd.Core.NextDue
-import LinkLayer.Lemmas.Nd.Core.Query
-import LinkLayer.Lemmas.Nd.Core.Router
-import LinkLayer.Lemmas.Nd.Core.Schedule
-import LinkLayer.Lemmas.Nd.Core.WithDest
-import LinkLayer.Lemmas.Nd.HostRfc
-import LinkLayer.Lemmas.Nd.Recv.Deps
-import LinkLayer.Lemmas.Nd.Recv.SilentAt
-import LinkLayer.Lemmas.Nd.Wire.Header
-import LinkLayer.Lemmas.StationSend
-import LinkLayer.Effect.Nd.NoActions
-import LinkLayer.Effect.Nd.NudStep
+import LinkLayer.Lemmas.Nd.Wire.OwnPlace
 
 /-! # ND Bridge: `resolve6` with a stale row that would fill the active set
 

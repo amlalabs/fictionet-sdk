@@ -292,7 +292,8 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
     (hreasm : s.ip.reasm.earliest = core.num.U64.MAX)
     (hwant : s.ip.host.want_wake = core.num.U64.MAX)
     (hsix : s.ip.host.six.len.val ≤ 8)
-    (hnotices : s.link.upward_notices.val ≤ 32) :
+    (hnotices : s.link.upward_notices.val ≤ 32)
+    (hnext : s.link.nd.router_next.val < 2) :
     ∃ s' upper', Stack.drain_link_up UpperInst s upper = ok (s', upper') ∧
       s'.link.owed_up_len = 0#usize ∧
       s'.link_due.val = min s'.link.due.val s'.link.arp_due.val ∧
@@ -310,11 +311,7 @@ theorem drain_link_up_quiescent_rfc {U : Type} (UpperInst : Upper U) (upper : U)
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) := by
   obtain ⟨l', ip', upper', hl', hup0, holen, _, _, hdue, harp_eq, hnd_eq, reasm, ipQuiet, want, ident, lnow⟩ :=
     drain_link_up_loop_spec UpperInst hupper (pendingLinkDrain s.link) s.link s.ip upper s.last_now
-      hicmp rfl (by omega) hlnow hnow hsix harp hnotices
-      -- Not proved as typed: it needs the premise `s.link.nd.router_next.val < 2` (a link pull
-      -- from a ring at the ordinary limit with no router known reachable panics when
-      -- `router_next` is 3 or more); that statement change waits for the owner.
-      sorry
+      hicmp rfl (by omega) hlnow hnow hsix harp hnotices hnext
   let ld := if l'.due < l'.arp_due then l'.due else l'.arp_due
   let s' : Stack R MB := { s with link := l', ip := ip', link_due := ld }
   have hsync : Stack.sync_link_due { s with link := l', ip := ip' } = ok s' := by
@@ -472,6 +469,7 @@ theorem drain_link_up_quiescent_of_rel {U : Type} (UpperInst : Upper U) (upper :
             else min s.ip.host.ident4_wake.val (U64.max - 1)))) :=
   drain_link_up_quiescent_rfc UpperInst upper hupper s hstart hlnow hnow harp howed hicmp hreasm hwant
     (IpLayerTop.IpRelHosts.six_len hip) (upward_notices_le_of_inv hlink)
+    (router_next_lt_of_inv hlink)
 end StackDifftest
 
 open Aeneas Aeneas.Std Result ControlFlow Error
