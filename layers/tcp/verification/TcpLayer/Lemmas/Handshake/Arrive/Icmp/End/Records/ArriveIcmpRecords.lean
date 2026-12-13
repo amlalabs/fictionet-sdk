@@ -306,6 +306,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
               obtain ⟨v5, h5, hqseq_eq⟩ := TcpLayerScoreboard.bind_ok_inv hqseq_eq
               obtain rfl := ok_inj hqseq_eq
               clear hnetE
+              simp only [v6, qtl, qihl] at hmal' hqt_eq
               cases net <;>
               · simp only [v6, b, quotedNetworkIpv6, ends, hpr, Bool.false_eq_true, ↓reduceIte, hbs,
                   bind_ok, hlen2, hquoted, hlen8, hnet, hv6_res, uncurry_apply_pair] at hv6b hconn' ⊢
@@ -332,7 +333,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                 rw [unaEq, maxEq] at inFlight
                 exact (Nat.lt_irrefl _ inFlight).elim
               obtain ⟨msg, hmsg, hmsg_eq⟩ := errored_message_spec e
-              obtain ⟨hkind_eq, hcode_eq⟩ := hmsg_eq (hbs_bounds hbs_ge2)
+              obtain ⟨hkind_eq, hcode_eq⟩ := hmsg_eq ⟨(hbs_bounds hbs_ge2).1, (hbs_bounds hbs_ge2).2.1⟩
               have hqpair_row : icmpQuotedPair (tcpErroredOf e) = some (endsToPair row.ends) := by
                 rw [hends_eq]; exact hqpair
               have ⟨n_cnt, hcnt', hat_lt, hrow_at⟩ := hslot
@@ -540,7 +541,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           all_goals first
                             | exact written.clock | exact written.owed | exact written.owed_start
                             | exact written.owed_len | exact written.key_eq | exact written.generation | exact written.turn
-                            | exact written.deferred_mask | exact written.deferred_at | exact written.cookies | exact written.cookie_ack_mtu
+                            | exact written.deferred_mask | exact written.deferred_at | exact written.cookies | exact written.cookie_ack_mtu | exact written.device_mtu
                             | exact written.count | exact written.other | exact written.at_row
                         have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
                           intro owed
@@ -770,7 +771,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                       cases hq : e.quoted_endpoints with
                       | V4 s d =>
                         have hv4 : v6 = false := by
-                          rw [hv6_eq_b]; simp [b, net, hq, quotedNetworkIpv6, TcpEffect.endpointsNetwork]
+                          rw [hv6_eq_b]; simp [b, hnetE, hq, quotedNetworkIpv6, TcpEffect.endpointsNetwork]
                         rw [(quoted_header_v4 e hq (hwell hv4)).1]; decide
                       | V6 s d => rw [(quoted_header_v6 e hq).1]; decide
                     have quoteBounds : e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length := by
