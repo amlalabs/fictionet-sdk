@@ -48,6 +48,7 @@ theorem offer_reset_mssBudget_le
         rcases Prod.mk.inj (ok_inj h) with ⟨_, hs1⟩; subst hs1
         obtain ⟨hc1, hread1⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
         have mss := mssBudget_update mem (s := s) (s' := { s with rows := back0 (some row) })
+          (before := row) (after := row)
           hcnt (hc1.trans hcnt) hat hrow0
           (by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _; rw [hread1 at_]; simp)
           (fun j hj => by show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) j = _; rw [hread1 j]; simp [hj])

@@ -83,7 +83,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
         obtain ⟨_, _, _, _, frame⟩ := TcpEffect.limit_segment_frame limited
         have mss : rowMssBudget checked ≤ rowMssBudget c :=
           (rowMssBudget_live_lt ready.live (by rw [frame]) lower).le
-        have upd := mssBudget_update mem (s := s₁) (s' := s') hcnt1
+        have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := checked) hcnt1
           (by rw [hrows]; exact newCount.trans hcnt1) hlt hrow
           (by rw [hrows, newRead at_]; simp) (fun j hj => by rw [hrows, newRead j]; simp [hj])
         omega
@@ -111,7 +111,7 @@ theorem unsent_mssLeft_le {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv 
         rowMssBudget_le_of_step (after := r) (before := c)
           (congrArg conn.Agreed.send_mss core.agreed_eq) core.state_step
       obtain ⟨hcntBack, hread⟩ := laws.rows.2.1 s₁.rows at_ c back hmut r
-      have upd := mssBudget_update mem (s := s₁) (s' := s') hcnt1
+      have upd := mssBudget_update mem (s := s₁) (s' := s') (before := c) (after := r) hcnt1
         (by rw [hrows']; exact hcntBack.trans hcnt1) hlt hrow
         (by rw [hrows', hread at_]; simp) (fun j hj => by rw [hrows', hread j]; simp [hj])
       omega
