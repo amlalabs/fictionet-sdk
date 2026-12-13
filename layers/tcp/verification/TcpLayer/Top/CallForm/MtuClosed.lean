@@ -77,8 +77,8 @@ theorem owe_with_ts_cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow}
       (do let r ← Tcp.owe_with_ts mem s ends reply tos hop present val ecr
           ok { r with cookie_ack_mtu := m }) := by
   unfold Tcp.owe_with_ts
-  cases reply <;> simp [queue_owed_cookie_ack_mtu, Std.bind_assoc] <;>
-    (congr 1; funext x; obtain ⟨b, r⟩ := x; rfl)
+  cases reply <;> simp [queue_owed_cookie_ack_mtu, Std.bind_assoc, lift] <;>
+    (congr 1; funext x; obtain ⟨b, r⟩ := x; simp)
 
 /-- On a host whose rows are all CLOSED, the general path started with a
 different stashed cookie MTU ends with that one, and otherwise as it would. -/
