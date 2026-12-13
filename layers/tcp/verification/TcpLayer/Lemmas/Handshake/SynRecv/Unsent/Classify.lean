@@ -340,7 +340,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         simp [env.syns]
     · intro rb' key'
       rw [show invalidAckPaceEligible (tcpLocalConfigOf rb' deviceMtu key') a p x = false from by
-        rw [invalidAckPaceEligible_passive_retry rb' key' a p x env.phase (Or.inl rfl) reader]
+        rw [invalidAckPaceEligible_passive_retry (deviceMtu := deviceMtu) rb' key' a p x env.phase (Or.inl rfl) reader]
         simp [env.syns]]
       rfl
   | outside L W isAcc ls hr hL hW' hacc hls hna hnz declined hrep hrow =>
@@ -399,7 +399,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
             · exact Or.inl ⟨h1, h2⟩
             · exact Or.inr ⟨h1, h2⟩
           rw [hnz] at this; cases this
-      have hel := invalidAckPaceEligible_oow rb' k' a p
+      have hel := invalidAckPaceEligible_oow (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false)
         (Or.inr env.phase) env.time_wait hact_or hrs hv2 hinw hzw_f noRetry
       have hoow_eq : oowPaceableOf a p (openRxWithThrottle (offRow c) t bts arv act false rs.queued none false) =
@@ -481,7 +481,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         have noAck : c1'.incarnation.ack_owed = false := by simpa [bit] using held
         exact ⟨by simp [act, bit, noAck], c1', by rw [← e3]; exact hcc1, noAck⟩
       · intro rb' k'
-        have hel := invalidAckPaceEligible_syn_challenge rb' k' a p
+        have hel := invalidAckPaceEligible_syn_challenge (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle (offRow c) t bts arv act false rs.queued none (!bit))
           (Or.inr env.phase) env.time_wait hact_or hrs hv1 hv2 (Or.inl hin) hss
           hrel
@@ -561,7 +561,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
         · exact Or.inl h1
         · exact Or.inr ⟨h2, h1⟩
     have hspec := fun act =>
-      syncedActionOk_unsent_ack rb key a p (openRx (offRow c) t bts arv act false rs.queued none) act
+      syncedActionOk_unsent_ack (deviceMtu := deviceMtu) rb key a p (openRx (offRow c) t bts arv act false rs.queued none) act
         env.phase env.syns hrs hss hak
     have hackw : arv.segment.header.ack = 0 ↔ sg.ack = 0#u32 := by
       rw [hseg.ack]; exact ack_zero_iff sg.ack
@@ -596,7 +596,7 @@ theorem classify_unsent (rb : Usize) (key : Std.Array U8 32#usize) (net : Networ
           · exact Or.inl hiw
           · right; unfold zeroWindowAllowed
             rcases hsq0 with h1 | ⟨_, h1⟩ <;> simp [openRxWithThrottle, openRx, Rx.seg, hw0, hsy0, h1, hak]
-        have hel := invalidAckPaceEligible_unsent_ack rb' k' a p
+        have hel := invalidAckPaceEligible_unsent_ack (deviceMtu := deviceMtu) rb' k' a p
           (openRxWithThrottle (offRow c) t bts arv .replyAck false rs.queued none false)
           env.time_wait hrs hv1 hv2 hpass_zw hss hak env.syns
         rw [hel]; simp

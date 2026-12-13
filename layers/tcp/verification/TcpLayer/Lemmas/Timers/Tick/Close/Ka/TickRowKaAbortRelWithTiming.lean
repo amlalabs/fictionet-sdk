@@ -122,18 +122,20 @@ private theorem parseOptions_timestamps_len : ∀ n bs os, bs.length ≤ n →
       unfold TcpProtoSpec.parseOptions at hpo
       by_cases heol : k = TcpProtoSpec.kindEol
       · simp only [heol, ↓reduceIte] at hpo
-        split_ifs at hpo <;> simp at hpo
+        split_ifs at hpo; simp at hpo
         subst hpo; obtain ⟨_, _, hm⟩ := hmem; cases hm
-      · by_cases hnop : k = TcpProtoSpec.kindNop
-        · simp only [heol, hnop, ↓reduceIte] at hpo
+      · simp only [heol, ↓reduceIte] at hpo
+        by_cases hnop : k = TcpProtoSpec.kindNop
+        · simp only [hnop, ↓reduceIte] at hpo
           have hrec := parseOptions_timestamps_len n (l :: body) os (by simp at hlen ⊢; omega) hpo hmem
           simp at hrec ⊢; omega
-        · simp only [heol, hnop, ↓reduceIte] at hpo
-          by_cases hbad : l.toNat < 2 ∨ body.length < l.toNat - 2
-          · simp [hbad] at hpo
-          · by_cases hwl : TcpProtoSpec.wrongLength k l.toNat = true
-            · simp [hbad, hwl] at hpo
-            · simp only [hbad, hwl, ↓reduceIte, Bool.false_eq_true] at hpo
+        · simp only [hnop, ↓reduceIte] at hpo
+          split at hpo
+          · cases hpo
+          · rename_i hbad
+            split at hpo
+            · cases hpo
+            · rename_i hwl
               cases hnext : TcpProtoSpec.parseOptions (body.drop (l.toNat - 2)) with
               | error err => simp [hnext] at hpo
               | ok os' =>
@@ -143,23 +145,13 @@ private theorem parseOptions_timestamps_len : ∀ n bs os, bs.length ≤ n →
                 rcases List.mem_cons.mp hm with hhead | htail
                 · have hk : k = TcpProtoSpec.kindTimestamps := by
                     unfold TcpProtoSpec.decodeOption at hhead
-                    by_cases h1 : k = TcpProtoSpec.kindMss
-                    · simp [h1] at hhead
-                    · by_cases h2 : k = TcpProtoSpec.kindWindowScale
-                      · simp [h1, h2] at hhead
-                      · by_cases h3 : k = TcpProtoSpec.kindSackPermitted
-                        · simp [h1, h2, h3] at hhead
-                        · by_cases h4 : k = TcpProtoSpec.kindSack
-                          · simp [h1, h2, h3, h4] at hhead
-                          · by_cases h5 : k = TcpProtoSpec.kindTimestamps
-                            · exact h5
-                            · simp [h1, h2, h3, h4, h5] at hhead
+                    split_ifs at hhead with h1 h2 h3 h4 h5
+                    exact h5
                   subst hk
                   have hl10 : l.toNat = 10 := by
                     simp [TcpProtoSpec.wrongLength, TcpProtoSpec.lengthRule,
                       TcpProtoSpec.kindTimestamps, TcpProtoSpec.kindMss,
-                      TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted,
-                      TcpProtoSpec.kindSack] at hwl
+                      TcpProtoSpec.kindWindowScale, TcpProtoSpec.kindSackPermitted] at hwl
                     exact hwl
                   simp only [List.length_cons]
                   omega
@@ -177,15 +169,18 @@ private theorem encodes_timestamps_len {net : Network} {seg : TcpProtoSpec.Segme
   unfold TcpProtoSpec.decode at hdec
   by_cases h1 : bs.length < TcpProtoSpec.fixedHeaderLen
   · simp [h1] at hdec
-  · by_cases h2 : TcpProtoSpec.maxSegmentLen net < bs.length
-    · simp [h1, h2] at hdec
-    · by_cases h3 : (TcpProtoSpec.parseHeader bs).dataOffset < 5
-      · simp [h1, h2, h3] at hdec
-      · by_cases h4 : bs.length < 4 * (TcpProtoSpec.parseHeader bs).dataOffset
-        · simp [h1, h2, h3, h4] at hdec
-        · by_cases h5 : !TcpProtoSpec.checksumOk net bs = true
-          · simp [h1, h2, h3, h4, h5] at hdec
-          · simp only [h1, h2, h3, h4, h5, ↓reduceIte, Bool.false_eq_true] at hdec
+  · simp only [h1, ↓reduceIte] at hdec
+    by_cases h2 : TcpProtoSpec.maxSegmentLen net < bs.length
+    · simp [h2] at hdec
+    · simp only [h2, ↓reduceIte] at hdec
+      by_cases h3 : (TcpProtoSpec.parseHeader bs).dataOffset < 5
+      · simp [h3] at hdec
+      · simp only [h3, ↓reduceIte] at hdec
+        by_cases h4 : bs.length < 4 * (TcpProtoSpec.parseHeader bs).dataOffset
+        · simp [h4] at hdec
+        · simp only [h4, ↓reduceIte] at hdec
+          by_cases h5 : TcpProtoSpec.checksumOk net bs = true
+          · simp only [h5, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hdec
             cases hpo : TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea bs) with
             | error err => simp [hpo] at hdec
             | ok os =>
@@ -195,8 +190,11 @@ private theorem encodes_timestamps_len {net : Network} {seg : TcpProtoSpec.Segme
                   { header := TcpProtoSpec.parseHeader bs, options := os,
                     data := TcpProtoSpec.payload bs }).isEmpty = false := by
                 simpa using hts
-              obtain ⟨⟨v, e⟩, hmem⟩ := List.exists_mem_of_ne_nil _ (by
-                intro hnil; simp [hnil] at hne)
+              obtain ⟨⟨v, e⟩, hmem⟩ := List.exists_mem_of_ne_nil
+                (TcpProtoSpec.Segment.tsValues
+                  { header := TcpProtoSpec.parseHeader bs, options := os,
+                    data := TcpProtoSpec.payload bs })
+                (by intro hnil; simp [hnil] at hne)
               unfold TcpProtoSpec.Segment.tsValues at hmem
               obtain ⟨opt, hopt_mem, hopt_eq⟩ := List.mem_filterMap.mp hmem
               have hts_mem : ∃ v' e', TcpProtoSpec.TcpOption.timestamps v' e' ∈ os := by
@@ -213,11 +211,13 @@ private theorem encodes_timestamps_len {net : Network} {seg : TcpProtoSpec.Segme
               have hhl : TcpProtoSpec.headerLen bs = 4 * (TcpProtoSpec.parseHeader bs).dataOffset := rfl
               have hfh : TcpProtoSpec.fixedHeaderLen = 20 := rfl
               omega
+          · have h5f : TcpProtoSpec.checksumOk net bs = false := Bool.eq_false_iff.mpr h5
+            simp [h5f] at hdec
 
 private theorem pathLimit_le_initial (cfg : TcpProtoSpec.LocalConfig) (p : List TcpProtoSpec.Event) :
     TcpProtoSpec.pathLimit cfg p ≤ cfg.initialPathLimit := by
   unfold TcpProtoSpec.pathLimit
-  suffices h : ∀ xs acc, acc ≤ cfg.initialPathLimit →
+  suffices h : ∀ (xs : List TcpProtoSpec.Event) (acc : Nat), acc ≤ cfg.initialPathLimit →
       xs.foldl (fun limit e => match e with
         | .pathMtuReduced _ n => min limit n
         | .pathMtuConfirmed _ n => min cfg.initialPathLimit n
@@ -228,7 +228,7 @@ private theorem pathLimit_le_initial (cfg : TcpProtoSpec.LocalConfig) (p : List 
   | cons e rest ih =>
     intro acc h
     apply ih
-    cases e <;> simp only [] <;> omega
+    cases e <;> dsimp only <;> omega
 
 private theorem withPrefixAux_split : ∀ (acc xs : List TcpProtoSpec.Event) (p1 : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event),
     (p1, e) ∈ TcpProtoSpec.withPrefixAux acc xs → ∃ suf, acc ++ xs = p1 ++ e :: suf
@@ -239,6 +239,15 @@ private theorem withPrefixAux_split : ∀ (acc xs : List TcpProtoSpec.Event) (p1
       · exact ⟨rest, rfl⟩
       · obtain ⟨suf, hsuf⟩ := withPrefixAux_split (acc ++ [a]) rest p1 e htail
         exact ⟨suf, by simpa [List.append_assoc] using hsuf⟩
+
+private theorem withPrefixAux_append : ∀ (acc p q : List TcpProtoSpec.Event),
+    TcpProtoSpec.withPrefixAux acc (p ++ q) =
+      TcpProtoSpec.withPrefixAux acc p ++ TcpProtoSpec.withPrefixAux (acc ++ p) q
+  | acc, [], q => by simp [TcpProtoSpec.withPrefixAux]
+  | acc, a :: rest, q => by
+      simp only [List.cons_append, TcpProtoSpec.withPrefixAux]
+      rw [withPrefixAux_append (acc ++ [a]) rest q]
+      simp [List.append_assoc]
 
 private theorem mem_withPrefixAux_of_split : ∀ (acc pre : List TcpProtoSpec.Event) (e : TcpProtoSpec.Event) (suf : List TcpProtoSpec.Event),
     (acc ++ pre, e) ∈ TcpProtoSpec.withPrefixAux acc (pre ++ e :: suf)
@@ -252,69 +261,139 @@ private theorem mem_withPrefix_of_split (pre : List TcpProtoSpec.Event) (e : Tcp
     (pre, e) ∈ TcpProtoSpec.withPrefix (pre ++ e :: suf) := by
   simpa [TcpProtoSpec.withPrefix] using mem_withPrefixAux_of_split [] pre e suf
 
-private theorem tsState_isSome_exists_sent_ts {a : Agreed} {p : List TcpProtoSpec.Event}
-    (hs : (TcpProtoSpec.tsState a p).isSome = true) :
-    ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ TcpProtoSpec.withPrefix p ∧ !x.seg.tsValues.isEmpty = true := by
-  have hstep : ∃ pe ∈ TcpProtoSpec.withPrefix p, (TcpProtoSpec.tsStep a none pe).isSome = true := by
-    unfold TcpProtoSpec.tsState at hs
-    suffices h : ∀ (L : List (List TcpProtoSpec.Event × TcpProtoSpec.Event)),
-        (L.foldl (TcpProtoSpec.tsStep a) none).isSome = true →
-        ∃ pe ∈ L, (TcpProtoSpec.tsStep a none pe).isSome = true from h _ hs
+private theorem sndStep_synAcked_mono (a : Agreed) (st : TcpProtoSpec.SndState)
+    (pe : List TcpProtoSpec.Event × TcpProtoSpec.Event) (h : st.synAcked = true) :
+    (TcpProtoSpec.sndStep a st pe).synAcked = true := by
+  cases hev : pe.2 with
+  | sent t =>
+    simp only [TcpProtoSpec.sndStep, hev]
+    split
+    · exact h
+    · cases st.iss with
+      | none => split_ifs <;> exact h
+      | some _ => exact h
+  | received r =>
+    simp only [TcpProtoSpec.sndStep, hev]
+    split_ifs <;> simp [h]
+  | _ => simp [TcpProtoSpec.sndStep, hev, h]
+
+private theorem foldl_sndStep_synAcked_mono (a : Agreed)
+    (L : List (List TcpProtoSpec.Event × TcpProtoSpec.Event))
+    (st : TcpProtoSpec.SndState) (h : st.synAcked = true) :
+    (L.foldl (TcpProtoSpec.sndStep a) st).synAcked = true := by
+  induction L generalizing st with
+  | nil => exact h
+  | cons pe rest ih => exact ih _ (sndStep_synAcked_mono a st pe h)
+
+private theorem keepAlivesUnanswered_pos_synAcked {a : Agreed} {p : List TcpProtoSpec.Event}
+    (h : 0 < TcpProtoSpec.keepAlivesUnanswered a p) :
+    (TcpProtoSpec.sndState a p).synAcked = true := by
+  have hex : ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ TcpProtoSpec.withPrefix p ∧
+      TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a p1) x.seg = true := by
+    unfold TcpProtoSpec.keepAlivesUnanswered at h
+    suffices hsuf : ∀ (L : List (List TcpProtoSpec.Event × TcpProtoSpec.Event)) (n : Nat),
+        0 < L.foldl (fun n pe => match pe.2 with
+          | .sent x => if TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a pe.1) x.seg then n + 1 else n
+          | .received r => if r.d.action == .process then 0 else n
+          | _ => n) n →
+        0 < n ∨ ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ L ∧
+          TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a p1) x.seg = true by
+      rcases hsuf (TcpProtoSpec.withPrefix p) 0 h with h0 | h1
+      · omega
+      · exact h1
     intro L
     induction L with
-    | nil => intro h; simp at h
+    | nil => intro n hn; exact Or.inl hn
     | cons pe rest ih =>
-      intro h
-      cases h0 : TcpProtoSpec.tsStep a none pe with
-      | some c => exact ⟨pe, List.mem_cons_self, by rw [h0]; rfl⟩
-      | none =>
-        simp only [List.foldl_cons, h0] at h
-        obtain ⟨pe', hmem', hok'⟩ := ih h
-        exact ⟨pe', List.mem_cons_of_mem _ hmem', hok'⟩
-  obtain ⟨⟨p0, ev⟩, hmem0, hsome0⟩ := hstep
-  cases ev with
-  | received r =>
-    unfold TcpProtoSpec.tsStep TcpProtoSpec.rxEffect at hsome0
-    dsimp only at hsome0
-    have hts_ok : TcpProtoSpec.tsOkNow a (p0 ++ [.received r]) = true := by
-      by_cases hcond : TcpProtoSpec.tsOkNow a (p0 ++ [.received r]) = true
-      · exact hcond
-      · simp [hcond] at hsome0
-    unfold TcpProtoSpec.tsOkNow at hts_ok
-    have hours : (TcpProtoSpec.ourSyns (p0 ++ [.received r])).any (fun s => !s.tsValues.isEmpty) = true := by
-      simp only [Bool.and_eq_true] at hts_ok
-      exact hts_ok.2
-    obtain ⟨seg, hseg_mem, hseg_ts⟩ := List.any_eq_true.mp hours
-    unfold TcpProtoSpec.ourSyns at hseg_mem
-    have hseg_tx := (List.mem_filter.mp hseg_mem).1
-    obtain ⟨x, hx_mem, hx_eq⟩ := List.mem_map.mp hseg_tx
-    subst hx_eq
-    unfold TcpProtoSpec.txs at hx_mem
-    obtain ⟨ev', hev'_mem, hev'_eq⟩ := List.mem_filterMap.mp hx_mem
-    have hx_ev : TcpProtoSpec.Event.sent x ∈ p0 := by
-      cases ev' with
-      | sent y =>
-        simp only [Option.some.injEq] at hev'_eq
-        subst hev'_eq
-        rcases List.mem_append.mp hev'_mem with hin | hin
-        · exact hin
-        · simp at hin
-      | _ => simp at hev'_eq
-    obtain ⟨suf, hsuf⟩ := withPrefixAux_split [] p p0 (.received r) hmem0
-    simp only [List.nil_append] at hsuf
-    obtain ⟨p1, suf1, hp0⟩ := List.append_of_mem hx_ev
-    refine ⟨p1, x, ?_, hseg_ts⟩
-    have hp_eq : p = p1 ++ TcpProtoSpec.Event.sent x :: (suf1 ++ TcpProtoSpec.Event.received r :: suf) := by
-      rw [hsuf, hp0]; simp [List.append_assoc]
-    rw [hp_eq]
-    exact mem_withPrefix_of_split p1 (.sent x) _
-  | sent _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | cwndReduced _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | closeRequested _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathMtuReduced _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathMtuConfirmed _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | pathProbeRequested _ _ _ => simp [TcpProtoSpec.tsStep] at hsome0
-  | closed _ _ => simp [TcpProtoSpec.tsStep] at hsome0
+      intro n hn
+      rcases ih _ hn with hstep | ⟨p1, x, hmem, hka⟩
+      · cases hev : pe.2 with
+        | sent x =>
+          simp only [hev] at hstep
+          by_cases hka : TcpProtoSpec.keepAliveForm (TcpProtoSpec.sndState a pe.1) x.seg = true
+          · exact Or.inr ⟨pe.1, x, by cases pe; simp at hev; subst hev; exact List.mem_cons_self, hka⟩
+          · simp only [hka] at hstep; exact Or.inl hstep
+        | received r =>
+          simp only [hev] at hstep
+          split_ifs at hstep
+          · omega
+          · exact Or.inl hstep
+        | _ => simp only [hev] at hstep; exact Or.inl hstep
+      · exact Or.inr ⟨p1, x, List.mem_cons_of_mem _ hmem, hka⟩
+  obtain ⟨p1, x, hmem, hka⟩ := hex
+  have hsyn1 : (TcpProtoSpec.sndState a p1).synAcked = true := by
+    unfold TcpProtoSpec.keepAliveForm at hka
+    simp only [Bool.and_eq_true] at hka
+    exact hka.1.1.1.1.1.1.1.1
+  obtain ⟨suf, hsuf⟩ := withPrefixAux_split [] p p1 (.sent x) hmem
+  simp only [List.nil_append] at hsuf
+  rw [hsuf]
+  unfold TcpProtoSpec.sndState TcpProtoSpec.withPrefix
+  rw [withPrefixAux_append, List.foldl_append]
+  exact foldl_sndStep_synAcked_mono a _ _ hsyn1
+
+private theorem agreedOk_tsOk_exists_sent_ts {v : IpVersion} {r : Nat} {a : Agreed}
+    {p : List TcpProtoSpec.Event}
+    (hOk : ∀ pe ∈ TcpProtoSpec.withPrefix p, TcpProtoSpec.AgreedOk v r (pe.1 ++ [pe.2]) a)
+    (hest : TcpProtoSpec.established a p = true)
+    (hts : a.tsOk = true)
+    (hcross : TcpProtoSpec.crossingSyns p = true → TcpProtoSpec.crossingOptionsSettled p = true) :
+    ∃ p1 x, (p1, TcpProtoSpec.Event.sent x) ∈ TcpProtoSpec.withPrefix p ∧ !x.seg.tsValues.isEmpty = true := by
+  have hpeer : (TcpProtoSpec.peerSyn p).isSome = true := by
+    unfold TcpProtoSpec.established at hest
+    exact (Bool.and_eq_true _ _ |>.mp hest).1
+  have hsyn_ack : (TcpProtoSpec.sndState a p).synAcked = true := by
+    unfold TcpProtoSpec.established at hest
+    exact (Bool.and_eq_true _ _ |>.mp hest).2
+  have hours_ne : TcpProtoSpec.ourSyns p ≠ [] := by
+    intro hnil
+    have hst := sndState_init_of_ourSyns_nil a p hnil
+    rw [hst] at hsyn_ack
+    exact Bool.noConfusion hsyn_ack
+  have hseen : TcpProtoSpec.handshakeSeen p = true := by
+    unfold TcpProtoSpec.handshakeSeen
+    cases h : TcpProtoSpec.ourSyns p with
+    | nil => exact absurd h hours_ne
+    | cons _ _ => simp [hpeer]
+  have hp_ne : p ≠ [] := by
+    intro hnil; subst hnil; exact hours_ne (by simp [TcpProtoSpec.ourSyns, TcpProtoSpec.txs])
+  have hag : TcpProtoSpec.AgreedOk v r p a := by
+    rcases List.eq_nil_or_concat p with rfl | ⟨q, e, rfl⟩
+    · exact absurd rfl hp_ne
+    · rw [List.concat_eq_append] at hOk ⊢
+      exact hOk (q, e) (mem_withPrefix_of_split q e [])
+  have hagTs := (hag.2 hseen).2
+  have hours_ts : (TcpProtoSpec.ourSyns p).any (fun o => !o.tsValues.isEmpty) = true := by
+    cases hc : TcpProtoSpec.crossingSyns p with
+    | false =>
+      simp only [hc, Bool.false_eq_true, ↓reduceIte, hts, Bool.true_eq_false, false_and,
+        false_or, true_and] at hagTs
+      exact hagTs.2
+    | true =>
+      have hset := hcross hc
+      simp only [hc, ↓reduceIte] at hagTs
+      by_cases hboth : ((TcpProtoSpec.peerSyns p).any (fun o => !o.tsValues.isEmpty) &&
+          (TcpProtoSpec.ourSyns p).any (fun o => !o.tsValues.isEmpty)) = true
+      · exact (Bool.and_eq_true _ _ |>.mp hboth).2
+      · simp only [hboth, ↓reduceIte, hset, hts] at hagTs
+        exact Bool.noConfusion hagTs
+  obtain ⟨seg, hseg_mem, hseg_ts⟩ := List.any_eq_true.mp hours_ts
+  unfold TcpProtoSpec.ourSyns at hseg_mem
+  have hseg_tx := (List.mem_filter.mp hseg_mem).1
+  obtain ⟨x, hx_mem, hx_eq⟩ := List.mem_map.mp hseg_tx
+  subst hx_eq
+  unfold TcpProtoSpec.txs at hx_mem
+  obtain ⟨ev', hev'_mem, hev'_eq⟩ := List.mem_filterMap.mp hx_mem
+  have hx_ev : TcpProtoSpec.Event.sent x ∈ p := by
+    cases ev' with
+    | sent y =>
+      cases hev'_eq
+      exact hev'_mem
+    | _ => cases hev'_eq
+  obtain ⟨p1, suf1, hp_eq⟩ := List.append_of_mem hx_ev
+  refine ⟨p1, x, ?_, hseg_ts⟩
+  rw [hp_eq]
+  exact mem_withPrefix_of_split p1 (.sent x) suf1
 
 private theorem mmsSFor_le_initial {net : Network} {cfg : TcpProtoSpec.LocalConfig} {a : Agreed}
     {p p1 : List TcpProtoSpec.Event} {x : Tx}
@@ -540,6 +619,11 @@ theorem tick_row_ka_abort_rel_with_timing
     cases hstmp : row.agreed.stamps with
     | Off => simp [ts_opt, hstmp] at hsome
     | On => exact tsClockOk_of_ts_sync config.receive_bytes key inc.proto (hrmi.ts_sync hft hstmp).2.2.2.1
+  have hrto_far : row.incarnation.rtt.rto.val ≤ seq.FAR.val :=
+    Nat.le_trans p9 (by rw [seq.FAR_val]; decide)
+  obtain ⟨heo, hka_on, hut_none, hprobes, hrto_elapsed, habMay, hla0, htw0, -⟩ :=
+    keep_alive_abort_due_true_rfc now hrmi hka_due hidle_on hka_eq helig hft hnot_tw hms hmax howed
+      a2 (by rw [hmax]) (by rw [hmax]; omega) hS.slot_wf.keep_alive_probes_ok.1 hrto_far
   have hpl_ts : ts_opt.isSome = true →
       32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
         (proj (entries inc.log)) := by
@@ -549,10 +633,28 @@ theorem tick_row_ka_abort_rel_with_timing
     | On =>
       have hne_ss : row.state ≠ .SynSent := by
         rcases helig with hs | hs | hs <;> intro h0 <;> rw [show row.state = row.incarnation.state from rfl, hs] at h0 <;> cases h0
-      have hts_some : (TcpProtoSpec.tsState inc.agreed inc.proto).isSome = true :=
-        (hrmi.ts_sync hft hstmp).1 hne_ss
-      obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := tsState_isSome_exists_sent_ts hts_some
+      have hph_sync : TcpProtoSpec.phase inc.agreed inc.proto = .synchronized := by
+        rw [hrmi.phase_eq]
+        rcases helig with hs | hs | hs <;> simp [rowPhase, conn.Conn.state, hs]
+      have hpeer : (TcpProtoSpec.peerSyn inc.proto).isSome = true := by
+        unfold TcpProtoSpec.phase at hph_sync
+        cases hp : (TcpProtoSpec.peerSyn inc.proto).isSome with
+        | true => rfl
+        | false =>
+          have hest_f : TcpProtoSpec.established inc.agreed inc.proto = false := by
+            simp [TcpProtoSpec.established, hp]
+          simp only [hest_f, hp, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hph_sync
+          split_ifs at hph_sync
+      have hsyn_ack : (TcpProtoSpec.sndState inc.agreed inc.proto).synAcked = true :=
+        keepAlivesUnanswered_pos_synAcked (Nat.lt_of_lt_of_le (by decide : 0 < 2) hprobes)
+      have hest : TcpProtoSpec.established inc.agreed inc.proto = true := by
+        simp [TcpProtoSpec.established, hpeer, hsyn_ack]
+      have hags := hrmi.agreed_sync hft hne_ss
       have hOk := htr0.events_ok
+      obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := agreedOk_tsOk_exists_sent_ts
+        (fun pe hpe => (hOk pe hpe).1) hest
+        (by simpa [conn.Conn.agreed, hstmp] using hags.2.2.2.1)
+        (hags.2.2.2.2.2 hest)
       have hSendOk : TcpProtoSpec.SendOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key)
           inc.agreed p1 x1 := (hOk (p1, .sent x1) hx1_mem).2.2.2.2.2.2
       have h32 : 32 ≤ x1.bytes.length := encodes_timestamps_len hSendOk.1 hx1_ts
@@ -587,11 +689,6 @@ theorem tick_row_ka_abort_rel_with_timing
     refine ⟨fun y n hy => ?_, fun y n hy => ?_⟩
     · rw [hnet_la]; exact ((hends_inc _ hy).1 y n rfl).2.2
     · rw [hnet_la]; exact ((hends_inc _ hy).2 y n rfl).2.2
-  have hrto_far : row.incarnation.rtt.rto.val ≤ seq.FAR.val :=
-    Nat.le_trans p9 (by rw [seq.FAR_val]; decide)
-  obtain ⟨heo, hka_on, hut_none, hprobes, hrto_elapsed, habMay, hla0, htw0, -⟩ :=
-    keep_alive_abort_due_true_rfc now hrmi hka_due hidle_on hka_eq helig hft hnot_tw hms hmax howed
-      a2 (by rw [hmax]) (by rw [hmax]; omega) hS.slot_wf.keep_alive_probes_ok.1 hrto_far
   set tx : Tx := abortRstTx net inc.pair.localSocket.port inc.pair.remoteSocket.port
     (sndState inc.agreed inc.proto).nxt now.val ts_opt
   set more : SendMore := abortRstMore net tcpEndpointConfig (entries inc.log)
