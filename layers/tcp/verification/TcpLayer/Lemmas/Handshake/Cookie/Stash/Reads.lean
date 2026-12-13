@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Cookie.SlotCongr
+import TcpLayer.Effect.Tcp.StepClock
 
 /-! # Calls of the general path that do not read the cookie MTU stash
 
@@ -40,18 +42,20 @@ theorem time_wait_handoff_stash (at_ : Usize) (net : fictionet_proto_tcp.segment
     Tcp.time_wait_handoff mem (stash m s) at_ net sp dp sg mss mtu =
       Tcp.time_wait_handoff mem s at_ net sp dp sg mss mtu := rfl
 
-theorem persistent_listener_slot_stash (net : fictionet_proto_tcp.segment.Network) (dp : U16) :
-    Tcp.persistent_listener_slot mem (stash m s) net dp = Tcp.persistent_listener_slot mem s net dp :=
-  rfl
+theorem persistent_listener_slot_stash (net : fictionet_proto_tcp.segment.Network) (dp : U16)
+    {out : Option Usize} (h : Tcp.persistent_listener_slot mem (stash m s) net dp = ok out) :
+    Tcp.persistent_listener_slot mem s net dp = ok out :=
+  TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := stash m s) rfl (fun _ => rfl) h
 
 theorem cookie_of_stash (ends : conn.Ends) (sg : arrive.Seg) (now : U64) :
     cookie.Tcp.cookie_of mem (stash m s) ends sg now = cookie.Tcp.cookie_of mem s ends sg now := rfl
 
 theorem step_clock_stash (now : U64) :
     Tcp.step_clock mem (stash m s) now =
-      (do let (e, t) ← Tcp.step_clock mem s now; ok (e, stash m t)) := by
-  unfold Tcp.step_clock
-  cases seq.clock_at now <;> simp only [bind_ok, bind_fail, bind_div] <;> split <;> rfl
+      ok (TcpLayerStepClock.effNow s now, stash m (TcpLayerStepClock.stepped s now)) := by
+  rw [TcpLayerStepClock.step_clock_eq]
+  unfold TcpLayerStepClock.effNow TcpLayerStepClock.stepped
+  split <;> rfl
 
 end
 
