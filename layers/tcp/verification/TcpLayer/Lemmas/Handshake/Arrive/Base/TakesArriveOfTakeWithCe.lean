@@ -113,7 +113,8 @@ theorem takes_arrive_of_take_with_mtu
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  rw [arrive_unicast_mtu_eq mem s now proto dg haddr hnet hbytes hsy hce unicast, ht, bind_ok]
+  rw [arrive_unicast_mtu_eq mem s now proto dg haddr hnet hbytes hsy hce unicast, ht]
+  simp only [bind_ok]
 
 end TcpLayerTopCloseArriveUntaken
 
