@@ -157,7 +157,12 @@ def Tcp.write_chosen
               memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
               memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
               memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-              { conn with now := i } self1.built now1
+              {
+                conn
+                  with
+                  incarnation := { conn.incarnation with wait_v6 := 0#u128 },
+                  now := i
+              } self1.built now1
           let t1 := row_mut_back (some conn1)
           ok (t1, out2)
         else let t1 := row_mut_back o

@@ -5,6 +5,7 @@ public import FictionetInterfaceDatagrams.Groups.SendRefusal
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.icmp_Limit
+public import FictionetLayerTcp.Groups.icmp_Conn_report_icmp
 public import FictionetLayerTcp.Groups.output_Conn_refused_after_sent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -43,5 +44,32 @@ def Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
     Tcp.too_large_chosen memoryMemoryInst self now (icmp.Limit.Segment limit)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
     Tcp.unsent_chosen memoryMemoryInst self now
+  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+    let (t, p, b) ←
+      match self.prepared with
+      | Prepared.Nothing => ok (self.rows, Prepared.Nothing, self.reports_owed)
+      | Prepared.Reset => ok (self.rows, Prepared.Reset, self.reports_owed)
+      | Prepared.Row row =>
+        do
+        let (o, row_mut_back) ←
+          memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+            self.rows row
+        let (t1, b1) ←
+          match o with
+          | none => let t2 := row_mut_back none
+                    ok (t2, self.reports_owed)
+          | some conn =>
+            do
+            let conn1 ←
+              icmp.Conn.resolution_failed_v6
+                memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst conn
+            let t2 := row_mut_back (some conn1)
+            ok (t2, self.reports_owed || conn1.reports.pending)
+        ok (t1, self.prepared, b1)
+    Tcp.unsent_chosen memoryMemoryInst
+      { self with rows := t, prepared := p, reports_owed := b } now
 
 end fictionet_layer_tcp

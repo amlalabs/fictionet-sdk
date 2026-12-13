@@ -11,6 +11,8 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_take_failed_v6
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_lower_progress
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
@@ -94,6 +96,9 @@ impl_def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal {M
   want_retry := fictionet_core.layer.Layer.want_retry.default
     (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal
     memoryMemoryInst)
+  resolving_v6 := fictionet_core.layer.Layer.resolving_v6.default
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_datagrams.SendRefusal
   prepare :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     memoryMemoryInst
@@ -109,6 +114,17 @@ impl_def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal {M
   deferred_for :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred_for
     memoryMemoryInst
+  waiting_for_v6 := fictionet_core.layer.Layer.waiting_for_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_datagrams.SendRefusal
+  take_failed_v6 :=
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.take_failed_v6
+    memoryMemoryInst
+  failed_v6 := fictionet_core.layer.Layer.failed_v6.default
+    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
+    (fictionet_interface_packets.Frame Std.U32)
+    fictionet_interface_datagrams.SendRefusal
   lower_progress :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.lower_progress
     memoryMemoryInst

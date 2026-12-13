@@ -7,7 +7,7 @@ public import FictionetInterfaceDatagramsWithPorts.Groups.ReceivePort
 public import FictionetLayerUdp.Groups.EPHEMERAL_MIN
 public import FictionetLayerUdp.Groups.EPHEMERAL_MAX
 public import FictionetLayerUdp.Groups.EPHEMERAL_COUNT
-public import FictionetLayerUdp.Groups.Socket
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.bound_to
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp

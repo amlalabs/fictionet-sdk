@@ -55,5 +55,7 @@ def
     ok (fictionet_interface_datagrams.SendRefusal.TooLarge i1)
   | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
     ok fictionet_interface_datagrams.SendRefusal.LocalNetwork
+  | fictionet_interface_datagrams.SendRefusal.AddressUnreachable6 =>
+    ok fictionet_interface_datagrams.SendRefusal.AddressUnreachable6
 
 end fictionet_layer_ip

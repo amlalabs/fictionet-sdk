@@ -2,15 +2,17 @@
 module
 public import Aeneas
 public import FictionetCodec.Groups.checksum_copy_long_le
+public import FictionetCore.Groups.addresses_Address
+public import FictionetProtoUdp.Groups.datagram_Addresses
 public import FictionetProtoUdp.Groups.datagram_Checksum
 public import FictionetProtoUdp.Groups.datagram_quad_be
 public import FictionetProtoUdp.Groups.datagram_transmitted
 public import FictionetLayerUdp.Groups.HEADER
-public import FictionetLayerUdp.Groups.udp_addresses
 public import FictionetLayerUdp.Groups.SourceCheck
 public import FictionetLayerUdp.Groups.Queue_front
 public import FictionetLayerUdp.Groups.Queue_front_data
 public import FictionetLayerUdp.Groups.Queue_pop
+public import FictionetLayerUdp.Groups.WaitV6
 public import FictionetLayerUdp.Groups.memory_Memory
 public import FictionetLayerUdp.Groups.Udp
 public import FictionetLayerUdp.Groups.resolved
@@ -83,9 +85,25 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
           if boots
           then ok m.local
           else resolved m.local self.source4 self.source6
-        let o2 ← udp_addresses «local» m.remote
+        let (wv, addresses) ←
+          match «local» with
+          | fictionet_core.addresses.Address.V4 source =>
+            do
+            let o2 ←
+              match m.remote with
+              | fictionet_core.addresses.Address.V4 destination =>
+                ok (some (fictionet_proto_udp.datagram.Addresses.V4 source
+                  destination))
+              | fictionet_core.addresses.Address.V6 _ => ok none
+            ok (s.wait_v6, o2)
+          | fictionet_core.addresses.Address.V6 source =>
+            match m.remote with
+            | fictionet_core.addresses.Address.V4 _ => ok (s.wait_v6, none)
+            | fictionet_core.addresses.Address.V6 destination =>
+              ok (WaitV6.None, some (fictionet_proto_udp.datagram.Addresses.V6
+                source destination))
         let out1 ←
-          match o2 with
+          match addresses with
           | none =>
             do
             let (s1, index_mut_back) ←
@@ -102,10 +120,10 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
             let s3 ←
               core.slice.Slice.copy_from_slice core.marker.CopyU8 s1 s2
             ok (index_mut_back s3)
-          | some addresses =>
+          | some addresses1 =>
             do
             let sum ←
-              fictionet_proto_udp.datagram.begin addresses port m.port length
+              fictionet_proto_udp.datagram.begin addresses1 port m.port length
             let s1 ←
               Queue.front_data
                 memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -130,7 +148,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             s.tx
         let i1 ← self.chosen + 1#usize
-        let t := row_mut_back (some { s with tx := q })
+        let t := row_mut_back (some { s with wait_v6 := wv, tx := q })
         ok ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
           out1)
 

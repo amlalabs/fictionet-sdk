@@ -45,6 +45,11 @@ def Ip.unreachable
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   := do
   let i ← icmp.Icmp.drop_to memoryMemoryInst self.host.icmp hop
-  ok { self with host := { self.host with icmp := i } }
+  match hop with
+  | fictionet_core.addresses.Address.V4 _ =>
+    ok { self with host := { self.host with icmp := i } }
+  | fictionet_core.addresses.Address.V6 a =>
+    let i1 ← lift (core.num.U128.from_be_bytes a)
+    ok { self with host := { self.host with icmp := i }, failed_v6 := i1 }
 
 end fictionet_layer_ip
