@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.NoHangs.MssLeft
 import TcpLayer.Lemmas.NoHangs.Mss.Deferred
 import TcpLayer.Lemmas.NoHangs.Mss.Unsent
 import TcpLayer.Lemmas.NoHangs.Mss.Lowered
+import TcpLayer.Lemmas.NoHangs.Mss.Prepare
 import TcpLayer.Step.NoHangs.Unsent
 import TcpLayer.Step.NoHangs.Deferred
 
@@ -28,15 +29,6 @@ namespace TcpLayerNoHangs
 variable {cookieKey : Option TcpCookieKey} {deviceMtu : Aeneas.Std.U32}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-
-/-- `prepare` keeps every connected row's send MSS and connects no row. -/
-theorem prepare_mssLeft_le {s s₁ : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (now : U64) {o}
-    (rel : TcpTopInvPlus mem laws config key cookieKey deviceMtu s l h)
-    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (o, s₁)) :
-    mssLeft mem s₁ ≤ mssLeft mem s := by
-  -- NOT PROVED yet: a frame lemma over `prepare`'s row moves (offer, tick, idle restart).
-  sorry
 
 theorem unsent_silentMss_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
