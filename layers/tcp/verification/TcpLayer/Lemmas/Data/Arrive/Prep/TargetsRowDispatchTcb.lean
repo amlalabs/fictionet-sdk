@@ -103,7 +103,7 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
   obtain ⟨src, dst, net, a, n, s, t, -, f⟩ := TcpLayerDatagram.dg_typed_addresses d
   exact ⟨src, dst, net, a, n, s, t, f⟩
 
-theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
+theorem ce_of_spec (_network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
 
