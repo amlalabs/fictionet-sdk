@@ -355,7 +355,7 @@ private theorem be32_layer_spec (bytes : Slice U8) (at' : Usize) (hlt : at'.val 
 /-- Whenever `bytes` has a valid header length `≥ 20` and its TCP flags byte
 (at offset 13) has the `SYN` bit (`0x02`) set, `Tcp.take` cannot take the
 pure-ACK fast path and reduces directly to `Tcp.take_general ... false now`. -/
-private theorem take_falls_to_general_of_syn
+theorem take_falls_to_general_of_syn
     (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
     (hsyn : ∀ (h20 : 20 ≤ bytes.val.length), (bytes.val[13]'(by omega)).val &&& 2 ≠ 0) :

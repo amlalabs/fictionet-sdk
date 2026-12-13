@@ -643,7 +643,7 @@ theorem crossingRowOk_of
     · rfl
   have hends : after.ends = row.ends := sameOf .ends (by decide)
   have hsm : after.agreed.send_mss.val ≤
-      min a'.sendMss (match after.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss after.ends.network deviceMtu).val -
         (match after.agreed.stamps with | .On => 12 | .Off => 0) := by
     have ha : a'.sendMss = TcpLayerTier1.peerSendMss row.incarnation.ends.network
         decoded.options.mss := by
@@ -655,17 +655,14 @@ theorem crossingRowOk_of
     rw [ha, hends]
     show after.incarnation.agreed.send_mss.val ≤
       min (TcpLayerTier1.peerSendMss row.incarnation.ends.network decoded.options.mss)
-        (match row.incarnation.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+        (TcpEffect.deviceMss row.incarnation.ends.network deviceMtu).val -
         (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0)
     rw [smssN, stampsN]
     have hrm0 : row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.incarnation.ends.network deviceMtu :=
       matched.receive_mss_ok fourTuple
-    rw [hrm0, TcpEffect.deviceMss_zero]
-    have h4 : conn.MSS_V4.val = 1460 := conn.MSS_V4_val
-    have h6 : conn.MSS_V6.val = 1220 := conn.MSS_V6_val
-    cases hn : row.incarnation.ends.network <;>
-      cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
-      simp only [h4, h6, ↓reduceIte, Bool.false_eq_true] <;>
+    rw [hrm0]
+    cases hb : (TcpLayerUser.connSynTimestampOffer row && sg.stamps.isSome) <;>
+      simp only [↓reduceIte, Bool.false_eq_true] <;>
       exact TcpLayerTopHandshakeSynSentEstFields.sub_min_le _ _ _ _
   have hsack : after.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true := by
     have hsp : TcpSegmentRfc.isYes decoded.options.sack_permitted = x.seg.hasSackPermitted :=

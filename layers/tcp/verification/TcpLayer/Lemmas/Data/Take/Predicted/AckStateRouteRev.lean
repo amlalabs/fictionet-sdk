@@ -252,7 +252,8 @@ theorem ack_state_route_rev {mem : memory.Memory M Bf Rn Rw Ow}
     have : 32 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
       cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
     omega
-  have hmx65 : bytes.length ≤ 65535 := by omega
+  have hmx65 : bytes.length ≤ 65535 :=
+    Nat.le_trans hmax (by cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen])
   obtain ⟨i20, i22, i24, i26, i28, hdr_total, sum_hdr,
     hi20, hi22, hi24, hi26, hi28, hhdr_tot, hsum_hdr, hhdr_holds⟩ :=
     TcpLayerTopHandshakeDiscardedHelpers.predicted_hdr_total_spec net bytes pc i19 w0 i1
