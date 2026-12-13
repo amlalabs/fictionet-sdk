@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.LayerUnsentNotRow
+import TcpLayer.Lemmas.Timers.Burst.Host.TooLargeLoweredBurstLt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,12 +108,27 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
       | TooLarge limit => exact absurd rfl (notLarge limit)
       | Arguments | NoRoute | LocalNetwork => exact hunsent
     by_cases large : ∃ limit, f = .TooLarge limit
-    · -- NOT PROVED: a too-large refusal of the prepared row runs `too_large_chosen`, which
-      -- lowers the row's send MSS (`limit_segment`) and steps the clock, or else takes the
-      -- refusal as `unsent_chosen` on the row `limit_segment` left. The first needs the burst
-      -- kept across `limit_segment` and `step_clock` with `mssBudget` lower; the second needs
-      -- `PreparedRowReady` of the checked row. Neither lemma exists yet.
-      sorry
+    · obtain ⟨limit, rfl⟩ := large
+      have refused : Tcp.too_large_chosen mem s' now (.Segment limit) = ok s'' := hunsent
+      obtain ⟨n, counted, index, entry⟩ := present
+      obtain ⟨found, back, rowRead, mutRead⟩ := laws.rows.1 s'.rows at_
+      obtain rfl : found = some row := ok_inj (rowRead.symm.trans entry)
+      obtain ⟨checked, limited, _, taken⟩ :=
+        too_large_chosen_row_readback selected mutRead refused
+      by_cases lower : checked.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss
+      · rw [if_pos lower] at taken
+        have stepped : TcpLayerStepClock.stepped
+            { s' with rows := back (some checked), prepared := .Nothing } now = s'' :=
+          ok_inj (by simpa only [TcpLayerStepClock.step_clock_eq, bind_ok,
+            Aeneas.Std.uncurry_apply_pair] using taken)
+        exact lt_of_lt_of_le (too_large_lowered_retry_burst_lt laws.rows
+          ⟨n, counted, index, entry⟩ mutRead limited ready.live lower stepped) bound
+      · -- NOT PROVED: the send MSS is kept, and the refusal is taken as `unsent_chosen` on
+        -- the row `limit_segment` left (its path MSS lowered, and its congestion state too
+        -- whenever the new SMSS is below `congestion.mss`). `refused_prepared_row` needs
+        -- `PreparedRowReady` of that row: `output.Conn.build` and the planner run on it
+        -- (`built_ok`, `planner_source`) and the sent-row post facts.
+        sorry
     have hunsent := run (fun limit e => large ⟨limit, e⟩)
     exact lt_of_lt_of_le (refused_prepared_row laws.rows selected present ready
       (fun _ sent => TcpLayerTopTimersRowEmit.prepared_sent_post_of_run now hd hRel hprep nextRel
