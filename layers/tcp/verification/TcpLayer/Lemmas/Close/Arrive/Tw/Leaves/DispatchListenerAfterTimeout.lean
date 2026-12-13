@@ -36,6 +36,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -140,9 +141,12 @@ theorem due_control
 
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
-options and available reset-ring space, when the confirm hook left the host as
-it was (`quiet`); a confirmation it seats (RFC 4987 §3.6) is the caller's
-other case (`TcpLayerCookieListenSplit.confirm_cases`). -/
+options and available reset-ring space at the device MTU `deviceMtu`, when the
+confirm hook at that MTU left the host as it was (`quiet`); a confirmation it
+seats (RFC 4987 §3.6) is the caller's other case
+(`TcpLayerCookieListenSplit.confirm_cases_with_mtu`). With the owed ring full,
+a segment the listener would answer with a reset stays offered: an ACK, or a
+SYN whose MSS at the device MTU leaves no room (RFC 9293 section 3.7.1). -/
 theorem dispatch_listener_after_timeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
@@ -165,17 +169,18 @@ theorem dispatch_listener_after_timeout
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) → P)
     (onOffered : (seg.flags &&& arrive.RST) = 0#u8 →
       after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-      Tcp.take_general mem start net bytes sy ce now = ok (.Untaken, after) → P)
+      Tcp.take_general_with_mtu mem start net bytes sy ce now deviceMtu = ok (.Untaken, after) → P)
     (onAck : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) ≠ 0#u8 →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
     (onAccept : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded → P)
-    (_onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
+    (onReject : (seg.flags &&& arrive.RST) = 0#u8 → (seg.flags &&& arrive.ACK) = 0#u8 →
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
-    (quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after) :
+    (quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock
+      deviceMtu = ok after) :
     P := by
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
@@ -184,13 +189,6 @@ theorem dispatch_listener_after_timeout
   · have noRst : (seg.flags &&& arrive.RST) = 0#u8 := by
       by_contra set
       exact ignore (.inl set)
-    have flagged : (seg.flags &&& arrive.ACK) ≠ 0#u8 ∨
-        ((seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8) := by
-      by_contra none
-      simp only [not_or, not_and, not_not] at none
-      by_cases synSet : (seg.flags &&& arrive.SYN) = 0#u8
-      · exact ignore (.inr ⟨noRst, none.1, .inl synSet⟩)
-      · exact ignore (.inr ⟨noRst, none.1, .inr (none.2 synSet)⟩)
     have readRow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows index =
         ok (some listener) := by
       obtain ⟨_, _, _, read⟩ := slot
@@ -198,46 +196,42 @@ theorem dispatch_listener_after_timeout
     have wouldReset : Tcp.row_would_owe_reset mem after index seg =
         ok ((seg.flags &&& arrive.ACK) != 0#u8) :=
         TcpLayerRowWouldOweReset.listen_eq mem readRow listening noRst
-    have opening := TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index listener seg
-      decoded.options.mss readRow listening
-    let open_ := (TcpProtoSpec.Flags.ofNat seg.flags.val).syn &&
-      !(TcpProtoSpec.Flags.ofNat seg.flags.val).rst &&
-      decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-        TcpProtoSpec.synHdrSize (listener.settings.offer_timestamps && seg.stamps.isSome))) &&
-      !(TcpProtoSpec.Flags.ofNat seg.flags.val).fin
-    by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
-        (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
-    · obtain ⟨ends, readEnds, _, _, _⟩ :=
-        TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port
-          decoded.fields.destination_port
-      obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-      obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
-      rw [readRow] at readAgain
-      obtain rfl := Result.ok_injective readAgain
-      have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
-        step decode segment keepSeg (.moved findStepped tick found) quiet stamps mutate
-        (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
-        readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
-        (fun _ => wouldReset) (fun _ => opening)).1 offered
-      exact onOffered noRst offered.1 take
-    · have roomOf (owes : (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true) :
-          after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-        have le := owedLe
-        have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-          intro same
-          apply offered
-          refine ⟨UScalar.eq_of_val_eq ?_, owes⟩
-          rw [Slice.len_val]
-          exact same
-        omega
-      by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
-      · exact onAck noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
-      · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
-        have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
-          rcases flagged with ack | syn
-          · exact absurd ack ackSet
-          · exact syn
-        exact onAccept noRst noAck synSet noFin
-          (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded)
+    have lookup : TcpLayerCookieListenSplit.ListenLookup mem clocked after net decoded clock index :=
+      .moved findStepped tick found
+    have untaken (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed))
+        (owes : Tcp.row_would_owe_reset mem after index seg = ok true ∨
+          (Tcp.row_would_owe_reset mem after index seg = ok false ∧
+            Tcp.syn_would_owe_reset mem after index seg decoded.options.mss net deviceMtu = ok true)) :
+        P :=
+      onOffered noRst full (TcpLayerListenMtu.listen_untaken_with_mtu mem laws (ce := ce)
+        step decode segment keepSeg lookup quiet readRow listening full owes)
+    have roomOf (notFull : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed)) :
+        after.owed_len.val < ((owedLaw laws).view after.owed).length := by
+      have le := owedLe
+      have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
+        intro same
+        apply notFull
+        apply UScalar.eq_of_val_eq
+        rw [Slice.len_val]
+        exact same
+      omega
+    by_cases ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8
+    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
+      · exact untaken full (.inl (by rw [wouldReset]; simp [bne_iff_ne.mpr ackSet]))
+      · exact onAck noRst ackSet (roomOf full)
+    · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
+      have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
+        by_contra none
+        rw [not_and_or, not_not] at none
+        rcases none with noSyn | finSet
+        · exact ignore (.inr ⟨noRst, noAck, .inl noSyn⟩)
+        · exact ignore (.inr ⟨noRst, noAck, .inr finSet⟩)
+      by_cases usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable deviceMtu net listener decoded
+      · exact onAccept noRst noAck synSet noFin usable
+      · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
+        · exact untaken full (.inr ⟨by rw [wouldReset, noAck]; simp,
+            TcpLayerListenMtu.syn_would_owe_reset_listen_rejected mem after readRow listening decode
+              segment synSet noRst noFin usable⟩)
+        · exact onReject noRst noAck synSet noFin usable (roomOf full)
 
 end TcpLayerTopCloseArriveTwLeaves
