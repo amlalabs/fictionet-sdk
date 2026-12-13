@@ -110,9 +110,8 @@ theorem Tcp.takes_arrive_zero_eq
       | Unicast =>
         have kept : { d with delivery := .Unicast } = d := by rw [← h]
         simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept]
-        cases destination_group d.endpoints with
-        | ok g => cases g <;> simp [lift, TcpEffect.Tcp.take_with_mtu_zero]
-        | fail _ | div => rfl
+        rw [destination_group_eq]
+        cases endpointsGroup d.endpoints <;> simp [lift, TcpEffect.Tcp.take_with_mtu_zero]
       | Broadcast | Multicast =>
         simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
 
