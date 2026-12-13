@@ -400,7 +400,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
           hnow_ge (by rw [hproto]) (by intro t; rw [hproto]) (by rw [hagreed, hproto])
           (by rw [hproto]) synRecv passive awaited stamps offered
   · exact path0.of_append (TcpLayerTopRowPath.RowPathCong.same_state hpres.state)
-      (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed])
+      (by rw [hpres.ends]) (by rw [hsc]) (by rw [hpres.congestion]) (by rw [hpres.agreed]) (sm := by rw [hpres.agreed])
       hlog (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩)
   · exact sack0.of_append (fun hf => hpres.state ▸ hf) (by rw [hpres.sacked])
       hagreed hlog

@@ -204,7 +204,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
   have cappedPath (inc : Inc Msg) (matched : TcpLayerTopRowPath.RowPathCong reduced inc) :
       TcpLayerTopRowPath.RowPathCong row1 inc := by
     rw [frame.afterShape]
-    exact ⟨matched.path_sync, matched.mss_path, matched.path_floor⟩
+    exact matched.of_same (fun f t => ⟨f, t⟩) rfl rfl rfl rfl (fun _ => rfl)
 
   obtain ⟨incPath, clockedRel, pathReads, pathRows, pathNotBefore, pathDue,
       activePath, pathCong, livePath, atTime, onTime⟩ :=

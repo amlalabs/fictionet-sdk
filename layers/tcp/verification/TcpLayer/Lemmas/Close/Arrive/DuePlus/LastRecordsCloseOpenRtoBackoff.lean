@@ -476,6 +476,7 @@ theorem rowRecords_close_open_rto_backoff
       (congrArg (·.network) (keptParts .ends (by decide)))
       hpath_mss hcong.1 (congrArg (·.stamps) (keptParts .agreed (by decide)))
       (fun cfg => by rw [hlogEq, pathLimit_cw])
+      (sm := congrArg (·.send_mss) (keptParts .agreed (by decide)))
   -- 4. `RowSackCong (runsLaw laws) row1 afterInc`
   have hSack1 : RowSackCong (runsLaw laws) row1 afterInc :=
     RowSackCong.of_empty (by rw [fields.sacked_eq]; rfl)

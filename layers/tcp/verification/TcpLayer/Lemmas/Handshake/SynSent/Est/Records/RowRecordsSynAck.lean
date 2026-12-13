@@ -555,39 +555,41 @@ theorem rowRecords_synAck {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawf
   -- RowPathCong
   have hsc : after.send_cold = c.send_cold := h.send_cold
   have path : TcpLayerTopRowPath.RowPathCong after (synAckInc inc a' x m rtt cg urg) := by
-    refine ⟨fun _ _ rb key => ?_, fun _ _ _ => ?_, fun _ _ => ?_⟩
-    · have hv : TcpLayerTopRowPath.rowIpVersion after = TcpLayerTopRowPath.rowIpVersion c := by
-        unfold TcpLayerTopRowPath.rowIpVersion
-        rw [show after.ends = c.ends from h.ends]
-      have hp : ∀ v, TcpLayerTopRowPath.cfgPath rb key v (synAckInc inc a' x m rtt cg urg).proto =
-          TcpLayerTopRowPath.cfgPath rb key v inc.proto := by
-        intro v
-        unfold TcpLayerTopRowPath.cfgPath
-        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
-        refine TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e he t n => ?_)
-        rw [List.mem_singleton] at he
-        subst he
-        exact ⟨nofun, nofun⟩
-      rw [hsc, hv, hp]
-      exact oldPath.path_sync fourC ntwC rb key
-    · have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor12 fourC ntwC
-      have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
-      have hstamps : after.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) := by
-        rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]
-      have hcm : after.incarnation.congestion.mss = smss := hcgA.1
-      have hsc' : after.incarnation.send_cold = c.incarnation.send_cold := h.send_cold
-      show after.incarnation.congestion.mss.val +
-          (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
+    have hval := TcpLayerTier1.send_mss_for_val bR bM eR eM c mss seg.stamps.isSome smss h.send_mss
+    have hstamps : after.incarnation.agreed.stamps = (if stampedBy c seg then .On else .Off) := by
+      rw [h.agreed, TcpLayerTopHandshakeSynSentEstFacts.synAckAgreed_stamps]
+    have hsc' : after.incarnation.send_cold = c.incarnation.send_cold := h.send_cold
+    -- `send_mss_for`: the agreed MSS less the Timestamps option fits the learned path
+    have fitsSmss : smss.val + TcpLayerTopRowPath.rowOptions after ≤ after.send_cold.path_mss.val := by
+      have hfloor : 12 < c.incarnation.send_cold.path_mss.val := oldPath.path_floor12 fourC ntwC
+      show smss.val + (match after.incarnation.agreed.stamps with | .On => 12 | .Off => 0) ≤
         after.incarnation.send_cold.path_mss.val
-      rw [hstamps, hcm, hsc']
+      rw [hstamps, hsc']
       have hle := Nat.min_le_right
         (min (TcpLayerTier1.peerSendMss c.incarnation.ends.network mss)
           (TcpLayerTier1.ownMss c.incarnation.ends.network)) c.incarnation.send_cold.path_mss.val
       unfold stampedBy
       cases hsb : (TcpLayerUser.connSynTimestampOffer c && seg.stamps.isSome) <;>
         simp only [hsb, Bool.false_eq_true, ↓reduceIte] at hval ⊢ <;> omega
-    · rw [hsc]
-      exact oldPath.path_floor fourC ntwC
+    have hcm : after.incarnation.congestion.mss = smss := hcgA.1
+    have hsm : after.incarnation.agreed.send_mss = smss := by
+      rw [h.agreed]
+      unfold TcpLayerTopHandshakeSynSentEstRow.synAckAgreed
+      split_ifs <;> rfl
+    exact oldPath.of_mss (fun _ _ => ⟨fourC, ntwC⟩)
+      (by rw [show after.ends = c.ends from h.ends]) (by rw [hsc])
+      (fun _ _ _ => by
+        show after.incarnation.congestion.mss.val + _ ≤ _
+        rw [hcm]; exact fitsSmss)
+      (fun cfg => by
+        rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_proto]
+        refine TcpLayerTopRowPath.pathLimit_append_quiet _ _ _ (fun e he t n => ?_)
+        rw [List.mem_singleton] at he
+        subst he
+        exact ⟨nofun, nofun⟩)
+      (fun _ _ _ => by
+        show after.incarnation.agreed.send_mss.val + _ ≤ _
+        rw [hsm]; exact fitsSmss)
   -- RowSackCong
   -- the SYN-SENT history is empty (`NoProc`), so the old board holds no octet; the
   -- SYN-ACK adds no block (SACK is not agreed before the peer's SYN), and the
