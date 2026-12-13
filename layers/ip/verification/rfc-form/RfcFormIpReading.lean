@@ -238,6 +238,14 @@ def ipReportOf (t : fictionet_interface_datagrams.TooBig) : Whole.PathReport whe
   total := t.quoted.1.val
   header := t.quoted.2.val
 
+/-- The option octets of a translated `IpSend U32 Unit`: its options are `()`,
+which carries none (`layers/ip`'s `Send` is `IpSend<u32, ()>`). -/
+def ipOptionsOf : Unit → List UInt8
+  | () => []
+
+/-- `()` carries no option octets. -/
+@[simp] theorem ipOptionsOf_eq (u : Unit) : ipOptionsOf u = [] := rfl
+
 /-- A translated `IpSend` with payload octets, read as `rfc/ip`'s `Send`. -/
 def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) : Send where
   ipv6 := match rq.destination with | .V6 _ => true | .V4 _ => false
@@ -250,10 +258,10 @@ def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UI
     | .Dont => .Dont
     | .Want => .Want
     | .Do => .Do
-  options := []
+  options := ipOptionsOf rq.options
   payload := pay
   initializing := rq.initializing
-  receiverLimit := none
+  receiverLimit := rq.receiver_limit.map (·.val)
 
 /-- A translated `IpSend` whose payload is its length, read as `rfc/ip`'s
 `SendRequest`: a SEND whose octets the transport has not written. -/
@@ -268,10 +276,10 @@ def ipRequestOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Whole.Sen
     | .Dont => .Dont
     | .Want => .Want
     | .Do => .Do
-  options := []
+  options := ipOptionsOf rq.options
   length := rq.payload.val
   initializing := rq.initializing
-  receiverLimit := none
+  receiverLimit := rq.receiver_limit.map (·.val)
 
 /-- The request with octets `pay` is the SEND `ipSendOf` reads. -/
 theorem ipRequestOf_send (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) :
