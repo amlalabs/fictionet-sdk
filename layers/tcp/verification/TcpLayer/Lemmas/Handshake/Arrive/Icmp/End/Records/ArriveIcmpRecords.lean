@@ -146,9 +146,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     · refine hnoop (by simp only [TcpEffect.Tcp.report_eq]; simp only [hpr, Bool.false_eq_true, ↓reduceIte, hbs, bind_ok, hlen2]) ?_
       intro _ _ pair
       have hlt : (Slice.len bs).val < 2 := hlen2
-      have hshort : ¬ 2 ≤ (tcpErroredOf e).control.bytes.length := by
-        rw [← hbs_read]
-        simpa [tcpOcts, Slice.len_val, Slice.length] using Nat.not_le_of_lt hlt
+      have hshort : ¬ 2 ≤ (tcpErroredOf e).control.bytes.length :=
+        Nat.not_le_of_lt (hbs_read (by simpa [Slice.len_val, Slice.length] using hlt))
       simp [icmpQuotedPair, hshort] at pair
     · have hbs_ge2 : 2 ≤ bs.val.length := by
         have : ¬ (Slice.len bs).val < (2#usize).val := hlen2
@@ -185,7 +184,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
         have hb : (match net with
             | fictionet_proto_tcp.segment.Network.V4 _ _ => ok false
             | fictionet_proto_tcp.segment.Network.V6 _ _ => ok true : Result Bool) = ok b := by
-          dsimp only [b]; cases net <;> rfl
+          dsimp only [b, net]; cases e.quoted_endpoints <;> rfl
         have hsame : ({ e with control_endpoints := e.control_endpoints } :
             fictionet_interface_datagrams.Errored (Slice U8)) = e := rfl
         by_cases hv6b : v6 != b
