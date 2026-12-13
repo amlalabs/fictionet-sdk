@@ -170,6 +170,13 @@ private theorem default_mss_zero_eq (network : fictionet_proto_tcp.segment.Netwo
       conn.DEFAULT_MSS_V6_eq, conn.MSS_V6_eq]
     decide
 
+/-- Standalone `open_active` is `open_active_with_mtu` at `mtu = 0`. -/
+theorem open_active_eq_mtu_zero (self : conn.Conn B E) (ends : conn.Ends) (now generation : U64) :
+    user.Conn.open_active iR iM eR eM self ends now generation =
+      user.Conn.open_active_with_mtu iR iM eR eM self ends now generation 0#u32 := by
+  unfold user.Conn.open_active
+  rfl
+
 /-- What a run of standalone `open_active` (`mtu = 0`) answered. -/
 inductive OpenActiveRun (self : conn.Conn B E) (ends : conn.Ends) (now generation : U64) :
     core.result.Result Unit user.CallError × conn.Conn B E → Prop

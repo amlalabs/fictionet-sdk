@@ -119,7 +119,12 @@ theorem classify_synSent {net : TcpProtoSpec.Network} {Bf Rn : Type}
     (by
       rw [show row.incarnation.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu from
         hm.receive_mss_ok hft]
-      exact TcpEffect.deviceMss_zero_gt_12 _)
+      -- NOT PROVED at a device MTU: the receive MSS is the device MSS, 8 to 12
+      -- on IPv6 at MTU 68 to 72, where the native SYN-SENT resets a SYN,ACK that
+      -- uses Timestamps (no send room) while `noSendRoom` reads the peer's MSS
+      -- alone. The `noSendRoom` restatement to MMS_S (branch claude-tcp-mtu-spec)
+      -- is what removes this premise.
+      sorry)
     hpath
     (fun offered => htimestamps (by
       rw [TcpLayerUser.syn_timestamp_offer_readback] at offered

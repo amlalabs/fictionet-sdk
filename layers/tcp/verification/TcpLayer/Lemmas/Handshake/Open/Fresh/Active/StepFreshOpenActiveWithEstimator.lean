@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
 import TcpLayer.Lemmas.Frame.Outer.UserConnOpenActive
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFlight
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Open.ActiveMtu.Facts
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -108,17 +109,18 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
+    (hpos : 0 < (TcpEffect.deviceMss net deviceMtu).val) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       (s_in.generation + 1#u64 = ok g ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s_in.rows at_ = ok (some row, back) ∧
-      user.Conn.open_active
+      user.Conn.open_active_with_mtu
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row ends eff g = ok (.Ok (), row') ∧
+        row ends eff g deviceMtu = ok (.Ok (), row') ∧
       ev.time = some t ∧
       TcpTopRel mem laws config key cookieKey deviceMtu
         { s_in with
@@ -148,10 +150,10 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   subst ho_eq
   obtain ⟨g, hg, hg_val⟩ := next_generation_spec (hgen_in ▸ hgen)
   rw [hgen_in] at hg_val
-  obtain ⟨row', rowFacts, emptyEstimator⟩ := open_active_full_spec
+  obtain ⟨row', rowFacts, emptyEstimator⟩ := TcpLayerTopHandshakeOpenMtu.open_active_mtu_full_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row ends eff g href
+      (bufLaw laws) row ends eff g deviceMtu hpos href
   obtain ⟨hoa, hr'_st, hr'_gen, hr'_ends, hr'_op, hr'_now, hr'_owes, _, hr'_txm,
       hr'_ack, hr'_isn, hr'_rst, hr'_repp, hr'_iss, hr'_una, hr'_nxt, hr'_max, hr'_wnd, hr'_mwnd,
       hr'_sfin, hr'_sbs, hr'_sbst, hr'_sbl, hr'_irs, hr'_rnxt, hr'_redg, hr'_rbs, hr'_rbst, hr'_rbl,
@@ -163,16 +165,16 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
   obtain ⟨hcms', hr'_rep, hr'_rep_cl, hr'_rc_val, hr'_rcfg_eq, hr'_rt_bnd, hr'_rto_eq, hr'_sst,
       hr'_kaf, hr'_os, hr'_lh, hr'_ti, hr'_cgwf, hr'_ss0, hr'_stamps_off, hr'_kow, hr'_ftw, hr'_twf,
       hr'_ps, hr'_hrx, hr'_urg, hr'_prb, hr'_pa, hr'_karn, hr'_rmss_ok, hr'_ag_ecn, hr'_set, hr'_pfar⟩ :=
-    open_active_extra_spec
+    TcpLayerTopHandshakeOpenMtu.open_active_mtu_extra_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (bufLaw laws) row row' ends eff hcl (hrows0.next_rtt_default at_ row hslot) href hoa
+      (bufLaw laws) row row' ends eff hpos hcl (hrows0.next_rtt_default at_ row hslot) href hoa
   have hr'_noOffer : ¬ TsMay row' := by
     obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, active, -⟩ :=
-      TcpLayerTopRowsInvPlusHost.open_active_records_fields
+      TcpLayerTopHandshakeOpenMtu.open_active_mtu_records_fields
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        (bufLaw laws) row row' ends eff hcl href hoa
+        (bufLaw laws) row row' ends eff hpos hcl href hoa
     rintro (on | ⟨-, offer⟩)
     · rw [hr'_stamps_off] at on; cases on
     · simp only [TcpLayerUser.connSynTimestampOffer, conn.Conn.offer_timestamps, active, hr'_set]
@@ -424,7 +426,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact fun _ hns => False.elim (hns hr'_st)
     case repair_sack_sync =>
       exact fun _ repair => by
-          rw [open_active_repair_partial _ _ _ _ (bufLaw laws) href hoa] at repair
+          rw [TcpLayerTopHandshakeOpenMtu.open_active_mtu_repair_partial _ _ _ _ hoa] at repair
           cases repair
     case live_sync =>
       exact fun _ => ⟨by rw [hinc_log]; rfl, fun _ => rfl⟩
@@ -573,7 +575,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       exact fun _ _ hcr => by rw [hinc_proto] at hcr; exact absurd hcr (by decide)
     case early_fin_below_edge =>
       exact fun _ _ => Or.inl
-          (TcpLayerTopCloseArriveSpec.open_active_no_early_fin _ _ _ _ _ _ _ _ hoa)
+          (TcpLayerTopHandshakeOpenMtu.open_active_mtu_no_early_fin _ _ _ _ hoa)
     case syn_unacked_syn_acks =>
       exact fun _ _ _ _ s1 hs1 => by rw [hinc_proto] at hs1; cases hs1
     case syn_ack_ts_stamps =>
@@ -592,7 +594,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       have hli : listens inc.log = false := by
         simp only [listens, hinc_log, lastCall]; rfl
       exact ⟨fun ht => absurd (hli.symm.trans ht) (by decide),
-        fun _ => TcpLayerOuter.user_Conn_open_active_listener_none _ _ _ _ row ends eff g hoa⟩
+        fun _ => TcpLayerTopHandshakeOpenMtu.open_active_mtu_listener_none _ _ _ _ hoa⟩
     case release_orphaned =>
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
       intro h
@@ -606,7 +608,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     case invalid_ack_sync =>
       intro _ rb k
       rw [hinc_proto, TcpProtoSpec.invalidAckAt_nil]
-      exact open_active_invalid_ack_at _ _ _ _ row row' ends eff hoa
+      exact TcpLayerTopHandshakeOpenMtu.open_active_mtu_invalid_ack_at _ _ _ _ hoa
   have hrm_other : ∀ n r0 c0, n ≠ nm → RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) l n r0 c0 →
       RowMatchesInc deviceMtu (bufLaw laws) (runsLaw laws) (l ++ [ev]) n r0 c0 := fun n r0 c0 hne hm =>
     { hm with
@@ -691,7 +693,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                   .sendMax, .sendLen, .recvFin, .recvNext, .recvEdge, .recvLen, .r2Syn, .ends,
                   .tsOffset, .receiveShift, .scaling, .earlyLen, .offerTimestamps, .activeTsOffer,
                   .stamps] ?_ ?_
-              · row_same; exact open_active_next_rtt_config _ _ _ _ hoa
+              · row_same; exact TcpLayerTopHandshakeOpenMtu.open_active_mtu_next_rtt_config _ _ _ _ hoa
               · row_rest
                 case coldMaskSound => exact hcms'
                 case liveNoReset => exact fun _ => hr'_rst.trans hrst
@@ -767,7 +769,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
                 (fun h => by rw [hr'_st] at h; cases h),
                 (fun _ => ?_),
                 by
-                  have cleared := TcpLayerTopHandshakeConnOps.open_active_flight hoa
+                  have cleared := TcpLayerTopHandshakeOpenMtu.open_active_mtu_flight _ _ _ _ hoa
                   exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq cleared⟩
               · refine ⟨by rw [hr'_rbs]; exact hwf.recv_ring.1, by rw [hr'_rbl]; exact Nat.zero_le _,
                   fun hpos => by rw [hr'_rbst]; exact hpos, fun _ => ⟨by simp [hr'_rbst], by simp [hr'_rbl]⟩⟩

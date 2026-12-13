@@ -100,19 +100,6 @@ theorem agree_spec {B E : Type}
   obtain ⟨c', facts, _⟩ := agree_full_spec bR bM eR eM c mss ws stamps sack_perm offered_shift hof
   exact ⟨c', facts⟩
 
-/-- An active open starts in partial ACK repair before negotiation. -/
-theorem open_active_repair_partial {B E : Type}
-    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful bR bM) {c c' : conn.Conn B E} {ends : conn.Ends} {now generation : U64}
-    (href : user.Conn.open_active_refusal c ends = ok none)
-    (run : user.Conn.open_active bR bM eR eM c ends now generation = ok (.Ok (), c')) :
-    c'.congestion.repair = .Partial := by
-  obtain ⟨row, facts, _, _, repair⟩ := open_active_ecn_spec bR bM eR eM lw c ends now generation href
-  obtain same := (Prod.mk.inj (TcpLayerArrive.ok_inj (run.symm.trans facts.1))).2
-  rw [same]
-  exact repair
-
 theorem open_active_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
