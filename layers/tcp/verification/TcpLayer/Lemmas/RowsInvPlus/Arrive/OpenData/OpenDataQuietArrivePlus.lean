@@ -251,7 +251,7 @@ theorem openData_quiet_arrive_plus
     rw [hn] at hn'; obtain rfl := Option.some.inj (ok_inj hn')
     rw [hd] at hd'; obtain rfl := ok_inj hd'
     rw [hsy] at hsy'; obtain rfl := ok_inj hsy'
-    have hce_eq : ce = dgCeBit dg := ok_inj (hce.symm.trans (ce_of_eq_dgCeBit ha hn))
+    have hce_eq : ce = dgCeBit dg := hce.symm.trans (ce_of_eq_dgCeBit ha hn)
     subst hce_eq
     obtain ⟨_, hlen_max, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
     obtain ⟨sg, hseg, -, -, hseg_fl, -, -, hseg_at, hseg_text, -⟩ :=

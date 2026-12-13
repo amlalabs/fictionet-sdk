@@ -192,7 +192,7 @@ private theorem synRecv_unsent_quiet_selected
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now
+    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) (r := r) mem s s' now
       proto dg addresses network datagram syns ceRead ?_ unicast
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   obtain ⟨inc, hgl, hm, -⟩ :=
@@ -384,11 +384,11 @@ theorem arrive_synRecv_unsent_quiet_tick_plus
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-  have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
-    intro r final htg
-    exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
-      haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
+  have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    sorry /- NOT PROVED: the public take of this row at a nonzero device MTU (the arrival as
+      `take_general_with_mtu` at `deviceMtu`); `TcpLayerHost.arrive_take_unicast` holds at MTU 0 only and
+      `time_wait_public_take_general` covers TIME-WAIT rows only. -/
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1

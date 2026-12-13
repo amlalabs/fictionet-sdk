@@ -12,7 +12,8 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInvMtu
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
@@ -71,6 +72,7 @@ open TcpLayerTopRowsInvPlusProc TcpLayerTopDataPhaseSelectPlus
 open TcpLayerTopRowRecovery TcpLayerTopRowReads TcpLayerTopRowPath TcpLayerTopRowSack
 open TcpLayerTopHandshakeSynSentFolded TcpLayerTopHandshakeSynSentDue
 open TcpLayerTopHandshakeSynSentDuePlus
+open TcpLayerTopHandshakeSynRecvDue (take_general_obsEq_of_open_tick)
 open TcpLayerTopHandshakeSynSentCrossingArrive TcpLayerTopHandshakeSynSentCrossingStep
 open TcpLayerTopHandshakeSynSentDropStep TcpLayerTopHandshakeSynSentResetStep
 open TcpLayerTopHandshakeSynSentDropRow TcpLayerTopHandshakeSynSentConnRstRow
@@ -146,14 +148,14 @@ theorem arriveOblPlus_of_open_tick_taken
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   obtain ⟨final_after, suffix, harr_after, hPlus_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp; cases hro : after.reports_owed with
@@ -227,14 +229,14 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt_tick : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hobl : ArriveOblPlus mem laws config key cookieKey deviceMtu after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp; cases hro : after.reports_owed with
@@ -315,7 +317,7 @@ theorem finish_synSent_due_closed_plus
     (hPlus_after : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
@@ -343,7 +345,7 @@ theorem finish_synSent_due_closed_plus
     · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
         TcpLayerStepClock.step_clock_at_clock mem hafter_clk
       have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-        s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk stepAfter hdec hseg
+        s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk stepAfter hdec hseg
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus now eff proto dg haddr hnet
         hbytes hdec hsy hce hign (by cases net <;> exact hunicast) unmatched hafter_clk heff_clk
@@ -353,7 +355,7 @@ theorem finish_synSent_due_closed_plus
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
-          s0 s0 after net bytes sy ce eff eff 0#u32 decoded seg slot hs0_clk hdec hseg hign_seg
+          s0 s0 after net bytes sy ce eff eff deviceMtu decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
