@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Inv.TopInv.RowDefs.EndsAndIss
 import TcpLayer.Effect.Conn.InvalidAckPaced
 import TcpLayer.Effect.Conn.DeviceMss
+import TcpLayer.Effect.Conn.V6Device
 
 /-! # The row <-> incarnation refinement map `RowMatchesInc` and its `syn_ack_ts_*` clauses across steps -/
 
@@ -328,6 +329,11 @@ structure RowMatchesInc {Bf Rn : Type}
   device_mss_sync   : HasFourTuple row.state →
     row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val
+  /-- A connection's network runs on the device: an IPv6 connection only on a device of IP
+  MTU 0 or at least 1280 octets (RFC 8200 section 5). Its pair came from an arrival, which IP
+  hands up from such a link only (`tcpArrivalEvidence`), or from an active OPEN, admitted
+  only there (`tcpAdmits`). -/
+  v6_device         : HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu
   /-- A live row's SMSS (`congestion.mss`) is at most its send MSS: an OPEN and an
   established SYN set both together (`Congestion::opened`, user.rs and arrive.rs), and
   `lower_send_mss` (icmp.rs) lowers the SMSS with the send MSS. Natively the two are equal

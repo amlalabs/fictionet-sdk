@@ -467,6 +467,10 @@ theorem RowMatchesIncButKarn.device_mss_sync (h : RowMatchesIncButKarn deviceMtu
       (TcpEffect.deviceMss row.ends.network deviceMtu).val :=
   h .device_mss_sync (by decide)
 
+theorem RowMatchesIncButKarn.v6_device (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
+    HasFourTuple row.state → TcpEffect.V6Device row.ends.network deviceMtu :=
+  h .v6_device (by decide)
+
 theorem RowMatchesIncButKarn.smss_le_send_mss (h : RowMatchesIncButKarn deviceMtu lwB lwE l nm row inc) :
     HasFourTuple row.state → row.congestion.mss.val ≤ row.agreed.send_mss.val :=
   h .smss_le_send_mss (by decide)

@@ -606,6 +606,38 @@ theorem kept_activeOpen_local
   rw [above] at reported
   exact tookAbove_activeOpen_local reported
 
+/-- A device of IP MTU `mtu` carries IPv6: "IPv6 requires that every link in the
+Internet have an MTU of 1280 octets or greater. This is known as the IPv6 minimum
+link MTU" (RFC 8200 section 5). An MTU of `0` is TCP standalone, with no device. -/
+def tcpV6Device (mtu : U32) : Prop :=
+  mtu = 0#u32 ∨ 1280 ≤ mtu.val
+
+/-- TCP's arrival evidence: what the layer below states about a record it hands
+to TCP put on a device of IP MTU `mtu` (`Tcp::set_device_mtu`). An IPv6 datagram
+comes from a link that carries IPv6, one of MTU at least 1280 octets (RFC 8200
+section 5). -/
+def tcpArrivalEvidence (mtu : U32)
+    (b : fictionet_interface_datagrams.Up
+      (fictionet_interface_datagrams.Datagram (Slice U8))
+      (fictionet_interface_datagrams.Errored (Slice U8))) : Prop :=
+  match b with
+  | .Upward (.Transport _ dg) =>
+    match dg.endpoints with
+    | .V4 _ _ => True
+    | .V6 _ _ => tcpV6Device mtu
+  | _ => True
+
+/-- The calls TCP put on a device of IP MTU `mtu` admits: an active OPEN of an IPv6
+connection only on a device that carries IPv6 (RFC 8200 section 5), every other
+call always. -/
+def tcpAdmits (mtu : U32)
+    (q : fictionet_interface_streams.tcp.TcpHostCall × Slice U8) : Prop :=
+  match q.1 with
+  | .OpenActive _ la _ ra _ =>
+    match la, ra with
+    | .V6 _, .V6 _ => tcpV6Device mtu
+    | _, _ => True
+  | _ => True
 
 end HostCalls
 end TcpProtoSpec

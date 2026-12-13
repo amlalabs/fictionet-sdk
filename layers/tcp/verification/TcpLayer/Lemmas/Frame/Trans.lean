@@ -381,7 +381,7 @@ def Fld.all : List Fld :=
     .fin_called_iff,
     .fin_in_closing, .fin_sent_iff, .snd_sync, .unsent_syn_no_syns, .rcv_sync,
     .rx_ack_window_sync, .rx_urgent_sync, .agreed_sync, .our_syns_ws, .ts_sync, .settings_sync,
-    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .smss_le_send_mss, .path_room, .syn_unacked_no_text,
+    .cong_sync, .cubic_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync, .v6_device, .smss_le_send_mss, .path_room, .syn_unacked_no_text,
     .syn_ack_peer_sync, .ecn_setup_syn_ack, .urgent_sync, .alive_sync, .ack_allowance_sync, .ack_owed_read,
     .ack_timer_unacked, .syn_probe_unanswered, .tw_una_max, .tw_retransmit_clear,
     .settings_reads, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend, .last_send_rto,
@@ -432,7 +432,7 @@ def Fld.stateBlind : Fld → Bool
   | .pair_eq | .listening_eq | .state_sync | .fin_called_iff | .fin_sent_iff | .snd_sync
   | .unsent_syn_no_syns | .rx_ack_window_sync | .cong_sync | .cubic_sync | .ecn_sync
   | .owed_sync | .repair_sack_sync
-  | .receive_mss_ok | .device_mss_sync | .smss_le_send_mss | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
+  | .receive_mss_ok | .device_mss_sync | .v6_device | .smss_le_send_mss | .urgent_sync | .alive_sync | .retrans_sync | .probe_at_sync | .rto_sync
   | .retrans_timer_ge_lastSend | .last_send_rto | .karn_sync | .sent_before | .written_eq
   | .send_buf_bytes | .early_above_next | .kept_fin_backed | .ecn_setup_syn_ack
   | .syn_probe_unanswered | .early_last_newest | .orphan_release | .ka_owed_rxs_due | .invalid_ack_sync
