@@ -14,7 +14,8 @@ import LayerDeferred
 
 /-! # A host log with no connection
 
-`HostNoConnOk`: every event of a `HostForm` log is allowed with nothing held and names no
+`HostNoConnOk`: every event of a `HostForm` log is allowed with nothing held, at every MMS_S
+(none of these events reads it), and names no
 connection, listener or cookie. Such a log names nothing, keeps its unmatched-ICMP and
 challenge-throttle clauses, and, with non-decreasing times, is finished
 (`hostFinished_of_noConn`). -/
@@ -35,7 +36,7 @@ def HostNoConnOk (hl : List (TcpProtoSpec.HostForm.HostEv Msg)) : Prop :=
     (match e with
       | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
       | _ => True) ∧
-    TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e
+    ∀ mmsS, TcpProtoSpec.HostForm.EvOk mmsS (fun _ => []) [] e
 
 theorem names_nil_of_noConn {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (h : HostNoConnOk hl) : TcpProtoSpec.HostForm.names hl = [] := by
@@ -77,13 +78,13 @@ theorem hostThrottle_of_noConn {Secret : Type}
   intro _ nm event _ _ member _
   exact (closed (.conn nm event) (List.mem_of_getElem? member)).1.elim
 
-private theorem evOk_of_names_nil {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
+private theorem evOk_of_names_nil {mmsS : TcpProtoSpec.IpVersion → Nat} {pre : List (TcpProtoSpec.HostForm.HostEv Msg)}
     (hn : TcpProtoSpec.HostForm.names pre = []) {e : TcpProtoSpec.HostForm.HostEv Msg}
     (hne : match e with
       | .conn .. | .listen .. | .refused .. | .cookie .. | .cookieHeld .. => False
       | _ => True)
-    (hok : TcpProtoSpec.HostForm.EvOk (fun _ => []) [] e) {dropSynFin : Bool} :
-    TcpProtoSpec.HostForm.EvOk (fun _ => []) pre e dropSynFin := by
+    (hok : TcpProtoSpec.HostForm.EvOk mmsS (fun _ => []) [] e) {dropSynFin : Bool} :
+    TcpProtoSpec.HostForm.EvOk mmsS (fun _ => []) pre e dropSynFin := by
   have hheld : TcpProtoSpec.HostForm.held (fun _ => []) pre = ⟨[], []⟩ := by
     simp [TcpProtoSpec.HostForm.held, hn]
   cases e with
@@ -197,7 +198,7 @@ theorem hostFinished_of_noConn {Secret : Type}
   · intro i e hi
     have hmem : e ∈ TcpProtoSpec.HostCalls.toHostLog l := List.mem_of_getElem? hi
     obtain ⟨hne, hok⟩ := hnc e hmem
-    exact evOk_of_names_nil (names_nil_of_noConn (hostNoConnOk_take hnc i)) hne hok
+    exact evOk_of_names_nil (names_nil_of_noConn (hostNoConnOk_take hnc i)) hne (hok _)
   · intro i nm x hi
     have hmem : TcpProtoSpec.HostForm.HostEv.conn nm x ∈ TcpProtoSpec.HostCalls.toHostLog l :=
       List.mem_of_getElem? hi

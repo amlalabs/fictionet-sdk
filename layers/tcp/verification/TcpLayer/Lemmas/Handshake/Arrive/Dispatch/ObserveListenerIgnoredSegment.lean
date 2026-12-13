@@ -209,7 +209,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
       have listed : awaits ∈ (held cs (toHostLog l)).listening :=
         (mem_held_listening_iff reads rows awaits).mpr ⟨index, row, selected, listens, rfl⟩
       exact ⟨localAddress, accepted, trivial, awaits, ⟨eligible, free, listed, taken⟩,
-        congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _⟩
+        congrArg Lookup.Records.listening (recordAt_listen reads rows selected listens), ignored _ _⟩
   obtain ⟨after, instant, timing⟩ := step_host_non_conn_with_rec
     (xs := [.below (.Upward (.Transport proto dg))])
     clock clock he related effective (fun _ _ bad => by unfold he at bad; cases bad)
