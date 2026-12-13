@@ -124,7 +124,7 @@ theorem Tcp.take_with_mtu_no_cookie {M Bf Rn Rw Ow : Type _} (mem : memory.Memor
   by_cases zero : mtu = 0#u32
   · simp only [zero, ↓reduceIte]
   · simp only [zero, ↓reduceIte, ge_iff_le, long, flags, bind_ok, lift, noSyn, noCookie,
-      core.option.Option.is_none]
+      core.option.Option.is_none, Option.isNone_none]
 
 /-- A segment without SYN whose flags are not ACK without RST, on a host that
 sent a cookie SYN,ACK, is taken as `take_with_ce` at every device MTU. -/
