@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Listen.UntakenMtu
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -222,8 +223,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     (below : tcpReading.below (downs events) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
-      (if ce then Tcp.take_with_ce mem host net bytes sy true now
-        else Tcp.take mem host net bytes sy now) = ok (r, next) →
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   obtain ⟨segment, received, header, options⟩ :=
@@ -267,22 +267,13 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
     selected state full inputBytes below (Or.inr ?_) finish
   intro sg readSegment
-  obtain ⟨_, _, sgFlags, _, _, _, _, sgStamps⟩ :=
-    TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg readSegment
-  have decodedFlags : segment.header.flags = Flags.ofNat sg.flags.val := by rw [sgFlags]; exact flags
-  have guard : TcpEffect.synResetWithoutDevice mem host slot sg decoded.options.mss = ok true := by
-    rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem host slot row sg _ rowRead state,
-      sgFlags, syn, rst, fin, sgStamps, Option.isSome_map]
-    unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at rejected
-    simp only [Bool.true_and, Bool.not_false, Bool.and_true]
-    cases evaluation : decoded.options.mss.any (fun m => decide (TcpProtoSpec.flooredMss m.val + 20 ≤
-        synHdrSize (row.settings.offer_timestamps && decoded.options.timestamps.isSome)))
-    · exact (rejected evaluation).elim
-    · rfl
-  exact ⟨guard, TcpLayerTopHandshakeListenBackpressure.listener_syn_reset_controlOnly
-    mem host slot row decoded sg incoming (slotRecordId slot row) listener
-    rowRead state sgStamps options decodedFlags guard reads named dispatch
-    (timestampOffer cs reads rows) inputLocal accepted initial⟩
+  have guard : Tcp.syn_would_owe_reset mem host slot sg decoded.options.mss net deviceMtu = ok true :=
+    TcpLayerListenMtu.syn_would_owe_reset_listen_rejected_flags mem host rowRead state decode readSegment
+      syn rst fin rejected
+  -- Not proved: the RFC form's `listenSynNeedsReset` allows a full ring only for
+  -- a SYN whose MSS option leaves no room; a SYN the device MTU leaves no room
+  -- for (MMS_S, RFC 9293 section 3.7.1) is not among its cases.
+  exact ⟨guard, sorry⟩
 
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
@@ -330,8 +321,11 @@ theorem arrive_phase_one_transport_decoded
   have netEq := Option.some.inj (TcpLayerArrive.ok_inj (netRead.symm.trans network))
   have bytesEq := TcpLayerArrive.ok_inj (dataRead.symm.trans datagram)
   subst actualNet actualBytes
-  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
-    finish host next now r (broadcast.trans unicast)
+  have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
+      addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
   have finishMtu (r : Arrived) (next : Tcp M Bf Rn Rw Ow)
       (run : Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next)) :
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=

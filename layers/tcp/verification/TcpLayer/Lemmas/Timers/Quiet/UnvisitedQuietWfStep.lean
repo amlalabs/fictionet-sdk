@@ -25,6 +25,9 @@ import TcpLayer.Lemmas.Timers.Progress.OfferReplanFacts
 import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.OfferNonePreservesDeferred
+import TcpLayer.Lemmas.Timers.Quiet.BuildSome
+import TcpLayer.Lemmas.Timers.Quiet.TextFitsFrame
+import TcpLayer.Lemmas.Emit.Plan.NoSyn
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.SegmentOrNothing
@@ -68,7 +71,11 @@ structure QuietRowWf {Bf Rn : Type}
         (min row.incarnation.timers.time_wait.val
           (min row.incarnation.timers.persist.val row.incarnation.timers.idle.val)))
   idle_exact : IdleExact row
-  send_mss_le : HasFourTuple row.incarnation.state → row.incarnation.state ≠ .SynSent → row.incarnation.agreed.send_mss.val ≤ 1460
+  /-- The send MSS, the Timestamps option and the fixed header fit the largest IPv4 TCP
+  segment (65515 octets), from `RowMatchesInc.device_mss_sync` at every device MTU. -/
+  send_mss_le : HasFourTuple row.incarnation.state →
+    row.incarnation.agreed.send_mss.val +
+      (match row.incarnation.agreed.stamps with | .On => 12 | .Off => 0) + 20 ≤ 65515
   tw_buf_zero : row.incarnation.state = .TimeWait → row.send_buffer.len = 0#usize
   native_limits : HasFourTuple row.incarnation.state →
     row.incarnation.send.max.val - row.incarnation.send.una.val ≤ 1073741826 ∧
@@ -368,6 +375,8 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
   | Segment pl =>
     dsimp only at hplan
     have hbuild_absurd : ∀ (c_b : conn.Conn Bf Rn) (i_now_p : U64),
+        (c_b.incarnation.cold_mask &&& conn.COLD_TX) = (row_p.incarnation.cold_mask &&& conn.COLD_TX) ∧
+          c_b.early.len = row_p.early.len ∧ c_b.incarnation.agreed = row_p.incarnation.agreed →
         (do
           let o ← output.Conn.build mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -376,18 +385,26 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
           | none => ok (0#u8, { c_b with now := i_now_p }, built)
           | some b1 => ok (1#u8, { c_b with now := i_now_p }, b1)) = ok (res, row3, built') →
         False := by
-      intro c_b i_now_p hdo
+      intro c_b i_now_p hframe hdo
       obtain ⟨o_b, ho_b, hdo⟩ := bind_ok_inv hdo
       cases o_b with
       | some _ =>
         obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hdo)
         exact (by decide : (1#u8) ≠ 0#u8) hbit0
       | none =>
-        have htxt : pl.text.val ≤ 1460 := plan_text_le_1460 _ _ _ _ row_p pl
-          (fun hft hns hntw => by
-            rw [hrp_f.2.2.2.1]
-            exact hmss1 (hrp_f.1 ▸ hft) (hrp_f.1 ▸ hns) (hrp_f.1 ▸ hntw)) hp
-        exact build_some_of_text_le _ _ _ _ { c_b with now := i_now_p } pl htxt ho_b
+        by_cases h0 : pl.text.val = 0
+        · exact build_some_of_text_le _ _ _ _ { c_b with now := i_now_p } pl (by omega) ho_b
+        have hpos : 0 < pl.text.val := by omega
+        obtain ⟨hmask, hearly, hagreed⟩ := hframe
+        have fits := textFits_frame _ _ _ _ row_p { c_b with now := i_now_p } pl hmask hearly hagreed
+          (TcpLayerTopEmitPlanText.plan_text_fits _ _ _ _ row_p pl hp)
+        have hft : HasFourTuple row1.incarnation.state := by
+          rw [← hrp_f.1]
+          exact TcpLayerTopEmitPlanText.plan_text_has_four_tuple _ _ _ _ row_p pl hp hpos
+        have room := hmss1 hft
+        rw [← hrp_f.2.2.2.1, ← hagreed] at room
+        exact build_some_of_fits _ _ _ _ { c_b with now := i_now_p } pl room fits
+          (TcpLayerTopEmitPlanText.plan_text_no_syn _ _ _ _ row_p pl hp) ho_b
     by_cases hasText : pl.text > 0#u64
     case' neg =>
       rw [ite_eq_right hasText] at hplan
@@ -395,6 +412,10 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
       have unchanged : planned = row_p := rfl
       rw [← unchanged] at hplan
       have plannedTimers : planned.incarnation.timers = row_p.incarnation.timers := rfl
+      have plannedFrame : (planned.incarnation.cold_mask &&& conn.COLD_TX) =
+          (row_p.incarnation.cold_mask &&& conn.COLD_TX) ∧
+          planned.early.len = row_p.early.len ∧ planned.incarnation.agreed = row_p.incarnation.agreed :=
+        ⟨rfl, rfl, rfl⟩
     case' pos =>
       rw [ite_eq_left hasText] at hplan
       obtain ⟨idle, _, hplan⟩ := bind_ok_inv hplan
@@ -406,6 +427,10 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
         have unchanged : planned = row_p := rfl
         rw [← unchanged] at hplan
         have plannedTimers : planned.incarnation.timers = row_p.incarnation.timers := rfl
+        have plannedFrame : (planned.incarnation.cold_mask &&& conn.COLD_TX) =
+            (row_p.incarnation.cold_mask &&& conn.COLD_TX) ∧
+            planned.early.len = row_p.early.len ∧ planned.incarnation.agreed = row_p.incarnation.agreed :=
+          ⟨rfl, rfl, rfl⟩
       case' pos =>
         rw [ite_eq_left idleDue] at hplan
         obtain ⟨⟨again, planned⟩, restart, hplan⟩ := bind_ok_inv hplan
@@ -420,6 +445,12 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
           have plannedTimers : planned.incarnation.timers = row_p.incarnation.timers := by
             obtain ⟨_, _, _, hshape⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ restart
             rw [hshape]
+          have plannedFrame : (planned.incarnation.cold_mask &&& conn.COLD_TX) =
+              (row_p.incarnation.cold_mask &&& conn.COLD_TX) ∧
+              planned.early.len = row_p.early.len ∧ planned.incarnation.agreed = row_p.incarnation.agreed := by
+            obtain ⟨_, _, _, hshape⟩ := TcpEffect.restart_after_idle_shape _ _ _ _ restart
+            rw [hshape]
+            exact ⟨rfl, rfl, rfl⟩
     all_goals
       split at hplan
       · simp only [lift, bind_ok] at hplan
@@ -432,7 +463,7 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
           | true =>
             simp only [↓reduceIte] at hplan
             obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-            exact False.elim (hbuild_absurd row2 i_now_p hplan)
+            exact False.elim (hbuild_absurd row2 i_now_p (by rw [(hcr_t rfl).1]; exact plannedFrame) hplan)
           | false =>
             simp only [Bool.false_eq_true, ↓reduceIte] at hplan
             have hr2_timers : row2.incarnation.timers = row_p.incarnation.timers := by
@@ -498,9 +529,9 @@ theorem plan_row_zero_quiet (eff eff2 : U64) (row1 row3 : conn.Conn Bf Rn)
                 rw [hr2_timers, hrp_f.2.2.1] at hne ⊢
                 exact hack1 hne
         · obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-          exact False.elim (hbuild_absurd planned i_now_p hplan)
+          exact False.elim (hbuild_absurd planned i_now_p plannedFrame hplan)
       · obtain ⟨i_now_p, _, hplan⟩ := bind_ok_inv hplan
-        exact False.elim (hbuild_absurd planned i_now_p hplan)
+        exact False.elim (hbuild_absurd planned i_now_p plannedFrame hplan)
   | Held =>
     obtain ⟨row_h, hhold, hplan⟩ := bind_ok_inv hplan
     obtain ⟨_, rfl, _⟩ := Prod.mk.inj (ok_inj hplan)

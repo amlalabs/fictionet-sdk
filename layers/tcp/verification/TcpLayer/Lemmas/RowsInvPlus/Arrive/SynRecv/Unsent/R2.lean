@@ -161,7 +161,7 @@ theorem listen_room_or_rst_taken_plus
       (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
-    dataRead, synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _,
+    dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _,
     finish⟩ := arrive_transport_setup mem proto dg events
   obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (ok_inj (addrRead.symm.trans addresses))
   subst actualSrc actualDst
@@ -170,8 +170,11 @@ theorem listen_room_or_rst_taken_plus
   subst actualNet actualBytes
   have syEq := ok_inj (synsRead.symm.trans syns)
   subst actualSy
-  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
-    finish host next now r (broadcast.trans unicast)
+  have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
+      addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
   obtain ⟨seg, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by

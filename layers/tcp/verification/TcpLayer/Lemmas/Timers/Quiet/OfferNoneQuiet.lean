@@ -176,7 +176,7 @@ theorem offer_none_quiet
       exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 hmut0 (le_of_eq heff_v)
         ⟨fun _ => by omega, fun _ => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
           fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-          fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
+          fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq⟩ h
   · simp only [hwfar, ↓reduceIte] at h
     have hw_far : row.incarnation.timers.wake.val = seq.FAR.val := by
       have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
@@ -190,7 +190,7 @@ theorem offer_none_quiet
     exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 hmut0 (le_of_eq heff_v)
       ⟨fun hne => absurd hack_far hne, fun hlt => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
         fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-        fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
+        fun hft => hwf.send_mss_le hft, hwf.live_no_reset, hweq⟩ h
 
 end QuietHost
 end TcpLayerTopTimersQuiet

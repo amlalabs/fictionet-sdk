@@ -210,15 +210,18 @@ theorem arrive_transport_decoded_plus
     ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
-    synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
+    synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨srcEq, dstEq⟩ := Prod.mk.inj (ok_inj (addrRead.symm.trans addresses))
   subst actualSrc actualDst
   have netEq := Option.some.inj (ok_inj (netRead.symm.trans network))
   have bytesEq := ok_inj (dataRead.symm.trans datagram)
   subst actualNet actualBytes
-  have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
-    finish host next now r (broadcast.trans unicast)
+  have finishUnicast : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
+      Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, next) →
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next) :=
+    fun r next ht => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem host next now proto dg
+      addresses network datagram synsRead ceRead (by rw [rel.clock_inv.device_mtu_eq] at *; exact ht) unicast
   obtain ⟨seg, received, header, optionsRep⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
@@ -328,8 +331,7 @@ theorem arrive_transport_of_decoded_plus
         .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-        (if ce then Tcp.take_with_ce mem host net bytes sy true now
-         else Tcp.take mem host net bytes sy now) = ok (r, s') →
+        Tcp.take_with_mtu mem host net bytes sy ce now host.device_mtu = ok (r, s') →
         (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu host log events now (.Upward (.Transport proto dg)))
     (decoded : ∀ (src dst : fictionet_core.addresses.Address)
@@ -415,8 +417,7 @@ theorem recordsPreserved_arrive_of_leaves
         .host (.segment (tcpToAddr src) (tcpToAddr dst) input) →
       Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr)) →
       (∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
-        (if ce then Tcp.take_with_ce mem s net bytes sy true now
-         else Tcp.take mem s net bytes sy now) = ok (r, s') →
+        Tcp.take_with_mtu mem s net bytes sy ce now s.device_mtu = ok (r, s') →
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) →
       ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)))
     (listenSynUsable : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

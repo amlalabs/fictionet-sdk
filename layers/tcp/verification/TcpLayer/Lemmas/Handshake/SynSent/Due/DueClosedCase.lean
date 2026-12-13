@@ -267,14 +267,14 @@ theorem finish_synSent_due_closed_case
     (hRel_after : TcpTopRel mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (hAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
+    (hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce eff deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
     rw [TcpLayerStepClock.step_clock_of_le mem s0 now (by rw [hs0_clk_eq]; exact hnow_le), hs0_clk_eq]
-  have hpublic_now : ∀ r final, Tcp.take_general mem s0 net bytes sy ce now = ok (r, final) →
+  have hpublic_now : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce now deviceMtu = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
     intro r final htg
     exact hpublic r final (TcpLayerTakeGeneral.of_same_step mem hs0_clk_now hs0_clk htg)
@@ -332,7 +332,7 @@ theorem finish_synSent_due_closed_case
         obtain rfl := Result.ok_injective readAgain
         -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
         -- host as it was.
-        rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded)
+        rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
             (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
         rotate_left
         · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec

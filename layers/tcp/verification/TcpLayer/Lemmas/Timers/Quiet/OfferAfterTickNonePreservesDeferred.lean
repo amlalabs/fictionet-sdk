@@ -52,9 +52,8 @@ namespace TcpLayerTopTimersQuiet
 # Phase 4 (`TcpLayerTopTimersQuiet`): post-`none` quietness, Clause 4 advance, and `o = none` `OnTime`
 
 Proves:
-1. **`build_some_of_plan`**: whenever `output.Conn.plan c = ok (.Segment pl)` on a
-   well-formed row (`TxChecksumAndMtuOk c` and `c.incarnation.state ≠ .SynSent → c.incarnation.agreed.send_mss.val ≤ 1460`),
-   `output.Conn.build c pl ≠ ok none`.
+1. **`build_some_of_fits`**: whenever `output.Conn.plan c = ok (.Segment pl)` on a row whose
+   send MSS, Timestamps octets and fixed header fit 65515 octets, `output.Conn.build c pl ≠ ok none`.
 2. **`tick_quiet_timers`** + **`plan_segment_of_persist_due`** + **`offer_none_quiet`**:
    whenever `Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)` on a non-deferred well-formed row
    with `s.owed_len = 0#usize` and `0 < cap`, the updated row `row'` satisfies:
