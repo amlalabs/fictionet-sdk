@@ -272,8 +272,7 @@ theorem too_large_row_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
             show (match old.incarnation.state with
               | .Closed | .Listen => 0
               | _ => old.incarnation.agreed.send_mss.val) = _
-            cases state : old.incarnation.state <;> rw [state] at live <;>
-              first | exact live.elim | rfl
+            cases state : old.incarnation.state <;> rw [state] at live <;> exact live.elim
           have bounded : rowMssBudget c1 ≤ c1.incarnation.agreed.send_mss.val := by
             unfold rowMssBudget
             split <;> omega
