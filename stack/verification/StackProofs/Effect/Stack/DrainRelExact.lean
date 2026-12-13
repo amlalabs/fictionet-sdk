@@ -19,9 +19,9 @@ owed messages are those to no unreachable hop of the notices and whose IPv6
 link MTU is the notices' (the conclusions of the old
 `drain_link_up_filter_before_due`, over the RFC state the relation names).
 For an address report or a parameter notice naming a new router, IP
-reconfigures its IPv6 addresses and gateway (`Ip.apply6`) and has no exact
-theorem; `drain_link_up_rel` (`DrainRel.lean`) covers those over IP's
-evolving relation. -/
+reconfigures its IPv6 addresses and gateway (`Ip.apply6`);
+`drain_link_up_rel_exact_all` (`DrainRelExactAll.lean`) states the drain
+exactly for every notice, those included. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack fictionet_layer_ip

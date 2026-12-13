@@ -233,13 +233,14 @@ filtered by the unreachable notices' next hops, its IPv6 link MTU from the
 parameter notices, IP's answer `Done` with each notice handed below, and the
 one RFC event each notice names (`ExactLog`).
 
-Not proved: those exact conclusions for an address report or a parameter
-notice naming a new router. IP answers both with `Ip.address6` /
-`Ip.router6`, which may run `Ip.apply6` and change its IPv6 addresses and
-gateway; IP has no exact theorem for them (only `IpLayerTop.notice_address`
-and `notice_parameters`, whose `IpArrives` names the RFC events
-existentially), so the drain over such notices is stated only over IP's
-evolving relation (`drain_link_up_rel`). -/
+`drain_link_up_rel_exact_all` (`DrainRelExactAll.lean`) covers every queued
+notice exactly, address reports and parameters naming a new router included,
+from IP's exact theorems (`IpLayerTop.notice_address_done`,
+`notice_parameters_new_done`): each step reaches exactly the IP state,
+configuration, IPv6 addresses and RFC state the theorem names
+(`NoticeSpec`, `ExactChain`), the reconfiguring ones holding the addresses
+the link reported unique, dropping the IPv6 route cache and revalidating the
+owed messages against the new addresses and gateway. -/
 
 private theorem drain_link_up_loop_spec {U : Type} (UpperInst : Upper U)
     (hupper : ∀ u, ∃ u', UpperInst.unblocked u = ok u') :
