@@ -193,7 +193,7 @@ private theorem classify_checked_ack_plus (rb : Usize) (key : Std.Array U8 32#us
       have hwp := hpaced rb key
       simp [act, paceable, openRxWithThrottle, openRx, hwp, Bool.and_assoc]
     · intro rb' k'
-      have hel := invalidAckPaceEligible_bad_ack rb' k' a p
+      have hel := invalidAckPaceEligible_bad_ack (deviceMtu := deviceMtu) rb' k' a p
         (openRxWithThrottle c t bts arv act false rs.queued none false)
         (Or.inl env.phase) env.time_wait hact_or hrs hv1 hv2 hpass_zw hss has env.our_syns
         (by rw [env.phase]; exact hbad)
@@ -282,7 +282,7 @@ theorem classify_general_plus (rb : Usize) (key : Std.Array U8 32#usize) (net : 
           have noAck : challenge.incarnation.ack_owed = false := by simpa [bit] using held
           exact ⟨by simp [act, bit, noAck], challenge, howe, noAck⟩
         · intro rb' k'
-          have hel := invalidAckPaceEligible_rst_challenge rb' k' a p
+          have hel := invalidAckPaceEligible_rst_challenge (deviceMtu := deviceMtu) rb' k' a p
             (openRxWithThrottle c t bts arv act false rs.queued none (!bit))
             (Or.inl env.phase) hact_or hrs hq (by
               change rstInCurrentWindow 0 (effectiveRcvWnd a p (openRx c t bts arv act false rs.queued none))

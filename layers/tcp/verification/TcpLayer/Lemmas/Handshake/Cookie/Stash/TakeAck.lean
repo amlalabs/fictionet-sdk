@@ -97,6 +97,6 @@ theorem take_cookie_ack_general {laws : TcpStorageLaws mem} {config : memory.Con
     have keep : stash 0#u32 t0 = t0 := by
       have k := run_keep mem run0
       rw [show (stash 0#u32 s0).cookie_ack_mtu = 0#u32 from rfl] at k
-      rw [← k]; rfl
+      rw [← k]
     rw [stash_stash, keep] at e
     exact e
