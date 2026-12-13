@@ -226,7 +226,7 @@ def emptyAck : TcpProtoSpec.Segment :=
     have := h ([], TcpProtoSpec.Entry.refused 0 (TcpProtoSpec.UserCall.send [] false true)
       TcpProtoSpec.CallError.connectionClosing) (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp at this)
-  (pin := 3533026007963042620)
+  (pin := 8313197843116803121)
 
 #rfc_acceptance TcpLayerUser.open_active_rfc
   (witness := ⟨Unit, Unit, Unit, closedRow, .ipv4 1 3758096385, testAgreed, [], 0, none, groupEnds,
@@ -237,7 +237,7 @@ def emptyAck : TcpProtoSpec.Segment :=
       0 none groupEnds (no_refusals _ _) (by simp [closedRow]) (by simp [groupEnds])
       (by simp [groupEnds]) rfl).2 (Or.inl rfl) (by decide)
     simp at h)
-  (pin := 17343501070004786478)
+  (pin := 1809004500057015068)
 
 #rfc_acceptance TcpLayerUser.send_after_close_rfc
   (witness := ⟨Unit, Unit, Unit, heldRow, [], 0, [], by
@@ -252,7 +252,7 @@ def emptyAck : TcpProtoSpec.Segment :=
       TcpProtoSpec.Entry.user 0 (TcpProtoSpec.UserCall.send [] false true))
       (by simp [TcpProtoSpec.prefixes, TcpProtoSpec.prefixesAux])
     simp [TcpProtoSpec.Entry.closeCall] at this)
-  (pin := 1644348216584416608)
+  (pin := 1203089535088489062)
 /-! ## The arrival -/
 
 /-- Outside TIME-WAIT the FIN-again check leaves the row as it is. -/
@@ -879,7 +879,7 @@ def groupSyn : TcpProtoSpec.Segment :=
     have flags := Library.ok_inj read
     revert flags
     decide +kernel)
-  (pin := 8268774384660577185)
+  (pin := 5323043243515228160)
 
 /-! ## ICMP errors (`TcpLayerIcmp`) -/
 
@@ -917,7 +917,7 @@ theorem quench_kept :
       rfl rfl rfl rfl).1
       (by decide)
     exact absurd h.1 (by simp))
-  (pin := 9373571900211478045)
+  (pin := 17439808731960620665)
 
 /-! ## Host dispatch, CLOSED and LISTEN (`TcpLayerDispatch`) -/
 
@@ -1326,7 +1326,7 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
     have hcwnd := h.2.1
     revert hcwnd
     decide)
-  (pin := 16363563508492005732)
+  (pin := 4399944254682878915)
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
@@ -1412,7 +1412,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
-  (pin := 6537426520478988432)
+  (pin := 132376730029752198)
 
 #rfc_acceptance TcpLayerCalls.prepare_emit_reset_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
@@ -2622,7 +2622,7 @@ theorem sample_from_ack_wit :
     have h := (claim (Message := Unit) asRef asMut asRefRuns asMutRuns actRow actRow karnRow actRow
       0#u64 10#u64 10#u64 50#u64 5#u64 none rfl hsk hsa).1 (by decide)
     simp [actRow] at h)
-  (pin := 7520966380981870116)
+  (pin := 7469817676894453889)
 
 theorem set_hop_limit_zero_wit :
     conn.Conn.set_hop_limit asRef asMut asRefRuns asMutRuns row (some 0#u8) = ok (false, row) := by
@@ -2658,7 +2658,7 @@ theorem send_of_with_wit (tos : U8) (hl : Option U8) :
       { row with settings := { row.settings with hop_limit := some 0#u8 } } c_tos
       true (some 0#u8) 0#u8 v4 20#usize ip rfl htos hip).1 rfl
     exact absurd h.1 (by simp))
-  (pin := 17171344273021974762)
+  (pin := 9654029443843609844)
 
 /-- `Conn::send_past_limit` on a row with an empty send queue and SND.UNA far below `LIMIT`: SEND is not
 refused for the sequence ceiling. -/
@@ -2818,7 +2818,7 @@ theorem soft_icmp_error_wit :
       0#u16 0#u16 4294967296#u64 .Abort softIcmpErr rfl rfl rfl (by decide) soft_icmp_lift_wit
       ⟨by decide, by decide⟩ rfl).1
     cases h)
-  (pin := 13767424067753999131)
+  (pin := 8853076189502834822)
 
 #rfc_acceptance TcpLayerTier1.upward_reports_and_urgent_rfc
   (witness := by
@@ -2848,7 +2848,7 @@ theorem soft_icmp_error_wit :
       4294967296#u64 .Kept quenchErr rfl hup hnote hrem hwr hout rfl rfl rfl hpos hicmp).2.1.1
       rfl rfl
     cases h.1)
-  (pin := 14537200844045119630)
+  (pin := 7344979664595262203)
 
 /-! ## Several passive OPENs on one port -/
 
@@ -3045,7 +3045,7 @@ def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 2882945357432515214)
+  (pin := 7696670209634359685)
 
 
 end SeveralListeners
@@ -4962,7 +4962,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
             TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
-  (pin := 5622346706641444722)
+  (pin := 13521235481159382418)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
 with Check B2 witness `TcpLayerTopStart.tcp_starts_net_default`:
