@@ -286,7 +286,7 @@ fn link_twins(a: &mut Stack, b: &mut Stack) -> Option<bool> {
 
 /// Every link notice `drain_link_up` would hand IP, given to IP: each
 /// answers `Done`. Leaves `s` as `drain_link_up` does.
-fn notices_done(s: &mut Stack) -> usize {
+fn notices_done(s: &mut Stack, upper: &mut impl Upper) -> usize {
     let now = s.last_now;
     let mut n = 0;
     while let Pulled::Up(record) = s.link.pull(now) {
@@ -298,6 +298,10 @@ fn notices_done(s: &mut Stack) -> usize {
             crate::deliver_link_up_notice(&mut s.ip, now, record),
             "IP answers Done"
         );
+        if let Some(hop) = s.ip.take_failed_v6() {
+            upper.failed_v6(now, hop);
+        }
+        upper.unblocked();
         n += 1;
     }
     s.sync_link_due();
@@ -330,7 +334,7 @@ fn the_link_frame_survives_the_pulls_before_its_emit() {
         if step % 3 == 0 {
             let _ = a.poll_maintenance_now(&mut ua);
             if (b.link.owed_up_len > 0) | (b.last_now >= b.link_due) {
-                notices += notices_done(&mut b);
+                notices += notices_done(&mut b, &mut ub);
             }
             Upper::pull(&mut ub, b.last_now);
             let _ = b.sync6();

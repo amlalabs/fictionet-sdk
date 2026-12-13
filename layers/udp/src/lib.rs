@@ -2741,7 +2741,21 @@ impl<M: Memory> Layer for Udp<M> {
         } else {
             resolved(m.local, source4, source6)
         };
-        if let Some(addresses) = udp_addresses(&local, &m.remote) {
+        let addresses = match (local, m.remote) {
+            (Address::V4(source), Address::V4(destination)) => Some(datagram::Addresses::V4 {
+                source,
+                destination,
+            }),
+            (Address::V6(source), Address::V6(destination)) => {
+                s.wait_v6 = WaitV6::None;
+                Some(datagram::Addresses::V6 {
+                    source,
+                    destination,
+                })
+            }
+            _ => None,
+        };
+        if let Some(addresses) = addresses {
             let mut sum = datagram::begin(&addresses, port, m.port, length);
             let _ = sum.copy(s.tx.front_data(), &mut out[HEADER..]);
             datagram::seal(port, m.port, length as u16, Checksum::Computed, &sum, out);
@@ -2749,7 +2763,6 @@ impl<M: Memory> Layer for Udp<M> {
             out[HEADER..].copy_from_slice(s.tx.front_data());
         }
         s.tx.pop();
-        s.wait_v6 = WaitV6::None;
         self.turn = at + 1;
     }
 
