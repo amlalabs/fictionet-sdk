@@ -138,11 +138,11 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hher : ends.remote_port = decoded.fields.source_port)
     (hhen : ends.network = swapNet net)
     (htsOffset : ts_offset s.key ends = ok ts_off)
-    (hacc : user.Conn.accept_syn
+    (hacc : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
-      sg ends eff = ok row')
+      sg ends eff deviceMtu = ok row')
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len)
     (finalKey : s2.key = s.key) (finalTurn : s2.turn = s.turn)
@@ -537,12 +537,12 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
       finalClock hclk_le finalReports
       (by
         obtain ⟨actual, accepted, -, -, -, -, -, -, -, -, -, -, -, -, -, una, -, maxEq, -⟩ :=
-          accept_syn_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst
             mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst
             (bufLaw laws) { row with now := eff } decoded.options.mss
-            decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+            decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu
         rw [hacc] at accepted
         have same : row' = actual := ok_inj accepted
         change row'.send.una = row'.send.max

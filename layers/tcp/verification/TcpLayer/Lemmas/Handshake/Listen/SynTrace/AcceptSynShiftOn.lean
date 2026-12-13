@@ -511,16 +511,16 @@ theorem agree_shift_on {B E : Type}
 
 /-- An accepted SYN turns scaling on only with the peer's Window Scale option, and then the
 send shift is that option clamped to 14 (RFC 7323 sections 2.2, 2.3). -/
-theorem accept_syn_shift_on {B E : Type}
+theorem accept_syn_with_mtu_shift_on {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (_lw : PoolProofs.Lawful bR bM)
     (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
-    (now : U64) (_listen : c.state = .Listen)
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    (now : U64) (mtu : U32) (_listen : c.state = .Listen)
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
     c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   obtain ⟨capacity, _, run⟩ := bind_ok_inv run
@@ -553,5 +553,16 @@ theorem accept_syn_shift_on {B E : Type}
     dsimp only [negotiated]; split <;> rfl
   rw [hsc, hss]
   exact hon
+
+theorem accept_syn_shift_on {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (_lw : PoolProofs.Lawful bR bM)
+    (c c' : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg) (ends : conn.Ends)
+    (now : U64) (_listen : c.state = .Listen)
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.agreed.scaling = .On → ∃ sh : U8, ws = some sh ∧ c'.agreed.send_shift.val = min sh.val 14 :=
+  accept_syn_with_mtu_shift_on (mtu := 0#u32) bR bM eR eM _lw c c' mss ws sack seg ends now _listen run
 
 end TcpLayerTopHandshakeListenSynTrace

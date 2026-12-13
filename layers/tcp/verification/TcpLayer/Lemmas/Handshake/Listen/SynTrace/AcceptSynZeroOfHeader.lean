@@ -182,15 +182,15 @@ theorem start_sending_listen_readback {B E : Type}
       rw [congestion.Cubic.INITIAL_eq], rfl⟩
 
 /-- `accept_syn` does not modify `next_rtt_config`. -/
-theorem accept_syn_next_rtt_config {B E : Type}
+theorem accept_syn_with_mtu_next_rtt_config {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
     {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
-    {now : U64}
-    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    {now : U64} {mtu : U32}
+    (run : user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack seg ends now mtu = ok c') :
     c'.next_rtt_config = c.next_rtt_config := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRow, TcpEffect.synReceivedRow] at run
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow] at run
   iterate 6 (obtain ⟨_, _, run⟩ := bind_ok_inv run)
   obtain ⟨initial, initialRun, run⟩ := bind_ok_inv run
   have hinit : initial.next_rtt_config = c.next_rtt_config := by
@@ -236,6 +236,16 @@ theorem accept_syn_next_rtt_config {B E : Type}
   obtain ⟨_, rfl⟩ := TcpLayerTier1.refresh_cold_mask_result bR bM eR eM _ armed armRun
   obtain ⟨_, rfl⟩ := TcpLayerArrive.offer_syn_window_result bR bM eR eM _ _ offerRun
   exact hagree.trans hinit
+
+theorem accept_syn_next_rtt_config {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c c' : conn.Conn B E} {mss : Option U16} {ws : Option U8}
+    {sack : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
+    {now : U64}
+    (run : user.Conn.accept_syn bR bM eR eM c mss ws sack seg ends now = ok c') :
+    c'.next_rtt_config = c.next_rtt_config :=
+  accept_syn_with_mtu_next_rtt_config (mtu := 0#u32) bR bM eR eM run
 
 /-- The native accepted row has zero send MSS when its incoming MSS, taken at
 least `MIN_SEND_MSS` (`flooredMss`), cannot cover the header and the

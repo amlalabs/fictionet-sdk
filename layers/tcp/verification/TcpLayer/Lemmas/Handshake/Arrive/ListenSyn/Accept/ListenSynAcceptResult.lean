@@ -240,11 +240,11 @@ def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
     (at_ : Usize) (row : conn.Conn Bf Rn) (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
   ∃ (row' : conn.Conn Bf Rn) (sg : arrive.Seg) (ends : conn.Ends) (eff : U64) (tsOff : U32)
     (init : List (Inc Msg)) (inc inc' : Inc Msg) (rx : Rx) (more : RecvMore),
-    user.Conn.accept_syn mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff }
-      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff =
-      ok row' ∧
+      decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted sg ends eff
+      deviceMtu = ok row' ∧
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =

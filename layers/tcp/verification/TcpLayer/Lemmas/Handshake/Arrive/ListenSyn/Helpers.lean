@@ -388,20 +388,20 @@ theorem accept_syn_write_containment
     (seg : arrive.Seg) (ends : conn.Ends) (now : U64)
     (mutation : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut rows at_ = ok (some row, back))
     (listening : row.state = .Listen)
-    (accepted : user.Conn.accept_syn
+    (accepted : user.Conn.accept_syn_with_mtu
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      row mss ws sack seg ends now = ok row')
+      row mss ws sack seg ends now deviceMtu = ok row')
     (agreed : Agreed) (tr : List (Entry Msg)) (rx : Rx) (more : RecvMore)
     (prefixOk : ∀ e ∈ tr, ListenEntryOk row.bound e) :
     let written := { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some written)) at_ = ok (some written) ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp written.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto agreed (tr ++ [.received rx more])).estimate := by
-  obtain ⟨_, empty, _, _⟩ := accept_syn_with_estimator_spec
+  obtain ⟨_, empty, _, _⟩ := accept_syn_with_mtu_estimator_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-    (bufLaw laws) row row' mss ws sack seg ends now listening accepted
+    (bufLaw laws) row row' mss ws sack seg ends now deviceMtu listening accepted
   dsimp only
   obtain ⟨_, read⟩ := laws.rows.2.1 rows at_ row back mutation
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
