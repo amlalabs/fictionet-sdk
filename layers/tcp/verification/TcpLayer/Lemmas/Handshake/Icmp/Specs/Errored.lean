@@ -96,7 +96,7 @@ private theorem cast_u32_usize_val (x : U32) : (UScalar.cast .Usize x).val = x.v
   rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
 
 theorem u8_ofNat_toNat (x : U8) : (UInt8.ofNat x.val).toNat = x.val :=
-  UInt8.toNat_ofNat_of_lt' (by scalar_tac)
+  UInt8.toNat_ofNat_of_lt' (by show x.val < 256; scalar_tac)
 
 theorem usize_max_eq : UScalar.max .Usize = Usize.max := by
   rw [Usize.max_def]; simp only [UScalar.max]
@@ -286,12 +286,15 @@ theorem errored_message_rest_spec
       (tcpOcts [e.icmp.kind, e.icmp.code] ++ mid) ++
         (tcpOcts e.icmp.rest.val ++ (tcpErroredOf e).control.bytes.drop 8) := by
     simp only [List.append_assoc]
+  have skip : ∀ (A B : List UInt8) (n : Nat), A.length = 4 →
+      (A ++ B).getD (4 + n) 0 = B.getD n 0 := by
+    intro A B n hA
+    simp only [List.getD_eq_getElem?_getD]
+    rw [List.getElem?_append_right (by omega), hA, Nat.add_sub_cancel_left]
+  have hi : i < e.icmp.rest.val.length := by omega
   unfold byteAt
-  rw [hsplit, List.getD_eq_getElem?_getD, List.getElem?_append_right (by omega), hfront,
-    show 4 + i - 4 = i by omega,
-    List.getElem?_append_left (by simp [tcpOcts, hrest]; omega)]
-  simp only [DatagramsEffect.erroredMessageOf, tcpOcts, List.getElem?_map,
-    List.getElem?_eq_getElem (by omega : i < e.icmp.rest.val.length), Option.map_some,
-    Option.getD_some, List.getD_eq_getElem?_getD, u8_ofNat_toNat]
+  rw [hsplit, skip _ _ i hfront, List.getD_append _ _ _ _ (by simp [tcpOcts, hrest]; omega)]
+  simp only [DatagramsEffect.erroredMessageOf, tcpOcts, List.getD_eq_getElem?_getD, List.getElem?_map,
+    List.getElem?_eq_getElem hi, Option.map_some, Option.getD_some, u8_ofNat_toNat]
 
 end TcpLayerTopHandshakeIcmpSpecs
