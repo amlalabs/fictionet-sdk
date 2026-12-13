@@ -449,7 +449,7 @@ theorem react_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     exact TcpLayerTopInv.invalidAckAt_append_nonReceived (tcpLocalConfigOf rb deviceMtu k) inc.agreed inc.proto (proj es)
       (fun e he x hx => by obtain ⟨t, rfl⟩ := hws e he; cases hx)
 
-#print axioms react_kept (deviceMtu := deviceMtu)
+#print axioms react_kept
 
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoTextRecv

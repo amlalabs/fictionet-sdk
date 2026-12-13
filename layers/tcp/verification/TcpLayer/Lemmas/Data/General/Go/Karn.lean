@@ -274,7 +274,7 @@ theorem go_slice_third_duplicate_karn_field (lwB : PoolProofs.Lawful iR iM)
     obtain ⟨k, hik, hlen, hk⟩ := hwitness i sx more hsent
     exact Or.inr ⟨k, .lossDetected x.t _, hik, hlen, hk, trivial⟩
 
-#print axioms go_slice_third_duplicate_karn_field (deviceMtu := deviceMtu)
+#print axioms go_slice_third_duplicate_karn_field
 
 end SliceTrace
 
