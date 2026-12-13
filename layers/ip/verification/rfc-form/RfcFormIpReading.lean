@@ -255,6 +255,28 @@ def ipSendOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UI
   initializing := rq.initializing
   receiverLimit := none
 
+/-- A translated `IpSend` whose payload is its length, read as `rfc/ip`'s
+`SendRequest`: a SEND whose octets the transport has not written. -/
+def ipRequestOf (rq : fictionet_interface_datagrams.IpSend U32 Unit) : Whole.SendRequest where
+  ipv6 := match rq.destination with | .V6 _ => true | .V4 _ => false
+  source := ipAddrOf rq.source
+  destination := ipAddrOf rq.destination
+  protocol := rq.protocol.val
+  tos := rq.tos.val
+  hopLimit := rq.hop_limit.map (·.val)
+  dfMode := match rq.df_mode with
+    | .Dont => .Dont
+    | .Want => .Want
+    | .Do => .Do
+  options := []
+  length := rq.payload.val
+  initializing := rq.initializing
+  receiverLimit := none
+
+/-- The request with octets `pay` is the SEND `ipSendOf` reads. -/
+theorem ipRequestOf_send (rq : fictionet_interface_datagrams.IpSend U32 Unit) (pay : List UInt8) :
+    (ipRequestOf rq).send pay = ipSendOf rq pay := rfl
+
 /-- Specific destination read off a translated `Specific`. -/
 def ipSpecOf (dst : List UInt8) : fictionet_interface_datagrams.Specific → Option (List UInt8)
   | .Destination => some dst
@@ -445,6 +467,56 @@ def ipReadErr6 (e : fictionet_interface_datagrams.Errored (Slice U8))
   ipCoherentError e ∧
   ipErroredWire e
 
+/-- A translated `Errored (Slice U8)` read as `rfc/ip`'s `Error`, field by
+field as `ipReadErr4` (control endpoints IPv4) or `ipReadErr6` (IPv6) relate
+them. -/
+def ipErrorOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
+    FictionetSpec.Ip.Host.Error :=
+  let w := ipWire e.packet.val
+  let bytes := slice w e.start.val (e.end.val - e.start.val)
+  let v6 := match e.control_endpoints with | .V4 _ _ => false | .V6 _ _ => true
+  { control :=
+      { ipv6 := v6
+        source := if v6 then source6 w else source4 w
+        destination := if v6 then destination6 w else destination4 w
+        hopLimit := e.hop_limit.val
+        fragmentHeader := e.fragment_header
+        header := slice w 0 e.start.val
+        specDest := ipSpecOf (if v6 then destination6 w else destination4 w) e.specific
+        bytes := bytes }
+    protocol := e.protocol.val
+    originalHeader := slice w (e.start.val + 8) (e.upper.val - (e.start.val + 8))
+    quoted := slice w e.upper.val (e.end.val - e.upper.val)
+    message := if v6 then FictionetSpec.Ip.Host.IcmpMessage.v6 (icmp6Message bytes)
+      else FictionetSpec.Ip.Host.IcmpMessage.v4 (icmp4Message bytes) }
+
+/-- The error a transport hands back is the one IP passed up: every `Error`
+that `ipReadErr4` or `ipReadErr6` relates to `e` is `ipErrorOf e`. -/
+theorem ipErrorOf_of_read (e : fictionet_interface_datagrams.Errored (Slice U8))
+    (r : FictionetSpec.Ip.Host.Error) (read : ipReadErr4 e r ∨ ipReadErr6 e r) :
+    r = ipErrorOf e := by
+  obtain ⟨⟨ipv6, source, destination, hopLimit, fragmentHeader, header, specDest, bytes⟩,
+    protocol, originalHeader, quoted, message⟩ := r
+  rcases read with
+    ⟨_, _, _, _, version, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, _, wire⟩ |
+    ⟨_, _, _, _, version, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, _, wire⟩
+  · obtain ⟨_, _, _, _, wire⟩ := wire
+    rcases controlEq : e.control_endpoints with ⟨s, d⟩ | ⟨s, d⟩ <;>
+      rcases quotedEq : e.quoted_endpoints with ⟨qs, qd⟩ | ⟨qs, qd⟩ <;>
+      simp only [controlEq, quotedEq] at wire
+    · simp only [ipErrorOf, controlEq] at *
+      subst_vars
+      simp
+    · exact absurd (version.symm.trans wire.1) (by decide)
+  · obtain ⟨_, _, _, _, wire⟩ := wire
+    rcases controlEq : e.control_endpoints with ⟨s, d⟩ | ⟨s, d⟩ <;>
+      rcases quotedEq : e.quoted_endpoints with ⟨qs, qd⟩ | ⟨qs, qd⟩ <;>
+      simp only [controlEq, quotedEq] at wire
+    · exact absurd (version.symm.trans wire.1) (by decide)
+    · simp only [ipErrorOf, controlEq] at *
+      subst_vars
+      simp
+
 
 /-- Shared `Machines.Reading` relating `layers/ip`'s translated boundary items
 (including RFC 1122 3.4 `GET_MAXSIZES` calls) to `Whole.whole`. -/
@@ -486,14 +558,16 @@ def ipReading :
   above := fun _ w =>
     match w with
     | .unit rq octets => .send (ipSendOf rq (ipWire octets))
-    | .request rq => .send (ipSendOf rq (List.replicate rq.payload.val (0 : UInt8)))
+    | .request rq => .request (ipRequestOf rq)
     | .refusal why =>
         match why with
         | .Neither (.Upward (.Transport _ d)) =>
             .handBack (ipWire d.packet.val) (ipCastOf d.link) .noTransport
+        | .Neither (.Upward (.Error pr e)) => .errorBack pr.val (ipErrorOf e)
+        | .Neither (.ProbeDue pr n) =>
+            .probeBack pr.val (ipAddrOf n.source) (ipAddrOf n.destination) n.tos.val n.mtu.val
         | .Refused pu =>
             .handBack (ipWire pu.datagram.packet.val) (ipCastOf pu.datagram.link) .noPort
-        | _ => .handBack [] .unicast .noTransport
     | .call (.maxSizes q) => .maxSizes ⟨false, natBytes 4 q.1.val, natBytes 4 q.2.1.val, q.2.2.val⟩
     | .call (.pathTooBig t) => .pathTooBig (ipReportOf t)
   up := fun t u =>

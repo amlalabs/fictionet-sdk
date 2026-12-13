@@ -146,9 +146,9 @@ theorem ip_refused_v4
     | Error pr e =>
         have hle := herr_now pr e rfl
         have hclk_eq : r.clock l now = s.host.now.val := by rw [hclk]; omega
-        let ev' : Whole.Ev := .handBack4 (r.clock l now) [] .unicast .noTransport []
+        let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev' q :=
-          ⟨Or.inl rfl, by cases q; simp⟩
+          rfl
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig)
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Error pr e))))]) hrun' hkept
@@ -159,14 +159,13 @@ theorem ip_refused_v4
         have hat_ev : r.At (r.clock l now) [ev'] := by
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
-          simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
+          simp [r, ev', Whole.whole, Machines.Rfc.ofSteps] at ht'
         have hnow_c : s.host.now.val = r.latest (l ++ [ev']) := by
-          rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+          rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq, Nat.max_zero]
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s) timed hrun
           (fun k r hm _ => hinv.sound k r hm)
           { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
-          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
-            (latest_le_clock r l now)))
+          (Or.inr hclk_eq.symm)
         exact ⟨s, es_c,
           { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>
@@ -312,9 +311,9 @@ theorem ip_refused_v6
     | Error pr e =>
         have hle := herr_now pr e rfl
         have hclk_eq : r.clock l now = s.host.now.val := by rw [hclk]; omega
-        let ev' : Whole.Ev := .handBack4 (r.clock l now) [] .unicast .noTransport []
+        let ev' : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf e)
         have hstep : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev' q :=
-          ⟨Or.inl rfl, by cases q; simp⟩
+          rfl
         obtain ⟨hrun'C, hrun'CH⟩ := hrq.snoc hstep (by not_reconfig)
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Error pr e))))]) hrun' hkept
@@ -325,14 +324,13 @@ theorem ip_refused_v6
         have hat_ev : r.At (r.clock l now) [ev'] := by
           intro x hx t' ht'
           simp only [List.mem_singleton] at hx; subst hx
-          simp only [r, ev', Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; exact ht'.symm
+          simp [r, ev', Whole.whole, Machines.Rfc.ofSteps] at ht'
         have hnow_c : s.host.now.val = r.latest (l ++ [ev']) := by
-          rw [latest_append, latest_singleton_some _ _ (r.clock l now) rfl, ← hnow_eq, hclk_eq, Nat.max_self]
+          rw [latest_append, latest_singleton_none _ _ rfl, ← hnow_eq, Nat.max_zero]
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s) timed hrun
           (fun k r hm _ => hinv.sound k r hm)
           { runs := hrun'C, host := hrun'CH, inv := hinv, v6_entries := hinv6, kept := hkept', now_eq := hnow_c } hat_ev
-          (Or.inr (now_of_timed hnow_c hat_ev ⟨ev', List.mem_singleton_self _, rfl⟩
-            (latest_le_clock r l now)))
+          (Or.inr hclk_eq.symm)
         exact ⟨s, es_c,
           { refused_eq := by unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused; simp only [refusal_of, bind_ok], rel := ⟨q_c, hrel_c⟩, at_clock := hat_c, on_time := hon_c }⟩
     | Transport pr d =>

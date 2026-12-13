@@ -34,9 +34,14 @@ takes or gives is an input or output of an event the RFC allows:
   Identification uniqueness by `Ipv4IdentificationUnique` (RFC 6864); of an
   IPv6 packet, by `Ipv6Built` (`Ipv6Encodes` + `Ipv6NodeMaySend`),
   `HandsLink6`, `SendResultUp6`, `Ipv6DontFragmentHonored`, and
-  `Ipv6NdNoFragment` (RFC 6980 5). When the link below refuses a SEND, IP
-  passes that local-network error up (`send4Unsent`, `send6Unsent`) with the
-  exact length and TOS of the built datagram;
+  `Ipv6NdNoFragment` (RFC 6980 5). A SEND whose octets the transport has not
+  written (`SendRequest`: its parameters and its length) is refused
+  (`send4Refused`, `send6Refused`), or refused by the link below before the
+  octets are written, a local-network error IP passes up with the exact
+  length and TOS of the built datagram (`send4Unsent`, `send6Unsent`), only
+  as those rules allow for every payload of that length;
+* an ICMP error IP passed up that no transport takes is handed back and
+  answered by nothing (`errorBack`, RFC 1122 3.2.2);
 * an ICMP message the host decided to send leaves later, to a first hop of
   its path (`out`: `FirstHop`, `CacheAfterSend`, within both the link MTU
   and `sendLimit`, RFC 791 3.2, RFC 8201 1), or is dropped if the link below
@@ -424,14 +429,54 @@ structure PathReport where
   total : Nat
   header : Nat
 
-/-- What the transports hand IP: a SEND, advice, a datagram IP passed up
-(its octets and its link-layer cast as IP delivered them) handed back, a
-`GET_MAXSIZES` query (RFC 1122 3.4), or a caller release of a held reassembled
-unit without taking it (`Holds::release(now, None)`, `LayerRfc.HeldThen.drop`). -/
+/-- A transport's SEND whose datagram IP was not handed: every parameter of
+RFC 1122 3.4's `SEND(src, dst, prot, TOS, TTL, BufPTR, len, Id, DF, opt)`
+but the octets at `BufPTR`, which the transport writes only once IP takes
+the SEND; `length` is `len`. -/
+structure SendRequest where
+  ipv6 : Bool
+  source : List UInt8
+  destination : List UInt8
+  protocol : Nat
+  tos : Nat
+  hopLimit : Option Nat
+  dfMode : StackBoundary.DfMode
+  options : List UInt8
+  length : Nat
+  receiverLimit : Option Nat := none
+  initializing : Bool := false
+  toLinkBroadcast : Bool := false
+
+/-- The SEND `req` asks for, with the octets `payload` at its buffer. -/
+def SendRequest.send (req : SendRequest) (payload : List UInt8) : Send where
+  ipv6 := req.ipv6
+  source := req.source
+  destination := req.destination
+  protocol := req.protocol
+  tos := req.tos
+  hopLimit := req.hopLimit
+  dfMode := req.dfMode
+  options := req.options
+  payload := payload
+  receiverLimit := req.receiverLimit
+  initializing := req.initializing
+  toLinkBroadcast := req.toLinkBroadcast
+
+/-- What the transports hand IP: a SEND, a SEND whose octets are not written
+(`SendRequest`), advice, a datagram IP passed up (its octets and its
+link-layer cast as IP delivered them) handed back, an ICMP error IP passed up
+handed back (its quoted protocol and the error as IP passed it up), a probe
+notice IP passed up handed back (its protocol, and the path's source,
+destination, TOS and estimate), a `GET_MAXSIZES` query (RFC 1122 3.4), or a
+caller release of a held reassembled unit without taking it
+(`Holds::release(now, None)`, `LayerRfc.HeldThen.drop`). -/
 inductive FromTransport where
   | send (req : Send)
+  | request (req : SendRequest)
   | advice (sense : Advice) (k : PathKey)
   | handBack (p : List UInt8) (link : StackBoundary.LinkCast) (why : HandBack)
+  | errorBack (protocol : Nat) (e : Error)
+  | probeBack (protocol : Nat) (source destination : List UInt8) (tos mtu : Nat)
   | maxSizes (k : PathKey)
   | setAcquiring4 (acquiring : Bool)
   | releaseHeld
@@ -903,11 +948,22 @@ inductive Ev where
       (owe : Option StackBoundary.Frame)
   | send4 (now clockMs : Nat) (req : Send) (r : Ipv4SendResult) (frames : List StackBoundary.Frame)
       (u : StackBoundary.SendResult)
-  | send4Unsent (now clockMs : Nat) (req : Send) (why : StackBoundary.SendRefusal)
+  /-- A SEND whose octets are not written, which the link refused before they
+  were (a local network error, RFC 791 3.3). -/
+  | send4Unsent (now clockMs : Nat) (req : SendRequest) (why : StackBoundary.SendRefusal)
       (nextHop : List UInt8) (bytes tos : Nat)
+  /-- A SEND whose octets are not written, which IP refuses for `why`. -/
+  | send4Refused (now clockMs : Nat) (req : SendRequest) (why : StackBoundary.SendRefusal)
   | send6 (now : Nat) (req : Send) (frames : List StackBoundary.Frame) (u : StackBoundary.SendResult)
-  | send6Unsent (now : Nat) (req : Send) (why : StackBoundary.SendRefusal)
+  /-- The IPv6 form of `send4Unsent`. -/
+  | send6Unsent (now : Nat) (req : SendRequest) (why : StackBoundary.SendRefusal)
       (nextHop : List UInt8) (bytes tos : Nat)
+  /-- The IPv6 form of `send4Refused`. -/
+  | send6Refused (req : SendRequest) (why : StackBoundary.SendRefusal)
+  /-- An ICMP error IP passed up for the transport of `protocol` is handed
+  back: no transport takes it. Nothing answers it (RFC 1122 3.2.2: no ICMP
+  error message is sent as the result of receiving one). -/
+  | errorBack (protocol : Nat) (e : Error)
   | out (now : Nat) (f : StackBoundary.Frame)
   | outUnsent (f : StackBoundary.Frame) (why : StackBoundary.SendRefusal)
   /-- The first ICMPv6 message owed is longer than its path or link now

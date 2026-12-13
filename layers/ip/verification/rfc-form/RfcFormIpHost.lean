@@ -242,10 +242,19 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           Ipv4IdentificationUnique cfg.mdl sent4' ∧
           q' = { q with paths := paths, sent4 := sent4' }
   | .send4Unsent now clockMs req _ nextHop bytes tos, q' =>
-        Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
-        SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
-        FirstHop cfg q.paths (sendKey req) nextHop ∧
-        (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos) ∧
+        (∀ payload : List UInt8, payload.length = req.length →
+          let req := req.send payload
+          Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
+          SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
+          FirstHop cfg q.paths (sendKey req) nextHop ∧
+          (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos)) ∧
+        q' = q
+  | .send4Refused now clockMs req why, q' =>
+        (∀ payload : List UInt8, payload.length = req.length →
+          let req := req.send payload
+          SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req .refused q.paths ∧
+          SendResultUp4 cfg q.paths clockMs req .refused (.refused why)) ∧
+        Ipv4IdentificationUnique cfg.mdl q.sent4 ∧
         q' = q
   | .send6 now req frames u, q' =>
       req.ipv6 = true ∧ u ≠ .refused .localNetwork ∧
@@ -271,12 +280,22 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
           q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
   | .send6Unsent _ req _ nextHop bytes tos, q' =>
-      req.ipv6 = true ∧
-        SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
-        Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
-        FirstHop cfg q.paths (sendKey req) nextHop ∧
-        (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos) ∧
+      (∀ payload : List UInt8, payload.length = req.length →
+        let req := req.send payload
+        req.ipv6 = true ∧
+          SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
+          Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
+          FirstHop cfg q.paths (sendKey req) nextHop ∧
+          (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)) ∧
         q' = q
+  | .send6Refused req why, q' =>
+      (∀ payload : List UInt8, payload.length = req.length →
+        let req := req.send payload
+        req.ipv6 = true ∧ why ≠ .localNetwork ∧
+          SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
+          Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []) ∧
+        q' = q
+  | .errorBack _ _, q' => q' = q
   | .out now f, q' =>
       ∃ rest paths, q.owed = f :: rest ∧
         let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
@@ -665,10 +684,12 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
         | _ => [])
       (fun
-        | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req .. =>
-            [.send req]
+        | .send4 _ _ req .. | .send6 _ req .. => [.send req]
+        | .send4Unsent _ _ req .. | .send4Refused _ _ req _ | .send6Unsent _ req .. | .send6Refused req _ =>
+            [.request req]
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
+        | .errorBack protocol e => [.errorBack protocol e]
         | .maxSizes k _ _ => [.maxSizes k]
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
         | .releaseHeld .. => [.releaseHeld]
@@ -683,6 +704,7 @@ def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
             | o => [.upward o]
         | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
+        | .send4Refused _ _ _ why | .send6Refused _ why => [.refused why]
         | .maxSizes _ mmsR mmsS => [.maxSizes mmsR mmsS]
         | .pathTooBig .. => [.pathTaken]
         | _ => [])

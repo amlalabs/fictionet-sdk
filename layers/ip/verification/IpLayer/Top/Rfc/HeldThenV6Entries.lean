@@ -241,9 +241,9 @@ theorem heldThen_v4
               mem s (.Neither (.Upward (.Error pr er))) = ok none := by
           unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
           simp only [refusal_of, bind_ok]
-        let ev_rf : Whole.Ev := .handBack4 s.host.now.val [] .unicast .noTransport []
+        let ev_rf : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf er)
         have hstep_rf : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q_filt ev_rf q_filt :=
-          ⟨Or.inl rfl, by cases q_filt; simp⟩
+          rfl
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
@@ -268,10 +268,10 @@ theorem heldThen_v4
           · rcases hcomp_tm with htn | hts
             · rw [htn] at ht'; cases ht'
             · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
-          · simp only [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
+          · simp [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps] at ht'
         have hnow_fin : s.host.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
-            latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
+            latest_append, ← hnow_comp, latest_singleton_none _ _ rfl, Nat.max_zero]
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_fin, now_eq := hnow_fin }
@@ -615,9 +615,9 @@ theorem heldThen_v6_entries
               mem s (.Neither (.Upward (.Error pr er))) = ok none := by
           unfold Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
           simp only [refusal_of, bind_ok]
-        let ev_rf : Whole.Ev := .handBack4 s.host.now.val [] .unicast .noTransport []
+        let ev_rf : Whole.Ev := .errorBack pr.val (RfcFormIpReading.ipErrorOf er)
         have hstep_rf : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q_filt ev_rf q_filt :=
-          ⟨Or.inl rfl, by cases q_filt; simp⟩
+          rfl
         have hrun_finC : Machines.Rfc.Runs (fun q₀ => IpLayerRuns.Start H q₀ ∧ ct q₀) (Whole.HostStep H ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
@@ -642,10 +642,10 @@ theorem heldThen_v6_entries
           · rcases hcomp_tm with htn | hts
             · rw [htn] at ht'; cases ht'
             · rw [hts, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
-          · simp only [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps, Option.some.injEq] at ht'; rw [← ht', hclk_eq]
+          · simp [r, ev_rf, Whole.whole, Machines.Rfc.ofSteps] at ht'
         have hnow_fin : s.host.now.val = r.latest (l ++ [ev_comp, ev_rf]) := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp,
-            latest_append, ← hnow_comp, latest_singleton_some _ _ s.host.now.val rfl, Nat.max_self]
+            latest_append, ← hnow_comp, latest_singleton_none _ _ rfl, Nat.max_zero]
         obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := { s with host := s.host, reasm := r' }) timed hrun
           (held_sound hrun hd.memQ hd.finished hd.hostInv.sound)
           { runs := hrun_finC, host := hH_fin, inv := hinv_r', v6_entries := hinv6_filt, kept := hkept_fin, now_eq := hnow_fin }

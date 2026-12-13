@@ -191,6 +191,15 @@ theorem runs_reasm_first_le_latest (H : Whole.Hosts) (ch : Whole.Choices) :
     | send6Unsent _ _ _ _ _ _ =>
       have hf := step_send6_unsent_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
+    | send4Refused _ _ _ _ =>
+      have hf := step_send4_refused_facts hstep
+      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
+    | send6Refused _ _ =>
+      have hf := step_send6_refused_facts hstep
+      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
+    | errorBack _ _ =>
+      have hf := step_error_back_facts hstep
+      intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev
     | maxSizes _ _ _ =>
       have hf := step_max_sizes_facts hstep
       intro kr hm; rw [hf.state_eq] at hm; exact le_trans (ih kr hm) hle_prev

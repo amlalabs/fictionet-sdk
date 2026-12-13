@@ -951,7 +951,7 @@ structure HeaderSpecFor
         ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [.unsent (sendRefusalOf why)] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
-          [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
+          [.request (RfcFormIpReading.ipRequestOf rq)] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf why)] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e =
           [.request (addrOf hd.requested.next_hop) hd.requested.bytes.val hd.requested.tos.val] ∧
@@ -967,7 +967,7 @@ structure HeaderSpecFor
       ∃ e, Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q e q ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e =
-          [.send (sendOf rq (List.replicate rq.payload.val 0))] ∧
+          [.request (RfcFormIpReading.ipRequestOf rq)] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [.refused (sendRefusalOf f)] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
         (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = none
