@@ -324,7 +324,8 @@ theorem finish_open_due_listener_ignored_plus
     (prior : TcpTopInvPlus mem laws config key cookieKey deviceMtu after (l ++ events) h)
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events clock.val clock.val)
-    (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem starting net bytes sy ce startNow deviceMtu =
+        ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
@@ -386,7 +387,7 @@ theorem finish_open_due_listener_ignored_plus
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
-    mem laws starting clocked after net bytes sy ce startNow clock 0#u32 decoded seg initial index row ends
+    mem laws starting clocked after net bytes sy ce startNow clock deviceMtu decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   let final : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some { row with now := clock }),
@@ -409,7 +410,7 @@ theorem finish_open_due_listener_ignored_plus
     (fun cs1 reads1 rows1 => by
       obtain ⟨_, dispatch⟩ := listener_dispatch reads1 rows1 slot listens network (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next)
       obtain ⟨awaits, routes, holds⟩ := dispatch arriving pair noSynDiscard notGroup
-      exact ⟨inputLocal, accepted, trivial, awaits, routes, holds, ignores _⟩)
+      exact ⟨inputLocal, accepted, trivial, awaits, routes, holds, ignores _ _⟩)
     (fun _ _ _ hc => by simp [he] at hc)
     (by simp [he, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
     (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -158,7 +159,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } sg bytes sack sack_len ce' =
         ok (reply, c'))
-    (hO : Outcome mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    (hO : Outcome deviceMtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
@@ -260,7 +261,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rw [F.owed_len, F.owed] at hroom2; exact hroom2
     exact TcpLayerTopRowsInvPlusArriveSynRecvArms.synRecv_arm_replyRst_taken_plus hRel F hsr hslot
       haddr hnet_of hbytes hsyns hce hunicast hbelow_eq hloc_eq hretRoute hseg_hdr hroom hR hRowsPlus
-      hNB hDue hcs_nm hm hnetI env (by exact hopen) hrecv hack hcross
+      hNB hDue hcs_nm hm hnetI htake_arr env (by exact hopen) hrecv hack hcross
   | process hverd hflags hact hstep _ hcross =>
     exact synRecv_arm_process_taken_plus go F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq
       hret hce_eq hbelow_eq hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hceOn hgen hverd
@@ -350,8 +351,11 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg haddr
-      hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
+    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+      (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
+        ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns, hign,
+          hfind, hslot, rfl⟩ (by rw [hsr]; nofun) (by rw [hsr]; nofun) (by rw [hsr]; nofun) hwake)
+      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   -- The record's last log.
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft

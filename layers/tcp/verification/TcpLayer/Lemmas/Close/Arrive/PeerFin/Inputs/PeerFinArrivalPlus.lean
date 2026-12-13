@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -345,7 +346,13 @@ theorem peerFin_arrival_quiet_plus
       (tcpTakes mem).arrive s now b = ok (.Done, after) := by
     intro after htake
     rw [hb_eq]
-    exact takes_arrive_of_take_with_ce mem s after now proto dg haddr hnet hbytes hsy hce
+    have route := TcpLayerArriveSynMtu.ceRoute_of_quiet rel selected.target
+      (open_data_state_ne openRow).2.2.1 (open_data_state_ne openRow).2.1 (open_data_state_ne openRow).1
+      (fun due => quiet ⟨by
+        show row.timers.wake.val ≤ (arrivalClock s now).val
+        rw [arrivalClock_val]; exact due.1, due.2⟩)
+    rw [hb_eq] at route
+    exact TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route haddr hnet hbytes hsy hce
       (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
   obtain ⟨reply, final, hrun⟩ := peer_fin_returns now b rel selected openRow dg src dst net bytes decoded sg harrival
   have harr : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

@@ -6,7 +6,7 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 /-! # The second no-row exit over the carried relation, read through the flow table
 
 `finish_after_tick_no_row_plus` for the open-data sites, whose run from the
-call's `take_general` to its `arrive` gives the arrival's host up to its flow
+take on `after` at the device MTU to its `arrive` gives the arrival's host up to its flow
 table (`TcpObsEq` of the host the take left). At any cookie key.
 -/
 
@@ -61,7 +61,7 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
+    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := next.flows } next)
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →

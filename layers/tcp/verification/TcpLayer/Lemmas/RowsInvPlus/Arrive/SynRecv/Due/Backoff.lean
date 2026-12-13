@@ -1,4 +1,6 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.Cookie.Stash.Route
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -431,9 +433,8 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   obtain ⟨sg, hsg, _, _, hsg_fl, _, _, _, _⟩ :=
     TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
   have hign_sg : syn_ignored sg.flags sy net = ok false := by rw [hsg_fl]; exact hign
-  obtain ⟨eff, s0, hstep_s, heq0, htk_eq⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_phase1 now net bytes sy ce decoded
-      wireSeg rel
+  obtain ⟨eff, s0, hstep_s, heq0, hroute⟩ :=
+    TcpLayerCookieStash.take_with_mtu_route now net bytes sy ce decoded wireSeg rel hdec
       (fun j rj hfj hsj => by
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
@@ -449,11 +450,10 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     TcpLayerStepClock.effNow_val s now
   have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-  have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
-    intro r final htg
-    exact TcpLayerHost.arrive_take_unicast mem s now proto dg src dst net bytes sy ce r final
-      haddr hnet (by cases net <;> exact hunicast) hbytes hsy ceRead (htk_eq.trans htg)
+  have hpublic : ∀ r final, Tcp.take_general_with_mtu mem s0 net bytes sy ce (effNow s now) deviceMtu = ok (r, final) →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) :=
+    fun r final htg => TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_mtu mem s final now proto dg
+      haddr hnet hbytes hsy ceRead (hroute r final htg) hunicast
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rows := rowsPlus.1
@@ -564,8 +564,11 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
          else Tcp.take mem after net bytes sy (effNow s now)) = ok (r, s') →
         (tcpTakes mem).arrive after (effNow s now) (.Upward (.Transport proto dg)) = ok (.Done, s') := by
       intro r s' ht
-      refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem after s'
-        (effNow s now) proto dg haddr hnet hbytes hsy ceRead ?_ hunicast
+      refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+        (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel_after
+          ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
+            hfind_after, hslot_after, rfl⟩ (by rw [hsr1]; nofun) (by rw [hsr1]; nofun) (by rw [hsr1]; nofun) hnotWakeMax)
+        haddr hnet hbytes hsy ceRead ?_ hunicast
       rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
     obtain ⟨inc', hgl', hm', -⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows_after hslot_after hfour_sr1

@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -331,7 +332,14 @@ theorem unsent_replyRst_step_rel
     hR hmatch0.in_names hcs_nm hnet htime_L hxt hmatch0.not_ended hmatch0.not_awaiting_rst
     hmatch0.not_pending_abort hnla hntw hmatch0.no_abort_call hmatch0.no_pending_obl hph hflt
     hmatch0.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]) rfl
+    (by
+      cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen]
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+          hrel.clock_inv.device_mtu_range (fun e => nomatch e)
+      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
+          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
+          tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+          (Conn/Rst/Log). -/) rfl
     hchallenge hrecv hact (fun h0 => by rw [hack] at h0; cases h0) htsval htsClock hnc hfits
     hretRoute hdispatch hhold hmore_loc hipf hRows.handOffs_complete
   rw [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hno'
@@ -382,6 +390,10 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (hce : TcpEffect.dgCe dg = ce)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -457,9 +469,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
     (fun h0 => by cases h0) howe
   have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
-    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s sfT now proto dg haddr hnet_of
-      hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
-      hunicast
+    htake_arr _ sfT htake
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
   have h4gen : s4.generation = s.generation :=
     (TcpLayerGeneration.owe_with_ts_generation howe).trans F.generation
@@ -574,6 +584,10 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
     (hce : TcpEffect.dgCe dg = ce)
     (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
+    (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+       else Tcp.take mem s net bytes syns now) = ok (r, s') →
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -598,9 +612,9 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  (@unsent_arm_replyRst0_taken _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
+  (@unsent_arm_replyRst0_taken _ _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc netR rs hrel F hsr
-    hslot haddr hnet_of hbytes hsyns hce hunicast hbelow hloc_eq hroute hseg_ack hroom
+    hslot haddr hnet_of hbytes hsyns hce hunicast htake_arr hbelow hloc_eq hroute hseg_ack hroom
     hR hRows hNB hDue hcs_nm hm hnetR uenv hack0 hopen hrecv hack).toArriveObl
 
 /-- `owe_with_ts` on a full reset ring writes back the ring as it was. -/

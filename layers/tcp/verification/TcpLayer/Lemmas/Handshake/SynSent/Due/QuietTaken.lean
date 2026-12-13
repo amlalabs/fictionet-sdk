@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import RfcFormTcpReading
 import RttProofs
 import TcpProtoSpec.SendStream
@@ -73,6 +74,7 @@ import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
 import TcpLayer.Effect.Tcp.TransportNetwork
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 
 /-! # A quiet `SYN-SENT` arrival as `TakenArriveObl`
 
@@ -120,6 +122,7 @@ theorem takenArrive_selected_of_general_step_unicast
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey deviceMtu s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (route : TcpLayerArriveSynMtu.CeRoute mem s now b)
     (step : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective,
       let r := tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)
@@ -175,7 +178,7 @@ theorem takenArrive_selected_of_general_step_unicast
       (xs := .below (.Upward (.Transport proto dg)) :: answer .Done)
       now eff event rel effVal hostTime
       (fun _ _ hc => by simp [event] at hc) rfl rfl
-      (fun _ cs _ => HostForm.evOk_ignored_group cs (toHostLog l) t arriving inputLocal accepted group)
+      (fun _ cs _ => HostForm.evOk_ignored_group (mmsS := (tcpLocalConfigOf config.receive_bytes deviceMtu key).mmsSAtOpen) cs (toHostLog l) t arriving inputLocal accepted group)
       (fun _ _ _ hc => by simp [event] at hc)
       (by simp [event, arriving, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, below])
       (by simp [event, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -193,8 +196,8 @@ theorem takenArrive_selected_of_general_step_unicast
         ((tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock l now) →
       TakenArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
-    have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
-      mem s after now proto dg addr network datagram syns hce ht unicast
+    have harr := TcpLayerArriveSynMtu.takes_arrive_of_ceRoute route addr network datagram syns hce ht
+      unicast
     exact ⟨after, es, harr, hrel, hat, htime⟩
   cases marked
   case true =>
@@ -281,7 +284,8 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key cookieKey deviceMtu s l h now b := by
-  refine takenArrive_selected_of_general_step_unicast rel target ?_
+  refine takenArrive_selected_of_general_step_unicast rel target
+    (TcpLayerArriveSynMtu.ceRoute_of_hostQuiet rel target (by rw [state]; nofun) (by rw [state]; nofun) (by rw [state]; nofun) quiet) ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
   obtain ⟨p, packet, source, destination, selectedNet, selectedBytes, decoded, selectedSyns,
@@ -404,7 +408,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     exact Iff.rfl
   have action : ActionOk (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     have phase := TcpLayerTopHandshakeSynSentDropStep.phase_synSent_of_row matched state sent
-    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp config.receive_bytes key
+    have echoAccepted := TcpLayerTopHandshakeSynSentRecv.rstEchoAccepted_tcp (deviceMtu := deviceMtu) config.receive_bytes key
       inc.agreed inc.proto x
     have echoEq : TcpEffect.echoesUnsentAt row t sg.stamps =
         synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.proto x :=
@@ -491,7 +495,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
     exact received
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
-        x.d.action = .dropSilent else ActionOk (TcpLayerTopCloseArriveUntaken.netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+        x.d.action = .dropSilent else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found
     cases found
@@ -664,8 +668,14 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       reads matched.in_names list pairNetwork hostTimes rfl matched.not_ended
       matched.not_awaiting_rst matched.not_pending_abort notLastAck notTw matched.no_abort_call
       matched.no_pending_obl phaseStarted flightBound matched.path_room
-      (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen,
-        TcpLayerTopCloseArriveUntaken.netSwap, TcpSegmentRfc.netOf]) rfl
+      (by
+        cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf, fixedHeaderLen, TcpLayerTopCloseArriveUntaken.netSwap, TcpSegmentRfc.netOf]
+        · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+            baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
+        · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
+            IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
+            tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+            (Conn/Rst/Log). -/) rfl
       challenge receive rfl ackTrue
       (fun _ => TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _
         (TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent state matched))

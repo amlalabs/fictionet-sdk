@@ -987,7 +987,7 @@ theorem arrive_synSent_unsent_crossing_taken
   let es : List (CallsEv Msg) :=
     [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ rowSeat) inc.pair x m]
   have hnowv : after.now.val = nativeClock.val := by rw [nowAfter]
-  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (lwB := bufLaw laws)
+  have hTs := TcpLayerTopHandshakeSynSentCrossingSync.crossing_ts_sync (deviceMtu := deviceMtu) (lwB := bufLaw laws)
     (lwE := runsLaw laws) (l' := (l ++ prelude) ++ es) (nm := slotRecordId at_ rowSeat)
     (a' := a') (x := x) (m := m) noProc rfl specSyn fresh0.bytes_zero
     (by show after.incarnation.send_cold.ts_bytes.val < _; rw [hsendCold.1]; exact tsSmallSeat)

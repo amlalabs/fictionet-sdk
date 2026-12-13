@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRouteQuiet
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -241,7 +242,7 @@ theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hroom2 : s2.owed_len.val < ((owedLaw laws).view s2.owed).length
     · have hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
         rw [F.owed_len, F.owed] at hroom2; exact hroom2
-      exact Or.inl (unsent_arm_replyRst0_taken hRel F hsr hslot haddr hnet_of hbytes hsyns hce hunicast hbelow_eq
+      exact Or.inl (unsent_arm_replyRst0_taken hRel F hsr hslot haddr hnet_of hbytes hsyns hce hunicast htake_arr hbelow_eq
         hloc_eq hretRoute hseg_hdr hroom hR hRows hNB hDue hcs_nm hm hnetI uenv hack0 (by exact hopen)
         hrecv hack)
     · -- The ring is full and the take's check answered `false`: the reset is dropped.
@@ -330,7 +331,7 @@ theorem unsent_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) :=
-  (@unsent_of_outcome_selected _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
+  (@unsent_of_outcome_selected _ _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
       bytes syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c'
       F hRel hR hRows hNB hDue hslot hsr unsent hcs_nm hm haddr hnet_of hbytes hsyns hce hunicast
       hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hprep hrec_raw
@@ -414,8 +415,11 @@ theorem unsent_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
     intro r s' ht
-    refine TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce (r := r) mem s s' now proto dg haddr
-      hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
+    refine TcpLayerArriveSynMtu.takes_arrive_of_ceRoute (r := r)
+      (TcpLayerArriveSynMtu.ceRoute_of_quiet hRel
+        ⟨proto, dg, srcA, dstA, net, bytes, decoded, syns, rfl, haddr, hnet_of, hbytes, hdec, hsyns, hign,
+          hfind, hslot, rfl⟩ (by rw [hsr]; nofun) (by rw [hsr]; nofun) (by rw [hsr]; nofun) hwake)
+      haddr hnet_of hbytes hsyns hce ?_ (hbcast_eq.symm.trans hnot_broadcast)
     rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact ht
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨inc, hgl, hm, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc hRows hslot hft

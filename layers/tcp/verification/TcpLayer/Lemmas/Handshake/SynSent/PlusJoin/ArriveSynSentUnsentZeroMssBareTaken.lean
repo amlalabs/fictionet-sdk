@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.Arrive.Base.CeRoute
+import TcpLayer.Lemmas.Close.Abort.Records.PathLimitGe32OfRoom
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -220,12 +221,21 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have tsOfferSeat := (unsent_ts_offer_eq_setting matchedSeat activeCurSeat).1
   have zeroSeat0 := sb.send_mss_eq _ 0#u64 zero
   have pathSeat : 12 < rowSeat.send_cold.path_mss.val := by rw [sb.path_mss_eq]; exact hpath
-  obtain ⟨_, noRoom⟩ :=
-    zeroMss_mss_head_and_noSendRoom rowSeat decoded spec pathSeat
+  have noRoom := fun (mmsS : Nat) =>
+    (zeroMss_mss_head_and_noSendRoom (mmsS := mmsS) rowSeat decoded spec pathSeat
       (by
-        rw [matchedSeat.receive_mss_ok fourSeat, TcpEffect.deviceMss_zero]
-        cases rowSeat.incarnation.ends.network <;> simp [conn.MSS_V4_eq, conn.MSS_V6_eq])
-      optionsRep zeroSeat0
+        rw [matchedSeat.receive_mss_ok fourSeat]
+        apply TcpEffect.deviceMss_gt_12
+        rcases baseRel.clock_inv.device_mtu_range with zero | ⟨low, _⟩
+        · exact Or.inl zero
+        · right
+          split
+          · omega
+          · sorry /- NOT PROVED: our MSS exceeds the Timestamps option only from an IPv6
+              device MTU of 73; at 68 to 72 the device MSS is 8 to 12 and this exfalso route
+              (`zeroMss_mss_head_and_noSendRoom`) does not apply. Open owner decision on IPv6
+              device MTUs below 73 (as `hpl0`). -/)
+      optionsRep zeroSeat0).2
   have fourRow : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourRow
@@ -288,7 +298,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     rw [phaseStart]
     dsimp only [x, Rx.seg, dgArrival]
     simp only [Bool.false_eq_true, ↓reduceIte, ackOff, rstOff, synOn]
-    exact Or.inr ⟨noRoom, trivial⟩
+    exact Or.inr ⟨noRoom _, trivial⟩
   have outside : x.d.inWindow = x.seg.isSyn := rfl
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
@@ -303,7 +313,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+      else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore
@@ -423,8 +433,15 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     reads matchedSeat.in_names listSeat pairNetwork hostTimes rfl matchedSeat.not_ended
     matchedSeat.not_awaiting_rst matchedSeat.not_pending_abort notLastAck notTw matchedSeat.no_abort_call
     matchedSeat.no_pending_obl openTcb flightBound matchedSeat.path_room
-    (by cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
-      fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]) rfl
+    (by
+      cases net <;> simp [Network.version, LocalConfig.pathVersion, tcpLocalConfigOf,
+        fixedHeaderLen, netSwap, TcpSegmentRfc.netOf]
+      · exact TcpLayerTopCloseAbort.tcpDeviceMms_ge_32_of_range .v4
+          baseRel.clock_inv.device_mtu_range (fun e => nomatch e)
+      · sorry /- NOT PROVED: `connRst_hostReads_rstTx` asks 32 ≤ MMS_S (`hpl0`), false for
+          IPv6 at a device MTU of 68 to 71 (MMS 28 to 31,
+          tests/suite/rst_timestamps_small_device_mtu.rs). Open owner decision on `hpl0`
+          (Conn/Rst/Log). -/) rfl
     challenge receive rfl
     (fun _ _ => tsOfferSeat)
     stampEcho

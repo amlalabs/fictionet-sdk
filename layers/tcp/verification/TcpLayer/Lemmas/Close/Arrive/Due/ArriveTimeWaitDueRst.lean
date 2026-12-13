@@ -485,12 +485,6 @@ theorem arrive_time_wait_due_full_queue
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRunMtu⟩ :=
     time_wait_public_take_general now b rel target state unicast
-  -- NOT PROVED at a nonzero device MTU: the arrival is the general path at the device
-  -- MTU (`time_wait_public_take_general`), and what follows reads it at MTU 0 through
-  -- after-tick lemmas stated at MTU 0. They are equal at MTU 0 only.
-  have publicRun : ∀ r after, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
-      ok (r, after) → (tcpTakes mem).arrive s now b = ok (.Done, after) :=
-    fun r after run => publicRunMtu r after (by sorry)
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, find, selected, ceRead⟩ := observed
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -523,11 +517,11 @@ theorem arrive_time_wait_due_full_queue
       addresses network data decode segment find selected notRst
     have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
     have clockBefore := TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
-    have take (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
-        ok (r, next)) :
+    have take (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now)
+        deviceMtu = ok (r, next)) :
         (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
       rw [← input]
-      apply publicRun r next
+      apply publicRunMtu r next
       rw [restart ce (.inl notRst)]
       exact run
     rw [input]
