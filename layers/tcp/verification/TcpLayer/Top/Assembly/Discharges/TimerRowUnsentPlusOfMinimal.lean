@@ -964,6 +964,7 @@ theorem timer_row_unsent_plus_of_minimal :
         (fun e he rx => by obtain rfl := List.mem_singleton.mp he; intro hc; cases hc),
         (fun e he => by obtain rfl := List.mem_singleton.mp he; rfl)⟩, howned⟩)
       (fun e he _ _ heq => by obtain rfl := List.mem_singleton.mp he; nomatch heq)
+      (fun e he cs pre => by obtain rfl := List.mem_singleton.mp he; exact sizeOk cs pre _ _ _ _)
     intro j r0 cur hact
     rcases active_after hStep hRows j r0 cur hact with ⟨hj, hr0, hcur⟩ | ⟨hne_j, hprev⟩
     · subst j; subst r0; subst cur
