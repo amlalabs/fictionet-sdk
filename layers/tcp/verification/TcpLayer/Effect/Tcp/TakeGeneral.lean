@@ -1140,10 +1140,9 @@ theorem take_general_with_mtu_row_eq
         ok (.Row at_, h5)) := by
   unfold Tcp.take_general_with_mtu Tcp.take_general_looked
   by_cases zero : mtu = 0#u32
-  · subst zero
-    rw [arrive_row_with_mtu_zero] at arrived
-    simp only [↓reduceIte]
-  · simp only [zero, ↓reduceIte]
+  all_goals first
+    | (subst zero; rw [arrive_row_with_mtu_zero] at arrived; simp only [↓reduceIte])
+    | simp only [zero, ↓reduceIte]
   all_goals
     simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
     obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
@@ -1201,7 +1200,7 @@ theorem take_general_row_eq
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
   unfold Tcp.take_general
-  exact take_general_with_mtu_row_eq s s1 s2 s3 network bytes syns ce now eff 0#u32 decoded sg at_
+  exact take_general_with_mtu_row_eq mem s s1 s2 s3 network bytes syns ce now eff 0#u32 decoded sg at_
     twOffers owed row row' back reply tos hop tsVal clock decode seg keep find tick confirm handoff view
     (fun full => ⟨(room full).1, by
       rw [TcpEffect.syn_would_owe_reset_at_zero]; exact (room full).2⟩)
