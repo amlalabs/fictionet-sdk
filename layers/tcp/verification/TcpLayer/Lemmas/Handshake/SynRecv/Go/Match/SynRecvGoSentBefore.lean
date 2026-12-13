@@ -97,6 +97,9 @@ structure SynRecvGoKeep (c c' : conn.Conn B E) (sg : arrive.Seg) (hasFin : Bool)
   /-- No negative-advice reply is raised or cleared by the ACK. -/
   negative_advice_owed : c'.retrans.negative_advice_owed = c.retrans.negative_advice_owed
   repair : c'.congestion.repair = c.congestion.repair
+  /-- The SMSS is kept: neither the ACK stage nor the receive tail writes it
+  (`accept_ack_sync_mss_kept`). -/
+  mss : c'.congestion.mss = c.congestion.mss
   /-- The probe mark is kept (`accept_ack` and the receive tail do not touch it). -/
   probe_seen : c'.retrans.probe_seen = c.retrans.probe_seen
   /-- The recorded persist probe is kept (`arrive_ack_with_go_probe_at`; the receive tail does

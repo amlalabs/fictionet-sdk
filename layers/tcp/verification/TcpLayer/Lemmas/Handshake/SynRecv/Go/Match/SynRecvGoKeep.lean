@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.DeviceMssSync
+import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.MssKept
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Frame.ButKarn
 import RfcFormTcpReading
@@ -177,6 +178,17 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   obtain ⟨-, sameNext⟩ := Prod.mk.inj (TcpLayerArrive.ok_inj (hgo'.symm.trans run'))
   subst sameNext
+  have ackMss : c2.congestion.mss = c.congestion.mss :=
+    TcpLayerTopCloseArriveAckSyncSpec.accept_ack_sync_mss_kept
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+      (bufLaw laws) (runsLaw laws) opened sg sack sack_len ack0 inRange
+      (by rcases openedState with e | f
+          · exact Or.inl e
+          · exact Or.inr (Or.inl f))
+      mask sendRing
+      (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight run'
   have inRangeFacts := core
   have hrecv2 := inRangeFacts.recv_kept
   have hnow2 := inRangeFacts.clock_kept
@@ -366,6 +378,7 @@ theorem synRecv_go_keep {M Rw Ow : Type}
       has_rx_ack_window := kHas.trans hhas2, last_rx_ack_window := kLast.trans hlast2
       negative_advice_owed := kNao.trans hnao2
       repair := by rw [hc', frame, hc5s]; exact ackRepair
+      mss := by rw [hc', frame, hc5s]; exact ackMss
       probe_seen := by rw [hc', frame, hc5s]; exact hps2
       probe_at := by
         rw [hc', frame, hc5s]
