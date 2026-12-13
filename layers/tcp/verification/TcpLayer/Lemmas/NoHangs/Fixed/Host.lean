@@ -123,6 +123,7 @@ theorem host_open_active_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn R
     (h : Tcp.host_open_active mem s now row (la, lp) (ra, rp) mtu = ok (x, s'))
     (hq : Fixed mem s₁ s) : Fixed mem s₁ s' := by
   rw [TcpEffect.Tcp.host_open_active_eq] at h
+  simp only [TcpEffect.open_active_on_device_eq] at h
   fixed_walk_with
     (have hb := Library.bind_ok_inv h; obtain ⟨_, hb, h⟩ := hb
      have hq := flush_row_reset_fixed laws hb hq)

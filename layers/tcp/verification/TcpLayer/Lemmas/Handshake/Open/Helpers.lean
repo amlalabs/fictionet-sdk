@@ -102,6 +102,8 @@ open TcpLayerTopHandshakeHostLog
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
@@ -309,7 +311,7 @@ theorem open_active_extra_spec {B E : Type}
     c'.probes_unanswered = 0#u8 ∧
     c'.probe_answered = conn.Answered.No ∧
     c'.karn.active = false ∧
-    c'.agreed.receive_mss = TcpEffect.deviceMss ends.network deviceMtu ∧
+    c'.agreed.receive_mss = TcpEffect.deviceMss ends.network 0#u32 ∧
     c'.agreed.ecn = conn.Ecn.Off ∧
     c'.settings = conn.Settings.DEFAULT ∧
     c'.retrans.probe_at = seq.FAR := by
@@ -385,7 +387,7 @@ theorem open_active_extra_spec {B E : Type}
         rfl, rfl, rfl, rfl, rfl, by simp [conn.SendCold.EMPTY_eq], rfl, rfl, rfl, rfl, rfl, (by rewrite [conn.RetransLimits.DEFAULT_eq]; rfl)⟩
     have hmss : ∃ r_mss s_mss : U64,
         (r_mss, s_mss) = TcpEffect.defaultMssPair ends.network ∧
-        s_mss.val ≤ 65535 ∧ r_mss = TcpEffect.deviceMss ends.network deviceMtu := by
+        s_mss.val ≤ 65535 ∧ r_mss = TcpEffect.deviceMss ends.network 0#u32 := by
       simp only [TcpEffect.defaultMssPair, TcpEffect.deviceMss_zero]
       cases ends.network with
       | V4 _ _ => exact ⟨conn.MSS_V4, conn.DEFAULT_MSS_V4, rfl, by simp [conn.DEFAULT_MSS_V4_eq], rfl⟩

@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.DeviceMms
 import TcpSegment
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -363,15 +364,14 @@ theorem validTraceUntimed_listen_syn
     (hts_opt : OptionChoice (rx.seg.tsValues.map Prod.fst) rx.d.tsVal) :
     ValidTraceUntimed (tcpLocalConfigOf receiveBytes deviceMtu) key net 0 a [.received rx] := by
   have hmax : (tcpLocalConfigOf receiveBytes deviceMtu key).mmsR ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, maxSegmentLen]
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.1
   have hip : fixedHeaderLen ≤ ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ∧
       ((tcpLocalConfigOf receiveBytes deviceMtu key).pathVersion net.version).initialPathLimit ≤ maxSegmentLen net := by
-    cases net <;> simp [tcpLocalConfigOf, LocalConfig.pathVersion, Network.version,
-      LocalConfig.initialPathLimit, fixedHeaderLen, maxSegmentLen]
+    exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).2.2
   refine ⟨?_, ?_, hmax, ?_, hip.1, hip.2, ?_, ?_, ?_, ?_, ?_⟩
   · intro x hx y hy; simp only [List.filterMap_cons, List.filterMap_nil, List.mem_singleton] at hx hy
     rw [hx, hy]
-  · simp [tcpLocalConfigOf, fixedHeaderLen]
+  · exact (TcpLayerDeviceMms.config_bounds receiveBytes deviceMtu key net).1
   · intro cap h; simp [tcpLocalConfigOf] at h
   · simp [TimesOk]
   · intro _ h; simp [txs, Event.tx?] at h

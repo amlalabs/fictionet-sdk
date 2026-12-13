@@ -56,6 +56,8 @@ open TcpLayerTopHandshakeSynRecvCrossingRowFields
 set_option autoImplicit false
 
 variable {deviceMtu : Aeneas.Std.U32}
+
+variable {deviceMtu : Aeneas.Std.U32}
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRow

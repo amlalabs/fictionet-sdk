@@ -42,6 +42,8 @@ open TcpLayerTopFrame (Obs)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeArriveIcmp
 
 /-- The groups of log observers an ICMP error entry keeps. -/

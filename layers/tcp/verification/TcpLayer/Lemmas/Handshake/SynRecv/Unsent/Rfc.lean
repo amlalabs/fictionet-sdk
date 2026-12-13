@@ -56,6 +56,8 @@ variable {deviceMtu : Aeneas.Std.U32}
 
 variable {deviceMtu : Aeneas.Std.U32}
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvUnsentRfc
 
 /-- The fifth check against SND.UNA = SND.NXT = 0 and MAX.SND.WND = 0, in

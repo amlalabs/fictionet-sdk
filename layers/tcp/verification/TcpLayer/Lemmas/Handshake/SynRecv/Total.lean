@@ -33,6 +33,8 @@ open TcpLayerTopHandshakeSynRecvClassifyAck (synAckedRow synAckedRow_state)
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopHandshakeSynRecvTotal
 
 /-- The connected slot and the selected segment supply the native receive
@@ -44,7 +46,7 @@ theorem arrive_open_with_syn_received_total_spec {M B E Rw Ow : Type}
     (c : conn.Conn B E) (decoded : fictionet_proto_tcp.segment.Decoded)
     (seg : arrive.Seg) (bytes : Slice U8) (ce twOffers : Bool)
     (state : c.incarnation.state = .SynReceived)
-    (wf : SlotWf laws config last l nm c)
+    (wf : SlotWf deviceMtu laws config last l nm c)
     (fit : seg.at.val + seg.text.val ≤ bytes.length) (text : seg.text.val ≤ 65535) :
     ∃ reply next, arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

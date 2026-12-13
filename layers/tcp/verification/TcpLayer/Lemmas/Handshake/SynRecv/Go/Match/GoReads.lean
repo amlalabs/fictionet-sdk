@@ -16,6 +16,8 @@ open TcpLayerTopInv
 
 set_option autoImplicit false
 
+variable {deviceMtu : Aeneas.Std.U32}
+
 namespace TcpLayerTopRowReads
 
 /-- The clauses of `RowReads row inc` the SYN-RECEIVED go lemmas read, each as
