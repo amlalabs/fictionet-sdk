@@ -111,6 +111,11 @@ pub trait Layer {
         None
     }
 
+    /// The IPv6 next hop whose address resolution is holding this request.
+    fn resolving_v6(&mut self, _request: &Self::Request) -> Option<u128> {
+        None
+    }
+
     /// This layer's own next output, if it owes one at `now`: its length
     /// and what it asks of the layer below. Changes nothing `emit` does not
     /// confirm.
@@ -136,6 +141,17 @@ pub trait Layer {
     fn deferred_for(&mut self, now: u64, _retry: Retry) {
         self.deferred(now);
     }
+
+    /// Records the resolving hop for the output still selected by `prepare`.
+    fn waiting_for_v6(&mut self, _hop: u128) {}
+
+    /// The IPv6 resolution failure just taken from below, if any.
+    fn take_failed_v6(&mut self) -> Option<u128> {
+        None
+    }
+
+    /// Delivers a resolution failure to the outputs waiting for this hop.
+    fn failed_v6(&mut self, _now: u64, _hop: u128) {}
 
     /// The lower layer emitted its own output, which may have started a timer.
     fn lower_progress(&mut self) {}
@@ -500,6 +516,9 @@ where
     match <L as Takes<'a>>::pull(lower, now) {
         Pulled::Up(record) => pulled_up(lower, upper, now, record),
         Pulled::Taken => {
+            if let Some(hop) = lower.take_failed_v6() {
+                upper.failed_v6(now, hop);
+            }
             upper.unblocked();
             Pulled::Taken
         }
@@ -620,6 +639,9 @@ where
         }
         Sending::Later => {
             let retry = lower.want_retry(now, &unit.requested);
+            if let Some(hop) = lower.resolving_v6(&unit.requested) {
+                upper.waiting_for_v6(hop);
+            }
             let next = prepare_lower(lower, pending, now);
             match retry {
                 Some(Retry::OnLowerProgress) if next.is_none() => {
@@ -787,6 +809,18 @@ where
             Sending::Later => self.upper.want(now, request),
             Sending::Never(_) => {}
         }
+    }
+
+    fn resolving_v6(&mut self, request: &U::Request) -> Option<u128> {
+        match self.upper.header(request) {
+            Sending::Now(inner) => self.lower.resolving_v6(&inner.requested),
+            Sending::Later => self.upper.resolving_v6(request),
+            Sending::Never(_) => None,
+        }
+    }
+
+    fn take_failed_v6(&mut self) -> Option<u128> {
+        self.upper.take_failed_v6()
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]
@@ -1138,6 +1172,18 @@ where
             self.second.deferred(now);
             self.turn = Turn::First;
         }
+    }
+
+    fn waiting_for_v6(&mut self, hop: u128) {
+        match self.turn {
+            Turn::First => self.first.waiting_for_v6(hop),
+            Turn::Second => self.second.waiting_for_v6(hop),
+        }
+    }
+
+    fn failed_v6(&mut self, now: u64, hop: u128) {
+        self.first.failed_v6(now, hop);
+        self.second.failed_v6(now, hop);
     }
 
     #[cfg_attr(not(feature = "small"), inline(always))]

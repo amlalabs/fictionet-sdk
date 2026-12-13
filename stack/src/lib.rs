@@ -900,6 +900,9 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                 Pulled::Up(record) => {
                     let taken = deliver_link_up_notice(&mut self.ip, now, record);
                     debug_assert!(taken);
+                    if let Some(hop) = self.ip.take_failed_v6() {
+                        upper.failed_v6(now, hop);
+                    }
                     upper.unblocked();
                 }
                 Pulled::Taken => upper.unblocked(),
@@ -1005,6 +1008,9 @@ pub trait Upper {
     /// a record the link owed it: what the transports were told to wait for
     /// may go now (`Layer::unblocked`, as core's join tells its upper layer).
     fn unblocked(&mut self) {}
+
+    /// Delivers a failed IPv6 neighbour resolution to the waiting transports.
+    fn failed_v6(&mut self, _now: u64, _hop: u128) {}
 
     /// What a transport took of the ICMP error last handed to it: the path
     /// a Fragmentation Needed or Packet Too Big about a packet it sent

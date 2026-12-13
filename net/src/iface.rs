@@ -74,7 +74,7 @@ pub(crate) mod types;
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Layer, Learns, PairRefusal, Pulled, Routed, Rows, Takes};
-use fictionet_interface_datagrams::{SendRefusal, TooBig};
+use fictionet_interface_datagrams::{IcmpMessage, SendRefusal, SendResult, TooBig};
 use fictionet_interface_datagrams_with_ports::FromUdp;
 
 use fictionet_layer_link::Medium as LinkMedium;
@@ -1206,6 +1206,26 @@ type UdpQueues<'a> = UdpRow<ManagedSlice<'a, Meta>, ManagedSlice<'a, u8>>;
 /// Mutable view of the UDP sockets inside a [`SocketSet`]'s storage slice.
 pub(crate) struct UdpRowsMut<'b, 'a, const REV: bool>(&'b mut [SocketStorage<'a>]);
 
+impl<'a, const REV: bool> UdpRowsMut<'_, 'a, REV> {
+    fn socket_mut(&mut self, at: usize) -> Option<&mut crate::socket::udp::Socket<'a>> {
+        let slots = self.0.len();
+        if at >= slots {
+            return None;
+        }
+        let idx = if REV {
+            slots.saturating_sub(1).saturating_sub(at)
+        } else {
+            at
+        };
+        match self.0.get_mut(idx) {
+            Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) => Some(s),
+            _ => None,
+        }
+    }
+}
+
 impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
     #[inline]
     fn count(&self) -> usize {
@@ -1231,21 +1251,7 @@ impl<'a, const REV: bool> Rows<UdpQueues<'a>> for UdpRowsMut<'_, 'a, REV> {
     }
     #[inline]
     fn row_mut(&mut self, at: usize) -> Option<&mut UdpQueues<'a>> {
-        let slots = self.0.len();
-        if at >= slots {
-            return None;
-        }
-        let idx = if REV {
-            slots.saturating_sub(1).saturating_sub(at)
-        } else {
-            at
-        };
-        match self.0.get_mut(idx) {
-            Some(SocketStorage {
-                socket: Some(Socket::Udp(s)),
-            }) => Some(&mut s.row),
-            _ => None,
-        }
+        self.socket_mut(at).map(|s| &mut s.row)
     }
 }
 
@@ -1495,6 +1501,34 @@ const fn core_address_of(a: IpAddress) -> Address {
         IpAddress::Ipv4(v4) => Address::V4(v4.octets()),
         IpAddress::Ipv6(v6) => Address::V6(v6.octets()),
     }
+}
+
+#[cold]
+fn drain_udp_reports<'a, const REV: bool>(
+    state: &mut UdpState,
+    slots: &mut [SocketStorage<'a>],
+    addresses: &UdpAddresses,
+    now: u64,
+) -> bool {
+    let mut udp = state.make_full_view::<REV>(slots, addresses);
+    let mut changed = false;
+    loop {
+        match udp.pull(now) {
+            Pulled::Nothing => break,
+            Pulled::Up(FromUdp::IpResult {
+                handle: Some(at),
+                result: SendResult::Refused(SendRefusal::AddressUnreachable6),
+            }) => {
+                if let Some(socket) = udp.rows.socket_mut(at) {
+                    socket.icmp_error = Some(IcmpMessage::ADDRESS_UNREACHABLE6);
+                    changed = true;
+                }
+            }
+            Pulled::Taken | Pulled::Up(_) => {}
+        }
+    }
+    state.save_full_view(&udp);
+    changed
 }
 
 /// Whether the UDP sockets sit at the end of the storage and count down.
@@ -2044,13 +2078,29 @@ impl<'a> SocketSet<'a> {
             .as_mut()
             .get_mut(self.bounds.udp_start..self.bounds.udp_end)
             .unwrap_or(&mut []);
+        self.arrived_changed |= if udp_reverse(&self.bounds) {
+            drain_udp_reports::<true>(&mut self.udp, slice, &self.udp_addresses, now)
+        } else {
+            drain_udp_reports::<false>(&mut self.udp, slice, &self.udp_addresses, now)
+        };
+    }
+
+    #[cold]
+    fn report_failed_v6(&mut self, now: u64, hop: u128) {
+        self.tcp.host.failed_v6(now, hop);
+        let slice = self
+            .tcp
+            .slots_mut()
+            .as_mut()
+            .get_mut(self.bounds.udp_start..self.bounds.udp_end)
+            .unwrap_or(&mut []);
         if udp_reverse(&self.bounds) {
             let mut udp = self.udp.make_full_view::<true>(slice, &self.udp_addresses);
-            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            udp.failed_v6(now, hop);
             self.udp.save_full_view(&udp);
         } else {
             let mut udp = self.udp.make_full_view::<false>(slice, &self.udp_addresses);
-            while !matches!(udp.pull(now), Pulled::Nothing) {}
+            udp.failed_v6(now, hop);
             self.udp.save_full_view(&udp);
         }
     }
@@ -2280,7 +2330,7 @@ impl<'a> SocketSet<'a> {
 
     #[cold]
     #[inline(never)]
-    fn handle_udp_icmp(&mut self, handle: usize, msg: fictionet_interface_datagrams::IcmpMessage) {
+    fn handle_udp_icmp(&mut self, handle: usize, msg: IcmpMessage) {
         if let Some(abs) = self.bounds.udp_rel_to_abs(handle)
             && let Some(SocketStorage {
                 socket: Some(Socket::Udp(s)),
@@ -2428,6 +2478,10 @@ impl Upper for DirectSockets<'_, '_> {
         self.sockets.unblocked_cold();
     }
 
+    fn failed_v6(&mut self, now: u64, hop: u128) {
+        self.sockets.report_failed_v6(now, hop);
+    }
+
     #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]
     #[cfg_attr(not(feature = "small"), inline(always))]
     fn pull(&mut self, now: u64) {
@@ -2455,6 +2509,10 @@ impl Upper for SocketSet<'_> {
 
     fn unblocked(&mut self) {
         self.unblocked_cold();
+    }
+
+    fn failed_v6(&mut self, now: u64, hop: u128) {
+        self.report_failed_v6(now, hop);
     }
 
     #[allow(clippy::inline_always, reason = "two compares when nothing is owed")]

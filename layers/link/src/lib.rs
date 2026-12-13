@@ -2274,6 +2274,16 @@ impl<M: Memory> Layer for Link<M> {
         }
     }
 
+    fn resolving_v6(&mut self, request: &Frame<u32>) -> Option<u128> {
+        if let Address::V6(a) = request.next_hop
+            && self.resolving(request.next_hop)
+            && !self.resolution_failed(request.next_hop)
+        {
+            return Some(u128::from_be_bytes(a));
+        }
+        None
+    }
+
     #[inline]
     fn prepare(&mut self, now: u64) -> Option<Header<Device>> {
         self.advance(now);

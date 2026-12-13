@@ -166,6 +166,7 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
     let row = UdpRow {
         port: 0,
         deferred: false,
+        wait_v6: fictionet_layer_udp::WaitV6::None,
         address: None,
         checked4: fictionet_layer_udp::SourceCheck::Unchecked,
         checked6: fictionet_layer_udp::SourceCheck::Unchecked,

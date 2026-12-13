@@ -1812,6 +1812,7 @@ pub struct Ip<M: Memory> {
     /// at that clock. `u64::MAX` for none.
     pub deferred_at: u64,
     retry: Option<(Address, Retry)>,
+    failed_v6: u128,
 }
 
 impl<M: Memory> Ip<M> {
@@ -1860,6 +1861,7 @@ impl<M: Memory> Ip<M> {
             reasm: Reasm::new(reassembly, slots, &need),
             deferred_at: u64::MAX,
             retry: None,
+            failed_v6: 0,
         })
     }
 
@@ -2295,6 +2297,9 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Unreachable(u) => {
                 self.unreachable(u.next_hop);
+                if let Address::V6(a) = u.next_hop {
+                    self.failed_v6 = u128::from_be_bytes(a);
+                }
                 self.lower_progress();
                 Arrival::Done
             }
@@ -2553,6 +2558,12 @@ impl<M: Memory> Layer for Ip<M> {
         if matches!(self.retry, Some((_, Retry::OnLowerProgress))) {
             self.unblocked();
         }
+    }
+
+    fn take_failed_v6(&mut self) -> Option<u128> {
+        let hop = self.failed_v6;
+        self.failed_v6 = 0;
+        if hop == 0 { None } else { Some(hop) }
     }
 
     /// The layer below may now take what it deferred.
