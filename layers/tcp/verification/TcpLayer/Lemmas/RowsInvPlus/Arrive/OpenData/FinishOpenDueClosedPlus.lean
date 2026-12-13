@@ -386,7 +386,7 @@ theorem finish_open_due_listener_ignored_plus
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
-    mem laws starting clocked after net bytes sy ce startNow clock decoded seg initial index row ends
+    mem laws starting clocked after net bytes sy ce startNow clock 0#u32 decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   let final : Tcp M Bf Rn Rw Ow :=
     { after with rows := back (some { row with now := clock }),
