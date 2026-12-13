@@ -1039,7 +1039,6 @@ theorem take_general_after_tick_no_match_eq
     Tcp.take_general_with_mtu mem s net bytes syns ce now mtu =
       Tcp.take_general_with_mtu mem ticked net bytes syns ce eff mtu := by
   unfold Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
     Bool.false_eq_true, ↓reduceIte]
   obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := seg
