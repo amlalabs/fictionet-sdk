@@ -52,8 +52,8 @@ theorem tick_row_for_take_stash {s : Tcp M Bf Rn Rw Ow} {m : U32} {at_ : Usize} 
     {b : Bool} {t : Tcp M Bf Rn Rw Ow}
     (h : Tcp.tick_row_for_take mem (stash m s) at_ now = ok (b, t)) :
     ∃ t0, Tcp.tick_row_for_take mem s at_ now = ok (b, t0) ∧ t = stash m t0 := by
-  have back := fun b0 t0 run => (TcpEffect.tick_row_for_take_effect mem s at_ now b0 t0).mpr run
-  cases (TcpEffect.tick_row_for_take_effect mem _ at_ now b t).mp h with
+  have back := fun b0 t0 run => (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now b0 t0).mpr run
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem _ at_ now b t).mp h with
   | vacant slot => exact ⟨_, back _ _ (.vacant slot), rfl⟩
   | live slot run => exact ⟨_, back _ _ (.live slot run), rfl⟩
 
