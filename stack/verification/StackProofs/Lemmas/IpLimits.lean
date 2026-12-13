@@ -72,7 +72,7 @@ theorem configuredIpLayout_of_ip_layer {R MB mtu : Usize} {ip : StackEffect.Stac
     refine match IpEffect.ip_new_to_run (StackEffect.stackMem R MB) config limits
       (StackEffect.stackIpArenas R MB) (some ip) created with
     | .created (layout := layout) (owed := owed) (hostState := host)
-        _ layoutCall _ _ newHost _ hostEq _ _ => ?_
+        _ layoutCall _ _ newHost _ hostEq _ _ _ => ?_
     let arenas := StackEffect.stackIpArenas R MB
     obtain ⟨witness, hostRun⟩ := IpEffect.host_new_to_run (StackEffect.stackMem R MB) config
       arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
