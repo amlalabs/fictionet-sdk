@@ -115,8 +115,7 @@ theorem Run.acceptedCold
 /-- The accepted row agrees a positive send MSS. -/
 theorem Run.sendMssNeZero
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (peerPos : 0 < peerMss.val) :
+      seatedRow sent) :
     accepted.agreed.send_mss ≠ 0#u64 := by
   intro zero
   exact accept_syn_with_mtu_ne_zero_unstamped mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -142,8 +141,7 @@ theorem Run.ecnOff
 /-- The seated row's fields. -/
 theorem Run.seatedFacts
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
-      seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+      seatedRow sent) :
     SeatedFacts (TcpEffect.cookieSynAckSent seatedRow sent) := by
   obtain ⟨start, -, hsent, hc⟩ := run.closed
   rw [hc]
@@ -151,8 +149,7 @@ theorem Run.seatedFacts
   have acc := run.acceptedFacts
   have cold := run.acceptedCold
   obtain ⟨-, timerPersist, -, timerAck, -, -, -, -, -, fromTw, -⟩ := facts.timers
-  have peerPos : 0 < peerMss.val := confirms_pos op.confirms
-  have mssNe := run.sendMssNeZero peerPos
+  have mssNe := run.sendMssNeZero
   have mssLe : accepted.agreed.send_mss.val ≤ accepted.agreed.receive_mss.val := by
     have h := acc.sendMss
     rw [acc.receiveMss]

@@ -49,7 +49,7 @@ SYN-RECEIVED classifier's facts. -/
 theorem seated_synRecvEnv
     (run : Run mem laws config key cookieKey deviceMtu host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
     SynRecvEnv deviceMtu (bufLaw laws) (runsLaw laws) (TcpEffect.cookieSynAckSent seatedRow sent) a
       [.received r, .sent s]
       { next := r.seg.header.seq + 1, queued := [], fin := none, finDone := false } := by

@@ -87,7 +87,7 @@ theorem seat_ack_recvOk
     (matched := (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0) id
   have recv := seated_receive run
   have env := seated_synRecvEnv run op
-  have facts := run.seatedFacts op
+  have facts := run.seatedFacts
   -- the <ACK> on the seated row (part (d))
   obtain ⟨hverd, hgv, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf

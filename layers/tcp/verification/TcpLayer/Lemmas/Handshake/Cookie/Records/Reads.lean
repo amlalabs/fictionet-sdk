@@ -65,7 +65,7 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
 theorem seated_final_rowReads
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -150,7 +150,7 @@ theorem seated_final_rowReads
     have hka' : c.keep_alive_ms = seq.FAR := k.keep_alive_ms.symm.trans hka
     cases hid : c.idle with
     | On => exact gk.probes_on hid
-    | Off => exact (gk.probes_off hid).trans (seated_ka_off_probes run op hftE hka')
+    | Off => exact (gk.probes_off hid).trans (seated_ka_off_probes run hftE hka')
   case ecn_off_quiet =>
     intro _ off
     rw [gk.agreed] at off
@@ -158,14 +158,14 @@ theorem seated_final_rowReads
     | false => rfl
     | true =>
       rcases gk.ece h with e | e
-      · have h0 := seated_ecn_off_quiet run op hftE off
+      · have h0 := seated_ecn_off_quiet run hftE off
         rw [e] at h0
         cases h0
       · rw [e] at off
         cases off
   case challenge_sync =>
     intro _
-    obtain ⟨hw, hcount⟩ := seated_challenge_sync run op hftE
+    obtain ⟨hw, hcount⟩ := seated_challenge_sync run hftE
     refine ⟨by rw [gk.challenge, gk.now]; exact hw, fun rb key => ?_⟩
     rw [gk.challenge, hag, hlog]
     exact Nat.le_trans (hcount rb key)
@@ -190,11 +190,11 @@ theorem seated_final_rowReads
   case fast_una_le => exact TcpLayerTopRowReads.fastUnaLe_of_not_fast cg.not_fast
   case cwnd_le_largest =>
     intro _
-    obtain ⟨h1, h2⟩ := seated_cwnd_le_largest run op hftE
+    obtain ⟨h1, h2⟩ := seated_cwnd_le_largest run hftE
     exact ⟨Nat.le_trans cg.cwnd_le h1, Nat.le_trans cg.ssthresh_le h2⟩
   case cwnd_floor =>
     intro _
-    obtain ⟨fss, fcw, -⟩ := seated_cwnd_floor run op hftE
+    obtain ⟨fss, fcw, -⟩ := seated_cwnd_floor run hftE
     have hcw' : c.congestion.mss.val ≤ c.congestion.cwnd.val := fcw (Or.inl notFast)
     obtain ⟨m', cw', ss'⟩ := TcpLayerTopRowIwAck.synRecv_go_floor g.state g.wf g.recv.hlo
       g.recv.hwnd g.recv.hruns g.recv.hroom g.recv.hnot op.ackSeg g.rst g.syn g.ack g.goVerdict
@@ -207,7 +207,7 @@ theorem seated_final_rowReads
   case mss_pos =>
     intro _
     rw [cg.mss]
-    exact seated_mss_pos run op hftE
+    exact seated_mss_pos run hftE
   case fast_recover_lt_ru => exact TcpLayerTopRowReads.fastRecoverLtRu_of_not_fast cg.not_fast
   case timer_resend_cursor =>
     exact TcpLayerTopRowReads.timeoutResendCursor_of_not_timeout
@@ -219,7 +219,7 @@ theorem seated_final_rowReads
   case shift_off =>
     intro _ _ off
     rw [k.agreed] at off ⊢
-    exact seated_shift_off run op hftE hnssE off
+    exact seated_shift_off run hftE hnssE off
   case fin_ack_owed =>
     intro _ _ fin _
     exact k.fin_ack fin

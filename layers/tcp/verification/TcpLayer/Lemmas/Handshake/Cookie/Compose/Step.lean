@@ -165,7 +165,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey} {deviceMtu :
   set es := TcpLayerCookieHost2.cookieEs y.t optUrg cv with hes
   set rest := cookieRest nm y.t optUrg cv with hrest
   set evs := openEvs nm p r rm s sm y ym ++ rest with hevs
-  have op : Opening laws config key L nm row inc clock sg ends peerMss net
+  have op : Opening deviceMtu laws config key L nm row inc clock sg ends peerMss net
       (TcpLayerCookieTag.tcpCookieTag codec.key) localMss p a r rm s sm y :=
     { matched := hrm_old
       clean := hclean

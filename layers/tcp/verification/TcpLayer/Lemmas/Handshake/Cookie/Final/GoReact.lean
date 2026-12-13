@@ -107,11 +107,11 @@ theorem seated_rtt_none
 theorem seated_no_cut
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (seg : arrive.Seg) :
     decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut
       (TcpEffect.cookieSynAckSent seatedRow sent) seg) = false := by
-  have off := (run.seatedFacts op).ecn
+  have off := (run.seatedFacts).ecn
   refine decide_eq_false (fun cut => ?_)
   have block := cut.1
   simp [TcpLayerTopDataGeneralGoSameAckFields.eceBlock, TcpLayerTopDataGeneralGoTextRecv.ecnOn,
@@ -137,7 +137,7 @@ the record's decision on the <ACK> (RCV.NXT, the seated row's). -/
 theorem seated_urgent
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (localPort : ends.local_port = row.ends.local_port)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -211,7 +211,7 @@ seated row: the processed row's congestion state. The rebuilt <SYN> and the
 theorem seated_record
     (run : Run mem laws config key cookieKey deviceMtu s0 cs l at_ row eff sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
+    (op : Opening deviceMtu laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -231,7 +231,7 @@ theorem seated_record
       run.seatIss run.synAckEnd
   obtain ⟨wf, -⟩ := seated_slotWfWith run (matched := True) (fun _ => trivial)
   have recv := seated_receive run
-  have f := run.seatedFacts op
+  have f := run.seatedFacts
   obtain ⟨-, hverd, ⟨hrst, hsyn, hack⟩, -, -, -, -, -, c2, -, -, -, -, -, -, -, -, -, -, hgo, -⟩ :=
     TcpLayerCookieSeatedAck.seated_ack_go run.listening run.accept run.seatIss run.synAckEnd rfl wf
       bits op.ackSeg sack sackLen
