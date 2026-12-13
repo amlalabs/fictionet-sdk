@@ -143,14 +143,14 @@ theorem icmp_quoted_pair_and_seq
       obtain ⟨hlen, hfam, -, -, hs, hd⟩ := quoted_header_v4 e hq (hwell hv)
       rw [ite_eq_left ⟨hcontrol, by omega, by rw [← hv6_eq, hv, hfam]; rfl⟩]
       rw [hbe16_0, hbe16_2, ← hv6_eq, hv]
-      simp [hlen, hs, hd, endsToPair, TcpEffect.endpointsNetwork]
+      simp [hlen, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, TcpEffect.endpointsNetwork]
     | V6 s d =>
       rw [hq] at hnet; subst hnet
       have hv : v6 = true := hv6_net
       obtain ⟨hlen, hfam, hs, hd⟩ := quoted_header_v6 e hq
       rw [ite_eq_left ⟨hcontrol, by omega, by rw [← hv6_eq, hv, hfam]; rfl⟩]
       rw [hbe16_0, hbe16_2, ← hv6_eq, hv]
-      simp [hlen, hs, hd, endsToPair, TcpEffect.endpointsNetwork]
+      simp [hlen, ← List.map_take, ← List.map_drop, hs, hd, endsToPair, TcpEffect.endpointsNetwork]
   · unfold IcmpError.quotedSeq
     rw [ite_eq_left (by omega : 8 ≤ (tcpErroredOf e).quoted.length), hbe32_4]
 
