@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Handshake.Listen.ListenWithMtuAccept
 import TcpLayer.Lemmas.Handshake.Listen.MssUsable
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
+import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 
 /-! # A listener at a device MTU with a full owed ring
 
@@ -105,5 +106,35 @@ theorem syn_would_owe_reset_listen_rejected (mem : memory.Memory M Bf Rn Rw Ow)
   unfold TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable at rejected
   rw [same]
   omega
+
+/-- `syn_would_owe_reset_listen_rejected` from the decoded header's flags. -/
+theorem syn_would_owe_reset_listen_rejected_flags (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) {at_ : Usize} {row : conn.Conn Bf Rn}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {mtu : U32}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
+    (listening : row.incarnation.state = .Listen)
+    (dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
+    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (syn : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).syn = true)
+    (rst : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false)
+    (fin : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).fin = false)
+    (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable mtu net row decoded) :
+    Tcp.syn_would_owe_reset mem s at_ sg decoded.options.mss net mtu = ok true := by
+  obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts dec
+  obtain ⟨readSeg, readRun, _, _, flags, _⟩ :=
+    TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
+  rw [seg] at readRun
+  obtain rfl := Result.ok_injective readRun
+  have bit (b : U8) (v : Bool) (read : arrive.has sg.flags b = ok v) : ((sg.flags &&& b) != 0#u8) = v :=
+    Result.ok_injective ((TcpLayerHas.has_eq sg.flags b).symm.trans read)
+  have synBit : ((sg.flags &&& arrive.SYN) != 0#u8) = true := by
+    rw [bit _ _ (TcpLayerArrive.has_syn sg.flags), flags, syn]
+  have rstBit : ((sg.flags &&& arrive.RST) != 0#u8) = false := by
+    rw [bit _ _ (TcpLayerArrive.has_rst sg.flags), flags, rst]
+  have finBit : ((sg.flags &&& arrive.FIN) != 0#u8) = false := by
+    rw [bit _ _ (TcpLayerArrive.has_fin sg.flags), flags, fin]
+  exact syn_would_owe_reset_listen_rejected mem s read listening dec seg (bne_iff_ne.mp synBit)
+    (by simpa using rstBit) (by simpa using finBit) rejected
 
 end TcpLayerListenMtu
