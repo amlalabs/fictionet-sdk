@@ -38,7 +38,6 @@ theorem retransmission_allowed_denied_path_mss {g checked : conn.Conn B E} {flag
   | false =>
     obtain ⟨-, rowEq1⟩ := deny1 rfl
     rw [run1, rowEq1, rowEq]
-    rfl
   | true =>
     exfalso
     obtain ⟨-, notBlocked⟩ := allowed1 rfl
