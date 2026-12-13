@@ -95,8 +95,8 @@ private theorem cast_u32_usize_val (x : U32) : (UScalar.cast .Usize x).val = x.v
   have hx := x.hBounds
   rcases System.Platform.numBits_eq with h | h <;> (simp [UScalarTy.numBits, h] at hx ⊢; try omega)
 
-theorem u8_ofNat_toNat (x : U8) : (UInt8.ofNat x.val).toNat = x.val := by
-  rw [UInt8.toNat_ofNat]; exact Nat.mod_eq_of_lt (by scalar_tac)
+theorem u8_ofNat_toNat (x : U8) : (UInt8.ofNat x.val).toNat = x.val :=
+  UInt8.toNat_ofNat_of_lt' (by scalar_tac)
 
 theorem usize_max_eq : UScalar.max .Usize = Usize.max := by
   rw [Usize.max_def]; simp only [UScalar.max]
@@ -252,8 +252,7 @@ theorem control_bytes_fields (e : fictionet_interface_datagrams.Errored (Slice U
   have hrest : (tcpOcts e.icmp.rest.val).length = 4 := by simp [tcpOcts, e.icmp.rest.property]
   simp only [tcpOcts, List.map_cons, List.map_nil, List.cons_append, List.nil_append,
     List.drop_succ_cons, List.drop_zero, List.append_assoc]
-  rw [List.drop_append_of_le_length (by simp [e.icmp.rest.property]), List.drop_eq_nil_of_le (by simp [e.icmp.rest.property]),
-    List.nil_append]
+  simp [List.drop_append, e.icmp.rest.property]
 
 theorem errored_message_spec (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     ∃ msg, fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg ∧
