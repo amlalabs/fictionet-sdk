@@ -303,7 +303,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have readAction : ∀ n, HostForm.network inc.pair = some n →
       if discardsSyn x.arrival || (x.seg.header.flags.syn && n.localGroup) then
         x.d.action = .dropSilent
-      else ActionOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
+      else ActionOk n (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto x := by
     intro n found
     rw [pairNetwork] at found; cases found
     have kept : discardsSyn x.arrival = false := noIgnore

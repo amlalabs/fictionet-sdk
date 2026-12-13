@@ -120,7 +120,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
         else Tcp.take mem s net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
     intro r after take
-    refine takes_arrive_of_take_with_ce mem s after now proto dg (r := r) addresses network datagram
+    refine takes_arrive_of_take_with_ce (route := sorry /- NOT PROVED: at a nonzero device MTU this arrival's `take_with_mtu` is `take_with_ce` (CeRoute); open. -/) mem s after now proto dg (r := r) addresses network datagram
       syns ceRead ?_ unicast
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using take
   obtain ⟨segment, received, header, _⟩ :=

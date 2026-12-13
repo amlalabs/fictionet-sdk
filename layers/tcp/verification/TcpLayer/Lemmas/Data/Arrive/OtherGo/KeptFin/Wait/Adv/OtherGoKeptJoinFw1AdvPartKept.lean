@@ -744,7 +744,7 @@ theorem fw1_kept_adv_procRowOk
       (procInc inc (Entry.received x m :: es)) := by
     by_cases hent : advEntered c c2 ack
     · obtain ⟨hcg, hcr, hpr⟩ := hpins.2.2.1 hent
-      show Fld.cong_sync.holds _ _ _ _ _ (procInc inc (Entry.received x m ::
+      show Fld.cong_sync.holds _ _ _ _ _ _ (procInc inc (Entry.received x m ::
         (burstEs x.t optRtt u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
           pinReaction c c2 c' ack sg c.now.val)))
       rw [hcg hadv, hcr, hpr]
