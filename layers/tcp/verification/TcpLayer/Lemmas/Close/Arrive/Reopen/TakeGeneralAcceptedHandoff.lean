@@ -558,8 +558,8 @@ theorem AcceptedHandoff.listener_slot_wf
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     {last : Option (Inc Msg)} {nm : Nat}
-    (ordinary : RowSlotWf deviceMtu laws config last lf nm prepared) :
-    RowSlotWf deviceMtu laws config last lf nm accepted := by
+    (ordinary : RowSlotWf laws config deviceMtu last lf nm prepared) :
+    RowSlotWf laws config deviceMtu last lf nm accepted := by
   obtain ⟨_, shape⟩ := TcpLayerTier1.refresh_cold_mask_result _ _ _ _ _ accepted run.listener_refresh
   have liftMatch : LastIncMatched deviceMtu laws last lf nm prepared → LastIncMatched deviceMtu laws last lf nm accepted := by
     rintro ⟨inc, records, matched, positive⟩
@@ -670,7 +670,7 @@ theorem AcceptedHandoff.slot_wf_other
     (frame : HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next)
       cs after l lf close receive report)
     {i : Usize} {row : conn.Conn B E} (otherDonor : i ≠ donor) (otherListener : i ≠ listener)
-    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf deviceMtu laws config after lf i row := by
+    (slot : SlotSome mem final i row) : TcpLayerTopCloseFrame.SlotWf laws config deviceMtu after lf i row := by
   have notDonor : slotRecordId i row ≠ slotRecordId donor previous :=
     TcpLayerTopFrameHost.other_id_ne i row otherDonor
   have notListener : slotRecordId i row ≠ slotRecordId listener next :=

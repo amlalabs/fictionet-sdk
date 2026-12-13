@@ -76,7 +76,7 @@ structure LastAckCloseRel {mem : memory.Memory M Bf Rn Rw Ow}
   advice : row.retrans.negative_advice_owed = false → c'.retrans.negative_advice_owed = false
   recv_storage : c'.recv_buffer.storage = row.recv_buffer.storage
   recv_window : c'.recv.edge.val - c'.recv.next.val ≤ 1073741824
-  slot_wf : ∀ cs l, SlotWf deviceMtu laws config cs l i c'
+  slot_wf : ∀ cs l, SlotWf laws config deviceMtu cs l i c'
 
 theorem peerSyns_snoc_closed (p : List Event) (t : Nat) (c : CloseCause) :
     peerSyns (p ++ [.closed t c]) = peerSyns p := by

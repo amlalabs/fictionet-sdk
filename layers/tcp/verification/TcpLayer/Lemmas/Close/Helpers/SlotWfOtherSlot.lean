@@ -133,8 +133,8 @@ theorem slotWf_other_slot {cs cs' : Nat → List (Inc Msg)}
     (hcs_ne : ∀ n, n ≠ nm → cs' n = cs n)
     (hhost : toHostLog l' = toHostLog l ++ xs.map (HostEv.conn nm))
     (hn_ne : slotRecordId j r ≠ nm)
-    (h : SlotWf deviceMtu laws config cs l j r) :
-    SlotWf deviceMtu laws config cs' l' j r := by
+    (h : SlotWf laws config deviceMtu cs l j r) :
+    SlotWf laws config deviceMtu cs' l' j r := by
   have _ := hji; have _ := hnm_eq
   have a15 := h.listener
   have a16 := h.connected

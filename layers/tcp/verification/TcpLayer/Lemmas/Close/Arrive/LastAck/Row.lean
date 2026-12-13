@@ -72,7 +72,7 @@ private theorem lastAck_close_row_core {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf deviceMtu laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
@@ -210,7 +210,7 @@ theorem lastAck_close_row {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf deviceMtu laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)
@@ -234,7 +234,7 @@ theorem lastAck_close_row_fin_acked {mem : memory.Memory M Bf Rn Rw Ow}
     {c c2 : conn.Conn Bf Rn} {a : Agreed} {p : List Event} {rs : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {step : arrive.Step} {ack now1 : U64}
-    (hwf : SlotWf deviceMtu laws config cs0 l0 i c)
+    (hwf : SlotWf laws config deviceMtu cs0 l0 i c)
     (env : OpenEnv deviceMtu (bufLaw laws) (runsLaw laws) c a p rs)
     (hla : c.state = .LastAck)
     (hreset : c.reset = conn.Reset.None)

@@ -694,7 +694,7 @@ theorem call_close_records
               · exact Or.inr h
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
-          have hwf_r1 : SlotWf deviceMtu laws config cs' (l ++ es) nm.row r1 := by
+          have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
             refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _) }
             · rw [hr1_eq']; exact hwfI.recv_ring
             · rw [hr1_eq']; exact ringWf_clear hwfI.send_ring
@@ -1307,7 +1307,7 @@ theorem call_close_records
               · exact Or.inr h
             exact ⟨(fun htx => by rw [hcm1]; exact hcd.2.1 (h0.1 (by rwa [htx_eq] at htx))),
               (fun hrx => by rw [hcm1]; exact hcd.2.2 (h0.2 (hrx_imp hrx)))⟩
-          have hwf_r1 : SlotWf deviceMtu laws config cs' (l ++ es) nm.row r1 := by
+          have hwf_r1 : SlotWf laws config deviceMtu cs' (l ++ es) nm.row r1 := by
             refine { recv_ring := ?_, send_ring := ?_, recv_storage := ?_, send_storage := ?_, early_rows := ?_, sacked_rows := ?_, sack_board := ?_, early_runs := ?_, ack_delay_le := ?_, challenge_le := ?_, keep_alive_ms_ok := ?_, user_timeout_ms_ok := ?_, keep_alive_intvl_ms_ok := ?_, keep_alive_probes_ok := ?_, idle_off_iff := ?_, closed := ?_, listener := ?_, connected := ?_, flight := (by rw [hr1_eq']; exact FlightSlotWf.of_cleared _ _ _ _ _ _) }
             · rw [hr1_eq']; exact hwfI.recv_ring
             · rw [hr1_eq']; rcases hearly with hst | hst
