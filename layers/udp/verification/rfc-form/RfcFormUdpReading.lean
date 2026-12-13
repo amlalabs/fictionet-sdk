@@ -73,32 +73,29 @@ def udpIpPair (s d : fictionet_core.addresses.Address) : Udp.IpAddrs :=
   | .V6 x, .V6 y => .v6 (udpOcts x.val) (udpOcts y.val) (by simp [udpOcts]) (by simp [udpOcts])
   | _, _ => .v4 [0, 0, 0, 0] [0, 0, 0, 0] rfl rfl
 
+def udpEndpointIsV6 : fictionet_interface_datagrams.DatagramEndpoints → Bool
+  | .V4 _ _ => false
+  | .V6 _ _ => true
+
 /-- The IP options / extension headers slice of an arriving datagram packet. -/
 def udpOptionsOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Bytes :=
-  let fixed := if ((dg.packet.val.headD 0#u8).val / 16) = 6 then 40 else 20
+  let fixed := if udpEndpointIsV6 dg.endpoints then 40 else 20
   let s := dg.start.val
   let e := dg.«end».val
   if fixed ≤ s ∧ s ≤ e ∧ e ≤ dg.packet.length ∧ e - fixed ≤ 65535 then
     udpOcts (dg.packet.val.slice fixed s)
   else []
 
+def udpEndpointOctets : fictionet_interface_datagrams.DatagramEndpoints → Udp.Bytes × Udp.Bytes
+  | .V4 source destination =>
+    (udpOcts (core.num.U32.to_be_bytes source).val, udpOcts (core.num.U32.to_be_bytes destination).val)
+  | .V6 source destination =>
+    (udpOcts (core.num.U128.to_be_bytes source).val, udpOcts (core.num.U128.to_be_bytes destination).val)
+
 /-- An arriving `Datagram` from IP read as `Udp.Host.Arrival`. -/
 def udpArrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.Host.Arrival :=
-  let v6 : Bool := decide ((dg.packet.val.headD 0#u8).val / 16 = 6)
-  let src : Udp.Bytes :=
-    if v6 then
-      if 24 ≤ dg.packet.length then udpOcts ((dg.packet.val.drop 8).take 16)
-      else List.replicate 16 0
-    else
-      if 16 ≤ dg.packet.length then udpOcts ((dg.packet.val.drop 12).take 4)
-      else List.replicate 4 0
-  let dst : Udp.Bytes :=
-    if v6 then
-      if 40 ≤ dg.packet.length then udpOcts ((dg.packet.val.drop 24).take 16)
-      else List.replicate 16 0
-    else
-      if 20 ≤ dg.packet.length then udpOcts ((dg.packet.val.drop 16).take 4)
-      else List.replicate 4 0
+  let v6 := udpEndpointIsV6 dg.endpoints
+  let (src, dst) := udpEndpointOctets dg.endpoints
   let isGrp4 : Bool :=
     dg.directed_broadcast ||
       decide (dst = [255, 255, 255, 255]) ||
@@ -120,7 +117,7 @@ def udpArrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.
     specificDestination := sd
     bytes := bytes
     options := udpOptionsOf dg
-    tos := 0
+    tos := dg.traffic_class.val.toUInt8
     replyAllowed := dg.reply_allowed
     directedBroadcast := dg.directed_broadcast
     interfaceAddresses := match sd with | some s => [s] | none => []
@@ -128,9 +125,9 @@ def udpArrivalOf (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Udp.
       | .Unicast => .unicast
       | .Multicast => .multicast
       | .Broadcast => .broadcast
-    sourceDirectedBroadcast := dg.source_directed_broadcast
+    sourceDirectedBroadcast := match dg.source_class with | .Broadcast => true | _ => false
     fromOutside := dg.from_outside
-    sourceAnycast := dg.source_anycast }
+    sourceAnycast := match dg.source_class with | .Anycast => true | _ => false }
 
 /-- A translated `TransportError` read as `Udp.Host.IcmpError`. -/
 def udpIcmpOf (e : fictionet_interface_datagrams.TransportError (Slice U8)
@@ -153,23 +150,8 @@ def udpIcmpOf (e : fictionet_interface_datagrams.TransportError (Slice U8)
 /-- A translated `Errored` packet read as `Udp.Host.IcmpError`. -/
 def udpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     Udp.Host.IcmpError fictionet_interface_datagrams.IcmpMessage :=
-  let hdrAt : Nat := if e.start = 0#u32 then 8 else 0
-  let v6 : Bool := decide ((e.packet.val.getD hdrAt 0#u8).val / 16 = 6)
-  let src : Udp.Bytes :=
-    if v6 then
-      if hdrAt + 24 ≤ e.packet.length then udpOcts ((e.packet.val.drop (hdrAt + 8)).take 16)
-      else List.replicate 16 0
-    else
-      if hdrAt + 16 ≤ e.packet.length then udpOcts ((e.packet.val.drop (hdrAt + 12)).take 4)
-      else List.replicate 4 0
-  let dst : Udp.Bytes :=
-    if e.start = 0#u32 then src
-    else if v6 then
-      if 40 ≤ e.packet.length then udpOcts ((e.packet.val.drop 24).take 16)
-      else List.replicate 16 0
-    else
-      if 20 ≤ e.packet.length then udpOcts ((e.packet.val.drop 16).take 4)
-      else List.replicate 4 0
+  let v6 := udpEndpointIsV6 e.control_endpoints
+  let (src, dst) := udpEndpointOctets e.control_endpoints
   let sd : Option Udp.Bytes :=
     match e.specific with
     | .Destination => some dst
@@ -190,14 +172,6 @@ def udpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     if e.upper.val ≤ e.«end».val ∧ e.«end».val ≤ e.packet.length then
       udpOcts (e.packet.val.slice e.upper.val e.«end».val)
     else []
-  let msg : fictionet_interface_datagrams.IcmpMessage :=
-    { kind := e.packet.val.getD e.start.val 0#u8
-      code := e.packet.val.getD (e.start.val + 1) 0#u8
-      rest := Std.Array.make 4#usize [
-        e.packet.val.getD (e.start.val + 4) 0#u8,
-        e.packet.val.getD (e.start.val + 5) 0#u8,
-        e.packet.val.getD (e.start.val + 6) 0#u8,
-        e.packet.val.getD (e.start.val + 7) 0#u8 ] }
   { control :=
       { ipv6 := v6
         source := src
@@ -210,7 +184,7 @@ def udpErroredOf (e : fictionet_interface_datagrams.Errored (Slice U8)) :
     protocol := e.protocol.val
     originalHeader := orig
     quoted := quoted
-    message := msg }
+    message := e.icmp }
 
 /-- A translated `PathNotice` read as `Udp.Host.PathNotice`. -/
 def udpPathNoticeOf (pn : fictionet_interface_datagrams.PathNotice) : Udp.Host.PathNotice :=
@@ -233,7 +207,7 @@ def udpDfMode : fictionet_interface_datagrams.DfMode → StackBoundary.DfMode
 def udpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.SendRefusal
   | .Arguments => .arguments
   | .NoRoute => .noRoute
-  | .TooLarge => .tooLarge
+  | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
 
 /-- A translated UDP `SendRefusal` read as `Udp.Host.SendRefusal`. -/
