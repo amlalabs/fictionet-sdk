@@ -133,7 +133,8 @@ theorem tcp_meets_rfc_prepare {Secret : Type}
       QueueMatch lw cap (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) q :=
     fun s q now hqm => queueMatch_clockAt lw cap s q now hqm
   intro s l h now hrel0
-  refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h)
+  refine Machines.Calls.prepare_of_plain (r := rfc) (allowLowerWait := false)
+    (sizedDown := fun _ _ => True) (fun _ h => h)
     (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk⟩ =>
       ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, a9, hk.deferred (fun _ => rfl)⟩) ?_
   obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩ := hrel0
