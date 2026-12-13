@@ -22,6 +22,8 @@ import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Effect.Tcp.DeferredChosen
 import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Effect.SendStore.Icmp.LimitSegment
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteResetFrame
@@ -78,6 +80,76 @@ theorem write_reset_keeps {s s' : Tcp M Bf Rn Rw Ow} {out out' : Slice U8}
   rcases e with rfl | rfl <;> exact f1
 
 variable {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+/-- `unsent_chosen` keeps the arena counts. -/
+theorem unsent_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow} {now : U64}
+    (p : Fixed mem s₁ s) (e' : Tcp.unsent_chosen mem s now = ok s') : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
+  have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
+    p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
+      (by rw [TcpLayerStepClock.stepped_eq])
+  generalize TcpLayerStepClock.stepped s now = s1 at e' p1
+  generalize TcpLayerStepClock.effNow s now = now1 at e'
+  simp only [Aeneas.Std.uncurry_apply_pair] at e'
+  split at e'
+  · rw [ok.injEq] at e'; subst e'; exact p1
+  · obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+    simp only [Aeneas.Std.uncurry_apply_pair] at e'
+    rw [ok.injEq] at e'; subst e'
+    obtain ⟨fr, fo⟩ := take_owed_frame h2
+    exact p1.of_frame (by rw [fr]) fo (by rw [fr])
+  · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+    obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+    have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
+        TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
+          TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
+      cases o with
+      | none =>
+        try dsimp only at ht
+        rw [ok.injEq] at ht
+        rw [← ht]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
+      | some c =>
+        try dsimp only at ht
+        obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        obtain ⟨_, hsent, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        obtain ⟨_, href, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
+        rw [ok.injEq] at ht
+        rw [← ht]
+        exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
+    obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+    obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+    split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
+
+/-- `too_large_chosen` keeps the arena counts: it lowers the chosen row's
+segment size in place (`limit_segment` keeps the send buffer storage), then
+steps the clock or runs `unsent_chosen`. -/
+theorem too_large_chosen_fixed (laws : TcpStorageLaws mem) {s₁ s s' : Tcp M Bf Rn Rw Ow}
+    {now : U64} {limit : icmp.Limit}
+    (p : Fixed mem s₁ s) (run : Tcp.too_large_chosen mem s now limit = ok s') : Fixed mem s₁ s' := by
+  rw [TcpEffect.Tcp.too_large_chosen_eq] at run
+  cases prepared : s.prepared with
+  | Nothing | Reset =>
+    rw [prepared] at run
+    exact unsent_chosen_fixed laws p run
+  | Row row =>
+    rw [prepared] at run
+    obtain ⟨⟨entry, restore⟩, hmut, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+    cases entry with
+    | none =>
+      exact unsent_chosen_fixed laws
+        (p.of_frame (count_back laws hmut none rfl) rfl (ticks_none laws hmut)) run
+    | some conn =>
+      obtain ⟨limited, hlim, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+      have written : Fixed mem s₁ { s with rows := restore (some limited) } :=
+        p.of_frame (count_back laws hmut _ rfl) rfl
+          (ticks_some laws hmut (TcpSendStore.limit_segment_storage hlim))
+      split at run
+      · obtain ⟨⟨_, s2⟩, clock, run⟩ := TcpLayerScoreboard.bind_ok_inv run
+        simp only [Aeneas.Std.uncurry_apply_pair] at run
+        rw [ok.injEq] at run; subst run
+        exact step_clock_fixed clock (written.of_frame rfl rfl rfl)
+      · exact unsent_chosen_fixed laws written run
 
 /-- **Every call keeps the arena counts.** -/
 theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
@@ -191,43 +263,10 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
          exact p1.of_frame hc.1 rfl hc.2)
   unsent := by
     intro s s' now f _ p e
-    have e' := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
-    rw [TcpEffect.Tcp.unsent_chosen_eq, TcpLayerStepClock.step_clock_eq, bind_ok] at e'
-    have p1 : Fixed mem s₁ (TcpLayerStepClock.stepped s now) :=
-      p.of_frame (by rw [TcpLayerStepClock.stepped_eq]) (by rw [TcpLayerStepClock.stepped_eq])
-        (by rw [TcpLayerStepClock.stepped_eq])
-    generalize TcpLayerStepClock.stepped s now = s1 at e' p1
-    generalize TcpLayerStepClock.effNow s now = now1 at e'
-    simp only [Aeneas.Std.uncurry_apply_pair] at e'
-    split at e'
-    · rw [ok.injEq] at e'; subst e'; exact p1
-    · obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      simp only [Aeneas.Std.uncurry_apply_pair] at e'
-      rw [ok.injEq] at e'; subst e'
-      obtain ⟨fr, fo⟩ := take_owed_frame h2
-      exact p1.of_frame (by rw [fr]) fo (by rw [fr])
-    · obtain ⟨⟨o, back⟩, hmut, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      obtain ⟨t, ht, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      have hc : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
-          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows ∧
-          TcpLayerTopTimersBurst.sumRows mem t (capTicks mem) =
-            TcpLayerTopTimersBurst.sumRows mem s1.rows (capTicks mem) := by
-        cases o with
-        | none =>
-          try dsimp only at ht
-          rw [ok.injEq] at ht
-          rw [← ht]; exact ⟨count_back laws hmut none rfl, ticks_none laws hmut⟩
-        | some c =>
-          try dsimp only at ht
-          obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          obtain ⟨_, hsent, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          obtain ⟨_, href, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          rw [ok.injEq] at ht
-          rw [← ht]
-          exact ⟨count_back laws hmut _ rfl, ticks_some laws hmut (by store_facts; store_close)⟩
-      obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      obtain ⟨_, -, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
-      split at e' <;> (rw [ok.injEq] at e'; subst e'; exact p1.of_frame hc.1 rfl hc.2)
+    have run := (TcpEffect.Tcp.layer_unsent_eq mem s now f).symm.trans e
+    cases f with
+    | Arguments | NoRoute | LocalNetwork => exact unsent_chosen_fixed laws p run
+    | TooLarge limit => exact too_large_chosen_fixed laws (limit := .Segment limit) p run
   deferred := by
     intro s s' now _ p e
     have e' := (TcpEffect.Tcp.layer_deferred_eq mem s now).symm.trans e
