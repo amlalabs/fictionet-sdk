@@ -62,6 +62,42 @@ theorem Tcp.takes_arrive_eq
       Tcp.arrive_slow memoryMemoryInst self now below self.device_mtu :=
   Tcp.arrive_with_mtu_eq memoryMemoryInst self now below self.device_mtu
 
+/-- A transport datagram's typed delivery class and destination determine
+whether the generated TCP entry takes its bytes or only advances the clock:
+a unicast datagram to a group destination (RFC 1122 4.2.3.14) only advances
+the clock. -/
+theorem Tcp.takes_arrive_transport_eq
+    {M B E R O : Type _} (mem : memory.Memory M B E R O) (self : Tcp M B E R O)
+    (now : U64) (protocol : U8) (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
+    (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
+        self now (.Upward (.Transport protocol d)) =
+      (match d.delivery with
+        | .Unicast => do
+          let group ← destination_group d.endpoints
+          if group then do
+            let (_, next) ← Tcp.step_clock mem self now
+            ok (.Done, next)
+          else do
+            let network ← transport_network d.endpoints
+            let syns ← source_syns d.source_class
+            let traffic ← lift (d.traffic_class &&& 3#u8)
+            let bytes ← fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d
+            let (_, next) ← Tcp.take_with_mtu mem self network bytes syns (traffic = 3#u8) now self.device_mtu
+            ok (.Done, next)
+        | _ => do
+          let (_, next) ← Tcp.step_clock mem self now
+          ok (.Done, next)) := by
+  -- Reduce the trait projection without unfolding the underlying arrival.
+  change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive mem self now
+    (.Upward (.Transport protocol d)) = _
+  rw [Tcp.takes_arrive_eq, Tcp.arrive_slow_eq]
+  cases h : d.delivery with
+  | Unicast =>
+    have kept : { d with delivery := .Unicast } = d := by rw [← h]
+    simp only [h, bind_ok, uncurry_apply_pair, ↓reduceIte, kept]
+  | Broadcast | Multicast =>
+    simp only [h, bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+
 /-- At device MTU zero (the value `Tcp::new` sets and the shipping stack
 keeps), `Tcp::arrive` takes a unicast transport datagram through
 `take_with_ce` on its typed endpoints, source class and ECN bits, and only

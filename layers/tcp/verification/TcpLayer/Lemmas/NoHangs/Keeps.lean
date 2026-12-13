@@ -127,6 +127,9 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     · rw [ok.injEq, Prod.mk.injEq] at e
       obtain ⟨-, rfl⟩ := e
       exact p
+  header := by
+    intro _ _ rq
+    cases rq
   wrap := by
     intro s s' now rq out out' _ p e
     have e' := (TcpEffect.Tcp.layer_wrap_eq mem s now rq out).symm.trans e

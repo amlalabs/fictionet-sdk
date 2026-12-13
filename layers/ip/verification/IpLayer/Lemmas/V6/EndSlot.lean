@@ -3,6 +3,7 @@ import IpLayer.Lemmas.SpecFields.ReasmSlots
 import IpLayer.Lemmas.SpecFields.ReasmFind
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Inv.IpInv.FrameTactic
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # `Ip::end_slot` on an IPv6 reassembly
 
@@ -30,11 +31,11 @@ structure ArrivalExpired6
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop) (ev0 : Whole.Ev) : Prop where
   pre_eq : pre = [ev0]
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev0 q0
-  below : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev0 = []
-  above : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev0 = []
-  up : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev0 = []
-  down : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev0 = []
-  time : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev0 = some eff.val
+  below : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev0 = []
+  above : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev0 = []
+  up : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev0 = []
+  down : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev0 = []
+  time : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev0 = some eff.val
   inv : IpInv mem c e4 e6 g4 g6 s1 q0
   entries : ReasmV6Entries zeroOk q0.reasm
   now_eq : s1.host.now = eff
@@ -47,7 +48,7 @@ def ArrivalPre6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (eff : U64)
     (s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q q0 : Whole.State) (pre : List Whole.Ev)
-    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroOk (hostOf c e4 e6 g4 g6)) : Prop :=
+    (zeroOk : FictionetSpec.Ip.Host.Zero → Prop := V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6))) : Prop :=
   (pre = [] ∧ s1 = s ∧ q0 = q) ∨
   (∃ ev0, ArrivalExpired6 mem c e4 e6 g4 g6 eff s s1 q q0 pre zeroOk ev0)
 

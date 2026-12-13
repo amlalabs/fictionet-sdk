@@ -1,5 +1,7 @@
+import LinkLayer.Lemmas.Arp.Hint.Header
 import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.Header
+import LinkLayer.Effect.PullPop
 import LinkLayer.Lemmas.BareIp.FrameTactic
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
@@ -270,9 +272,9 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       let s2 : ArrayLink := { s1 with owed_up_start := st1, owed_up_len := len1 }
       let q2 : _root_.Link.Calls.State :=
         { q1 with nd := { q1.nd with owedUp := (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp } }
-      have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item)) q2 :=
+      have hstep_up : _root_.Link.Calls.Step c q1 (.up (readOwedUp item) none) q2 :=
         ⟨[], (ringElems s2.owed_up.val s2.owed_up_start.val s2.owed_up_len.val 32).map readOwedUp,
-          by rw [inv1.owed_up_eq, hring_cons]; rfl, rfl⟩
+          by rw [inv1.owed_up_eq, hring_cons]; rfl, by simp [inv1.bareIp_true, q2]⟩
       have inv2 : BareIpInv c s2 q2 :=
         (LinkBareIpFrame.inv_frame inv1 [.owedUpStart, .owedUpLen] [.ndOwedUp]
           (by frame_same [hst1_mod])
@@ -291,19 +293,21 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           let width ← Link.up_capacity Mem s1
           let i1 ← after s1.owed_up_start width
           let i2 ← s1.owed_up_len - 1#usize
+          let popped ← LinkEffect.retryAfterPop Mem s1 { s1 with owed_up_start := i1, owed_up_len := i2 }
           match item0 with
-          | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), { s1 with owed_up_start := i1, owed_up_len := i2 })
-          | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), { s1 with owed_up_start := i1, owed_up_len := i2 })
+          | .Address rep => ok (fictionet_core.layer.Pulled.Up (.Address rep), popped)
+          | .Parameters par => ok (fictionet_core.layer.Pulled.Up (.Parameters par), popped)
           | .Unreachable hop => do
               let a ← lift (core.num.U128.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, packet := s_e }), { s1 with owed_up_start := i1, owed_up_len := i2 })
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V6 a, packet := s_e }), popped)
           | .Unreachable4 hop => do
               let a ← lift (core.num.U32.to_be_bytes hop)
               let s_e ← core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET ()
-              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), { s1 with owed_up_start := i1, owed_up_len := i2 })) =
+              ok (fictionet_core.layer.Pulled.Up (.Unreachable { next_hop := .V4 a, packet := s_e }), popped)) =
           ok (fictionet_core.layer.Pulled.Up toIp, s2) := by
         rw [mem_owed_up_ref, Std.bind_ok, hitem, Std.bind_ok, up_capacity_spec, Std.bind_ok, hst1, Std.bind_ok, hlen1, Std.bind_ok]
+        rw [LinkEffect.retryAfterPop_bare Mem (popped := s2) inv1.medium rfl, Std.bind_ok]
         have empty : core.array.Array.index (core.ops.index.IndexSlice (core.slice.index.SliceIndexRangeFullSlice U8)) EMPTY_PACKET () =
             ok EMPTY_PACKET.to_slice := rfl
         cases item <;> simp [toIp, queuedNotice, s2, lift, Std.bind_ok, empty]
@@ -323,7 +327,7 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         (by simp [Machines.Calls.pulled, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.pulled, Machines.Calls.ups, Machines.Calls.Ev.asUp, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hread_eq])
         (by simp [Machines.Calls.pulled, Machines.Calls.downs, Machines.Calls.Ev.asDown, List.filterMap_cons, List.filterMap_nil, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
-      refine ⟨.Up toIp, s2, [.tick now1.val, .up (readOwedUp item)], hexec, ⟨q2, hrun2, hkept2, inv2⟩,
+      refine ⟨.Up toIp, s2, [.tick now1.val, .up (readOwedUp item) none], hexec, ⟨q2, hrun2, hkept2, inv2⟩,
         fun e he => by
           rw [hclk_eq]; simp at he; rcases he with rfl | rfl
           · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1]
@@ -342,9 +346,9 @@ theorem bare_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
         bare_onTime hrun3 inv2 _ _⟩
 
-theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
+private theorem bare_header_answer {c : _root_.Link.Calls.Config} {s l h}
     (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpRel c s l h) :
-    ∃ o, linkLayer.header s rq = ok o ∧
+    ∃ o, LinkEffect.headerAnswer Mem s rq = ok o ∧
       (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
         (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
           _root_.Link.Calls.linkSized rq (out.length - hd.len.val) →
@@ -357,13 +361,14 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
               ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
-        ∀ (f : fictionet_interface_datagrams.SendRefusal), ∃ g, linkLayer.forward_refusal s f = ok g ∧ ∀ now : U64, ∃ es,
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer s hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
           BareIpRel c s (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
       (o = .Later → ∀ (now : U64) s', linkLayer.want s now rq = ok s' →
-        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ linkLayer.header s' rq = ok .Later) →
+        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ LinkEffect.headerAnswer Mem s' rq = ok .Later) →
         Machines.Calls.Busy linkTakes s' now ∧ ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
           ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
       (∀ f, o = .Never f → ∀ now : U64, ∃ es,
@@ -373,7 +378,7 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
   obtain ⟨q, hrun, hkept, inv⟩ := hrel
   by_cases hdis : LinkEffect.v6DisabledHop s rq.next_hop
-  · have hhdr : linkLayer.header s rq = ok (.Never .LocalNetwork) :=
+  · have hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Never .LocalNetwork) :=
       (LinkEffect.header_effect Mem s rq _).mpr (.disabledV6 hdis)
     refine ⟨.Never .LocalNetwork, hhdr, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
     intro f hf now; cases hf
@@ -399,7 +404,7 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
   · have mtu : LinkEffect.sendMtu s rq.next_hop = s.device_mtu := by
       cases hnh : rq.next_hop <;> simp [LinkEffect.sendMtu, inv.s_mtu]
     by_cases hbig : rq.bytes > s.device_mtu
-    · have hhdr : linkLayer.header s rq = ok (.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop))) :=
+    · have hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop))) :=
         (LinkEffect.header_effect Mem s rq _).mpr (.tooLarge hdis (by rw [mtu]; exact hbig))
       refine ⟨.Never (.TooLarge (LinkEffect.sendMtu s rq.next_hop)), hhdr, (fun _ hc => by cases hc), (fun hc => by cases hc), ?_⟩
       intro f hf now; cases hf
@@ -420,7 +425,7 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
       exact ⟨[ev], ⟨q, hrun', hkept', inv⟩,
         fun e he => by simp at he; subst he; simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
         bare_onTime hrun' inv _ _⟩
-    · have hhdr : linkLayer.header s rq = ok (.Now { len := 0#usize, requested := (), least := 0#usize }) :=
+    · have hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now { len := 0#usize, requested := (), least := 0#usize }) :=
         (LinkEffect.header_effect Mem s rq _).mpr (.bare hdis (by rw [mtu]; exact hbig) inv.medium)
       have hle_mtu : rq.bytes.val ≤ s.device_mtu.val := by have : ¬ (s.device_mtu.val < rq.bytes.val) := hbig; omega
       refine ⟨.Now { len := 0#usize, requested := (), least := 0#usize }, hhdr, ?_, (fun hc => by cases hc), (fun _ hc => by cases hc)⟩
@@ -461,8 +466,8 @@ theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
           ⟨q, hrun', hkept', inv⟩,
           fun e he => by simp at he; subst he; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
           bare_onTime hrun' inv _ _⟩
-      · intro f
-        refine ⟨f, rfl, fun now => ?_⟩
+      · intro f selected
+        refine ⟨f, by cases selected <;> rfl, fun now => ?_⟩
         let ev := _root_.Link.Calls.Ev.deviceRefusedSend (_root_.Link.Calls.linkAddressOf rq.next_hop) rq.bytes.val (_root_.Link.Calls.linkSendRefusalOf f)
         have hst : _root_.Link.Calls.Step c q ev q := rfl
         have hrun' := LinkLayerState.runs_append hrun (LinkLayerProgress.runs_single_step hst)
@@ -819,5 +824,47 @@ theorem bare_drop_owed_na_noop {c : _root_.Link.Calls.Config} {s : ArrayLink}
     now := s.now, due := s.due, arp_due := s.arp_due, deferred := s.deferred, last_deferral := s.last_deferral, prior_deferral := s.prior_deferral } : ArrayLink) = s := by
     have h0 := inv.owed_len_zero; cases s; simp only at h0; subst h0; rfl
   exact congrArg ok hs_mk
+
+theorem bare_header {c : _root_.Link.Calls.Config} {s l h}
+    (rq : fictionet_interface_packets.Frame U32) (hrel : BareIpRel c s l h) :
+    ∃ o prepared, linkLayer.header s rq = ok (o, prepared) ∧ BareIpRel c prepared l h ∧
+      linkLayer.header prepared rq = ok (o, prepared) ∧
+      (∀ hd, o = .Now hd → hd.len.val ≤ max 60 (14 + c.station.deviceMtu) ∧ hd.least.val ≤ max 60 (14 + c.station.deviceMtu) ∧
+        (∀ (now : U64) (out : Slice U8), hd.len.val ≤ out.length →
+          _root_.Link.Calls.linkSized rq (out.length - hd.len.val) →
+          ∃ s' out' es, linkLayer.wrap prepared now rq out = ok (s', out') ∧
+            out'.length = out.length ∧
+            out'.val.drop hd.len.val = out.val.drop hd.len.val ∧
+            (Machines.Calls.pad hd.least.val out'.val).length ≤ max 60 (14 + c.station.deviceMtu) ∧
+            BareIpRel c s' (l ++ es) (h ++ [.above (.unit rq (out.val.drop hd.len.val)),
+              .down (.unit hd.requested (Machines.Calls.pad hd.least.val out'.val))]) ∧
+            (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+            Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+              ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
+        ∀ (f : fictionet_interface_datagrams.SendRefusal) (selected : Bool), ∃ g,
+            Machines.Calls.headerRefusal linkLayer prepared hd.len selected f = ok g ∧ ∀ now : U64, ∃ es,
+          BareIpRel c prepared (l ++ es) (h ++ [.above (.request rq), .down (.request hd.requested), .unsent f, .up (.never g)]) ∧
+          (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+          Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+            ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) ∧
+      (o = .Later → ∀ (now : U64) s', linkLayer.want prepared now rq = ok s' →
+        ((∃ s₀, linkLayer.prepare s₀ now = ok (none, s)) ∨ ∃ waiting, linkLayer.header s' rq = ok (.Later, waiting)) →
+        Machines.Calls.Busy linkTakes s' now ∧ ∀ s'', linkLayer.prepare s' now = ok (none, s'') →
+          ∃ w, linkLayer.wake s'' = ok w ∧ w.val ≠ U64.max) ∧
+      (∀ f, o = .Never f → ∀ now : U64, ∃ es,
+        BareIpRel c prepared (l ++ es) (h ++ [.above (.request rq), .up (.never f)]) ∧
+        (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
+        Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
+          ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
+  obtain ⟨answer, readAnswer, nowCase, laterCase, neverCase⟩ := bare_header_answer rq hrel
+  have read := (LinkEffect.header_effect Mem s rq answer).mp readAnswer
+  obtain ⟨q, runs, kept, inv⟩ := hrel
+  have actual := LinkLayerArp.header_bare_state s rq inv.medium answer read
+  refine ⟨answer, s, actual, ⟨q, runs, kept, inv⟩, actual, nowCase, ?_, neverCase⟩
+  intro later now wanted want condition
+  apply laterCase later now wanted want
+  rcases condition with empty | ⟨waiting, checked⟩
+  · exact Or.inl empty
+  · exact Or.inr (LinkEffect.header_answer_of_ok Mem wanted waiting rq .Later checked)
 
 end LinkLayerBareIp

@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.V6.Arrive.V6Deliver
 import IpLayer.Lemmas.SpecFields.Ipv6Codec
 import IpLayer.Lemmas.V6.ProblemReport
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IPv6 arrival, delivery, and fragment gathering (`v6.gather`, `v6.deliver`, `v6.arrive`)
 
@@ -205,11 +206,11 @@ theorem v6_arrive_carried_spec
                         (fictionet_interface_datagrams.Errored (Slice U8)))
                       fictionet_interface_packets.Taken × Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)) ∧
                   Whole.Step (hostOf c e4 e6 g4 g6) ipChoices qx ev q' ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = [] ∧
-                  (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t ∧ h'.now.val = t ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = [.input (.ipv6 (wire p.val) (link != .Unicast))] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = [] ∧
+                  (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t ∧ h'.now.val = t ∧
                   IpInv mem c e4 e6 g4 g6 { s with host := h' } q' ∧
                   q'.reasm = qx.reasm ∧ q'.sent4 = qx.sent4 := by
               intro hx qx hinvx hroomx hge hle
@@ -432,7 +433,7 @@ theorem v6_arrive_carried_spec
             have hnow' := hdone.clock
             obtain ⟨q1, ⟨ev1, hev1, hst1⟩, hrest⟩ := hdone.next
             obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-              Whole.Frag6Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+              Whole.Frag6Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
             refine ⟨.Done, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, ev1,
                 q1, hst1, hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩, Or.inl ⟨rfl, hup1, ?_⟩⟩⟩
@@ -444,7 +445,7 @@ theorem v6_arrive_carried_spec
             have hnow' := hheld.clock
             obtain ⟨q1, ⟨ev1, hev1, hst1⟩, hhd_d, hs4'⟩ := hheld.next
             obtain ⟨hbel1, habv1, hup1, hdwn1, htm1⟩ :=
-              Whole.Frag6Ev.io (cfg := hostOf c e4 e6 g4 g6) (ch := ipChoices) hev1
+              Whole.Frag6Ev.io (H := .fixed (hostOf c e4 e6 g4 g6)) (ch := ipChoices) hev1
             exact ⟨.Held, s', harr_ok, trivial,
               Or.inr ⟨s1, q0, pre, Or.inl hpre, hinv1, hinv6_1, hs4x, ev1,
                 q1, hst1, hbel1, habv1, hdwn1, Or.inr ⟨htm1, hnow'⟩,

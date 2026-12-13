@@ -240,7 +240,7 @@ theorem v6_held_spec (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List
                           (.toUpperLayer pr x) [] sent6Frag st true q.pmtu6Slots) ∧
                       Icmp6Reads (wire unit.val) pos x) := by
               intro x hx hxq hact hheq
-              obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim
+              obtain ⟨ou, hou_ok, hou_spec⟩ := v6_quoted_spec h at_ true unit h40 hcond.2.2 h40_at hle_end hend_le hend32 hlim hsrc_eq hdst_eq
               rw [← hheq] at hou_ok
               cases ou with
               | none =>
@@ -831,7 +831,7 @@ theorem v6_timed_out_stored_spec
   apply v6_timed_out_static_spec mem c e4 e6 g4 g6 s q hinv atIdx now hnow_eq hat ss bs
     hss hbs hvl hgath hhead_pos hv6_sl k r hmem hmatch hexp hunf
   intro z zero
-  have facts := ((hinv6 k r hmem keyV6).1 z zero).toV6ZeroStored
+  have facts := (hinv6 k r hmem keyV6).1 z zero
   exact sameProtocol ▸ facts
 
 

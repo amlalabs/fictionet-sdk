@@ -259,7 +259,7 @@ fn copied(link: &Link<LinkArrays>, ip: &IpL) -> Copied {
     let extra = rotl64(gw4, 11)
         ^ rotl64(gw6 as u64, 23)
         ^ rotl64((gw6 >> 64) as u64, 41)
-        ^ rotl64(host.six.changes, 7)
+        ^ rotl64(host.configured6().changes, 7)
         ^ addresses_hash(&addresses);
     Copied {
         sources,

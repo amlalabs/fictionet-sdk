@@ -1,3 +1,4 @@
+import LinkLayer.Effect.PullPop
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Lemmas.StationSend
 import RfcFormLinkReading
@@ -708,9 +709,20 @@ def readAddressReport : fictionet_interface_packets.AddressReport → StackBound
   | .Deprecated a => .deprecated (bytes16 a)
   | .Invalid a => .invalid (bytes16 a)
 
-/-- `LinkParameters` to `StackBoundary.LinkParameters`. -/
+/-- `LinkParameters` to `StackBoundary.LinkParameters`: the router zero is
+none. -/
 def readParameters (p : fictionet_interface_packets.LinkParameters) : StackBoundary.LinkParameters :=
-  ⟨p.link_mtu.val, p.cur_hop_limit.val⟩
+  ⟨p.link_mtu.val, p.cur_hop_limit.val, if p.router = 0#u128 then none else some (bytes16 p.router)⟩
+
+/-- A native router address as the RFC state's: zero is none. -/
+def routerOf (r : U128) : Option _root_.Link.Nd.Ip6 :=
+  if r = 0#u128 then none else some (ip6Of r)
+
+theorem readParameters_eq (p : fictionet_interface_packets.LinkParameters) :
+    readParameters p =
+      ⟨p.link_mtu.val, p.cur_hop_limit.val, (routerOf p.router).map (·.toList)⟩ := by
+  unfold readParameters routerOf
+  split <;> simp [ip6Of_toList]
 
 /-- `ToIp` to `Link.Calls.Up`. -/
 def readToIp : fictionet_interface_packets.ToIp (Slice U8) → _root_.Link.Calls.Up
@@ -745,8 +757,8 @@ theorem read_queuedNotice (item : OwedUp) : readToIp (queuedNotice item) = readO
     simp only [queuedNotice, readToIp, readOwedUp, readAddress, bytes4]
     rw [CodecMeaning.u32_to_be_bytes]
 
-/-- With both timer families still pending, a nonempty pull emits its
-current head and changes only the clock and upward FIFO cursor. -/
+/-- Before either timer is due, a pull returns the FIFO head and can use
+the place freed by that pop to retry the router report. -/
 theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp)
     (head : Std.Array.index_usize s.owed_up s.owed_up_start = ok item)
     (nonempty : 0 < s.owed_up_len.val)
@@ -755,9 +767,11 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
     (arpQuiet : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val) :
     ∃ nextStart nextLength,
       Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
-        Mem s now = ok (.Up (queuedNotice item),
-          { s with now := if callNow now > s.now then callNow now else s.now
-                   owed_up_start := nextStart, owed_up_len := nextLength }) ∧
+        Mem s now = (do
+          let popped := { s with now := if callNow now > s.now then callNow now else s.now
+                                 owed_up_start := nextStart, owed_up_len := nextLength }
+          let out ← LinkEffect.retryAfterPop Mem s popped
+          ok (.Up (queuedNotice item), out)) ∧
       nextStart.val = (s.owed_up_start.val + 1) % 32 ∧ nextLength.val + 1 = s.owed_up_len.val := by
   let t : U64 := if callNow now > s.now then callNow now else s.now
   have time : t.val = max (min now.val (U64.max - 1)) s.now.val := by
@@ -797,7 +811,9 @@ theorem pull_queued_notice_before_due (s : ArrayLink) (now : U64) (item : OwedUp
     subst harr
     simp only [Array.val_to_slice] at hslice_v
     rw [hslice, hslice_v, ← harr_v]
-  cases item <;> simp [hasHead, headSlice, up_capacity_spec, advance, shorten, empty, queuedNotice, lift, Std.bind_ok]
+  cases medium : s.medium <;> cases item <;>
+    simp [hasHead, headSlice, up_capacity_spec, advance, shorten, empty, queuedNotice,
+      lift, Std.bind_ok, LinkEffect.retryAfterPop, medium]
 
 /-- `Address4Request` to `StackBoundary.Address4Request`. -/
 def readAddress4Request : fictionet_interface_packets.Address4Request → StackBoundary.Address4Request

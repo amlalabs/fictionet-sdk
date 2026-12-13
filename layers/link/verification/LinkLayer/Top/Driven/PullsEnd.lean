@@ -53,7 +53,7 @@ theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (rel : BareIpRel c s l h) (run : linkTakes.pull s now = ok (.Up x, s')) :
     s'.owed_up_len.val < s.owed_up_len.val := by
   obtain ⟨q, -, -, inv⟩ := rel
-  obtain ⟨s2, s3, h2, h3, len, -⟩ :=
+  obtain ⟨s2, s3, popped, h2, h3, len, fields, retry, _⟩ :=
     LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now run)
   obtain ⟨-, -, -, ticked⟩ := bare_tick inv now
   have timers : (if (LinkEffect.advancedLink s now).now ≥ (LinkEffect.advancedLink s now).due then
@@ -72,6 +72,9 @@ theorem bare_pulls_end {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     · rfl
   rw [scan, ok.injEq] at h3
   subst h3
+  have medium : popped.medium = (LinkEffect.advancedLink s now).medium := by rw [fields]
+  rw [LinkEffect.retryAfterPop_bare Mem (before := LinkEffect.advancedLink s now) inv.medium medium, ok.injEq] at retry
+  subst s'
   have up : (LinkEffect.advancedLink s now).owed_up_len = s.owed_up_len := rfl
   rw [up] at len
   omega

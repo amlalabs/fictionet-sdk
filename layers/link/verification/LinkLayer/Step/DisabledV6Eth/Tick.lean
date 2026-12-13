@@ -15,19 +15,19 @@ namespace LinkLayerDisabledV6Eth
 
 private theorem drain_owedUp_steps {c : _root_.Link.Calls.Config} :
     ∀ (us : List _root_.Link.Calls.Up) (q : _root_.Link.Calls.State),
-      q.nd.owedUp = us →
+      q.nd.owedUp = us → (∀ a, q.nd.routers a = none) → q.nd.routerTold = none →
       ∃ q', Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (us.map .up) q' ∧
         q' = { q with nd := { q.nd with owedUp := [] } } := by
   intro us
   induction us with
   | nil =>
-    intro q hq
+    intro q hq _ _
     exact ⟨q, .nil rfl, by cases q with | mk _ _ _ nd0 _ => cases nd0; simp only at hq; subst hq; rfl⟩
   | cons u rest ih =>
-    intro q hq
+    intro q hq empty told
     let q1 : _root_.Link.Calls.State := { q with nd := { q.nd with owedUp := rest } }
-    have hst : _root_.Link.Calls.Step c q (.up u) q1 := ⟨[], rest, hq, rfl⟩
-    obtain ⟨q', hr', hq'⟩ := ih q1 rfl
+    have hst : _root_.Link.Calls.Step c q (.up u) q1 := disabled_up_step empty told hq
+    obtain ⟨q', hr', hq'⟩ := ih q1 rfl empty told
     refine ⟨q', ?_, by rw [hq']⟩
     have h1 : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) [.up u] q1 :=
       .snoc (log := []) (.nil rfl) hst
@@ -46,6 +46,7 @@ theorem disabled_recoverable_any {c : _root_.Link.Calls.Config} {s : ArrayLink}
     LinkLayerProgress.drain_arp_owed (c := c) inv.shadow.bareIp_false q.arp.owed.length q rfl henc
   let q1 : _root_.Link.Calls.State := { q with arp := { q.arp with owed := [] } }
   obtain ⟨q2, hrun2, hq2⟩ := drain_owedUp_steps (c := c) q1.nd.owedUp q1 rfl
+    inv.nd_empty.q_routers_none inv.router_told_none
   refine ⟨ext1 ++ q1.nd.owedUp.map .up, ?_, ?_, q2,
     runs_append hrun (runs_append hrun1 hrun2), ?_⟩
   · intro e he
@@ -207,6 +208,7 @@ theorem disabled_tick {c : _root_.Link.Calls.Config} {s : ArrayLink}
             own_len_zero := inv.nd_empty.own_len_zero
             cache_empty := inv.nd_empty.cache_empty
             routers_empty := inv.nd_empty.routers_empty
+            router_told_zero := inv.nd_empty.router_told_zero
             enabled_no := inv.nd_empty.enabled_no
             solicit_at_max := inv.nd_empty.solicit_at_max
             owed_no_nd := inv.nd_empty.owed_no_nd

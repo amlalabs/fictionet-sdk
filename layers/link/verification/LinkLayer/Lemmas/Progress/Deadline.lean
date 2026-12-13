@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Inv.State.Invariant
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Record.Clause.Calls
@@ -194,13 +195,13 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inl hm)
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inl hm)
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
@@ -246,8 +247,8 @@ theorem step_missedDeadline_mono {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_missedDeadline_mono hstep hm
-  | up _ =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     exact hm
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep
@@ -359,8 +360,8 @@ theorem untimed_own_preserves_overdue {c : _root_.Link.Calls.Config}
   | collectDest d =>
     subst hstep
     exact hod
-  | up u =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up u _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     exact hod
   | ipv6DisabledDrop _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
@@ -408,8 +409,8 @@ theorem untimed_own_keeps_deferrals {c : _root_.Link.Calls.Config}
   | collectDest d =>
     subst hstep
     rfl
-  | up u =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up u _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     rfl
   | ipv6DisabledDrop _ _ | deviceRefusedOwn _ _ | bareIpIn _ _ =>
     have := hown.1; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at this
@@ -624,7 +625,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inr hod)
   | routerExpires t _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime
@@ -632,7 +633,7 @@ theorem timed_step_sets_missed {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     exact hmiss.mpr (Or.inr hod)
   | age t _ _ =>
     have ht : t = t' := by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using htime

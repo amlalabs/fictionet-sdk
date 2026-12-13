@@ -85,6 +85,9 @@ impl_def layer.Chain.Insts.Fictionet_coreLayerLayer {L : Type _} {U : Type _}
     LayerInst TakesInst1 ToldInst LearnsInst
   forward_refusal := layer.Chain.Insts.Fictionet_coreLayerLayer.forward_refusal
     TakesInst LayerInst TakesInst1 ToldInst LearnsInst
+  forward_prepared_refusal := layer.Layer.forward_prepared_refusal.default
+    (layer.Chain.Insts.Fictionet_coreLayerLayer TakesInst LayerInst TakesInst1
+    ToldInst LearnsInst)
   want := layer.Chain.Insts.Fictionet_coreLayerLayer.want TakesInst LayerInst
     TakesInst1 ToldInst LearnsInst
   want_retry := layer.Layer.want_retry.default

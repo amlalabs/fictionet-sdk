@@ -3,6 +3,7 @@ import IpLayer.Lemmas.Prepare
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.Age
 import IpLayer.Lemmas.DropTo
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # `Ip.prepare`: the owed queue settled, then reassembly expiry
 
@@ -94,11 +95,11 @@ structure PreparePost
         (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es) q'
   /-- The events take and give nothing and are at the call's time. -/
   silent : ∀ e ∈ ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es,
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)
   /-- No answer and no deferral at the call's clock: the owed queue, settled at the call's time, holds no message. -/
   none_left : o = none → ¬ DeferredNow s' now → ¬ IpLayerFrontFitting.LeftOwed mem s.host (callNow now)
   /-- Deferred at the call's clock: no answer, and the messages the owed queue, settled at the call's time, holds stay owed. -/
@@ -213,11 +214,11 @@ theorem ip_prepare_out
       IpInv mem c e4 e6 g4 g6 { s with host := h0c } qa ∧
       Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) ag qa ∧
       (∀ e ∈ ag,
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
-        (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (callNow now).val s.host.now.val)) ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down e = [] ∧
+        (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time e = some (max (callNow now).val s.host.now.val)) ∧
       (ag = [] → h0c = h0 ∧ qa = q) ∧
       (ag ≠ [] → h0c.now.val = (max (callNow now).val s.host.now.val)) ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths }, aged := qa.aged } ∧
@@ -686,7 +687,5 @@ theorem ip_prepare_spec
   obtain ⟨P⟩ := ip_prepare_out mem c e4 e6 g4 g6 s q now hinv hinv6 hunfq
   exact ⟨P.o, P.s', P.q', P.ag, P.ds, P.es, P.post⟩
 
-#print axioms ip_prepare_spec_at
-#print axioms ip_prepare_spec
 
 end IpLayerExpire

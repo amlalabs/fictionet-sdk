@@ -203,9 +203,9 @@ enum Class {
 
 /// The layers' answer for the unit the transport prepares: IP's header,
 /// then, for `Now`, the link's.
-fn joined(stack: &Stack, requested: &fictionet_layer_ip::Send) -> Class {
-    match Layer::header(&stack.ip, requested) {
-        Sending::Now(h) => match Layer::header(&stack.link, &h.requested) {
+fn joined(stack: &mut Stack, requested: &fictionet_layer_ip::Send) -> Class {
+    match Layer::header(&mut stack.ip, requested) {
+        Sending::Now(h) => match Layer::header(&mut stack.link, &h.requested) {
             Sending::Now(_) => Class::Now,
             Sending::Later => Class::Later,
             Sending::Never(_) => Class::Never,
@@ -231,12 +231,12 @@ fn bare_without_ipv6() -> Stack {
 /// asked.
 #[test]
 fn udp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
-    let layers = bare_without_ipv6();
+    let mut layers = bare_without_ipv6();
     let mut udp2 = udp(&layers);
     let now = layers.last_now();
     udp_send(&mut udp2, now, Address::v6(ME6), Address::v6(YOU6), 52);
     let unit = Layer::prepare(&mut udp2, now).expect("UDP owes the datagram");
-    let want = joined(&layers, &unit.requested);
+    let want = joined(&mut layers, &unit.requested);
 
     let mut fused = bare_without_ipv6();
     let mut udp = udp(&fused);
@@ -257,11 +257,11 @@ fn udp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
 /// TCP, the same: a SYN from `fd00::1` to `fd00::2`.
 #[test]
 fn tcp_to_ipv6_on_a_link_without_ipv6_asks_ip_first() {
-    let layers = bare_without_ipv6();
+    let mut layers = bare_without_ipv6();
     let now = layers.last_now();
     let mut tcp2 = tcp_opening(now, Address::v6(ME6), Address::v6(YOU6));
     let unit = Layer::prepare(&mut tcp2, now).expect("TCP owes the SYN");
-    let want = joined(&layers, &unit.requested);
+    let want = joined(&mut layers, &unit.requested);
 
     let mut fused = bare_without_ipv6();
     let mut tcp = tcp_opening(now, Address::v6(ME6), Address::v6(YOU6));

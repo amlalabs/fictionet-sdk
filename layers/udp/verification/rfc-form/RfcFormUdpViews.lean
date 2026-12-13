@@ -26,11 +26,15 @@ structure IpFacts (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (a : Udp.Host.Arrival) : Prop where
   /-- The source is a directed broadcast. -/
   source_directed_broadcast :
-    a.sourceDirectedBroadcast = fictionet_interface_datagrams.Datagram.source_directed_broadcast dg
+    a.sourceDirectedBroadcast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Broadcast => true
+      | _ => false)
   /-- It came from outside. -/
   from_outside : a.fromOutside = fictionet_interface_datagrams.Datagram.from_outside dg
   /-- The source is an anycast address. -/
-  source_anycast : a.sourceAnycast = fictionet_interface_datagrams.Datagram.source_anycast dg
+  source_anycast : a.sourceAnycast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Anycast => true
+      | _ => false)
   /-- The destination is a directed broadcast. -/
   directed_broadcast : a.directedBroadcast = fictionet_interface_datagrams.Datagram.directed_broadcast dg
   /-- How the link frame was addressed. -/
@@ -47,9 +51,13 @@ structure IpFacts (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     | fictionet_interface_datagrams.Specific.Acquiring => some a.destination)
 
 theorem ipFacts_iff {dg : fictionet_interface_datagrams.Datagram (Slice U8)} {a : Udp.Host.Arrival} :
-    (a.sourceDirectedBroadcast = fictionet_interface_datagrams.Datagram.source_directed_broadcast dg ∧
+    (a.sourceDirectedBroadcast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Broadcast => true
+      | _ => false) ∧
       a.fromOutside = fictionet_interface_datagrams.Datagram.from_outside dg ∧
-      a.sourceAnycast = fictionet_interface_datagrams.Datagram.source_anycast dg ∧
+      a.sourceAnycast = (match (generalizing := false) fictionet_interface_datagrams.Datagram.source_class dg with
+      | fictionet_interface_datagrams.DatagramSource.Anycast => true
+      | _ => false) ∧
       a.directedBroadcast = fictionet_interface_datagrams.Datagram.directed_broadcast dg ∧
       a.link = (match (generalizing := false) fictionet_interface_datagrams.Datagram.link dg with
         | fictionet_interface_packets.LinkCast.Unicast => StackBoundary.LinkCast.unicast

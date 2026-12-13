@@ -1,3 +1,4 @@
+import RfcFormLinkCalls.Routers
 import LinkLayer.Lemmas.Progress.Deadline
 
 /-! # Steps other than a deferral keep the RFC state's deferrals
@@ -30,7 +31,8 @@ theorem ends_deferrals {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.
 
 theorem accepts_deferrals {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {t ip icmp body os declined}
-    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined) :
+    {selected : Option Ip6}
+    (h : _root_.Link.Calls.Accepts c n t ip icmp body os n' declined selected) :
     n'.deferrals = n.deferrals := by
   have obs : ∀ (t : Nat) (a : Ip6) (en : Option Entry) (d : Bool),
       (n.observe t a en d).deferrals = n.deferrals := fun t a en d => observe_deferrals n t a en d
@@ -67,11 +69,12 @@ theorem accepts_deferrals {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Cal
       · exact ends_deferrals h
       · split at h
         · rw [h]
-        · rw [h]; rfl
+        · obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_ifRoutersChanged h; rw [h]; rfl
   | ra hop a b lifetime reachable retrans =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨sample, vars', -, -, -, h⟩ := h
-    rcases h with ⟨-, -, -, h⟩ | ⟨-, h⟩ <;> (rw [h]; exact obs _ _ _ _)
+    rcases h with ⟨-, -, -, -, h⟩ | ⟨-, -, h⟩ <;>
+      (obtain ⟨_, _, h⟩ := _root_.Link.Calls.NdState.eq_of_tellIf h; rw [h]; exact obs _ _ _ _)
   | redirect target destination =>
     simp only [_root_.Link.Calls.Accepts, _root_.Link.Calls.NdState.WithObservation] at h
     obtain ⟨-, h⟩ := h
@@ -232,13 +235,13 @@ theorem step_keeps_deferrals {c : _root_.Link.Calls.Config}
     replace hstep := LinkStep.collectRouter_iff.mp hstep
     obtain ⟨m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     keep_deferrals
   | routerExpires t _ =>
     replace hstep := LinkStep.routerExpires_iff.mp hstep
     obtain ⟨d, m, hstep⟩ := hstep
     have hmiss := hstep.missed
-    obtain rfl := hstep.next
+    obtain ⟨_, _, rfl⟩ := hstep.next_eq
     keep_deferrals
   | age t _ _ =>
     replace hstep := LinkStep.age_iff.mp hstep
@@ -284,8 +287,8 @@ theorem step_keeps_deferrals {c : _root_.Link.Calls.Config}
     | ns _ _ _ _ _ _ _ _ | rs _ _ _ _ _ _ =>
       rw [_root_.Link.Calls.stepOwn_iff_step _ _ _ _ (fun _ _ h => by cases h)] at hstep
       exact step_keeps_deferrals hstep (fun t h => by cases h)
-  | up _ =>
-    obtain ⟨pre, post, -, rfl⟩ := hstep
+  | up _ _ =>
+    obtain ⟨_, _, rfl⟩ := _root_.Link.Calls.step_up_frame hstep
     keep_deferrals
   | bareIpIn _ _ | bareIpOut _ =>
     obtain ⟨-, rfl, -⟩ := hstep

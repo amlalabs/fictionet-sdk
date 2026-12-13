@@ -18,7 +18,7 @@ public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.reasm_Reassembly_base
 public import FictionetLayerIp.Groups.v4_ICMP
 public import FictionetLayerIp.Groups.v4_Cast4
-public import FictionetLayerIp.Groups.v4_broadcast_of
+public import FictionetLayerIp.Groups.v4_source_allowed_by_prefix4
 public import FictionetLayerIp.Groups.v4_taken
 public import FictionetLayerIp.Groups.v6_transport
 public import FictionetLayerIp.Groups.v4_specific

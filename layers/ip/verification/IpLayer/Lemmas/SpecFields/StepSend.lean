@@ -2,8 +2,8 @@ import RfcFormIpHost
 
 /-! # Named views of `Whole.Step`: sending events
 
-One view per clause of `Whole.Step` for `send4`, `send4Unsent`, `send6`,
-`send6Unsent`, `out`, `outUnsent` and `outTooBig`: `Step<Event>Facts`, with
+One view per clause of `Whole.Step` for `send4`, `send4Unsent`, `send4Refused`,
+`send6`, `send6Unsent`, `send6Refused`, `out`, `outUnsent` and `outTooBig`: `Step<Event>Facts`, with
 `step_<event>_facts` and `Step<Event>Facts.step`. Each view is a structure
 with one named field per conjunct of the spec's definition, in the spec's
 order and with the spec's text, and the two theorems between them; proofs read
@@ -61,32 +61,62 @@ theorem StepSend4Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now c
   obtain ⟨x_not_local_error, x_send, x_hands_link, x_result_up, x_ident_unique, x_state_eq⟩ := hview
   exact ⟨x_not_local_error, paths, x_send, x_hands_link, x_result_up, x_ident_unique, x_state_eq⟩
 
-/-- The facts of a `send4Unsent` step (RFC 1122 3.2.2), by name. -/
-structure StepSend4UnsentFacts (cfg : HostConfig) (q : State) (now clockMs : Nat) (req : Send)
-    (nextHop : List UInt8) (bytes tos : Nat) (q' : State) : Prop where
-  send_refused : Ipv4Send cfg q.paths now clockMs req .localError q.paths
-  result_up : SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork)
-  first_hop : FirstHop cfg q.paths (sendKey req) nextHop
-  built : (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos)
+/-- The facts of a `send4Unsent` step (RFC 1122 3.2.2), by name: for every
+payload of the request's length. -/
+structure StepSend4UnsentFacts (cfg : HostConfig) (q : State) (now clockMs : Nat)
+    (req : SendRequest) (nextHop : List UInt8) (bytes tos : Nat) (q' : State) : Prop where
+  every_payload : ∀ payload : List UInt8, payload.length = req.length →
+    let req := req.send payload
+    Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
+    SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
+    FirstHop cfg q.paths (sendKey req) nextHop ∧
+    (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos)
   state_eq : q' = q
 
 /-- `Step` on `.send4Unsent`, read by name. -/
 theorem step_send4_unsent_facts {cfg : HostConfig} {ch : Choices} {q : State} {now clockMs : Nat}
-    {req : Send} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
+    {req : SendRequest} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
     {q' : State}
     (hview : Step cfg ch q (.send4Unsent now clockMs req why nextHop bytes tos) q') :
     StepSend4UnsentFacts cfg q now clockMs req nextHop bytes tos q' := by
-  obtain ⟨x_send_refused, x_result_up, x_first_hop, x_built, x_state_eq⟩ := hview
-  exact ⟨x_send_refused, x_result_up, x_first_hop, x_built, x_state_eq⟩
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
 
 /-- `Step` on `.send4Unsent`, from its named facts. -/
 theorem StepSend4UnsentFacts.step {cfg : HostConfig} {ch : Choices} {q : State}
-    {now clockMs : Nat} {req : Send} {why : StackBoundary.SendRefusal} {nextHop : List UInt8}
+    {now clockMs : Nat} {req : SendRequest} {why : StackBoundary.SendRefusal} {nextHop : List UInt8}
     {bytes tos : Nat} {q' : State}
     (hview : StepSend4UnsentFacts cfg q now clockMs req nextHop bytes tos q') :
     Step cfg ch q (.send4Unsent now clockMs req why nextHop bytes tos) q' := by
-  obtain ⟨x_send_refused, x_result_up, x_first_hop, x_built, x_state_eq⟩ := hview
-  exact ⟨x_send_refused, x_result_up, x_first_hop, x_built, x_state_eq⟩
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
+
+/-- The facts of a `send4Refused` step (RFC 791 3.3, RFC 1122 3.4), by name: for
+every payload of the request's length. -/
+structure StepSend4RefusedFacts (cfg : HostConfig) (q : State) (now clockMs : Nat)
+    (req : SendRequest) (why : StackBoundary.SendRefusal) (q' : State) : Prop where
+  every_payload : ∀ payload : List UInt8, payload.length = req.length →
+    let req := req.send payload
+    SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req .refused q.paths ∧
+    SendResultUp4 cfg q.paths clockMs req .refused (.refused why)
+  ident_unique : Ipv4IdentificationUnique cfg.mdl q.sent4
+  state_eq : q' = q
+
+/-- `Step` on `.send4Refused`, read by name. -/
+theorem step_send4_refused_facts {cfg : HostConfig} {ch : Choices} {q : State}
+    {now clockMs : Nat} {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
+    (hview : Step cfg ch q (.send4Refused now clockMs req why) q') :
+    StepSend4RefusedFacts cfg q now clockMs req why q' := by
+  obtain ⟨x_every_payload, x_ident_unique, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_ident_unique, x_state_eq⟩
+
+/-- `Step` on `.send4Refused`, from its named facts. -/
+theorem StepSend4RefusedFacts.step {cfg : HostConfig} {ch : Choices} {q : State}
+    {now clockMs : Nat} {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
+    (hview : StepSend4RefusedFacts cfg q now clockMs req why q') :
+    Step cfg ch q (.send4Refused now clockMs req why) q' := by
+  obtain ⟨x_every_payload, x_ident_unique, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_ident_unique, x_state_eq⟩
 
 /-- The facts of a `send6` step (RFC 8200 3, 4.5, 5; RFC 6980 5), by name. -/
 structure StepSend6Facts (cfg : HostConfig) (q : State) (now : Nat) (req : Send)
@@ -142,33 +172,63 @@ theorem StepSend6Facts.step {cfg : HostConfig} {ch : Choices} {q : State} {now :
   exact ⟨x_ipv6, x_not_local_refused, x_result_up, x_df_honored, x_nd_no_fragment, paths,
       sent6Frag', x_frames_sent, x_state_eq⟩
 
-/-- The facts of a `send6Unsent` step, by name. -/
-structure StepSend6UnsentFacts (cfg : HostConfig) (q : State) (req : Send) (nextHop : List UInt8)
-    (bytes tos : Nat) (q' : State) : Prop where
-  ipv6 : req.ipv6 = true
-  result_up : SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork)
-  df_honored : Ipv6DontFragmentHonored req [] (.refused .localNetwork)
-  first_hop : FirstHop cfg q.paths (sendKey req) nextHop
-  built : (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)
+/-- The facts of a `send6Unsent` step, by name: for every payload of the
+request's length. -/
+structure StepSend6UnsentFacts (cfg : HostConfig) (q : State) (req : SendRequest)
+    (nextHop : List UInt8) (bytes tos : Nat) (q' : State) : Prop where
+  every_payload : ∀ payload : List UInt8, payload.length = req.length →
+    let req := req.send payload
+    req.ipv6 = true ∧
+      SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
+      Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
+      FirstHop cfg q.paths (sendKey req) nextHop ∧
+      (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)
   state_eq : q' = q
 
 /-- `Step` on `.send6Unsent`, read by name. -/
 theorem step_send6_unsent_facts {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
-    {req : Send} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
+    {req : SendRequest} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
     {q' : State}
     (hview : Step cfg ch q (.send6Unsent now req why nextHop bytes tos) q') :
     StepSend6UnsentFacts cfg q req nextHop bytes tos q' := by
-  obtain ⟨x_ipv6, x_result_up, x_df_honored, x_first_hop, x_built, x_state_eq⟩ := hview
-  exact ⟨x_ipv6, x_result_up, x_df_honored, x_first_hop, x_built, x_state_eq⟩
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
 
 /-- `Step` on `.send6Unsent`, from its named facts. -/
 theorem StepSend6UnsentFacts.step {cfg : HostConfig} {ch : Choices} {q : State} {now : Nat}
-    {req : Send} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
+    {req : SendRequest} {why : StackBoundary.SendRefusal} {nextHop : List UInt8} {bytes tos : Nat}
     {q' : State}
     (hview : StepSend6UnsentFacts cfg q req nextHop bytes tos q') :
     Step cfg ch q (.send6Unsent now req why nextHop bytes tos) q' := by
-  obtain ⟨x_ipv6, x_result_up, x_df_honored, x_first_hop, x_built, x_state_eq⟩ := hview
-  exact ⟨x_ipv6, x_result_up, x_df_honored, x_first_hop, x_built, x_state_eq⟩
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
+
+/-- The facts of a `send6Refused` step (RFC 8200 3, 4.5; RFC 6980 5), by name:
+for every payload of the request's length. -/
+structure StepSend6RefusedFacts (cfg : HostConfig) (q : State) (req : SendRequest)
+    (why : StackBoundary.SendRefusal) (q' : State) : Prop where
+  every_payload : ∀ payload : List UInt8, payload.length = req.length →
+    let req := req.send payload
+    req.ipv6 = true ∧ why ≠ .localNetwork ∧
+      SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
+      Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []
+  state_eq : q' = q
+
+/-- `Step` on `.send6Refused`, read by name. -/
+theorem step_send6_refused_facts {cfg : HostConfig} {ch : Choices} {q : State}
+    {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
+    (hview : Step cfg ch q (.send6Refused req why) q') :
+    StepSend6RefusedFacts cfg q req why q' := by
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
+
+/-- `Step` on `.send6Refused`, from its named facts. -/
+theorem StepSend6RefusedFacts.step {cfg : HostConfig} {ch : Choices} {q : State}
+    {req : SendRequest} {why : StackBoundary.SendRefusal} {q' : State}
+    (hview : StepSend6RefusedFacts cfg q req why q') :
+    Step cfg ch q (.send6Refused req why) q' := by
+  obtain ⟨x_every_payload, x_state_eq⟩ := hview
+  exact ⟨x_every_payload, x_state_eq⟩
 
 /-- The facts of an `out` step (RFC 791 3.2, RFC 1122 3.3.1, RFC 8201 1), by name. -/
 structure StepOutFacts (cfg : HostConfig) (ch : Choices) (q : State) (now : Nat)

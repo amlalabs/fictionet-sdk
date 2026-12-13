@@ -6,7 +6,8 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.Configured6
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.Ip_apply6_loop
+public import FictionetLayerIp.Groups.Ip_apply6
+public import FictionetLayerIp.Groups.Ip_deprecate6_loop
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -33,8 +34,8 @@ namespace fictionet_layer_ip
 def Ip.address6_loop0
   (address : Std.U128) (six : Configured6) (changed : Bool)
   («at» : Std.Usize) :
-  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) ×
-    Std.U128 × Std.U128 × Std.U64 × Bool)
+  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) × (Array
+    Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 × Bool)
   := do
   if «at» < six.len
   then
@@ -48,8 +49,8 @@ def Ip.address6_loop0
     else let at1 ← «at» + 1#usize
          Ip.address6_loop0 address six changed at1
   else
-    ok (six.addresses, six.len, six.assigned, six.gateway, six.router,
-      six.changes, changed)
+    ok (six.addresses, six.len, six.assigned, six.deprecated, six.gateway,
+      six.router, six.changes, changed)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::address6]: loop 1:
@@ -58,8 +59,8 @@ partial_fixpoint
 def Ip.address6_loop1
   (address : Std.U128) (six : Configured6) (changed : Bool)
   («at» : Std.Usize) :
-  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) ×
-    Std.U128 × Std.U128 × Std.U64 × Bool)
+  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) × (Array
+    Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 × Bool)
   := do
   if «at» < six.len
   then
@@ -73,8 +74,8 @@ def Ip.address6_loop1
     else let at1 ← «at» + 1#usize
          Ip.address6_loop1 address six changed at1
   else
-    ok (six.addresses, six.len, six.assigned, six.gateway, six.router,
-      six.changes, changed)
+    ok (six.addresses, six.len, six.assigned, six.deprecated, six.gateway,
+      six.router, six.changes, changed)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::address6]: loop 2:
@@ -83,8 +84,8 @@ partial_fixpoint
 def Ip.address6_loop2
   (address : Std.U128) (six : Configured6) (changed : Bool)
   («at» : Std.Usize) :
-  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) ×
-    Std.U128 × Std.U128 × Std.U64 × Bool)
+  Result ((Array Cidr6 8#usize) × Std.Usize × (Array Bool 8#usize) × (Array
+    Bool 8#usize) × Std.U128 × Std.U128 × Std.U64 × Bool)
   := do
   if «at» < six.len
   then
@@ -98,8 +99,8 @@ def Ip.address6_loop2
     else let at1 ← «at» + 1#usize
          Ip.address6_loop2 address six changed at1
   else
-    ok (six.addresses, six.len, six.assigned, six.gateway, six.router,
-      six.changes, changed)
+    ok (six.addresses, six.len, six.assigned, six.deprecated, six.gateway,
+      six.router, six.changes, changed)
 partial_fixpoint
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::address6]:
@@ -123,7 +124,7 @@ def Ip.address6
   := do
   match report with
   | fictionet_interface_packets.AddressReport.Assigned a =>
-    let (a1, i, a2, i1, i2, i3, changed) ←
+    let (a1, i, a2, a3, i1, i2, i3, changed) ←
       Ip.address6_loop0 a self.host.six false 0#usize
     if changed
     then
@@ -140,6 +141,7 @@ def Ip.address6
                       addresses := a1,
                       len := i,
                       assigned := a2,
+                      deprecated := a3,
                       gateway := i1,
                       router := i2,
                       changes := i3
@@ -160,6 +162,7 @@ def Ip.address6
                       addresses := a1,
                       len := i,
                       assigned := a2,
+                      deprecated := a3,
                       gateway := i1,
                       router := i2,
                       changes := i3
@@ -167,7 +170,7 @@ def Ip.address6
               }
         }
   | fictionet_interface_packets.AddressReport.Duplicate address _ =>
-    let (a, i, a1, i1, i2, i3, changed) ←
+    let (a, i, a1, a2, i1, i2, i3, changed) ←
       Ip.address6_loop1 address self.host.six false 0#usize
     if changed
     then
@@ -184,6 +187,7 @@ def Ip.address6
                       addresses := a,
                       len := i,
                       assigned := a1,
+                      deprecated := a2,
                       gateway := i1,
                       router := i2,
                       changes := i3
@@ -204,16 +208,19 @@ def Ip.address6
                       addresses := a,
                       len := i,
                       assigned := a1,
+                      deprecated := a2,
                       gateway := i1,
                       router := i2,
                       changes := i3
                     }
               }
         }
-  | fictionet_interface_packets.AddressReport.Deprecated _ => ok self
-  | fictionet_interface_packets.AddressReport.Preferred _ => ok self
+  | fictionet_interface_packets.AddressReport.Deprecated a =>
+    Ip.deprecate6 memoryMemoryInst self now a true
+  | fictionet_interface_packets.AddressReport.Preferred a =>
+    Ip.deprecate6 memoryMemoryInst self now a false
   | fictionet_interface_packets.AddressReport.Invalid a =>
-    let (a1, i, a2, i1, i2, i3, changed) ←
+    let (a1, i, a2, a3, i1, i2, i3, changed) ←
       Ip.address6_loop2 a self.host.six false 0#usize
     if changed
     then
@@ -230,6 +237,7 @@ def Ip.address6
                       addresses := a1,
                       len := i,
                       assigned := a2,
+                      deprecated := a3,
                       gateway := i1,
                       router := i2,
                       changes := i3
@@ -250,6 +258,7 @@ def Ip.address6
                       addresses := a1,
                       len := i,
                       assigned := a2,
+                      deprecated := a3,
                       gateway := i1,
                       router := i2,
                       changes := i3

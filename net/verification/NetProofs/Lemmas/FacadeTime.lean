@@ -303,14 +303,8 @@ theorem facade_clock_forwarding_sound {R MB : Usize} (s : Stack R MB) (prev_micr
     have hnot : ¬ (ct.ms < s.last_now) := by
       intro hlt; have : ct.ms.val < s.last_now.val := hlt; omega
     simp only [hnot, ↓reduceIte, Std.bind_ok]
-    unfold fictionet_layer_ip.Host.path_mtu_clock
-    cases s.ip.host.has_pmtu4 || s.ip.host.has_pmtu6
-    · exact ⟨s.ip.host, by simp⟩
-    · unfold fictionet_layer_ip.Host.tick
-      rw [Machines.call_time_eq ct.ms, Std.bind_ok]
-      by_cases hgt : Machines.callNow ct.ms > s.ip.host.now
-      · exact ⟨{ s.ip.host with now := Machines.callNow ct.ms }, by simp [hgt, Std.uncurry_apply_pair]⟩
-      · exact ⟨s.ip.host, by simp [hgt, Std.uncurry_apply_pair]⟩
+    -- `advance_clock` no longer advances IP's path MTU clock: IP's host is as it was.
+    exact ⟨s.ip.host, rfl⟩
   obtain ⟨h1, hadv⟩ := hadv
   exact ⟨raw_ms, ct, ct.ms, { s with last_now := ct.ms, ip := { s.ip with host := h1 } },
     hraw, hct, hadv, rfl, rfl, hge_last, hge_raw⟩

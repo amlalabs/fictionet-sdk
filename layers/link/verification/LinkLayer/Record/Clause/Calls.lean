@@ -1,4 +1,5 @@
 import RfcFormLinkCalls
+import RfcFormLinkCalls.Routers
 
 /-! # The clauses of `Link.Calls.Step`, by name
 
@@ -81,7 +82,7 @@ theorem arpResolutionFailed_iff {c : Link.Calls.Config} {q q' : Link.Calls.State
     exact ⟨h0, h1, h2, h3, h4, h5, h6, h7, h8⟩
 
 /-- The facts of `Link.Calls.Step` at `.nd`, by name. -/
-structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome) (disableIpv6 declined : Bool) (m : Bool) (q' : Link.Calls.State) : Prop where
+structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Frame) (t : Nat) (ip : IpFields) (icmp : Bytes) (out : Outcome) (disableIpv6 declined : Bool) (router : Option Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   ethernet : c.bareIp = false
   carries : CarriesNd b f ip icmp
@@ -99,7 +100,7 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
     match (generalizing := false) out with
       | .discard => if declined then False else
           disableIpv6 = false ∧ q' = { q.at t with nd := { q.nd with missedDeadline := m } }
-      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' declined ∧
+      | .accept body os => ∃ n', Accepts c q.nd t ip icmp body os n' declined router ∧
           n'.ipv6Disabled = (q.nd.ipv6Disabled || disableIpv6) ∧
           let newDups := match (generalizing := false) body with
             | .ns target | .na _ _ _ target =>
@@ -111,8 +112,10 @@ structure Nd (c : Link.Calls.Config) (q : Link.Calls.State) (b : Bytes) (f : Fra
           q' = { q.at t with nd := { n' with missedDeadline := n'.missedDeadline || m }, dups := newDups }
       | .routerRedirect => False
 
-theorem nd_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes} {out : Outcome} {disableIpv6 declined : Bool} :
-    Link.Calls.Step c q (.nd b f t ip icmp out disableIpv6 declined) q' ↔ ∃ m, Nd c q b f t ip icmp out disableIpv6 declined m q' := by
+theorem nd_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes} {out : Outcome} {disableIpv6 declined : Bool}
+    {router : Option Ip6} :
+    Link.Calls.Step c q (.nd b f t ip icmp out disableIpv6 declined router) q' ↔
+      ∃ m, Nd c q b f t ip icmp out disableIpv6 declined router m q' := by
   constructor
   · rintro ⟨h0, h1, h2, h3, h4, m, h5, h6⟩
     exact ⟨m, ⟨h0, h1, h2, h3, h4, h5, h6⟩⟩
@@ -121,7 +124,8 @@ theorem nd_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {b : Bytes} {f 
 
 theorem Nd.discard_next {c : Link.Calls.Config} {q q' : Link.Calls.State}
     {b : Bytes} {f : Frame} {t : Nat} {ip : IpFields} {icmp : Bytes}
-    {disableIpv6 declined m : Bool} (step : Nd c q b f t ip icmp .discard disableIpv6 declined m q') :
+    {disableIpv6 declined m : Bool} {router : Option Ip6}
+    (step : Nd c q b f t ip icmp .discard disableIpv6 declined router m q') :
     q' = { q.at t with nd := { q.nd with missedDeadline := m } } := by
   cases declined
   · exact step.outcome.2
@@ -454,20 +458,35 @@ theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
     rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
-structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
+structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (router : Option Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   others_live :
     (∃ r₁ r₂, r₁ ≠ r₂ ∧ r₁ ≠ a ∧ r₂ ≠ a ∧
         (q.nd.routers r₁).any (t < ·) = true ∧ (q.nd.routers r₂).any (t < ·) = true)
   missed : missedAt c q.nd t m
-  next :
-    q' = { q.at t with nd := { q.nd with
+  next : ∃ n',
+    ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a
-        missedDeadline := m } }
+        missedDeadline := m } : Link.Calls.NdState).RoutersChanged c.maxOwedUp router n' ∧
+    q' = { q.at t with nd := n' }
 
-theorem collectRouter_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} :
-    Link.Calls.Step c q (.collectRouter t a) q' ↔ ∃ m, CollectRouter c q t a m q' := by
+/-- The state after `CollectRouter`: the router taken off, and only what is owed
+to IP and the router IP was told of changed besides. -/
+theorem CollectRouter.next_eq {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {router : Option Ip6} {m : Bool} (h : CollectRouter c q t a router m q') : ∃ o r, q' = { q.at t with nd := { q.nd with
+        routers := fun x => if x = a then none else q.nd.routers x
+        dest := q.nd.dest.dropRouter a
+        missedDeadline := m
+        owedUp := o
+        routerTold := r } } := by
+  obtain ⟨n', hn', rfl⟩ := h.next
+  obtain ⟨o, r, rfl⟩ := hn'.eq
+  exact ⟨o, r, rfl⟩
+
+theorem collectRouter_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {router : Option Ip6} :
+    Link.Calls.Step c q (.collectRouter t a router) q' ↔ ∃ m, CollectRouter c q t a router m q' := by
   constructor
   · rintro ⟨h0, h1, m, h2, h3⟩
     exact ⟨m, ⟨h0, h1, h2, h3⟩⟩
@@ -475,19 +494,34 @@ theorem collectRouter_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t :
     exact ⟨h0, h1, m, h2, h3⟩
 
 /-- The facts of `Link.Calls.Step` at `.routerExpires`, by name. -/
-structure RouterExpires (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (d : Nat) (m : Bool) (q' : Link.Calls.State) : Prop where
+structure RouterExpires (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (router : Option Ip6) (d : Nat) (m : Bool) (q' : Link.Calls.State) : Prop where
   clock_le : q.arp.clock ≤ t
   router_eq : q.nd.routers a = some d
   expired : d ≤ t
   missed : missedAt c q.nd t m
-  next :
-    q' = { q.at t with nd := { q.nd with
+  next : ∃ n',
+    ({ q.nd with
         routers := fun x => if x = a then none else q.nd.routers x
         dest := q.nd.dest.dropRouter a
-        missedDeadline := m } }
+        missedDeadline := m } : Link.Calls.NdState).RoutersChanged c.maxOwedUp router n' ∧
+    q' = { q.at t with nd := n' }
 
-theorem routerExpires_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6} :
-    Link.Calls.Step c q (.routerExpires t a) q' ↔ ∃ d m, RouterExpires c q t a d m q' := by
+/-- The state after `RouterExpires`: the router taken off, and only what is owed
+to IP and the router IP was told of changed besides. -/
+theorem RouterExpires.next_eq {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {router : Option Ip6} {d : Nat} {m : Bool} (h : RouterExpires c q t a router d m q') : ∃ o r, q' = { q.at t with nd := { q.nd with
+        routers := fun x => if x = a then none else q.nd.routers x
+        dest := q.nd.dest.dropRouter a
+        missedDeadline := m
+        owedUp := o
+        routerTold := r } } := by
+  obtain ⟨n', hn', rfl⟩ := h.next
+  obtain ⟨o, r, rfl⟩ := hn'.eq
+  exact ⟨o, r, rfl⟩
+
+theorem routerExpires_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {a : Ip6}
+    {router : Option Ip6} :
+    Link.Calls.Step c q (.routerExpires t a router) q' ↔ ∃ d m, RouterExpires c q t a router d m q' := by
   constructor
   · rintro ⟨h0, d, h1, h2, m, h3, h4⟩
     exact ⟨d, m, ⟨h0, h1, h2, h3, h4⟩⟩

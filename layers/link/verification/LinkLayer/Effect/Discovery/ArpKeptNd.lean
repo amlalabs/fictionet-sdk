@@ -214,18 +214,50 @@ theorem timers_arp_unchanged {s s' : ArrayLink} {now : U64}
       obtain ⟨place1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 place1 res hres).trans (triple_of_arpUnchanged h1)
     · rw [ok.injEq] at hres; rw [← hres]; rfl
+  have hloop2 : ∀ (st : ArrayLink) (r : Usize) (res : LinkLayerNdCore.LinkStateFields),
+      discovery.Link.timers_loop2 Mem st now r = ok res → tuple22Arp res = arpTriple st := by
+    delta discovery.Link.timers_loop2
+    refine Lean.Order.fix_induct _
+      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
+        ∀ st r res, f st r = ok res → tuple22Arp res = arpTriple st)
+      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields => tuple22Arp res = arpTriple st)) ?_
+    intro f ih st r res hres
+    dsimp only at hres
+    obtain ⟨_, -, hres⟩ := bind_ok_elim hres
+    split at hres
+    · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
+      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
+      obtain ⟨_, -, hres⟩ := bind_ok_elim hres
+      obtain ⟨next, hnext, hres⟩ := bind_ok_elim hres
+      have kept : ArpCacheUnchanged st next := by
+        split at hnext
+        · obtain ⟨_, _, -, hnext⟩ := bind_pair_ok_elim hnext
+          obtain ⟨_, -, hnext⟩ := bind_ok_elim hnext
+          obtain ⟨_, -, hnext⟩ := bind_ok_elim hnext
+          have kept := routers_changed_arp_unchanged hnext
+          exact kept
+        · rw [ok.injEq] at hnext
+          subst next
+          exact ⟨rfl, rfl, rfl⟩
+      obtain ⟨r1, -, hres⟩ := bind_ok_elim hres
+      exact (ih next r1 res hres).trans (triple_of_arpUnchanged kept)
+    · rw [ok.injEq] at hres
+      subst res
+      rfl
   unfold discovery.Link.timers at h
   obtain ⟨r0, hr0, h⟩ := bind_ok_elim h
   have ht0 := hloop0 s 0#usize r0 hr0
   obtain ⟨r1, hr1, h⟩ := bind_ok_elim h
   have ht1 := hloop1 _ 0#usize r1 hr1
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
+  obtain ⟨r2, hr2, h⟩ := bind_ok_elim h
+  have ht2 := hloop2 _ 0#usize r2 hr2
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [ok.injEq] at h; rw [← h]
-  exact arpUnchanged_of_triple (ht1.trans ht0)
+  exact arpUnchanged_of_triple (ht2.trans (ht1.trans ht0))
 
 theorem resolve6_now_arp_unchanged {s s' : ArrayLink} {now : U64} {address : U128}
     (h : discovery.Link.resolve6_now Mem s now address = ok s') : ArpCacheUnchanged s s' := by

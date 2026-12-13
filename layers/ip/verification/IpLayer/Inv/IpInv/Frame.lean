@@ -40,6 +40,7 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
         groups6Take := h .groups6Take,
         last4 := h .last4,
         last4Redir := h .last4Redir,
+        redirGateway := h .redirGateway,
         last6 := h .last6,
         reasm := h .reasm,
         reasmV4Ok := h .reasmV4Ok,
@@ -72,7 +73,10 @@ theorem inv0_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Conf
         v4Live := h .v4Live,
         pmtu := h .pmtu,
         pmtu4 := h .pmtu4,
-        acquiring4 := h .acquiring4 }
+        acquiring4 := h .acquiring4,
+        sixLen := h .sixLen,
+        six := h .six,
+        sixFit := h .sixFit }
 
 theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Config) (e4 : List Cidr4)
     (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -94,6 +98,7 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
         groups6Take := h (.base .groups6Take),
         last4 := h (.base .last4),
         last4Redir := h (.base .last4Redir),
+        redirGateway := h (.base .redirGateway),
         last6 := h (.base .last6),
         reasm := h (.base .reasm),
         reasmV4Ok := h (.base .reasmV4Ok),
@@ -127,6 +132,9 @@ theorem inv_iff (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (c : Confi
         pmtu := h (.base .pmtu),
         pmtu4 := h (.base .pmtu4),
         acquiring4 := h (.base .acquiring4),
+        sixLen := h (.base .sixLen),
+        six := h (.base .six),
+        sixFit := h (.base .sixFit),
         holdNone := h .holdNone }
 
 

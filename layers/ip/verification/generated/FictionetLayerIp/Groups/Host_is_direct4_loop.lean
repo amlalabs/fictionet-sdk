@@ -7,6 +7,7 @@ public import FictionetLayerIp.Groups.Df
 public import FictionetLayerIp.Groups.mask4
 public import FictionetLayerIp.Groups.Acquiring
 public import FictionetLayerIp.Groups.routes_lookup4_loop
+public import FictionetLayerIp.Groups.v4_broadcast_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -130,7 +131,7 @@ def Host.next_hop4_for_at
   else
     if ((self.redirect4_set && (self.redirect4_src = source)) &&
       (self.redirect4_dst = destination)) && (self.redirect4_tos = tos)
-    then ok (some self.redirect4_gw)
+    then Host.gateway4_hop memoryMemoryInst self self.redirect4_gw
     else
       if self.routes4_len > 0#usize
       then
@@ -142,12 +143,12 @@ def Host.next_hop4_for_at
         | none =>
           if self.config.gateway4 = 0#u32
           then ok none
-          else ok (some self.config.gateway4)
-        | some _ => ok o
+          else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
+        | some gw => Host.gateway4_hop memoryMemoryInst self gw
       else
         if self.config.gateway4 = 0#u32
         then ok none
-        else ok (some self.config.gateway4)
+        else Host.gateway4_hop memoryMemoryInst self self.config.gateway4
 
 /-- [fictionet_layer_ip::{fictionet_layer_ip::Host<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::next_hop4_for]:
     Source: 'layers/ip/src/lib.rs'

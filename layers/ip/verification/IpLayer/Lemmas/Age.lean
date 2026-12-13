@@ -1,5 +1,6 @@
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Lemmas.PmtuHeld
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # The host clock moves on: the learned path MTUs age (`Whole.Ev.age`)
 
@@ -26,11 +27,11 @@ structure AgeAt
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q : Whole.State) (t : Nat)
     (ev : Whole.Ev) (qa : Whole.State) : Prop where
   step : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q ev qa
-  below_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below ev = []
-  above_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above ev = []
-  up_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up ev = []
-  down_nil : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down ev = []
-  time_eq : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time ev = some t
+  below_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).below ev = []
+  above_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).above ev = []
+  up_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).up ev = []
+  down_nil : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).down ev = []
+  time_eq : (Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices).time ev = some t
   inv : IpInv mem c e4 e6 g4 g6 s qa
   aged_eq : qa.aged = t
   /-- The event is an `age` at `t`. -/

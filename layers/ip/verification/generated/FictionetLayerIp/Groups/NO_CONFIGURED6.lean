@@ -30,10 +30,12 @@ namespace fictionet_layer_ip
 def NO_CONFIGURED6 : Configured6 :=
   let a := Array.repeat 8#usize NO_CIDR6
   let a1 := Array.repeat 8#usize false
+  let a2 := Array.repeat 8#usize false
   {
     addresses := a,
     len := 0#usize,
     assigned := a1,
+    deprecated := a2,
     gateway := 0#u128,
     router := 0#u128,
     changes := 0#u64

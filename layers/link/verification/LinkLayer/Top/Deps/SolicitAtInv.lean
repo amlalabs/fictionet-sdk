@@ -331,16 +331,16 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
       obtain ⟨pl1, -, hres⟩ := bind_ok_elim hres
       exact (ih st1 pl1 res hres).trans (Prod.ext h1.1 h1.2)
     · rw [ok.injEq] at hres; rw [← hres]; rfl
-  have hloop2 : ∀ (st : ArrayNd) (r : Usize) (res : ArrayNd),
+  have hloop2 : ∀ (st : ArrayLink) (r : Usize) (res : LinkLayerNdCore.LinkStateFields),
       discovery.Link.timers_loop2 Mem st now r = ok res →
-      rsFields res = rsFields st := by
+      tuple17NowRs res = (st.now, rsFields st.nd) := by
     delta discovery.Link.timers_loop2
     refine Lean.Order.fix_induct _
-      (motive := fun (f : ArrayNd → Usize → Result ArrayNd) =>
-        ∀ st r res, f st r = ok res → rsFields res = rsFields st)
-      (Lean.Order.admissible_pi_apply _ fun (st : ArrayNd) => Lean.Order.admissible_pi_apply _ fun _ =>
-        result_admissible_ok (fun res : ArrayNd => rsFields res = rsFields st))
-      ?_
+      (motive := fun (f : ArrayLink → Usize → Result LinkLayerNdCore.LinkStateFields) =>
+        ∀ st r res, f st r = ok res → tuple17NowRs res = (st.now, rsFields st.nd))
+      (Lean.Order.admissible_pi_apply _ fun (st : ArrayLink) => Lean.Order.admissible_pi_apply _ fun _ =>
+        result_admissible_ok (fun res : LinkLayerNdCore.LinkStateFields =>
+          tuple17NowRs res = (st.now, rsFields st.nd))) ?_
     intro f ih st r res hres
     dsimp only at hres
     obtain ⟨_, -, hres⟩ := bind_ok_elim hres
@@ -348,39 +348,40 @@ theorem timers_now_solicit {s s' : ArrayLink} {now : U64}
     · obtain ⟨_, -, hres⟩ := bind_ok_elim hres
       obtain ⟨_, -, hres⟩ := bind_ok_elim hres
       obtain ⟨_, -, hres⟩ := bind_ok_elim hres
-      obtain ⟨p22, hp22, hres⟩ := bind_ok_elim hres
-      rcases p22 with ⟨t, i1, t1, t2, i2, i3, i4, i5, i6, i7, i8, i9, i10, nc, i11, a, e, i12, i13, w, w1, i14⟩
-      have hrs_p : (i8, i9, i12, i13, w) = rsFields st := by
-        split at hp22
-        · obtain ⟨⟨_, _⟩, -, hp22⟩ := bind_ok_elim hp22
-          obtain ⟨_, -, hp22⟩ := bind_ok_elim hp22
-          obtain ⟨n1, hdrop, hp22⟩ := bind_ok_elim hp22
-          obtain ⟨_, -, hp22⟩ := bind_ok_elim hp22
-          have h := ok.injEq.mp hp22
-          have h1 : (i8, i9, i12, i13, w) = rsFields n1 := by
-            rcases h with ⟨-, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
-          exact h1.trans (by simpa [rsFields] using drop_router_rs hdrop)
-        · have h := ok.injEq.mp hp22
-          rcases h with ⟨-, -, -, -, -, -, -, -, -, -, rfl, rfl, -, -, -, -, -, rfl, rfl, rfl, -, -⟩; rfl
+      obtain ⟨next, hnext, hres⟩ := bind_ok_elim hres
+      have kept : next.now = st.now ∧ rsFields next.nd = rsFields st.nd := by
+        split at hnext
+        · obtain ⟨_, _, -, hnext⟩ := bind_pair_ok_elim hnext
+          obtain ⟨_, -, hnext⟩ := bind_ok_elim hnext
+          obtain ⟨_, drop, hnext⟩ := bind_ok_elim hnext
+          have kept := routers_changed_now_rs hnext
+          have dropped := drop_router_rs drop
+          exact ⟨kept.1, kept.2.trans dropped⟩
+        · rw [ok.injEq] at hnext
+          subst next
+          exact ⟨rfl, rfl⟩
       obtain ⟨r1, -, hres⟩ := bind_ok_elim hres
-      exact (ih _ r1 res hres).trans hrs_p
-    · rw [ok.injEq] at hres; rw [← hres]
+      exact (ih next r1 res hres).trans (Prod.ext kept.1 kept.2)
+    · rw [ok.injEq] at hres
+      subst res
+      rfl
   unfold discovery.Link.timers at h
   obtain ⟨res0, hl0, h⟩ := bind_ok_elim h
   have hn0 := Prod.mk.inj (hloop0 s 0#usize res0 hl0)
-  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
+  rcases res0 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, i9, i10, _, _, _, _, _, _, i13, i14, w, _, _, _, _, _, _, _, _, _, now0, _, _⟩
   obtain ⟨res1, hl1, h⟩ := bind_ok_elim h
   have hn1 := Prod.mk.inj (hloop1 _ 0#usize res1 hl1)
   rcases res1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n0, _, _, _, _, _, _, _, now1, _, _, _⟩
   obtain ⟨n1, hl2, h⟩ := bind_ok_elim h
-  have hn2 := hloop2 n0 0#usize n1 hl2
+  have hn2 := Prod.mk.inj (hloop2 _ 0#usize n1 hl2)
+  rcases n1 with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, n2, _, _, _, _, _, _, _, now2, _, _, _, _, _⟩
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   obtain ⟨i33, hi33, h⟩ := bind_ok_elim h
   obtain ⟨_, -, h⟩ := bind_ok_elim h
   rw [← ok.injEq.mp h]
-  refine ⟨hn1.1.trans hn0.1, fun hsol => ?_⟩
-  have hrs_n1 : rsFields n1 = rsFields s.nd := hn2.trans (hn1.2.trans hn0.2)
+  refine ⟨hn2.1.trans (hn1.1.trans hn0.1), fun hsol => ?_⟩
+  have hrs_n1 : rsFields n2 = rsFields s.nd := hn2.2.trans (hn1.2.trans hn0.2)
   split at hi33
   · rw [ok.injEq] at hi33; subst hi33
     intro hc; exact absurd rfl hc

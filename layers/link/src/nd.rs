@@ -1007,8 +1007,8 @@ pub struct Nd<M: Memory> {
     pub nonces: Stream,
     /// Counts the changes to the addresses' states and the routers.
     pub generation: u64,
-    /// The default router IP was last told of ([`LinkParameters`]'s
-    /// `router`), zero for none.
+    /// The default router last queued for IP in
+    /// [`LinkParameters`](fictionet_interface_packets::LinkParameters), zero for none.
     pub router_told: u128,
     /// The Destination Cache.
     pub dests: M::Destinations6,

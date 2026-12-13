@@ -242,10 +242,19 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           Ipv4IdentificationUnique cfg.mdl sent4' ∧
           q' = { q with paths := paths, sent4 := sent4' }
   | .send4Unsent now clockMs req _ nextHop bytes tos, q' =>
-        Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
-        SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
-        FirstHop cfg q.paths (sendKey req) nextHop ∧
-        (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos) ∧
+        (∀ payload : List UInt8, payload.length = req.length →
+          let req := req.send payload
+          Ipv4Send cfg q.paths now clockMs req .localError q.paths ∧
+          SendResultUp4 cfg q.paths clockMs req .localError (.refused .localNetwork) ∧
+          FirstHop cfg q.paths (sendKey req) nextHop ∧
+          (∃ d, Ipv4Built cfg clockMs req d ∧ bytes = d.header.totalLength.toNat ∧ tos = req.tos)) ∧
+        q' = q
+  | .send4Refused now clockMs req why, q' =>
+        (∀ payload : List UInt8, payload.length = req.length →
+          let req := req.send payload
+          SendAtCachedLimit4 cfg q.paths q.pmtu4 now clockMs req .refused q.paths ∧
+          SendResultUp4 cfg q.paths clockMs req .refused (.refused why)) ∧
+        Ipv4IdentificationUnique cfg.mdl q.sent4 ∧
         q' = q
   | .send6 now req frames u, q' =>
       req.ipv6 = true ∧ u ≠ .refused .localNetwork ∧
@@ -271,12 +280,22 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
           let added := frames.map (fun f => (source6 f.bytes, destination6 f.bytes))
           q' = { q with paths := paths, sent6 := q.sent6 ++ added, sent6Frag := sent6Frag' }
   | .send6Unsent _ req _ nextHop bytes tos, q' =>
-      req.ipv6 = true ∧
-        SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
-        Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
-        FirstHop cfg q.paths (sendKey req) nextHop ∧
-        (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos) ∧
+      (∀ payload : List UInt8, payload.length = req.length →
+        let req := req.send payload
+        req.ipv6 = true ∧
+          SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused .localNetwork) ∧
+          Ipv6DontFragmentHonored req [] (.refused .localNetwork) ∧
+          FirstHop cfg q.paths (sendKey req) nextHop ∧
+          (∃ f, Ipv6Built cfg req f ∧ bytes = f.bytes.length ∧ tos = req.tos)) ∧
         q' = q
+  | .send6Refused req why, q' =>
+      (∀ payload : List UInt8, payload.length = req.length →
+        let req := req.send payload
+        req.ipv6 = true ∧ why ≠ .localNetwork ∧
+          SendResultUp6 (q.cfg6 cfg) q.paths req [] (.refused why) ∧
+          Ipv6DontFragmentHonored req [] (.refused why) ∧ Ipv6NdNoFragment req []) ∧
+        q' = q
+  | .errorBack _ _, q' => q' = q
   | .out now f, q' =>
       ∃ rest paths, q.owed = f :: rest ∧
         let is6 := decide (f.bytes.length ≥ 40 ∧ FictionetSpec.Ip.byteAt f.bytes 0 / 16 = 6)
@@ -516,10 +535,86 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         q' = q
   | .setAcquiring4 acquiring, q' => q' = { q with acquiring4 := acquiring }
   | .linkMtu l, q' => q' = { q with linkMtu6 := linkMtuAfter cfg.mtu6 q.linkMtu6 l }
+  | .linkAddress _, q' => q' = q
   | .pathTooBig now r, q' =>
       ∃ paths cache, PathReported cfg ch q now r paths cache ∧
         q' = { q with paths := paths, pmtu4 := cache }
   | .age now keep4 keep6, q' => Aged q now keep4 keep6 q'
+
+/-- The configuration of a host whose IPv6 addresses and default router follow
+the link (`Six`): the configuration for each list of IPv6 addresses and
+default router (`hostAt`), and the addresses and router configured at the
+start (`six₀`). -/
+structure Hosts where
+  hostAt : List (List UInt8 × Nat) → Option (List UInt8) → HostConfig
+  six₀ : Six
+
+/-- The host's configuration for the addresses it holds and the default
+router it uses now. -/
+def Hosts.now (H : Hosts) (v : Six) : HostConfig := H.hostAt v.held v.defaultRouter
+
+/-- A frame IP owes, from a source it may still send from: an address it holds,
+or, for an MLDv2 report, the unspecified address (RFC 3810 5.2.13: "the
+unspecified address (::)" before an address is assigned, to "all
+MLDv2-capable multicast routers" ff02::16). A tentative or duplicate address
+is not "assigned to an interface" (RFC 4862 5.4, 5.4.5). -/
+def SourceHeld6 (cfg : HostConfig) (b : List UInt8) : Prop :=
+  cfg.own6 (source6 b) = true ∨
+    (source6 b = List.replicate 16 0 ∧
+      destination6 b = ([255, 2] : List UInt8) ++ List.replicate 13 0 ++ [22])
+
+/-- The owed messages after the addresses or default router changed, under the
+configuration `cfg` and paths `st` they now have: an IPv4 one stays as it is;
+an IPv6 one from a source IP still holds goes to a first hop of its path
+(`FirstHop`, RFC 4861 5.2), and any other is dropped. -/
+inductive Revalidated6 (cfg : HostConfig) (st : HostPaths) :
+    List StackBoundary.Frame → List StackBoundary.Frame → Prop where
+  | nil : Revalidated6 cfg st [] []
+  | keep4 {f : StackBoundary.Frame} {rest rest'} (v4 : f.nextHop.length = 4)
+      (tail : Revalidated6 cfg st rest rest') :
+      Revalidated6 cfg st (f :: rest) (f :: rest')
+  | keep6 {f : StackBoundary.Frame} {rest rest'} {hop : List UInt8} (v6 : f.nextHop.length ≠ 4)
+      (packet : 40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6)
+      (held : SourceHeld6 cfg f.bytes) (first : FirstHop cfg st (key6 f.bytes) hop)
+      (tail : Revalidated6 cfg st rest rest') :
+      Revalidated6 cfg st (f :: rest) ({ f with nextHop := hop } :: rest')
+  | drop6 {f : StackBoundary.Frame} {rest rest'} (v6 : f.nextHop.length ≠ 4)
+      (gone : ¬ (40 ≤ f.bytes.length ∧ byteAt f.bytes 0 / 16 = 6) ∨ ¬ SourceHeld6 cfg f.bytes ∨
+        ¬ ∃ hop, FirstHop cfg st (key6 f.bytes) hop)
+      (tail : Revalidated6 cfg st rest rest') :
+      Revalidated6 cfg st (f :: rest) rest'
+
+/-- The host after its IPv6 addresses or default router became those of `v`:
+it holds the configured addresses the link reported unique, its IPv6 route
+cache entries are dropped so each destination's first hop is determined again
+(RFC 4861 5.3: "the node MUST update the Destination Cache in such a way that
+all entries using the router perform next-hop determination again"; 6.3.5),
+and its owed messages are revalidated under the new configuration
+(`Revalidated6`). -/
+def Reconfigured (H : Hosts) (q : State) (v : Six) (q' : State) : Prop :=
+  let v' := { v with held := v.assigned }
+  let paths' := { q.paths with routes := q.paths.routes.filter (fun e => !e.key.ipv6) }
+  ∃ owed', Revalidated6 (H.now v') paths' q.owed owed' ∧
+    q' = { q with six := v', paths := paths', owed := owed' }
+
+/-- The host rules of `Step` under the configuration the host has now
+(`Hosts.now`), with the link's notices changing its IPv6 addresses and
+default router:
+* `linkMtu l`: the IPv6 link MTU as `Step`'s rule says; and when the default
+  router the link names is not the one it last named, the host is
+  reconfigured for it (`Reconfigured`);
+* `linkAddress r`: when the report changes what the link last reported of a
+  configured address (`Six.report`), the host is reconfigured; otherwise
+  nothing changes. -/
+def HostStep (H : Hosts) (ch : Choices) (q : State) : Ev → State → Prop
+  | .linkMtu l, q' =>
+      let q₁ := { q with linkMtu6 := linkMtuAfter (H.now q.six).mtu6 q.linkMtu6 l }
+      (l.router = q.six.router ∧ q' = q₁) ∨
+        (l.router ≠ q.six.router ∧ Reconfigured H q₁ { q.six with router := l.router } q')
+  | .linkAddress r, q' =>
+      ((q.six.report r).configured = q.six.configured ∧ q' = q) ∨
+        ((q.six.report r).configured ≠ q.six.configured ∧ Reconfigured H q (q.six.report r) q')
+  | e, q' => Step (H.now q.six) ch q e q'
 
 /-- Control-only inputs for IP: only ICMPv4 packets, accepted ICMPv6 packets, or
 malformed IPv6 packets that may trigger an ICMPv6 Parameter Problem. Valid
@@ -561,18 +656,22 @@ def State.Overdue (cfg : HostConfig) (q : State) (t : Nat) : Prop :=
 deadline: every deadline was kept. Once one is missed the log can never be
 finished, the way the link's `missedDeadline` latch works
 (`RfcFormLinkCalls`), here read off the log instead of kept in the state. -/
-def OnTimeLog (cfg : HostConfig) (ch : Choices) (time : Ev → Option Nat) (log : List Ev) : Prop :=
-  ∀ pre e post q t, log = pre ++ e :: post → Rfc.Runs State.Initial (Step cfg ch) pre q →
-    time e = some t → ¬ q.Overdue cfg t
+def OnTimeLog (H : Hosts) (ch : Choices) (time : Ev → Option Nat) (log : List Ev) : Prop :=
+  ∀ pre e post q t, log = pre ++ e :: post →
+    Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = H.six₀) (HostStep H ch) pre q →
+    time e = some t → ¬ q.Overdue (H.now q.six) t
 
 /-- The host rules of `rfc/ip` as core reads an RFC spec, for a whole host.
 Below is what the link hands IP (an arrival/failure, or a SEND refusal),
 above what the transports hand it, up a datagram, ICMP error, SEND refusal or
 sizes for a transport, down a frame or frame request to the link. A log is
 finished when nothing is owed, no reassembly is open or held, and every
-reassembly deadline was kept (`OnTimeLog`). -/
-def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
-  let base := Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
+reassembly deadline was kept (`OnTimeLog`). The host starts with the IPv6
+addresses and default router configured (`Hosts.six₀`), and its rules are
+those of the configuration it has at each step (`HostStep`). -/
+def whole (H : Hosts) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
+  let base := Rfc.ofSteps (fun q => State.Initial q ∧ q.six = H.six₀) (HostStep H ch)
+      (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
         | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link
         | .evictReasm4 _ p link _ => [.input (.ipv4 p link)]
@@ -581,13 +680,16 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .linkFailure f => [.input (.failure f)]
         | .linkUnreachable nh => [.unreachable nh]
         | .linkMtu l => [.linkParameters l]
+        | .linkAddress r => [.linkAddress r]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. | .outUnsent _ why => [.unsent why]
         | _ => [])
       (fun
-        | .send4 _ _ req .. | .send4Unsent _ _ req .. | .send6 _ req .. | .send6Unsent _ req .. =>
-            [.send req]
+        | .send4 _ _ req .. | .send6 _ req .. => [.send req]
+        | .send4Unsent _ _ req .. | .send4Refused _ _ req _ | .send6Unsent _ req .. | .send6Refused req _ =>
+            [.request req]
         | .advice sense k => [.advice sense k]
         | .handBack4 _ p link why _ | .handBack6 _ p link why _ => [.handBack p link why]
+        | .errorBack protocol e => [.errorBack protocol e]
         | .maxSizes k _ _ => [.maxSizes k]
         | .setAcquiring4 acquiring => [.setAcquiring4 acquiring]
         | .releaseHeld .. => [.releaseHeld]
@@ -602,6 +704,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
             | o => [.upward o]
         | .send4 _ _ _ _ _ (.refused why) | .send6 _ _ _ (.refused why) => [.refused why]
         | .send4Unsent _ _ _ why .. | .send6Unsent _ _ why .. => [.refused why]
+        | .send4Refused _ _ _ why | .send6Refused _ why => [.refused why]
         | .maxSizes _ mmsR mmsS => [.maxSizes mmsR mmsS]
         | .pathTooBig .. => [.pathTaken]
         | _ => [])
@@ -622,7 +725,8 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .pathTooBig now .. | .age now .. => some now
         | _ => none)
   { base with
-    Finished := fun log => base.Finished log ∧ OnTimeLog cfg ch base.time log
-    controlOnly := controlOnly cfg }
+    Finished := fun log => base.Finished log ∧ OnTimeLog H ch base.time log
+    controlOnly := fun log b => ∀ q, Rfc.Runs (fun q₀ => State.Initial q₀ ∧ q₀.six = H.six₀)
+      (HostStep H ch) log q → controlOnly (H.now q.six) log b }
 
 end FictionetSpec.Ip.Host.Whole

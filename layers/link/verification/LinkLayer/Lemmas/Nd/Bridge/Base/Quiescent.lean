@@ -469,6 +469,7 @@ structure Apply6ExistingSlotPurePost (s : ArrayLink) (place : Usize) (n : nd.Nei
   own_len_eq : s1.nd.own_len = s.nd.own_len
   retrans_ms_eq : s1.nd.retrans_ms = s.nd.retrans_ms
   reachable_ms_eq : s1.nd.reachable_ms = s.nd.reachable_ms
+  notices_eq : s1.upward_notices = s.upward_notices
   owed_up_len_ge : s.owed_up_len.val ≤ s1.owed_up_len.val
   unreachable_len : (actions.queued = .Unreachable → s.owed_up_len.val < 32 → s1.owed_up_len.val = s.owed_up_len.val + 1)
   others_kept : (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
@@ -522,7 +523,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       refine ⟨s1, {
         run := happ_ok, cache_pure := ?_, now_eq := hs1_now, own_eq := by rw [hs1_nd],
         own_len_eq := by rw [hs1_nd], retrans_ms_eq := by rw [hs1_nd], reachable_ms_eq := by rw [hs1_nd],
-        owed_up_len_ge := by omega, unreachable_len := fun _ _ => hulen1,
+        notices_eq := by rw [hs1_eq], owed_up_len_ge := by omega, unreachable_len := fun _ _ => hulen1,
         others_kept := fun j hj hjne => by rw [hc_val, List.getElem?_set_ne (Ne.symm hjne)],
         unreachable_slot := fun _ => ⟨fun _ => ⟨dl, hdl_act, by rw [hc_val, List.getElem?_set_self (by rw [cache_len_8]; exact hpl8)]⟩,
           fun h => absurd hroom h⟩,
@@ -566,7 +567,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
         run := happ_ok,
         cache_pure := ⟨hret_pos, hreach_pos, hunreach_pos, hown_le, host_lt, holen_le, houst_lt, houlen_le, hnodup, hdl_inv, hwn_inv⟩,
         now_eq := rfl, own_eq := rfl, own_len_eq := rfl, retrans_ms_eq := rfl, reachable_ms_eq := rfl,
-        owed_up_len_ge := le_refl _, unreachable_len := fun _ h => absurd h hroom,
+        notices_eq := rfl, owed_up_len_ge := le_refl _, unreachable_len := fun _ h => absurd h hroom,
         others_kept := fun _ _ _ => rfl,
         unreachable_slot := fun _ => ⟨fun h => absurd h hroom, fun _ => rfl⟩,
         none_slot := fun h => absurd hqq h, some_slot := fun h => absurd hqq h }⟩
@@ -609,7 +610,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       have hs1_c : s1.nd.cache = c_arr := rfl
       refine ⟨s1, {
         run := happ_ok, cache_pure := ?_, now_eq := rfl, own_eq := rfl, own_len_eq := rfl,
-        retrans_ms_eq := rfl, reachable_ms_eq := rfl, owed_up_len_ge := le_refl _,
+        retrans_ms_eq := rfl, reachable_ms_eq := rfl, notices_eq := rfl, owed_up_len_ge := le_refl _,
         unreachable_len := fun h => absurd h hnu,
         others_kept := fun j hj hjne => by rw [hs1_c, hc_val, List.getElem?_set_ne (Ne.symm hjne)],
         unreachable_slot := fun h => absurd h hnu,
@@ -922,7 +923,7 @@ theorem apply6_existing_slot_pure (s : ArrayLink) (hcp : CachePure s)
       refine ⟨s1, {
         run := happ_ok, cache_pure := ?_, now_eq := hs1_now, own_eq := by rw [hs1_nd],
         own_len_eq := by rw [hs1_nd], retrans_ms_eq := by rw [hs1_nd], reachable_ms_eq := by rw [hs1_nd],
-        owed_up_len_ge := by rw [hs1_up], unreachable_len := fun h => absurd h hnu,
+        notices_eq := by rw [hs1_eq, hs5_eq], owed_up_len_ge := by rw [hs1_up], unreachable_len := fun h => absurd h hnu,
         others_kept := fun j hj hjne => by rw [hs1_c, hc_val, List.getElem?_set_ne (Ne.symm hjne)],
         unreachable_slot := fun h => absurd h hnu, none_slot := fun _ h => (by cases h),
         some_slot := fun _ en' heq => by

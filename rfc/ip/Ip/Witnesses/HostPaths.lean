@@ -46,7 +46,7 @@ theorem c_ip_1_pos_nonloopback_routed_via_gateway :
     · intro ms h; cases h
     · intro i op op' h; simp at h
   have hhop : FirstHop gwCfg emptyPaths (sendKey nonLoopReq) peerIp4 := by
-    refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_
+    refine FirstHop.byDefault peerIp4 (by decide +kernel) ?_ (by decide +kernel) ?_ (by decide +kernel)
     · intro e he; simp [HostPaths.route, emptyPaths] at he
     · rintro ⟨-, h, -⟩; simp [emptyPaths] at h
   have hcache : CacheAfterSend gwCfg emptyPaths (sendKey nonLoopReq) peerIp4 afterNonLoopPaths := by

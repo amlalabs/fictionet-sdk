@@ -6,6 +6,7 @@ import IpLayer.Lemmas.SpecFields.Read4
 import IpLayer.Lemmas.SpecFields.Recv4
 import IpLayer.Lemmas.SpecFields.ProtoReply
 import IpLayer.Lemmas.SpecFields.WireSpec
+import IpLayer.Lemmas.SpecFields.WireFacts
 
 /-! # IP layer proofs: V4 acquisition gate
 
@@ -437,6 +438,9 @@ theorem datagram_acquiring_readback
     (pkt : Slice U8) (w : List UInt8) (interfaces : List (List UInt8))
     (hw : WellFormed4 w) (hpkt : wire pkt.val = datagram4 w)
     (hhl : h.header_len.val = v4HeaderLen w) (htl : h.total_len.val = v4TotalLength w)
+    (hsrc : h.source.val = v4Src w) (hdst : h.destination.val = v4Dst w)
+    (htos : h.tos.val = v4Tos w) (unicast : link = .Unicast)
+    (srcBelow : h.source.val / 2 ^ 28 < 14) (dstBelow : h.destination.val / 2 ^ 28 < 14)
     (dest : (cfg.broadcast4 (destination4 w) || zero4 (destination4 w)) = false)
     (source : cfg.broadcast4 (source4 w) = false) :
     ∃ dg, v4.datagram mem host h .Acquiring link pkt = ok dg ∧ dg.packet = pkt ∧
@@ -466,6 +470,14 @@ theorem datagram_acquiring_readback
     from_outside_eq := rfl
     source_anycast_eq := rfl
     endpoints := ⟨_, _, rfl⟩
-    classified := fun nonacquiring => False.elim (nonacquiring rfl) }
+    classified := fun nonacquiring => False.elim (nonacquiring rfl)
+    wire := by
+      subst unicast
+      refine ⟨IpLayerWireFacts.datagram4_header_wire w hw pkt hpkt h hsrc hdst htos,
+        ?_, ?_, fun _ => ⟨rfl, rfl, rfl, rfl⟩⟩
+      · rw [IpLayerWireFacts.delivery4_unicast_below h.source h.destination dstBelow]
+        rfl
+      · rw [IpLayerWireFacts.source_class4_below h.source h.destination srcBelow]
+        rfl }
 
 end IpLayerV4

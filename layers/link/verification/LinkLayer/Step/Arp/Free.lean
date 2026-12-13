@@ -323,7 +323,10 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q1.nd s.now.val
   let q' : _root_.Link.Calls.State :=
     { q1 with
-      arp := { q1.arp with asked := q1.arp.asked ++ [(bytes4 n0.address, s.now.val)], clock := s.now.val }
+      arp := { q1.arp with
+        asked := q1.arp.asked ++ [(bytes4 n0.address, s.now.val)]
+        clock := s.now.val
+        unanswered := q1.arp.unanswered ++ [(bytes4 n0.address, s.now.val)] }
       nd := { q1.nd with missedDeadline := m } }
   have hstep_req : _root_.Link.Calls.Step c q1 ev_req q' := by
     refine LinkStep.station_iff.mpr ⟨q'.arp, m, { station := (LinkStationStep.request_iff.mpr { clock_le := by rw [hq1_clk], not_broadcast := bytes4_ne_broadcast huni.1, not_multicast := bytes4_not_multicast huni.2, encodes := Or.inl heth_req, spacing := hsp_app, next := rfl }), missed := hm, next := rfl, ip_not_nd := (fun _ _ _ h => by cases h), medium := Or.inr inv1.bareIp_false }⟩
@@ -336,7 +339,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
   let since (target : _root_.Link.Bytes) :=
     ((q1.failed4.find? fun entry => entry.1 == target).map Prod.snd).getD 0
   let attempts (target : _root_.Link.Bytes) :=
-    (q1.arp.asked.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd
+    (q1.arp.unanswered.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd
   have sinceElapsed : since (bytes4 n0.address) ≤ s.now.val := by
     dsimp only [since]
     cases recorded : q1.failed4.find? (fun entry => entry.1 == bytes4 n0.address) with
@@ -348,7 +351,7 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       have found : (bytes4 n0.address, pair.2) ∈ q1.failed4 := by rwa [← same]
       exact pending.1 pair.2 found
   have attemptLog (target : _root_.Link.Bytes) :
-      ((q'.arp.asked.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd) =
+      ((q'.arp.unanswered.filter fun entry => decide (entry.1 = target ∧ since target ≤ entry.2)).map Prod.snd) =
         if bytes4 n0.address = target then attempts target ++ [s.now.val] else attempts target := by
     by_cases same : bytes4 n0.address = target
     · subst target
@@ -358,11 +361,11 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
     simpa [n_new] using countValue
   have updatedHistory : ArpFailureAttemptHistory q' n_new := by
     refine ⟨s.now, rfl, ?_, ?_, pending.1⟩
-    · change ((q'.arp.asked.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
+    · change ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
         since (bytes4 n0.address) ≤ entry.2)).map Prod.snd).getLast? = some s.now.val
       rw [attemptLog, ite_eq_left rfl]
       simp
-    · change n_new.sent.val ≤ ((q'.arp.asked.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
+    · change n_new.sent.val ≤ ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 n0.address ∧
         since (bytes4 n0.address) ≤ entry.2)).map Prod.snd).length
       rw [attemptLog, ite_eq_left rfl, List.length_append, counted]
       by_cases positive : 0 < n0.sent.val
@@ -374,16 +377,16 @@ theorem write_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _
       (history : ArpFailureAttemptHistory q1 row) : ArpFailureAttemptHistory q' row := by
     obtain ⟨t, asked, last, enough, previous⟩ := history
     refine ⟨t, asked, ?_, ?_, previous⟩
-    · change ((q'.arp.asked.filter fun entry => decide (entry.1 = bytes4 row.address ∧
+    · change ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 row.address ∧
         since (bytes4 row.address) ≤ entry.2)).map Prod.snd).getLast? = some t.val
       rw [attemptLog, ite_eq_right different]
       exact last
-    · change row.sent.val ≤ ((q'.arp.asked.filter fun entry => decide (entry.1 = bytes4 row.address ∧
+    · change row.sent.val ≤ ((q'.arp.unanswered.filter fun entry => decide (entry.1 = bytes4 row.address ∧
         since (bytes4 row.address) ≤ entry.2)).map Prod.snd).length
       rw [attemptLog, ite_eq_right different]
       exact enough
   have hinv' : StateInv c s' q' :=
-    (LinkStateFrame.inv_frame inv1 [.neighbours, .arpDue] [.arpAsked, .ndMissedDeadline]
+    (LinkStateFrame.inv_frame inv1 [.neighbours, .arpDue] [.arpAsked, .arpUnanswered, .ndMissedDeadline]
       (by frame_same [hs1_nb_val])
       (by frame_same [hq1_clk])
       (by

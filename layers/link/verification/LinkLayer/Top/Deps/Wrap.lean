@@ -317,7 +317,7 @@ private theorem wrap_v6_extract_eth {c : _root_.Link.Calls.Config}
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val)
     (hwrap6 : Link.wrapping6 Mem s now (core.num.U128.from_be_bytes a) out = ok s1)
@@ -452,14 +452,14 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
     (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize)
     (hhop : rq.next_hop = .V6 a)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
-    (hhdr : linkLayer.header s rq = ok (.Now hd))
+    (hhdr : LinkEffect.headerAnswer Mem s rq = ok (.Now hd))
     (now : U64) (out : Slice U8)
     (hout_ge : hd.len.val ≤ out.length) (hout_eq : out.length - hd.len.val = rq.bytes.val) :
     ∃ s1 out' es q1, WrapV6FullPost c s q rq a now out s1 out' es q1 := by
   obtain ⟨o, header_v6_post⟩ := LinkLayerNdWire.header_v6_spec inv rq a hhop
   have ho := header_v6_post.run
   have hnow := header_v6_post.now
-  change linkLayer.header s rq = ok o at ho
+  change LinkEffect.headerAnswer Mem s rq = ok o at ho
   rw [hhdr, ok.injEq] at ho; subst ho
   obtain ⟨rfl, -, haddr_nz, hne1, ⟨toMac, hdst⟩, hnot_stale_fill⟩ := hnow _ rfl
   let addr := core.num.U128.from_be_bytes a
@@ -537,7 +537,7 @@ theorem wrap_v6_full {c : _root_.Link.Calls.Config}
       simp only [_root_.Link.ofWire] at hnat
       exact hnat
     exact (Std.Array.eq_iff s1.address s.address).mpr hval
-  have hhdr_raw : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok (.Now _) := hhdr
+  have hhdr_raw : LinkEffect.headerAnswer Mem s rq = ok (.Now _) := hhdr
   obtain ⟨out', r, hwrap_ok, hout'_len, hdrop14, hhop_list, hr_src, hr_tag, hipv6_enc, hunic_eth⟩ :=
     wrap_v6_extract_eth inv rq a hhop _ hhdr_raw now out hout_ge hout_eq hwrap6 hs1_addr hq1_clk hq1_en
       hq1_pre hm_at
@@ -627,14 +627,19 @@ private theorem timers_due_max_of_next_due_max {c : _root_.Link.Calls.Config}
     (LinkLayerNdCore.next_due_eq_max_iff inv' hd).mp rfl
   unfold discovery.Link.timers at ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
+  obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨p, -, ht⟩ := bind_ok_elim ht
-  obtain ⟨n1, -, ht⟩ := bind_ok_elim ht
+  rcases p with ⟨m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+    nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior⟩
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨_, -, ht⟩ := bind_ok_elim ht
   obtain ⟨i33, -, ht⟩ := bind_ok_elim ht
   obtain ⟨i34, hi34, ht⟩ := bind_ok_elim ht
   rw [ok.injEq] at ht
-  let s4_pre : ArrayLink := { LinkLayerNdCore.linkOfFields p with nd := { n1 with solicit_at := i33 } }
+  let s4_pre : ArrayLink := { LinkLayerNdCore.linkOfFields
+    (m, lim, mtu, addr, addrs, al, bc, bcap, bl, nbr, used, hint, keep, unreachable,
+      nd, owed, ost, olen, up, ust, ulen, ucap, clock, due, arpDue, defr, last, prior)
+    with nd := { nd with solicit_at := i33 } }
   have hnd_eq : s4_pre.nd = s'.nd := by rw [← ht]
   have hdue_eq : s'.due = i34 := by rw [← ht]
   have hown_le : s4_pre.nd.own_len.val ≤ 4 := by rw [hnd_eq]; exact inv'.own_len_le

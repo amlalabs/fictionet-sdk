@@ -921,6 +921,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
     (routers' : _root_.Link.Nd.Ip6 → Option Nat)
     (dest' : _root_.Link.Nd.Host.DestinationCache)
     (ras' : List Nat) (rca' : Nat) (owedUp' : List _root_.Link.Calls.Up)
+    (routerTold' : Option _root_.Link.Nd.Ip6)
     (m0 : Bool) (hm0 : q₁.nd.missedDeadline = true → m0 = true)
     (hov1 : q₁.nd.Overdue c t → q₁.nd.missedDeadline = true ∨ OverdueAnycastNa q₁.nd t)
     (hrun : Machines.Rfc.Runs (fun x => x = q₁) (_root_.Link.Calls.Step c) es q₂)
@@ -931,11 +932,11 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
       Machines.Rfc.Runs
         (fun x => x = { q₁ with nd := { q₁.nd with
           vars := vars', routers := routers', dest := dest',
-          ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m0 } })
+          ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m0 } })
         (_root_.Link.Calls.Step c) es
         { q₂ with nd := { q₂.nd with
           vars := vars', routers := routers', dest := dest',
-          ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m2 } } := by
+          ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m2 } } := by
   induction hrun with
   | nil h => subst h; exact ⟨m0, hm0, hov1, .nil rfl⟩
   | snoc hpre hstep ih =>
@@ -947,7 +948,7 @@ theorem lift_runs_ra_fields {c : _root_.Link.Calls.Config} {t : Nat}
       rename_i qm qn
       let qm_ra : _root_.Link.Calls.State := { qm with nd := { qm.nd with
         vars := vars', routers := routers', dest := dest',
-        ras := ras', retransChangedAt := rca', owedUp := owedUp', missedDeadline := m1 } }
+        ras := ras', retransChangedAt := rca', owedUp := owedUp', routerTold := routerTold', missedDeadline := m1 } }
       obtain ⟨m2, hm2⟩ := _root_.Link.Calls.exists_missedAt c qm_ra.nd t
       refine ⟨m2, ?_, ?_, .snoc hrun1 (LinkStep.nsUnsendable_iff.mpr ⟨m2, { clock_le := hclk, ipv6_on := hen, owed := hmem, unassigned := hnoa, missed := hm2, next := ?_ }⟩)⟩
       · intro hqn

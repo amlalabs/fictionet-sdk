@@ -1,0 +1,200 @@
+import IpLayer.Lemmas.Host.IsDirect4Loop
+import FictionetLayerIp.Groups.v4_broadcast_of
+
+/-! # The IPv4 broadcast hop check (RFC 1122 3.3.6)
+
+`v4.broadcast_of` (a prefix's directed broadcast), `v4.broadcast_hop4` (the
+limited broadcast or the directed broadcast of one of the host's prefixes, which
+the link sends to its broadcast address) and `Host.gateway4_hop` (a gateway as a
+next hop, unless it is such an address), read as `bcastHop4` and `gatewayHop4`. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_ip IpLayerWire
+open FictionetSpec.Ip FictionetSpec.Ip.Host
+set_option autoImplicit false
+
+namespace IpLayerHost
+
+variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+
+/-- Whether `g` is the limited broadcast or the directed broadcast of one of
+the prefixes `e4`. -/
+def bcastHop4 (e4 : List Cidr4) (g : U32) : Bool :=
+  decide (g.val = 4294967295) ||
+    e4.any (fun e => decide (e.«prefix».val < 31 ∧ (directed e).toNat = g.val))
+
+/-- The next hop through gateway `g`: none when `g` is a broadcast address of the
+prefixes `e4` (`bcastHop4`). -/
+def gatewayHop4 (e4 : List Cidr4) (g : U32) : Option U32 :=
+  if bcastHop4 e4 g then none else some g
+
+theorem broadcast_of_spec (e : Cidr4) :
+    v4.broadcast_of e ⦃ o =>
+      match o with
+      | none => ¬ e.«prefix».val < 31
+      | some b => e.«prefix».val < 31 ∧ b.bv = directed e ⦄ := by
+  unfold v4.broadcast_of
+  by_cases h31 : e.«prefix» >= 31#u8
+  · simp only [h31, ↓reduceIte, WP.spec_ok]; scalar_tac
+  · simp only [h31, ↓reduceIte]
+    have hlt : e.«prefix».val < 31 := by scalar_tac
+    obtain ⟨m, hm, hmbv⟩ := ok_of_spec (mask4_spec e.«prefix»)
+    rw [hm, bind_ok, lift, bind_ok, lift, bind_ok, lift, bind_ok, WP.spec_ok]
+    refine ⟨hlt, ?_⟩
+    unfold directed RfcFormIpReading.ipDirected
+    simp only [UScalar.bv_or, UScalar.bv_and, UScalar.bv_not, hmbv]
+
+private theorem broadcast_hop4_loop_spec (len : Usize) (g : U32) (s : Slice Cidr4)
+    (hle : len.val ≤ s.length) :
+    ∀ (n : Nat) (k : Usize) (hit : Bool), len.val - k.val ≤ n →
+      v4.broadcast_hop4_loop len g s k hit ⦃ b =>
+        b = (hit || ((s.val.take len.val).drop k.val).any
+          (fun e => decide (e.«prefix».val < 31 ∧ (directed e).toNat = g.val))) ⦄ := by
+  intro n
+  induction n with
+  | zero =>
+    intro k hit hk
+    rw [v4.broadcast_hop4_loop]
+    have hge : ¬ (k < len) := by scalar_tac
+    simp only [hge]
+    have hnil : (s.val.take len.val).drop k.val = [] := by
+      rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; omega
+    simp [hnil]
+  | succ n ih =>
+    intro k hit hk
+    rw [v4.broadcast_hop4_loop]
+    cases hit with
+    | true => simp [WP.spec_ok]
+    | false =>
+      by_cases hlt : k < len
+      · simp only [hlt, Bool.false_eq_true, not_false_eq_true, decide_true, Bool.and_true, ↓reduceIte]
+        have hklt : k.val < s.length := by scalar_tac
+        have hkl : k.val < (s.val.take len.val).length := by
+          rw [List.length_take]; simp only [Slice.length] at hle; scalar_tac
+        have hdrop : (s.val.take len.val).drop k.val =
+            s.val[k.val] :: (s.val.take len.val).drop (k.val + 1) := by
+          rw [List.drop_eq_getElem_cons hkl, List.getElem_take]
+        step with Slice.index_usize_spec s k hklt as ⟨e, he⟩
+        step with broadcast_of_spec e as ⟨ob, hob⟩
+        cases ob with
+        | none =>
+          simp only [bind_ok]
+          step as ⟨at1, hat1⟩
+          apply WP.spec_mono (ih at1 false (by omega))
+          intro b hb
+          rw [hb, hdrop, List.any_cons, ← he, hat1]; simp [hob]
+        | some b0 =>
+          obtain ⟨hp, hbv⟩ := hob
+          by_cases hbe : b0 = g
+          · simp only [hbe, ↓reduceIte, bind_ok]
+            step as ⟨at1, hat1⟩
+            apply WP.spec_mono (ih at1 true (by omega))
+            intro b hb
+            have hdir : (directed e).toNat = g.val := by rw [← hbv, hbe]; rfl
+            rw [hb, hdrop, List.any_cons, ← he, hat1]; simp [hp, hdir]
+          · simp only [hbe, ↓reduceIte, bind_ok]
+            step as ⟨at1, hat1⟩
+            apply WP.spec_mono (ih at1 false (by omega))
+            intro b hb
+            have hdir : (directed e).toNat ≠ g.val := fun h =>
+              hbe (UScalar.eq_of_val_eq (by change b0.bv.toNat = g.val; rw [hbv]; exact h))
+            rw [hb, hdrop, List.any_cons, ← he, hat1]; simp [hp, hdir]
+      · simp only [hlt]
+        have hnil : (s.val.take len.val).drop k.val = [] := by
+          rw [List.drop_eq_nil_iff, List.length_take]; simp only [Slice.length] at hle; scalar_tac
+        simp [hnil]
+
+theorem broadcast_hop4_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (g : U32) :
+    v4.broadcast_hop4 mem h g ⦃ b => b = bcastHop4 (s4.val.take h.v4_len.val) g ⦄ := by
+  unfold v4.broadcast_hop4 bcastHop4
+  by_cases hmax : g = core.num.U32.MAX
+  · have hv : g.val = 4294967295 := by rw [hmax]; rfl
+    simp only [hmax, ↓reduceIte, WP.spec_ok]
+    rw [← hmax]
+    simp [hv]
+  · have hv : ¬ g.val = 4294967295 := fun e => hmax (UScalar.eq_of_val_eq (by rw [e]; rfl))
+    simp only [hmax, ↓reduceIte, href, bind_ok]
+    apply WP.spec_mono (broadcast_hop4_loop_spec h.v4_len g s4 hle _ 0#usize false le_rfl)
+    intro b hb
+    rw [hb]
+    simp [hv]
+
+theorem gateway4_hop_spec
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (h : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (s4 : Slice Cidr4)
+    (href : mem.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref h.v4 = ok s4)
+    (hle : h.v4_len.val ≤ s4.length) (g : U32) :
+    Host.gateway4_hop mem h g ⦃ r => r = gatewayHop4 (s4.val.take h.v4_len.val) g ⦄ := by
+  unfold Host.gateway4_hop gatewayHop4
+  step with broadcast_hop4_spec mem h s4 href hle g as ⟨b, hb⟩
+  rw [← hb]
+  cases b <;> simp [WP.spec_ok]
+
+/-- The spec's link-broadcast hops of `hostOf` are the hops `bcastHop4` names. -/
+theorem linkBroadcastHop_hostOf (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (g : U32) :
+    FictionetSpec.Ip.Host.linkBroadcastHop (hostOf c e4 e6 g4 g6) false (natBytes 4 g.val) =
+      bcastHop4 e4 g := by
+  unfold FictionetSpec.Ip.Host.linkBroadcastHop bcastHop4
+  rw [hostOf_broadcast4]
+  have hm : ([255, 255, 255, 255] : List UInt8) = natBytes 4 4294967295 := by decide
+  rw [Bool.eq_iff_iff]
+  simp only [Bool.not_false, Bool.true_and, Bool.or_eq_true, FictionetSpec.Ip.Host.limited4, hm,
+    beq_iff_eq, decide_eq_true_eq, List.any_eq_true, Bool.and_eq_true]
+  constructor
+  · rintro (h | ⟨e, he, hp, hb⟩)
+    · exact Or.inl (natBytes4_inj g.val 4294967295 (u32_lt g) (by omega) h)
+    · exact Or.inr ⟨e, he, hp, (natBytes4_inj g.val (directed e).toNat (u32_lt g) (directed e).isLt hb).symm⟩
+  · rintro (h | ⟨e, he, hp, hd⟩)
+    · exact Or.inl (by rw [h])
+    · exact Or.inr ⟨e, he, hp, by rw [hd]⟩
+
+/-- A gateway that is no broadcast address of `e4` is a hop RFC 1122 3.3.6
+allows on any IPv4 path. -/
+theorem legal_of_not_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
+    (g : U32) (h : bcastHop4 e4 g = false) :
+    FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val) := by
+  unfold FictionetSpec.Ip.Host.LinkBroadcastLegal FictionetSpec.Ip.Host.linkBroadcastLegal
+  rw [hk, linkBroadcastHop_hostOf, h]
+  rfl
+
+/-- A gateway that is a broadcast address of `e4` is no hop RFC 1122 3.3.6 allows
+for a datagram to a destination off the connected networks. -/
+theorem illegal_of_bcastHop4 (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
+    (hremote : FictionetSpec.Ip.Host.direct (hostOf c e4 e6 g4 g6) false k.source k.destination = false)
+    (g : U32) (h : bcastHop4 e4 g = true) :
+    ¬ FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val) := by
+  unfold FictionetSpec.Ip.Host.LinkBroadcastLegal FictionetSpec.Ip.Host.linkBroadcastLegal
+  rw [hk, linkBroadcastHop_hostOf, h]
+  simp only [FictionetSpec.Ip.Host.direct, Bool.false_eq_true, ↓reduceIte,
+    FictionetSpec.Ip.Host.direct4, FictionetSpec.Ip.Host.connected4, Bool.or_eq_false_iff] at hremote
+  simp [hremote]
+
+/-- A gateway RFC 1122 3.3.6 allows for a datagram to a destination off the
+connected networks is no broadcast address of `e4`. -/
+theorem not_bcastHop4_of_legal (c : Config) (e4 : List Cidr4) (e6 : List Cidr6)
+    (g4 : List U32) (g6 : List U128) (k : FictionetSpec.Ip.Host.PathKey) (hk : k.ipv6 = false)
+    (hremote : FictionetSpec.Ip.Host.direct (hostOf c e4 e6 g4 g6) false k.source k.destination = false)
+    (g : U32)
+    (legal : FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val)) :
+    bcastHop4 e4 g = false := by
+  cases hb : bcastHop4 e4 g with
+  | false => rfl
+  | true => exact absurd legal (illegal_of_bcastHop4 c e4 e6 g4 g6 k hk hremote g hb)
+
+/-- `not_bcastHop4_of_legal`, its path and gateway read off the legality fact. -/
+theorem bcastHop4_false_of_legal {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} {k : FictionetSpec.Ip.Host.PathKey} {g : U32}
+    (legal : FictionetSpec.Ip.Host.LinkBroadcastLegal (hostOf c e4 e6 g4 g6) k (natBytes 4 g.val))
+    (hk : k.ipv6 = false)
+    (hremote : FictionetSpec.Ip.Host.direct (hostOf c e4 e6 g4 g6) false k.source k.destination = false) :
+    bcastHop4 e4 g = false :=
+  not_bcastHop4_of_legal c e4 e6 g4 g6 k hk hremote g legal
+
+end IpLayerHost

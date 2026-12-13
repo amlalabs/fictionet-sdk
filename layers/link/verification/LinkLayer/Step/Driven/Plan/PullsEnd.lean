@@ -4,6 +4,7 @@ import LinkLayer.Lemmas.Nd.Bridge.Base.TimersQuiet
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimerSpec
 import LinkLayer.Lemmas.WakeProgress.Timers
 import LinkLayer.Lemmas.Nd.Core.Lengths
+import LinkLayer.Lemmas.Nd.Core.Query.Routers
 import LinkLayer.Effect.PullPop
 
 /-! # The notices a link hands up at one time come to an end
@@ -20,12 +21,11 @@ passes settle at one instant:
   every live resolution (`ResolutionCapacity`).
 * level 2 (`PullsCalm`): the timers calm. A pull from level 1 empties the
   failed rows whose hold ran out (a quiet pass, which queues nothing) and
-  leaves level 2; from level 2 the passes change nothing and the pull only
-  pops.
+  leaves level 2. From level 2 a pull consumes a report. If the pop frees
+  a place for a pending router report, it queues that report.
 
-So `pullsLeft now s`, the owed-up ring's length plus 32 for each level the
-link still has to settle at the pull's clock, falls on every pull that
-hands up (`pullsLeft_lowers`): the ring holds at most 32. -/
+The ring holds at most 32 notices. At most one router report waits for
+room in that ring. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState LinkLayerNdBridge LinkLayerNdCore Machines
@@ -54,12 +54,10 @@ open Classical in
 noncomputable def pullLevel (s : ArrayLink) : Nat :=
   if PullsCalm s then 2 else if PullsAlmost s then 1 else 0
 
-/-- **The notices left to pull at `now`**: at the clock a pull at `now`
-moves the link to, the owed-up ring's length and 32 for each level the
-passes still have to settle. -/
+/-- Notices and 33 for each level the timer passes still have to settle. -/
 noncomputable def pullsLeft (now : U64) (s : ArrayLink) : Nat :=
-  (LinkEffect.advancedLink s now).owed_up_len.val +
-    32 * (2 - pullLevel (LinkEffect.advancedLink s now))
+  LinkLayerNdCore.noticesLeft (LinkEffect.advancedLink s now) +
+    33 * (2 - pullLevel (LinkEffect.advancedLink s now))
 
 theorem pullLevel_calm {s : ArrayLink} (calm : PullsCalm s) : pullLevel s = 2 := by
   unfold pullLevel; rw [ite_eq_left calm]
@@ -83,7 +81,7 @@ theorem pull_up_read {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _roo
     {now : U64} {x : fictionet_interface_packets.ToIp (Slice U8)}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : linkTakes.pull s now = ok (.Up x, s')) :
-    ∃ s2 s3 q1,
+    ∃ s2 s3 popped q1,
       StateInv c (LinkEffect.advancedLink s now) q1 ∧
       ResolutionCapacity (LinkEffect.advancedLink s now) ∧
       (if (LinkEffect.advancedLink s now).now ≥ (LinkEffect.advancedLink s now).due then
@@ -91,8 +89,10 @@ theorem pull_up_read {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _roo
         else ok (LinkEffect.advancedLink s now)) = ok s2 ∧
       (if (LinkEffect.advancedLink s now).now ≥ s2.arp_due then
           Link.fail_due_arp Mem s2 (LinkEffect.advancedLink s now).now else ok s2) = ok s3 ∧
-      s'.owed_up_len.val + 1 = s3.owed_up_len.val ∧
-      s' = { s3 with owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len } := by
+      popped.owed_up_len.val + 1 = s3.owed_up_len.val ∧
+      popped = { s3 with owed_up_start := popped.owed_up_start, owed_up_len := popped.owed_up_len } ∧
+      LinkEffect.retryAfterPop Mem s3 popped = ok s' ∧
+      after s3.owed_up_start 32#usize = ok popped.owed_up_start := by
   have clock : s.now.val ≤ (LinkEffect.advancedLink s now).now.val := by
     unfold LinkEffect.advancedLink
     dsimp only
@@ -100,20 +100,25 @@ theorem pull_up_read {c : _root_.Link.Calls.Config} {s s' : ArrayLink} {q : _roo
     omega
   have inv1 := inv.tick (LinkEffect.advancedLink s now).now clock
   have cap1 : ResolutionCapacity (LinkEffect.advancedLink s now) := cap.frame rfl rfl (le_refl _)
-  obtain ⟨s2, s3, h2, h3, len, e⟩ :=
+  obtain ⟨s2, s3, popped, h2, h3, len, e, retry, capacity, read, next⟩ :=
     LinkEffect.pull_owed_pops Mem s now (LinkEffect.pull_up_owed Mem s now run)
-  exact ⟨s2, s3, _, inv1, cap1, h2, h3, len, e⟩
+  rw [up_capacity_spec, ok.injEq] at read
+  subst capacity
+  exact ⟨s2, s3, popped, _, inv1, cap1, h2, h3, len, e, retry, next⟩
 
 /-- **A pull that hands up leaves the link at level 1**, its timers' and
 ARP passes' facts, with the clock and the ARP timer the passes left. -/
-theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
+theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 popped s' : ArrayLink}
     {q1 : _root_.Link.Calls.State}
     (inv1 : StateInv c a q1) (cap1 : ResolutionCapacity a)
     (h2 : (if a.now ≥ a.due then discovery.Link.timers Mem a a.now else ok a) = ok s2)
     (h3 : (if a.now ≥ s2.arp_due then Link.fail_due_arp Mem s2 a.now else ok s2) = ok s3)
-    (e : s' = { s3 with owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len })
-    (len : s'.owed_up_len.val + 1 = s3.owed_up_len.val) :
-    PullsAlmost s' ∧ s'.now = a.now ∧ s3.owed_up_len.val ≤ 32 := by
+    (pop : popped = { s3 with owed_up_start := popped.owed_up_start, owed_up_len := popped.owed_up_len })
+    (len : popped.owed_up_len.val + 1 = s3.owed_up_len.val)
+    (retry : LinkEffect.retryAfterPop Mem s3 popped = ok s')
+    (next : after s3.owed_up_start 32#usize = ok popped.owed_up_start) :
+    PullsAlmost s' ∧ s'.now = a.now ∧ noticesLeft s' ≤ 32 ∧
+      noticesLeft s' + 1 = noticesLeft s3 := by
   -- The timers' pass.
   obtain ⟨q2, inv2, cap2, now2, almost2⟩ : ∃ q2, StateInv c s2 q2 ∧ ResolutionCapacity s2 ∧
       s2.now = a.now ∧ (s2.now ≥ s2.due → TimersAlmost s2) := by
@@ -143,14 +148,29 @@ theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
     · rw [ite_eq_right d, ok.injEq] at h3
       subst h3
       exact ⟨rfl, cap2, fun d' => absurd d' d⟩
-  have snow : s'.now = s2.now := by rw [e, frame3]
-  have snd : s'.nd = s2.nd := by rw [e, frame3]
-  have sdue : s'.due = s2.due := by rw [e, frame3]
-  have sarp : s'.arp_due = s2.arp_due := by rw [e, frame3]
+  have start : s3.owed_up_start.val < 32 := by rw [frame3]; exact inv2.owed_up_start_lt
+  have ringWidth : (32#usize : Usize).val ≤ Usize.max := by
+    change 32 ≤ Usize.max
+    rw [Usize.max_def]
+    rcases System.Platform.numBits_eq with bits | bits <;> simp [Usize.numBits, bits]
+  obtain ⟨index, run, value⟩ := after_spec s3.owed_up_start 32#usize start ringWidth
+  rw [next, ok.injEq] at run
+  have head : popped.owed_up_start.val < 32 := by rw [run, value]; exact Nat.mod_lt _ (by decide)
+  have limit : s3.upward_notices.val ≤ 32 := by
+    rw [frame3]
+    exact inv2.upward_notices_le.trans (by decide)
+  obtain ⟨e, consumed⟩ := retryAfterPop_frame pop len head limit retry
+  have bound : noticesLeft s' ≤ 32 := by
+    have le32 : s3.owed_up_len.val ≤ 32 := by unfold ResolutionCapacity at cap3; omega
+    have count : noticesLeft s3 ≤ 33 := by unfold noticesLeft; split <;> omega
+    omega
+  have snow : s'.now = s2.now := by rw [e, pop, frame3]
+  have snd : s'.nd = { s2.nd with router_told := s'.nd.router_told } := by rw [e, pop, frame3]
+  have sdue : s'.due = s2.due := by rw [e, pop, frame3]
+  have sarp : s'.arp_due = s2.arp_due := by rw [e, pop, frame3]
   have sarp3 : s3.arp_due = s2.arp_due := by rw [frame3]
-  have sneigh : s'.neighbours = s3.neighbours := by rw [e]
-  have le32 : s3.owed_up_len.val ≤ 32 := by unfold ResolutionCapacity at cap3; omega
-  refine ⟨⟨fun d => ?_, fun d => ?_⟩, snow.trans now2, le32⟩
+  have sneigh : s'.neighbours = s3.neighbours := by rw [e, pop]
+  refine ⟨⟨fun d => ?_, fun d => ?_⟩, snow.trans now2, bound, consumed⟩
   · have d2 : s2.now ≥ s2.due := by rw [← snow, ← sdue]; exact d
     have almost := almost2 d2
     refine almost.frame snow snd sdue inv2.own_len_le ?_
@@ -170,12 +190,14 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
     (inv1 : StateInv c a q1) (cap1 : ResolutionCapacity a) (almost : PullsAlmost a)
     (h2 : (if a.now ≥ a.due then discovery.Link.timers Mem a a.now else ok a) = ok s2)
     (h3 : (if a.now ≥ s2.arp_due then Link.fail_due_arp Mem s2 a.now else ok s2) = ok s3)
-    (e : s' = { s3 with owed_up_start := s'.owed_up_start, owed_up_len := s'.owed_up_len })
-    (len : s'.owed_up_len.val + 1 = s3.owed_up_len.val) :
-    PullsCalm s' ∧ s'.owed_up_len.val + 1 = a.owed_up_len.val := by
+    (e : s' = { s3 with
+      nd := { s3.nd with router_told := s'.nd.router_told }
+      owed_up := s'.owed_up
+      owed_up_start := s'.owed_up_start
+      owed_up_len := s'.owed_up_len }) : PullsCalm s' := by
   -- The timers' pass is quiet: it empties failed rows whose hold ran out.
-  obtain ⟨now2, neigh2, arp2, up2, own2, cap2, calm2⟩ : s2.now = a.now ∧
-      s2.neighbours = a.neighbours ∧ s2.arp_due = a.arp_due ∧ s2.owed_up_len = a.owed_up_len ∧
+  obtain ⟨now2, neigh2, arp2, own2, cap2, calm2⟩ : s2.now = a.now ∧
+      s2.neighbours = a.neighbours ∧ s2.arp_due = a.arp_due ∧
       s2.nd.own_len.val ≤ 4 ∧ ResolutionCapacity s2 ∧ (s2.now ≥ s2.due → TimersCalm s2) := by
     by_cases d : a.now ≥ a.due
     · rw [ite_eq_left d] at h2
@@ -183,7 +205,7 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
       have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this.symm
       subst ez
       have al := almost.timers d
-      obtain ⟨frame, -, -, rows⟩ := post.quiet al.quiescent al.want
+      obtain ⟨_, _, _, rows⟩ := post.quiet al.quiescent al.want
       have failed : ∀ nb ∈ z.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
           z.now.val < nb.deadline.val := by
         intro nb hnb hnz hf
@@ -195,14 +217,13 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
         · rw [cleared, Option.some.injEq] at get
           subst get
           exact absurd (by simp [nd.NO_NEIGHBOUR6]) hnz
-      have up : z.owed_up_len = a.owed_up_len := by rw [frame]
-      exact ⟨post.now_eq, post.neighbours_eq, post.arp_due_eq, up,
+      exact ⟨post.now_eq, post.neighbours_eq, post.arp_due_eq,
         by rw [post.own_len_eq]; exact inv1.own_len_le,
         LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,
         fun _ => ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩⟩
     · rw [ite_eq_right d, ok.injEq] at h2
       subst h2
-      exact ⟨rfl, rfl, rfl, rfl, inv1.own_len_le, cap1, fun d' => absurd d' d⟩
+      exact ⟨rfl, rfl, rfl, inv1.own_len_le, cap1, fun d' => absurd d' d⟩
   -- The ARP pass finds nothing spent.
   have e3 : s3 = s2 := by
     by_cases d : a.now ≥ s2.arp_due
@@ -218,11 +239,11 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
       exact h3.symm
   subst e3
   have snow : s'.now = s3.now := by rw [e]
-  have snd : s'.nd = s3.nd := by rw [e]
+  have snd : s'.nd = { s3.nd with router_told := s'.nd.router_told } := by rw [e]
   have sdue : s'.due = s3.due := by rw [e]
   have sarp : s'.arp_due = s3.arp_due := by rw [e]
   have sneigh : s'.neighbours = s3.neighbours := by rw [e]
-  refine ⟨⟨fun d => ?_, fun d => ?_⟩, by rw [← up2]; exact len⟩
+  refine ⟨fun d => ?_, fun d => ?_⟩
   · have d2 : s3.now ≥ s3.due := by rw [← snow, ← sdue]; exact d
     have calm := calm2 d2
     refine calm.frame snow snd sdue own2 ?_
@@ -242,8 +263,17 @@ theorem pullsLeft_lowers {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (inv : StateInv c s q) (cap : ResolutionCapacity s)
     (run : linkTakes.pull s now = ok (.Up x, s')) :
     pullsLeft now s' < pullsLeft now s := by
-  obtain ⟨s2, s3, q1, inv1, cap1, h2, h3, len, e⟩ := pull_up_read inv cap run
-  obtain ⟨almost', now', le32⟩ := pull_up_almost inv1 cap1 h2 h3 e len
+  obtain ⟨s2, s3, popped, q1, inv1, cap1, h2, h3, len, pop, retry, next⟩ := pull_up_read inv cap run
+  obtain ⟨almost', now', bound, consumed⟩ := pull_up_almost inv1 cap1 h2 h3 pop len retry next
+  have retryFrame := LinkEffect.retryAfterPop_fields Mem (by rw [pop]) retry
+  have frame : s' = { s3 with
+      nd := { s3.nd with router_told := s'.nd.router_told }
+      owed_up := s'.owed_up
+      owed_up_start := s'.owed_up_start
+      owed_up_len := s'.owed_up_len } := by
+    have start : s'.owed_up_start = popped.owed_up_start := by rw [retryFrame]
+    conv_lhs => rw [retryFrame, pop]
+    rw [start]
   have at' : LinkEffect.advancedLink s' now = s' := by
     apply advancedLink_at
     rw [now']
@@ -256,11 +286,23 @@ theorem pullsLeft_lowers {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have lvl' := pullLevel_almost almost'
   have lvl'2 : pullLevel s' ≤ 2 := by unfold pullLevel; split_ifs <;> omega
   by_cases hc : PullsCalm (LinkEffect.advancedLink s now)
-  · obtain ⟨calm', up'⟩ := pull_up_calm inv1 cap1 hc.almost h2 h3 e len
+  · have calm' := pull_up_calm inv1 cap1 hc.almost h2 h3 frame
+    have timers : s2 = LinkEffect.advancedLink s now := by
+      split at h2
+      · rw [timers_noop inv1 (hc.timers (by assumption)), ok.injEq] at h2
+        exact h2.symm
+      · exact (ok.injEq.mp h2).symm
+    subst s2
+    have arp : s3 = LinkEffect.advancedLink s now := by
+      split at h3
+      · rw [fail_rest (hc.arp (by assumption)), ok.injEq] at h3
+        exact h3.symm
+      · exact (ok.injEq.mp h3).symm
+    rw [arp] at consumed
     rw [pullLevel_calm hc, pullLevel_calm calm']
     omega
   · by_cases ha : PullsAlmost (LinkEffect.advancedLink s now)
-    · obtain ⟨calm', up'⟩ := pull_up_calm inv1 cap1 ha h2 h3 e len
+    · have calm' := pull_up_calm inv1 cap1 ha h2 h3 frame
       have l1 : pullLevel (LinkEffect.advancedLink s now) = 1 := by
         unfold pullLevel; rw [ite_eq_right hc, ite_eq_left ha]
       rw [l1, pullLevel_calm calm']

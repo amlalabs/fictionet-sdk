@@ -53,26 +53,26 @@ theorem ipRank_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
 
 /-- **IP does not hang** on the states related with runs from arena counts
 `K` and `N`. -/
-theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) (K N : Nat)
-    (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
+theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (H : Whole.Hosts)
+    (c₀ : Config) (e4 : List Cidr4) (g4 : List U32) (g6 : List U128) (K N : Nat)
+    (hH : HostsOf H c₀ e4 g4 g6) (hto_half : c₀.reassembly_timeout_ms.val ≤ U64.max / 2) :
     NoHangs
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem)
-      (fun s => ∃ l h, IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
+      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (K + N + 1) := by
   classical
-  have hm := ip_meets_rfc_aux mem c e4 e6 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hto_half
+  have hm := ip_meets_rfc_aux mem H c₀ e4 g4 g6 (ct := fun q => q.slots = K ∧ q.ring = N) hH hto_half
   -- The prepare post of a related state.
   have post : ∀ {s l h} {now : U64} {o s'},
-      IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →
+      IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now = ok (o, s') →
-      ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
-    intro s l h now o s' ⟨q, hrq⟩ e
+      ∃ (c : Config) (e6 : List Cidr6), ∃ q q1 ag ds es, PreparePost mem c e4 e6 g4 g6 s q now o s' q1 ag ds es := by
+    intro s l h now o s' ⟨c, e6, _, q, hrq⟩ e
     obtain ⟨q1, ag, ds, es, P⟩ :=
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hrq.inv hrq.v6_entries
         (hrq.inv.unfinished hrq.runsInit) e
-    exact ⟨q, q1, ag, ds, es, P⟩
+    exact ⟨c, e6, q, q1, ag, ds, es, P⟩
   have pullNothing : ∀ {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (now : U64) {p},
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
         mem s now = ok (p, s') → p = .Nothing ∧ s' = s := by
@@ -81,26 +81,26 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     exact ⟨e.1.symm, e.2.symm⟩
   -- A poll that finds nothing leaves a wake after the call.
   have noRest : ∀ {now : U64} {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {w : U64}, now.val < U64.max / 2 →
-      (∃ l h, IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
+      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
       Rest (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem) now s s' →
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w →
       w.val ≤ now.val → False := by
     intro now s s' w early ⟨l, h, rel⟩ ⟨s₁, e, pl⟩ hw hle
     obtain ⟨-, rfl⟩ := pullNothing now pl
-    obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
+    obtain ⟨_, _, q, q1, ag, ds, es, P⟩ := post rel e
     have := P.wake_gt rfl hw early
     omega
   have base : NoHangs
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
-      (fun s => ∃ l h, IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
+      (fun s => ∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h)
       (2 * (2 * K + N) + 1) := by
     refine NoHangs.of_meetsRfc hm
-      (fun now s => 2 * ipBurst mem s + (if DeferredNow s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
+      (fun now s => 2 * ipBurst mem s + (if DeferralUsed s now then 0 else 1)) ?_ ?_ ?_ (ipRank mem) ?_ ?_ ?_
     · -- bounded
-      intro now s _ ⟨l, h, q, hrq⟩
-      obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts hrq.runs
+      intro now s _ ⟨l, h, _, _, _, q, hrq⟩
+      obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs
       have h1 := hrq.inv.slotsFrozen
       have h2 := hrq.inv.ringFrozen
       have h3 := activeSlots_le mem s
@@ -109,7 +109,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       split_ifs <;> omega
     · -- every step lowers `work`
       intro now s s' sent early ⟨l, h, rel⟩ st
-      obtain ⟨q, hrq⟩ := id rel
+      obtain ⟨_, _, _, q, hrq⟩ := id rel
       cases st with
       | taken e => cases (pullNothing now e).1
       | up e => cases (pullNothing now e).1
@@ -120,17 +120,16 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         have := unsent_burst_lt mem (why := f) hrq e u
         split_ifs <;> omega
       | @deferred s₁ _ hd e d =>
-        obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
+        obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
         have hb := P.burst_le
-        have hnd1 : ¬ DeferredNow s₁ now := fun hdn => by cases P.deferred_none hdn
-        have hnd : ¬ DeferredNow s now := fun hdn => hnd1 (P.deferredNow_iff.mpr hdn)
+        have hnd : ¬ DeferralUsed s now := P.deferral_unused_of_offer
         obtain ⟨dd, hdd, hddv⟩ := ip_deferred_effect mem s₁ now
-        obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        obtain rfl : s' = { s₁ with deferred_at := dd, retry := none } := by
           have e2 := d.symm.trans hdd
           rwa [ok.injEq] at e2
-        have hdn' : DeferredNow { s₁ with deferred_at := dd } now := by
-          unfold DeferredNow; rw [Machines.callNow_val]; exact hddv
-        have hbe : ipBurst mem { s₁ with deferred_at := dd } = ipBurst mem s₁ := rfl
+        have hdn' : DeferralUsed { s₁ with deferred_at := dd, retry := none } now :=
+          ⟨rfl, by simpa only [Machines.callNow_val] using hddv⟩
+        have hbe : ipBurst mem { s₁ with deferred_at := dd, retry := none } = ipBurst mem s₁ := rfl
         simp only [hdn', hnd, ↓reduceIte]
         omega
     · -- no poll that finds nothing leaves a wake that has come
@@ -138,11 +137,11 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       exact (noRest early p re hw hle).elim
     · -- a due IP's silent moves do not raise the rank
       intro now s s' w early ⟨l, h, rel⟩ hw hle st
-      obtain ⟨q, hrq⟩ := id rel
+      obtain ⟨_, _, _, q, hrq⟩ := id rel
       cases st with
       | taken e => cases (pullNothing now e).1
       | @unsent s₁ _ hd f e u =>
-        obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
+        obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
         have hlt := unsent_burst_lt mem (why := f) hrq e u
         obtain ⟨hwe, keep⟩ := unsent_want_eq mem (now := now) (why := f) u
         have hwt := P.want_weight
@@ -150,16 +149,16 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         rw [ipRank_eq, ipRank_eq, hwe, keep]
         omega
       | @deferred s₁ _ hd e d =>
-        obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
+        obtain ⟨_, _, q', q1, ag, ds, es, P⟩ := post rel e
         obtain ⟨dd, hdd, -⟩ := ip_deferred_effect mem s₁ now
-        obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        obtain rfl : s' = { s₁ with deferred_at := dd, retry := none } := by
           have e2 := d.symm.trans hdd
           rwa [ok.injEq] at e2
         exact P.rank_le
     · -- a due IP's rest does not raise the rank
       intro now s s' w early ⟨l, h, rel⟩ hw hle ⟨s₁, e, pl⟩
       obtain ⟨-, rfl⟩ := pullNothing now pl
-      obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
+      obtain ⟨_, _, q, q1, ag, ds, es, P⟩ := post rel e
       exact P.rank_le
     · -- a due IP that sends nothing while the layer below decides nothing rests with a lower rank
       intro now s s₁ s' n w w' early p hw hle run re hw' hlt
@@ -168,7 +167,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
         obtain ⟨l, h, rel⟩ := p
         obtain ⟨s₂, e, pl⟩ := re
         obtain ⟨-, rfl⟩ := pullNothing now pl
-        obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
+        obtain ⟨_, _, q, q1, ag, ds, es, P⟩ := post rel e
         exact Or.inr (P.rank_lt_of_due rfl hw hle early)
       | taken e _ => cases (pullNothing now e).1
       | rest re2 hw2 hle2 _ _ => exact (noRest early p re2 hw2 hle2).elim
@@ -177,7 +176,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       now.val < U64.max / 2 →
       Silent (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
         mem) now s k s' →
-      (∃ l h, IpRelCore mem c e4 e6 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
+      (∃ l h, IpRelHosts mem H c₀ e4 g4 g6 (fun q => q.slots = K ∧ q.ring = N) s l h) →
       k ≤ silentMeasure mem now s := by
     intro now s s' k early run
     induction run with
@@ -185,7 +184,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | @step s s₁ s' k st rest ih =>
       intro p
       have := ih (base.keepsStep p st)
-      obtain ⟨l, h, q, hrq⟩ := p
+      obtain ⟨l, h, _, _, _, q, hrq⟩ := p
       cases st with
       | taken e => cases (pullNothing now e).1
       | @unsent _ _ _ f e u => have := unsent_silentMeasure_lt mem (why := f) hrq e u; omega
@@ -194,8 +193,8 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
   refine { base with silent := ?_ }
   intro now s s' early p run
   have hk := silentLe early run p
-  obtain ⟨l, h, q, hrq⟩ := p
-  obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts hrq.runs
+  obtain ⟨l, h, _, _, _, q, hrq⟩ := p
+  obtain ⟨q₀, ⟨-, hK, hN⟩, hs, hr⟩ := IpLayerRuns.runs_counts_host hrq.runs
   have h1 := hrq.inv.slotsFrozen
   have h2 := hrq.inv.ringFrozen
   have h3 := activeSlots_le mem s

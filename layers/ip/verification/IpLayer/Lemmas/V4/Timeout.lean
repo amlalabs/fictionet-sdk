@@ -148,6 +148,7 @@ structure TimedOut4Post
   now_kept : h'.now = s.host.now
   want_wake : h'.want_wake = s.host.want_wake
   ident4_wake : h'.ident4_wake = s.host.ident4_wake
+  six : h'.six = s.host.six := by rfl
   icmp_count : h'.icmp.count = s.host.icmp.count
   icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
   /-- Every owed frame fits the IPv4 minimum MTU's quote. -/
@@ -169,6 +170,7 @@ private structure TimedOut4Sent
   now_kept : h'.now = s.host.now
   want_wake : h'.want_wake = s.host.want_wake
   ident4_wake : h'.ident4_wake = s.host.ident4_wake
+  six : h'.six = s.host.six := by rfl
   icmp_count : h'.icmp.count = s.host.icmp.count
   icmp_len : h'.icmp.len.val ≤ s.host.icmp.len.val + 1
   owe_size : ∀ f ∈ owe, f.bytes.length ≤ 1280
@@ -595,11 +597,7 @@ theorem v4_timed_out_spec
             (.timeExceeded 1 (wire quote.val)) ⟨rfl, rfl⟩
             ⟨by rw [wire_length]; exact hquote_len.1, hq_v4, hq_ihl, hq_hl⟩ (by omega)
         have hsend := hsendp.run
-        have hlim' := hsendp.limit
         have hnow' := hsendp.now
-        have hww' := hsendp.want_wake
-        have hidw' := hsendp.ident4_wake
-        have hcnt' := hsendp.icmp_count
         have hres := hsendp.outcome
         have htail_run :
             (do
@@ -618,7 +616,7 @@ theorem v4_timed_out_spec
             have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
               have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
               simp only at h1; omega
-            refine ⟨h', [], {
+            refine ⟨h', [], { hsendp with
                 run := htail_run
                 step := StepExpireReasm4Facts.step {
                   mem := hmem
@@ -630,11 +628,7 @@ theorem v4_timed_out_spec
                 inv := by
                   have : { q with owed := q.owed ++ [] } = q := by cases q; simp
                   rw [this]; exact hinv'
-                limit := hlim'
                 now_kept := hnow'
-                want_wake := hww'
-                ident4_wake := hidw'
-                icmp_count := hcnt'
                 icmp_len := by omega
                 owe_size := fun _ h => by cases h }⟩
           have hhop_none : hop4For c e4 (redirOf s.host) from_ srcU 0#u8 = none := by
@@ -654,12 +648,12 @@ theorem v4_timed_out_spec
             have hk_eq : key4Datagram out = ⟨false, natBytes 4 e_src.address.val, natBytes 4 srcU.val, out.header.tos.toNat⟩ := by
               unfold key4Datagram; rw [he_addr, hdst_o, hsrc_bv]; simp [hsrc_u]
             rw [hk_eq]
-            exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths e_src.address srcU 0#u8
+            exact no_firstHop4_any_tos c e4 e6 g4 g6 (redirOf s.host) q.paths hinv.paths hinv.redir_usable e_src.address srcU 0#u8
               (hnone_all hhop_none e_src he_mem) out.header.tos.toNat
           have hlen_eq : h'.icmp.len.val = s.host.icmp.len.val := by
             have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
             simp only at h1; omega
-          refine ⟨h', [], {
+          refine ⟨h', [], { hsendp with
               run := htail_run
               step := StepExpireReasm4Facts.step {
                 mem := hmem
@@ -671,11 +665,7 @@ theorem v4_timed_out_spec
               inv := by
                   have : { q with owed := q.owed ++ [] } = q := by cases q; simp
                   rw [this]; exact hinv'
-              limit := hlim'
               now_kept := hnow'
-              want_wake := hww'
-              ident4_wake := hidw'
-              icmp_count := hcnt'
               icmp_len := by omega
               owe_size := fun _ h => by cases h }⟩
         · -- Frame `f` queued!
@@ -776,7 +766,7 @@ theorem v4_timed_out_spec
             have h1 := hinv'.owed.frames_len; have h2 := hinv.owed.frames_len
             simp only [State.owe, Option.toList_some, List.length_append, List.length_singleton] at h1
             omega
-          refine ⟨h', [f], {
+          refine ⟨h', [f], { hsendp with
               run := htail_run
               step := StepExpireReasm4Facts.step {
                 mem := hmem
@@ -788,11 +778,7 @@ theorem v4_timed_out_spec
                     { zero_eq := hz, not_abandoned := hr_nab, carries := hcar_rep, response := herr_resp })
                 state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [hhn] }
               inv := by simpa [State.owe] using hinv'
-              limit := hlim'
               now_kept := hnow'
-              want_wake := hww'
-              ident4_wake := hidw'
-              icmp_count := hcnt'
               icmp_len := by omega
               owe_size := fun x hx => by simp only [List.mem_singleton] at hx; subst hx; have := hquote_len.2; omega }⟩
       have hicmp_n : v4.ICMP = 1#u8 := by unfold v4.ICMP; rfl
@@ -861,50 +847,14 @@ theorem v4_timed_out_spec
             have hbt := hb2_iff.mpr ⟨hs6_pos, het⟩; rw [hb2_eq] at hbt; cases hbt
           obtain ⟨h', owe, hsent⟩ := hsend_tail (fun _ => trivial) hno_err
           have htail := hsent.run
-          have hstep := hsent.step
-          have hinv' := hsent.inv
-          have hlim' := hsent.limit
-          have hnow' := hsent.now_kept
-          have hww' := hsent.want_wake
-          have hidw' := hsent.ident4_wake
-          have hcnt' := hsent.icmp_count
-          have hlen' := hsent.icmp_len
-          have hsz' := hsent.owe_size
-          exact ⟨h', owe, {
-            run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail],
-            step := hstep,
-            inv := hinv',
-            limit := hlim',
-            now_kept := hnow',
-            want_wake := hww',
-            ident4_wake := hidw',
-            icmp_count := hcnt',
-            icmp_len := hlen',
-            owe_size := hsz' }⟩
+          exact ⟨h', owe, { hsent with
+            run := by rw [hto_prefix, hmay_t]; simp only [core.slice.index.Slice.index, ↓reduceIte, hicmp_n, hp1, hs6, hb2, Bool.false_eq_true, bind_ok, htail] }⟩
       · have hno_err : v4Protocol z.invoking = 1 → z.invoking.length > v4HeaderLen z.invoking →
             icmp4IsErrorType (byteAt z.invoking (v4HeaderLen z.invoking)) = false := by
           intro hp1v _; exfalso; apply hp1; exact UScalar.eq_of_val_eq (by rw [← hpr_inv, hp1v]; rfl)
         obtain ⟨h', owe, hsent⟩ := hsend_tail (fun _ => trivial) hno_err
         have htail := hsent.run
-        have hstep := hsent.step
-        have hinv' := hsent.inv
-        have hlim' := hsent.limit
-        have hnow' := hsent.now_kept
-        have hww' := hsent.want_wake
-        have hidw' := hsent.ident4_wake
-        have hcnt' := hsent.icmp_count
-        have hlen' := hsent.icmp_len
-        have hsz' := hsent.owe_size
-        exact ⟨h', owe, {
-          run := by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail],
-          step := hstep,
-          inv := hinv',
-          limit := hlim',
-          now_kept := hnow',
-          want_wake := hww',
-          ident4_wake := hidw',
-          icmp_count := hcnt',
-          icmp_len := hlen',
-          owe_size := hsz' }⟩
+        exact ⟨h', owe, { hsent with
+          run := by rw [hto_prefix, hmay_t]; simp only [↓reduceIte, hicmp_n, hp1, htail] }⟩
 
 end IpLayerV4

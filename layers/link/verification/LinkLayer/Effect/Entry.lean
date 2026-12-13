@@ -1,5 +1,7 @@
 import LinkLayer.Effect.Discovery.ArpKeptRx
 import LinkLayer.Effect.Prepare
+import LinkLayer.Effect.PullPop
+import LinkLayer.Effect.Arrive
 import LinkLayer.Effect.ArpFrame
 import LinkLayer.Top.Deps.Now
 import LinkLayer.Effect.Discovery.GiveUpPlace
@@ -267,15 +269,19 @@ theorem pull_owed_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : Arra
   · obtain ⟨_, -, h⟩ := bind_ok_elim h
     obtain ⟨item, -, h⟩ := bind_ok_elim h
     obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
-    obtain ⟨_, -, h⟩ := bind_ok_elim h
+    obtain ⟨start, -, h⟩ := bind_ok_elim h
+    obtain ⟨used, -, h⟩ := bind_ok_elim h
+    obtain ⟨s4, retry, h⟩ := bind_ok_elim h
+    have kept := LinkEffect.retryAfterPop_fields Mem (before := s3)
+      (popped := { s3 with owed_up_start := start, owed_up_len := used }) rfl retry
+    have coh4 : P s4 := K.unch coh3 (by rw [kept]; exact ⟨rfl, rfl, rfl⟩)
     cases item with
     | Address _ | Parameters _ =>
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh3 ⟨rfl, rfl, rfl⟩
+      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
     | Unreachable _ | Unreachable4 _ =>
       obtain ⟨_, -, h⟩ := bind_ok_elim h
       obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh3 ⟨rfl, rfl, rfl⟩
+      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh4
 
 theorem pull_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLink} {now : U64}
     {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
@@ -329,35 +335,27 @@ theorem arrive_preserves {P : ArrayLink → Prop} (K : Keeper P) {s s' : ArrayLi
     (coh : P s)
     (h : Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
       Mem s now below = ok (a, s')) : P s' := by
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive at h
-  obtain ⟨_, -, h⟩ := bind_ok_elim h
-  obtain ⟨_, _, -, h⟩ := bind_pair_ok_elim h
-  split at h
-  · split at h
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh ⟨rfl, rfl, rfl⟩
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨_, -, h⟩ := bind_ok_elim h
-      rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact K.unch coh ⟨rfl, rfl, rfl⟩
-  · obtain ⟨s1, hs1, h⟩ := bind_ok_elim h
-    have coh1 := K.upd coh (fun c => K.unch c (advance_arp_unchanged hs1))
-    split at h
-    · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
-    · obtain ⟨_, -, h⟩ := bind_ok_elim h
-      obtain ⟨r, -, h⟩ := bind_ok_elim h
-      cases r with
-      | Err _ => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
-      | Ok frame =>
-        dsimp only at h
-        split at h
-        · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
-        · obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          obtain ⟨_, -, h⟩ := bind_ok_elim h
-          split at h
-          · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
-          · cases hp : frame.payload <;> rw [hp] at h
-            · obtain ⟨_, -, h⟩ := bind_ok_elim h
-              exact client_preserves K coh1 h
-            · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
+  cases (LinkEffect.arrive_effect Mem s now below (a, s')).mp h with
+  | overLimitIp => exact K.unch coh ⟨rfl, rfl, rfl⟩
+  | ip => exact K.unch coh ⟨rfl, rfl, rfl⟩
+  | overLimitEth _ _ advance _ =>
+    exact K.upd coh (fun eth => K.unch eth (advance_arp_unchanged advance))
+  | fast4 _ _ advance _ _ _ =>
+    exact K.upd coh (fun eth => K.unch eth (advance_arp_unchanged advance))
+  | @short _ afterState _ _ _ advance _ _ _ run =>
+    have after := K.upd coh (fun eth => K.unch eth (advance_arp_unchanged advance))
+    rcases LinkEffect.arrive_short_client_or_drop run with same | ⟨_, _, _, _, client⟩
+    · have sameState : s' = afterState := congrArg Prod.snd same
+      rw [sameState]
+      exact after
+    · exact client_preserves K after client
+  | eth _ _ advance _ eth _ _ =>
+    have after := K.upd coh (fun ethernet => K.unch ethernet (advance_arp_unchanged advance))
+    cases eth with
+    | decodeErr => exact after
+    | tagged => exact after
+    | otherUnicast => exact after
+    | llc => exact after
+    | client _ _ _ _ _ _ _ client => exact client_preserves K after client
 
 end LinkLayerArp

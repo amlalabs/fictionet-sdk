@@ -122,8 +122,8 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
     -- Priority 1: owedUp
     cases hup : q.nd.owedUp with
     | cons u rest =>
-      obtain ⟨q', sim_step_up_post⟩ := sim_step_up si hup
-      have hstep := sim_step_up_post.step
+      obtain ⟨es, q', sim_step_up_post⟩ := sim_step_up si hup
+      have hsteps := sim_step_up_post.runs
       have hrq := sim_step_up_post.routers_eq
       have hown := sim_step_up_post.own
       have hfrom := sim_step_up_post.from_at
@@ -134,9 +134,9 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
       have hfrom2 := ih_post.from_at
       have hrun2 := ih_post.runs
       have hdone := ih_post.done
-      exact ⟨[.up u] ++ ext, q_fin,
-          { own := own_append (fun e he => by simp at he; subst he; exact hown) hown2,
-            from_at := from_append hfrom hfrom2, runs := runs_append (runs_single_step hstep) hrun2,
+      exact ⟨es ++ ext, q_fin,
+          { own := own_append hown hown2,
+            from_at := from_append hfrom hfrom2, runs := runs_append hsteps hrun2,
             done := hdone }⟩
     | nil =>
       -- Priority 2: ready owedNa (including any known-source queued NA under `answerOnlyKnownNs`)
@@ -366,20 +366,20 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
               by_cases hrl : m ∈ rls
               · -- Case 5d: a default router's lifetime ended
                 obtain ⟨r, -, hr⟩ := List.mem_filterMap.mp hrl
-                obtain ⟨q', sim_step_routerExpires_post⟩ :=
+                obtain ⟨sel, q', sim_step_routerExpires_post⟩ :=
                   sim_step_routerExpires si hle hnod_next hr hm_le
                 have hstep := sim_step_routerExpires_post.step
                 have hown := sim_step_routerExpires_post.own
                 have hfrom := sim_step_routerExpires_post.from_time
                 have si' := sim_step_routerExpires_post.sim_inv
-                have hrank_eq := sim_step_routerExpires_post.rank_eq
+                have hrank_le := sim_step_routerExpires_post.rank_le
                 have hlt := sim_step_routerExpires_post.routers_lt
                 obtain ⟨ext, q_fin, ih_post⟩ := ih q' next_t (by omega) si'
                 have hown2 := ih_post.own
                 have hfrom2 := ih_post.from_at
                 have hrun2 := ih_post.runs
                 have hdone := ih_post.done
-                exact ⟨[.routerExpires next_t r] ++ ext, q_fin,
+                exact ⟨[.routerExpires next_t r sel] ++ ext, q_fin,
                     { own := own_append (fun e' he' => by simp at he'; subst he'; exact hown) hown2,
                       from_at := from_mono hle (from_append hfrom hfrom2),
                       runs := runs_append (runs_single_step hstep) hrun2, done := hdone }⟩

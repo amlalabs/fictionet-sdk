@@ -5,6 +5,8 @@ public import FictionetLayerLinkCounted.Link_advance
 public import FictionetLayerLinkCounted.Link_neighbours_len
 public import FictionetLayerLinkCounted.Link_up_capacity
 public import FictionetLayerLinkCounted.after
+public import FictionetLayerLinkCounted.discovery_Link_parameters
+public import FictionetLayerLinkCounted.nd_Nd_entry
 public import FictionetLayerLinkCounted.nd_Verdict
 public import FictionetLayerLinkCounted.spaced
 public import CoreProofs.Lemmas.CountedBound
@@ -118,7 +120,6 @@ def Link.pull_owed
     Clause0_OwedUp))
   := counted_do
   _root_.Counted.tick.{0}
-  let countedLength1 : Std.Usize := 1#usize
   let self1 ← Link.advance memoryMemoryInst self now
   let self2 ←
     if self1.now >= self1.due
@@ -137,16 +138,37 @@ def Link.pull_owed
     let item ← _root_.Counted.lift (Slice.index_usize s self3.owed_up_start)
     let i ← Link.up_capacity memoryMemoryInst self3
     let i1 ← after self3.owed_up_start i
-    let i2 ← _root_.Counted.lift (self3.owed_up_len - countedLength1)
+    let i2 ← _root_.Counted.lift (self3.owed_up_len - 1#usize)
+    let self4 ←
+      if self3.owed_up_len = self3.upward_notices
+      then
+        counted_do
+        let (m, b) ←
+          match self3.medium with
+          | Medium.Ethernet => _root_.Counted.C.pure (Medium.Ethernet, true)
+          | Medium.Ip => _root_.Counted.C.pure (Medium.Ip, false)
+        if b
+        then
+          let i3 ← nd.Nd.default_router memoryMemoryInst self3.nd
+          if i3 != self3.nd.router_told
+          then
+            discovery.Link.owe_parameters memoryMemoryInst
+              { self3 with medium := m, owed_up_start := i1, owed_up_len := i2
+              }
+          else
+            _root_.Counted.C.pure
+              { self3 with medium := m, owed_up_start := i1, owed_up_len := i2
+              }
+        else
+          _root_.Counted.C.pure { self3 with medium := m, owed_up_start := i1, owed_up_len := i2 }
+      else _root_.Counted.C.pure { self3 with owed_up_start := i1, owed_up_len := i2 }
     match item with
     | OwedUp.Address report =>
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_packets.ToIp.Address report),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        (fictionet_interface_packets.ToIp.Address report), self4)
     | OwedUp.Parameters params =>
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
-        (fictionet_interface_packets.ToIp.Parameters params),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        (fictionet_interface_packets.ToIp.Parameters params), self4)
     | OwedUp.Unreachable hop =>
       let a ← _root_.Counted.lift (lift (core.num.U128.to_be_bytes hop))
       let s1 ←
@@ -155,7 +177,7 @@ def Link.pull_owed
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V6 a), packet := s1 }),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        self4)
     | OwedUp.Unreachable4 hop =>
       let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes hop))
       let s1 ←
@@ -164,7 +186,7 @@ def Link.pull_owed
       _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_packets.ToIp.Unreachable
         { next_hop := (fictionet_core.addresses.Address.V4 a), packet := s1 }),
-        { self3 with owed_up_start := i1, owed_up_len := i2 })
+        self4)
 
 theorem Link.fail_due_arp_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
@@ -296,6 +318,8 @@ theorem Link.pull_owed.up
   have := @fictionet_layer_link.Counted.Link.fail_due_arp.up
   have := @fictionet_layer_link.Counted.Link.up_capacity.up
   have := @fictionet_layer_link.Counted.after.up
+  have := @fictionet_layer_link.Counted.nd.Nd.default_router.up
+  have := @fictionet_layer_link.Counted.discovery.Link.owe_parameters.up
   unfold fictionet_layer_link.Link.pull_owed Link.pull_owed
   count_walk
 
@@ -315,6 +339,8 @@ theorem Link.pull_owed.down
   have := @fictionet_layer_link.Counted.Link.fail_due_arp.down
   have := @fictionet_layer_link.Counted.Link.up_capacity.down
   have := @fictionet_layer_link.Counted.after.down
+  have := @fictionet_layer_link.Counted.nd.Nd.default_router.down
+  have := @fictionet_layer_link.Counted.discovery.Link.owe_parameters.down
   unfold fictionet_layer_link.Link.pull_owed Link.pull_owed
   count_walk
 

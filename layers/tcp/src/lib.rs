@@ -3819,7 +3819,7 @@ impl<M: Memory> Layer for Tcp<M> {
     type Unsendable = SendRefusal;
 
     /// No layer above sends a unit through TCP: there is no request.
-    fn header(&self, _request: &NoUnit) -> Sending<ToIp, SendRefusal> {
+    fn header(&mut self, _request: &NoUnit) -> Sending<ToIp, SendRefusal> {
         Sending::Later
     }
 

@@ -647,7 +647,7 @@ theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Fra
     (notLoopback : core.num.U128.from_be_bytes a ≠ 1#u128)
     (unresolved : Link.destination Mem s (.V6 a) = ok none)
     (cooling : Link.resolution_failed Mem s (.V6 a) = ok true) :
-    Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq =
+    LinkEffect.headerAnswer Mem s rq =
       ok (.Never .LocalNetwork) := by
   have hnot_lt : ¬ s.device_mtu < nd.MIN_LINK_MTU := by
     intro hlt
@@ -662,7 +662,7 @@ theorem header_v6_cooldown (s : ArrayLink) (rq : fictionet_interface_packets.Fra
 
 /-- What `header_v6_spec` gives about `o`. -/
 structure HeaderV6SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) (rq : fictionet_interface_packets.Frame U32) (a : Std.Array U8 16#usize) (o : fictionet_core.layer.Sending fictionet_interface_frames.Device fictionet_interface_datagrams.SendRefusal) : Prop where
-  run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header Mem s rq = ok o
+  run : LinkEffect.headerAnswer Mem s rq = ok o
   now : (∀ hd, o = .Now hd →
       hd = ⟨HEADER, (), MIN_FRAME⟩ ∧
       rq.bytes.val ≤ s.nd.link_mtu.val ∧

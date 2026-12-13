@@ -76,7 +76,7 @@ theorem udp_no_hangs
         Udp.maxLength
         Udp.Host.udpBack
         (fun _ _ => True)
-        Rel ∧
+        Rel (arrivalEvidence := some Udp.Host.udpArrivalEvidence) ∧
       NoHangs (Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
         (fun s => ∃ l h, Rel s l h) (udpTicks mem arenas.rows) := by

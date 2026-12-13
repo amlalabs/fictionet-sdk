@@ -7,6 +7,7 @@ public import FictionetLayerIpCounted.v4_broadcast_of
 public import FictionetLayerIpCounted.v4_datagram
 public import FictionetLayerIpCounted.v4_icmp
 public import FictionetLayerIpCounted.v4_is_fragment
+public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
 public import FictionetLayerIpCounted.v4_source_routed_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section

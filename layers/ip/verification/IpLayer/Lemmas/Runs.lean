@@ -4,6 +4,7 @@ import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.SpecFields.StepReasm
 import IpLayer.Lemmas.SpecFields.StepEvict
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # Facts about runs of `Whole.Step` that need no Rust
 
@@ -57,24 +58,42 @@ end IpLayerReassemble
 namespace IpLayerRuns
 open IpLayerReassemble
 
+/-- The start of a run of the whole-host spec: an initial state holding the
+IPv6 addresses and router the host is configured with. -/
+abbrev Start (H : Whole.Hosts) (q : Whole.State) : Prop :=
+  Whole.State.Initial q ∧ q.six = H.six₀
+
 /-- A run of the whole-host spec. -/
-abbrev Runs (cfg : HostConfig) (ch : Whole.Choices) (l : List Whole.Ev) (q : Whole.State) : Prop :=
-  Machines.Rfc.Runs Whole.State.Initial (Whole.Step cfg ch) l q
+abbrev Runs (H : Whole.Hosts) (ch : Whole.Choices) (l : List Whole.Ev) (q : Whole.State) : Prop :=
+  Machines.Rfc.Runs (Start H) (Whole.HostStep H ch) l q
 
-variable {cfg : HostConfig} {ch : Whole.Choices}
+/-- The configurations of `H` all have the same IPv4 reassembly timeout, so a
+slot is overdue under one exactly when it is under another. -/
+def Timed (H : Whole.Hosts) : Prop :=
+  ∀ v v', (H.now v).timeout4 = (H.now v').timeout4
 
-theorem runs_nil_inv {q : Whole.State} (h : Runs cfg ch [] q) : Whole.State.Initial q := by
-  have key : ∀ L q', Runs cfg ch L q' → L = [] → Whole.State.Initial q' := by
+variable {cfg : HostConfig} {ch : Whole.Choices} {H : Whole.Hosts}
+
+theorem runs_nil_inv {q : Whole.State} (h : Runs H ch [] q) : Whole.State.Initial q := by
+  have key : ∀ L q', Runs H ch L q' → L = [] → Whole.State.Initial q' := by
     intro L q' h
     cases h with
-    | nil hi => intro _; exact hi
+    | nil hi => intro _; exact hi.1
+    | @snoc log q0 q1 e0 h0 hs => intro hL; exact absurd hL (by simp)
+  exact key [] q h rfl
+
+theorem runs_nil_six {q : Whole.State} (h : Runs H ch [] q) : q.six = H.six₀ := by
+  have key : ∀ L q', Runs H ch L q' → L = [] → q'.six = H.six₀ := by
+    intro L q' h
+    cases h with
+    | nil hi => intro _; exact hi.2
     | @snoc log q0 q1 e0 h0 hs => intro hL; exact absurd hL (by simp)
   exact key [] q h rfl
 
 theorem runs_snoc_inv {l : List Whole.Ev} {e : Whole.Ev} {q' : Whole.State}
-    (h : Runs cfg ch (l ++ [e]) q') : ∃ q, Runs cfg ch l q ∧ Whole.Step cfg ch q e q' := by
-  have key : ∀ L q', Runs cfg ch L q' → ∀ l e, L = l ++ [e] →
-      ∃ q, Runs cfg ch l q ∧ Whole.Step cfg ch q e q' := by
+    (h : Runs H ch (l ++ [e]) q') : ∃ q, Runs H ch l q ∧ Whole.HostStep H ch q e q' := by
+  have key : ∀ L q', Runs H ch L q' → ∀ l e, L = l ++ [e] →
+      ∃ q, Runs H ch l q ∧ Whole.HostStep H ch q e q' := by
     intro L q' h
     cases h with
     | nil hi => intro l e hL; exact absurd hL.symm (by simp)
@@ -119,7 +138,7 @@ theorem step_linkMtu_frame {q q' : Whole.State} {e : Whole.Ev}
 ages them at its own time. -/
 theorem step_aged {q q' : Whole.State} {e : Whole.Ev}
     (step : Whole.Step cfg ch q e q') :
-    q'.aged = q.aged ∨ (Whole.whole cfg ch).time e = some q'.aged := by
+    q'.aged = q.aged ∨ (Whole.whole (.fixed cfg) ch).time e = some q'.aged := by
   cases e
   case age t k4 k6 =>
     right
@@ -137,7 +156,7 @@ theorem step_aged {q q' : Whole.State} {e : Whole.Ev}
 at `t`. -/
 theorem step_aged_at {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     (step : Whole.Step cfg ch q e q')
-    (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    (ht : (Whole.whole (.fixed cfg) ch).time e = none ∨ (Whole.whole (.fixed cfg) ch).time e = some t) :
     q'.aged = q.aged ∨ q'.aged = t := by
   rcases step_aged step with h | h
   · exact Or.inl h
@@ -148,7 +167,7 @@ theorem step_aged_at {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
 /-- Events each untimed or at `t` leave when the estimates were aged as it was, or at `t`. -/
 theorem runs_aged_at {q q' : Whole.State} {es : List Whole.Ev} {t : Nat}
     (runs : Machines.Rfc.Runs (· = q) (Whole.Step cfg ch) es q')
-    (ht : ∀ e ∈ es, (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    (ht : ∀ e ∈ es, (Whole.whole (.fixed cfg) ch).time e = none ∨ (Whole.whole (.fixed cfg) ch).time e = some t) :
     q'.aged = q.aged ∨ q'.aged = t := by
   revert ht
   induction runs with
@@ -360,10 +379,17 @@ theorem specInv_step {q q' : Whole.State} {e : Whole.Ev}
   · obtain ⟨h1, h2⟩ := step_frame hs ht
     exact specInv_frame hinv h1 h2
 
-theorem specInv_of_runs {l : List Whole.Ev} {q : Whole.State} (h : Runs cfg ch l q) : SpecInv q := by
+theorem specInv_hostStep {q q' : Whole.State} {e : Whole.Ev}
+    (hinv : SpecInv q) (hs : Whole.HostStep H ch q e q') : SpecInv q' := by
+  by_cases he : e.Reconfig
+  · obtain ⟨h1, h2, _⟩ := hs.reconfig_frame he
+    exact specInv_frame hinv h1 h2
+  · exact specInv_step hinv ((Whole.hostStep_iff he).1 hs)
+
+theorem specInv_of_runs {l : List Whole.Ev} {q : Whole.State} (h : Runs H ch l q) : SpecInv q := by
   induction h with
-  | nil hi => exact specInv_init hi
-  | snoc _ hs ih => exact specInv_step ih hs
+  | nil hi => exact specInv_init hi.1
+  | snoc _ hs ih => exact specInv_hostStep ih hs
 
 /-! ## The table of a run is determined by its log -/
 
@@ -452,26 +478,44 @@ theorem step_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
     obtain ⟨b1, b2⟩ := step_frame h2 ht
     exact ⟨by rw [a1, b1, hreasm], by rw [a2, b2, hheld]⟩
 
-theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs cfg ch l q →
-    ∀ q', Runs cfg ch l q' → q.reasm = q'.reasm ∧ q.held = q'.held := by
+theorem hostStep_det {q1 q2 q1' q2' : Whole.State} {e : Whole.Ev}
+    (hpw : q1.reasm.Pairwise (fun a b => a.1 ≠ b.1))
+    (hreasm : q1.reasm = q2.reasm) (hheld : q1.held = q2.held) (hsix : q1.six = q2.six)
+    (h1 : Whole.HostStep H ch q1 e q1') (h2 : Whole.HostStep H ch q2 e q2') :
+    q1'.reasm = q2'.reasm ∧ q1'.held = q2'.held ∧ q1'.six = q2'.six := by
+  refine ⟨?_, ?_, Whole.hostStep_six_det h1 h2 hsix⟩
+  all_goals
+    by_cases he : e.Reconfig
+    · obtain ⟨a1, a2, _⟩ := h1.reconfig_frame he
+      obtain ⟨b1, b2, _⟩ := h2.reconfig_frame he
+      first | rw [a1, b1, hreasm] | rw [a2, b2, hheld]
+    · have s1 := (Whole.hostStep_iff he).1 h1
+      have s2 := (Whole.hostStep_iff he).1 h2
+      rw [hsix] at s1
+      first | exact (step_det hpw hreasm hheld s1 s2).1 | exact (step_det hpw hreasm hheld s1 s2).2
+
+theorem runs_det_aux : ∀ {l : List Whole.Ev} {q : Whole.State}, Runs H ch l q →
+    ∀ q', Runs H ch l q' → q.reasm = q'.reasm ∧ q.held = q'.held ∧ q.six = q'.six := by
   intro l q h
   induction h with
   | nil hi =>
     intro q' h'
-    have hr := hi.fields.reasm_nil
-    have hh := hi.fields.held_none
+    have hr := hi.1.fields.reasm_nil
+    have hh := hi.1.fields.held_none
     have hr' := (runs_nil_inv h').fields.reasm_nil
     have hh' := (runs_nil_inv h').fields.held_none
-    exact ⟨by rw [hr, hr'], by rw [hh, hh']⟩
+    exact ⟨by rw [hr, hr'], by rw [hh, hh'], by rw [hi.2, runs_nil_six h']⟩
   | snoc hprev hstep ih =>
     intro q' h'
     obtain ⟨q2, hr2, hs2⟩ := runs_snoc_inv h'
-    obtain ⟨h1, h2⟩ := ih q2 hr2
-    exact step_det (specInv_of_runs hprev).1 h1 h2 hstep hs2
+    obtain ⟨h1, h2, h3⟩ := ih q2 hr2
+    exact hostStep_det (specInv_of_runs hprev).1 h1 h2 h3 hstep hs2
 
-/-- The reassembly table and the held key of a run are determined by its log. -/
+/-- The reassembly table, the held key, and the IPv6 addresses and router of a
+run are determined by its log. -/
 theorem runs_det {l : List Whole.Ev} {q q' : Whole.State}
-    (h : Runs cfg ch l q) (h' : Runs cfg ch l q') : q.reasm = q'.reasm ∧ q.held = q'.held :=
+    (h : Runs H ch l q) (h' : Runs H ch l q') :
+    q.reasm = q'.reasm ∧ q.held = q'.held ∧ q.six = q'.six :=
   runs_det_aux h q' h'
 
 /-! ## `OnTimeLog` and `Overdue` -/
@@ -482,11 +526,37 @@ theorem overdue_congr {q q' : Whole.State} {t : Nat} (h : q.reasm = q'.reasm) :
   rw [h]
   exact id
 
+/-- Two states the same log runs to are overdue at the same times. -/
+theorem overdue_runs {l : List Whole.Ev} {q q' : Whole.State} {t : Nat}
+    (h : Runs H ch l q) (h' : Runs H ch l q') :
+    q.Overdue (H.now q.six) t → q'.Overdue (H.now q'.six) t := by
+  obtain ⟨hr, -, hs⟩ := runs_det h h'
+  rw [← hs]
+  exact overdue_congr hr
+
+/-- Under configurations with one IPv4 reassembly timeout, every slot's timeout
+is the same under each. -/
+theorem timeout_timed (timed : Timed H) (v v' : Whole.Six) (k : Key) :
+    timeout (H.now v) k = timeout (H.now v') k := by
+  cases k with
+  | v4 => exact timed v v'
+  | v6 => rfl
+
+/-- Under configurations with one IPv4 reassembly timeout, being overdue does
+not depend on which. -/
+theorem overdue_timed (timed : Timed H) {q : Whole.State} {v v' : Whole.Six} {t : Nat} :
+    q.Overdue (H.now v) t → q.Overdue (H.now v') t := by
+  rintro ⟨k, r, hm, hun, hlate⟩
+  refine ⟨k, r, hm, hun, ?_⟩
+  cases k with
+  | v4 => simp only [timeout] at hlate ⊢; rw [← timed v v']; exact hlate
+  | v6 => exact hlate
+
 /-- A log of a run is on time when each timed event, run from the state before it, finds no overdue slot. -/
 theorem onTimeLog_snoc {l : List Whole.Ev} {e : Whole.Ev} {q : Whole.State}
-    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l) (hrun : Runs cfg ch l q)
-    (hod : ∀ t, (Whole.whole cfg ch).time e = some t → ¬ q.Overdue cfg t) :
-    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ [e]) := by
+    (hlog : Whole.OnTimeLog H ch (Whole.whole H ch).time l) (hrun : Runs H ch l q)
+    (hod : ∀ t, (Whole.whole H ch).time e = some t → ¬ q.Overdue (H.now q.six) t) :
+    Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ [e]) := by
   intro pre e' post q' t hl hrun' ht
   rcases List.eq_nil_or_concat post with rfl | ⟨post', e2, rfl⟩
   · obtain ⟨hpre, he⟩ := List.append_inj' (by simpa using hl : l ++ [e] = pre ++ [e']) (by simp)
@@ -494,29 +564,29 @@ theorem onTimeLog_snoc {l : List Whole.Ev} {e : Whole.Ev} {q : Whole.State}
     have he' : e = e' := by simpa using he
     subst he'
     intro hov
-    exact hod t ht (overdue_congr (runs_det hrun' hrun).1 hov)
+    exact hod t ht (overdue_runs hrun' hrun hov)
   · have hl' : l = pre ++ e' :: post' := by
       have : l ++ [e] = (pre ++ e' :: post') ++ [e2] := by simpa using hl
       exact (List.append_inj' this (by simp)).1
     exact hlog pre e' post' q' t hl' hrun' ht
 
 theorem onTimeLog_prefix {l ext : List Whole.Ev}
-    (h : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext)) :
-    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l := by
+    (h : Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ ext)) :
+    Whole.OnTimeLog H ch (Whole.whole H ch).time l := by
   intro pre e post q t hl hrun ht
   exact h pre e (post ++ ext) q t (by rw [hl]; simp) hrun ht
 
 theorem onTimeLog_nil :
-    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time [] := by
+    Whole.OnTimeLog H ch (Whole.whole H ch).time [] := by
   intro pre e post q t hl
   exact absurd hl (by simp)
 
 /-- Extending a log on time by events none of which meets an overdue slot keeps it on time. -/
 theorem onTimeLog_extend {l ext : List Whole.Ev}
-    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l)
-    (hext : ∀ pre e post, ext = pre ++ e :: post → ∀ q', Runs cfg ch (l ++ pre) q' →
-      ∀ t, (Whole.whole cfg ch).time e = some t → ¬ q'.Overdue cfg t) :
-    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ ext) := by
+    (hlog : Whole.OnTimeLog H ch (Whole.whole H ch).time l)
+    (hext : ∀ pre e post, ext = pre ++ e :: post → ∀ q', Runs H ch (l ++ pre) q' →
+      ∀ t, (Whole.whole H ch).time e = some t → ¬ q'.Overdue (H.now q'.six) t) :
+    Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ ext) := by
   intro pre e post q' t hl hrun' ht
   rcases List.append_eq_append_iff.mp hl with ⟨a', hpre, hex⟩ | ⟨c', hl', hrest⟩
   · exact hext a' e post hex q' (by rw [← hpre]; exact hrun') t ht
@@ -578,7 +648,7 @@ theorem overdue_frag6 {q q' : Whole.State} {now : Nat} {p : List UInt8} {g : Boo
 /-- A step at time `t` or untimed: a slot overdue at `t` afterwards was overdue before. -/
 theorem overdue_mono {q q' : Whole.State} {e : Whole.Ev} {t : Nat}
     (hs : Whole.Step cfg ch q e q')
-    (ht : (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some t) :
+    (ht : (Whole.whole (.fixed cfg) ch).time e = none ∨ (Whole.whole (.fixed cfg) ch).time e = some t) :
     q'.Overdue cfg t → q.Overdue cfg t := by
   intro hov
   obtain ⟨k, r, hov⟩ := hov.fields
@@ -645,11 +715,11 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
     (hinv : SpecInv q) (hs : Whole.Step cfg ch q e q')
     (hmem : (k, r) ∈ q.reasm) (hun : ¬ ∃ n z, Finished r n z) (hsound : Sound r)
     (hlate : r.first + timeout cfg k < t)
-    (hfrom : ∀ te, (Whole.whole cfg ch).time e = some te → t ≤ te)
-    (hnot : ∀ te, (Whole.whole cfg ch).time e = some te → ¬ q.Overdue cfg te) :
+    (hfrom : ∀ te, (Whole.whole (.fixed cfg) ch).time e = some te → t ≤ te)
+    (hnot : ∀ te, (Whole.whole (.fixed cfg) ch).time e = some te → ¬ q.Overdue cfg te) :
     (k, r) ∈ q'.reasm := by
-  have htime : (Whole.whole cfg ch).time e = none := by
-    cases hte : (Whole.whole cfg ch).time e with
+  have htime : (Whole.whole (.fixed cfg) ch).time e = none := by
+    cases hte : (Whole.whole (.fixed cfg) ch).time e with
     | none => rfl
     | some te =>
       exact absurd (Whole.State.OverdueFields.spec (k := k) (r := r)
@@ -714,21 +784,29 @@ theorem step_keeps_entry {q q' : Whole.State} {e : Whole.Ev} {k : Key} {r : Reas
 
 /-- Events untimed or timed at `c`, run from a state with no slot overdue at `c`, keep the log on time and
 leave no slot overdue at `c`. -/
-theorem onTime_extend {c : Nat} {l es : List Whole.Ev} {q0 q : Whole.State}
-    (hrun0 : Runs cfg ch l q0) (hrun : Runs cfg ch (l ++ es) q)
-    (hlog : Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time l) (hno : ¬ q0.Overdue cfg c)
-    (hes : ∀ e ∈ es, (Whole.whole cfg ch).time e = none ∨ (Whole.whole cfg ch).time e = some c) :
-    Whole.OnTimeLog cfg ch (Whole.whole cfg ch).time (l ++ es) ∧ ¬ q.Overdue cfg c := by
+theorem onTime_extend {c : Nat} {l es : List Whole.Ev} {q0 q : Whole.State} (timed : Timed H)
+    (hrun0 : Runs H ch l q0) (hrun : Runs H ch (l ++ es) q)
+    (hlog : Whole.OnTimeLog H ch (Whole.whole H ch).time l) (hno : ¬ q0.Overdue (H.now q0.six) c)
+    (hes : ∀ e ∈ es, (Whole.whole H ch).time e = none ∨ (Whole.whole H ch).time e = some c) :
+    Whole.OnTimeLog H ch (Whole.whole H ch).time (l ++ es) ∧ ¬ q.Overdue (H.now q.six) c := by
   induction es using List.reverseRecOn generalizing q with
   | nil =>
     rw [List.append_nil] at hrun
-    exact ⟨by rwa [List.append_nil], fun h => hno (overdue_congr (runs_det hrun hrun0).1 h)⟩
+    exact ⟨by rwa [List.append_nil], fun h => hno (overdue_runs hrun hrun0 h)⟩
   | append_singleton es0 e ih =>
     rw [← List.append_assoc] at hrun
     obtain ⟨q1, h1, hs1⟩ := runs_snoc_inv hrun
     obtain ⟨hlog1, hno1⟩ := ih h1 (fun e' he' => hes e' (List.mem_append_left _ he'))
     have he := hes e (List.mem_append_right _ (List.mem_singleton_self e))
-    refine ⟨?_, fun h => hno1 (overdue_mono hs1 he h)⟩
+    have hmono : q.Overdue (H.now q.six) c → q1.Overdue (H.now q1.six) c := by
+      intro h
+      by_cases hr : e.Reconfig
+      · obtain ⟨hre, -⟩ := hs1.reconfig_frame hr
+        exact overdue_timed timed (overdue_congr hre h)
+      · have st := (Whole.hostStep_iff hr).1 hs1
+        rw [Whole.step_six st] at h
+        exact overdue_mono st he h
+    refine ⟨?_, fun h => hno1 (hmono h)⟩
     rw [← List.append_assoc]
     refine onTimeLog_snoc hlog1 h1 ?_
     intro t ht

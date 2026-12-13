@@ -165,6 +165,7 @@ theorem inv_iff (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.
         routers_nodup := h (.nd .routersNodup)
         routers_eq := h (.nd .routersEq)
         routers_fields := h (.nd .routersFields)
+        router_told := h (.nd .routerTold)
         dests_nodup := h (.nd .destsNodup)
         dests_nonmcast := h (.nd .destsNonmcast)
         dest_next_lt := h (.nd .destNextLt)

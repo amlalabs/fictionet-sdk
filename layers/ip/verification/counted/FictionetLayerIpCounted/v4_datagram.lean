@@ -5,7 +5,7 @@ public import FictionetCodecCounted.checksum_complement
 public import FictionetLayerIpCounted.reasm_Reassembly_base
 public import FictionetLayerIpCounted.v4_Arrived
 public import FictionetLayerIpCounted.v4_Cast4
-public import FictionetLayerIpCounted.v4_broadcast_of
+public import FictionetLayerIpCounted.v4_source_allowed_by_prefix4
 public import FictionetLayerIpCounted.v4_specific
 public import FictionetLayerIpCounted.v4_taken
 public import FictionetLayerIpCounted.v6_transport

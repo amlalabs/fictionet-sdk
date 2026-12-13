@@ -70,18 +70,20 @@ instance (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) (g : List UInt8) :
 
 /-- A usable default gateway: the first in preference order that the host
 need not stop using. -/
-def defaultHop? (cfg : HostConfig) (st : HostPaths) (ipv6 : Bool) : Option (List UInt8) :=
-  (defaultGateways cfg ipv6).find? (fun g => !decide (Replaceable cfg st ipv6 g))
+def defaultHop? (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Option (List UInt8) :=
+  (defaultGateways cfg k.ipv6).find?
+    (fun g => !decide (Replaceable cfg st k.ipv6 g) && linkBroadcastLegal cfg k g)
 
 /-- The witness's first hop: the destination when it is on a connected network,
 else the route cache's gateway unless it has failed while a working default is
-known, else a usable default gateway (RFC 1122 3.3.1.1, 3.3.1.2, 3.3.1.5). -/
+known, else a usable default gateway (RFC 1122 3.3.1.1, 3.3.1.2, 3.3.1.5); a
+gateway only as RFC 1122 3.3.6 allows (`linkBroadcastLegal`). -/
 def firstHop? (cfg : HostConfig) (st : HostPaths) (k : PathKey) : Option (List UInt8) :=
   if direct cfg k.ipv6 k.source k.destination then some k.destination
   else match st.route k with
-    | some e => if Replaceable cfg st k.ipv6 e.gateway then defaultHop? cfg st k.ipv6
-      else some e.gateway
-    | none => defaultHop? cfg st k.ipv6
+    | some e => if Replaceable cfg st k.ipv6 e.gateway then defaultHop? cfg st k
+      else if linkBroadcastLegal cfg k e.gateway then some e.gateway else none
+    | none => defaultHop? cfg st k
 
 /-! ## The witness host -/
 

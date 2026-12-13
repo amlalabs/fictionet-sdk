@@ -62,8 +62,8 @@ theorem configure_loop1_eq
     let cidr ← Array.index_usize addrs4 i
     let (added, host1) ←
       fictionet_layer_ip.Host.add4
-        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB)
-        host cidr
+        (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
+        R MB) host cidr
     let (host2, broadcasts1, broadcast_count1, cidr1) ←
       if added
       then
@@ -118,7 +118,7 @@ theorem configure_loop2_eq
     let link1 ←
       fictionet_layer_link.discovery.Link.request
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-        link now (fictionet_interface_packets.AddressRequest.Install
+        link now (fictionet_interface_packets.AddressRequest.Install 
         c.address false none none)
     let j1 ← j + 1#usize
     Stack.configure_loop2 addrs6 now len6 link1 j1
@@ -161,12 +161,12 @@ theorem configure_loop3_eq
       link.nd.routers, link.nd.base_reachable_ms, link.nd.reachable_ms,
       link.nd.retrans_ms, link.nd.cur_hop_limit, link.nd.link_mtu,
       link.nd.dad_transmits, link.nd.solicitations, link.nd.solicit_at,
-      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.dests,
-      link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
-      link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
-      link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
-      link.prior_deferral)
+      link.nd.random, link.nd.nonces, link.nd.generation, link.nd.router_told,
+      link.nd.dests, link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay,
+      link.nd.last_rs, link.nd.ns_unheld, link.nd.dest_next, link.owed,
+      link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
+      link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due,
+      link.deferred, link.last_deferral, link.prior_deferral)
   ) := by
   exact Stack.configure_loop3.eq_def addrs6 now len6 link «at»
 

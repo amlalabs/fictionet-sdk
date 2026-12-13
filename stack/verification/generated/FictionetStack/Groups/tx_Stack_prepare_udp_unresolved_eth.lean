@@ -78,7 +78,7 @@ def tx.Stack.prepare_udp_eth_unit
   Result (tx.UdpEthStep × (Stack R MB) × (fictionet_layer_udp.Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let s ←
+  let (s, i) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
       (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
       R MB) self.ip unit.requested
@@ -102,7 +102,7 @@ def tx.Stack.prepare_udp_eth_unit
             mac,
             ip_request := unit.requested,
             link_request := hdr.requested
-          }, { self with link := l }, udp)
+          }, { self with link := l, ip := i }, udp)
       else
         ok (tx.UdpEthStep.Emit
           {
@@ -112,11 +112,11 @@ def tx.Stack.prepare_udp_eth_unit
             mac,
             ip_request := unit.requested,
             link_request := hdr.requested
-          }, { self with link := l }, udp)
+          }, { self with link := l, ip := i }, udp)
     | fictionet_layer_link.SendTo.Later =>
       let (self1, udp1) ←
         tx.Stack.prepare_udp_unresolved_eth fictionet_layer_udpmemoryMemoryInst
-          { self with link := l } udp now hdr.requested
+          { self with link := l, ip := i } udp now hdr.requested
       ok (tx.UdpEthStep.Retry, self1, udp1)
     | fictionet_layer_link.SendTo.Never why =>
       let sr ← tx.transport_refusal why hdr.len
@@ -124,23 +124,24 @@ def tx.Stack.prepare_udp_eth_unit
         fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
           fictionet_layer_udpmemoryMemoryInst udp now sr
       ok (tx.UdpEthStep.Retry,
-        { self with link := l, turn := fictionet_core.layer.Turn.First }, udp1)
+        { self with link := l, ip := i, turn := fictionet_core.layer.Turn.First
+        }, udp1)
   | fictionet_core.layer.Sending.Later =>
-    let i ←
+    let i1 ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
         (IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661
-        R MB) self.ip now unit.requested
+        R MB) i now unit.requested
     let udp1 ←
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         fictionet_layer_udpmemoryMemoryInst udp now
     ok (tx.UdpEthStep.Retry,
-      { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp1)
+      { self with ip := i1, turn := fictionet_core.layer.Turn.First }, udp1)
   | fictionet_core.layer.Sending.Never why =>
     let udp1 ←
       fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
         fictionet_layer_udpmemoryMemoryInst udp now why
     ok (tx.UdpEthStep.Retry,
-      { self with turn := fictionet_core.layer.Turn.First }, udp1)
+      { self with ip := i, turn := fictionet_core.layer.Turn.First }, udp1)
 
 /-- [fictionet_stack::tx::{fictionet_stack::Stack<R, MB>}::prepare_udp_eth]:
     Source: 'stack/src/tx.rs'

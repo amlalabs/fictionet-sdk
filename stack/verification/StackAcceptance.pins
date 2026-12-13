@@ -1,12 +1,13 @@
 theorem StackDifftest.drain_link_up_quiescent_rfc
-statement 610608996
-spec StackBoundary StackBoundary.LinkParameters 11333133111021486229
-spec StackBoundary StackBoundary.LinkParameters.mk 3731264875044951243
+statement 2969626806
+spec StackBoundary StackBoundary.LinkParameters 12093483734618353266
+spec Link.Spec.Interface Link.Nd.Ip6 18048150728350328710
+spec StackBoundary StackBoundary.LinkParameters.mk 16419403229079795972
 spec Link.Spec.NdHost Link.Nd.Host.Variables 8506715578082060223
 spec Link.Spec.NdHost Link.Nd.Host.Variables.curHopLimit 6225683612466885477
 spec Link.Spec.NdHost Link.Nd.Host.Variables.linkMtu 3604758307574798241
 spec Link.Spec.NdHost Link.Nd.Host.Variables.mk 5616508655692787105
-spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 5481647141607825420
+spec Link.Spec.NdHost Link.Nd.Host.Variables.parameters 17135496736742689620
 
 theorem StackDifftest.has_link_owed_iff_ready_rfc
 statement 3944927379
@@ -29,7 +30,7 @@ statement 1817284556
 spec Link.Spec.NdHost Link.Nd.Host.NsSpacing 15383168022181407556
 
 theorem StackDifftest.short_eth_accepts_complete_arp_rfc
-statement 2398051739
+statement 2077311421
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.byteAt 5206315721294205462
@@ -47,7 +48,7 @@ spec Link.Spec.Wire Link.Arp.Packet.sha 15108837211116154583
 spec Link.Spec.Wire Link.Arp.Packet.spa 6945173696169378434
 
 theorem StackDifftest.short_eth_pad_sound_and_runt_rejected_rfc
-statement 2029279492
+statement 2762485090
 spec Link.Spec.Wire Link.Bytes 12941251537485941222
 spec Link.Spec.Wire Link.be16At 18351047877660918169
 spec Link.Spec.Wire Link.byteAt 5206315721294205462

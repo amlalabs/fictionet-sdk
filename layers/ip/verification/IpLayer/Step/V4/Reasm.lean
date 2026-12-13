@@ -7,6 +7,7 @@ import IpLayer.Lemmas.SpecFields.ProtoFrag
 import IpLayer.Lemmas.SpecFields.StepReasm4
 import IpLayer.Lemmas.SpecFields.StepReasm6
 import IpLayer.Lemmas.SpecFields.StepReasm
+import IpLayer.Lemmas.SpecFields.HostStep
 
 /-! # IP layer proofs: V4 Reasm
 
@@ -62,7 +63,7 @@ theorem V4HeldData.completed_step
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State}
     (hd : V4HeldData mem c e4 e6 g4 g6 s q) (now : Nat) :
-    let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
+    let r := Whole.whole (.fixed (hostOf c e4 e6 g4 g6)) ipChoices
     ∃ ev u, CompletedStep4 hd now r ev u := by
   rcases hd.outcome with ⟨notIcmp, out, received, pr, d, rfl, up⟩ |
     ⟨icmp, accepted, out, received, ⟨pr, e, rfl, up⟩, answer⟩

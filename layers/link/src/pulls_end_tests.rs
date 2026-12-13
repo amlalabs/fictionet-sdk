@@ -4,12 +4,13 @@
 //! may queue notices, then pops one. Over random link histories (up to the
 //! clock's end, a third never drained), a copy of the link at a random point
 //! is pulled dry at a random call time, and the measure the proof uses is
-//! checked: `owed_up_len + 32 * (2 - level)`, where the level is 0 for any
+//! checked: queued notices plus a pending router report and
+//! `33 * (2 - level)`, where the level is 0 for any
 //! link, 1 once the timers are almost settled and nothing is spent on ARP
 //! at the link's clock (`TimersAlmost`, `NoSpent`), and 2 once the timers
 //! are calm (`TimersCalm`). The first pull reaches level 1, the second
-//! level 2, and from then on a pull only pops; no pull queues a notice past
-//! the ring's 32 places.
+//! level 2, and from then on a pull consumes one report, accounting for
+//! the router report that can enter the ring when a slot opens.
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
@@ -50,8 +51,15 @@ fn level(l: &Link<Arrays>) -> u64 {
     }
 }
 
+pub(super) fn notices_left(l: &Link<Arrays>) -> usize {
+    let pending_router = l.upward_notices != 0
+        && l.owed_up_len >= l.upward_notices
+        && l.nd.default_router() != l.nd.router_told;
+    l.owed_up_len + usize::from(pending_router)
+}
+
 fn measure(l: &Link<Arrays>) -> u64 {
-    l.owed_up_len as u64 + 32 * (2 - level(l))
+    notices_left(l) as u64 + 33 * (2 - level(l))
 }
 
 #[derive(Default)]
@@ -80,6 +88,7 @@ fn pull_dry(l: &Link<Arrays>, now: u64, seen: &mut Seen) {
     loop {
         let before = fields(&x);
         let (up_before, mu_before) = (x.owed_up_len, measure_at(&x, now));
+        let notices_before = notices_left(&x);
         let p = x.pull(now);
         if x.owed_up_len > 32 {
             seen.note(format!("ring over 32 at pull {k}"));
@@ -102,8 +111,8 @@ fn pull_dry(l: &Link<Arrays>, now: u64, seen: &mut Seen) {
                 }
             }
         } else {
-            if x.owed_up_len + 1 != up_before {
-                seen.note(format!("pull {k} queued a notice"));
+            if notices_left(&x) + 1 != notices_before {
+                seen.note(format!("pull {k} did not consume one notice"));
             }
             if level(&x) < 2 {
                 for f in level_fails(&x, true) {

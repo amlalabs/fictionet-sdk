@@ -2,7 +2,7 @@
 module
 public import FictionetLayerIp.Groups.Ip_configure6_loop
 public import FictionetLayerIpCounted.CONFIGURED6
-public import FictionetLayerIpCounted.Ip_apply6_loop
+public import FictionetLayerIpCounted.Ip_apply6
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -27,9 +27,10 @@ def Ip.configure6_loop
     let c ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let a ← _root_.Counted.lift (Array.update six.addresses «at» c)
     let a1 ← _root_.Counted.lift (Array.update six.assigned «at» false)
+    let a2 ← _root_.Counted.lift (Array.update six.deprecated «at» false)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
-    Ip.configure6_loop addresses { six with addresses := a, assigned := a1 }
-      at1
+    Ip.configure6_loop addresses
+      { six with addresses := a, assigned := a1, deprecated := a2 } at1
   else _root_.Counted.C.pure (six, «at»)
 partial_fixpoint
 

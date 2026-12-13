@@ -77,7 +77,7 @@ theorem ip_no_hangs
         Machines.Calls.Api (Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) RfcFormIpReading.IpCall
           RfcFormIpReading.IpAnswer)
         (FictionetSpec.Ip.Host.Whole.whole
-          (RfcFormIpReading.ipHostOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+          (RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
             config.reassembly_timeout_ms config.loopback
             (addrs4.val.map fun e => (e.address, e.«prefix»))
             (addrs6.val.map fun e => (e.address, e.«prefix»))
@@ -89,7 +89,7 @@ theorem ip_no_hangs
         RfcFormIpReading.ipBackUp
         Rel
         (fun rq n => n = rq.payload.val)
-        (fun rd n => n = rd.bytes.val) ∧
+        (fun rd n => n = rd.bytes.val) true ∧
       Machines.Calls.NoHangs
         (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
           mem)
@@ -99,15 +99,18 @@ theorem ip_no_hangs
       lawB := hMb, lawP4 := hP4, lawP6 := hP6 }
   obtain ⟨g4', g6', hb⟩ :=
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
-  have hcfg_eq := hb.host_eq
   have hto_half := hb.timeout_half
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6'
+  let H := RfcFormIpReading.ipHostsOf config.gateway4 config.gateway6 config.hop_limit config.mtu
+    config.reassembly_timeout_ms config.loopback (addrs4.val.map fun e => (e.address, e.«prefix»))
+    (addrs6.val.map fun e => (e.address, e.«prefix»)) groups4.val groups6.val
+  have hH : HostsOf H config addrs4.val g4' g6' := fun held router =>
+    (ipHostAt_groups_congr _ _ _ _ _ _ _ _ _ _ hb.groups4_any hb.groups6_any held router).symm
+  refine ⟨IpRelHosts mem H config addrs4.val g4' g6'
       (fun q => q.slots = s₀.reasm.count.val ∧ q.ring = s₀.host.icmp.count.val),
-    ip_built_rel hb (fun q₀ hs hr => ⟨hs, hr⟩), ?_⟩
-  rw [← hcfg_eq]
-  exact ⟨ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half,
-    IpLayerNoHangs.ip_rel_no_hangs mem config addrs4.val addrs6.val g4' g6'
-      s₀.reasm.count.val s₀.host.icmp.count.val hto_half⟩
+    ⟨config, addrs6.val, by unfold GatewayOf; rfl, ip_built_rel hb (fun q₀ hs hr => ⟨hs, hr⟩) hH rfl⟩, ?_⟩
+  exact ⟨ip_meets_rfc_aux mem H config addrs4.val g4' g6' hH hto_half,
+    IpLayerNoHangs.ip_rel_no_hangs mem H config addrs4.val g4' g6'
+      s₀.reasm.count.val s₀.host.icmp.count.val hH hto_half⟩
 
 #print axioms ip_no_hangs
 

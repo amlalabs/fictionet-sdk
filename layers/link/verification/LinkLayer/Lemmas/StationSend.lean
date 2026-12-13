@@ -1062,8 +1062,9 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
+    (prepared : Link M A N O N6 R6 D6 W OU)
     (answered : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
-      ok (.Now hd))
+      ok (.Now hd, prepared))
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ 1514)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
     (individual : (s.address.val.getD 0 0#u8).val % 2 = 0)
@@ -1085,8 +1086,9 @@ theorem wrap_sends (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
             let address := core.num.U32.from_be_bytes b
             address = core.num.U32.MAX ∨
               (address &&& 3#u32) = 3#u32 ∧ address ∈ bcast.val.take s.broadcasts_len.val) := by
+  have answer := LinkEffect.header_answer_of_ok mi s prepared rq (.Now hd) answered
   have resolved : ∃ x, Link.destination mi s (.V4 a) = ok (some x) ∧ hd = LinkEffect.resolvedHeader := by
-    cases (LinkEffect.header_effect mi s rq _).mp answered with
+    cases (LinkEffect.header_effect mi s rq _).mp answer with
     | bare _ _ ip => rw [eth] at ip; cases ip
     | v4 _ _ hop' send =>
       rw [hop] at hop'
@@ -1203,7 +1205,7 @@ theorem wrap_sends_up_to (s : Link M A N O N6 R6 D6 W OU) (v : Slice Neighbour)
     (a : Std.Array U8 4#usize) (out : Slice U8) (st : Link.Arp.Station) (tbl : Link.Arp.Table)
     (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
     (eth : s.medium = .Ethernet) (hop : rq.next_hop = .V4 a)
-    (answered : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header mi s rq =
+    (answered : LinkEffect.headerAnswer mi s rq =
       ok (.Now hd))
     (room : hd.len.val ≤ out.length) (fits : out.length ≤ s.device_mtu.val + 14)
     (hrd : st.hrd = Link.Arp.hrdEthernet) (hw : st.hw = s.address.val.map Link.ofWire)
