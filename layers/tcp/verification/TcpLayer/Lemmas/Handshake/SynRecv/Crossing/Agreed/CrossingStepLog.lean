@@ -298,7 +298,7 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
     rcases crossing.answered with h0 | h0
     · exact Or.inl h0
     · exact Or.inr h0.1
-  have hact := actionOk_crossing config.receive_bytes key env eff.val bts arv crossing.rst hsyn hpo
+  have hact := actionOk_crossing (net := net) config.receive_bytes key env eff.val bts arv crossing.rst hsyn hpo
     crossing.checks.1 crossing.checks.2 hans
   have hrecvA := recvOk_crossing net config.receive_bytes key env eff.val bts arv hrecv rfl hdisc
     (isHandshakeSyn_of_crossing hcsa crossing.rst) crossing.rst crossing.checks.2 hact
