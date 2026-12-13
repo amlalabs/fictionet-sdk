@@ -434,6 +434,33 @@ structure RoutersChangedPost (s : ArrayLink) (count : U64) (s' : ArrayLink) : Pr
         [.parameters (readParameters
           { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd })] else [])
 
+theorem RoutersChangedPost.len_ge {s after : ArrayLink} {count : U64}
+    (post : RoutersChangedPost s count after) :
+    s.owed_up_len.val ≤ after.owed_up_len.val := by
+  have grows := _root_.Link.Calls.pushOwedUp_length_le (some s.upward_notices.val)
+    ((ringElems s.owed_up.val s.owed_up_start.val s.owed_up_len.val 32).map readOwedUp)
+    (if selectedRouter s.nd ≠ s.nd.router_told then
+      [.parameters (readParameters
+        { link_mtu := s.nd.link_mtu, cur_hop_limit := s.nd.cur_hop_limit, router := selectedRouter s.nd })] else [])
+  rw [← post.ring] at grows
+  simpa [ringElems] using grows
+
+theorem RoutersChangedPost.len_le_max {s after : ArrayLink} {count : U64}
+    (post : RoutersChangedPost s count after) :
+    after.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val := by
+  have length := congrArg List.length post.ring
+  by_cases full : s.upward_notices.val ≤ s.owed_up_len.val
+  · simp [_root_.Link.Calls.pushOwedUp, ringElems, full] at length
+    rw [length]
+    exact Nat.le_max_left ..
+  · by_cases changed : selectedRouter s.nd ≠ s.nd.router_told
+    · simp [_root_.Link.Calls.pushOwedUp, ringElems, full, changed] at length
+      rw [length]
+      exact Nat.le_trans (by omega) (Nat.le_max_right ..)
+    · simp [_root_.Link.Calls.pushOwedUp, ringElems, full, changed] at length
+      rw [length]
+      exact Nat.le_max_left ..
+
 /-- Updating the router generation succeeds with a well-formed notice ring. -/
 theorem routers_changed_spec (s : ArrayLink) (count : U64)
     (head : s.owed_up_start.val < 32) (length : s.owed_up_len.val ≤ 32)

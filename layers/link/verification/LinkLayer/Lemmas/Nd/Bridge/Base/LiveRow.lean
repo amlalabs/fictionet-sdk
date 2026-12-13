@@ -60,6 +60,7 @@ structure NeighbourTimerQuiescentPurePost (s : ArrayLink) (place : Usize) (n : n
   own_len_eq : s1.nd.own_len = s.nd.own_len
   retrans_ms_eq : s1.nd.retrans_ms = s.nd.retrans_ms
   reachable_ms_eq : s1.nd.reachable_ms = s.nd.reachable_ms
+  notices_eq : s1.upward_notices = s.upward_notices
   owed_up_len_ge : s.owed_up_len.val ≤ s1.owed_up_len.val
   others_kept : (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?)
   quiet_row : (∀ nb, s1.nd.cache.val[place.val]? = some nb →
@@ -108,6 +109,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
       own_len_eq := a6.own_len_eq
       retrans_ms_eq := a6.retrans_ms_eq
       reachable_ms_eq := a6.reachable_ms_eq
+      notices_eq := a6.notices_eq
       owed_up_len_ge := a6.owed_up_len_ge
       others_kept := a6.others_kept
       quiet_row := ?_
@@ -133,6 +135,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
         own_len_eq := rfl
         retrans_ms_eq := rfl
         reachable_ms_eq := rfl
+        notices_eq := rfl
         owed_up_len_ge := le_refl _
         others_kept := (fun _ _ _ => rfl)
         quiet_row := ?_
@@ -167,6 +170,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := a6.own_len_eq
           retrans_ms_eq := a6.retrans_ms_eq
           reachable_ms_eq := a6.reachable_ms_eq
+          notices_eq := a6.notices_eq
           owed_up_len_ge := a6.owed_up_len_ge
           others_kept := a6.others_kept
           quiet_row := ?_
@@ -194,6 +198,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := rfl
           retrans_ms_eq := rfl
           reachable_ms_eq := rfl
+          notices_eq := rfl
           owed_up_len_ge := le_refl _
           others_kept := (fun _ _ _ => rfl)
           quiet_row := ?_
@@ -232,6 +237,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := a6.own_len_eq
           retrans_ms_eq := a6.retrans_ms_eq
           reachable_ms_eq := a6.reachable_ms_eq
+          notices_eq := a6.notices_eq
           owed_up_len_ge := a6.owed_up_len_ge
           others_kept := a6.others_kept
           quiet_row := ?_
@@ -261,6 +267,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := rfl
           retrans_ms_eq := rfl
           reachable_ms_eq := rfl
+          notices_eq := rfl
           owed_up_len_ge := le_refl _
           others_kept := (fun _ _ _ => rfl)
           quiet_row := ?_
@@ -300,6 +307,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             own_len_eq := a6.own_len_eq
             retrans_ms_eq := a6.retrans_ms_eq
             reachable_ms_eq := a6.reachable_ms_eq
+            notices_eq := a6.notices_eq
             owed_up_len_ge := a6.owed_up_len_ge
             others_kept := a6.others_kept
             quiet_row := ?_
@@ -338,6 +346,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             own_len_eq := a6.own_len_eq
             retrans_ms_eq := a6.retrans_ms_eq
             reachable_ms_eq := a6.reachable_ms_eq
+            notices_eq := a6.notices_eq
             owed_up_len_ge := a6.owed_up_len_ge
             others_kept := a6.others_kept
             quiet_row := ?_
@@ -398,6 +407,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := rfl
           retrans_ms_eq := rfl
           reachable_ms_eq := rfl
+          notices_eq := rfl
           owed_up_len_ge := le_refl _
           others_kept := (fun _ _ _ => rfl)
           quiet_row := ?_
@@ -437,6 +447,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             own_len_eq := a6.own_len_eq
             retrans_ms_eq := a6.retrans_ms_eq
             reachable_ms_eq := a6.reachable_ms_eq
+            notices_eq := a6.notices_eq
             owed_up_len_ge := a6.owed_up_len_ge
             others_kept := a6.others_kept
             quiet_row := ?_
@@ -474,6 +485,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
             own_len_eq := a6.own_len_eq
             retrans_ms_eq := a6.retrans_ms_eq
             reachable_ms_eq := a6.reachable_ms_eq
+            notices_eq := a6.notices_eq
             owed_up_len_ge := a6.owed_up_len_ge
             others_kept := a6.others_kept
             quiet_row := ?_
@@ -505,6 +517,7 @@ theorem neighbour_timer_quiescent_pure (s : ArrayLink) (hcp : CachePure s)
           own_len_eq := rfl
           retrans_ms_eq := rfl
           reachable_ms_eq := rfl
+          notices_eq := rfl
           owed_up_len_ge := le_refl _
           others_kept := (fun _ _ _ => rfl)
           quiet_row := ?_
@@ -584,6 +597,7 @@ structure TimersLoop1QuiescentPurePost (s : ArrayLink) (place : Usize) (s' : Arr
   own_len_eq : s'.nd.own_len = s.nd.own_len
   retrans_ms_eq : s'.nd.retrans_ms = s.nd.retrans_ms
   reachable_ms_eq : s'.nd.reachable_ms = s.nd.reachable_ms
+  notices_eq : s'.upward_notices = s.upward_notices
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   before_place : (∀ j < place.val, s'.nd.cache.val[j]? = s.nd.cache.val[j]?)
   after_place : (∀ j, place.val ≤ j → j < 8 →
@@ -626,7 +640,7 @@ theorem timers_loop1_quiescent_pure :
   | zero =>
     intro s hcp place hle hm
     have hnot : ¬ (place < 8#usize) := by scalar_tac
-    refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ => rfl,
+    refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ => rfl,
       fun j hj1 hj2 => by omega, fun j hj1 hj2 => by omega, fun j hj1 hj2 => by omega, fun _ j hj1 hj2 => by omega,
       fun _ => rfl, fun _ _ j hj1 hj2 => by omega⟩
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot]
@@ -664,6 +678,7 @@ theorem timers_loop1_quiescent_pure :
         CachePure s1 ∧
         s1.now = s.now ∧ s1.nd.own = s.nd.own ∧ s1.nd.own_len = s.nd.own_len ∧
         s1.nd.retrans_ms = s.nd.retrans_ms ∧ s1.nd.reachable_ms = s.nd.reachable_ms ∧
+        s1.upward_notices = s.upward_notices ∧
         s.owed_up_len.val ≤ s1.owed_up_len.val ∧
         (∀ j < 8, j ≠ place.val → s1.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
         (∀ nb, s1.nd.cache.val[place.val]? = some nb →
@@ -714,7 +729,7 @@ theorem timers_loop1_quiescent_pure :
             have hw01 := neighbour_timer_quiescent_pure_post.want_row
             have hnoop1 := neighbour_timer_quiescent_pure_post.noop
             have hact1 := neighbour_timer_quiescent_pure_post.active
-            refine ⟨s1, ?_, hcp1, hnow1, hown1, hownl1, hret1, hreach1, hup1, hoth1, hq1, hfl1, hfl1e, hw01, ?_, ?_⟩
+            refine ⟨s1, ?_, hcp1, hnow1, hown1, hownl1, hret1, hreach1, neighbour_timer_quiescent_pure_post.notices_eq, hup1, hoth1, hq1, hfl1, hfl1e, hw01, ?_, ?_⟩
             · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc,
                 decide_eq_true hdl, Bool.true_and, hn_eq]
               exact hnt
@@ -735,7 +750,7 @@ theorem timers_loop1_quiescent_pure :
                       · exact Or.inr (Or.inr ⟨h, hlivep.elim (fun hw => absurd rfl hw) id⟩)) hlt16 heq
                 exact ⟨nb, hnb_get, hnbz, Or.inr ⟨hnb_fl, hnbr⟩⟩
           · have hlt_dl : s.now.val < n.deadline.val := by by_contra hge; exact hdl (by scalar_tac)
-            refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl, ?_, ?_, ?_, ?_, fun _ => rfl,
+            refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl, ?_, ?_, ?_, ?_, fun _ => rfl,
               fun _ hr _ _ => ⟨n, hn_get, hnz, by simpa only [hwn] using hr⟩⟩
             · simp [hnz_b, hasrc, hdl, uncurry_apply_pair]
             · intro nb hnb _ hlive _; rw [hn_get, Option.some.injEq] at hnb; subst hnb
@@ -798,7 +813,7 @@ theorem timers_loop1_quiescent_pure :
                 · subst hjp; rw [List.getElem_set_self] at hnbw; exact absurd rfl hnbw
                 · rw [List.getElem_set_ne (Ne.symm hjp)] at hnbz hnbw ⊢
                   exact hwni _ (List.getElem_mem (by simpa using hj)) hnbz hnbw
-            refine ⟨s1, ?_, hcp1, rfl, rfl, rfl, rfl, rfl, le_refl _,
+            refine ⟨s1, ?_, hcp1, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _,
               fun j hj hjne => by change c_arr.val[j]? = _; rw [hc_val, List.getElem?_set_ne (Ne.symm hjne)],
               ?_, ?_, ?_, ?_, ?_, ?_⟩
             · simp only [hnz_b, ↓reduceIte, Std.bind_ok, uncurry_apply_pair, hasrc, has0,
@@ -825,7 +840,7 @@ theorem timers_loop1_quiescent_pure :
                 · exact Or.inl h
                 · exact Or.inr (Or.inl h)
                 · exact Or.inr (Or.inr ⟨h, Or.inr (Or.inr (by simp only [nb1]; omega))⟩)
-          · refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl, ?_, ?_, ?_, ?_, fun _ => rfl,
+          · refine ⟨s, ?_, hcp, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl, ?_, ?_, ?_, ?_, fun _ => rfl,
               fun _ hr _ _ => ⟨n, hn_get, hnz, by simpa only [hwn] using hr⟩⟩
             · simp [hnz_b, hasrc, has0, uncurry_apply_pair]
             · intro nb hnb _ _ hnbw; rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact absurd hnbw hwn_nz
@@ -834,23 +849,23 @@ theorem timers_loop1_quiescent_pure :
             · intro has0'; rw [hasrc, ok.injEq] at has0'; exact absurd has0' has0
       · have hnz_eq : n.address = 0#u128 := Classical.not_not.mp hnz
         have hnz_f : (n.address != 0#u128) = false := by simp [hnz_eq]
-        refine ⟨s, by simp [hnz_f], hcp, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl,
+        refine ⟨s, by simp [hnz_f], hcp, rfl, rfl, rfl, rfl, rfl, rfl, le_refl _, fun _ _ _ => rfl,
           fun nb hnb hnbz _ _ => by rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact absurd hnbz hnz,
           fun nb hnb hnbz _ _ => by rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact absurd hnbz hnz,
           fun nb hnb hnbz _ _ => by rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact absurd hnbz hnz,
           fun _ nb hnb hnbz => by rw [hn_get, Option.some.injEq] at hnb; subst hnb; exact absurd hnbz hnz,
           fun _ => rfl, fun h _ _ _ => absurd h hnz⟩
-    obtain ⟨s1, hs1_exec, hcp1, hs1_now, hs1_own, hs1_ownl, hs1_ret, hs1_reach, hs1_up,
+    obtain ⟨s1, hs1_exec, hcp1, hs1_now, hs1_own, hs1_ownl, hs1_ret, hs1_reach, hs1_notices, hs1_up,
       hs1_oth, hs1_q, hs1_fl, hs1_fle, hs1_w0, hs1_noop, hs1_act⟩ := hstep1
     obtain ⟨pl1, hpl1, hpl1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := place) (y := 1#usize) (usize_add1_bound (by omega)))
     have hpl1_val : pl1.val = place.val + 1 := by simpa using hpl1v
     have hasrc1 : nd.Nd.assigned_source Mem s1.nd = nd.Nd.assigned_source Mem s.nd := by
       unfold nd.Nd.assigned_source nd.Nd.owned; simp only [hs1_own, hs1_ownl]
-    obtain ⟨s', hloop', hcp', hs'_now, hs'_own, hs'_ownl, hs'_ret, hs'_reach, hs'_up,
+    obtain ⟨s', hloop', hcp', hs'_now, hs'_own, hs'_ownl, hs'_ret, hs'_reach, hs'_notices, hs'_up,
       hs'_prev, hs'_q, hs'_fl, hs'_fle, hs'_w0, hs'_noop, hs'_act⟩ := ih s1 hcp1 pl1 (by omega) (by omega)
     refine ⟨s', ?_, hcp', hs'_now.trans hs1_now, hs'_own.trans hs1_own, hs'_ownl.trans hs1_ownl,
-      hs'_ret.trans hs1_ret, hs'_reach.trans hs1_reach, Nat.le_trans hs1_up hs'_up, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+      hs'_ret.trans hs1_ret, hs'_reach.trans hs1_reach, hs'_notices.trans hs1_notices, Nat.le_trans hs1_up hs'_up, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok,
         ite_eq_left hlt, mem_cache_ref, Std.bind_ok, hn, Std.bind_ok]
       have hbind_eq : ∀ (x : Result ArrayLink), x = ok s1 →

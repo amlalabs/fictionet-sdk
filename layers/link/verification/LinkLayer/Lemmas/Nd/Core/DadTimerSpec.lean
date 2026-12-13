@@ -500,6 +500,10 @@ structure TimersLoop2SpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q 
   routers_live : (∀ j < 2, r.val ≤ j → ∀ rt, out.nd.routers.val[j]? = some rt → rt.address ≠ 0#u128 →
       s.now.val < rt.since.val + rt.lifetime_ms.val)
   prefix_kept : (∀ j < r.val, out.nd.routers.val[j]? = s.nd.routers.val[j]?)
+  notice_len : out.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val
+  processed : ∀ j, r.val ≤ j → j < 2 → ∀ rt, s.nd.routers.val[j]? = some rt →
+    out.nd.routers.val[j]? = some (if (rt.address != 0#u128) &&
+      decide (rt.since.val + rt.lifetime_ms.val ≤ s.now.val) then nd.NO_ROUTER6 else rt)
   inv : StateInv c out q'
 
 /-- Loop invariant for `discovery.Link.timers_loop2`: expires all routers whose lifetime has elapsed,
@@ -515,7 +519,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
   | zero =>
     intro s q inv r hr hdiff
     have hge : ¬ (r < 2#usize) := fun h => by have : r.val < 2 := h; omega
-    refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, fun j hj hge' => by omega, fun _ _ => rfl, inv⟩
+    refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, fun j hj hge' => by omega, fun _ _ => rfl, Nat.le_max_left .., fun j hj hj2 => by omega, inv⟩
     rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_right_of_eq_false _ _ (eq_false hge)]
   | succ k ih =>
     intro s q inv r hr hdiff
@@ -548,6 +552,9 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
           owed_up_len := s1.owed_up_len } ∧
         (∀ rt', s1.nd.routers.val[r.val]? = some rt' → rt'.address ≠ 0#u128 → s.now.val < rt'.since.val + rt'.lifetime_ms.val) ∧
         (∀ j < 2, j ≠ r.val → s1.nd.routers.val[j]? = s.nd.routers.val[j]?) ∧
+        s1.owed_up_len.val ≤ max s.owed_up_len.val s.upward_notices.val ∧
+        s1.nd.routers.val[r.val]? = some (if (rt.address != 0#u128) &&
+          decide (rt.since.val + rt.lifetime_ms.val ≤ s.now.val) then nd.NO_ROUTER6 else rt) ∧
         StateInv c s1 q1 := by
       by_cases hexp : rt.address ≠ 0#u128 ∧ rt.since.val + rt.lifetime_ms.val ≤ s.now.val
       · obtain ⟨hnz, hle⟩ := hexp
@@ -707,7 +714,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
           dsimp only [q1]; rw [state_at_self q s.now.val inv.clock_eq]
         have hch_frame := notice.frame
         refine ⟨s_ch, [.routerExpires s.now.val (ip6Of rt.address) d], _, ?_, runs_single_step hstep,
-          fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_, ?_, ?_,
+          fun e he => by simp at he; subst he; exact ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩, ?_, ?_, ?_, notice.len_le_max, ?_,
           notice.stateInv hinv_r⟩
         · rw [ite_eq_left_of_eq_true _ _ (eq_true hcond_t)]
           simp only [array_as_mut_eq, Std.bind_ok, uncurry_apply_pair, hsl2]
@@ -721,13 +728,15 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
           rw [hr_val, List.getElem?_set_self (by rw [hlen2]; exact hr2)] at hget'
           cases hget'; simp [nd.NO_ROUTER6] at hnz'
         · intro j hj hne; rw [hch_frame, hn1_eq]; dsimp only; rw [hr_val, List.getElem?_set_ne (Ne.symm hne)]
+        · rw [hch_frame, hn1_eq]; dsimp only
+          rw [hr_val, List.getElem?_set_self (by rw [hlen2]; exact hr2), hcond_t, ite_eq_left rfl]
       · have hcond_f : ¬ (((rt.address != 0#u128) && decide (rt.since.val + rt.lifetime_ms.val ≤ s.now.val)) = true) := by
           intro h; simp only [Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq] at h; exact hexp h
-        refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, ?_, fun _ _ _ => rfl, inv⟩
+        refine ⟨s, [], q, ?_, .nil rfl, by simp, rfl, ?_, fun _ _ _ => rfl, Nat.le_max_left .., by rw [ite_eq_right hcond_f, hrt_get], inv⟩
         · rw [ite_eq_right_of_eq_false _ _ (eq_false hcond_f)]
         · intro rt' hget' hnz'; rw [hrt_get, Option.some.injEq] at hget'; subst hget'
           by_contra hle; exact hexp ⟨hnz', by omega⟩
-    obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_eq, hs1_live_r, hs1_other, hinv1⟩ := hstep1
+    obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_eq, hs1_live_r, hs1_other, hs1_notice, hs1_at, hinv1⟩ := hstep1
     obtain ⟨r1, hr1, hr1v⟩ := LinkStationSend.ok_of_spec
       (Usize.add_spec (x := r) (y := 1#usize) (usize_add1_bound (by omega)))
     have hr1_val : r1.val = r.val + 1 := by simpa using hr1v
@@ -738,7 +747,7 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
     have hlive2 := hpost.routers_live
     rw [hnow1] at hrun2 hsil2 hlive2
     refine ⟨out, es1 ++ es2, q', ?_, runs_append hruns1 hpost.runs,
-      fun e he => (List.mem_append.mp he).elim (hsil1 e) (hsil2 e), ?_, ?_, ?_, hpost.inv⟩
+      fun e he => (List.mem_append.mp he).elim (hsil1 e) (hsil2 e), ?_, ?_, ?_, ?_, ?_, hpost.inv⟩
     · rw [discovery.Link.timers_loop2.eq_1, routers_len_eq, Std.bind_ok, ite_eq_left hlt]
       simp only [array_as_ref_eq, Std.bind_ok, hrt, hel_eq, hs1_exec, hr1]
       exact hrun2
@@ -749,5 +758,16 @@ theorem timers_loop2_spec {c : _root_.Link.Calls.Config} :
       · subst hjr; rw [hpost.prefix_kept r.val (by omega)] at hget'; exact hs1_live_r rt' hget' hnz'
       · exact hlive2 j hj (by omega) rt' hget' hnz'
     · intro j hj; rw [hpost.prefix_kept j (by omega), hs1_other j (by omega) (by omega)]
+    · have limit : s1.upward_notices = s.upward_notices := by rw [hs1_eq]
+      exact hpost.notice_len.trans (max_le hs1_notice (by rw [limit]; exact Nat.le_max_right ..))
+    · intro j hj hj2 router before
+      by_cases hjr : j = r.val
+      · subst j
+        rw [hrt_get, Option.some.injEq] at before
+        subst router
+        rw [hpost.prefix_kept r.val (by omega)]
+        exact hs1_at
+      · have before' := (hs1_other j hj2 hjr).trans before
+        simpa only [hnow1] using hpost.processed j (by omega) hj2 router before'
 
 end LinkLayerNdCore

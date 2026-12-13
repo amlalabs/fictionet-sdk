@@ -533,66 +533,57 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   unfold discovery.Link.timers at htim_u
   rw [hs1_l0, Std.bind_ok] at htim_u
   simp only [uncurry_apply_pair, ← hs1_now, hl1, Std.bind_ok] at htim_u
-  have hl2_ok : ∃ n3 : ArrayNd, discovery.Link.timers_loop2 Mem s2.nd s1.now 0#usize = ok n3 ∧
-      n3.own = s2.nd.own ∧ n3.own_len = s2.nd.own_len ∧ n3.cache = s2.nd.cache ∧
-      n3.retrans_ms = s2.nd.retrans_ms ∧ n3.reachable_ms = s2.nd.reachable_ms ∧
-      n3.solicitations = s2.nd.solicitations ∧ n3.solicit_at = s2.nd.solicit_at ∧
-      n3.enabled_at = s2.nd.enabled_at ∧
-      s' = { s2 with nd := { n3 with solicit_at := s'.nd.solicit_at }, due := s'.due } ∧
-      (s'.nd.solicit_at =
-        if ((n3.solicit_at ≤ s1.now) && (n3.solicitations = 0#u8)) &&
-            decide (n3.enabled_at.val + 1001 ≤ s1.now.val)
-        then core.num.U64.MAX else n3.solicit_at) ∧
-      discovery.Link.next_due Mem { s2 with nd := { n3 with solicit_at := s'.nd.solicit_at } } = ok s'.due := by
-    obtain ⟨n3, timers_loop2_pure_post⟩ :=
-      timers_loop2_pure 2 s2.nd s1.now 0#usize (by decide) rfl
-    have hl2 := timers_loop2_pure_post.run
-    have h1 := timers_loop2_pure_post.own_eq
-    have h2 := timers_loop2_pure_post.own_len_eq
-    have h3 := timers_loop2_pure_post.cache_eq
-    have h4 := timers_loop2_pure_post.retrans_ms_eq
-    have h5 := timers_loop2_pure_post.reachable_ms_eq
-    have h6 := timers_loop2_pure_post.solicitations_eq
-    have h7 := timers_loop2_pure_post.solicit_at_eq
-    have h8 := timers_loop2_pure_post.enabled_at_eq
-    rw [hl2, Std.bind_ok] at htim_u
-    have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
-      obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
-        (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
-          (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
-      have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
-      rwa [this] at hr
-    let sol3 : U64 :=
-      if ((n3.solicit_at ≤ s1.now) && (n3.solicitations = 0#u8)) && decide (n3.enabled_at.val + 1001 ≤ s1.now.val)
-      then core.num.U64.MAX else n3.solicit_at
-    have h1001v : (1001#u64).val = 1001 := rfl
-    have hs2_repack : ({
-        medium := s2.medium, receive_limit := s2.receive_limit, device_mtu := s2.device_mtu, address := s2.address, addresses := s2.addresses,
-        addresses_len := s2.addresses_len, ipv4_broadcasts := s2.ipv4_broadcasts, broadcasts_capacity := s2.broadcasts_capacity, broadcasts_len := s2.broadcasts_len,
-        neighbours := s2.neighbours, neighbours_used := s2.neighbours_used, neighbour_hint := s2.neighbour_hint, keep_ms := s2.keep_ms, unreachable_ms := s2.unreachable_ms,
-        nd := { n3 with solicit_at := sol3 },
-        owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
-        owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
-        upward_notices := s2.upward_notices,
-        now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
-        { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; rfl
-    simp only [h1001, Std.bind_ok, elapsed_spec, h1001v] at htim_u
-    have hsol_if : (if (((decide (n3.solicit_at ≤ s1.now) && decide (n3.solicitations = 0#u8)) &&
-        decide (n3.enabled_at.val + 1001 ≤ s1.now.val)) = true) then ok core.num.U64.MAX else ok n3.solicit_at) = ok sol3 := by
-      dsimp only [sol3]; split_ifs <;> rfl
-    rw [hsol_if, Std.bind_ok] at htim_u
-    obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } } (by change n3.own_len.val ≤ 4; rw [h2]; exact hcp2.own_len_le)
-    let s2' : ArrayLink := { s2 with nd := { n3 with solicit_at := sol3 } }
-    have htim_u' : (do
-        let i ← discovery.Link.next_due Mem s2'
-        ok { s2' with due := i }) = ok s' := by
-      simpa [s2', hs2_repack] using htim_u
-    rw [hd', Std.bind_ok, ok.injEq] at htim_u'
-    subst htim_u'
-    exact ⟨n3, hl2, h1, h2, h3, h4, h5, h6, h7, h8, rfl, rfl, hd'⟩
-  obtain ⟨n3, hl2, hn3_own, hn3_ownl, hn3_cache, hn3_ret, hn3_reach, hn3_sols, hn3_solat, hn3_enat,
-    hs'_eq_s2, hsol_eq, hd'_eq⟩ := hl2_ok
-  have hs'_up : s'.owed_up_len = s2.owed_up_len := by rw [hs'_eq_s2]
+  have hs1_due : s1.due.val ≤ s1.now.val := by rw [hs1_eq]; exact hdue_le
+  obtain ⟨s2_spec, _, q2, loop1⟩ := timers_loop1_spec 8 inv1 0#usize (by decide) rfl hs1_due
+  have hs2_same : s2_spec = s2 := by
+    have equal := loop1.run.symm.trans hl1
+    rw [ok.injEq] at equal
+    exact congrArg linkOfFields equal
+  subst s2_spec
+  obtain ⟨n3, es3, q3, loop2⟩ := timers_loop2_spec 2 loop1.inv 0#usize (by decide) rfl
+  have hl2 := loop2.run
+  have notice_mono := owed_up_len_le_of_silent_runs loop1.inv loop2.inv loop2.runs loop2.silent
+  have hn3_fields : n3.nd.own = s2.nd.own ∧ n3.nd.own_len = s2.nd.own_len ∧
+      n3.nd.cache = s2.nd.cache ∧ n3.nd.retrans_ms = s2.nd.retrans_ms ∧
+      n3.nd.reachable_ms = s2.nd.reachable_ms := by
+    rw [loop2.frame]
+    exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+  obtain ⟨hn3_own, hn3_ownl, hn3_cache, hn3_ret, hn3_reach⟩ := hn3_fields
+  rw [hs2_now] at hl2
+  rw [hl2, Std.bind_ok] at htim_u
+  simp only [timerLinkFields, uncurry_apply_pair] at htim_u
+  have h1001 : nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64 = ok 1001#u64 := by
+    obtain ⟨r, hr, hrv⟩ := LinkStationSend.ok_of_spec
+      (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
+        (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; omega))
+    have : r = 1001#u64 := UScalar.eq_of_val_eq (by rw [hrv]; simp [nd.MAX_RTR_SOLICITATION_DELAY_MS])
+    rwa [this] at hr
+  let sol3 : U64 :=
+    if ((n3.nd.solicit_at ≤ s1.now) && (n3.nd.solicitations = 0#u8)) &&
+      decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)
+    then core.num.U64.MAX else n3.nd.solicit_at
+  have h1001v : (1001#u64).val = 1001 := rfl
+  simp only [h1001, Std.bind_ok, elapsed_spec, h1001v] at htim_u
+  have hsol_if :
+      (if ((decide (n3.nd.solicit_at ≤ s1.now) && decide (n3.nd.solicitations = 0#u8)) &&
+        decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)) = true
+        then ok core.num.U64.MAX else ok n3.nd.solicit_at) = ok sol3 := by
+    dsimp only [sol3]
+    split_ifs <;> rfl
+  rw [hsol_if, Std.bind_ok] at htim_u
+  let prepared : ArrayLink := { n3 with nd := { n3.nd with solicit_at := sol3 } }
+  obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec prepared loop2.inv.own_len_le
+  change (do
+    let due ← discovery.Link.next_due Mem prepared
+    ok { prepared with due := due }) = ok s' at htim_u
+  rw [hd', Std.bind_ok, ok.injEq] at htim_u
+  have hs'_eq_s2 : s' = { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at }, due := s'.due } := by
+    rw [← htim_u]
+  have hsol_eq : s'.nd.solicit_at = sol3 := by rw [← htim_u]
+  have hd'_eq : discovery.Link.next_due Mem
+      { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at } } = ok s'.due := by
+    rw [hsol_eq, ← htim_u]
+    exact hd'
   have hs'_own : s'.nd.own = s1.nd.own := by rw [hs'_eq_s2]; exact hn3_own.trans hs2_own
   have hs'_ownl : s'.nd.own_len = s1.nd.own_len := by rw [hs'_eq_s2]; exact hn3_ownl.trans hs2_ownl
   have hs'_cache : s'.nd.cache = s2.nd.cache := by rw [hs'_eq_s2]; exact hn3_cache
@@ -614,7 +605,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         (hnow'.trans (hs2_now.trans hs1_now).symm)
         (hs'_ret.trans (hs2_ret.trans hs1_ret).symm)
         (hs'_reach.trans (hs2_reach.trans (by rw [hs1_eq])).symm)
-        (by rw [hs'_up])
+        (by rw [hs'_eq_s2]; exact notice_mono)
     · intro r hr hnz; rw [hnow']; exact hlive_r r hr hnz
   have hwant' : nd.Nd.assigned_source Mem s'.nd = ok 0#u128 →
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing := by
@@ -628,22 +619,22 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     exact hw01 has0_s1 j (Nat.zero_le _) hj8 _ (List.getElem?_eq_getElem hj) hnbz
   have hsolset' : SolicitSettled s' := by
     intro hc
-    have hsols_eq : s'.nd.solicitations = n3.solicitations := by rw [hs'_eq_s2]
-    have henat_eq : s'.nd.enabled_at = n3.enabled_at := by rw [hs'_eq_s2]
+    have hsols_eq : s'.nd.solicitations = n3.nd.solicitations := by rw [hs'_eq_s2]
+    have henat_eq : s'.nd.enabled_at = n3.nd.enabled_at := by rw [hs'_eq_s2]
     have hnow_eq : s'.now = s1.now := hnow'.trans hs1_now.symm
-    by_cases hc3 : (((decide (n3.solicit_at ≤ s1.now) && decide (n3.solicitations = 0#u8)) &&
-        decide (n3.enabled_at.val + 1001 ≤ s1.now.val)) = true)
-    · rw [hsol_eq]; simp only [hc3, ↓reduceIte]
-    · have hsame : s'.nd.solicit_at = n3.solicit_at := by
-        rw [hsol_eq]; simp only [hc3, Bool.false_eq_true, ↓reduceIte]
+    by_cases hc3 : (((decide (n3.nd.solicit_at ≤ s1.now) && decide (n3.nd.solicitations = 0#u8)) &&
+        decide (n3.nd.enabled_at.val + 1001 ≤ s1.now.val)) = true)
+    · rw [hsol_eq]; dsimp only [sol3]; simp only [hc3, ↓reduceIte]
+    · have hsame : s'.nd.solicit_at = n3.nd.solicit_at := by
+        rw [hsol_eq]; dsimp only [sol3]; simp only [hc3, Bool.false_eq_true, ↓reduceIte]
       rw [hsame, hsols_eq, henat_eq, hnow_eq] at hc
       exact absurd hc hc3
   have hnd_eq : discovery.Link.next_due Mem s' = ok s'.due := by
     obtain ⟨d1, hd1, hdb1, hw1⟩ := LinkLayerNdCore.next_due_spec s' inv'.own_len_le
-    obtain ⟨d2, hd2, hdb2, hw2⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := s'.nd.solicit_at } }
-      (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl]; exact inv1.own_len_le)
+    obtain ⟨d2, hd2, hdb2, hw2⟩ := LinkLayerNdCore.next_due_spec { n3 with nd := { n3.nd with solicit_at := s'.nd.solicit_at } }
+      (by change n3.nd.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl]; exact inv1.own_len_le)
     rw [hd'_eq, ok.injEq] at hd2; subst hd2
-    have hnd_s' : s'.nd = { n3 with solicit_at := s'.nd.solicit_at } := congrArg Link.nd hs'_eq_s2
+    have hnd_s' : s'.nd = { n3.nd with solicit_at := s'.nd.solicit_at } := congrArg Link.nd hs'_eq_s2
     have hle1 : d1.val ≤ s'.due.val := by
       rcases hw2 with h | ⟨i, hi, o, ho, htent, h⟩ | ⟨nb, hnb, hnbz, h | ⟨hwn, h⟩⟩ | ⟨r, hr, hnz, h⟩
       · rw [h]; exact (hnd_s' ▸ hdb1.1)
@@ -706,16 +697,16 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         ⟨fun hlive hwn => hq_s.2.1 nb (List.mem_of_getElem? hnb) hnbz hlive hwn,
          fun has0 => hnw0 has0 nb (List.mem_of_getElem? hnb) hnbz⟩)
     rw [hl1, ok.injEq] at hl1_q
-    have hs2_same : s2_q = s2 := by
-      cases s2_q; cases s2; simp only [Prod.mk.injEq] at hl1_q
-      rcases hl1_q with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+    have hs2_same : s2_q = s2 := congrArg linkOfFields hl1_q.symm
     subst hs2_same
-    have hl2_id := timers_loop2_noop 2 s2_q.nd s.now 0#usize (by decide) rfl
+    have hl2_id := timers_loop2_noop 2 s2_q s.now 0#usize (by decide) rfl
       (fun j _ hj rt hrt hnz => by
         have hr_eq : s2_q.nd.routers = s.nd.routers := by rw [hs2_q_eq]
         rw [hr_eq] at hrt
         exact hq_s.2.2 rt (List.mem_of_getElem? hrt) hnz)
-    rw [hl2, ok.injEq] at hl2_id; subst hl2_id
+    rw [hl2, ok.injEq] at hl2_id
+    have hn3_same : n3 = s2_q := congrArg linkOfFields hl2_id
+    subst n3
     have hs'_field_eq : s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld, solicit_at := s'.nd.solicit_at }, due := s'.due } := by
       have hc2 : s'.nd.cache = s2_q.nd.cache := by rw [hs'_eq_s2]
       have hns2 : s'.nd.ns_unheld = s2_q.nd.ns_unheld := by rw [hs'_eq_s2]
@@ -736,7 +727,9 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       have e1 : s2_q.nd.solicit_at = s.nd.solicit_at := by rw [hs2_q_eq]
       have e2 : s2_q.nd.solicitations = s.nd.solicitations := by rw [hs2_q_eq]
       have e3 : s2_q.nd.enabled_at = s.nd.enabled_at := by rw [hs2_q_eq]
-      rw [hsol_eq, e1, e2, e3]
+      rw [hsol_eq]
+      dsimp only [sol3]
+      rw [e1, e2, e3]
       split_ifs with hc
       · exact (hset hc).symm
       · rfl
