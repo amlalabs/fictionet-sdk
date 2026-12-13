@@ -689,7 +689,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     have hOn_ev : OnTime r mid [event] (r.clock l now) (r.clock l now) := by
       rw [← hEffClk]
       apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step
-        (quiet := fun e he => by rw [List.mem_singleton] at he; rw [he, sameEvent]; rfl)
+        (sized := sized_of_quiet (fun e he => by rw [List.mem_singleton] at he; rw [he, sameEvent]; rfl))
         hRel_mid.clock_inv hR_mid hRows_mid hClk_after hQ_after hR_mid_ev hRows_after
         (by rw [hs''_clk]) (by rw [hs''_clk])
         (TcpLayerTopFrameHost.active_before hStep (hmarked_state ▸ hlive))

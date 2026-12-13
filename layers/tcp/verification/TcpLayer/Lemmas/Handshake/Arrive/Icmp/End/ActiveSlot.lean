@@ -293,7 +293,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       TcpLayerTopRowsInvPlusSteps.recordsInv_of_slotUpdate hold update active.1 otherRecords
         (fun _ => TcpLayerTopRowsInvPlus.LastRecords.of_closed closed)⟩⟩
   refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
-    (quiet := fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _)
+    (sized := sized_of_quiet (fun e he => by obtain ⟨_, _, rfl⟩ := List.mem_map.mp he; exact TcpLayerTopTimersTickCloseLog.closeEv_sizeQuiet _ _ _))
     rel.clock_inv reads rows postRel.clock_inv
     postRel.host_queue readback postRows (Nat.le_refl _) (by rw [update.clock])
     active oldRecord finalRecord otherRecords namesBefore rfl ?_ ?_ noUnmatchedEvent

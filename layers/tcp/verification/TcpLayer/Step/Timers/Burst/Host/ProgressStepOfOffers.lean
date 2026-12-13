@@ -44,6 +44,9 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Burst.Host.SegmentLimitFrame
+import TcpLayer.Effect.Tcp.TooLargeChosen
+import TcpLayer.Effect.Tcp.LayerUnsent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,9 +123,50 @@ theorem prepare_unsent_retransmit_armed
   obtain ⟨_, reset | ⟨j, old, hp, present, ready⟩⟩ := prepare_some_spec now hd rel prep
   · cases reset.symm.trans selected
   · obtain rfl := Prepared.Row.inj (hp.symm.trans selected)
-    change Tcp.unsent_chosen mem s' now = ok s'' at unsent
-    exact ⟨old, present, Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
-      (old := old) present hp ready.rto_ge occupied unsent)⟩
+    refine ⟨old, present, ?_⟩
+    rw [TcpEffect.Tcp.layer_unsent_eq] at unsent
+    cases why with
+    | TooLarge limit =>
+      -- A size refusal: the row takes the limit (`limit_segment`); a lowered
+      -- send MSS leaves the segment unsent and chosen again, otherwise the
+      -- refusal is taken as `unsent_chosen` takes it, on the written row.
+      dsimp only at unsent
+      rw [TcpEffect.Tcp.too_large_chosen_eq] at unsent
+      change (match s'.prepared with | _ => _) = _ at unsent
+      rw [hp] at unsent
+      obtain ⟨count, counted, bound, observed⟩ := present
+      obtain ⟨o, back, hread, hmut⟩ := laws.rows.1 s'.rows i
+      rw [observed] at hread
+      obtain rfl := (ok_inj hread).symm
+      simp only [hmut, bind_ok, uncurry_apply_pair] at unsent
+      obtain ⟨written, hlim, unsent⟩ := bind_ok_inv unsent
+      obtain ⟨sm, cong, pm, ow, rfl, hsm, _, _⟩ :=
+        TcpLayerTopTimersBurst.segment_limit_written hlim
+      obtain ⟨hcnt_back, hread_back⟩ := laws.rows.2.1 s'.rows i old back hmut
+        (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
+      have slotW : ∀ t : Tcp M Bf Rn Rw Ow,
+          t.rows = back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)) →
+          SlotSome mem t i (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow) := by
+        intro t ht
+        refine ⟨count, by rw [ht, hcnt_back, counted], bound, ?_⟩
+        rw [ht, hread_back i]; simp
+      split at unsent
+      · rename_i lowered
+        obtain ⟨_, _, unsent⟩ := bind_ok_inv unsent
+        rw [step_clock_eq mem] at unsent
+        obtain rfl := (ok_inj unsent).symm
+        left
+        refine ⟨_, slotW _ (by unfold stepped; split <;> rfl), lowered, rfl, rfl, rfl, rfl,
+          by unfold stepped; split <;> rfl⟩
+      · obtain ⟨row, slot, rtt, frontier, armed⟩ :=
+          TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows
+            (s := { s' with rows := back (some (TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)) })
+            (old := TcpLayerTopTimersBurst.segmentWritten old sm cong pm ow)
+            (slotW _ rfl) hp ready.rto_ge occupied unsent
+        exact Or.inr ⟨row, slot, rtt, frontier, armed⟩
+    | _ =>
+      exact Or.inr (TcpLayerTopTimersBurstSent.unsent_chosen_row_retransmit_armed mem laws.rows (s := s')
+        (old := old) present hp ready.rto_ge occupied unsent)
 
 #print axioms prepare_emit_retransmit_armed
 #print axioms prepare_unsent_retransmit_armed
