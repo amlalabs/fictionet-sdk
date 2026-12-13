@@ -53,6 +53,18 @@ theorem pathWritten_path_mss_val {B E : Type} (self : conn.Conn B E) (rawMss mss
   · exact (Nat.min_eq_right (Nat.le_of_lt ((UScalar.lt_equiv _ _).mp h))).symm
   · exact (Nat.min_eq_left (Nat.le_of_not_gt fun h' => h ((UScalar.lt_equiv _ _).mpr h'))).symm
 
+/-- The send MSS of the native write: the old one cut by `mss`. -/
+theorem pathWritten_send_mss_val {B E : Type} (self : conn.Conn B E) (rawMss mss : U64)
+    (c : congestion.Congestion) :
+    (TcpEffect.pathWritten self rawMss mss c).agreed.send_mss.val =
+      min self.agreed.send_mss.val mss.val := by
+  unfold TcpEffect.pathWritten
+  change (if mss < self.incarnation.agreed.send_mss then mss
+    else self.incarnation.agreed.send_mss).val = _
+  split_ifs with h
+  · exact (Nat.min_eq_right (Nat.le_of_lt ((UScalar.lt_equiv _ _).mp h))).symm
+  · exact (Nat.min_eq_left (Nat.le_of_not_gt fun h' => h ((UScalar.lt_equiv _ _).mpr h'))).symm
+
 /-- The row's path facts after a size refusal `cap`, against an incarnation
 whose path limit is the old one cut by `cap` exactly when `cap` lowers it. -/
 theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
@@ -64,45 +76,28 @@ theorem RowPathCong.of_segment_limit {Bf Rn : Type} {row row' : conn.Conn Bf Rn}
     RowPathCong row' inc' := by
   cases run with
   | small below =>
-    refine ⟨fun four live rb key => ?_, h.mss_path, h.path_floor⟩
-    rw [pl rb key, ite_eq_right (by unfold fixedHeaderLen minSendMss; omega)]
-    exact h.path_sync four live rb key
+    exact h.of_cfgPath fun rb key => by
+      rw [pl rb key, ite_eq_right (by unfold fixedHeaderLen minSendMss; omega)]
   | written atLeast rawMssVal mssVal window =>
     rename_i rawMss mss c
-    have same : (TcpEffect.pathWritten row rawMss mss c).state = row.state ∧
-        (TcpEffect.pathWritten row rawMss mss c).ends = row.ends ∧
-        (TcpEffect.pathWritten row rawMss mss c).agreed.stamps = row.agreed.stamps ∧
-        (TcpEffect.pathWritten row rawMss mss c).congestion = c := ⟨rfl, rfl, rfl, rfl⟩
-    have hv : rowIpVersion (TcpEffect.pathWritten row rawMss mss c) = rowIpVersion row := by
-      unfold rowIpVersion; rw [same.2.1]
-    have ho : rowOptions (TcpEffect.pathWritten row rawMss mss c) = rowOptions row := by
-      unfold rowOptions; rw [same.2.2.1]
-    have hpm := pathWritten_path_mss_val row rawMss mss c
-    have hcm : c.mss.val = min row.congestion.mss.val mss.val := PathWindow.mss_val window
     have optVal : (segmentOptions row).val = rowOptions row := by
       rw [segmentOptions_val]; unfold rowOptions; cases row.agreed.stamps <;> rfl
-    refine ⟨fun four live rb key => ?_, fun four live far => ?_, fun four live => ?_⟩
-    · rw [same.1] at four live
-      rw [hv, pl rb key, path_sync_after_written h four live rb key cap.val atLeast rawMssVal]
-      unfold fixedHeaderLen minSendMss
-      split_ifs with c1 c2 c2 <;> first | rfl | omega
-    · rw [same.1] at four live
-      rw [same.2.2.2, hcm, ho, hpm, rawMssVal]
-      rw [mssVal, rawMssVal, optVal] at *
-      have hrow : row.send_cold.path_mss ≠ seq.FAR →
-          row.congestion.mss.val + rowOptions row ≤ row.send_cold.path_mss.val :=
-        h.mss_path four live
-      have ho12 : rowOptions row ≤ 12 := by unfold rowOptions; split <;> omega
-      by_cases far0 : row.send_cold.path_mss = seq.FAR
-      · have : row.send_cold.path_mss.val = 2 ^ 64 - 1 := by rw [far0, seq.FAR_val]; rfl
-        have capLt : cap.val < 2 ^ 32 := cap.hBounds
-        simp only [Nat.min_def]; split_ifs <;> omega
-      · have := hrow far0
-        simp only [Nat.min_def]; split_ifs <;> omega
-    · rw [same.1] at four live
-      rw [hpm, rawMssVal]
-      have := h.path_floor four live
-      simp only [Nat.min_def]; split_ifs <;> omega
+    have capLt : cap.val < 2 ^ 32 := cap.hBounds
+    exact h.of_cut (cap.val - 20) (by omega) (RowPathCong.same_state rfl) rfl rfl
+      (by rw [pathWritten_path_mss_val, rawMssVal])
+      (by
+        show c.mss.val = _
+        rw [PathWindow.mss_val window, mssVal, rawMssVal, optVal])
+      (by rw [pathWritten_send_mss_val, mssVal, rawMssVal, optVal])
+      (fun four live => by
+        have := h.path_floor four live
+        rw [pathWritten_path_mss_val, rawMssVal]
+        simp only [Nat.min_def]; split_ifs <;> omega)
+      (fun rb key => by
+        rw [pl rb key]
+        unfold fixedHeaderLen minSendMss at *
+        simp only [Nat.min_def]
+        split_ifs <;> omega)
 
 /-- The path limit after a `.pathMtuReduced t cap` that lowers it is `cap`. -/
 theorem cfgPath_after_reduced {M : Type} (rb : Usize) (key : Std.Array U8 32#usize) (v : IpVersion)
