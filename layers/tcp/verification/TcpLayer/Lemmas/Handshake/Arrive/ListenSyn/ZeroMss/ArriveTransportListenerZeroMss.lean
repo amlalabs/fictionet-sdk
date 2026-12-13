@@ -86,9 +86,9 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (inputBytes : input.bytes = tcpOcts bytes.val)
     (unicast : input.facts.broadcastDestination = false)
     (broadcast : input.facts.broadcastDestination =
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup))
     (sourceValid : input.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (dispatch : ∀ (cs : Nat → List (Inc Msg)) (incoming : HostForm.Arriving),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey host cs log →
@@ -136,9 +136,8 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
   have admitted : discardsSyn incoming.arrival = false := by
     have native : discardsSyn
         ({ segment := seg
-           broadcastDestination := dg.directed_broadcast ||
-             (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
-           sourceValid := !dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup
+           broadcastDestination := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+           sourceValid := (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : Arrival) = false := by
       cases net <;> exact (ok_inj guard).symm
     rw [netOf_source_of_network network] at native
@@ -194,7 +193,7 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       rw [listen] at conflicting
       cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, ⟨-, startAckMtu⟩⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, ⟨-, startAckMtu, startDeviceMtu⟩⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
@@ -284,7 +283,11 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show next.cookie_ack_mtu = host.cookie_ack_mtu
       rw [h]
-      exact tick.cookie_ack_mtu.trans startAckMtu)
+      exact tick.cookie_ack_mtu.trans startAckMtu) (hs'_dev := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show next.device_mtu = host.device_mtu
+      rw [h]
+      exact tick.device_mtu.trans startDeviceMtu)
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)

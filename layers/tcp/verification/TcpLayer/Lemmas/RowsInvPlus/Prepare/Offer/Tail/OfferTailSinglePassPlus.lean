@@ -292,7 +292,7 @@ theorem offer_tail_single_pass_plus
       let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some seatedNow), clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
@@ -355,7 +355,7 @@ theorem offer_tail_single_pass_plus
         { s with rows := back (some seatedNow), prepared := .Row i, built := built, clock := effNow s now }
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i seatedNow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
@@ -514,7 +514,7 @@ theorem offer_tail_single_pass_plus
       obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
       have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
         refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                 key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                  count := sameCount, other := ?_, at_row := ?_ }
         all_goals first
           | intro j dj
@@ -699,7 +699,7 @@ theorem offer_tail_single_pass_plus
             let after : Tcp M Bf Rn Rw Ow := { s with rows := back (some nextRow), clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                       key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                       key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                        count := sameCount.trans sameCountCC.symm, other := ?_, at_row := ?_ }
               all_goals first
                 | intro j dj
@@ -724,7 +724,7 @@ theorem offer_tail_single_pass_plus
               { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
             have update : TcpLayerTopTimersTickFrame.SlotUpdate mem sCC after i nextRow := by
               refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                       key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                       key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                        count := sameCount.trans sameCountCC.symm, other := ?_, at_row := ?_ }
               all_goals first
                 | intro j dj
@@ -868,7 +868,7 @@ theorem offer_tail_single_pass_plus
                 obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 (stepped s now).rows i row back nextMut nextRow
                 have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                   refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                           key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                           key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                            count := sameCount, other := ?_, at_row := ?_ }
                   all_goals first
                     | intro j dj
@@ -960,7 +960,7 @@ theorem offer_tail_single_pass_plus
                     { s with rows := back (some nextRow), clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                             key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                             key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                              count := sameCount, other := ?_, at_row := ?_ }
                     all_goals first
                       | intro j dj
@@ -1022,7 +1022,7 @@ theorem offer_tail_single_pass_plus
                     { s with rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
                   have update : TcpLayerTopTimersTickFrame.SlotUpdate mem (stepped s now) after i nextRow := by
                     refine { clock := nextClock.symm, owed := ?_, owed_start := ?_, owed_len := ?_,
-                             key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
+                             key_eq := ?_, generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, device_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_,
                              count := sameCount, other := ?_, at_row := ?_ }
                     all_goals first
                       | intro j dj

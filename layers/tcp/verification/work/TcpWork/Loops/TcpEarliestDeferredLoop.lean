@@ -25,7 +25,7 @@ theorem Tcp.earliest_deferred_loop_rounds_le
     (i : Std.U64) (t : Clause0_Rows) (t1 : Clause0_Owed) (i1 i2 : Std.Usize)
     (a : Array Std.U8 32#usize) (o : Option cookie.CookieCodec) (o1 : Option Std.U64) (cm : Std.U32)
     (i3 : Std.U64) (i4 : Std.Usize) (p : Prepared) (b : output.Built) (b1 b2 : Bool)
-    (o2 : Option fictionet_interface_datagrams.TooBig) (i5 : Std.U8) (i6 i7 : Std.U64)
+    (o2 : Option fictionet_interface_datagrams.TooBig) (cookieTick : Std.U32) (i5 : Std.U8) (i6 i7 : Std.U64)
     (a1 : Array (Array Std.U32 4#usize) 256#usize) (has_deferred_rows : Bool) (floor : Std.U64)
     (ring_free : Bool)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
@@ -38,7 +38,7 @@ theorem Tcp.earliest_deferred_loop_rounds_le
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P)
     (hcount : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       ok count) :
-    Bounded (Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 cm i3 i4 p b b1 b2 o2 i5
+    Bounded (Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 cm i3 i4 p b b1 b2 o2 cookieTick i5
         i6 i7 a1 has_deferred_rows floor ring_free count wake «at»)
       ((count.val - «at».val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) := by
   generalize hk : count.val - «at».val = k
@@ -52,7 +52,7 @@ theorem Tcp.earliest_deferred_loop_rounds_le
     have hstep : (count.val - «at».val) * (2 + P) = (count.val - nxt.val) * (2 + P) + (2 + P) :=
       Counted.mul_step (2 + P) hnxtv (by scalar_tac)
     have IH : ∀ wake, Bounded (Tcp.earliest_deferred_loop memoryMemoryInst i t t1 i1 i2 a o o1 cm i3
-        i4 p b b1 b2 o2 i5 i6 i7 a1 has_deferred_rows floor ring_free count wake nxt)
+        i4 p b b1 b2 o2 cookieTick i5 i6 i7 a1 has_deferred_rows floor ring_free count wake nxt)
         ((count.val - nxt.val) * (2 + P) + (2 + count.val * (2 + alive.Conn.idle_on.cost))) :=
       fun wake => ih _ (by scalar_tac) wake nxt rfl
     clear ih

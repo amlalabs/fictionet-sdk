@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -245,7 +246,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
       Tcp.find_for mem { s with rows := rows } net decoded.fields.source_port
         decoded.fields.destination_port = ok (some i) ∧
-      SlotSome mem { s with rows := rows } i row ∧ ce_of net dg = ok ce) →
+      SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce) →
     TargetsRow mem { s with rows := rows } b i row true →
     (∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
         ok (r, final) →

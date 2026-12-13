@@ -213,8 +213,7 @@ theorem arrive_openData_plus
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))

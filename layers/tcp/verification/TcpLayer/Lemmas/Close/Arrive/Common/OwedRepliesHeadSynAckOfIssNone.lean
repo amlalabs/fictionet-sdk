@@ -31,9 +31,9 @@ import TcpLayer.Effect.Output.Tick
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Sub0
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Conn.Unsent
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,8 +56,7 @@ def DestinationUnicast (b : Bl) : Prop :=
   ∀ proto dg src dst net, b = .Upward (.Transport proto dg) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
     network_of src dst = ok (some net) →
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false
 
 /-- The runtime received segment, its option summary and the exact arrival fields. -/
@@ -125,12 +124,10 @@ def dgArrival (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     TcpProtoSpec.Arrival :=
   { segment := seg
     broadcastDestination :=
-      dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+      (match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup
     sourceValid :=
-      !dg.source_directed_broadcast &&
-      !dg.source_anycast &&
+      (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
       !(netSwap (TcpSegmentRfc.netOf net)).remoteGroup
     sourceUnspecified := unspecifiedSource (TcpSegmentRfc.netOf net).localAddress
     more := false
@@ -142,7 +139,7 @@ theorem ce_of_eq_dgCeBit {src dst : fictionet_core.addresses.Address}
     {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net)) :
-    ce_of net dg = ok (dgCeBit dg) := by
+    TcpEffect.dgCe dg = (dgCeBit dg) := by
   obtain ⟨src0, dst0, net0, haddr0, hnet0, hsrc0, _, hfam⟩ := dg_addresses_ok dg
   rw [haddr] at haddr0
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective haddr0)
@@ -249,12 +246,10 @@ theorem below_transport_exact (h : List LayerEv) (proto : U8)
         facts :=
           { segment := ()
             broadcastDestination :=
-              dg.directed_broadcast ||
-              (match dg.link with | .Unicast => false | _ => true) ||
+              (match dg.delivery with | .Unicast => false | _ => true) ||
               (netSwap (TcpSegmentRfc.netOf net)).localGroup
             sourceValid :=
-              !dg.source_directed_broadcast &&
-              !dg.source_anycast &&
+              (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
               !(netSwap (TcpSegmentRfc.netOf net)).remoteGroup
             sourceUnspecified := unspecifiedSource (toAddr src)
             more := false

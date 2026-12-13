@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.LayerUnsentNotRow
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -450,7 +451,12 @@ theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       deferred_at := popDeferredAt s,
       prepared := Prepared.Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s now f = ok s'' := by
-    change Tcp.unsent_chosen mem s now = ok s''
+    have notRow : ∀ r, s.prepared ≠ .Row r := fun r hr => by
+      have e : (stepped s now).prepared = s.prepared := by unfold stepped; split <;> rfl
+      have h2 : (stepped s now).prepared = Prepared.Reset := hs1_prep
+      rw [e, hr] at h2; cases h2
+    change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s now f = ok s''
+    rw [TcpEffect.Tcp.layer_unsent_not_row mem s now f notRow]
     simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq, bind_ok]
     have hsp' : (stepped s now).prepared = Prepared.Reset := hs1_prep

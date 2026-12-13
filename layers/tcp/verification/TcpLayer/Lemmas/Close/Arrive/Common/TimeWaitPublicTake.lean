@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Specs.RowMatchesIncOfToHostLogEq
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,14 +43,14 @@ theorem time_wait_public_take_general
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) ∧
         syns_of dg = ok sy ∧ syn_ignored decoded.fields.flags sy net = ok false ∧
         Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
-          ok (some i) ∧ SlotSome mem start i row ∧ ce_of net dg = ok ce) ∧
+          ok (some i) ∧ SlotSome mem start i row ∧ TcpEffect.dgCe dg = ce) ∧
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
-  have readCe : ce_of net dg = ok ce :=
+  have readCe : TcpEffect.dgCe dg = ce :=
     TcpLayerTopCloseArriveCommon.ce_of_eq_dgCeBit addresses network
   have closing : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     .inl (by rw [state]; trivial)

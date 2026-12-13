@@ -334,7 +334,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
     (hsr : row.state = .SynReceived)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
     (hret : segIn.facts.returnRoute = none)

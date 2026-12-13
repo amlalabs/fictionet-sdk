@@ -98,8 +98,7 @@ theorem listen_tick_records
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hign_seg : syn_ignored seg.flags sy net = ok false)
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
@@ -402,6 +401,9 @@ theorem listen_tick_records
           (hs'_am := by
             obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
             show final.cookie_ack_mtu = after.cookie_ack_mtu
+            rw [h]) (hs'_dev := by
+            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+            show final.device_mtu = after.device_mtu
             rw [h])
           eff eff ev he arriving reply replyBytes item hRel_after effective
           rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)
@@ -642,6 +644,9 @@ theorem listen_tick_records
             (hs'_am := by
               obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
               show final.cookie_ack_mtu = after.cookie_ack_mtu
+              rw [h]) (hs'_dev := by
+              obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+              show final.device_mtu = after.device_mtu
               rw [h])
             eff eff ev he arriving reply replyBytes item hRel_after effective
             rfl (fun _ _ h0 => by simp [he] at h0) rfl rfl (fun _ => rfl) (fun _ => rfl)

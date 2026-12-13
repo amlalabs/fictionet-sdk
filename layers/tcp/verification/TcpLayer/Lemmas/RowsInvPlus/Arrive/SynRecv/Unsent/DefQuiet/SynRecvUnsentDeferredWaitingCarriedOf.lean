@@ -92,6 +92,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -180,8 +181,8 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hce : TcpEffect.dgCe dg = ce)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hbelow : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
@@ -336,7 +337,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
   have hstep := synRecv_connRst_step_plus
     (s' := s4) (x := x) (m := segIn.ip)
-    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2) (stamp := rstStamp present ecr)
+    (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2) (hs'_dev := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.device_mtu2) (stamp := rstStamp present ecr)
     (more := rstMore inc x segIn.ip) (item := item) (b := .Upward (.Transport proto dg))
     (tsval := UInt32.ofNat (TcpLayerTopCloseSpec.resetTimestampValue c1').val)
     hrel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hnetR rfl hack (fun _ => htsv.1.imp id fun h0 => ⟨h0.1, h0.2 _⟩) (fun _ => htsv.2)
@@ -383,8 +384,8 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hce : TcpEffect.dgCe dg = ce)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -544,8 +545,7 @@ theorem synRecv_unsent_quiet_selected_plus
     network_of src dst = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
     fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-    (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+    ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
     syns_of dg = ok sy →
     syn_ignored decoded.fields.flags sy net = ok false →
     Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
@@ -580,10 +580,7 @@ theorem synRecv_unsent_quiet_selected_plus
         item.facts.returnRoute = none ∧
         item.facts.sourceUnspecified = unspecifiedSource source ∧
         item.facts.ce =
-          (if dg.packet.val.length < 2 then false
-           else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-             ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 + (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-           else (((dg.packet.val.getD 1 0#u8).val % 4) == 3))
+          (decide (dg.traffic_class.val % 4 = 3))
     | _ => True
   have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
     rw [← below]; exact ⟨rfl, rfl, rfl⟩
@@ -726,8 +723,7 @@ theorem unsent_quiet_tick_carried
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
@@ -910,8 +906,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →

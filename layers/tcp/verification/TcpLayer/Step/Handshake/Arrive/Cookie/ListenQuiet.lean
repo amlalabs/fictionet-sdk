@@ -240,7 +240,7 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
       TcpTopRel mem laws config key cookieKey s_b l' h' →
       TcpTopRel mem laws config key cookieKey s_a l' h' :=
     fun _ _ _ _ h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b h_g h_ck h_am hR =>
-      replace_listen_row_now_rel (hs'_gen := h_g) (hs'_ck := h_ck) (hs'_am := h_am) at_ eff row hlis
+      replace_listen_row_now_rel (hs'_gen := h_g) (hs'_ck := h_ck) (hs'_am := h_am) (hs'_dev := h_dev) at_ eff row hlis
         h_o h_os h_ol h_k h_t h_rep h_adv h_dm h_da h_ca h_cb h_cnta h_cntb h_rne h_rat_a h_rat_b hR
   -- `Arriving` & `Dispatch = .listen w`
   let arr : HostForm.Arriving :=
@@ -254,12 +254,10 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
     have h1 : TcpProtoSpec.discardsSyn
         ({ segment := seg
            broadcastDestination :=
-             dg.directed_broadcast ||
-               (match dg.link with | .Unicast => false | _ => true) ||
+             (match dg.delivery with | .Unicast => false | _ => true) ||
                (netSwap (netOf net)).localGroup
            sourceValid :=
-             !dg.source_directed_broadcast &&
-               !dg.source_anycast &&
+             (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                !(netSwap (netOf net)).remoteGroup
            sourceUnspecified := unspecifiedSource (netOf net).localAddress } : TcpProtoSpec.Arrival) = false := by
       cases net <;> exact (ok_inj hign_rfc).symm
@@ -520,6 +518,8 @@ theorem listen_quiet_step : ListenQuietStep cookieKey := by
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
       have hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by
         obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact ham0
+      have hs2_dev : s2.device_mtu = s.device_mtu := by
+        obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hdev0
       have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
           else Tcp.take mem s net bytes syns now) = ok (.Row at_, s2) := by
         rw [htk_eq]

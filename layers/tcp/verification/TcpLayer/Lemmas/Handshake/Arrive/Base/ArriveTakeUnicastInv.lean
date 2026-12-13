@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Data.Take.PredictedRev
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.SynsOf
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # A unicast arrival on a row that is not ESTABLISHED, read back to `take_general`
 
@@ -55,7 +56,7 @@ theorem rowsEquiv_of_obsEq' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
     fun f => congrArg f h1
   exact ⟨e Tcp.owed, e Tcp.owed_start, e Tcp.owed_len, e Tcp.key, e Tcp.turn, e Tcp.prepared,
     e Tcp.built, e Tcp.reports_owed, e Tcp.advice_owed, e Tcp.deferred_mask, e Tcp.deferred_at,
-    e Tcp.clock, hc, hr, e Tcp.generation, e Tcp.cookies, e Tcp.cookie_sent_at, e Tcp.cookie_ack_mtu⟩
+    e Tcp.clock, hc, hr, e Tcp.generation, e Tcp.cookies, e Tcp.cookie_sent_at, e Tcp.cookie_ack_mtu, e Tcp.device_mtu⟩
 
 /-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
 targeting a non-`Established` row to recover `a = .Done` and a
@@ -76,10 +77,9 @@ theorem arrive_take_unicast_inv
     (hclk : after.clock = eff)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
+    (hsy : syns_of dg = ok sy) (hce : TcpEffect.dgCe dg = ce)
     (hfind : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (hslot : SlotSome mem after slot current) (hnotEst : current.state ≠ .Established)
@@ -93,7 +93,7 @@ theorem arrive_take_unicast_inv
   have readSource : (if dg.source_directed_broadcast || dg.source_anycast
       then ok Syns.Ignored else ok Syns.Taken) = ok sy := by
     rw [TcpLayerHost.syns_of_eq dg, link, directed] at hsy
-    by_cases invalid : (dg.source_directed_broadcast || dg.source_anycast) = true <;>
+    by_cases invalid : (match dg.source_class with | .Broadcast | .Anycast => true | _ => false) = true <;>
       simpa [invalid] using hsy
   have same : { dg with link := .Unicast } = dg := by rw [← link]
   have htake_eq :
@@ -102,7 +102,7 @@ theorem arrive_take_unicast_inv
           else Tcp.take mem after net bytes sy eff) >>= fun p => ok (.Done, p.2)) := by
     change Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
       mem after eff (.Upward (.Transport proto dg)) = _
-    simp only [TcpEffect.Tcp.takes_arrive_eq]
+    simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
     rw [TcpLayerHost.transport_network_readback dg src dst net haddr hnet]
     split
     · exfalso

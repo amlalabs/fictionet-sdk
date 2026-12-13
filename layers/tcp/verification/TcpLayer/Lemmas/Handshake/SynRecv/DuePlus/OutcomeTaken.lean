@@ -60,6 +60,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: SYN-RECEIVED from a taken outcome -/
 
@@ -128,9 +129,9 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -217,7 +218,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair act ceHon rs.queued none
     have hon_of : row.agreed.stamps = conn.Stamps.On → rxTsOn { row with now := eff } = true := by
       intro hst; show (match row.agreed.stamps with | .On => true | .Off => false) = true; rw [hst]
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hlast_ka := rfl) (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
       (ordinary := ordinary) (hdrop_ack := fun drop _ _ flag => silent drop flag)
       (x := openRxWithThrottle { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled)
@@ -293,7 +294,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
         F hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .reset false rs.queued none
-    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2)
+    obtain ⟨hR1, hAt1, hOT1⟩ := TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) (hs'_dev := F.device_mtu2)
       (x := openRx { row with now := eff } eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none)
       (m := segIn.ip)
@@ -446,7 +447,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       inc.pair.localSocket.address (entries inc.log ++ [.received x segIn.ip])
     obtain ⟨hrel4, hat4, hon4⟩ := TcpLayerTopHandshakeSynRecvRstArm.arrive_replyRst_synRecv_step_rel
       (s' := s4) (x := x) (m := segIn.ip)
-      (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2)
+      (hs'_ck := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookies2) (hs'_am := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.cookie_ack_mtu2) (hs'_dev := by obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact F.device_mtu2)
       (stamp := TcpLayerTopHandshakeSynRecvArmRstItem.rstStamp present ecr)
       (more := TcpLayerTopHandshakeSynRecvArmRstItem.rstMore inc x segIn.ip)
       (item := item) (b := .Upward (.Transport proto dg))

@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The SYN-RECEIVED arrival with no timer due (`arrive_handshake_synReceived`)
 
@@ -139,12 +140,10 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -152,7 +151,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
     -- The datagram and the layer's reading of it.
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))

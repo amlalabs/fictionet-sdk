@@ -5,7 +5,7 @@ import TcpWork.RunTree
 /-! # Work of `Tcp.too_large_chosen`
 
 The segment `prepare` chose, refused as too large for the path: the chosen
-row's segment size lowered to the path's (`icmp.Conn.path_mtu`, which keeps
+row's segment size lowered to the path's (`icmp.Conn.limit_segment`, which keeps
 its tables) and the clock stepped if that shrank it, or else the segment
 handled as unsent (`Tcp.unsent_chosen`). -/
 
@@ -47,10 +47,10 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
       ok (some conn) → conn.flight.len.val ≤ F)
     (hR : ∀ i conn, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self.rows i =
       ok (some conn) → conn.sacked.len.val ≤ R)
-    (now : Std.U64) (mtu : Std.U32) :
-    Bounded (Tcp.too_large_chosen mem self now mtu)
+    (now : Std.U64) (limit : icmp.Limit) :
+    Bounded (Tcp.too_large_chosen mem self now limit)
       (9002 + Tcp.step_clock.cost + Tcp.take_owed.cost + output.Conn.refused_after_sent.cost +
-        icmp.Conn.path_mtu.cost + 30 * F + 3 * R) := by
+        icmp.Conn.limit_segment.cost + 30 * F + 3 * R) := by
   unfold Counted.Bounded
   intro r c h
   unfold Tcp.too_large_chosen at h
@@ -79,9 +79,8 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
     | some conn =>
       obtain ⟨conn1, c4, c5, h4, h5, e5⟩ := Counted.run_bind_inv_explicit h3
       clear h3
-      have k4 := (icmp.Conn.path_mtu.bounded _ _ _ _ conn mtu 0#u16 0#u16).run_le h4
-      have flight := icmp.Conn.path_mtu_flight _ _ _ _ conn mtu 0#u16 0#u16 h4
-      have sacked := icmp.Conn.path_mtu_sacked _ _ _ _ conn mtu 0#u16 0#u16 h4
+      have k4 := (icmp.Conn.limit_segment.bounded _ _ _ _ conn limit 0#u16 0#u16).run_le h4
+      obtain ⟨flight, sacked⟩ := icmp.Conn.limit_segment_tables _ _ _ _ conn limit 0#u16 0#u16 h4
       rcases Counted.run_ite_inv h5 with ⟨-, h6⟩ | ⟨-, h6⟩
       · obtain ⟨x, c6, c7, h7, h8, e8⟩ := Counted.run_bind_inv_explicit h6
         clear h6

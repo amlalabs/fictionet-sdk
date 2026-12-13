@@ -228,6 +228,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     · clock_same
       case cookies => change s1.cookies = s.cookies; unfold s1 stepped; split <;> rfl
       case cookieAckMtu => change s1.cookie_ack_mtu = s.cookie_ack_mtu; unfold s1 stepped; split <;> rfl
+      case deviceMtu => change s1.device_mtu = s.device_mtu; unfold s1 stepped; split <;> rfl
       case cookieSentAt => change s1.cookieSentAt = s.cookieSentAt; unfold s1 stepped; split <;> rfl
     · clock_rest
       case clock_lt_far => change s1.clock.val < seq.FAR.val; rw [hs1_clk]; exact TcpLayerStepClock.effNow_lt_far s now hci.clock_lt_far

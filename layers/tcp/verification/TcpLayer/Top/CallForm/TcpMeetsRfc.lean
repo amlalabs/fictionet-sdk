@@ -286,7 +286,7 @@ theorem tcp_meets_rfc {Secret : Type}
       | ProbeDue p pn =>
         have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
             mem s now (.ProbeDue p pn) = ok (.Done, sClk) := by
-          simp only [TcpEffect.Tcp.takes_arrive_eq]
+          simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
           rw [hsc, bind_ok]; simp only [uncurry_apply_pair]
         let ev : TcpProtoSpec.HostCalls.CallsEv Msg :=
           .unmatchedPath t (toAddrN pn.source) (toAddrN pn.destination) pn.tos.val pn.mtu.val
@@ -318,7 +318,7 @@ theorem tcp_meets_rfc {Secret : Type}
           let sClk' : Tcp M Bf Rn Rw Ow := { sClk with too_big := none }
           have harr : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
               mem s now (.Upward (.Error proto e)) = ok (.Done, sClk') := by
-            simp only [TcpEffect.Tcp.takes_arrive_eq]
+            simp only [TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq]
             rw [hsc, bind_ok]; simp only [uncurry_apply_pair, hrep_e, bind_ok, sClk']
           let ev : TcpProtoSpec.HostCalls.CallsEv Msg := .unmatchedIcmp t (erroredN e)
           have hnd' : TcpProtoSpec.HostCalls.NonDecreasing (l ++ [ev]) :=
@@ -346,13 +346,11 @@ theorem tcp_meets_rfc {Secret : Type}
         | Transport proto dg =>
           obtain ⟨srcA, dstA, net, haddr, hnet_of, hsrc_eq, hdst_eq, hfam⟩ := dg_addresses_ok dg
           obtain ⟨bytes, hbytes, hbytes_val⟩ := dg_datagram_ok dg
-          let syns : Syns := if (dg.directed_broadcast || (match dg.link with
-              | .Unicast => false | _ => true)) || (dg.source_directed_broadcast || dg.source_anycast)
+          let syns : Syns := if ((match dg.delivery with | .Unicast => false | _ => true)) || (match dg.source_class with | .Broadcast | .Anycast => true | _ => false)
             then Syns.Ignored else Syns.Taken
           have hsyns : syns_of dg = ok syns := TcpLayerHost.syns_of_eq dg
           obtain ⟨ce, hce⟩ := ce_of_ok net dg
-          let groupDest := dg.directed_broadcast ||
-            (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
+          let groupDest := (match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup
           have discardGroup (group : groupDest = true) :
               (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple mem).arrive
                 s now (.Upward (.Transport proto dg)) = ok (.Done, sClk) := by
@@ -388,12 +386,10 @@ theorem tcp_meets_rfc {Secret : Type}
                       facts :=
                         { segment := ()
                           broadcastDestination :=
-                            dg.directed_broadcast ||
-                            (match dg.link with | .Unicast => false | _ => true) ||
+                            (match dg.delivery with | .Unicast => false | _ => true) ||
                             (netSwap (netOf net)).localGroup
                           sourceValid :=
-                            !dg.source_directed_broadcast &&
-                            !dg.source_anycast &&
+                            (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                             !(netSwap (netOf net)).remoteGroup
                           sourceUnspecified := TcpProtoSpec.unspecifiedSource (toAddrN srcA)
                           more := false
@@ -413,12 +409,10 @@ theorem tcp_meets_rfc {Secret : Type}
               facts :=
                 { segment := ()
                   broadcastDestination :=
-                    dg.directed_broadcast ||
-                    (match dg.link with | .Unicast => false | _ => true) ||
+                    (match dg.delivery with | .Unicast => false | _ => true) ||
                     (netSwap (netOf net)).localGroup
                   sourceValid :=
-                    !dg.source_directed_broadcast &&
-                    !dg.source_anycast &&
+                    (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
                     !(netSwap (netOf net)).remoteGroup
                   sourceUnspecified := TcpProtoSpec.unspecifiedSource (toAddrN srcA)
                   more := false

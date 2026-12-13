@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Datagram.TypedAddresses
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -26,13 +27,13 @@ import TcpLayer.Effect.Arrive.SegOf
 import DatagramsInterface.Effect.DatagramAddresses
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
-import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Conn.ApplySetting
 import TcpLayer.Effect.Conn.SetChallengeAckInterval
 import TcpLayer.Effect.Conn.SetChallengeAckLimit
 import TcpLayer.Effect.Cookie.SentAt
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,7 +52,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 Reusable thin `*_spec` lemmas (named projections only) for:
 * `ends_of_spec`, `arrive.seg_of_spec`,
-* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`, `quoted_ends_spec`,
+* `dg_addresses_spec`, `dg_datagram_spec`, `ce_of_spec`,
 * `open_passive_spec`, `listen_spec`,
 * `take_falls_to_general_of_not_estab` (for all Phase 1 arrivals not hitting an
   `Established` row),
@@ -123,74 +124,14 @@ theorem dg_addresses_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)
     ∃ src dst net,
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses d = ok (src, dst) ∧
       network_of src dst = ok (some net) ∧
-      tcpToAddr src = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
-      tcpToAddr dst = (if decide ((d.packet.val.headD 0#u8).val / 16 = 6) then
-          AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes
-            (if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-             else List.replicate 16 0#8)).toNat)
-        else
-          AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes
-            (if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-             else List.replicate 4 0#8)).toNat)) ∧
+      tcpToAddr src = tcpDgSource d.endpoints ∧
+      tcpToAddr dst = tcpDgDestination d.endpoints ∧
       ((∃ a b, src = .V4 a ∧ dst = .V4 b ∧
           net = .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes b)) ∨
        (∃ a b, src = .V6 a ∧ dst = .V6 b ∧
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) := by
-  have h40 := usize_max_ge_40
-  have hzero_map : ∀ k, (List.replicate k (0#u8 : U8)).map UScalar.bv = List.replicate k 0#8 := by
-    intro k; simp [List.map_replicate]
-  by_cases hdiv6 : (d.packet.val.headD 0#u8).val / 16 = 6
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok true := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_true]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.sixteen_run_val d.packet 8#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.sixteen_run_val d.packet 24#usize (by simp; omega)
-    refine ⟨.V6 a, .V6 a1, .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v6 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inr ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 24 ≤ d.packet.val.length then ((d.packet.val.drop 8).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [hav]; by_cases hlen : 24 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 40 ≤ d.packet.val.length then ((d.packet.val.drop 24).take 16).map UScalar.bv
-          else List.replicate 16 0#8 := by
-        rw [ha1v]; by_cases hlen : 40 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u128_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v6 (BitVec.ofNat 128 (BitVec.fromBEBytes x).toNat)) hmap
-  · have hflag : fictionet_interface_datagrams.DatagramSharedASliceU8.has_ipv6_header d = ok false := by
-      rw [DatagramsEffect.datagram_has_ipv6_header_eq]
-      simp only [DatagramsEffect.datagramIsIpv6, hdiv6, decide_false]
-    obtain ⟨a, ha_run, hav⟩ := DatagramsInterface.four_run_val d.packet 12#usize (by simp; omega)
-    obtain ⟨a1, ha1_run, ha1v⟩ := DatagramsInterface.four_run_val d.packet 16#usize (by simp; omega)
-    refine ⟨.V4 a, .V4 a1, .V4 (core.num.U32.from_be_bytes a) (core.num.U32.from_be_bytes a1),
-      DatagramsEffect.datagram_addresses_of_run (.v4 hflag ha_run ha1_run),
-      by simp [TcpEffect.network_of_eq, lift], ?_, ?_, Or.inl ⟨a, a1, rfl, rfl, rfl⟩⟩
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a.val.map UScalar.bv =
-          if 16 ≤ d.packet.val.length then ((d.packet.val.drop 12).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [hav]; by_cases hlen : 16 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
-    · simp only [hdiv6, decide_false, Bool.false_eq_true, ↓reduceIte]
-      have hmap : a1.val.map UScalar.bv =
-          if 20 ≤ d.packet.val.length then ((d.packet.val.drop 16).take 4).map UScalar.bv
-          else List.replicate 4 0#8 := by
-        rw [ha1v]; by_cases hlen : 20 ≤ d.packet.val.length <;> simp [hlen, hzero_map, Slice.length]
-      simp only [tcpToAddr, u32_from_be_bv]
-      exact congrArg (fun x => AddressesRoutes.Address.v4 (BitVec.ofNat 32 (BitVec.fromBEBytes x).toNat)) hmap
+  obtain ⟨src, dst, net, a, n, s, t, -, f⟩ := TcpLayerDatagram.dg_typed_addresses d
+  exact ⟨src, dst, net, a, n, s, t, f⟩
 
 theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
     ∃ s, fictionet_interface_datagrams.DatagramSharedASliceU8.datagram d = ok s ∧
@@ -200,27 +141,9 @@ theorem dg_datagram_spec (d : fictionet_interface_datagrams.Datagram (Slice U8))
       (UScalar.cast .Usize d.«end»), DatagramsEffect.datagram_datagram_eq d, ?_⟩
   rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
-theorem ce_of_spec (network : fictionet_proto_tcp.segment.Network)
+theorem ce_of_spec (_network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, ce_of network d = ok b := by
-  simp only [TcpEffect.ce_of_eq]
-  by_cases hlt : Slice.len d.packet < 2#usize
-  · exact ⟨false, by simp [hlt]⟩
-  · simp only [hlt, ↓reduceIte]
-    have hge : 2 ≤ d.packet.val.length := by
-      have : ¬ (Slice.len d.packet).val < 2 := hlt
-      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    cases network with
-    | V4 _ _ =>
-      obtain ⟨tos, htos, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
-      rw [htos, bind_ok]; simp only [lift, bind_ok]; exact ⟨_, rfl⟩
-    | V6 _ _ =>
-      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by simp [Slice.length]; omega))
-      obtain ⟨i3, hi3, -⟩ := ok_of_spec (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
-      obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
-      obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
-      rw [hi1, bind_ok]; simp only [lift, bind_ok]
-      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]; exact ⟨_, rfl⟩
+    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
 
 /-! ## `TcpRowsEquiv` and `TcpTopRel` transport across row-equivalent hosts -/
 
@@ -241,7 +164,8 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
   (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
   s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookieSentAt = s.cookieSentAt ∧
-  s0.cookie_ack_mtu = s.cookie_ack_mtu
+  s0.cookie_ack_mtu = s.cookie_ack_mtu ∧
+  s0.device_mtu = s.device_mtu
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
@@ -278,7 +202,11 @@ theorem TcpRowsEquiv.cookieSentAt {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tc
 
 theorem TcpRowsEquiv.cookie_ack_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.cookie_ack_mtu = s.cookie_ack_mtu :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+theorem TcpRowsEquiv.device_mtu {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
+    (h : TcpRowsEquiv mem s0 s) : s0.device_mtu = s.device_mtu :=
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) (j : Usize) :
@@ -288,7 +216,7 @@ theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn
 
 theorem tcpRowsEquiv_refl (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) : TcpRowsEquiv mem s s :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem tcpHostApi_call_eq {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {now : U64} {c : fictionet_interface_streams.tcp.TcpHostCall}

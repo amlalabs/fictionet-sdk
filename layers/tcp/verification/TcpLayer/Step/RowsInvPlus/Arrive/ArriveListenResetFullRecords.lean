@@ -137,7 +137,7 @@ theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (synsRead : syns_of dg = ok syns)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =

@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -77,8 +78,8 @@ def GeneralTake (mem : memory.Memory M Bf Rn Rw Ow)
     network_of src dst = ok (some net) ∧
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
     syns_of dg = ok sy ∧
-    (ce_of net dg = ok true ∨
-      (ce_of net dg = ok false ∧
+    (TcpEffect.dgCe dg = true ∨
+      (TcpEffect.dgCe dg = false ∧
         ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
           ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
               (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →

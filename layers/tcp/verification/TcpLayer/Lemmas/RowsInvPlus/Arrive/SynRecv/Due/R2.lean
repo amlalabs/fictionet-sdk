@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.ReturnsToListen
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The carried SYN-RECEIVED arrival after an R2 give-up tick
 
@@ -115,8 +116,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -135,7 +135,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (closed : Bool) (events : List (CallsEv Msg)),
       arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
       syn_ignored sg.flags sy net = ok false ∧
-      ce_of net dg = ok ce ∧
+      TcpEffect.dgCe dg = ce ∧
       TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept wireSeg) ∧
       wireSeg.header =
         { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -300,8 +300,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hsr : row.state = .SynReceived)
@@ -310,7 +309,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {events : List (CallsEv Msg)}
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign_sg : syn_ignored sg.flags sy net = ok false)
-    (ceRead : ce_of net dg = ok ce)
+    (ceRead : TcpEffect.dgCe dg = ce)
     (hcontrol : ((sg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
@@ -367,8 +366,7 @@ theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) =
+      ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) =
           false →
       syns_of dg = ok sy →
       syn_ignored decoded.fields.flags sy net = ok false →

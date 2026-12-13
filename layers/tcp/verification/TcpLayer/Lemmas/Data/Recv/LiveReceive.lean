@@ -77,5 +77,6 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
   h2_gen' : s2.generation = s.generation
   h2_ck' : s2.cookies = s.cookies
   h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu
+  h2_dev' : s2.device_mtu = s.device_mtu
 
 end TcpLayerTopDataRecv

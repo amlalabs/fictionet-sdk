@@ -101,7 +101,7 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
     reportStep clockRel clockReads clockRows clockTimers clockDue
   have ran : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s') := by
     simp only [tcpTakes,
-      TcpEffect.Tcp.takes_arrive_eq,
+      TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq,
       clock, bind_ok, uncurry_apply_pair]
     rw [report, bind_ok]
   have logs : l ++ ([.clockTick t] ++ es) = (l ++ [.clockTick t]) ++ es := by simp

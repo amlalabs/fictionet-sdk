@@ -126,7 +126,7 @@ theorem accepted_syn_transport_unicast
     (sy : Syns) (readSyns : syns_of dg = ok sy) (kept : syn_ignored flags sy net = ok false)
     (readFlags : segment.header.flags = TcpProtoSpec.Flags.ofNat flags.val)
     (syn : segment.header.flags.syn = true) :
-    (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false := by
   obtain ⟨actual, mode, observed⟩ := TcpLayerHost.syn_ignored_rfc dg net flags segment readFlags
   rw [readSyns] at mode
@@ -171,21 +171,14 @@ theorem below_transport_eq (h : List LayerEv) (proto : U8)
       facts :=
         { segment := ()
           broadcastDestination :=
-            dg.directed_broadcast ||
-            (match dg.link with | .Unicast => false | _ => true) ||
+            (match dg.delivery with | .Unicast => false | _ => true) ||
             (netSwap (TcpSegmentRfc.netOf net)).localGroup
           sourceValid :=
-            !dg.source_directed_broadcast &&
-            !dg.source_anycast &&
+            (match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
             !(netSwap (TcpSegmentRfc.netOf net)).remoteGroup
           more := false
           ce :=
-            if dg.packet.val.length < 2 then false
-            else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-              ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
-                (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-            else
-              (((dg.packet.val.getD 1 0#u8).val % 4) == 3)
+            decide (dg.traffic_class.val % 4 = 3)
           returnRoute := none
           sourceUnspecified := unspecifiedSource (toAddr src) }
       ip := { localAddress := toAddr dst, ipOptions := [] } }

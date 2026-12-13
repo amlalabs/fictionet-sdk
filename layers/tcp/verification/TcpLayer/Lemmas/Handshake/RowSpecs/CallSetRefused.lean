@@ -137,6 +137,7 @@ theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
           case clockLe => exact Nat.le_of_eq (by rw [hclk])
           case cookies => exact heq0.cookies
           case cookieAckMtu => exact heq0.cookie_ack_mtu
+          case deviceMtu => exact heq0.device_mtu
         · clock_rest
           case row_now_le =>
             intro i r hs; rw [hclk]; exact hRel.clock_inv.row_now_le i r ((hslot_iff i r).mp hs)
@@ -213,7 +214,7 @@ theorem arrive_probe_due_with {mem : memory.Memory M Bf Rn Rw Ow}
   let ev : CallsEv Msg := .unmatchedPath t (tcpToAddr pn.source) (tcpToAddr pn.destination) pn.tos.val pn.mtu.val
   have harr : (tcpTakes mem).arrive s now (.ProbeDue p pn) = ok (.Done, { s with clock := eff }) := by
     simp only [tcpTakes,
-      TcpEffect.Tcp.takes_arrive_eq,
+      TcpEffect.Tcp.takes_arrive_eq, TcpEffect.Tcp.arrive_slow_eq,
       hclk, bind_ok, uncurry_apply_pair]
   obtain ⟨hRel', hAt, hOT, hwit⟩ := step_noop_event_with (xs := [.below (.ProbeDue p pn)]) now eff ev hRel heff rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ h => by simp [ev] at h)
     (unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 (by simp [ev]))
@@ -351,7 +352,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl, rfl, rfl⟩
       rw [hrow' j]
       by_cases hjn : j = nm.row
       · subst hjn; simp [ho]

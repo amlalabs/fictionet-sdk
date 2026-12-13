@@ -136,6 +136,7 @@ import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -205,11 +206,11 @@ theorem finish_open_due_listener_accept_plus
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (syns : syns_of dg = ok sy)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting startNow = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =

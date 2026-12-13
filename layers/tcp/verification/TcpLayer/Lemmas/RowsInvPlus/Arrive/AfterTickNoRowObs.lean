@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Reset.TcpTopInvPlusOfObsEq
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # The second no-row exit over the carried relation, read through the flow table
 
@@ -45,9 +46,9 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : ce_of net dg = ok ce)
+    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (unmatched : Tcp.find_for mem after net decoded.fields.source_port
       decoded.fields.destination_port = ok none)

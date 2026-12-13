@@ -326,6 +326,7 @@ theorem endNext_clock (H : EndNextStep mem laws config key cookieKey s s' cs l n
     case key => exact H.key_eq
     case cookies => exact H.host_cookies
     case cookieAckMtu => exact H.host_cookie_ack_mtu
+    case deviceMtu => exact H.host_device_mtu
     case clockLe => rw [H.clk]; omega
     case owed => exact H.owed
     case owedLen => exact H.owed_len

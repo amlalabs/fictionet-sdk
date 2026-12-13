@@ -65,6 +65,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -122,9 +123,9 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsyns : syns_of dg = ok syns)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
-    (hunicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hseg_hdr : seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val)
     (hloc_eq : segIn.ip.localAddress = tcpToAddr dstA)
@@ -295,12 +296,10 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hsource_eq : segIn.facts.sourceUnspecified = unspecifiedSource (tcpToAddr srcA))
     (hnot_broadcast : segIn.facts.broadcastDestination = false)
     (hbcast_eq : segIn.facts.broadcastDestination =
-      (dg.directed_broadcast ||
-        (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (netSwap (netOf net)).localGroup))
     (hsrcv_eq : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast &&
-        !dg.source_anycast &&
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) &&
         !(netSwap (netOf net)).remoteGroup))
     (hnet_pair : ∀ sp dp : UInt16,
       HostForm.network ⟨⟨tcpToAddr dstA, dp⟩, ⟨tcpToAddr srcA, sp⟩⟩ =
@@ -308,7 +307,7 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     -- The datagram and the layer's reading of it.
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
-    (hce : ce_of net dg = ok ce)
+    (hce : TcpEffect.dgCe dg = ce)
     (hce_eq : segIn.facts.ce = ce)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
@@ -455,8 +454,7 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (unicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (syns : syns_of dg = ok sy)
     (ignore : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
@@ -488,27 +486,13 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
         item.facts.returnRoute = none ∧
         item.facts.sourceUnspecified = unspecifiedSource source ∧
         item.facts.ce =
-          (if dg.packet.val.length < 2 then false
-           else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-             ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 + (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-           else
-             (((dg.packet.val.getD 1 0#u8).val % 4) == 3))
+          (decide (dg.traffic_class.val % 4 = 3))
     | _ => True
   have inputMetadata : metadata (.host (.segment (tcpToAddr src) (tcpToAddr dst) input)) := by
     rw [← below]
     exact ⟨rfl, rfl, rfl⟩
   obtain ⟨returnRoute, sourceMatch, ceInput⟩ := inputMetadata
-  have ceSpec : ce_of net dg = ok
-      (if dg.packet.val.length < 2 then false
-       else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-         ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 + (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-       else
-         (((dg.packet.val.getD 1 0#u8).val % 4) == 3)) :=
-    TcpLayerTopDataArrivePrep.ce_of_spec net dg
-      (TcpLayerTopHandshakeSynRecvConnected.ipVersion dg src dst net addresses network)
-  have ceEq : input.facts.ce = ce := by
-    rw [ceInput]
-    exact TcpLayerArrive.ok_inj (ceSpec.symm.trans ceRead)
+  have ceEq : input.facts.ce = ce := by rw [ceInput]; exact ceRead
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := H.witness
   have sendMax : row.send.max.val ≤ row.send.iss.val + 1 := by

@@ -220,8 +220,7 @@ theorem openData_classified_step_records
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hdp_eq : row0.ends.local_port = decoded.fields.destination_port)
     (hsp_eq : row0.ends.remote_port = decoded.fields.source_port)

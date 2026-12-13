@@ -24,7 +24,6 @@ import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.MatchesPeerEarly
 import TcpLayer.Effect.Tcp.MatchesRow
 import TcpLayer.Effect.Tcp.NetworkOf
-import TcpLayer.Effect.Tcp.QuotedEnds
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.ConnectionLoop
@@ -178,66 +177,6 @@ theorem received_swap (net : TcpProtoSpec.Network) (bs : TcpProtoSpec.Bytes)
     exact id
   | drop e => exact hasError_swap net bs e
   | reset e => rintro ⟨hk, he⟩; exact ⟨hk, hasError_swap net bs e he⟩
-
-theorem quoted_ends_ok (orig : Slice U8) :
-    ∃ o, quoted_ends orig = ok o ∧
-      ∀ src dst, o = some (src, dst) → ∃ net, network_of src dst = ok (some net) := by
-  simp only [TcpEffect.quoted_ends_eq]
-  by_cases hemp : orig.length = 0
-  · have hb : core.slice.Slice.is_empty orig = ok true := by
-      unfold core.slice.Slice.is_empty
-      simp [List.isEmpty_iff_length_eq_zero, Slice.length] at hemp ⊢
-      exact hemp
-    rw [hb, bind_ok]
-    exact ⟨none, by simp, fun _ _ h => by cases h⟩
-  · have hb : core.slice.Slice.is_empty orig = ok false := by
-      unfold core.slice.Slice.is_empty
-      simp only [ok.injEq, decide_eq_false_iff_not]
-      intro hnil
-      apply hemp
-      simp [Slice.length, hnil]
-    rw [hb, bind_ok]
-    simp only [Bool.false_eq_true, ↓reduceIte]
-    obtain ⟨i, hi, -⟩ := ok_of_spec (Slice.index_usize_spec orig 0#usize
-      (by have : 0 < orig.length := Nat.pos_of_ne_zero hemp; simpa using this))
-    obtain ⟨i1, hi1, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i 4#i32 (by decide) (by decide))
-    rw [hi, bind_ok, hi1, bind_ok]
-    by_cases h6 : i1 = 6#u8
-    · simp only [h6, ↓reduceIte]
-      by_cases h40 : Slice.len orig < 40#usize
-      · simp only [h40, ↓reduceIte]; exact ⟨none, rfl, fun _ _ h => by cases h⟩
-      · simp only [h40, ↓reduceIte]
-        have hge : 40 ≤ orig.length := by
-          have : ¬ (Slice.len orig).val < 40 := h40
-          rw [Slice.len_val] at this; omega
-        obtain ⟨⟨s1, d1⟩, hloop⟩ := quoted_ends_loop_ok orig hge 16 _ _ 0#usize (by simp)
-        rw [hloop, bind_ok]
-        exact ⟨some (.V6 s1, .V6 d1), rfl, fun _ _ h => by
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-          exact ⟨.V6 (core.num.U128.from_be_bytes s1) (core.num.U128.from_be_bytes d1),
-            by simp [TcpEffect.network_of_eq, lift]⟩⟩
-    · simp only [h6, ↓reduceIte]
-      by_cases h20 : Slice.len orig < 20#usize
-      · simp only [h20, ↓reduceIte]; exact ⟨none, rfl, fun _ _ h => by cases h⟩
-      · simp only [h20, ↓reduceIte]
-        have hge : 20 ≤ orig.length := by
-          have : ¬ (Slice.len orig).val < 20 := h20
-          rw [Slice.len_val] at this; omega
-        obtain ⟨i3, hi3, -⟩ := ok_of_spec (Slice.index_usize_spec orig 12#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec orig 13#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i5, hi5, -⟩ := ok_of_spec (Slice.index_usize_spec orig 14#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i6, hi6, -⟩ := ok_of_spec (Slice.index_usize_spec orig 15#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i7, hi7, -⟩ := ok_of_spec (Slice.index_usize_spec orig 16#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i8, hi8, -⟩ := ok_of_spec (Slice.index_usize_spec orig 17#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i9, hi9, -⟩ := ok_of_spec (Slice.index_usize_spec orig 18#usize (by simp [Slice.length] at hge ⊢; omega))
-        obtain ⟨i10, hi10, -⟩ := ok_of_spec (Slice.index_usize_spec orig 19#usize (by simp [Slice.length] at hge ⊢; omega))
-        simp only [hi3, hi4, hi5, hi6, hi7, hi8, hi9, hi10, bind_ok]
-        let a4 : Std.Array U8 4#usize := Std.Array.make 4#usize [i3, i4, i5, i6]
-        let b4 : Std.Array U8 4#usize := Std.Array.make 4#usize [i7, i8, i9, i10]
-        exact ⟨some (.V4 a4, .V4 b4), rfl, fun _ _ h => by
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj h)
-          exact ⟨.V4 (core.num.U32.from_be_bytes a4) (core.num.U32.from_be_bytes b4),
-            by simp [TcpEffect.network_of_eq, lift]⟩⟩
 
 variable {M Bf Rn Rw Ow : Type}
 

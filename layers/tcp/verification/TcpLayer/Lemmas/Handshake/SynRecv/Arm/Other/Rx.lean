@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # Phase 1 (`Handshake`): the SYN-RECEIVED arrival as the record's log reads it
 
@@ -299,9 +300,9 @@ def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
     network_of srcA dstA = ok (some net) →
     fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
     syns_of dg = ok syns →
-    ce_of net dg = ok ce →
+    TcpEffect.dgCe dg = ce →
     segIn.facts.ce = ce →
-    (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false →
     seg.header.ack = UInt32.ofNat decoded.fields.acknowledgment.val →
     segIn.ip.localAddress = tcpToAddr dstA →

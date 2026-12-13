@@ -31,7 +31,7 @@ theorem admitted_source {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     (synsEq : syns_of dg = ok syns)
     (admitted : syn_ignored_at syns net = ok false)
     (srcv : segIn.facts.sourceValid =
-      (!dg.source_directed_broadcast && !dg.source_anycast && !(netSwap (netOf net)).remoteGroup))
+      ((match dg.source_class with | .Broadcast | .Anycast => false | _ => true) && !(netSwap (netOf net)).remoteGroup))
     (unspec : segIn.facts.sourceUnspecified = TcpProtoSpec.unspecifiedSource (tcpToAddr srcA)) :
     segIn.facts.sourceValid = true ∧ segIn.facts.sourceUnspecified = false := by
   obtain ⟨syns', hs', h⟩ := TcpLayerHost.syn_ignored_at_rfc dg net seg hsyn

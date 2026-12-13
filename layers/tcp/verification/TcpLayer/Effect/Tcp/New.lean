@@ -82,6 +82,7 @@ theorem Tcp.new_eq
                   reports_owed := false,
                   advice_owed := false,
                   too_big := none,
+                  device_mtu := 0#u32,
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
                   clock := 0#u64,

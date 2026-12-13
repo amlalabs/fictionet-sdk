@@ -49,6 +49,10 @@ theorem tick_row_for_take_cookie_ack_mtu {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) : s'.cookie_ack_mtu = s.cookie_ack_mtu := by
   cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now _ _).mp tick <;> rfl
 
+theorem tick_row_for_take_device_mtu {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {now : U64} {b : Bool}
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (b, s')) : s'.device_mtu = s.device_mtu := by
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem s at_ now _ _).mp tick <;> rfl
+
 /-- `step_clock` keeps the cookie key. -/
 theorem step_clock_cookies {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
     (h : Tcp.step_clock mem s now = ok (e, s')) : s'.cookies = s.cookies := by
@@ -57,6 +61,11 @@ theorem step_clock_cookies {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
 
 theorem step_clock_cookie_ack_mtu {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
     (h : Tcp.step_clock mem s now = ok (e, s')) : s'.cookie_ack_mtu = s.cookie_ack_mtu := by
+  obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
+  rfl
+
+theorem step_clock_device_mtu {s s' : Tcp M Bf Rn Rw Ow} {now e : U64}
+    (h : Tcp.step_clock mem s now = ok (e, s')) : s'.device_mtu = s.device_mtu := by
   obtain ⟨-, rfl⟩ := TcpLayerStepClock.step_clock_ok mem h
   rfl
 

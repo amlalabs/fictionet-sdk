@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -257,14 +258,10 @@ theorem received_netSwap {net : TcpProtoSpec.Network} {bs : Bytes} {seg : Segmen
   exact ⟨h1, by rw [maxSegmentLen_netSwap]; exact h2, h3, h4,
     by rw [checksumOk_netSwap]; exact h5, h6, h7, h8⟩
 
-/-- Exact ECN CE bit computed by `ce_of` and `tcpReading.below`. -/
-def dgCeBit (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Bool :=
-  if dg.packet.val.length < 2 then false
-  else if (dg.packet.val.getD 0 0#u8).val / 16 = 6 then
-    ((((dg.packet.val.getD 0 0#u8).val % 16 * 16 +
-      (dg.packet.val.getD 1 0#u8).val / 16) % 4) == 3)
-  else
-    (((dg.packet.val.getD 1 0#u8).val % 4) == 3)
+/-- The ECN CE bit TCP reads from the carrier's traffic class, as
+`tcpReading.below` reads it. -/
+abbrev dgCeBit (dg : fictionet_interface_datagrams.Datagram (Slice U8)) : Bool :=
+  TcpEffect.dgCe dg
 
 /-! ## `ends_of` and `network inc.pair` alignment -/
 

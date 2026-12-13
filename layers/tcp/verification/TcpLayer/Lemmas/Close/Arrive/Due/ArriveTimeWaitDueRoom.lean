@@ -42,6 +42,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,9 +75,9 @@ theorem finish_time_wait_due_closed
     (network : network_of src dst = ok (some net))
     (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (syns : syns_of dg = ok sy) (mark : ce_of net dg = ok ce)
+    (syns : syns_of dg = ok sy) (mark : TcpEffect.dgCe dg = ce)
     (keepsSyn : syn_ignored decoded.fields.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (unmatched : Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port = ok none)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
@@ -180,7 +181,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
@@ -310,7 +311,7 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (admitted : syn_ignored seg.flags sy net = ok false)
-    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+    (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (TcpSegmentRfc.netOf net)).localGroup) = false)
     (advance : Tcp.step_clock mem starting now = ok (clock, clocked))
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =

@@ -133,6 +133,7 @@ import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataClassifiedStepRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.ArriveOpenTickClosedPlus
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -208,8 +209,7 @@ theorem openData_due_arrive_plus
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
-    (hunicast : (dg.directed_broadcast ||
-      (match dg.link with | .Unicast => false | _ => true) ||
+    (hunicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
       (netSwap (netOf net)).localGroup) = false)
     (hsy : syns_of dg = ok sy)
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
@@ -241,7 +241,7 @@ theorem openData_due_arrive_plus
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ce : Bool := dgCeBit dg
-  have hce : ce_of net dg = ok ce := ce_of_eq_dgCeBit haddr hnet
+  have hce : TcpEffect.dgCe dg = ce := ce_of_eq_dgCeBit haddr hnet
   have hunicast_fn : DestinationUnicast b := by
     intro p' d' s' t' n' hb' ha' hn'
     injection hb' with hu; injection hu with hp hd; subst hp; subst hd
@@ -276,7 +276,7 @@ theorem openData_due_arrive_plus
           ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final) := by
     cases hce_val : ce with
     | true =>
-      have hce_true : ce_of net dg = ok true := by rw [← hce_val]; exact hce
+      have hce_true : TcpEffect.dgCe dg = true := by rw [← hce_val]; exact hce
       refine ⟨s, now,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using hrel0,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using reads0,
@@ -290,7 +290,7 @@ theorem openData_due_arrive_plus
       exact takes_arrive_of_take_with_ce mem s final now proto dg haddr hnet hbytes hsy hce_true
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htake) hunicast
     | false =>
-      have hce_false : ce_of net dg = ok false := by rw [← hce_val]; exact hce
+      have hce_false : TcpEffect.dgCe dg = false := by rw [← hce_val]; exact hce
       obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route hrows0 nb0 hrel0.host_queue
         net bytes sy now decoded hdec
       let effective : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
@@ -378,7 +378,7 @@ theorem openData_due_arrive_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded') ∧
       syns_of dg' = ok sy ∧ syn_ignored decoded'.fields.flags sy net = ok false ∧
       Tcp.find_for mem start net decoded'.fields.source_port decoded'.fields.destination_port = ok (some at_) ∧
-      SlotSome mem start at_ row ∧ ce_of net dg' = ok ce :=
+      SlotSome mem start at_ row ∧ TcpEffect.dgCe dg' = ce :=
     ⟨proto, dg, src, dst, decoded, rfl, haddr, hnet, hbytes, hdec, hsy, hign, startFind, startSlot, hce⟩
   have startTarget : TargetsRow mem start b at_ row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,

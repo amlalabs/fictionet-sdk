@@ -127,7 +127,8 @@ theorem tcpTopRel_replace_recv_buf_free
     (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
-    (hs'_am : s_a.cookie_ack_mtu = s_b.cookie_ack_mtu := by first | rfl | assumption) :
+    (hs'_am : s_a.cookie_ack_mtu = s_b.cookie_ack_mtu := by first | rfl | assumption)
+    (hs'_dev : s_a.device_mtu = s_b.device_mtu := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →

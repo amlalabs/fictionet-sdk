@@ -132,7 +132,7 @@ theorem call_receive_records
       have edge := ((hrows.slot_wf nm.row row hslot).connected hft).edge_lt_limit
       exact ⟨shift, by omega⟩
   obtain ⟨ans, s2, hrecv, _, h2_clk, h2_gen, h2_owed, h2_start, h2_len, h2_key, h2_turn, h2_rep,
-    h2_adv, h2_dm, h2_da, h2_ck, h2_am, h2_cnt, h2_other, h2_none, h2_some⟩ :=
+    h2_adv, h2_dm, h2_da, h2_ck, h2_am, h2_dev, h2_cnt, h2_other, h2_none, h2_some⟩ :=
     tcp_host_receive_spec mem laws s1 now1 nm count hwf_recv
   -- The caller reads the ready octets in place (`Tcp::readable`) before the call.
   obtain ⟨ra, rb, hread, hread_none, hread_some⟩ := tcp_readable_spec mem laws s nm
@@ -155,6 +155,7 @@ theorem call_receive_records
   have h2_da' : s2.deferred_at = s.deferred_at := h2_da.trans hs1_da
   have h2_ck' : s2.cookies = s.cookies := h2_ck.trans (by rw [hs1_eq])
   have h2_am' : s2.cookie_ack_mtu = s.cookie_ack_mtu := h2_am.trans (by rw [hs1_eq])
+  have h2_dev' : s2.device_mtu = s.device_mtu := h2_dev.trans (by rw [hs1_eq])
   have h2_gen' : s2.generation = s.generation := h2_gen.trans hs1_gen
   have h2_cnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
@@ -254,7 +255,7 @@ theorem call_receive_records
         have C : LiveReceive mem laws config key cookieKey s l h now nm count data cs now1 s2 row init last ans out' :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
-            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck', h2_am'⟩
+            h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck', h2_am', h2_dev'⟩
         by_cases hclosing : row.recv_buffer.len.val = 0 ∧
             (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)
         · obtain ⟨hans, hrow'_at⟩ := hcl_both hcl hclosing.1 hclosing.2

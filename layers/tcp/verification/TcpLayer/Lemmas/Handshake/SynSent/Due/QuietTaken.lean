@@ -72,6 +72,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 /-! # A quiet `SYN-SENT` arrival as `TakenArriveObl`
 
@@ -126,9 +127,9 @@ theorem takenArrive_selected_of_general_step_unicast
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) →
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
-      (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpSegmentRfc.netOf net)).localGroup) = false →
-      syns_of dg = ok sy → ce_of net dg = ok ce →
+      syns_of dg = ok sy → TcpEffect.dgCe dg = ce →
       (if ce then base = s ∧ effective = now
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
@@ -181,7 +182,7 @@ theorem takenArrive_selected_of_general_step_unicast
     exact ⟨{ s with clock := eff }, [.host event], clockOnly s now eff group clock,
       by simpa only [answer] using nextRel, timing, onTime⟩
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
-  have done : ∀ {i ce after es}, ce_of net dg = ok ce →
+  have done : ∀ {i ce after es}, TcpEffect.dgCe dg = ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
       TcpTopRel mem laws config key cookieKey after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es →
@@ -672,7 +673,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       (TcpLayerTopTimersTickRfc.rmi_now_bump matched oldClock) rfl ackTrue rfl bounds noPending
     have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel
       (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
-      (hs'_gen := by rw [frame]) (hs'_ck := by rw [frame]) (hs'_am := by rw [frame])
+      (hs'_gen := by rw [frame]) (hs'_ck := by rw [frame]) (hs'_am := by rw [frame]) (hs'_dev := by rw [frame])
       (more := rstMore inc x m) (item := item) (ow := true)
       baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
       rfl ackTrue

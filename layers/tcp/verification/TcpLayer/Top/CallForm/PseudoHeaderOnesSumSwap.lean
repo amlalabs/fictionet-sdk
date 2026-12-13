@@ -19,11 +19,10 @@ import TcpLayer.Step.Host.PadsNothing
 import TcpLayer.Effect.Alive.IdleOn
 import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
-import TcpLayer.Effect.Tcp.CeOf
-import TcpLayer.Lemmas.Handshake.Icmp.Specs.QuotedEndsLoop
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Effect.Tcp.EarliestNearMaxLoop
 import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -90,7 +89,7 @@ scoped notation:max "ipRefusalN " f:max =>
         StackBoundary.SendRefusal.arguments
     | fictionet_interface_datagrams.SendRefusal.NoRoute =>
         StackBoundary.SendRefusal.noRoute
-    | fictionet_interface_datagrams.SendRefusal.TooLarge =>
+    | fictionet_interface_datagrams.SendRefusal.TooLarge _ =>
         StackBoundary.SendRefusal.tooLarge
     | fictionet_interface_datagrams.SendRefusal.LocalNetwork =>
         StackBoundary.SendRefusal.localNetwork)
@@ -317,37 +316,9 @@ theorem dg_datagram_ok (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
       (UScalar.cast .Usize d.end), DatagramsEffect.datagram_datagram_eq d, ?_⟩
   rw [DatagramsInterface.withinSlice_val, U32.cast_Usize_val_eq, U32.cast_Usize_val_eq]
 
-theorem ce_of_ok (network : fictionet_proto_tcp.segment.Network)
+theorem ce_of_ok (_network : fictionet_proto_tcp.segment.Network)
     (d : fictionet_interface_datagrams.Datagram (Slice U8)) :
-    ∃ b, ce_of network d = ok b := by
-  simp only [TcpEffect.ce_of_eq]
-  by_cases hlt : Slice.len d.packet < 2#usize
-  · simp only [hlt, ↓reduceIte]; exact ⟨false, rfl⟩
-  · simp only [hlt, ↓reduceIte]
-    have hge : 2 ≤ d.packet.val.length := by
-      have : ¬ (Slice.len d.packet).val < 2 := hlt
-      rw [Slice.len_val] at this; simpa [Slice.length] using (Nat.le_of_not_lt this)
-    cases network with
-    | V4 _ _ =>
-      obtain ⟨tos, htos, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
-      rw [htos, bind_ok]
-      simp only [lift, bind_ok]
-      exact ⟨_, rfl⟩
-    | V6 _ _ =>
-      obtain ⟨i1, hi1, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 0#usize (by simp [Slice.length]; omega))
-      obtain ⟨i3, hi3, -⟩ := ok_of_spec
-        (U8.ShiftLeft_IScalar_spec (i1 &&& 15#u8) 4#i32 (by decide) (by decide))
-      obtain ⟨i4, hi4, -⟩ := ok_of_spec (Slice.index_usize_spec d.packet 1#usize (by simp [Slice.length]; omega))
-      obtain ⟨i5, hi5, -⟩ := ok_of_spec (UScalar.ShiftRight_IScalar_spec i4 4#i32 (by decide) (by decide))
-      rw [hi1, bind_ok]
-      simp only [lift, bind_ok]
-      rw [hi3, bind_ok, hi4, bind_ok, hi5, bind_ok]
-      exact ⟨_, rfl⟩
-
-theorem quoted_ends_loop_ok (orig : Slice U8) (h40 : 40 ≤ orig.length) :
-    ∀ (k : Nat) (s d : Std.Array U8 16#usize) (at' : Usize), 16 - at'.val ≤ k →
-      ∃ res, quoted_ends_loop orig s d at' = ok res
-  | _, s, d, at', _ => TcpLayerQuotedEnds.quoted_ends_loop_total orig h40 s d at'
+    ∃ b, TcpEffect.dgCe d = b := ⟨_, rfl⟩
 
 /-! ### All-closed rows invariants -/
 

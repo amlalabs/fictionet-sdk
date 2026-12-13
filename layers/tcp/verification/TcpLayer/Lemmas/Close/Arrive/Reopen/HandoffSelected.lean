@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Close.Arrive.TimeWait.LiveTickWithRecords
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Match.AcceptSynRowMatchesIncCore
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.TransportNetwork
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -219,7 +220,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
   network : network_of src dst = ok (some net)
   payload : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram datagram = ok bytes
   readSyns : syns_of datagram = ok syns
-  readCe : ce_of net datagram = ok ce
+  readCe : TcpEffect.dgCe datagram = ce
   startHost : start = { s with rows := start.rows }
   sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem start.rows s.rows
   startSlot : SlotSome mem start i row
