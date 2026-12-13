@@ -87,7 +87,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
-    (usable : ListenSynMssUsable row decoded)
+    (usable : ListenSynMssUsable deviceMtu net row decoded)
     (finalOwed : s2.owed = s.owed) (finalOwedStart : s2.owed_start = s.owed_start)
     (finalOwedLen : s2.owed_len = s.owed_len)
     (finalKey : s2.key = s.key) (finalTurn : s2.turn = s.turn) (finalReports : s2.reports_owed = s.reports_owed)

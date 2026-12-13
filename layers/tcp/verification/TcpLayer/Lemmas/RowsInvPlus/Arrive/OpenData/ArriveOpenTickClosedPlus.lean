@@ -326,7 +326,7 @@ theorem finish_after_closing_tick_listener_plus
         obtain ⟨_, _, _, _, _, _, _, stamps⟩ := TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) seg segment
         have stampsPresent : seg.stamps.isSome = decoded.options.timestamps.isSome := by
           rw [stamps, Option.isSome_map]
-        by_cases usable : ListenSynMssUsable listener decoded
+        by_cases usable : ListenSynMssUsable deviceMtu net listener decoded
         · exact finish_open_due_listener_accept_plus now clock startNow proto dg
             addresses network data syns hce decode segment admitted unicast advance find tick
             next slot listens noRst noAck synSet noFin usable clockAfter clockBefore prior priorAt priorOnTime publicRun
