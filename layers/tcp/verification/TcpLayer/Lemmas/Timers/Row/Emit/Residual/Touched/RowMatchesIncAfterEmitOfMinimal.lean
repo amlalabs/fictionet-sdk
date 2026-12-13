@@ -1386,6 +1386,8 @@ theorem rowMatchesInc_after_emit_of_minimal
       rw [hcr_eq] at hcross'; rw [hcs_eq]; exact a6 hest hcross'
     case receive_mss_ok =>
       intro _; dsimp only [conn.Conn.agreed, conn.Conn.ends]; rw [hcore.agreed_eq, hcore.ends_eq]; exact hrm0.receive_mss_ok hft
+    case device_mss_sync =>
+      intro _; dsimp only [conn.Conn.agreed, conn.Conn.ends]; rw [hcore.agreed_eq, hcore.ends_eq]; exact hrm0.device_mss_sync hft
     case syn_unacked_no_text =>
       intro _ hui' hfw1'
       dsimp only [conn.Conn.send] at hui'

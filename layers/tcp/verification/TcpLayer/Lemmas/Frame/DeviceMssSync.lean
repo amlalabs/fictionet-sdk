@@ -2,11 +2,12 @@ import TcpLayer.Lemmas.Frame.Fields
 
 /-! # The frame of `RowMatchesInc.device_mss_sync`
 
-The field reads the row's state, its send MSS, its Timestamps agreement and its
-network. A step keeps it when it keeps the four-tuple, enters SYN-SENT only from
-SYN-SENT without raising the send MSS, turns Timestamps on only where they were on,
-and keeps the network (`device_mss_sync_frame`); `device_mss_sync_kept` is the case
-of a step that keeps all three parts.
+The field reads the row's four-tuple, its send MSS, its Timestamps agreement and its
+network. A step keeps it when it keeps the four-tuple, the Timestamps agreement and the
+network and does not raise the send MSS (`device_mss_sync_frame`); `device_mss_sync_kept`
+is the case of a step that keeps the agreement and the ends. `device_mss_sync_of_agreed`
+gives it from `agreed_sync`'s bound and a nonzero send MSS (the arrival's send room).
+`stamps_device_mss` reads the Timestamps room off it: 32 octets within MMS_S.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -26,39 +27,71 @@ variable {deviceMtu : Aeneas.Std.U32} {Bf Rn : Type}
     {lwB lwB' : PoolProofs.Lawful bR bM} {lwE lwE' : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
 
-/-- `device_mss_sync` after a step that keeps the four-tuple and the network, enters
-SYN-SENT only from SYN-SENT without raising the send MSS, and turns Timestamps on only
-where they were on. -/
+/-- `device_mss_sync` after a step that keeps the four-tuple, the Timestamps agreement and
+the network, and does not raise the send MSS. -/
 theorem device_mss_sync_frame (h : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row'.state → HasFourTuple row.state)
-    (synSent : row'.state = .SynSent →
-      row.state = .SynSent ∧ row'.agreed.send_mss.val ≤ row.agreed.send_mss.val)
-    (stamps : row'.agreed.stamps = .On → row.agreed.stamps = .On)
+    (sendMss : row'.agreed.send_mss.val ≤ row.agreed.send_mss.val)
+    (stamps : row'.agreed.stamps = row.agreed.stamps)
     (network : row'.ends.network = row.ends.network) :
     Fld.device_mss_sync.holds deviceMtu lwB' lwE' l' nm' row' inc' := by
   intro hft
-  have old := h (four hft)
-  refine ⟨fun hss => ?_, fun hon => ?_⟩
-  · obtain ⟨hss0, hle⟩ := synSent hss
-    have := old.1 hss0
-    rw [network]
-    omega
-  · rw [network]
-    exact old.2 (stamps hon)
+  have old : row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val := h (four hft)
+  show row'.agreed.send_mss.val + (match row'.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row'.ends.network deviceMtu).val
+  rw [network, stamps]
+  omega
 
-/-- `device_mss_sync` after a step that keeps the row's state, agreement and ends. -/
+/-- `device_mss_sync` after a step that keeps the row's agreement and ends. -/
 theorem device_mss_sync_kept (h : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc)
-    (state : row'.state = row.state) (agreed : row'.agreed = row.agreed)
-    (ends : row'.ends = row.ends) :
+    (four : HasFourTuple row'.state → HasFourTuple row.state)
+    (agreed : row'.agreed = row.agreed) (ends : row'.ends = row.ends) :
     Fld.device_mss_sync.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
-  device_mss_sync_frame h (by rw [state]; exact id)
-    (fun hss => ⟨state ▸ hss, by rw [agreed]⟩) (by rw [agreed]; exact id) (by rw [ends])
+  device_mss_sync_frame h four (by rw [agreed]) (by rw [agreed]) (by rw [ends])
 
-/-- `device_mss_sync` of a row outside SYN-SENT with Timestamps off. -/
-theorem device_mss_sync_of_off (hss : row'.state ≠ .SynSent)
-    (stamps : row'.agreed.stamps = .Off) :
-    Fld.device_mss_sync.holds deviceMtu lwB' lwE' l' nm' row' inc' :=
-  fun _ => ⟨fun h => absurd h hss, fun h => by rw [stamps] at h; cases h⟩
+/-- `device_mss_sync` from `agreed_sync`'s bound on the send MSS and a nonzero send MSS. -/
+theorem device_mss_sync_of_agreed {sendMss : Nat}
+    (bound : HasFourTuple row'.state →
+      row'.agreed.send_mss.val ≤ min sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
+        (match row'.agreed.stamps with | .On => 12 | .Off => 0))
+    (room : HasFourTuple row'.state → row'.agreed.send_mss ≠ 0#u64) :
+    Fld.device_mss_sync.holds deviceMtu lwB' lwE' l' nm' row' inc' := by
+  intro hft
+  have b := bound hft
+  have pos : row'.agreed.send_mss.val ≠ 0 := fun z => room hft (UScalar.eq_of_val_eq (by simpa using z))
+  show row'.agreed.send_mss.val + (match row'.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row'.ends.network deviceMtu).val
+  cases row'.agreed.stamps <;> simp only at b ⊢ <;> omega
+
+/-- `device_mss_sync` of a row with Timestamps off whose send MSS is at most the device MSS. -/
+theorem device_mss_sync_of_off
+    (sendMss : HasFourTuple row'.state →
+      row'.agreed.send_mss.val ≤ (TcpEffect.deviceMss row'.ends.network deviceMtu).val)
+    (stamps : HasFourTuple row'.state → row'.agreed.stamps = .Off) :
+    Fld.device_mss_sync.holds deviceMtu lwB' lwE' l' nm' row' inc' := by
+  intro hft
+  show row'.agreed.send_mss.val + (match row'.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row'.ends.network deviceMtu).val
+  rw [stamps hft]
+  exact sendMss hft
+
+/-- The send MSS is at most the device MSS. -/
+theorem send_mss_le_device (h : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) :
+    row.agreed.send_mss.val ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val := by
+  have b : row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val := h hft
+  omega
+
+/-- With Timestamps agreed, the device MSS holds the option's 12 octets. -/
+theorem stamps_device_mss (h : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc)
+    (hft : HasFourTuple row.state) (on : row.agreed.stamps = .On) :
+    12 ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val := by
+  have b : row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val := h hft
+  rw [on] at b
+  omega
 
 end
 

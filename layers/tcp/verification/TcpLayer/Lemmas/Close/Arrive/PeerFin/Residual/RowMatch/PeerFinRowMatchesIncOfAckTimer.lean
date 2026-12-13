@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import TcpLayer.Lemmas.OpenGo.RowRecords.AckStageAfter
 import FictionetLayerTcp
 import RfcFormTcpReading
@@ -703,6 +704,8 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       intro _
       rw [hagr', hends']
       exact hmatch0.receive_mss_ok hft
+    case device_mss_sync =>
+      exact TcpLayerTopFrame.device_mss_sync_kept hmatch0.device_mss_sync (fun _ => hft) hagr' hends'
     case path_room =>
       intro e he t n hmtu
       rw [hproto] at he

@@ -466,7 +466,7 @@ CLOSE-WAIT. -/
 def swapFields : List Fld :=
   [.no_pending_obl, .agreed_scaling_sync, .agreed_sack_sync, .snd_sync, .rx_ack_window_sync,
     .agreed_sync, .ts_sync,
-    .cong_sync, .ecn_sync, .receive_mss_ok, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
+    .cong_sync, .ecn_sync, .receive_mss_ok, .device_mss_sync, .alive_sync, .retrans_sync, .probe_at_sync, .rto_sync,
     .retrans_timer_ge_lastSend, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
     .repair_sack_sync]
 

@@ -92,7 +92,7 @@ inductive Fld where
   | ecn_sync
   | owed_sync
   | receive_mss_ok
-  /-- SYN-SENT send MSS and the Timestamps room within the device MSS. -/
+  /-- The send MSS and the Timestamps room within the device MSS. -/
   | device_mss_sync
   | path_room
   | syn_unacked_no_text
@@ -440,10 +440,8 @@ def Fld.holds (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawful bR bM) (lwE 
   | .receive_mss_ok => HasFourTuple row.state →
       row.agreed.receive_mss = TcpEffect.deviceMss row.ends.network deviceMtu
   | .device_mss_sync => HasFourTuple row.state →
-    (row.state = .SynSent →
-      row.agreed.send_mss.val ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val) ∧
-    (row.agreed.stamps = conn.Stamps.On →
-      12 < (TcpEffect.deviceMss row.ends.network deviceMtu).val)
+    row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
+      (TcpEffect.deviceMss row.ends.network deviceMtu).val
   | .path_room => ∀ e ∈ inc.proto, ∀ t n,
     (e = .pathMtuReduced t n ∨ e = .pathMtuConfirmed t n) →
     TcpProtoSpec.fixedHeaderLen + 12 ≤ n

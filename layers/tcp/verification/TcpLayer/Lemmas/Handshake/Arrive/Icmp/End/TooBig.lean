@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -1731,7 +1732,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     let provedFields : List TcpLayerTopFrame.Fld :=
       [.agreed_sync, .listen_sync, .syn_sent_syns, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync,
-        .receive_mss_ok, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
+        .receive_mss_ok, .device_mss_sync, .ecn_setup_syn_ack, .crossing_offers, .ts_sync,
         .ack_allowance_sync, .karn_sync, .cong_sync, .cubic_sync, .ecn_sync, .retrans_sync,
         .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer, .unacked_rx_le, .stream_closed,
         .invalid_ack_sync]
@@ -1741,7 +1742,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
           (slotRecordId at_ row) row1 next := by
       simp only [provedFields, List.mem_cons, List.not_mem_nil, or_false] at member
       rcases member with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+        rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
       · exact agreement
       · intro state
         have four := hft
@@ -1767,6 +1768,12 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · simp only [TcpLayerTopFrame.Fld.holds]
         rw [rowShape]
         exact matchedPath.receive_mss_ok
+      · have sendBound : row1.agreed.send_mss.val ≤ row.agreed.send_mss.val := by
+          obtain ⟨_, _, _, _, _, _, nativeAgreement, _⟩ := nativeEffect
+          obtain ⟨_, _, _, _, _, _, _, smaller, _, _, _, _, _, shape⟩ := written
+          rw [nativeAgreement, shape]; exact smaller
+        exact TcpLayerTopFrame.device_mss_sync_frame matchedPath.device_mss_sync
+          (by rw [rowShape]; exact id) sendBound (by rw [rowShape]) (by rw [rowShape])
       · simp only [TcpLayerTopFrame.Fld.holds]
         rw [rowShape, nextSyns.2.1]
         exact matchedPath.ecn_setup_syn_ack

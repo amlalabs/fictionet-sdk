@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import RfcFormTcpUniq
 import TcpProtoSpec.Progress
 import FictionetLayerTcp
@@ -898,6 +899,9 @@ theorem close_sync_transition
     case receive_mss_ok =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .receive_mss_ok
       exact fun _ => by rw [hr1_eq']; exact hm.receive_mss_ok hft_r
+    case device_mss_sync =>
+      exact TcpLayerTopFrame.device_mss_sync_kept hm.device_mss_sync (fun _ => hft_r)
+        (by rw [hr1_eq']) (by rw [hr1_eq'])
     case syn_unacked_no_text =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ _ r1 inc1 .syn_unacked_no_text
       exact fun _ huna hfw => by

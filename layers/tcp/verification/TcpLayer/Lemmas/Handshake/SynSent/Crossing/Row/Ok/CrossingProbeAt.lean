@@ -138,7 +138,7 @@ theorem crossingNeeds_eq :
         .syn_recv_reopen_log, .syn_recv_not_resumed, .syn_recv_listen_carried, .agreed_scaling_sync, .agreed_sack_sync,
         .repair_sack_sync, .live_sync,
         .snd_sync, .unsent_syn_no_syns, .rcv_sync, .rx_ack_window_sync, .rx_urgent_sync,
-        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok,
+        .agreed_sync, .ts_sync, .cong_sync, .ecn_sync, .owed_sync, .receive_mss_ok, .device_mss_sync,
         .syn_ack_peer_sync, .ecn_setup_syn_ack, .alive_sync, .ack_allowance_sync,
         .ack_owed_read, .ack_timer_unacked, .retrans_sync, .probe_at_sync, .rto_sync, .retrans_timer_ge_lastSend,
         .last_send_rto, .karn_sync, .sent_before, .written_eq, .send_buf_bytes,
@@ -653,6 +653,16 @@ theorem crossing_receive_mss_ok
     (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu) :
     Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row' inc' :=
   fun _ => h
+
+/-- The send MSS `agree` sets, with the Timestamps option, fits the device MSS. -/
+theorem crossing_device_mss_sync
+    (h : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row' inc' := by
+  -- NOT PROVED: Eff.snd.MSS with Timestamps is min(...) - 12 truncated at 0, so it fits the
+  -- device MSS only when it is nonzero: the SYN-SENT send-room check (arrive.rs
+  -- `arrive_syn_sent`, `send_mss_for == 0` resets) that the compose lemmas hold as
+  -- `positive : v ≠ 0#u64` (SelectedCrossingRecovery) has to reach this lemma.
+  sorry
 
 /-- No out-of-order runs: a SYN-SENT row holds none (`pre_sync_clean`) and the
 crossing branch keeps them. -/

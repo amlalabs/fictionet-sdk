@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Frame.DeviceMssSync
 import FictionetLayerTcp
 import TcpLayer.Lemmas.Handshake.DeviceMss
 import RfcFormTcpReading
@@ -133,6 +134,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     (hsyn : seg.header.flags.syn = true)
     (ht_eff : t = eff.val)
     (hnext_rtt : row.next_rtt_config = fictionet_core.rtt.TcpConfig.DEFAULT)
+    (room : row'.agreed.send_mss ≠ 0#u64 := by assumption)
     (timestampOffer : Bool := false) :
     let rx := listenSynRx t arr.arrival bytes decoded timestampOffer
     let more : RecvMore := { localAddress := tcpToAddr dstA, ipOptions := [] }
@@ -806,6 +808,16 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     intro _
     rw [h1_ends]
     exact (TcpLayerDeviceMss.accept_syn_with_mtu_mss _ _ _ _ _ _ _ _ _ _ _ _ deviceMtu hacc).2.1
+  case device_mss_sync =>
+    refine TcpLayerTopFrame.device_mss_sync_of_agreed (sendMss := agreed'.sendMss) (fun _ => ?_)
+      (fun _ => room)
+    rw [h1_ends, hhen]
+    dsimp only [agreed']
+    rw [hhen] at h2_smss
+    revert h2_smss hacc
+    cases decoded.options.mss <;> intro _ h2
+    · cases net <;> (simp only [net', netSwap, netOf, defaultSendMss, swapNet, TcpProtoSpec.Network.version] at h2 ⊢; cases hst : row'.agreed.stamps <;> simp only [hst] at h2 ⊢ <;> omega)
+    · exact h2
   case invalid_ack_sync =>
     intro _ rb k
     rw [hproto', TcpLayerTopInv.invalidAckAt_singleton_received _ _ _]

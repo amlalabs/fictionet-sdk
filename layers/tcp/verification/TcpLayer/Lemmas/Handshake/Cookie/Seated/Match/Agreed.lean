@@ -169,6 +169,18 @@ theorem seat_receive_mss_ok (h : SEAT) :
   show accepted.agreed.receive_mss = TcpEffect.deviceMss accepted.ends.network deviceMtu
   rw [h.acc.facts.ends_eq]; exact h.acc.receiveMss
 
+/-- A cookie connection agrees no Timestamps, and its send MSS is at most the device MSS. -/
+theorem seat_device_mss_sync (h : SEAT) :
+    SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .device_mss_sync := by
+  intro _
+  have hsm := h.acc.sendMss
+  show accepted.agreed.send_mss.val + (match accepted.agreed.stamps with | .On => 12 | .Off => 0) ≤
+    (TcpEffect.deviceMss accepted.ends.network deviceMtu).val
+  rw [h.acc.stamps] at hsm ⊢
+  rw [h.acc.facts.ends_eq]
+  simp only at hsm ⊢
+  omega
+
 theorem seat_syn_probe_unanswered (h : SEAT) :
     SeatFld deviceMtu laws l nm accepted ackOwed start sent inc p a r rm s sm .syn_probe_unanswered :=
   fun _ _ => h.acc.probeAnswered

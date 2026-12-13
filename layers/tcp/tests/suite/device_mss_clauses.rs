@@ -1,11 +1,12 @@
 //! Two facts about a row at a device of IP MTU `mtu`, checked after every
 //! step of a passive and an active handshake on IPv4 and IPv6, with and
 //! without Timestamps, at every small MTU and some large ones:
-//! a SYN-SENT row's send MSS is at most the device MSS (OPEN sets
-//! min(default, device MSS), RFC 9293 section 3.7.1), and a row with
-//! Timestamps agreed has a device MSS above the option's 12 octets, so
-//! MMS_S = device MSS + 20 holds a timestamped header of 32 octets (the
-//! listener and SYN-SENT refuse a SYN whose Eff.snd.MSS leaves no room).
+//! a row's send MSS plus the 12 octets of the Timestamps option when they
+//! are agreed is at most the device MSS: OPEN sets min(default, device
+//! MSS), and a SYN sets Eff.snd.MSS = min(SendMSS + 20, MMS_S) - 20 - 12
+//! with Timestamps (RFC 9293 section 3.7.1), MMS_S = device MSS + 20, which
+//! the listener and SYN-SENT refuse to leave at zero. So MMS_S holds a
+//! timestamped header of 32 octets whenever Timestamps are agreed.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use crate::common::{F_ACK, F_SYN, Host, Opens, made_rows as made};
@@ -49,19 +50,22 @@ fn check(host: &Host, mtu: u32, what: &str) {
     let dev = fictionet_layer_tcp::device_mss(&inc.ends.network, mtu);
     if matches!(inc.state, State::SynSent) {
         SYN_SENT_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        assert!(
-            inc.agreed.send_mss <= dev,
-            "SYN-SENT send MSS {} above device MSS {dev}: {what}",
-            inc.agreed.send_mss
-        );
     }
-    if matches!(inc.agreed.stamps, Stamps::On) {
+    let options = if matches!(inc.agreed.stamps, Stamps::On) {
         STAMPS_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         if dev < 40 {
             STAMPS_SMALL_SEEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        assert!(dev > 12, "Timestamps on at device MSS {dev}: {what}");
-    }
+        12
+    } else {
+        0
+    };
+    assert!(
+        inc.agreed.send_mss + options <= dev,
+        "send MSS {} and options {options} above device MSS {dev} in {:?}: {what}",
+        inc.agreed.send_mss,
+        inc.state
+    );
 }
 
 fn segment_bytes(network: Network, out: Outgoing) -> Vec<u8> {
@@ -182,7 +186,7 @@ fn active(network: Network, mtu: u32, offer: bool, stamps: bool, peer_mss: u16, 
 }
 
 #[test]
-fn syn_sent_send_mss_and_timestamps_room_hold_at_every_device_mtu() {
+fn send_mss_and_timestamps_room_hold_at_every_device_mtu() {
     let mut mtus: Vec<u32> = (68..=160).collect();
     mtus.extend([0, 576, 1280, 1500, 9000, 65535]);
     for network in [V4, V6] {

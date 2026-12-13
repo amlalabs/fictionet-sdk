@@ -198,7 +198,7 @@ theorem crossingNeeds_eq :
       [.no_owed_rst, .syn_recv_passive, .syn_recv_reopen_log, .syn_recv_listen_carried, .agreed_scaling_sync,
         .agreed_sack_sync, .repair_sack_sync, .snd_sync, .unsent_syn_no_syns, .agreed_sync, .our_syns_ws,
         .ts_sync, .cong_sync, .cubic_sync, .ecn_sync,
-        .owed_sync, .receive_mss_ok, .syn_ack_peer_sync, .ecn_setup_syn_ack,
+        .owed_sync, .receive_mss_ok, .device_mss_sync, .syn_ack_peer_sync, .ecn_setup_syn_ack,
         .ack_allowance_sync, .ack_owed_read, .retrans_sync, .probe_at_sync, .last_send_rto, .karn_sync, .crossing_offers,
         .syn_recv_crossing_offer, .syn_unacked_syn_acks, .syn_ack_ts_stamps, .syn_ack_ts_offer,
         .unacked_rx_le, .stream_closed, .invalid_ack_sync] := by
@@ -414,6 +414,11 @@ theorem f_receive_mss_ok (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
   simp only [Fld.holds]
   intro hft
   exact hm.receive_mss_ok hft
+
+theorem f_device_mss_sync (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
+    Fld.device_mss_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)
+      (crossingInc inc a' x m) :=
+  fun hft => hm.device_mss_sync hft
 
 theorem f_syn_ack_peer_sync (L : CrossingLogFacts inc a' x rs) (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc) :
     Fld.syn_ack_peer_sync.holds deviceMtu lwB lwE (l ++ [procEv nm inc.pair x m]) nm (finalRow row eff k)

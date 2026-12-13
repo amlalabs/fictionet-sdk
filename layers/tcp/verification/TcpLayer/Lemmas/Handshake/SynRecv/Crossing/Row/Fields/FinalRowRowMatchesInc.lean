@@ -193,6 +193,7 @@ theorem finalRow_rowMatchesInc (L : CrossingLogFacts inc a' x rs)
   · exact f_ecn_sync L hm F hce hmay hquiet
   · exact f_owed_sync L hm hrn hwin
   · exact f_receive_mss_ok hm
+  · exact f_device_mss_sync hm
   · exact f_syn_ack_peer_sync L hm
   · exact f_ecn_setup_syn_ack L hm F
   · exact f_ack_allowance_sync L hm

@@ -349,6 +349,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
   · exact hEcn
   · exact crossing_owed_sync hnp hact hph0 howed0 hackf hnext
   · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_receive_mss_ok hmss
+  · exact TcpLayerTopHandshakeSynSentCrossingRowOk.crossing_device_mss_sync hmss
   · exact crossing_syn_ack_peer_sync hnp hsyn hact (by rw [hrnext, ofNat_succ, hirs])
   · exact crossing_ecn_setup_syn_ack hnp hinit hact hecn
   · exact hAlive

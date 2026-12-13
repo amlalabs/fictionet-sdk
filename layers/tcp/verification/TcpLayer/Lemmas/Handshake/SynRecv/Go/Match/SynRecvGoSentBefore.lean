@@ -186,6 +186,7 @@ structure SynRecvGoLogFields (deviceMtu : Aeneas.Std.U32) (lwB : PoolProofs.Lawf
   in_names : Fld.in_names.holds deviceMtu lwB lwE l nm row inc
   pair_eq : Fld.pair_eq.holds deviceMtu lwB lwE l nm row inc
   receive_mss_ok : Fld.receive_mss_ok.holds deviceMtu lwB lwE l nm row inc
+  device_mss_sync : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm row inc
   sent_le_now : Fld.sent_le_now.holds deviceMtu lwB lwE l nm row inc
   fin_sent_iff : Fld.fin_sent_iff.holds deviceMtu lwB lwE l nm row inc
   no_abort_call : Fld.no_abort_call.holds deviceMtu lwB lwE l nm row inc
