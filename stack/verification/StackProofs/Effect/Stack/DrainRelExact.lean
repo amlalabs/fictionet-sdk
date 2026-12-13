@@ -66,7 +66,7 @@ abbrev IpAt (H : Whole.Hosts) (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (
     (g6 : List U128) (ct : Whole.State → Prop) (ip : StackIp R MB) (log : List Whole.Ev)
     (calls : List IpLayerTop.IpEv) (q : Whole.State) : Prop :=
   IpLayerTop.IpRelAt (StackEffect.stackMem R MB) H c e4 e6 g4 g6 ct
-    (IpLayerTop.V6ZeroStored (IpLayerTop.protocolConfig6 (IpLayerHost.hostOf c e4 e6 g4 g6))) ip log calls q
+    (IpLayerV6.V6ZeroStored (protocolConfig6 (IpLayerHost.hostOf c e4 e6 g4 g6))) ip log calls q
 
 /-- One queued notice that keeps IP's IPv6 addresses and router: IP takes it
 (`Done`), keeps its clock and its IPv6 table, the RFC host takes exactly the
@@ -94,6 +94,7 @@ theorem queued_notice_exact {H : Whole.Hosts} (timed : IpLayerRuns.Timed H) {c :
     have arr' : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
         (StackEffect.stackMem R MB) ip now b = ok (.Done, ip') := arr
     rw [StackEffect.deliver_link_up_notice_eq, arr', bind_ok]
+    rfl
   cases item with
   | Address r => exact keeps.elim
   | Parameters p =>
@@ -133,7 +134,10 @@ def afterNotices (mtu : Nat) (q : Whole.State) (items : List fictionet_layer_lin
     linkMtu6 := items.foldl (queuedLinkMtu mtu) q.linkMtu6 }
 
 theorem afterNotices_nil (mtu : Nat) (q : Whole.State) : afterNotices mtu q [] = q := by
-  simp [afterNotices, keepAll]
+  have keep : keepAll [] = fun _ => true := by
+    funext entry
+    simp [keepAll]
+  simp [afterNotices, keep]
 
 theorem afterNotices_cons (mtu : Nat) (q : Whole.State) (item : fictionet_layer_link.OwedUp)
     (items : List fictionet_layer_link.OwedUp) :
@@ -142,7 +146,7 @@ theorem afterNotices_cons (mtu : Nat) (q : Whole.State) (item : fictionet_layer_
           owed := q.owed.filter (keepQueuedNotice item)
           linkMtu6 := queuedLinkMtu mtu q.linkMtu6 item } items =
       afterNotices mtu q (item :: items) := by
-  simp only [afterNotices, keepAll, List.foldl_cons, List.filter_filter, List.all_cons]
+  simp only [afterNotices, keepAll, List.foldl_cons, List.filter_filter]
   congr 2
   funext entry
   exact Bool.and_comm _ _

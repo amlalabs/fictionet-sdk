@@ -55,6 +55,32 @@ def NoticeLog (H : Whole.Hosts) (now : U64) :
         ((Whole.whole H ipChoices).clock log now) ((Whole.whole H ipChoices).clock log now) ∧
       NoticeLog H now (log ++ e1) (calls ++ h1) bs es' hs'
 
+/-- IP's table update after an address report: with the IPv6 table
+changed, `Ip.apply6` rebuilds IP's addresses and gateway; either way IP's
+clock stays. -/
+private theorem apply6_or_keep_now (ip : StackIp R MB) {c : Config} {e4 : List Cidr4} {e6 : List Cidr6}
+    {g4 : List U32} {g6 : List U128} {q : Whole.State}
+    (hinv : IpLayerSend.IpInv (StackEffect.stackMem R MB) c e4 e6 g4 g6 ip q) (now : U64)
+    (six' : Configured6) (haddr : six'.addresses = ip.host.six.addresses) (hlen : six'.len = ip.host.six.len)
+    (changed : Bool) :
+    ∃ ip1, (if changed then Ip.apply6 (StackEffect.stackMem R MB) { ip with host := { ip.host with six := six' } } now
+        else ok { ip with host := { ip.host with six := six' } }) = ok ip1 ∧ ip1.host.now = ip.host.now := by
+  cases changed with
+  | false => exact ⟨_, rfl, rfl⟩
+  | true =>
+    obtain ⟨s6, hs6, -, -⟩ := hinv.addr6
+    have fit : IpLayerSend.SixFit (StackEffect.stackMem R MB) { ip.host with six := six' } :=
+      { valid := by
+          show ∀ e ∈ six'.addresses.val.take six'.len.val, _
+          rw [haddr, hlen]; exact hinv.sixFit.valid
+        limit := by show six'.len.val ≤ _; rw [hlen]; exact hinv.sixFit.limit
+        arena := fun s h => by show six'.len.val ≤ _; rw [hlen]; exact hinv.sixFit.arena s h
+        mtu := by show six'.len.val ≠ 0 → _; rw [hlen]; exact hinv.sixFit.mtu }
+    obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec _ hinv.memLaws
+      { ip with host := { ip.host with six := six' } } now (by show six'.len.val ≤ 8; rw [hlen]; exact hinv.sixLen)
+      fit s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
+    exact ⟨s2, post.run, by rw [post.shape]⟩
+
 /-- IP takes every queued link notice and keeps its clock. -/
 theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_layer_link.OwedUp)
     {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
@@ -65,70 +91,32 @@ theorem deliver_notice_now (ip : StackIp R MB) (now : U64) (item : fictionet_lay
   | Address r =>
     have six : ∃ ip1, Ip.address6 (StackEffect.stackMem R MB) ip (Machines.callNow now) r = ok ip1 ∧
         ip1.host.now = ip.host.now := by
-      obtain ⟨s6, hs6, -, -⟩ := hinv.addr6
       cases r with
-      | Deprecated a => exact ⟨ip, rfl, rfl⟩
-      | Preferred a => exact ⟨ip, rfl, rfl⟩
       | Assigned a =>
         obtain ⟨asg, ch, hloop⟩ := IpLayerSix.address6_loop0_ok a _ ip.host.six false 0#usize hinv.sixLen rfl
-        cases ch with
-        | true =>
-          obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec _ hinv.memLaws
-            { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } (Machines.callNow now)
-            hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-            s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
-          refine ⟨s2, ?_, by rw [post.shape]⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          exact post.run
-        | false =>
-          obtain ⟨-, hasg, -⟩ :=
-            IpLayerSix.address6_loop0_unchanged a _ ip.host.six false 0#usize hinv.sixLen rfl _ _ _ _ _ _ hloop
-          subst hasg
-          refine ⟨ip, ?_, rfl⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          rfl
+        obtain ⟨ip1, run, now1⟩ := apply6_or_keep_now ip hinv (Machines.callNow now)
+          { ip.host.six with assigned := asg } rfl rfl ch
+        exact ⟨ip1, by unfold Ip.address6; simp only [hloop, bind_ok]; exact run, now1⟩
       | Duplicate a d =>
         obtain ⟨asg, ch, hloop⟩ := IpLayerSix.address6_loop1_ok a _ ip.host.six false 0#usize hinv.sixLen rfl
-        cases ch with
-        | true =>
-          obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec _ hinv.memLaws
-            { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } (Machines.callNow now)
-            hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-            s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
-          refine ⟨s2, ?_, by rw [post.shape]⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          exact post.run
-        | false =>
-          obtain ⟨-, hasg, -⟩ :=
-            IpLayerSix.address6_loop1_unchanged a _ ip.host.six false 0#usize hinv.sixLen rfl _ _ _ _ _ _ hloop
-          subst hasg
-          refine ⟨ip, ?_, rfl⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          rfl
+        obtain ⟨ip1, run, now1⟩ := apply6_or_keep_now ip hinv (Machines.callNow now)
+          { ip.host.six with assigned := asg } rfl rfl ch
+        exact ⟨ip1, by unfold Ip.address6; simp only [hloop, bind_ok]; exact run, now1⟩
       | Invalid a =>
         obtain ⟨asg, ch, hloop⟩ := IpLayerSix.address6_loop2_ok a _ ip.host.six false 0#usize hinv.sixLen rfl
-        cases ch with
-        | true =>
-          obtain ⟨s2, post⟩ := IpLayerSix.apply6_spec _ hinv.memLaws
-            { ip with host := { ip.host with six := { ip.host.six with assigned := asg } } } (Machines.callNow now)
-            hinv.sixLen ⟨hinv.sixFit.valid, hinv.sixFit.limit, hinv.sixFit.arena, hinv.sixFit.mtu⟩
-            s6 hs6 hinv.routes6Empty q.owed hinv.owed hinv.icmpCountHalf
-          refine ⟨s2, ?_, by rw [post.shape]⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          exact post.run
-        | false =>
-          obtain ⟨-, hasg, -⟩ :=
-            IpLayerSix.address6_loop2_unchanged a _ ip.host.six false 0#usize hinv.sixLen rfl _ _ _ _ _ _ hloop
-          subst hasg
-          refine ⟨ip, ?_, rfl⟩
-          unfold Ip.address6
-          simp only [hloop, bind_ok]
-          rfl
+        obtain ⟨ip1, run, now1⟩ := apply6_or_keep_now ip hinv (Machines.callNow now)
+          { ip.host.six with assigned := asg } rfl rfl ch
+        exact ⟨ip1, by unfold Ip.address6; simp only [hloop, bind_ok]; exact run, now1⟩
+      | Deprecated a =>
+        obtain ⟨dep, ch, hloop⟩ := IpLayerSix.deprecate6_loop_ok a true _ ip.host.six false 0#usize hinv.sixLen rfl
+        obtain ⟨ip1, run, now1⟩ := apply6_or_keep_now ip hinv (Machines.callNow now)
+          { ip.host.six with deprecated := dep } rfl rfl ch
+        exact ⟨ip1, by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact run, now1⟩
+      | Preferred a =>
+        obtain ⟨dep, ch, hloop⟩ := IpLayerSix.deprecate6_loop_ok a false _ ip.host.six false 0#usize hinv.sixLen rfl
+        obtain ⟨ip1, run, now1⟩ := apply6_or_keep_now ip hinv (Machines.callNow now)
+          { ip.host.six with deprecated := dep } rfl rfl ch
+        exact ⟨ip1, by unfold Ip.address6 Ip.deprecate6; simp only [hloop, bind_ok]; exact run, now1⟩
     obtain ⟨ip1, run1, clock1⟩ := six
     obtain ⟨ip2, run2, host2, -⟩ := lower_progress_frame ip1
     refine ⟨ip2, ?_, by rw [host2]; exact clock1⟩
