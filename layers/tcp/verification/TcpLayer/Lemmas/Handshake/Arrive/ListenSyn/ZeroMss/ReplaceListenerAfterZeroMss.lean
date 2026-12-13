@@ -224,7 +224,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨listener, returned, state, keepSettings, keepClock, keepGen, keepBound, keepReports,
       keepEnds, _, listenerWake, cold, _, restored, mask, restoreRun, restoredShape, clearDeferred⟩ :=
     listen_zero_mss_readback bR bM eR eM atClock accepted clocked.key decoded.options.mss
-      decoded.options.window_scale decoded.options.sack_permitted sg ends eff offset (.ResetAck ack)
+      decoded.options.window_scale decoded.options.sack_permitted sg ends eff deviceMtu offset (.ResetAck ack)
       rstBit ackBit synBit finBit offsetRun acceptedRun acceptedState (opened.trans passive)
       zero acceptedEmpty resetRun
   have step :
