@@ -108,7 +108,7 @@ theorem finish_open_after_closing_tick
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =
@@ -230,7 +230,7 @@ theorem finish_open_after_closing_tick
         obtain rfl := Result.ok_injective readAgain
         -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
         -- host as it was.
-        rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded)
+        rcases TcpLayerCookieListenSplit.confirm_cases_with_mtu laws (mtu := deviceMtu) (net := net) (decoded := decoded)
             (sg := seg) (syns := sy) (eff := effNow start now) readRow with quiet | seated
         rotate_left
         · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick addresses network data syns
@@ -270,7 +270,7 @@ theorem finish_open_after_closing_tick
             slot listening noRst noAck synSet noFin (TcpLayerTopHandshakeArriveListenSyn.listenSynMssUsable_always listener decoded) clockAfter clockBefore kept atTime onTime publicRun
   · -- Second lookup found no matching row after the closing tick.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
+    · have resume (r next) (run : Tcp.take_general_with_mtu mem after net bytes sy ce (effNow start now) deviceMtu =
           ok (r, next)) :
           (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
         apply publicRun r next
@@ -356,7 +356,7 @@ theorem arrive_open_tick_closed
         decoded.fields.destination_port = ok (some i) ∧
       SlotSome mem { s with rows := rows } i row ∧ TcpEffect.dgCe dg = ce)
     (startTarget : TargetsRow mem { s with rows := rows } b i row hasFin)
-    (publicRun : ∀ r final, Tcp.take_general mem { s with rows := rows } net bytes sy ce now =
+    (publicRun : ∀ r final, Tcp.take_general_with_mtu mem { s with rows := rows } net bytes sy ce now deviceMtu =
         ok (r, final) →
       (tcpTakes mem).arrive s now b = ok (.Done, final))
     (step : Tcp.step_clock mem { s with rows := rows } now =

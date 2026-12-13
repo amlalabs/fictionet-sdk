@@ -428,7 +428,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       (fun _ _ hc => by simp [he] at hc) rfl rfl
       (fun cs0 hreads0 hrows0 => by
         obtain ⟨hd, hh⟩ := hdisp_listen cs0 hreads0 hrows0
-        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok _⟩)
+        exact ⟨hloc_eq, hacc, trivial, w, hd, hh, hlis_ok _ _⟩)
       (fun _ _ _ hc => by simp [he] at hc)
       (by simp [he, arr, CallsEv.below, HostEv.below, hostBelowToCalls, tookBelow, answer, hbelow_eq])
       (by simp [he, CallsEv.above, HostEv.above, tookAbove, answer])
@@ -463,7 +463,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
       exact hfinish_none (Or.inr ⟨hrst, hack, hdrop⟩)
     | true =>
       -- The confirm hook on the listener: a confirming <ACK> it seats, or the host as it was.
-      rcases TcpLayerCookieListenSplit.confirm_cases_both laws (net := net) (decoded := decoded) (sg := sg)
+      rcases TcpLayerCookieListenSplit.confirm_cases_both laws (s := s0_ticked) (net := net) (decoded := decoded) (sg := sg)
           (syns := syns) (eff := eff) hRel.clock_inv.device_mtu_range
           (ham0.trans hRel.clock_inv.cookie_ack_mtu_zero) hrow_ticked with ⟨quietM, quietRun⟩ | seated
       rotate_left
