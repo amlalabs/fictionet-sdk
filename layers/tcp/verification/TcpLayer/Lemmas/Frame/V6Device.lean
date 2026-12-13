@@ -7,8 +7,8 @@ a row live only where it was live and keeps the network (`v6_device_frame`);
 `v6_device_kept` is the case of a step that keeps the state and the ends.
 `v6_device_of_device` gives it for a row seated on a network the device carries.
 `RowMatchesInc.v6_version` reads it off a matched row: an IPv6 pair runs on a device
-MTU of 0 or at least 72 octets, one that carries the 32 octets of a timestamped
-header (`tcpDeviceMms_ge_32_of_range`).
+MTU of 0 or at least 1280 octets, which carries the 32 octets of a timestamped header
+(`tcpDeviceMms_ge_32_of_range`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -51,11 +51,11 @@ theorem v6_device_of_device (h : TcpEffect.V6Device row'.ends.network deviceMtu)
   fun _ => h
 
 /-- A pair's IPv6 network on a device that carries the pair's ends runs at a device MTU of
-0 or at least 72 octets. -/
+0 or at least 1280 octets. -/
 theorem v6_version_of_ends {e : conn.Ends} {net : Network}
     (device : TcpEffect.V6Device e.network deviceMtu)
     (hnet : network (endsToPair e) = some net) :
-    net.version = .v6 → deviceMtu = 0#u32 ∨ 72 ≤ deviceMtu.val := by
+    net.version = .v6 → deviceMtu = 0#u32 ∨ 1280 ≤ deviceMtu.val := by
   intro hv6
   cases hn : e.network with
   | V4 a b =>
@@ -64,7 +64,7 @@ theorem v6_version_of_ends {e : conn.Ends} {net : Network}
     simp [Network.version] at hv6
   | V6 a b =>
     rw [hn] at device
-    exact TcpEffect.tcpV6Device_ge_72 device
+    exact device
 
 end
 
@@ -78,11 +78,11 @@ variable {deviceMtu : Aeneas.Std.U32} {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
 
-/-- A matched live row on an IPv6 pair runs at a device MTU of 0 or at least 72 octets
+/-- A matched live row on an IPv6 pair runs at a device MTU of 0 or at least 1280 octets
 (`v6_device`, RFC 8200 section 5). -/
 theorem RowMatchesInc.v6_version (hm : RowMatchesInc deviceMtu lwB lwE l nm row inc)
     (four : HasFourTuple row.state) {net : Network} (hnet : network inc.pair = some net) :
-    net.version = .v6 → deviceMtu = 0#u32 ∨ 72 ≤ deviceMtu.val :=
+    net.version = .v6 → deviceMtu = 0#u32 ∨ 1280 ≤ deviceMtu.val :=
   TcpLayerTopFrame.v6_version_of_ends (hm.v6_device four) (by rw [hm.pair_eq four]; exact hnet)
 
 end TcpLayerTopInv
