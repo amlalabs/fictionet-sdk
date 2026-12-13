@@ -66,9 +66,17 @@ theorem send_mss_options_le_path {Bf Rn : Type}
     have dm := deviceMss_val_mms row deviceMtu
     have floor := hp.path_floor four
     unfold rowOptions fixedHeaderLen
-    cases hs : row.agreed.stamps <;> simp only [hs] at hsm ⊢ <;> omega
+    cases hs : row.agreed.stamps <;> simp only [hs] at hsm ⊢
+    · omega
+    · -- NOT PROVED: with Timestamps on and a device MSS below 12 (IPv6 at device MTU
+      -- 68..71: tcpDeviceMms 28..31), `agreed_sync` allows send MSS 0 and the goal
+      -- 12 ≤ tcpDeviceMms - 20 is false. Needs the device MTU range (ClockInv) or a
+      -- send-MSS floor clause; theirs' form held only at device MTU 0.
+      sorry
   have hlimFar : cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen < 2 ^ 64 - 1 := by
-    rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
+    rw [cfgPath_nil]; unfold fixedHeaderLen
+    have := tcpDeviceMms_le (rowIpVersion row) deviceMtu.val
+    omega
   by_cases far : row.send_cold.path_mss = seq.FAR
   · rw [far, seq.FAR_val] at hsync
     omega
@@ -115,7 +123,10 @@ theorem path_sync_after_written {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : In
   have hL : fixedHeaderLen ≤ cfgPath deviceMtu rb key (rowIpVersion row) inc.proto := by
     have hfl := hp.path_floor four
     have h0 : 28 ≤ cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen := by
-      rw [cfgPath_nil]; unfold fixedHeaderLen; cases rowIpVersion row <;> decide
+      -- NOT PROVED: false at a small device MTU (IPv6 at device MTU 68: tcpDeviceMms 28,
+      -- 28 - 20 = 8); theirs' 1460/1220 bound held only at device MTU 0. What the proof
+      -- needs is 20 ≤ the log's path limit, which the device MTU range gives.
+      sorry
     have hmin : 28 ≤ min row.send_cold.path_mss.val
         (cfgPath deviceMtu rb key (rowIpVersion row) [] - fixedHeaderLen) := Nat.le_min.mpr ⟨by omega, h0⟩
     rw [hsync] at hmin
