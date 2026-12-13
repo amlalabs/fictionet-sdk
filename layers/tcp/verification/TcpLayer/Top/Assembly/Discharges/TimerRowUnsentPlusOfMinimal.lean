@@ -67,6 +67,7 @@ import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Effect.Tcp.LayerUnsent
 import TcpLayer.Lemmas.PathRetry.EmitRow
 import TcpLayer.Lemmas.Emit.Send.WireLen
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
@@ -138,6 +139,13 @@ theorem timer_row_unsent_plus_of_minimal :
   intro s s' l es h now hd at_
   dsimp only
   intro H prep selected H' f
+  by_cases large : ∃ limit, f = .TooLarge limit
+  · -- NOT PROVED: a size refusal on the prepared row runs `Tcp::too_large_chosen` (lib.rs):
+    -- `limit_segment` lowers the row's path MSS, send MSS, `owes` and congestion state, then
+    -- either drops the prepared segment and steps the clock (send MSS fell) or takes the refusal
+    -- as `unsent_chosen` on the lowered row. `TcpTopInvPlus` after either branch, with the
+    -- refusal's history entry, is not proved here.
+    sorry
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0,
@@ -191,8 +199,13 @@ theorem timer_row_unsent_plus_of_minimal :
   let s'' : Tcp M Bf Rn Rw Ow :=
     { s' with rows := back (some row'), turn := turn', prepared := .Nothing }
   have hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'' := by
-    change Tcp.unsent_chosen mem s' now = ok s''
-    rw [heq_unsent]
+    have chosen : (tcpTakes mem).LayerInst.unsent s' now f = Tcp.unsent_chosen mem s' now := by
+      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent mem s' now f = _
+      rw [TcpEffect.Tcp.layer_unsent_eq]
+      cases f with
+      | TooLarge limit => exact absurd ⟨limit, rfl⟩ large
+      | Arguments | NoRoute | LocalNetwork => rfl
+    rw [chosen, heq_unsent]
     simp only [TcpEffect.Tcp.unsent_chosen_eq]
     rw [step_clock_eq mem s_ref now, bind_ok]
     simp only [uncurry_apply_pair, hstep_ref]
