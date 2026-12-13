@@ -44,7 +44,7 @@ private theorem decode_v4 (a : U32) :
       ((tcpOcts (core.num.U32.to_be_bytes a).val).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) =
       some (.v4 a.bv) := by
   unfold AddressesRoutes.decodeAddress
-  rw [if_neg Bool.false_ne_true, if_pos (by simp [tcpOcts, (core.num.U32.to_be_bytes a).property])]
+  rw [ite_eq_right Bool.false_ne_true, ite_eq_left (by simp [tcpOcts, (core.num.U32.to_be_bytes a).property])]
   rw [← u32_from_be_toNat_eq, TcpEffect.u32_from_to_be]
 
 private theorem decode_v6 (a : U128) :
@@ -52,7 +52,7 @@ private theorem decode_v6 (a : U128) :
       ((tcpOcts (core.num.U128.to_be_bytes a).val).map fun b => (⟨b.toBitVec⟩ : Wire.Byte)) =
       some (.v6 a.bv) := by
   unfold AddressesRoutes.decodeAddress
-  rw [if_pos rfl, if_pos (by simp [tcpOcts, (core.num.U128.to_be_bytes a).property])]
+  rw [ite_eq_left rfl, ite_eq_left (by simp [tcpOcts, (core.num.U128.to_be_bytes a).property])]
   rw [← u128_from_be_toNat_eq, TcpEffect.u128_from_to_be]
 
 /-- The quoted IPv4 header of a well-formed quote. -/
@@ -76,7 +76,7 @@ theorem quoted_header_v4 (e : fictionet_interface_datagrams.Errored (Slice U8))
       ((List.range 8).map fun i => raw.getD (4 + i) 0) ++
       tcpOcts (core.num.U32.to_be_bytes s).val ++ tcpOcts (core.num.U32.to_be_bytes d).val := by
     simp only [h, tcpErroredOf, tcpQuotedHeader, ends, hraw]
-    rw [if_pos ⟨w0, w1, w2⟩]
+    rw [ite_eq_left ⟨w0, w1, w2⟩]
   have hS : (tcpOcts (core.num.U32.to_be_bytes s).val).length = 4 := by
     simp [tcpOcts, (core.num.U32.to_be_bytes s).property]
   have hD : (tcpOcts (core.num.U32.to_be_bytes d).val).length = 4 := by
@@ -119,7 +119,7 @@ theorem quoted_header_v4_malformed (e : fictionet_interface_datagrams.Errored (S
     (malformed : ¬ WellFormedHeaderLen e.quoted_header_len.val) :
     (tcpErroredOf e).originalHeader = [] := by
   simp only [tcpErroredOf, tcpQuotedHeader, ends]
-  exact if_neg malformed
+  exact ite_eq_right malformed
 
 /-- The quoted IPv6 header. -/
 theorem quoted_header_v6 (e : fictionet_interface_datagrams.Errored (Slice U8))
