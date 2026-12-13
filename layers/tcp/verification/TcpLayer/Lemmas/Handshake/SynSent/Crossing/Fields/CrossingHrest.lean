@@ -208,7 +208,7 @@ theorem crossing_agreed_sync (hs : SynSentSnd row inc) (hnp : NoProc inc.proto)
     (hact : x.d.action = .process) (hackf : x.seg.header.flags.ack = false)
     (hinit : x.seg.isInitialSyn = true)
     (hsm : row'.agreed.send_mss.val ≤
-      min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
@@ -267,7 +267,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hhas : row'.has_rx_ack_window = row.has_rx_ack_window)
     (hlast : row'.last_rx_ack_window = row.last_rx_ack_window)
     (hrt : row'.timers.retransmit = row.timers.retransmit) (hrtt : row'.rtt = row.rtt)
-    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network 0#u32)
+    (hmss : row'.agreed.receive_mss = TcpEffect.deviceMss row'.ends.network deviceMtu)
     (hopen : row'.opened = conn.Opened.Active) (htw : row'.reopen.from_tw = false)
     (hecn : row'.agreed.ecn = .On → x.seg.isEcnSetupSyn = true)
     (hscale : row'.agreed.scaling = conn.Scaling.On ↔ x.seg.wsValues.isEmpty = false)
@@ -277,7 +277,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hsack : row'.agreed.sack = conn.Sack.On ↔ x.seg.hasSackPermitted = true)
     (hrepair : row'.congestion.repair = .Sack → row'.agreed.sack = .On)
     (hsm : row'.agreed.send_mss.val ≤
-      min a'.sendMss (match row'.ends.network with | .V4 _ _ => 1460 | .V6 _ _ => 1220) -
+      min a'.sendMss (TcpEffect.deviceMss row'.ends.network deviceMtu).val -
         (match row'.agreed.stamps with | .On => 12 | .Off => 0))
     (hr : a'.rcvShift = row'.agreed.receive_shift.val)
     (hsd : a'.sndShift = row'.agreed.send_shift.val)
