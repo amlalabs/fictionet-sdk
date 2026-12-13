@@ -62,7 +62,7 @@ theorem device_mss_sync_of_agreed {sendMss : Nat}
   have pos : row'.agreed.send_mss.val ≠ 0 := fun z => room hft (UScalar.eq_of_val_eq (by simpa using z))
   show row'.agreed.send_mss.val + (match row'.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row'.ends.network deviceMtu).val
-  cases row'.agreed.stamps <;> simp only at b ⊢ <;> omega
+  cases hs : row'.agreed.stamps <;> simp only [hs] at b ⊢ <;> omega
 
 /-- `device_mss_sync` of a row with Timestamps off whose send MSS is at most the device MSS. -/
 theorem device_mss_sync_of_off
@@ -90,7 +90,7 @@ theorem stamps_device_mss (h : Fld.device_mss_sync.holds deviceMtu lwB lwE l nm 
     12 ≤ (TcpEffect.deviceMss row.ends.network deviceMtu).val := by
   have b : row.agreed.send_mss.val + (match row.agreed.stamps with | .On => 12 | .Off => 0) ≤
       (TcpEffect.deviceMss row.ends.network deviceMtu).val := h hft
-  rw [on] at b
+  simp only [on] at b
   omega
 
 end

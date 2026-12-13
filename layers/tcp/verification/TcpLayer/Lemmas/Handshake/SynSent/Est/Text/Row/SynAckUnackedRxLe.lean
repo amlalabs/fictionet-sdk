@@ -484,7 +484,7 @@ theorem fld_closeWait_of_est {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.L
     f.holds deviceMtu lwB lwE l nm { row with incarnation.state := .CloseWait } inc := by
   simp only [swapFields, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
   · exact h
   all_goals
     simp only [Fld.holds, rowCongestionHistory, rowPreviousLoss, rowAvoidanceHistory,
