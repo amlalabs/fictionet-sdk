@@ -141,20 +141,15 @@ pub(crate) enum Syns {
     Ignored,
 }
 
-/// What IP's verdicts on the datagram `d` let TCP do with a SYN it carries.
-///
-/// A SYN is ignored when IP says it is addressed to a broadcast address (a
-/// directed broadcast, or a frame not sent to this host alone) or comes
-/// from a source invalid as a source (a directed broadcast, or an IPv6
-/// anycast address). The addresses themselves TCP tests on the segment's
-/// network (`syn_ignored`).
+/// What the carrier's delivery and source classes let TCP do with a SYN.
+/// TCP also checks the connection's network addresses in `syn_ignored`.
 #[cfg(any(test, fictionet_model))]
 #[allow(
     private_interfaces,
     reason = "available only in test and translation builds"
 )]
 #[must_use]
-pub const fn syns_of(d: &Datagram<&[u8]>) -> Syns {
+pub const fn syns_of(d: Datagram<&[u8]>) -> Syns {
     if matches!(d.delivery, DatagramDelivery::Unicast) {
         source_syns(d.source_class)
     } else {

@@ -979,23 +979,23 @@ fn syns_follow_ip_facts() {
         source_anycast: false,
     };
     let d = datagram(&header[..]);
-    assert_eq!(syns_of(&d), Syns::Taken);
+    assert_eq!(syns_of(d), Syns::Taken);
     let mut bcast = datagram(&header[..]);
     bcast.directed_broadcast = true;
     bcast.delivery = bcast.endpoints.delivery(bcast.link, true);
-    assert_eq!(syns_of(&bcast), Syns::Ignored);
+    assert_eq!(syns_of(bcast), Syns::Ignored);
     let mut frame = datagram(&header[..]);
     frame.link = LinkCast::Broadcast;
     frame.delivery = frame.endpoints.delivery(frame.link, false);
-    assert_eq!(syns_of(&frame), Syns::Ignored);
+    assert_eq!(syns_of(frame), Syns::Ignored);
     let mut source = datagram(&header[..]);
     source.source_directed_broadcast = true;
     source.source_class = source.endpoints.source_class(true, false);
-    assert_eq!(syns_of(&source), Syns::Ignored);
+    assert_eq!(syns_of(source), Syns::Ignored);
     let mut anycast = datagram(&header[..]);
     anycast.source_anycast = true;
     anycast.source_class = anycast.endpoints.source_class(false, true);
-    assert_eq!(syns_of(&anycast), Syns::Ignored);
+    assert_eq!(syns_of(anycast), Syns::Ignored);
     let unicast = Network::V4 {
         source: A,
         destination: B,

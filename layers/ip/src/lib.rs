@@ -2401,13 +2401,11 @@ impl<M: Memory> Layer for Ip<M> {
         };
         let eff = now.max(self.host.now);
         if let Some((hop, retry)) = self.retry {
-            if icmp::same_hop(hop, unit.requested.next_hop)
-                && match retry {
-                    Retry::At(at) => eff < at,
-                    Retry::OnLowerProgress => true,
+            if icmp::same_hop(hop, unit.requested.next_hop) {
+                match retry {
+                    Retry::At(at) if eff >= at => {}
+                    Retry::At(_) | Retry::OnLowerProgress => return None,
                 }
-            {
-                return None;
             }
             self.unblocked();
         } else if self.deferred_at == eff {

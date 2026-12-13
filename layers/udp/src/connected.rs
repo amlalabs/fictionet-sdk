@@ -107,12 +107,13 @@ impl ConnectedUdp {
         {
             return;
         }
-        let [s0, s1, d0, d1, ..] = error.quoted() else {
+        let quoted = error.quoted();
+        if quoted.len() < 4 {
             return;
-        };
+        }
         let ports = (
-            u16::from_be_bytes([*s0, *s1]),
-            u16::from_be_bytes([*d0, *d1]),
+            u16::from_be_bytes([quoted[0], quoted[1]]),
+            u16::from_be_bytes([quoted[2], quoted[3]]),
         );
         if ports != (self.local.port, self.remote.port) {
             return;

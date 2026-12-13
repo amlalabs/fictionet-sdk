@@ -1135,22 +1135,10 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         upper.unblocked();
     }
 
-    /// The pull that follows every arrival (core's join is pulled until
-    /// nothing is owed), and the link timer cache.
-    #[allow(
-        clippy::inline_always,
-        reason = "inlining into the delivery paths keeps one pass per frame"
-    )]
-    #[cfg_attr(not(feature = "small"), inline(always))]
-    fn after_arrival<U: Upper>(&mut self, upper: &mut U) {
-        let _ = self.pull(upper);
-        self.sync_link_due();
-    }
-
     /// Delivers one received frame up through link, IP, and `upper` in a
     /// right-associated pass at the stack's current clamped clock
-    /// (`last_now`), as core's chain does with `arrive`, then pulls what
-    /// the layers owe up.
+    /// (`last_now`), as core's chain does with `arrive`. What the layers
+    /// then owe up waits for the caller's [`Self::pull`].
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll keeps RX fused across link, IP, and transports"
@@ -1170,7 +1158,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             Arrival::Held => upper.unblocked(),
             Arrival::Refused(_) => {}
         }
-        self.after_arrival(upper);
+        self.sync_link_due();
     }
 
     /// Out-of-line fallback for every frame but a unicast IPv4 one (ARP,
@@ -1201,7 +1189,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
                 self.ip_refused(upper, now, why);
             }
-            self.after_arrival(upper);
+            self.sync_link_due();
         } else {
             self.deliver_frame_slow(upper, frame);
         }
@@ -1244,7 +1232,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             if let Some(why) = deliver_ip_packet(&mut self.ip, upper, now, packet) {
                 self.ip_refused(upper, now, why);
             }
-            self.after_arrival(upper);
+            self.sync_link_due();
         } else {
             self.deliver_frame_slow(upper, frame);
         }

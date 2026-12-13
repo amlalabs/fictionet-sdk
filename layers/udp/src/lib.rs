@@ -1615,11 +1615,13 @@ impl<M: Memory> Udp<M> {
         &mut self,
         e: Errored<&'a [u8]>,
     ) -> Arrival<ToUser<'a>, PortUnreachable<Datagram<&'a [u8]>>> {
-        let answer = self.report(e);
-        if matches!(answer, Arrival::Up(FromUdp::Icmp { .. })) {
-            self.too_big = e.too_big();
+        match self.report(e) {
+            Arrival::Up(notice @ FromUdp::Icmp { .. }) => {
+                self.too_big = e.too_big();
+                Arrival::Up(notice)
+            }
+            answer => answer,
         }
-        answer
     }
 
     /// The socket that sent a datagram from `source`, port `port`, to

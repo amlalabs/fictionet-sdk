@@ -11,8 +11,8 @@
 //! `Layer::prepare`, `Layer::emit`, `Layer::wake`) and the transports' API:
 //!
 //! * a frame: the glue's `deliver_frame`, `deliver_frame_eth` or
-//!   `deliver_frame_ip`; the join's `arrive`, then `pull` until it
-//!   answers `Nothing`;
+//!   `deliver_frame_ip`, then its `pull`, as `net` pulls after its
+//!   frames; the join's `arrive`, then `pull` until it answers `Nothing`;
 //! * maintenance: the glue's `poll_maintenance_now`; the join's `pull`
 //!   until `Nothing`;
 //! * egress: the glue's steps as `net`'s egress loop takes them (the
@@ -33,14 +33,7 @@
 //! After every call both copies must write the same octets and give the
 //! same answer to every read of layer state. Each seed runs until the
 //! first difference, which is reported.
-#![allow(
-    missing_docs,
-    clippy::pedantic,
-    clippy::nursery,
-    dead_code,
-    unused_variables,
-    unused_qualifications
-)]
+#![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::Address;
 use fictionet_core::layer::{Arrival, Chain, Holds, Layer, Pair, Pulled, Takes};
@@ -224,21 +217,6 @@ fn routing() -> Routing {
 // ---------------------------------------------------------------------
 // The layers called one at a time.
 
-const fn rotl64(x: u64, bits: u32) -> u64 {
-    x.rotate_left(bits)
-}
-
-fn addresses_hash(addresses: &Addresses) -> u64 {
-    let mut h = 0u64;
-    for at in 0..addresses.v4.len() {
-        h = rotl64(h, 13)
-            ^ (addresses.v4[at] as u64)
-            ^ rotl64(addresses.v6[at] as u64, 29)
-            ^ rotl64((addresses.v6[at] >> 64) as u64, 47);
-    }
-    h ^ (addresses.any_ip as u64)
-}
-
 type IpLayer = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
 type Lower = Chain<Link<LinkArrays>, IpLayer>;
 type Join = Chain<Lower, Pair<Tcp<Streams>, Udp<Datagrams>>>;
@@ -250,15 +228,11 @@ fn configure_layers(
     link: &mut Link<LinkArrays>,
     ip: &mut IpLayer,
     now: u64,
-    addrs4: &[Cidr4; IFACE_MAX_ADDR_COUNT],
-    addrs4_len: usize,
-    addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT],
-    addrs6_len: usize,
+    addrs4: &[Cidr4],
+    addrs6: &[Cidr6],
     routing: &Routing,
 ) -> bool {
-    let len4 = addrs4_len.min(IFACE_MAX_ADDR_COUNT);
-    let len6 = addrs6_len.min(IFACE_MAX_ADDR_COUNT);
-    if !IpLayer::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+    if !IpLayer::addrs_valid(addrs4, addrs6) {
         return false;
     }
     ip.host.v4_len = 0;
@@ -267,7 +241,7 @@ fn configure_layers(
         link.address4(Address4Request::Withdraw(held));
     }
     let mut broadcasts = Vec::new();
-    for cidr in &addrs4[..len4] {
+    for cidr in addrs4 {
         let added = ip.host.add4(*cidr);
         if added && cidr.prefix < 31 && broadcasts.len() < LinkConfig::DEFAULT.addresses {
             broadcasts.push(cidr.address | !fictionet_layer_ip::mask4(cidr.prefix));
@@ -275,7 +249,7 @@ fn configure_layers(
         link.address4(Address4Request::Install(cidr.address));
     }
     link.set_ipv4_broadcasts(&broadcasts);
-    for cidr in &addrs6[..len6] {
+    for cidr in addrs6 {
         link.request(
             now,
             AddressRequest::Install {
@@ -289,7 +263,7 @@ fn configure_layers(
     let mut at = 0;
     while at < link.nd.own_len {
         let held = link.nd.own[at].address;
-        if addrs6[..len6].iter().any(|c| c.address == held) {
+        if addrs6.iter().any(|c| c.address == held) {
             at += 1;
         } else {
             link.request(now, AddressRequest::Withdraw(held));
@@ -305,7 +279,7 @@ fn configure_layers(
         let _ = ip.host.add_route6(*r);
     }
     ip.configured();
-    ip.configure6(now, &addrs6[..len6], routing.gateway6);
+    ip.configure6(now, addrs6, routing.gateway6);
     true
 }
 
@@ -349,10 +323,8 @@ fn join_lower(
         &mut link,
         &mut ip,
         now,
-        &[NO_CIDR4; IFACE_MAX_ADDR_COUNT],
-        0,
-        &[NO_CIDR6; IFACE_MAX_ADDR_COUNT],
-        0,
+        &[],
+        &[],
         &Routing::NONE
     ));
     (link, ip)
@@ -384,9 +356,9 @@ enum Went {
 fn tcp_step(s: &mut Stack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_tcp_eth(tcp) {
-            TcpEthStep::Emit(plan) => {
-                Went::Frame(frame_of(plan.frame_len, fill, |f| s.emit_tcp_eth(tcp, &plan, f)))
-            }
+            TcpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
+                s.emit_tcp_eth(tcp, &plan, f)
+            })),
             TcpEthStep::Retry => Went::Retry,
             TcpEthStep::None => Went::Nothing,
         }
@@ -404,9 +376,9 @@ fn tcp_step(s: &mut Stack, tcp: &mut Tcp<Streams>, ethernet: bool, fill: u8) -> 
 fn udp_step(s: &mut Stack, udp: &mut Udp<Datagrams>, ethernet: bool, fill: u8) -> Went {
     if ethernet {
         match s.prepare_udp_eth(udp) {
-            UdpEthStep::Emit(plan) => {
-                Went::Frame(frame_of(plan.frame_len, fill, |f| s.emit_udp_eth(udp, &plan, f)))
-            }
+            UdpEthStep::Emit(plan) => Went::Frame(frame_of(plan.frame_len, fill, |f| {
+                s.emit_udp_eth(udp, &plan, f)
+            })),
             UdpEthStep::Retry => Went::Retry,
             UdpEthStep::None => Went::Nothing,
         }
@@ -713,8 +685,6 @@ struct Counts {
     frames_in: u64,
     octets_out: u64,
     emits: u64,
-    retries: u64,
-    drains: u64,
     fast_eth: u64,
     short_eth: u64,
     deliver_ip: u64,
@@ -732,13 +702,7 @@ struct Twin {
 }
 
 impl Twin {
-    fn new(
-        medium: LinkMedium,
-        last: u8,
-        mtu: usize,
-        ipv6: bool,
-        start: u64,
-    ) -> Self {
+    fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
         let mut glue = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
         let (mut link, mut ip) = join_lower(medium, mac(last), mtu, sources(last), start);
         let (a4, a6, n6) = addresses(last, ipv6);
@@ -747,10 +711,8 @@ impl Twin {
             &mut link,
             &mut ip,
             start,
-            &a4,
-            1,
-            &a6,
-            n6,
+            &a4[..1],
+            &a6[..n6],
             &routing()
         ));
         let jnow = start;
@@ -860,6 +822,9 @@ impl Twin {
                 "deliver_frame_ip"
             }
         };
+        // What the arrival left owed up, pulled as `net` pulls after its
+        // frames.
+        let _ = self.glue.pull(&mut self.glue_up);
         if self.ethernet && complete_short_eth(frame) {
             self.counts.short_eth += 1;
         }
@@ -1033,6 +998,7 @@ impl Peer {
 
     fn deliver(&mut self, frame: &[u8]) {
         self.stack.deliver_frame(&mut self.up, frame);
+        let _ = self.stack.pull(&mut self.up);
     }
 }
 
@@ -1120,13 +1086,7 @@ fn ipv4_header(
 impl World {
     fn new(shape: Shape, seed: u64) -> Self {
         let start = 1000 + seed * 7;
-        let mut a = Twin::new(
-            shape.medium,
-            1,
-            shape.mtu,
-            shape.ipv6,
-            start,
-        );
+        let mut a = Twin::new(shape.medium, 1, shape.mtu, shape.ipv6, start);
         a.tag = format!("{shape:?} seed {seed}");
         Self {
             a,
@@ -1222,7 +1182,7 @@ impl World {
         match self.rng.below(18) {
             16 | 17 => {
                 // TCP's reports pulled by the user, as `net`'s sockets do.
-                let _ = self.a.api(|tcp, udp, now| {
+                let _ = self.a.api(|tcp, _, now| {
                     let mut seen = 0u32;
                     while let Pulled::Up(_) = Takes::pull(&mut *tcp, now) {
                         seen += 1;
@@ -1376,7 +1336,7 @@ impl World {
             }
             10 => {
                 // The UDP socket's queue read by the user.
-                let _ = self.a.api(|tcp, udp, now| {
+                let _ = self.a.api(|_, udp, now| {
                     let mut scratch = [0u8; 2048];
                     udp.call(now, ToUdp::Receive(0), &mut scratch)
                         .map(|x| format!("{x:?}"))
@@ -1629,7 +1589,14 @@ fn run_case(shape: Shape, first: u64, seeds: u64, steps: usize) -> (u64, Counts)
     (differ, total)
 }
 
-fn shape(medium: LinkMedium, mtu: usize, ipv6: bool, drop: u64, cut: u64, unplug: bool) -> Shape {
+const fn shape(
+    medium: LinkMedium,
+    mtu: usize,
+    ipv6: bool,
+    drop: u64,
+    cut: u64,
+    unplug: bool,
+) -> Shape {
     Shape {
         medium,
         mtu,
@@ -1641,13 +1608,21 @@ fn shape(medium: LinkMedium, mtu: usize, ipv6: bool, drop: u64, cut: u64, unplug
 }
 
 /// The shapes `driven.rs` runs, with the seeds and steps of each.
-const SHAPES: [(LinkMedium, usize, bool, u64, u64, bool, u64, usize); 6] = [
-    (LinkMedium::Ip, 1500, true, 5, 3, false, 48, 400),
-    (LinkMedium::Ip, 1000, true, 5, 3, false, 12, 200),
-    (LinkMedium::Ethernet, 1500, true, 5, 10, false, 48, 400),
-    (LinkMedium::Ethernet, 1500, false, 5, 10, false, 12, 200),
-    (LinkMedium::Ethernet, 1500, true, 0, 0, true, 16, 360),
-    (LinkMedium::Ip, 1500, true, 0, 0, true, 8, 360),
+const SHAPES: [(Shape, u64, usize); 6] = [
+    (shape(LinkMedium::Ip, 1500, true, 5, 3, false), 48, 400),
+    (shape(LinkMedium::Ip, 1000, true, 5, 3, false), 12, 200),
+    (
+        shape(LinkMedium::Ethernet, 1500, true, 5, 10, false),
+        48,
+        400,
+    ),
+    (
+        shape(LinkMedium::Ethernet, 1500, false, 5, 10, false),
+        12,
+        200,
+    ),
+    (shape(LinkMedium::Ethernet, 1500, true, 0, 0, true), 16, 360),
+    (shape(LinkMedium::Ip, 1500, true, 0, 0, true), 8, 360),
 ];
 
 /// Every shape `driven.rs` runs. The test fails when any seed differs.
@@ -1655,9 +1630,8 @@ const SHAPES: [(LinkMedium, usize, bool, u64, u64, bool, u64, usize); 6] = [
 fn glue_against_the_join() {
     let mut differ = 0;
     let mut worlds = 0;
-    for (medium, mtu, ipv6, drop, cut, unplug, seeds, steps) in SHAPES {
-        let s = shape(medium, mtu, ipv6, drop, cut, unplug);
-        differ += run_case(s, 0, seeds, steps).0;
+    for (shape, seeds, steps) in SHAPES {
+        differ += run_case(shape, 0, seeds, steps).0;
         worlds += seeds;
     }
     println!("== {worlds} worlds, {differ} differ");
@@ -1670,9 +1644,8 @@ fn glue_against_the_join() {
 fn glue_against_the_join_more_seeds() {
     let mut differ = 0;
     let mut worlds = 0;
-    for (medium, mtu, ipv6, drop, cut, unplug, seeds, steps) in SHAPES {
-        let s = shape(medium, mtu, ipv6, drop, cut, unplug);
-        differ += run_case(s, 1000, 20 * seeds, 2 * steps).0;
+    for (shape, seeds, steps) in SHAPES {
+        differ += run_case(shape, 1000, 20 * seeds, 2 * steps).0;
         worlds += 20 * seeds;
     }
     println!("== {worlds} worlds, {differ} differ");

@@ -43,7 +43,9 @@ use fictionet_layer_ip::{
     Limits as IpLimits, NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6,
     PMTU4_SLOTS, PMTU6_SLOTS, QUEUE, ROUTES as IP_ROUTES, SLOTS,
 };
-use fictionet_layer_link::{Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link};
+use fictionet_layer_link::{
+    Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link,
+};
 use fictionet_stack::{IFACE_MAX_ADDR_COUNT as STACK_ADDRS, IpArena, Routing, config_gen_hash};
 
 use super::*;
@@ -53,8 +55,18 @@ use crate::socket::{tcp, udp};
 use crate::wire::{EthernetAddress, IpEndpoint};
 
 type IpL = Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>;
-type JUdp = Udp<UdpView<'static, 'static, false, false>>;
-type Join = Chain<Chain<Link<LinkArrays>, IpL>, Pair<TcpHost<'static>, JUdp>>;
+type JUdp<'a> = Udp<JoinUdp<'a>>;
+type Join<'a> = Chain<Chain<Link<LinkArrays>, IpL>, Pair<TcpHost<'static>, JUdp<'a>>>;
+
+struct JoinUdp<'a>(core::marker::PhantomData<&'a mut ()>);
+
+impl<'a> UdpMemory for JoinUdp<'a> {
+    type Meta = ManagedSlice<'static, Meta>;
+    type Payload = ManagedSlice<'static, u8>;
+    type Rows = UdpRowsMut<'a, 'static, false>;
+    type Addresses = UdpAddresses;
+    const BOOTSTRAP: Bootstrap = bootstrap_of(false);
+}
 
 const TCP_SOCKETS: usize = 2;
 const UDP_PORT: u16 = 5000;
@@ -111,20 +123,21 @@ impl Device for Dev {
         Some(Tx(self.q.clone()))
     }
     fn capabilities(&self) -> DeviceCapabilities {
-        let mut caps = DeviceCapabilities::default();
-        caps.medium = self.medium;
-        caps.max_transmission_unit = match self.medium {
-            Medium::Ethernet => 1514,
-            _ => 1500,
-        };
-        caps
+        DeviceCapabilities {
+            medium: self.medium,
+            max_transmission_unit: match self.medium {
+                Medium::Ethernet => 1514,
+                Medium::Ip => 1500,
+            },
+            ..DeviceCapabilities::default()
+        }
     }
 }
 
-fn hardware(medium: Medium, last: u8) -> HardwareAddress {
+const fn hardware(medium: Medium, last: u8) -> HardwareAddress {
     match medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
-        _ => HardwareAddress::Ip,
+        Medium::Ip => HardwareAddress::Ip,
     }
 }
 
@@ -182,7 +195,7 @@ fn iface(medium: Medium, last: u8, ipv6: bool, q: &Shared) -> (Interface, Dev) {
 // ---------------------------------------------------------------------
 // The join's side.
 
-fn rotl64(x: u64, bits: u32) -> u64 {
+const fn rotl64(x: u64, bits: u32) -> u64 {
     x.rotate_left(bits)
 }
 
@@ -322,7 +335,7 @@ fn configure_layers(
 fn join_lower(g: &Interface, medium: Medium, last: u8) -> (Link<LinkArrays>, IpL) {
     let (lmedium, address) = match medium {
         Medium::Ethernet => (LinkMedium::Ethernet, [2, 0, 0, 0, 0, last]),
-        _ => (LinkMedium::Ip, [0; 6]),
+        Medium::Ip => (LinkMedium::Ip, [0; 6]),
     };
     let mtu = g.inner.device_ip_mtu as usize;
     let config = Config::for_test(hardware(medium, last), u64::from(last));
@@ -372,9 +385,10 @@ fn join_lower(g: &Interface, medium: Medium, last: u8) -> (Link<LinkArrays>, IpL
 }
 
 /// The join and what an interface built on it keeps.
-struct JoinSide {
+struct JoinSide<'a> {
     lower: Option<(Link<LinkArrays>, IpL)>,
-    join: Option<Join>,
+    join: Option<Join<'a>>,
+    rows: Option<&'a mut [SocketStorage<'static>]>,
     /// The set whose host the join's TCP is, keyed at the first poll.
     set: Option<SocketSet<'static>>,
     last_now: u64,
@@ -384,12 +398,18 @@ struct JoinSide {
     cookie_key: Option<[u8; 32]>,
 }
 
-impl JoinSide {
-    fn new(g: &Interface, medium: Medium, last: u8) -> Self {
+impl<'a> JoinSide<'a> {
+    fn new(
+        g: &Interface,
+        medium: Medium,
+        last: u8,
+        rows: &'a mut [SocketStorage<'static>],
+    ) -> Self {
         let (set, _, _) = socket_set();
         Self {
             lower: Some(join_lower(g, medium, last)),
             join: None,
+            rows: Some(rows),
             set: Some(set),
             last_now: 0,
             synced: None,
@@ -399,7 +419,7 @@ impl JoinSide {
         }
     }
 
-    fn j(&mut self) -> &mut Join {
+    const fn j(&mut self) -> &mut Join<'a> {
         self.join.as_mut().unwrap()
     }
 
@@ -410,19 +430,14 @@ impl JoinSide {
         set.tcp.key(self.tcp_key, self.cookie_key);
         let host = core::mem::replace(
             &mut set.tcp.host,
-            host_on(crate::storage::ManagedSlice::Borrowed(&mut []), [0; 32]),
+            host_on(ManagedSlice::Borrowed(&mut []), [0; 32]),
         );
-        core::mem::forget(set);
-        let slots: &'static mut [SocketStorage<'static>] =
-            Vec::leak(vec![SocketStorage::EMPTY]);
+        let slots = self.rows.take().unwrap();
         slots[0].socket = Some(Socket::Udp(udp_socket()));
-        let addresses: &'static UdpAddresses = std::boxed::Box::leak(std::boxed::Box::new(
-            UdpAddresses::NONE,
-        ));
         let state = UdpState::new();
-        let udp: JUdp = Udp {
+        let udp: JUdp<'a> = Udp {
             rows: UdpRowsMut(slots),
-            addresses,
+            addresses: UdpAddresses::NONE,
             turn: state.turn,
             chosen: state.chosen,
             source4: state.source4,
@@ -449,11 +464,11 @@ impl JoinSide {
         ));
     }
 
-    fn link(&self) -> &Link<LinkArrays> {
+    const fn link(&self) -> &Link<LinkArrays> {
         &self.join.as_ref().unwrap().lower.lower
     }
 
-    fn ip(&self) -> &IpL {
+    const fn ip(&self) -> &IpL {
         &self.join.as_ref().unwrap().lower.upper
     }
 
@@ -468,7 +483,7 @@ impl JoinSide {
         let udp = &mut j.upper.second;
         udp.source4 = c.sources.0;
         udp.source6 = c.sources.1;
-        udp.addresses = std::boxed::Box::leak(std::boxed::Box::new(c.addresses));
+        udp.addresses = c.addresses;
         while udp.send_error.is_some() {
             let _ = udp.pull(now);
         }
@@ -525,9 +540,7 @@ impl JoinSide {
         self.sync_if_changed();
         for f in frames {
             let j = self.j();
-            if let fictionet_core::layer::Arrival::Held =
-                Takes::arrive(j, now, Wire { bytes: &f[..] })
-            {
+            if let Arrival::Held = Takes::arrive(j, now, Wire { bytes: &f[..] }) {
                 Holds::release(j, now, None);
             }
             self.pulls();
@@ -593,12 +606,15 @@ fn path_mtu(ip: &IpL, d: &Address) -> u32 {
 
 fn tcp_rows<M: fictionet_layer_tcp::Memory>(tcp: &fictionet_layer_tcp::Tcp<M>) -> Vec<String> {
     let mut out = Vec::new();
-    for row in 0..TCP_SOCKETS + 1 {
+    for row in 0..=TCP_SOCKETS {
         for generation in 0..16 {
             let name = TcpName { row, generation };
             if let Some(status) = tcp.status(name) {
                 let (a, b) = tcp.readable(name);
-                out.push(format!("{name:?} {status:?} readable {}", a.len() + b.len()));
+                out.push(format!(
+                    "{name:?} {status:?} readable {}",
+                    a.len() + b.len()
+                ));
             }
         }
     }
@@ -638,20 +654,14 @@ fn glue_reads(g: &mut Interface, set: &SocketSet<'static>, ts: u64) -> Reads {
     }
 }
 
-fn join_reads(j: &JoinSide, ts: u64) -> Reads {
+fn join_reads(j: &JoinSide<'_>, ts: u64) -> Reads {
     let join = j.join.as_ref().unwrap();
     let link = &join.lower.lower;
     let ip = &join.lower.upper;
     let tcp = &join.upper.first;
     let udp = &join.upper.second;
     let lower_wake = Layer::wake(link).min(Layer::wake(ip));
-    let transport = fictionet_stack::facade::select_transport_wake(
-        TCP_SOCKETS,
-        0,
-        Layer::wake(tcp),
-        1,
-        udp.wake(),
-    );
+    let transport = select_transport_wake(TCP_SOCKETS, 0, Layer::wake(tcp), 1, udp.wake());
     let now = ts.max(j.last_now);
     let at = lower_wake.min(transport);
     let poll_at = if at == u64::MAX {
@@ -688,17 +698,17 @@ fn join_reads(j: &JoinSide, ts: u64) -> Reads {
 struct Rng(u64);
 
 impl Rng {
-    fn next(&mut self) -> u64 {
+    const fn next(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
         let mut z = self.0;
         z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
         z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
         z ^ (z >> 31)
     }
-    fn below(&mut self, n: u64) -> u64 {
+    const fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
-    fn chance(&mut self, percent: u64) -> bool {
+    const fn chance(&mut self, percent: u64) -> bool {
         self.below(100) < percent
     }
 }
@@ -722,7 +732,7 @@ struct Counts {
     seen: BTreeMap<String, u64>,
 }
 
-struct World {
+struct World<'a> {
     shape: Shape,
     rng: Rng,
     now: u64,
@@ -732,7 +742,7 @@ struct World {
     gset: SocketSet<'static>,
     gtcp: Vec<SocketHandle>,
     gudp: SocketHandle,
-    ja: JoinSide,
+    ja: JoinSide<'a>,
     b: Interface,
     bdev: Dev,
     bq: Shared,
@@ -763,11 +773,62 @@ fn kind(f: &[u8], ethernet: bool) -> String {
     }
 }
 
-impl World {
-    fn new(shape: Shape, seed: u64) -> Self {
+/// Opens the join row and applies the same socket settings as the interface.
+fn open_join_tcp(
+    host: &mut TcpHost<'static>,
+    now: u64,
+    call: TcpHostCall,
+    mtu: u32,
+    member_now: u64,
+    settings: tcp::Settings,
+) -> Result<(), ()> {
+    let mut answer = host.host_call_with_mtu(now, call, mtu);
+    // `Member::open_refused`: refused for want of room, the
+    // host's reports are pulled and the OPEN asked again.
+    if matches!(
+        answer,
+        TcpHostAnswer::Refused(fictionet_interface_streams::tcp::TcpError::InsufficientResources)
+    ) {
+        let mut pulled = false;
+        while !matches!(Takes::pull(&mut *host, now), Pulled::Nothing) {
+            pulled = true;
+        }
+        if pulled {
+            answer = host.host_call_with_mtu(now, call, mtu);
+        }
+    }
+    match answer {
+        TcpHostAnswer::Named(name) => {
+            // `Member::finish_open`: the socket's settings, as
+            // `Set` calls after the OPEN.
+            let o = tcp::Settings::OPENED;
+            if settings.ack_delay_ms != o.ack_delay_ms {
+                let _ = host.host_call(
+                    member_now,
+                    TcpHostCall::Set {
+                        name,
+                        setting: fictionet_interface_streams::tcp::TcpSetting::AckDelayMs(
+                            settings.ack_delay_ms,
+                        ),
+                    },
+                );
+            }
+            if settings.custom_other {
+                settings.give_other(|setting| {
+                    let _ = host.host_call(member_now, TcpHostCall::Set { name, setting });
+                });
+            }
+            Ok(())
+        }
+        _ => Err(()),
+    }
+}
+
+impl<'a> World<'a> {
+    fn new(shape: Shape, seed: u64, join_rows: &'a mut [SocketStorage<'static>]) -> Self {
         let gq: Shared = Rc::default();
         let (ga, gdev) = iface(shape.medium, 1, shape.ipv6, &gq);
-        let ja = JoinSide::new(&ga, shape.medium, 1);
+        let ja = JoinSide::new(&ga, shape.medium, 1, join_rows);
         let (gset, gtcp, gudp) = socket_set();
         let bq: Shared = Rc::default();
         let (b, bdev) = iface(shape.medium, 2, shape.ipv6, &bq);
@@ -798,7 +859,7 @@ impl World {
         }
     }
 
-    fn ethernet(&self) -> bool {
+    const fn ethernet(&self) -> bool {
         matches!(self.shape.medium, Medium::Ethernet)
     }
 
@@ -817,17 +878,23 @@ impl World {
             q.tokens = tokens;
         }
         let ts = self.now;
-        let _ = self
-            .ga
-            .poll(Instant::from_millis(ts as i64), &mut self.gdev, &mut self.gset);
+        let _ = self.ga.poll(
+            Instant::from_millis(ts as i64),
+            &mut self.gdev,
+            &mut self.gset,
+        );
         let g: Vec<Vec<u8>> = core::mem::take(&mut self.gq.borrow_mut().tx);
         let j = self.ja.poll(ts, &frames, tokens);
         if std::env::var("TRACE").is_ok() {
             std::eprintln!(
                 "poll a at {ts}: in {} tokens {tokens}; glue {:?} join {:?}; glue tcp due_at? egress_due {} tcp_wake g {} j {}",
                 frames.len(),
-                g.iter().map(|f| kind(f, self.ethernet())).collect::<Vec<_>>(),
-                j.iter().map(|f| kind(f, self.ethernet())).collect::<Vec<_>>(),
+                g.iter()
+                    .map(|f| kind(f, self.ethernet()))
+                    .collect::<Vec<_>>(),
+                j.iter()
+                    .map(|f| kind(f, self.ethernet()))
+                    .collect::<Vec<_>>(),
                 self.gset.tcp.egress_due(ts),
                 Layer::wake(&self.gset.tcp.host),
                 Layer::wake(&self.ja.join.as_ref().unwrap().upper.first),
@@ -843,12 +910,11 @@ impl World {
         }
         let gr = glue_reads(&mut self.ga, &self.gset, ts);
         let jr = join_reads(&self.ja, ts);
-        if gr != jr {
-            panic!(
-                "DIFF reads after a poll at {ts}: {}\n    glue {gr:?}\n    join {jr:?}",
-                self.tag
-            );
-        }
+        assert!(
+            gr == jr,
+            "DIFF reads after a poll at {ts}: {}\n    glue {gr:?}\n    join {jr:?}",
+            self.tag
+        );
         self.counts.polls += 1;
         let kinds: Vec<String> = g.iter().map(|f| kind(f, self.ethernet())).collect();
         if kinds.iter().any(|k| k.ends_with(" 6")) && kinds.iter().any(|k| k.ends_with(" 17")) {
@@ -909,14 +975,12 @@ impl World {
     }
 
     /// The same user call on both copies of `a`, which must answer the same.
-    fn same<T: core::fmt::Debug + PartialEq>(&self, call: &str, g: T, j: T) -> T {
-        if g != j {
-            panic!(
-                "DIFF answer of {call}: {}\n    glue {g:?}\n    join {j:?}",
-                self.tag
-            );
-        }
-        g
+    fn same<T: core::fmt::Debug + PartialEq + ?Sized>(&self, call: &str, g: &T, j: &T) {
+        assert!(
+            g == j,
+            "DIFF answer of {call}: {}\n    glue {g:?}\n    join {j:?}",
+            self.tag
+        );
     }
 
     fn connect(&mut self, i: usize) {
@@ -941,18 +1005,13 @@ impl World {
         };
         // The OPEN the socket's `connect` asks, made on the join's host as
         // `Member::open_active` makes it.
-        let open = crate::socket::tcp::active_open(
-            self.ga.context(),
-            IpEndpoint::new(remote, 80),
-            port.into(),
-        );
-        let g = self.gset.get_mut::<tcp::Socket<'_>>(h).connect(
-            self.ga.context(),
-            (remote, 80),
-            port,
-        );
+        let open = tcp::active_open(self.ga.context(), IpEndpoint::new(remote, 80), port.into());
+        let g =
+            self.gset
+                .get_mut::<tcp::Socket<'_>>(h)
+                .connect(self.ga.context(), (remote, 80), port);
         let j = match open {
-            Ok(crate::socket::tcp::Open::Active {
+            Ok(tcp::Open::Active {
                 local,
                 local_port,
                 remote,
@@ -976,50 +1035,11 @@ impl World {
                     remote_address: remote,
                     remote_port,
                 };
-                let mut answer = host.host_call_with_mtu(now, call, mtu);
-                // `Member::open_refused`: refused for want of room, the
-                // host's reports are pulled and the OPEN asked again.
-                if matches!(
-                    answer,
-                    TcpHostAnswer::Refused(fictionet_interface_streams::tcp::TcpError::InsufficientResources)
-                ) {
-                    let mut pulled = false;
-                    while !matches!(Takes::pull(&mut *host, now), Pulled::Nothing) {
-                        pulled = true;
-                    }
-                    if pulled {
-                        answer = host.host_call_with_mtu(now, call, mtu);
-                    }
-                }
-                match answer {
-                    TcpHostAnswer::Named(name) => {
-                        // `Member::finish_open`: the socket's settings, as
-                        // `Set` calls after the OPEN.
-                        let o = crate::socket::tcp::Settings::OPENED;
-                        if settings.ack_delay_ms != o.ack_delay_ms {
-                            let _ = host.host_call(
-                                member_now,
-                                TcpHostCall::Set {
-                                    name,
-                                    setting: fictionet_interface_streams::tcp::TcpSetting::AckDelayMs(
-                                        settings.ack_delay_ms,
-                                    ),
-                                },
-                            );
-                        }
-                        if settings.custom_other {
-                            settings.give_other(|setting| {
-                                let _ = host.host_call(member_now, TcpHostCall::Set { name, setting });
-                            });
-                        }
-                        Ok(())
-                    }
-                    _ => Err(()),
-                }
+                open_join_tcp(host, now, call, mtu, member_now, settings)
             }
             _ => Err(()),
         };
-        self.same("connect", g.is_ok(), j.is_ok());
+        self.same("connect", &g.is_ok(), &j.is_ok());
     }
 
     fn send(&mut self, i: usize) {
@@ -1028,20 +1048,32 @@ impl World {
         let data = vec![self.rng.below(256) as u8; len];
         let g = self.gset.get_mut::<tcp::Socket<'_>>(h).send_slice(&data);
         let j = self.ja.j().upper.first.write_send_at(h.0, &data);
-        self.same("send_slice", g.ok(), j.ok());
+        self.same("send_slice", &g.ok(), &j.ok());
     }
 
-    fn recv(&mut self, i: usize) {
-        let h = self.gtcp[i];
-        let mut gb = vec![0u8; 2000];
-        let mut jb = vec![0u8; 2000];
-        let g = self.gset.get_mut::<tcp::Socket<'_>>(h).recv_slice(&mut gb);
-        let j = self.ja.j().upper.first.read_recv_at(h.0, &mut jb);
-        let g = g.ok();
-        let j = j.ok().map(|(n, _)| n);
-        let n = self.same("recv_slice", g, j);
-        if let Some(n) = n {
-            self.same("recv_slice octets", &gb[..n], &jb[..n]);
+    fn recv(&mut self, index: usize) {
+        let handle = self.gtcp[index];
+        let mut glue_bytes = vec![0u8; 2000];
+        let mut join_bytes = vec![0u8; 2000];
+        let glue = self
+            .gset
+            .get_mut::<tcp::Socket<'_>>(handle)
+            .recv_slice(&mut glue_bytes);
+        let join = self
+            .ja
+            .j()
+            .upper
+            .first
+            .read_recv_at(handle.0, &mut join_bytes);
+        let glue = glue.ok();
+        let join = join.ok().map(|(count, _)| count);
+        self.same("recv_slice", &glue, &join);
+        if let Some(count) = glue {
+            self.same(
+                "recv_slice octets",
+                &glue_bytes[..count],
+                &join_bytes[..count],
+            );
         }
     }
 
@@ -1078,7 +1110,7 @@ impl World {
             Some(Socket::Udp(s)) => s.send_slice(&data, to),
             _ => panic!("the join's UDP socket"),
         };
-        self.same("udp send_slice", g.is_ok(), j.is_ok());
+        self.same("udp send_slice", &g.is_ok(), &j.is_ok());
     }
 
     fn udp_recv(&mut self) {
@@ -1094,7 +1126,7 @@ impl World {
             Some(Socket::Udp(s)) => s.recv_slice(&mut jb).ok().map(|(n, _)| n),
             _ => panic!("the join's UDP socket"),
         };
-        self.same("udp recv_slice", g, j);
+        self.same("udp recv_slice", &g, &j);
     }
 
     fn b_actions(&mut self) {
@@ -1138,7 +1170,7 @@ impl World {
     }
 
     fn step(&mut self) {
-        for _ in 0..1 + self.rng.below(3) {
+        for _ in 0..=self.rng.below(3) {
             let i = self.rng.below(TCP_SOCKETS as u64) as usize;
             match self.rng.below(12) {
                 0 | 1 => self.connect(i),
@@ -1175,11 +1207,10 @@ fn run_shape(shape: Shape, first: u64, seeds: u64, steps: usize) -> (u64, Counts
     let mut total = Counts::default();
     let mut differ = 0;
     let mut kinds: BTreeMap<String, (u64, String)> = BTreeMap::new();
-    let hook = std::panic::take_hook();
-    std::panic::set_hook(std::boxed::Box::new(|_| {}));
     for seed in first..first + seeds {
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut w = World::new(shape, seed);
+            let mut join_rows = [SocketStorage::EMPTY];
+            let mut w = World::new(shape, seed, &mut join_rows);
             w.run(steps);
             w.counts
         }));
@@ -1215,7 +1246,6 @@ fn run_shape(shape: Shape, first: u64, seeds: u64, steps: usize) -> (u64, Counts
             }
         }
     }
-    std::panic::set_hook(hook);
     std::println!(
         "== {shape:?}: seeds {first}..{} x {steps} steps: {differ} differ; ran {total:?}",
         first + seeds
@@ -1296,7 +1326,8 @@ fn one_world_traced() {
     if std::env::var("TRACE").is_err() {
         return;
     }
-    let mut w = World::new(SHAPES[0].0, 0);
+    let mut join_rows = [SocketStorage::EMPTY];
+    let mut w = World::new(SHAPES[0].0, 0, &mut join_rows);
     w.run(20);
 }
 

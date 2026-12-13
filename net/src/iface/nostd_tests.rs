@@ -65,7 +65,9 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
     for now in [0, 1000, 2000] {
         let _ = iface.stack.advance_clock(now);
         while let Some(step) = iface.stack.prepare_lower() {
-            iface.stack.emit_lower(&step, &mut frame[..step.frame_len()]);
+            iface
+                .stack
+                .emit_lower(&step, &mut frame[..step.frame_len()]);
         }
     }
 
@@ -76,7 +78,9 @@ fn a_deferred_datagram_retries_at_the_link_failure_time() {
     ));
     assert_eq!(udp.deferred_at, 3000);
     while let Some(step) = iface.stack.prepare_lower() {
-        iface.stack.emit_lower(&step, &mut frame[..step.frame_len()]);
+        iface
+            .stack
+            .emit_lower(&step, &mut frame[..step.frame_len()]);
     }
     // The pull that follows hands IP the link's failure, which unblocks UDP.
     struct Unblocks<'u, U>(&'u mut U);

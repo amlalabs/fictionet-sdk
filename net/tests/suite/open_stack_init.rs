@@ -27,9 +27,7 @@ use fictionet_layer_udp::{
     Addresses, Arenas as UdpArenas, Bootstrap, Config as UdpConfig, HostConfig, MIN_RECEIVE_BUFFER,
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout as udp_layout,
 };
-use fictionet_stack::{
-    IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, UdpEthStep, Upper,
-};
+use fictionet_stack::{IFACE_MAX_ADDR_COUNT, Routing, Stack, TcpEthStep, UdpEthStep, Upper};
 
 /// `FictionetSpec.Ip.ipv4MinReassembly` (rfc/ip/Ip/Spec/WireSpec.lean): the datagram
 /// size every IPv4 host must reassemble (RFC 791 section 3.1).

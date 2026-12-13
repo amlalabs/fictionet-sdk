@@ -550,8 +550,8 @@ impl Layers {
         }
     }
 
-    /// One frame through the link's `arrive`, then IP and the upper, then
-    /// the pull.
+    /// One frame through the link's `arrive`, then IP and the upper. What
+    /// it leaves owed up waits for the caller's next pull.
     fn deliver(&mut self, up: &mut Up, frame: &[u8]) {
         let now = self.last_now;
         match Takes::arrive(&mut self.link, now, Wire { bytes: frame }) {
@@ -568,7 +568,6 @@ impl Layers {
                 up.unblocked();
             }
         }
-        self.pull(up);
     }
 
     // -- egress --------------------------------------------------------
