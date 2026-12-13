@@ -1129,7 +1129,7 @@ theorem take_general_with_mtu_row_eq
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff mtu = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general_with_mtu mem s network bytes syns ce now mtu =
-      (match reply with
+      (match (generalizing := false) reply with
       | .None =>
         ok (.Row at_, written s3 back row')
       | _ => do
@@ -1190,7 +1190,7 @@ theorem take_general_row_eq
       decoded.fields.source_port decoded.fields.destination_port ce twOffers eff = ok (reply, row'))
     (fields : ResetFields mem row' reply tos hop tsVal) :
     Tcp.take_general mem s network bytes syns ce now =
-      (match reply with
+      (match (generalizing := false) reply with
       | .None =>
         ok (.Row at_, written s3 back row')
       | _ => do
