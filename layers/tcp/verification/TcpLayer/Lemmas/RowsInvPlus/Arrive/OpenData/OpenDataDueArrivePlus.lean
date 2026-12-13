@@ -278,7 +278,7 @@ theorem openData_due_arrive_plus
           ∃ sf, (tcpTakes mem).arrive s now b = ok (.Done, sf) ∧ TcpObsEq mem { sf with flows := final.flows } final) := by
     cases hce_val : ce with
     | true =>
-      have hce_true : TcpEffect.dgCe dg = true := by rw [← hce_val]; exact hce
+      have hce_true : TcpEffect.dgCe dg = true := hce.trans hce_val
       refine ⟨s, now,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using hrel0,
         by simpa only [prelude, hce_val, ↓reduceIte, List.append_nil] using reads0,
@@ -293,7 +293,7 @@ theorem openData_due_arrive_plus
         hasFin = true `phase3_public_take_general_plus` gives it; for an ESTABLISHED row without FIN
         it needs the cookie-stash frame (take_stash_of_rowQuiet / CeRoute) on a due row. -/
     | false =>
-      have hce_false : TcpEffect.dgCe dg = false := by rw [← hce_val]; exact hce
+      have hce_false : TcpEffect.dgCe dg = false := hce.trans hce_val
       obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakePredicted.take_route hrows0 nb0 hrel0.host_queue
         net bytes sy now decoded hdec
       let effective : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock

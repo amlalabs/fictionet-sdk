@@ -221,8 +221,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
   have tsOfferSeat := (unsent_ts_offer_eq_setting matchedSeat activeCurSeat).1
   have zeroSeat0 := sb.send_mss_eq _ 0#u64 zero
   have pathSeat : 12 < rowSeat.send_cold.path_mss.val := by rw [sb.path_mss_eq]; exact hpath
-  obtain ⟨_, noRoom⟩ :=
-    zeroMss_mss_head_and_noSendRoom rowSeat decoded spec pathSeat
+  have noRoom := fun (mmsS : Nat) =>
+    (zeroMss_mss_head_and_noSendRoom (mmsS := mmsS) rowSeat decoded spec pathSeat
       (by
         rw [matchedSeat.receive_mss_ok fourSeat]
         apply TcpEffect.deviceMss_gt_12
@@ -235,7 +235,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
               device MTU of 73; at 68 to 72 the device MSS is 8 to 12 and this exfalso route
               (`zeroMss_mss_head_and_noSendRoom`) does not apply. Open owner decision on IPv6
               device MTUs below 73 (as `hpl0`). -/)
-      optionsRep zeroSeat0
+      optionsRep zeroSeat0).2
   have fourRow : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨destEq, sourceEq, networkMatch⟩ :=
     find_for_conn_ends mem base net _ _ at_ row find slot fourRow
@@ -298,7 +298,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     rw [phaseStart]
     dsimp only [x, Rx.seg, dgArrival]
     simp only [Bool.false_eq_true, ↓reduceIte, ackOff, rstOff, synOn]
-    exact Or.inr ⟨noRoom, trivial⟩
+    exact Or.inr ⟨noRoom _, trivial⟩
   have outside : x.d.inWindow = x.seg.isSyn := rfl
   have challenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) tcpEndpointConfig
       inc.agreed (entries inc.log) x := by simp [ChallengeArrivalOk, x]
