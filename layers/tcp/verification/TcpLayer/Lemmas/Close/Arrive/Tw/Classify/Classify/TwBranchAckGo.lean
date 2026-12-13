@@ -230,7 +230,7 @@ theorem tw_branch_ack_go
     (env : TwBranchEnv deviceMtu mem config key row c1 c2 c' now1 inc dg net bytes seg segSpec rs offers)
     (hgate : ∀ act, SyncedActionOk (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act) act →
-      ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+      ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers act))
     (hfin_prev : segSpec.header.flags.syn = false → segSpec.header.flags.fin = true →
       finSeqOf segSpec ≠ UInt32.ofNat row.recv.next.val - 1)
@@ -357,7 +357,7 @@ theorem tw_branch_ack_go
           TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil inc.agreed inc.proto hs
         rw [his] at h; cases h
       | cons _ _ => rfl
-    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers actBad) := by
       apply hgate
       unfold SyncedActionOk
@@ -547,7 +547,7 @@ theorem tw_branch_ack_go
     have hbad_row : ¬ (ack.val < TcpEffect.ackLow row ∨ ack.val > row.send.una.val) := by
       intro h; apply hbad_p
       rw [hlow_eq, env.hc1_pres.send, ← env.huna_max]; exact h
-    have hact_ok : ActionOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
+    have hact_ok : ActionOk (TcpSegmentRfc.netOf net) (tcpLocalConfigOf config.receive_bytes deviceMtu key) inc.agreed inc.proto
         (twMkRx row c1 now1 inc dg net bytes seg segSpec rs offers .process) := by
       apply hgate
       unfold SyncedActionOk
