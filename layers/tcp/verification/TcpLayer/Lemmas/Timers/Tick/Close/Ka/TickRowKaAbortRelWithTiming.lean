@@ -299,6 +299,11 @@ theorem tick_row_ka_abort_rel_with_timing
     cases hstmp : row.agreed.stamps with
     | Off => simp [ts_opt, hstmp] at hsome
     | On => exact tsClockOk_of_ts_sync config.receive_bytes key inc.proto (hrmi.ts_sync hft hstmp).2.2.2.1
+  have hrto_far : row.incarnation.rtt.rto.val ≤ seq.FAR.val :=
+    Nat.le_trans p9 (by rw [seq.FAR_val]; decide)
+  obtain ⟨heo, hka_on, hut_none, hprobes, hrto_elapsed, habMay, hla0, htw0, -⟩ :=
+    keep_alive_abort_due_true_rfc now hrmi hka_due hidle_on hka_eq helig hft hnot_tw hms hmax howed
+      a2 (by rw [hmax]) (by rw [hmax]; omega) hS.slot_wf.keep_alive_probes_ok.1 hrto_far
   have hpl_ts : ts_opt.isSome = true →
       32 ≤ pathLimit ((tcpLocalConfigOf config.receive_bytes deviceMtu key).pathVersion net.version)
         (proj (entries inc.log)) := by
@@ -308,10 +313,28 @@ theorem tick_row_ka_abort_rel_with_timing
     | On =>
       have hne_ss : row.state ≠ .SynSent := by
         rcases helig with hs | hs | hs <;> intro h0 <;> rw [show row.state = row.incarnation.state from rfl, hs] at h0 <;> cases h0
-      have hts_some : (TcpProtoSpec.tsState inc.agreed inc.proto).isSome = true :=
-        (hrmi.ts_sync hft hstmp).1 hne_ss
-      obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := tsState_isSome_exists_sent_ts hts_some
+      have hph_sync : TcpProtoSpec.phase inc.agreed inc.proto = .synchronized := by
+        rw [hrmi.phase_eq]
+        rcases helig with hs | hs | hs <;> simp [rowPhase, conn.Conn.state, hs]
+      have hpeer : (TcpProtoSpec.peerSyn inc.proto).isSome = true := by
+        unfold TcpProtoSpec.phase at hph_sync
+        cases hp : (TcpProtoSpec.peerSyn inc.proto).isSome with
+        | true => rfl
+        | false =>
+          have hest_f : TcpProtoSpec.established inc.agreed inc.proto = false := by
+            simp [TcpProtoSpec.established, hp]
+          simp only [hest_f, hp, Bool.false_and, Bool.or_self, Bool.false_eq_true, ↓reduceIte] at hph_sync
+          split_ifs at hph_sync
+      have hsyn_ack : (TcpProtoSpec.sndState inc.agreed inc.proto).synAcked = true :=
+        keepAlivesUnanswered_pos_synAcked (Nat.lt_of_lt_of_le (by decide : 0 < 2) hprobes)
+      have hest : TcpProtoSpec.established inc.agreed inc.proto = true := by
+        simp [TcpProtoSpec.established, hpeer, hsyn_ack]
+      have hags := hrmi.agreed_sync hft hne_ss
       have hOk := htr0.events_ok
+      obtain ⟨p1, x1, hx1_mem, hx1_ts⟩ := agreedOk_tsOk_exists_sent_ts
+        (fun pe hpe => (hOk pe hpe).1) hest
+        (by simpa [conn.Conn.agreed, hstmp] using hags.2.2.2.1)
+        (hags.2.2.2.2.2 hest)
       have hSendOk : TcpProtoSpec.SendOk net (tcpLocalConfigOf config.receive_bytes deviceMtu key)
           inc.agreed p1 x1 := (hOk (p1, .sent x1) hx1_mem).2.2.2.2.2.2
       have h32 : 32 ≤ x1.bytes.length := encodes_timestamps_len hSendOk.1 hx1_ts
@@ -346,11 +369,6 @@ theorem tick_row_ka_abort_rel_with_timing
     refine ⟨fun y n hy => ?_, fun y n hy => ?_⟩
     · rw [hnet_la]; exact ((hends_inc _ hy).1 y n rfl).2.2
     · rw [hnet_la]; exact ((hends_inc _ hy).2 y n rfl).2.2
-  have hrto_far : row.incarnation.rtt.rto.val ≤ seq.FAR.val :=
-    Nat.le_trans p9 (by rw [seq.FAR_val]; decide)
-  obtain ⟨heo, hka_on, hut_none, hprobes, hrto_elapsed, habMay, hla0, htw0, -⟩ :=
-    keep_alive_abort_due_true_rfc now hrmi hka_due hidle_on hka_eq helig hft hnot_tw hms hmax howed
-      a2 (by rw [hmax]) (by rw [hmax]; omega) hS.slot_wf.keep_alive_probes_ok.1 hrto_far
   set tx : Tx := abortRstTx net inc.pair.localSocket.port inc.pair.remoteSocket.port
     (sndState inc.agreed inc.proto).nxt now.val ts_opt
   set more : SendMore := abortRstMore net tcpEndpointConfig (entries inc.log)
