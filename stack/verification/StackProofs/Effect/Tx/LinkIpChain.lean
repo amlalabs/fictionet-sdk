@@ -1,4 +1,4 @@
-import StackProofs.Effect.Tx.PrepareIp
+import StackProofs.Effect.Tx.Memory
 import FictionetCore.Groups.layer_Chain_Insts_Fictionet_coreLayerLayer_forward_refusal
 import FictionetLayerLink.Groups.arrive_ip
 import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerToldNoLesson_told

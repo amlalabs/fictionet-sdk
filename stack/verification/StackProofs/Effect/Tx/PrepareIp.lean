@@ -1,3 +1,4 @@
+import StackProofs.Effect.Tx.Memory
 import FictionetStack.Groups.tx_Stack_prepare_ip
 import LinkLayer.Inv.State.Memory
 import StackProofs.Effect.Stack.SyncLinkDue
@@ -11,14 +12,6 @@ set_option autoImplicit false
 namespace StackEffect.Tx
 
 variable {R MB : Usize}
-
-/-- The link's memory instance as the stack holds it. -/
-abbrev linkMem :=
-  fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
-
-/-- IP's memory instance as the stack holds it. -/
-abbrev ipMem (R MB : Usize) :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU8RArrayMessage2ArrayU8MBArrayPathMtu461ArrayPmtu661 R MB
 
 /-- IP's preparation. -/
 abbrev ipPrepare (R MB : Usize) :=
