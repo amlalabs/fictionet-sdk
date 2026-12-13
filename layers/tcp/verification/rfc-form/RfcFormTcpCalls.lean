@@ -956,13 +956,13 @@ theorem pathLimitOk_insert_hostless {Secret : Type} {cfgOf : Secret → LocalCon
   have hostAfter : ∀ k, toHostLog ((l ++ [e] ++ m).take (l.length + 1 + k)) =
       toHostLog ((l ++ m).take (l.length + k)) := by
     intro k
-    rw [List.append_assoc, List.take_append_eq_append_take, List.take_append_eq_append_take,
+    rw [List.append_assoc, List.take_append, List.take_append,
       List.take_of_length_le (by simp; omega), List.take_of_length_le (by omega),
       toHostLog_append, toHostLog_append]
     simp only [List.length_append, List.length_singleton]
     rw [show l.length + 1 + k - l.length = k + 1 by omega,
       show l.length + k - l.length = k by omega,
-      List.take_append_eq_append_take, List.take_of_length_le (by simp),
+      List.take_append, List.take_of_length_le (by simp),
       toHostLog_append, hostless, List.nil_append, List.length_singleton,
       show k + 1 - 1 = k by omega]
   constructor
