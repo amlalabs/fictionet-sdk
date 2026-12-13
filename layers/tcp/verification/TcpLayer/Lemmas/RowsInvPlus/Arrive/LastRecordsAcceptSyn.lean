@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.Listen.AcceptSynWithMtuFlight
+import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynSpec
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -272,7 +274,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     (hchal_cnt : row'.challenge.count = 0#u32)
     (hlogNone : lastReductionOffset inc'.agreed (entries inc'.log) = none)
     (hopened : row.opened = conn.Opened.Passive) :
-    row'.state = .SynReceived ∧ RowReads
+    row'.state = .SynReceived ∧ RowReads deviceMtu
       { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } } inc' := by
   let finalRow : conn.Conn Bf Rn :=
     { row' with incarnation.send_cold := { row'.send_cold with ts_offset := TcpLayerTopHandshakeConnSpecs.listenOffset row' ts_off } }
@@ -300,7 +302,7 @@ theorem rowReads_accept_syn (laws : TcpStorageLaws mem) {row row' : conn.Conn Bf
     rw [hcold]; simp [conn.SendCold.EMPTY_eq]
   obtain ⟨wnd, marker⟩ := TcpLayerTopRowsInvPlusAccept.unsent_of_tsOffset ts_off
     (TcpLayerTopRowsInvPlusAccept.unsent_of_empty hedge
-      (by change row'.incarnation.send_cold.crossing = _; rw [hcold]))
+      (by change row'.send_cold.crossing = _; rw [hcold]))
   have hpos : 0 < row'.congestion.mss.val := by
     rw [congMss]
     rcases Nat.eq_zero_or_pos row'.agreed.send_mss.val with h0 | h0
@@ -550,7 +552,14 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
   obtain ⟨state, records⟩ :=
     rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt hopened
-  have seated := TcpLayerPathRetry.accept_syn_flight _ _ _ _ hacc
+  have seated : row'.flight = TcpEffect.flightCleared row.flight ∧ row'.send.una = row'.send.max := by
+    obtain ⟨actual, actualRun, _, _, _, _, _, _, _, _, _, _, _, _, _, una, _, max, _⟩ :=
+      TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (bufLaw laws) row mss ws sack_perm sg ends eff deviceMtu
+    rw [hacc] at actualRun
+    obtain rfl := ok_inj actualRun
+    exact ⟨TcpLayerListenMtu.accept_syn_with_mtu_flight hacc, una.trans max.symm⟩
   exact LastRecords.snoc records
     (fun _ waiting => by
       change row'.state = .FinWait2 at waiting
