@@ -41,6 +41,7 @@ def ipSendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundar
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- A translated `LinkParameters` read as `StackBoundary.LinkParameters`
 (RFC 4861 6.3.2 `LinkMTU` and `CurHopLimit`, and the default router, RFC

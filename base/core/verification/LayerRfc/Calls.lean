@@ -427,7 +427,11 @@ def nothing (S Bl Ab Rf Ur Rq Rd N : Type) (wake : U64) : layer.Takes S Bl Ab Rf
     forward_refusal := fun _ why => ok why
     forward_prepared_refusal := fun _ why _ => ok why
     want_retry := fun s _ _ => ok (none, s)
+    resolving_v6 := fun s _ => ok (none, s)
     deferred_for := fun s _ _ => ok s
+    waiting_for_v6 := fun s _ => ok s
+    take_failed_v6 := fun s => ok (none, s)
+    failed_v6 := fun s _ _ => ok s
     lower_progress := fun s => ok s }
   HoldsInst := { release := fun s _ _ => ok s }
   arrive s _ _ := ok (.Done, s)

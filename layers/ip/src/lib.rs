@@ -2243,6 +2243,9 @@ impl<M: Memory> Ip<M> {
     #[inline(never)]
     fn unreachable(&mut self, hop: Address) {
         self.host.icmp.drop_to(hop);
+        if let Address::V6(a) = hop {
+            self.failed_v6 = u128::from_be_bytes(a);
+        }
     }
 
     /// Ends the reassembly in slot `at`, whose deadline has come by `now`:
@@ -2297,9 +2300,6 @@ impl<'a, M: Memory> Takes<'a> for Ip<M> {
             }
             ToIp::Unreachable(u) => {
                 self.unreachable(u.next_hop);
-                if let Address::V6(a) = u.next_hop {
-                    self.failed_v6 = u128::from_be_bytes(a);
-                }
                 self.lower_progress();
                 Arrival::Done
             }

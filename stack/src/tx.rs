@@ -34,6 +34,13 @@ const fn transport_refusal(why: SendRefusal, ip_header_len: usize) -> SendRefusa
     }
 }
 
+#[inline]
+fn write_ethernet_ipv4(out: &mut [u8], destination: [u8; 6], source: [u8; 6]) {
+    out[0..6].copy_from_slice(&destination);
+    out[6..12].copy_from_slice(&source);
+    out[12..14].copy_from_slice(&[0x08, 0x00]);
+}
+
 /// A prepared link-layer frame (ARP or Neighbor Discovery).
 #[derive(Clone, Copy, Debug)]
 pub struct LinkPlan {
@@ -542,9 +549,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
                     tcp.emit_without_neighbour_resolution(now, &mut out[hdr_len..total]);
                     self.ip
                         .wrap(now, &plan.ip_request, &mut out[link_len..total]);
-                    out[0..6].copy_from_slice(&plan.mac);
-                    out[6..12].copy_from_slice(&self.link.address);
-                    out[12..14].copy_from_slice(&[0x08, 0x00]);
+                    write_ethernet_ipv4(out, plan.mac, self.link.address);
                 }
                 Address::V6(_) => {
                     tcp.emit(now, &mut out[hdr_len..total]);
@@ -727,10 +732,17 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
             udp.emit(now, &mut out[hdr_len..total]);
             self.ip
                 .wrap(now, &plan.ip_request, &mut out[link_len..total]);
-            self.link
-                .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
-            if matches!(plan.link_request.next_hop, Address::V6(_)) {
-                self.sync_link_due();
+            match plan.link_request.next_hop {
+                Address::V4(_) => {
+                    if !matches!(self.link.medium, fictionet_layer_link::Medium::Ip) {
+                        write_ethernet_ipv4(out, plan.mac, self.link.address);
+                    }
+                }
+                Address::V6(_) => {
+                    self.link
+                        .wrap_resolved(now, &plan.link_request, plan.mac, &mut out[..total]);
+                    self.sync_link_due();
+                }
             }
             if total < frame_len {
                 out[total..frame_len].fill(0);

@@ -221,6 +221,7 @@ def udpIpRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 /-- A translated UDP `SendRefusal` read as `Udp.Host.SendRefusal`. -/
 def udpSendRefusalOf : fictionet_interface_datagrams_with_ports.SendRefusal → Udp.Host.SendRefusal

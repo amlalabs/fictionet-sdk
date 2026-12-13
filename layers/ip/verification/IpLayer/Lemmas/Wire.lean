@@ -286,6 +286,7 @@ def sendRefusalOf : fictionet_interface_datagrams.SendRefusal → StackBoundary.
   | .NoRoute => .noRoute
   | .TooLarge _ => .tooLarge
   | .LocalNetwork => .localNetwork
+  | .AddressUnreachable6 => .addressUnreachable6
 
 theorem cast6_spec (m : Bool) :
     cast6 m = ok (if m then fictionet_interface_packets.LinkCast.Multicast
