@@ -14,7 +14,7 @@ form (`lowersPath_small`: `fixedHeaderLen + minSendMss` is 68).
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
-open TcpProtoSpec TcpProtoSpec.HostCalls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -46,8 +46,8 @@ theorem lowersPath_small {Message : Type} (lcfg : LocalConfig) (cs : Nat → Lis
     lowersPath lcfg cs pre nm pair limit = false := by
   unfold lowersPath
   split
-  · simp only [decide_eq_false_iff_not, not_and]
-    intro h
+  · apply decide_eq_false
+    intro ⟨h, _⟩
     simp only [fixedHeaderLen, minSendMss] at h
     omega
   · rfl
