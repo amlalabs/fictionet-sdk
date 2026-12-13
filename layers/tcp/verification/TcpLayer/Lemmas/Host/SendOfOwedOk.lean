@@ -349,7 +349,9 @@ theorem endpoints_group_local (n : fictionet_proto_tcp.segment.Network)
     simp only [TcpEffect.endpointsGroup, TcpEffect.endpointsNetwork, transportLocalGroup,
       TcpProtoSpec.Network.localGroup, UScalar.bv_toNat]
     have hb : t.val ≤ 4294967295 := by scalar_tac
-    by_cases a : t.val / 2 ^ 28 = 14 <;> by_cases b : t.val = 0xFFFFFFFF <;> simp [a, b] <;> omega
+    rw [Bool.eq_iff_iff]
+    simp only [Bool.or_eq_true, decide_eq_true_eq]
+    omega
   | V6 s t =>
     simp only [TcpEffect.endpointsGroup, TcpEffect.endpointsNetwork, transportLocalGroup,
       TcpProtoSpec.Network.localGroup, UScalar.bv_toNat]

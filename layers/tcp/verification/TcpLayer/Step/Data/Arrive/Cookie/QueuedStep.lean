@@ -253,7 +253,7 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       fun j => by
         show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
         rw [hshape]; exact hrow0 j,
-      rfl, rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl⟩
   exact ⟨tcpTopRel_of_rowsEquiv heq2 hRel', hAt, hOT⟩
 
 /-- The second no-row exit, for the sites where the tick closed the row the
