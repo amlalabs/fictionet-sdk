@@ -113,8 +113,23 @@ theorem takes_arrive_of_take_with_mtu
     (unicast : ((match dg.delivery with | .Unicast => false | _ => true) ||
         (TcpLayerTopHandshakeArriveBase.netSwap (TcpLayerTopHandshakeArriveBase.netOf net)).localGroup) = false) :
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') := by
-  rw [arrive_unicast_mtu_eq mem s now proto dg haddr hnet hbytes hsy hce unicast, ht]
-  simp only [bind_ok]
+  have deliv : dg.delivery = .Unicast := by
+    cases h : dg.delivery <;> simp_all
+  have localFalse := (Bool.or_eq_false_iff.mp unicast).2
+  have notGroup : TcpEffect.endpointsGroup dg.endpoints = false :=
+    (TcpLayerHost.endpoints_group_local net dg haddr hnet).trans (by cases net <;> exact localFalse)
+  have netE := TcpEffect.network_of_addresses dg haddr hnet
+  have source : source_syns dg.source_class = ok sy := by
+    rw [TcpEffect.syns_of_eq] at hsy
+    cases hc : dg.source_class <;>
+      simp_all [TcpEffect.datagramSyns, source_syns]
+  show Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive
+    mem s now (.Upward (.Transport proto dg)) = _
+  rw [TcpEffect.Tcp.takes_arrive_mtu_eq]
+  simp only [deliv, TcpEffect.destination_group_eq, notGroup, Bool.false_eq_true, ↓reduceIte,
+    netE, source, hbytes, bind_ok, TcpEffect.traffic_ce, hce]
+  rw [ht]
+  simp only [bind_ok, uncurry_apply_pair]
 
 end TcpLayerTopCloseArriveUntaken
 

@@ -111,8 +111,7 @@ theorem take_with_mtu_fixed (laws : TcpStorageLaws mem) {s s' : Tcp M Bf Rn Rw O
     · obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       obtain ⟨_, _, h⟩ := Library.bind_ok_inv h
       split at h
-      · try dsimp only at h
-        split at h
+      · split at h
         · exact take_with_ce_fixed laws h hq
         · exact take_cookie_ack_fixed laws h hq
       · exact take_general_with_mtu_fixed laws h hq
