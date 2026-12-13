@@ -135,7 +135,7 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
     (notRebuilt := fun x hx en h => by
       rcases sizeReductionHostTags_mem hx with rfl | ⟨_, rfl⟩ <;> cases h)
     hnm selected (t := t) (xs := tags) (by simp [tags, sizeReductionHostTags])
-    logTime ?_ ?_ ?_ ?_ ?_ ?_ prefixLive complete ?_ ?_ reopens
+    logTime ?_ ?_ ?_ ?_ ?_ ?_ (fun j _ => prefixLive j) complete ?_ ?_ reopens
   · intro event member
     rcases sizeReductionHostTags_mem member with rfl | ⟨_, rfl⟩ <;> rfl
   · intro event member
@@ -157,10 +157,19 @@ theorem size_reduction_host_reads {cookies : Option TcpProtoSpec.Cookie.Tag} {Se
   · intro event member _ _
     rcases sizeReductionHostTags_mem (List.mem_of_mem_tail member) with rfl | ⟨_, rfl⟩ <;> trivial
   · apply TcpLayerTopRecoverable.HandoffIssChange.of_eq
-    change (sndState c.agreed (proj (entries (c.log ++ tags.map Tagged.ev)))).iss = _
-    rw [sizeReduction_proj]
+    have logEq : entries (extendOwn c (tags.map Tagged.ev)).log =
+        entries (c.log ++ tags.map Tagged.ev) := by
+      change entries (c.carried ++ (c.own ++ tags.map Tagged.ev)) =
+        entries ((c.carried ++ c.own) ++ tags.map Tagged.ev)
+      rw [List.append_assoc]
+    change (sndState c.agreed (proj (entries (extendOwn c (tags.map Tagged.ev)).log))).iss =
+      (sndState c.agreed (proj (entries c.log))).iss
+    rw [logEq, sizeReduction_proj]
     have fields := size_reduction_protocol_fields c.agreed (entries c.log) [] t limit rfl
-    simp only [List.append_nil] at fields
+    have q : proj (entries c.log ++ [.wire (.pathMtuReduced t limit)] ++ ([] : List (Entry Msg))) =
+        proj (entries c.log) ++ [.pathMtuReduced t limit] := by
+      rw [List.append_nil, TcpLayerTopDataRfc.proj_append]; rfl
+    rw [← q]
     exact congrArg SndState.iss fields.1
   · have record := hR.1 nm hnm
     have updated : Function.update cs nm
