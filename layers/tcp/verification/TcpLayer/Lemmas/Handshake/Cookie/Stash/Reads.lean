@@ -45,7 +45,7 @@ theorem time_wait_handoff_stash (at_ : Usize) (net : fictionet_proto_tcp.segment
 theorem persistent_listener_slot_stash (net : fictionet_proto_tcp.segment.Network) (dp : U16)
     {out : Option Usize} (h : Tcp.persistent_listener_slot mem (stash m s) net dp = ok out) :
     Tcp.persistent_listener_slot mem s net dp = ok out :=
-  TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := stash m s) rfl (fun _ => rfl) h
+  TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := stash m s) (s2 := s) rfl (fun _ => rfl) h
 
 theorem cookie_of_stash (ends : conn.Ends) (sg : arrive.Seg) (now : U64) :
     cookie.Tcp.cookie_of mem (stash m s) ends sg now = cookie.Tcp.cookie_of mem s ends sg now := rfl
