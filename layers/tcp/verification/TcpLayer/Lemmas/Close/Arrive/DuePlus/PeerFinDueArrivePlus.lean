@@ -315,16 +315,8 @@ theorem peerFin_due_arrive_plus
       (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwakeStart)) deferred
   cases closed with
   | true =>
-    -- NOT PROVED at a nonzero device MTU: the tick closes the row, so the arrival is the
-    -- general path at the device MTU (`phase3_public_take_general_plus`), and a SYN then
-    -- reaches a listener that seats it at the device MSS
-    -- (tests/suite/due_close_syn_device_mtu.rs); `arrive_open_tick_closed` reads that path
-    -- at MTU 0.
-    have publicRun := fun r after
-        (run0 : Tcp.take_general mem start net bytes sy ce now = ok (r, after)) =>
-      publicRunMtu r after (by sorry)
     exact TcpLayerTopCloseArriveOpenDueClose.arrive_open_tick_closed rel prepare offerRead openRow
-      unicast startRel observed startTarget publicRun step tick frame currentSlot (isClosed.mp rfl)
+      unicast startRel observed startTarget publicRunMtu step tick frame currentSlot (isClosed.mp rfl)
       keptPlus.toRel atTime onTime
       (fun defDue reached full => deferredControl now b relPlus selected openRow defDue reached full)
   | false =>

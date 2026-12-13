@@ -17,7 +17,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
-import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInvMtu
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
@@ -474,11 +474,8 @@ theorem arriveObl_of_open_tick_taken
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
-      -- Not proved: the open SYN-RECEIVED row's arrival at the device MTU routes as
-      -- `take_with_ce` (no `take_route` case covers a SYN at a nonzero MTU here).
-      (route := sorry)
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
     cases hro : after.reports_owed with
@@ -499,9 +496,7 @@ theorem arriveObl_of_open_tick_taken
     take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
-  -- Not proved: `take_general_obsEq_of_open_tick` gives the run at MTU 0; the public run is
-  -- `take_general_with_mtu … deviceMtu` (the row step reads the MTU only for a SYN).
-  have harr_s := hpublic res final_s0 sorry
+  have harr_s := hpublic res final_s0 htg_s0
   have hRel_s := tcpTopRel_of_rowsEquiv (rowsEquiv_trans' hobs_final hfinA) hRel_final
   have hclkAfter : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
@@ -572,11 +567,8 @@ theorem arriveObl_of_open_tick_owed_pos
     ArriveObl mem laws config key cookieKey deviceMtu s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
-    arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
+    arrive_take_unicast_inv_mtu hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
       hslot_after hnotEst hdec harr_after
-      -- Not proved: the open SYN-RECEIVED row's arrival at the device MTU routes as
-      -- `take_with_ce` (no `take_route` case covers a SYN at a nonzero MTU here).
-      (route := sorry)
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp
     cases hro : after.reports_owed with
@@ -597,9 +589,7 @@ theorem arriveObl_of_open_tick_owed_pos
     take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
-  -- Not proved: `take_general_obsEq_of_open_tick` gives the run at MTU 0; the public run is
-  -- `take_general_with_mtu … deviceMtu` (the row step reads the MTU only for a SYN).
-  have harr_s := hpublic res final_s0 sorry
+  have harr_s := hpublic res final_s0 htg_s0
   have hclkAfter : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
     rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
@@ -738,11 +728,7 @@ theorem finish_synRecv_due_closed_case_of_control
         hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
       refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now eff proto dg haddr hnet
         hbytes hdec hsy hce hign hunicast unmatched hafter_clk heff_clk hRel_after
-        hAt hOT (fun r next run => hpublic r next (hrestart.trans
-          -- Not proved: `finish_after_tick_no_row` resumes the closed-port run at MTU 0; at the
-          -- device MTU `cookie_overflow` reads the MTU, so the resume must move to
-          -- `take_general_with_mtu … deviceMtu` (AfterTickNoRow.lean).
-          sorry)) fun full => ?_
+        hAt hOT (fun r next run => hpublic r next (hrestart.trans run)) fun full => ?_
       have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
       refine ⟨hprepare ?_, hcontrol resetFlag⟩
       rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos

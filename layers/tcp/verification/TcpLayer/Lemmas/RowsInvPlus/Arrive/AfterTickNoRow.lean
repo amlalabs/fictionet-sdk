@@ -7,9 +7,10 @@ import TcpLayer.Effect.Tcp.TransportNetwork
 The sites where the tick closed the row the first lookup found and the second
 lookup on the host `after` found nothing hold the relation at `after` with the
 log `l ++ events` the tick left, the tick's events timed at the call's clock,
-and the native run from the call's `take_general` to its `arrive` (`resume`,
-from `take_general_after_tick_no_match_eq` for a segment that is not a reset
-or finds room for one). They call one lemma per level, on
+and the native run from the take on `after` at the device MTU
+(`take_general_with_mtu … deviceMtu`, which `take_general_after_tick_no_match_eq`
+equates with the call's take for a segment that is not a reset or finds room
+for one) to its `arrive` (`resume`). They call one lemma per level, on
 `after_tick_no_row_with`:
 
 * `finish_after_tick_no_row`: `ArriveObl` (the relation at `after`);
@@ -85,7 +86,7 @@ theorem finish_after_tick_no_row {s after : Tcp M Bf Rn Rw Ow} {l events : List 
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
+    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
@@ -134,7 +135,7 @@ theorem finish_after_tick_no_row_plus {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
+    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
@@ -189,7 +190,7 @@ theorem finish_after_tick_no_row_records {s after : Tcp M Bf Rn Rw Ow}
     (priorAt : (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes deviceMtu key (tcpCookieTags cookieKey)) l events
       clock.val clock.val)
-    (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
+    (resume : ∀ r next, Tcp.take_general_with_mtu mem after net bytes sy ce clock deviceMtu = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
       (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
