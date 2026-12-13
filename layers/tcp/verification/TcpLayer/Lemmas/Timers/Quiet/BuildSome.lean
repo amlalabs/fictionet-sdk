@@ -210,7 +210,8 @@ private theorem options_nosyn_bound {B E : Type}
       (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) +
       (if 0 < opts.sack_len.val then 2 + 8 * opts.sack_len.val else 0) ∧
     (opts.sack_len.val = 0 ∨ ∃ cap, output.Conn.sack_blocks_cap iR iM eR eM c ht = ok cap ∧
-      0 < cap.val ∧ cap.val ≤ 4 ∧ opts.sack_len.val ≤ cap.val) := by
+      0 < cap.val ∧ cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) ∧
+      opts.sack_len.val ≤ cap.val) := by
   have hbase_props : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base →
       base.mss = none ∧ base.window_scale = none ∧
       base.sack_permitted = fictionet_proto_tcp.segment.Permitted.No ∧
@@ -222,11 +223,13 @@ private theorem options_nosyn_bound {B E : Type}
         (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) := by
     intro base hb
     cases hb with
-    | no_timestamps => cases c.incarnation.agreed.stamps <;> simp [TcpEffect.optionsAbsent]
+    | no_timestamps => simp [TcpEffect.optionsAbsent]
     | with_timestamps _ hhas _ =>
       unfold TcpEffect.optionsStampsOn TcpEffect.optionsSynOnly at hhas
       rw [hns] at hhas
-      cases hs : c.incarnation.agreed.stamps <;> rw [hs] at hhas <;> simp at hhas ⊢
+      cases hs : c.incarnation.agreed.stamps with
+      | On => simp
+      | Off => rw [hs] at hhas; simp at hhas
   have hob := optBytesR_len_bound opts
   have h0u8 : (0#u8).val = 0 := rfl
   have bare : ∀ {base}, TcpEffect.OptionsBase iR iM eR eM c flags base → opts = base →
@@ -234,7 +237,8 @@ private theorem options_nosyn_bound {B E : Type}
         (match c.incarnation.agreed.stamps with | .On => 10 | .Off => 0) +
         (if 0 < opts.sack_len.val then 2 + 8 * opts.sack_len.val else 0) ∧
       (opts.sack_len.val = 0 ∨ ∃ cap, output.Conn.sack_blocks_cap iR iM eR eM c ht = ok cap ∧
-        0 < cap.val ∧ cap.val ≤ 4 ∧ opts.sack_len.val ≤ cap.val) := by
+        0 < cap.val ∧ cap.val ≤ (match c.incarnation.agreed.stamps with | .On => 3 | .Off => 4) ∧
+        opts.sack_len.val ≤ cap.val) := by
     intro base hbase heq
     subst heq
     have ⟨hmss, hws, hsp, hsack0⟩ := hbase_props hbase
@@ -242,7 +246,8 @@ private theorem options_nosyn_bound {B E : Type}
     rw [hmss, hws, hsp, hsack0, h0u8] at hob
     rw [hsack0, h0u8]
     simp only [Nat.lt_irrefl, ↓reduceIte] at hob ⊢
-    exact ⟨by omega, Or.inl rfl⟩
+    refine ⟨by omega, ?_⟩
+    simp
   cases (TcpEffect.options_effect iR iM eR eM c flags ht opts).mp h with
   | syn hs _ => rw [hns] at hs; cases hs
   | no_sack _ hbase _ => exact bare hbase rfl
@@ -256,7 +261,7 @@ private theorem options_nosyn_bound {B E : Type}
     obtain ⟨a, b, d, e, hsl⟩ := fill_sack_bound iR iM eR eM c base opts cap hcap_4 hsack0 hfill_ok
     rw [a, hmss, b, hws, e, hsp, d] at hob
     dsimp only at hob
-    exact ⟨by omega, Or.inr ⟨cap, hcap_ok, by scalar_tac, hcap_4, hsl⟩⟩
+    exact ⟨by omega, Or.inr ⟨cap, hcap_ok, by scalar_tac, hcap_b, hsl⟩⟩
 
 /-- With SACK blocks on a segment with text, `data_mss_cold` is SendMSS less their octets
 (8 per block with Timestamps, 4 more without), as long as it is positive. -/
@@ -294,7 +299,7 @@ largest IPv4 TCP segment (65515 octets). -/
 theorem build_some_of_fits {B E : Type}
     (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (lw : PoolProofs.Lawful eR eM) (c : conn.Conn B E) (pl : output.Plan)
+    (c : conn.Conn B E) (pl : output.Plan)
     (room : c.incarnation.agreed.send_mss.val + TcpLayerTopRowPath.rowOptions c + 20 ≤ 65515)
     (fits : TcpLayerTopEmitPlanText.TextFits iR iM eR eM c pl)
     (noSyn : 0 < pl.text.val → pl.flags.val.testBit 1 = false) :
@@ -375,8 +380,8 @@ theorem build_some_of_fits {B E : Type}
           have hn : (if 0 < o.options.sack_len.val then 2 + 8 * o.options.sack_len.val else 0) ≤
               2 + 8 * k.val := by
             split <;> omega
-          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hob hex room <;>
-            dsimp only at hob hex room <;> omega
+          cases hst : c.incarnation.agreed.stamps <;> rw [hst] at hob hex room hk4 <;>
+            dsimp only at hob hex room hk4 <;> omega
     match (TcpEffect.build_effect iR iM eR eM c pl none).mp hb with
     | .full_none (header_ok := ho) .. => exact hfull _ ho
     | .fallback_none (not_full := hn) .. => rw [hnf] at hn; cases ok_inj hn
