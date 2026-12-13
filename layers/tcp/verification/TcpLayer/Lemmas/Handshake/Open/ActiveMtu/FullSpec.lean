@@ -18,6 +18,7 @@ refuses the OPEN when it is zero).
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open TcpLayerTopInv
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 
 set_option autoImplicit false
 
@@ -49,13 +50,18 @@ theorem open_active_with_mtu_of_frame {c c0 : conn.Conn B E} {ends : conn.Ends}
   cases open_active_with_mtu_to_run iR iM eR eM h0 with
   | @opened reset started refreshed pseudo withLocal baseSum maxLen cg0 refusal resetSettings
       pseudoConst addLocal addRemote maxSegmentLen startSending congestionOpened refreshColdMask =>
+    obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
+      (synSentRow started (deviceMss ends.network 0#u32)
+        (lesser (defaultSendMss ends.network) (deviceMss ends.network 0#u32)) cg0)
+    rw [hmask] at refreshColdMask
+    obtain rfl := Result.ok_injective refreshColdMask
     have hrec : cg.recovery = cg0.recovery := by
       rw [opened_recovery hcg, opened_recovery congestionOpened]
     exact open_active_with_mtu_of_run iR iM eR eM
       (OpenActiveMtuRun.opened refusal resetSettings pseudoConst addLocal addRemote maxSegmentLen
         startSending hcg
         (refresh_cold_mask_mtuRow iR iM eR eM _ _ (deviceMss ends.network mtu)
-          (activeSendMss ends.network mtu) cg hrec refreshColdMask))
+          (activeSendMss ends.network mtu) cg hrec hmask))
 
 /-- `open_active_full_spec` at device MTU `mtu`. -/
 theorem open_active_mtu_full_spec (lw : PoolProofs.Lawful iR iM)
@@ -130,13 +136,13 @@ theorem open_active_mtu_full_spec (lw : PoolProofs.Lawful iR iM)
           (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
       (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
       c'.rtt.estimate = none := by
-  obtain ⟨c0, ⟨h0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, -, -, f58, f59, f60, f61, f62, f63, f64⟩, empty⟩ :=
+  obtain ⟨c0, ⟨h0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, -, -, f58, f59, f60, f61, f62, f63⟩, empty⟩ :=
     TcpLayerTopHandshakeConnOps.open_active_full_spec iR iM eR eM lw c ends now generation href
   obtain ⟨hle, hspos⟩ := activeSendMss_bounds ends.network mtu hpos
   obtain ⟨cg, hcg, hcg_mss, hcg_cw, -⟩ := TcpLayerTopHandshakeConnOps.congestion_opened_spec
     (activeSendMss ends.network mtu) c0.incarnation.send.iss .Partial hle
   have hmpos : 0 < cg.mss.val := by rw [hcg_mss]; exact hspos
   have hcwpos : 0 < cg.cwnd.val := hcg_cw hspos
-  exact ⟨_, ⟨open_active_with_mtu_of_frame iR iM eR eM h0 hcg, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, hmpos, hcwpos, f58, f59, f60, f61, f62, f63, f64⟩, empty⟩
+  exact ⟨_, ⟨open_active_with_mtu_of_frame iR iM eR eM h0 hcg, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31, f32, f33, f34, f35, f36, f37, f38, f39, f40, f41, f42, f43, f44, f45, f46, f47, f48, f49, f50, f51, f52, f53, f54, f55, hmpos, hcwpos, f58, f59, f60, f61, f62, f63⟩, empty⟩
 
 end TcpLayerTopHandshakeOpenMtu
