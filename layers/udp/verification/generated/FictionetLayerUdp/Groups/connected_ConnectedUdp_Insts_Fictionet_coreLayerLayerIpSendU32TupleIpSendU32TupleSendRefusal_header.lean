@@ -60,6 +60,9 @@ impl_def
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.header
   forward_refusal :=
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.forward_refusal
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal
   want :=
     connected.ConnectedUdp.Insts.Fictionet_coreLayerLayerIpSendU32TupleIpSendU32TupleSendRefusal.want
   want_retry := fictionet_core.layer.Layer.want_retry.default

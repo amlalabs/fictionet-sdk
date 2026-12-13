@@ -47,6 +47,9 @@ impl_def discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
   want := discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
   want_retry := fictionet_core.layer.Layer.want_retry.default
     discard.Discard.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit

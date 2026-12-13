@@ -16,6 +16,7 @@ public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_forward_prepared_refusal
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -84,6 +85,9 @@ impl_def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal {M
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     (fictionet_interface_datagrams.IpSend Std.U32 Unit)
     (fictionet_interface_packets.Frame Std.U32)
+  forward_prepared_refusal :=
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.forward_prepared_refusal
+    memoryMemoryInst
   want :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
     memoryMemoryInst

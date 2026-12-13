@@ -44,6 +44,8 @@ structure layer.Layer (Self : Type _) (Self_Request : Type _) (Self_Requested :
   header : Self → Self_Request → Result ((layer.Sending Self_Requested
     Self_Unsendable) × Self)
   forward_refusal : Self → Self_Unsendable → Result Self_Unsendable
+  forward_prepared_refusal : Self → Self_Unsendable → Std.Usize → Result
+    Self_Unsendable
   want : Self → Std.U64 → Self_Request → Result Self
   want_retry : Self → Std.U64 → Self_Request → Result ((Option
     layer.Retry) × Self)
@@ -69,6 +71,19 @@ def layer.Layer.forward_refusal.default
   Result Clause0_Unsendable
   := do
   ok why
+
+/-- [fictionet_core::layer::Layer::forward_prepared_refusal]:
+    Source: 'base/core/src/layer.rs'
+    Visibility: public -/
+@[trait_default]
+def layer.Layer.forward_prepared_refusal.default
+  {Self : Type _} {Clause0_Request : Type _} {Clause0_Requested : Type _}
+  {Clause0_Unsendable : Type _} (LayerInst : layer.Layer Self Clause0_Request
+  Clause0_Requested Clause0_Unsendable) (self : Self)
+  (why : Clause0_Unsendable) (_header_len : Std.Usize) :
+  Result Clause0_Unsendable
+  := do
+  LayerInst.forward_refusal self why
 
 /-- [fictionet_core::layer::Layer::want_retry]:
     Source: 'base/core/src/layer.rs'

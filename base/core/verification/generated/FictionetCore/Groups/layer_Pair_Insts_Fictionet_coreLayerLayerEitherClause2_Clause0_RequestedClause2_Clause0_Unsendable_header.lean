@@ -103,6 +103,9 @@ impl_def
     TakesInst LayerInst TakesInst1 RoutedInst
   forward_refusal := layer.Layer.forward_refusal.default (layer.Either
     Clause2_Clause0_Request Clause1_Request) Clause2_Clause0_Requested
+  forward_prepared_refusal := layer.Layer.forward_prepared_refusal.default
+    (layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable
+    TakesInst LayerInst TakesInst1 RoutedInst)
   want :=
     layer.Pair.Insts.Fictionet_coreLayerLayerEitherClause2_Clause0_RequestedClause2_Clause0_Unsendable.want
     TakesInst LayerInst TakesInst1 RoutedInst

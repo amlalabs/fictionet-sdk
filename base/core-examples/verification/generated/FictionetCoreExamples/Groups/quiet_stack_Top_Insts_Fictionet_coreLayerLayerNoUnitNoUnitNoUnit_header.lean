@@ -47,6 +47,9 @@ impl_def quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit :
     quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.header
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     fictionet_core.layer.NoUnit fictionet_core.layer.NoUnit
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit
   want := quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit.want
   want_retry := fictionet_core.layer.Layer.want_retry.default
     quiet_stack.Top.Insts.Fictionet_coreLayerLayerNoUnitNoUnitNoUnit

@@ -45,7 +45,7 @@ def layer.header_through
       else ok (layer.Sending.Now { outer with len := i }, lower1, upper1)
     | layer.Sending.Later => ok (layer.Sending.Later, lower1, upper1)
     | layer.Sending.Never why =>
-      let t ← LayerInst1.forward_refusal upper1 why
+      let t ← LayerInst1.forward_prepared_refusal upper1 why inner.len
       ok (layer.Sending.Never t, lower1, upper1)
   | layer.Sending.Later => ok (layer.Sending.Later, lower, upper1)
   | layer.Sending.Never why => ok (layer.Sending.Never why, lower, upper1)

@@ -67,6 +67,10 @@ impl_def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal {M :
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     fictionet_core.layer.NoUnit (fictionet_interface_datagrams.IpSend Std.U32
     Unit)
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    (Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal
+    memoryMemoryInst)
   want :=
     Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.want
     memoryMemoryInst

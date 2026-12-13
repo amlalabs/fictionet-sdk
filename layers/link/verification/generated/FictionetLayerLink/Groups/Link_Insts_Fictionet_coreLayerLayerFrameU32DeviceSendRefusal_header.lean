@@ -81,6 +81,10 @@ impl_def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal {M :
   forward_refusal := fictionet_core.layer.Layer.forward_refusal.default
     (fictionet_interface_packets.Frame Std.U32)
     fictionet_interface_frames.Device
+  forward_prepared_refusal :=
+    fictionet_core.layer.Layer.forward_prepared_refusal.default
+    (Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal
+    memoryMemoryInst)
   want := Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
     memoryMemoryInst
   want_retry :=
