@@ -267,14 +267,14 @@ theorem segSize_of_ctx
   have hntw : row.state ≠ .TimeWait := C.ready.occupied_not_time_wait (Or.inl hpos)
   obtain ⟨hnss, -, hpeer, hest⟩ := peer_established C hiss
   -- SendMSS against the peer's MSS, the opening path and SMSS.
-  have hag : row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
+  have hag : row.agreed.send_mss.val = 0 ∨ row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
     have h1 := (C.hrm0.agreed_sync hft hnss).1
     have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
     generalize min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val = least at h1 h2
     unfold rowOptions
     cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
   have hpl20 := cfgPath_ge_twenty C
-  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
   obtain ⟨-, hsm_cm, -⟩ := C.hrm0.cong_sync hft hest
   have hsend : sendMssNow (rowNet row.ends.network).version inc.agreed inc.proto = inc.agreed.sendMss := by
     unfold sendMssNow; simp [hpeer]
@@ -336,14 +336,14 @@ theorem send_fits_path
     (hb : n ≤ 20 + rowOptions row + row.agreed.send_mss.val) :
     n ≤ cfgPath deviceMtu config.receive_bytes key (rowIpVersion row) inc.proto := by
   have hft := C.hft
-  have hag : row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
+  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
+  have hag : row.agreed.send_mss.val = 0 ∨ row.agreed.send_mss.val + rowOptions row ≤ inc.agreed.sendMss := by
     have h1 := (C.hrm0.agreed_sync hft hnss).1
     have h2 := Nat.min_le_left inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val
     generalize min inc.agreed.sendMss (TcpEffect.deviceMss row.ends.network deviceMtu).val = least at h1 h2
     unfold rowOptions
     cases hs : row.agreed.stamps <;> simp only [hs] at h1 ⊢ <;> omega
   have hpl20 := cfgPath_ge_twenty C
-  have hsv : row.agreed.send_mss.val = row.incarnation.agreed.send_mss.val := rfl
   have hsm := sendMss_le_smss C hnss
   have hsync := C.hpathRow.path_sync hft hntw config.receive_bytes key
   have hmp := C.hpathRow.mss_path hft hntw
