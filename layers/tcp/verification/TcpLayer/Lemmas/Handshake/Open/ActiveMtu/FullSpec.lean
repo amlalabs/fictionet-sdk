@@ -36,7 +36,7 @@ theorem activeSendMss_bounds (network : fictionet_proto_tcp.segment.Network) (mt
     (activeSendMss network mtu).val ≤ 65535 ∧ 0 < (activeSendMss network mtu).val := by
   simp only [activeSendMss, lesser_val]
   cases network <;>
-    simp only [defaultSendMss, conn.DEFAULT_MSS_V4_val, conn.DEFAULT_MSS_V6_val] <;> omega
+    simp only [TcpEffect.defaultSendMss, conn.DEFAULT_MSS_V4_val, conn.DEFAULT_MSS_V6_val] <;> omega
 
 /-- The standalone OPEN taken, its row `mtuRow`-framed is the OPEN taken at `mtu`. -/
 theorem open_active_with_mtu_of_frame {c c0 : conn.Conn B E} {ends : conn.Ends}
@@ -51,8 +51,8 @@ theorem open_active_with_mtu_of_frame {c c0 : conn.Conn B E} {ends : conn.Ends}
   | @opened reset started refreshed pseudo withLocal baseSum maxLen cg0 refusal resetSettings
       pseudoConst addLocal addRemote maxSegmentLen startSending congestionOpened refreshColdMask =>
     obtain ⟨mask, hmask⟩ := TcpLayerTier1.refresh_cold_mask_eq iR iM eR eM
-      (synSentRow started (deviceMss ends.network 0#u32)
-        (lesser (defaultSendMss ends.network) (deviceMss ends.network 0#u32)) cg0)
+      (synSentRow started (TcpEffect.deviceMss ends.network 0#u32)
+        (lesser (TcpEffect.defaultSendMss ends.network) (TcpEffect.deviceMss ends.network 0#u32)) cg0)
     rw [hmask] at refreshColdMask
     obtain rfl := Result.ok_injective refreshColdMask
     have hrec : cg.recovery = cg0.recovery := by
