@@ -51,14 +51,16 @@ theorem too_large_lowered_retry_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
     intro j other
     show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some checked)) j = _
-    rw [newRead j, if_neg other]
-  obtain ⟨owes, sendMss, pathMss, cong, rfl⟩ := TcpEffect.limit_segment_frame limited
+    rw [newRead j]; simp [other]
+  obtain ⟨owes, sendMss, pathMss, cong, frame⟩ := TcpEffect.limit_segment_frame limited
+  have drop : rowMssBudget checked < rowMssBudget row :=
+    rowMssBudget_live_lt (after := checked) live (by rw [frame]) lower
+  subst frame
   have kept : burst mem limitedHost ≤ burst mem s :=
     burst_le_of_row_update mem (s' := limitedHost) rfl (le_refl _) (le_refl _) counted count
       bound entry written others (Or.inr ⟨rfl, Or.inr ⟨rfl, Or.inr ⟨rfl, le_refl _⟩⟩⟩)
   have budget : mssBudget mem limitedHost < mssBudget mem s := by
     have sum := mssBudget_update mem (s' := limitedHost) counted count bound entry written others
-    have drop := rowMssBudget_live_lt live rfl lower
     omega
   have limitedLt : retryBurst mem limitedHost < retryBurst mem s := by
     by_cases strict : burst mem limitedHost < burst mem s
