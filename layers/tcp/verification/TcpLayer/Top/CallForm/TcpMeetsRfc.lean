@@ -72,6 +72,8 @@ private theorem dg_addresses_ok (d : fictionet_interface_datagrams.Datagram (Sli
           net = .V6 (core.num.U128.from_be_bytes a) (core.num.U128.from_be_bytes b))) :=
   TcpLayerDatagram.dg_typed_addresses d
 
+variable {M Bf Rn Rw Ow : Type}
+
 /-! ## The top theorem -/
 
 /-- The translated TCP layer (`FictionetLayerTcp`) meets `rfc/tcp`
@@ -687,7 +689,7 @@ theorem tcp_meets_rfc {Secret : Type}
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.up, ups, answer])
                       (by simp [ev, TcpProtoSpec.HostCalls.CallsEv.down, downs, answer])
                   exact ⟨.Done, { s' with cookie_ack_mtu := cArr }, harr, trivial, Or.inl ⟨[ev],
-                    ⟨q ++ [.reply arr (owedSentSeg o) (owedBytes o)],
+                    topRel_cookie_ack_mtu mem (s := s') cArr ⟨q ++ [.reply arr (owedSentSeg o) (owedBytes o)],
                       hrows' ▸ hcl_clk, hrep'.trans (hsClk_rep.trans hrep_s),
                       hdef_clk.imp (fun h => hdef'.trans h)
                         (fun ⟨h1, _⟩ => ⟨hdef'.trans h1, by have := hqm'.q_len; simp at this; omega⟩),
@@ -695,7 +697,7 @@ theorem tcp_meets_rfc {Secret : Type}
                     (fun e' he' t' ht' => by rw [List.mem_singleton] at he'; subst he'; cases ht'; rfl),
                     (fun _ => recov hnc' hoq' hprs' hnd' _), (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · -- pull
-      intro s l h now topRel_cookie_ack_mtu mem (s := s') cArr ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
+      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hclk, hk⟩
       have hpull : Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.pull
           mem s now = ok (.Nothing, s) := by
         simp only [TcpEffect.Tcp.takes_pull_eq]
